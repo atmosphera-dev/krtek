@@ -13,7 +13,7 @@ use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
 use tokio::sync::watch;
 
 #[cfg(target_os = "android")]
-mod home;
+pub(crate) mod home;
 
 /// App-facing coverage for both private paths. A saved Home prefix stays
 /// captured even while its carrier is disabled or unavailable.
@@ -153,8 +153,10 @@ impl LocalNetworkRuntime {
         >,
     ) -> Self {
         #[cfg(target_os = "android")]
+        let home = Arc::<home::HomePolicy>::default();
+        #[cfg(target_os = "android")]
         let (factory, preparer) = (
-            PlatformFactory(platform.clone()),
+            PlatformFactory(platform.clone(), home.clone()),
             local_delivery::preparer(platform.clone()),
         );
         #[cfg(not(target_os = "android"))]
@@ -163,6 +165,7 @@ impl LocalNetworkRuntime {
         #[cfg(target_os = "android")]
         let runtime = {
             let mut runtime = runtime;
+            runtime.home_policy = home;
             runtime.home_platform = Some(platform);
             runtime
         };

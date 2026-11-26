@@ -5,6 +5,8 @@
 //! caller retains that authority through final emission; transport completion is
 //! not permission to write a reply into a successor capture.
 
+#[cfg(target_os = "android")]
+use std::future::Future;
 use std::{
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -60,6 +62,28 @@ pub(super) async fn exchange<P: RuntimeProvider>(
     timeout: Duration,
     message: Message,
 ) -> Result<DnsResponse, ExchangeError> {
+    let (_, client_id, bytes) = home_request(message)?;
+    let reply = exchange_bytes(provider, resolver, protocol, timeout, bytes).await?;
+    restore_client_id(reply, client_id)
+}
+
+#[cfg(target_os = "android")]
+pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Result<R>>>(
+    timeout: Duration,
+    message: Message,
+    send: impl FnOnce(Vec<u8>) -> F,
+) -> Result<DnsResponse, ExchangeError> {
+    let (request, client_id, bytes) = home_request(message)?;
+    let reply = tokio::time::timeout(timeout, send(bytes))
+        .await
+        .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    restore_client_id(
+        validate_reply(reply.as_ref().to_vec(), &request)?,
+        client_id,
+    )
+}
+
+fn home_request(message: Message) -> Result<(Message, u16, Vec<u8>), ExchangeError> {
     if message.metadata.message_type != MessageType::Query || message.queries.is_empty() {
         return Err(ExchangeError::Malformed);
     }
@@ -84,9 +108,7 @@ pub(super) async fn exchange<P: RuntimeProvider>(
         return Err(ExchangeError::Malformed);
     }
 
-    let reply = exchange_bytes(provider, resolver, protocol, timeout, bytes).await?;
-
-    restore_client_id(reply, client_id)
+    Ok((request, client_id, bytes))
 }
 
 /// Ordinary forwarding preserves the complete original wire message, including

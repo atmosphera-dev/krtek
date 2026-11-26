@@ -769,6 +769,20 @@ impl RelayAttempt {
         self.0.sources
     }
 
+    /// Pin this exact attempt and its current sink without selecting a successor.
+    pub fn socket_context(&self) -> Option<RelaySocketContext> {
+        let capture = self.0.capture.state.lock().expect("capture state");
+        let phase = self.0.phase.lock().expect("attempt state");
+        if !capture.live || *phase != AttemptPhase::Active {
+            return None;
+        }
+        Some(RelaySocketContext {
+            attempt: self.clone(),
+            sink: capture.sink.clone()?,
+            revision: capture.sink_revision,
+        })
+    }
+
     pub fn mtu(&self) -> u16 {
         self.0.mtu
     }
@@ -824,6 +838,11 @@ pub struct RelaySocketContext {
     revision: u64,
 }
 impl RelaySocketContext {
+    /// The sink pinned at authorization, not the latest descriptor epoch.
+    pub fn sink(&self) -> &RelaySink {
+        &self.sink
+    }
+
     pub fn current(&self) -> bool {
         self.with_current(|| ()).is_ok()
     }

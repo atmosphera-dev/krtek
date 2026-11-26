@@ -4,10 +4,12 @@
 //! pure state machine. Each step the loop runs on every wakeup is a separate
 //! method on [`SmoltcpStack`], so it can also be driven synchronously in tests.
 
+#[cfg(test)]
+use super::SmoltcpNetworkConfig;
+use super::SmoltcpUdpReply;
 use super::device::SmoltcpDevice;
 use super::icmp_socket::SmoltcpIcmpSocket;
 use super::tcp_stream::SmoltcpTcpStream;
-use super::{SmoltcpNetworkConfig, SmoltcpUdpReply};
 use bytes::BytesMut;
 use gotatun::packet::{Ip, Packet};
 use smoltcp::{
@@ -20,7 +22,7 @@ use std::{
     collections::VecDeque,
     io,
     iter::Cycle,
-    net::SocketAddr,
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     ops::Range,
     sync::Arc,
     time::{Duration, Instant as StdInstant},
@@ -108,7 +110,9 @@ fn to_smoltcp_endpoint(addr: SocketAddr) -> IpEndpoint {
 }
 
 pub(super) async fn poll_loop(
-    config: SmoltcpNetworkConfig,
+    ipv4_addr: Option<Ipv4Addr>,
+    ipv6_addr: Option<Ipv6Addr>,
+    mtu: u16,
     mut from_gotatun_rx: mpsc::Receiver<Packet<Ip>>,
     to_gotatun_tx: mpsc::Sender<Packet<Ip>>,
     mut cmd_rx: mpsc::Receiver<SocketCmd>,
@@ -119,7 +123,7 @@ pub(super) async fn poll_loop(
     let reference = StdInstant::now();
     let now = || smoltcp_now(&reference);
 
-    let mut stack = SmoltcpStack::new(&config, now(), to_gotatun_tx);
+    let mut stack = SmoltcpStack::with_sources(ipv4_addr, ipv6_addr, mtu, now(), to_gotatun_tx);
 
     loop {
         // Block until there's something to do: a socket command, an inbound
@@ -139,7 +143,10 @@ pub(super) async fn poll_loop(
         while let Ok(cmd) = cmd_rx.try_recv() {
             stack.handle_cmd(cmd, &notify);
         }
-        while let Ok(pkt) = from_gotatun_rx.try_recv() {
+        for _ in 0..from_gotatun_rx.len() {
+            let Ok(pkt) = from_gotatun_rx.try_recv() else {
+                break;
+            };
             stack.enqueue_rx(pkt);
         }
 
@@ -171,31 +178,52 @@ struct SmoltcpStack {
 const LINUX_HIGH_PORT_RANGE: Range<u16> = 32768..61000;
 
 impl SmoltcpStack {
+    #[cfg(test)]
     fn new(
         config: &SmoltcpNetworkConfig,
         now: SmoltcpInstant,
         to_gotatun_tx: mpsc::Sender<Packet<Ip>>,
     ) -> Self {
-        let mut device = SmoltcpDevice::new(config.mtu, to_gotatun_tx);
+        Self::with_sources(
+            Some(config.ipv4_addr),
+            config.ipv6_addr,
+            config.mtu,
+            now,
+            to_gotatun_tx,
+        )
+    }
+
+    fn with_sources(
+        ipv4_addr: Option<Ipv4Addr>,
+        ipv6_addr: Option<Ipv6Addr>,
+        mtu: u16,
+        now: SmoltcpInstant,
+        to_gotatun_tx: mpsc::Sender<Packet<Ip>>,
+    ) -> Self {
+        let mut device = SmoltcpDevice::new(mtu, to_gotatun_tx);
         let iface_config = IfaceConfig::new(smoltcp::wire::HardwareAddress::Ip);
         let mut iface = Interface::new(iface_config, &mut device, now);
 
         iface.update_ip_addrs(|addrs| {
-            addrs
-                .push(IpCidr::new(IpAddress::Ipv4(config.ipv4_addr), 32))
-                .expect("enough space for IPv4 address");
-            if let Some(v6) = config.ipv6_addr {
+            if let Some(v4) = ipv4_addr {
+                addrs
+                    .push(IpCidr::new(IpAddress::Ipv4(v4), 32))
+                    .expect("enough space for IPv4 address");
+            }
+            if let Some(v6) = ipv6_addr {
                 addrs
                     .push(IpCidr::new(IpAddress::Ipv6(v6), 128))
                     .expect("enough space for IPv6 address");
             }
         });
 
-        iface
-            .routes_mut()
-            .add_default_ipv4_route(smoltcp::wire::Ipv4Address::new(0, 0, 0, 1))
-            .expect("enough space for default IPv4 route");
-        if config.ipv6_addr.is_some() {
+        if ipv4_addr.is_some() {
+            iface
+                .routes_mut()
+                .add_default_ipv4_route(smoltcp::wire::Ipv4Address::new(0, 0, 0, 1))
+                .expect("enough space for default IPv4 route");
+        }
+        if ipv6_addr.is_some() {
             iface
                 .routes_mut()
                 .add_default_ipv6_route(smoltcp::wire::Ipv6Address::new(0, 0, 0, 0, 0, 0, 0, 1))
@@ -209,7 +237,7 @@ impl SmoltcpStack {
             active_tcp: Vec::new(),
             active_icmp: Vec::new(),
             active_udp: Vec::new(),
-            mtu: usize::from(config.mtu),
+            mtu: usize::from(mtu),
             next_local_port: LINUX_HIGH_PORT_RANGE.cycle(),
         }
     }

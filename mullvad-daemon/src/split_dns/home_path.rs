@@ -8,6 +8,8 @@
 use std::{future::Future, io, net::SocketAddr, pin::Pin, time::Duration};
 
 use hickory_proto::op::{DnsResponse, Message};
+use talpid_lan_forwarder::ReceiveScope;
+use talpid_types::relay_flow::{RelayCapture, RelaySocketContext};
 
 use super::transport::{ExchangeError, Protocol};
 use crate::local_delivery::home_dns::DnsInput;
@@ -15,6 +17,17 @@ use crate::local_delivery::home_dns::DnsInput;
 pub(crate) type PathFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 pub(crate) trait HomeDnsPath: Send + Sync {
+    /// Only paths needing an exact carrier pin override this. `Some(Err)` is
+    /// an admitted failure, never a request to try the direct path later.
+    fn pin_udp(
+        &self,
+        _: &DnsInput,
+        _: SocketAddr,
+        _: &RelayCapture,
+    ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
+        None
+    }
+
     /// `client` is the original captured source, not an upstream bind request.
     /// The path selects its configured Home resolver and authorizes the request.
     fn authorize(
@@ -30,6 +43,9 @@ pub(crate) trait HomeDnsPath: Send + Sync {
 }
 
 pub(crate) trait HomeDnsQuery: Send + Sync {
+    fn udp_output_fence(&self) -> Option<(&RelaySocketContext, &ReceiveScope)> {
+        None
+    }
     fn current(&self) -> bool;
     fn retired(&self) -> PathFuture<'_, ()>;
     fn exchange(

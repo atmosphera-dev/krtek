@@ -59,7 +59,13 @@ pub fn smoltcp_network(
     SmoltcpIpSend,
     SmoltcpNetworkGuard,
 ) {
-    network(config, None)
+    network(
+        config.ipv4_addr.into(),
+        config.ipv6_addr,
+        config.mtu,
+        PACKET_CHANNEL_CAPACITY,
+        None,
+    )
 }
 
 /// Create a stack whose task and public handles retain prepaid storage credit.
@@ -73,13 +79,49 @@ pub fn smoltcp_network_retained(
     SmoltcpIpSend,
     SmoltcpNetworkGuard,
 ) {
-    network(config, Some(storage))
+    network(
+        config.ipv4_addr.into(),
+        config.ipv6_addr,
+        config.mtu,
+        PACKET_CHANNEL_CAPACITY,
+        Some(storage),
+    )
+}
+
+/// Bounded Home DNS stack. IPv6-only Home profiles have no IPv4 source or route.
+pub fn home_dns_network(
+    sources: talpid_types::relay_flow::RelaySources,
+    mtu: u16,
+    buffers: &dyn talpid_types::relay_flow::RelayBufferAllocator,
+) -> Result<
+    (
+        SmoltcpHandle,
+        SmoltcpIpRecv,
+        SmoltcpIpSend,
+        SmoltcpNetworkGuard,
+    ),
+    talpid_types::relay_flow::RelayFlowError,
+> {
+    const PACKETS: usize = 16;
+    // Allow for packet backing on both sides of the stack, including packets
+    // held by the producer/consumer, and the fixed task/channel metadata.
+    let storage = buffers.try_reserve((2 * PACKETS + 4) * (usize::from(mtu) + 512) + 16384)?;
+    Ok(network(
+        sources.ipv4,
+        sources.ipv6,
+        mtu,
+        PACKETS,
+        Some(storage),
+    ))
 }
 
 type Storage = Option<Arc<dyn talpid_types::relay_flow::RelayBufferReservation>>;
 
 fn network(
-    config: SmoltcpNetworkConfig,
+    ipv4_addr: Option<Ipv4Addr>,
+    ipv6_addr: Option<Ipv6Addr>,
+    mtu: u16,
+    capacity: usize,
     storage: Storage,
 ) -> (
     SmoltcpHandle,
@@ -87,12 +129,12 @@ fn network(
     SmoltcpIpSend,
     SmoltcpNetworkGuard,
 ) {
-    let (to_gotatun_tx, to_gotatun_rx) = mpsc::channel(PACKET_CHANNEL_CAPACITY);
-    let (from_gotatun_tx, from_gotatun_rx) = mpsc::channel(PACKET_CHANNEL_CAPACITY);
+    let (to_gotatun_tx, to_gotatun_rx) = mpsc::channel(capacity);
+    let (from_gotatun_tx, from_gotatun_rx) = mpsc::channel(capacity);
     let (cmd_tx, cmd_rx) = mpsc::channel(CMD_CHANNEL_CAPACITY);
     let notify = Arc::new(Notify::new());
 
-    let mtu_watcher = MtuWatcher::new(config.mtu);
+    let mtu_watcher = MtuWatcher::new(mtu);
 
     let ip_recv = SmoltcpIpRecv {
         rx: to_gotatun_rx,
@@ -117,7 +159,16 @@ fn network(
     let task_storage = storage.clone();
     let poll_task = tokio::spawn(async move {
         let _storage = task_storage;
-        poll_loop(config, from_gotatun_rx, to_gotatun_tx, cmd_rx, notify).await;
+        poll_loop(
+            ipv4_addr,
+            ipv6_addr,
+            mtu,
+            from_gotatun_rx,
+            to_gotatun_tx,
+            cmd_rx,
+            notify,
+        )
+        .await;
     });
 
     (
@@ -308,16 +359,22 @@ impl IpRecv for SmoltcpIpRecv {
         &'a mut self,
         _pool: &mut PacketBufPool,
     ) -> io::Result<impl Iterator<Item = Packet<Ip>> + Send + 'a> {
-        let packet = self
-            .rx
-            .recv()
-            .await
-            .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "channel closed"))?;
+        let packet = self.recv_packet().await?;
         Ok(std::iter::once(packet))
     }
 
     fn mtu(&self) -> MtuWatcher {
         self.mtu.clone()
+    }
+}
+
+impl SmoltcpIpRecv {
+    /// Cancellation-safe packet receive for a carrier multiplexing plaintext sources.
+    pub async fn recv_packet(&mut self) -> io::Result<Packet<Ip>> {
+        self.rx
+            .recv()
+            .await
+            .ok_or_else(|| io::ErrorKind::BrokenPipe.into())
     }
 }
 
@@ -329,6 +386,15 @@ pub struct SmoltcpIpSend {
     tx: mpsc::Sender<Packet<Ip>>,
     notify: Arc<Notify>,
     _storage: Storage,
+}
+
+impl SmoltcpIpSend {
+    /// Never block carrier ingress on a saturated private plaintext queue.
+    pub fn try_send_packet(&self, packet: Packet<Ip>) {
+        if self.tx.try_send(packet).is_ok() {
+            self.notify.notify_one();
+        }
+    }
 }
 
 impl IpSend for SmoltcpIpSend {

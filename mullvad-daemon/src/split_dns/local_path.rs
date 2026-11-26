@@ -21,6 +21,8 @@ pub(super) struct LocalHomeDnsPath {
     authority: Arc<DeliveryAuthority>,
     buffers: Arc<dyn RelayBufferAllocator>,
     io: HomeIoOwner,
+    #[cfg(target_os = "android")]
+    tunnel: Option<Arc<crate::local_network::home::HomePolicy>>,
 }
 
 impl LocalHomeDnsPath {
@@ -32,11 +34,60 @@ impl LocalHomeDnsPath {
             authority,
             io: HomeIoOwner::new(buffers.clone()),
             buffers,
+            #[cfg(target_os = "android")]
+            tunnel: None,
         }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(super) fn with_tunnel(
+        mut self,
+        tunnel: Arc<crate::local_network::home::HomePolicy>,
+    ) -> Self {
+        self.tunnel = Some(tunnel);
+        self
     }
 }
 
 impl HomeDnsPath for LocalHomeDnsPath {
+    #[cfg(target_os = "android")]
+    fn pin_udp(
+        &self,
+        input: &DnsInput,
+        client: SocketAddr,
+        capture: &talpid_types::relay_flow::RelayCapture,
+    ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
+        let (association, resolver) = input.tunnel()?;
+        Some((|| {
+            let scope = input.scope();
+            if !scope.current() || scope.source() != client.ip() {
+                return Err(ExchangeError::Closed);
+            }
+            // Do not take Home intent while holding DeliveryAuthority inputs
+            // or the scope fence: committed publication takes the reverse order.
+            let resolver = resolver.ok_or(ExchangeError::Closed)?;
+            let lease = self
+                .tunnel
+                .as_ref()
+                .and_then(|home| home.pin_udp(association, resolver, capture))
+                .ok_or(ExchangeError::Closed)?;
+            let storage = self
+                .buffers
+                .try_reserve(size_of::<TunnelQuery>() + 4096)
+                .map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
+            if !scope.current() || !lease.context().current() {
+                return Err(ExchangeError::Closed);
+            }
+            Ok(Box::new(TunnelQuery {
+                lease,
+                scope: scope.clone(),
+                authority: self.authority.clone(),
+                buffers: self.buffers.clone(),
+                _storage: storage,
+            }) as Box<dyn HomeDnsQuery>)
+        })())
+    }
+
     fn authorize(
         &self,
         input: &DnsInput,
@@ -64,6 +115,55 @@ impl HomeDnsPath for LocalHomeDnsPath {
 
     fn close(&self) -> PathFuture<'_, io::Result<()>> {
         Box::pin(self.io.close())
+    }
+}
+
+#[cfg(target_os = "android")]
+struct TunnelQuery {
+    lease: talpid_wireguard::home_tunnel::HomeUdpLease,
+    scope: talpid_lan_forwarder::ReceiveScope,
+    authority: Arc<DeliveryAuthority>,
+    buffers: Arc<dyn RelayBufferAllocator>,
+    _storage: Arc<dyn talpid_types::relay_flow::RelayBufferReservation>,
+}
+
+#[cfg(target_os = "android")]
+impl HomeDnsQuery for TunnelQuery {
+    fn udp_output_fence(
+        &self,
+    ) -> Option<(
+        &talpid_types::relay_flow::RelaySocketContext,
+        &talpid_lan_forwarder::ReceiveScope,
+    )> {
+        Some((self.lease.context(), &self.scope))
+    }
+
+    fn current(&self) -> bool {
+        self.lease.context().current() && self.scope.current()
+    }
+
+    fn retired(&self) -> PathFuture<'_, ()> {
+        Box::pin(async move {
+            let mut updates = self.authority.subscribe();
+            while self.current() {
+                tokio::select! {
+                    _ = self.lease.cancelled() => return,
+                    result = updates.changed() => if result.is_err() { return; },
+                }
+            }
+        })
+    }
+
+    fn exchange(
+        &self,
+        timeout: Duration,
+        message: Message,
+    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+        Box::pin(super::transport::exchange_home_udp(
+            timeout,
+            message,
+            |bytes| self.lease.exchange(bytes, &*self.buffers),
+        ))
     }
 }
 

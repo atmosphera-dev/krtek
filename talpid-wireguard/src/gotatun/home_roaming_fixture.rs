@@ -2,10 +2,7 @@ use super::*;
 use crate::home_tunnel::{HomeRoaming, HomeRoamingConfig, Platform};
 use std::{io, net::IpAddr, sync::Mutex};
 use talpid_tunnel::packet_attachment::{ConfigurationRequest, TransportPair};
-use talpid_types::{
-    home_network::HomeNetworkFeed,
-    relay_flow::{RelayAttempt, RelayTargetId},
-};
+use talpid_types::{home_network::HomeNetworkFeed, relay_flow::RelayTargetId};
 
 const TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -104,7 +101,7 @@ async fn started(owner: &HomeRoaming) {
         TIMEOUT,
         owner
             .changes()
-            .wait_for(|a| a.as_ref().is_some_and(RelayAttempt::current)),
+            .wait_for(|a| a.as_ref().is_some_and(|a| a.attempt.current())),
     )
     .await
     .unwrap()

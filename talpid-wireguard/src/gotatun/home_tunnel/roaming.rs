@@ -16,7 +16,9 @@ use tokio::sync::watch;
 
 pub(in crate::gotatun) use self::udp::Platform;
 use self::udp::{PreparedUdp, prepare};
-use super::{Activation, HomeDevice, HomeDeviceConfig, HomeTransport};
+use super::{
+    Activation, HomeDevice, HomeDeviceConfig, HomeTransport, HomeUdpConfig, HomeUdpEndpoint,
+};
 
 #[cfg(target_os = "android")]
 mod android;
@@ -67,8 +69,13 @@ impl HomeRoamingConfig {
 pub struct HomeRoaming {
     owner: Arc<Owner>,
     stop: watch::Sender<bool>,
-    attempt: watch::Receiver<Option<RelayAttempt>>,
+    attached: watch::Receiver<Option<Attached>>,
     worker: Option<tokio::task::JoinHandle<()>>,
+}
+
+pub(in crate::gotatun) struct Attached {
+    pub(in crate::gotatun) attempt: RelayAttempt,
+    dns: Option<HomeUdpEndpoint>,
 }
 
 impl HomeRoaming {
@@ -80,16 +87,28 @@ impl HomeRoaming {
         broker: AttachmentBroker,
         config: HomeRoamingConfig,
         platform: talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform,
+        dns: HomeUdpConfig,
     ) -> Self {
         let selected = platform.home_network();
-        Self::spawn(broker, config, selected, platform)
+        Self::spawn_inner(broker, config, selected, platform, Some(dns))
     }
 
+    #[cfg(test)]
     pub(in crate::gotatun) fn spawn(
         broker: AttachmentBroker,
         config: HomeRoamingConfig,
         network: watch::Receiver<Option<Arc<HomeNetwork>>>,
         platform: impl Platform,
+    ) -> Self {
+        Self::spawn_inner(broker, config, network, platform, None)
+    }
+
+    fn spawn_inner(
+        broker: AttachmentBroker,
+        config: HomeRoamingConfig,
+        network: watch::Receiver<Option<Arc<HomeNetwork>>>,
+        platform: impl Platform,
+        dns: Option<HomeUdpConfig>,
     ) -> Self {
         let owner = Arc::new(Owner::default());
         let (stop, stopping) = watch::channel(false);
@@ -103,27 +122,36 @@ impl HomeRoaming {
             owner: owner.clone(),
             stopping,
             publish,
+            dns,
         };
         Self {
             owner,
             stop,
-            attempt,
+            attached: attempt,
             worker: Some(tokio::spawn(worker.run())),
         }
     }
 
     /// Current packet attachment capability, not proof of a handshake.
     pub fn attempt(&self) -> Option<RelayAttempt> {
-        self.attempt
+        self.attached
             .borrow()
             .as_ref()
-            .filter(|a| a.current())
-            .cloned()
+            .filter(|attached| attached.attempt.current())
+            .map(|attached| attached.attempt.clone())
+    }
+
+    /// DNS endpoint from the same publication as the exact attachment attempt.
+    pub fn dns(&self) -> Option<HomeUdpEndpoint> {
+        self.attached
+            .borrow()
+            .as_ref()
+            .and_then(|attached| attached.dns.clone())
     }
 
     #[cfg(test)]
-    pub(in crate::gotatun) fn changes(&self) -> watch::Receiver<Option<RelayAttempt>> {
-        self.attempt.clone()
+    pub(in crate::gotatun) fn changes(&self) -> watch::Receiver<Option<Attached>> {
+        self.attached.clone()
     }
 
     /// Permanently retire this policy's attempt before any asynchronous join.
@@ -191,7 +219,8 @@ struct Worker<P> {
     platform: Arc<P>,
     owner: Arc<Owner>,
     stopping: watch::Receiver<bool>,
-    publish: watch::Sender<Option<RelayAttempt>>,
+    publish: watch::Sender<Option<Attached>>,
+    dns: Option<HomeUdpConfig>,
 }
 
 impl<P: Platform> Worker<P> {
@@ -204,7 +233,10 @@ impl<P: Platform> Worker<P> {
                 _ => None,
             };
             self.publish
-                .send_replace(device.as_ref().map(HomeDevice::attempt));
+                .send_replace(device.as_ref().map(|device| Attached {
+                    attempt: device.attempt(),
+                    dns: device.dns(),
+                }));
             let next = tokio::select! {
                 biased;
                 change = inputs_changed(&mut self.stopping, &mut self.capture, &mut self.network) => Some(change),
@@ -255,6 +287,7 @@ impl<P: Platform> Worker<P> {
             transport,
             self.config.resolved(prepared.endpoint),
             Activation::Home(&network),
+            self.dns.as_ref(),
             |attempt| PreparedUdp::new(socket, attempt),
         )
         .await

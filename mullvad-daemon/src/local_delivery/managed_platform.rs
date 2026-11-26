@@ -6,7 +6,10 @@ use talpid_tunnel::android_frontend::{
     FrontendOwner, FrontendPlatform, FrontendState, LocalReceiver,
 };
 
-pub struct PlatformFactory(pub Arc<dyn FrontendPlatform>);
+pub struct PlatformFactory(
+    pub Arc<dyn FrontendPlatform>,
+    #[cfg(target_os = "android")] pub(crate) Arc<crate::local_network::home::HomePolicy>,
+);
 pub struct PlatformOwner {
     owner: FrontendOwner,
     authority: Arc<DeliveryAuthority>,
@@ -40,7 +43,12 @@ impl FrontendFactory for PlatformFactory {
         let updates = authority.subscribe();
         let classifier = authority.clone();
         let receiver_authority = authority.clone();
-        let home = local_home_path(authority.clone(), buffers.clone());
+        let home = local_home_path(
+            authority.clone(),
+            buffers.clone(),
+            #[cfg(target_os = "android")]
+            self.1.clone(),
+        );
         let dns = CaptureDns::new(authority.clone(), buffers.clone(), home.clone())
             .with_system(self.0.clone());
         let forwarder = LocalReceiver::new(move |mtu| {

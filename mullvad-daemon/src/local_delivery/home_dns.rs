@@ -8,9 +8,24 @@ use super::*;
 pub(crate) struct DnsInput {
     matcher: Arc<SuffixMatcher>,
     scope: ReceiveScope,
+    #[cfg(target_os = "android")]
+    tunnel: Option<(
+        mullvad_types::settings::local_network_access::split_dns::TunnelDnsAssociation,
+        Option<IpAddr>,
+    )>,
 }
 
 impl DnsInput {
+    #[cfg(target_os = "android")]
+    pub(crate) fn tunnel(
+        &self,
+    ) -> Option<(
+        mullvad_types::settings::local_network_access::split_dns::TunnelDnsAssociation,
+        Option<IpAddr>,
+    )> {
+        self.tunnel
+    }
+
     pub(crate) fn matcher(&self) -> &SuffixMatcher {
         &self.matcher
     }
@@ -24,6 +39,8 @@ impl DnsInput {
         Self {
             matcher: Arc::new(matcher),
             scope,
+            #[cfg(target_os = "android")]
+            tunnel: None,
         }
     }
 }
@@ -97,8 +114,19 @@ impl DeliveryAuthority {
         }
         let identity = identity?;
         let matcher = inputs.dns_matcher.clone().ok_or(Refused::Denied)?;
+        #[cfg(target_os = "android")]
+        let tunnel = inputs
+            .policy
+            .split_dns
+            .home_tunnel
+            .map(|association| (association, inputs.policy.split_dns.home_resolver));
         if let Some(scope) = current {
-            return Ok(DnsInput { matcher, scope });
+            return Ok(DnsInput {
+                matcher,
+                scope,
+                #[cfg(target_os = "android")]
+                tunnel,
+            });
         }
 
         let retired = Arc::downgrade(&inputs.retired_dns_inputs);
@@ -117,7 +145,12 @@ impl DeliveryAuthority {
                 _charge: scope.registration_credit(),
             },
         );
-        Ok(DnsInput { matcher, scope })
+        Ok(DnsInput {
+            matcher,
+            scope,
+            #[cfg(target_os = "android")]
+            tunnel,
+        })
     }
 
     pub(crate) fn dns_enabled(&self) -> bool {

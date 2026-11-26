@@ -176,6 +176,184 @@ impl Fixture {
     }
 }
 
+struct PinnedPath {
+    attempt: Option<talpid_types::relay_flow::RelayAttempt>,
+    polls: Arc<AtomicUsize>,
+}
+
+struct PinnedQuery {
+    context: talpid_types::relay_flow::RelaySocketContext,
+    scope: ReceiveScope,
+    polls: Arc<AtomicUsize>,
+}
+
+impl HomeDnsPath for PinnedPath {
+    fn pin_udp(
+        &self,
+        input: &crate::local_delivery::home_dns::DnsInput,
+        _: SocketAddr,
+        _: &RelayCapture,
+    ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
+        Some(
+            self.attempt
+                .as_ref()
+                .and_then(|attempt| attempt.socket_context())
+                .map(|context| {
+                    Box::new(PinnedQuery {
+                        context,
+                        scope: input.scope().clone(),
+                        polls: self.polls.clone(),
+                    }) as Box<dyn HomeDnsQuery>
+                })
+                .ok_or(ExchangeError::Closed),
+        )
+    }
+
+    fn authorize(
+        &self,
+        _: &crate::local_delivery::home_dns::DnsInput,
+        _: SocketAddr,
+        _: Protocol,
+    ) -> Result<Box<dyn HomeDnsQuery>, ExchangeError> {
+        panic!("selected tunnel must not try another path")
+    }
+
+    fn close(&self) -> PathFuture<'_, io::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl HomeDnsQuery for PinnedQuery {
+    fn udp_output_fence(
+        &self,
+    ) -> Option<(&talpid_types::relay_flow::RelaySocketContext, &ReceiveScope)> {
+        Some((&self.context, &self.scope))
+    }
+    fn current(&self) -> bool {
+        self.context.current() && self.scope.current()
+    }
+    fn retired(&self) -> PathFuture<'_, ()> {
+        Box::pin(std::future::pending())
+    }
+    fn exchange(
+        &self,
+        _: Duration,
+        message: Message,
+    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+        Box::pin(async move {
+            self.polls.fetch_add(1, SeqCst);
+            let mut response = message.into_response();
+            response.add_answer(hickory_proto::rr::Record::from_rdata(
+                response.queries[0].name().clone(),
+                317,
+                hickory_proto::rr::RData::A(hickory_proto::rr::rdata::A::new(192, 0, 2, 53)),
+            ));
+            DnsResponse::from_buffer(response.to_vec().unwrap())
+                .map_err(|_| ExchangeError::Malformed)
+        })
+    }
+}
+
+fn attach_home(f: &Fixture) -> talpid_types::relay_flow::RelayAttemptOwner {
+    let sources = f.capture.identity().sources;
+    let attempt = f
+        .capture
+        .open_target(
+            talpid_types::relay_flow::RelayTargetId::HOME,
+            sources,
+            1280,
+            &*f.buffers,
+        )
+        .unwrap();
+    attempt.activate().unwrap();
+    attempt
+}
+
+fn select_pinned(
+    f: &mut Fixture,
+    attempt: Option<&talpid_types::relay_flow::RelayAttemptOwner>,
+) -> Arc<AtomicUsize> {
+    let polls = Arc::new(AtomicUsize::new(0));
+    f.work.path = Some(Arc::new(PinnedPath {
+        attempt: attempt.map(|attempt| attempt.capability()),
+        polls: polls.clone(),
+    }));
+    polls
+}
+
+#[tokio::test]
+async fn home_dns_udp_attempt_pinned_answer_reaches_capture_sink() {
+    let mut f = Fixture::new(false);
+    let attempt = attach_home(&f);
+    let polls = select_pinned(&mut f, Some(&attempt));
+    f.submit(49400);
+    assert_eq!(polls.load(SeqCst), 0);
+    f.ready().await;
+    assert_eq!(polls.load(SeqCst), 1);
+    let sink = f.capture.capability().sink().unwrap();
+    assert!(
+        f.work
+            .write_output(&sink, |bytes| {
+                let packet = packet::parse(bytes).unwrap();
+                assert_eq!(packet.flow.destination.port(), 49400);
+                let answer = decode_message(packet.payload).unwrap();
+                assert_eq!(answer.metadata.id, 49400);
+                assert_eq!(answer.answers[0].ttl, 317);
+                Ok(bytes.len())
+            })
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn home_dns_udp_retired_attempt_never_answers_on_successor() {
+    for before_poll in [false, true] {
+        let mut f = Fixture::new(false);
+        let attempt = attach_home(&f);
+        select_pinned(&mut f, Some(&attempt));
+        f.submit(49401);
+        if !before_poll {
+            f.ready().await;
+            assert!(f.work.has_output());
+        }
+        attempt.retire();
+        let successor = attach_home(&f);
+        let polls = select_pinned(&mut f, Some(&successor));
+        if before_poll {
+            f.ready().await;
+        }
+        let sink = f.capture.capability().sink().unwrap();
+        assert!(
+            !f.work
+                .write_output(&sink, |_| panic!("retired answer reached sink"))
+                .unwrap()
+        );
+        assert_eq!(polls.load(SeqCst), 0);
+    }
+}
+
+#[tokio::test]
+async fn home_dns_udp_unavailable_at_admission_servfails_without_fallback() {
+    let mut f = Fixture::new(false);
+    let polls = select_pinned(&mut f, None);
+    f.submit(49402);
+    let successor = attach_home(&f);
+    let successor_polls = select_pinned(&mut f, Some(&successor));
+    f.ready().await;
+    let sink = f.capture.capability().sink().unwrap();
+    assert!(
+        f.work
+            .write_output(&sink, |bytes| {
+                let response = decode_message(packet::parse(bytes).unwrap().payload).unwrap();
+                assert_eq!(response.metadata.id, 49402);
+                assert_eq!(response.metadata.response_code, ResponseCode::ServFail);
+                Ok(bytes.len())
+            })
+            .unwrap()
+    );
+    assert_eq!(polls.load(SeqCst) + successor_polls.load(SeqCst), 0);
+}
+
 #[tokio::test]
 async fn split_dns_udp_work_tcp_input_cannot_obtain_home_udp_authority() {
     let mut fixture = Fixture::new(true);
