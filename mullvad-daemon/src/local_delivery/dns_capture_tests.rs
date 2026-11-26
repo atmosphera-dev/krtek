@@ -72,6 +72,7 @@ fn platform() -> Arc<PacketPlatform> {
         feed: CaptureNetworkFeed::new(41),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
+        partial: Mutex::new(None),
         application_coverage: Mutex::new(Vec::new()),
         peer: Mutex::new(None),
         descriptors: Mutex::new(Vec::new()),
