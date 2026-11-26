@@ -71,6 +71,7 @@ assets = [
 mullvad-vpn = "*"
 
 [dependencies]
+base64 = "0.22.0"
 anyhow = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }

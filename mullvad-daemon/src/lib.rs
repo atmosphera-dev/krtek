@@ -339,6 +339,19 @@ pub enum DaemonCommand {
     SetWireguardRotationInterval(ResponseTx<(), settings::Error>, Option<RotationInterval>),
     /// Get the daemon settings
     GetSettings(oneshot::Sender<Settings>),
+    #[cfg(target_os = "android")]
+    PreviewHomeImport(
+        ResponseTx<settings::home_import::Preview, settings::home_import::ImportError>,
+        settings::home_import::Draft,
+    ),
+    #[cfg(target_os = "android")]
+    ConfirmHomeImport(
+        ResponseTx<(), settings::home_import::ConfirmError>,
+        uuid::Uuid,
+        Option<Vec<String>>,
+    ),
+    #[cfg(target_os = "android")]
+    CancelHomeImport(oneshot::Sender<()>, uuid::Uuid),
     /// Reset all daemon settings to the defaults
     ResetSettings(ResponseTx<(), settings::Error>, SettingsKeyList),
     /// Generate new wireguard key
@@ -748,6 +761,8 @@ pub struct Daemon {
     settings: SettingsPersister,
     #[cfg(target_os = "android")]
     home_vault: Box<dyn settings::home_tunnel::Vault>,
+    #[cfg(target_os = "android")]
+    home_imports: settings::home_import::Imports,
     account_history: account_history::AccountHistory,
     device_checker: device::TunnelStateChangeHandler,
     account_manager: device::AccountManagerHandle,
@@ -1202,6 +1217,8 @@ impl Daemon {
             settings,
             #[cfg(target_os = "android")]
             home_vault: config.home_vault,
+            #[cfg(target_os = "android")]
+            home_imports: settings::home_import::Imports::default(),
             account_history,
             device_checker: device::TunnelStateChangeHandler::new(account_manager.clone()),
             account_manager,
@@ -1827,6 +1844,26 @@ impl Daemon {
                 self.on_set_wireguard_rotation_interval(tx, interval).await
             }
             GetSettings(tx) => self.on_get_settings(tx),
+            #[cfg(target_os = "android")]
+            PreviewHomeImport(tx, draft) => {
+                let result = self
+                    .home_imports
+                    .preview(draft, &self.settings.local_network_access);
+                Self::oneshot_send(tx, result, "preview_home_import response");
+            }
+            #[cfg(target_os = "android")]
+            ConfirmHomeImport(tx, id, routes) => {
+                let result = self
+                    .home_imports
+                    .confirm(id, routes, &mut self.settings, self.home_vault.as_ref())
+                    .await;
+                Self::oneshot_send(tx, result, "confirm_home_import response");
+            }
+            #[cfg(target_os = "android")]
+            CancelHomeImport(tx, id) => {
+                self.home_imports.cancel(id);
+                Self::oneshot_send(tx, (), "cancel_home_import response");
+            }
             ResetSettings(tx, preserved) => self.on_reset_settings(tx, preserved).await,
             RotateWireguardKey(tx) => self.on_rotate_wireguard_key(tx),
             GetWireguardKey(tx) => self.on_get_wireguard_key(tx).await,

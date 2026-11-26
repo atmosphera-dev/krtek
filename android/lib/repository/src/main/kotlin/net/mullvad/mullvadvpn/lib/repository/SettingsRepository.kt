@@ -1,6 +1,8 @@
 package net.mullvad.mullvadvpn.lib.repository
 
+import arrow.core.Either
 import arrow.core.merge
+import java.io.InputStream
 import java.net.InetAddress
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +22,11 @@ import net.mullvad.mullvadvpn.lib.model.CustomDnsOptions
 import net.mullvad.mullvadvpn.lib.model.DefaultDnsOptions
 import net.mullvad.mullvadvpn.lib.model.DnsOptions
 import net.mullvad.mullvadvpn.lib.model.DnsState
+import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
+import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
+import net.mullvad.mullvadvpn.lib.model.HomeImportError
+import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
+import net.mullvad.mullvadvpn.lib.model.HomeImportSource
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.Mtu
 import net.mullvad.mullvadvpn.lib.model.ObfuscationMode
@@ -32,6 +39,8 @@ class SettingsRepository(
     private val managementService: ManagementService,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    private val homeImport = HomeImportInputReader(dispatcher)
+
     val localNetworkStatus
         get() = managementService.localNetworkStatus
 
@@ -129,6 +138,22 @@ class SettingsRepository(
         policy: LocalNetworkAccess,
         expected: LocalNetworkAccess? = null,
     ) = managementService.setLocalNetworkAccess(policy, expected)
+
+    suspend fun previewHomeImport(manual: HomeImportSource.Manual) =
+        managementService.previewHomeImport(manual)
+
+    suspend fun previewHomeImport(paste: String): Either<HomeImportError, HomeImportPreview> =
+        homeImport.fromPaste(paste, managementService::previewHomeImport)
+
+    suspend fun previewHomeImport(
+        openDocument: () -> InputStream?
+    ): Either<HomeImportError, HomeImportPreview> =
+        homeImport.fromDocument(openDocument, managementService::previewHomeImport)
+
+    suspend fun confirmHomeImport(confirmation: HomeImportConfirmation) =
+        managementService.confirmHomeImport(confirmation)
+
+    suspend fun cancelHomeImport(draft: HomeImportDraft) = managementService.cancelHomeImport(draft)
 
     suspend fun setDaitaEnabled(enabled: Boolean) = managementService.setDaitaEnabled(enabled)
 

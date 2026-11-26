@@ -18,6 +18,8 @@ use tokio::{
     io::{self, AsyncWriteExt},
 };
 
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod home_import;
 pub mod home_tunnel;
 pub mod patch;
 
