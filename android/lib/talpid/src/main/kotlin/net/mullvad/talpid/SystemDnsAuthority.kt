@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import java.io.IOException
 import java.net.InetAddress
 import net.mullvad.talpid.model.SystemDnsSnapshot
 
@@ -25,6 +26,7 @@ internal class SystemDnsAuthority(
     private val initial = mutableSetOf<Network>()
     private var selected: Binding? = null
     private var ambiguous: Map<Network, Observation> = emptyMap()
+    private var homeSelection: ((Long, Boolean) -> Unit)? = null
 
     @Synchronized
     @Suppress("DEPRECATION") // Complete the passive callback's initial set on every supported API.
@@ -41,7 +43,8 @@ internal class SystemDnsAuthority(
             manager.registerNetworkCallback(passive, this)
             initial +=
                 manager.allNetworks.filter {
-                    manager.getNetworkCapabilities(it)?.let(::eligible) == true
+                    manager.getNetworkCapabilities(it)?.let { caps -> eligible(caps, request) } ==
+                        true
                 }
             initial.removeAll { networks[it]?.complete == true }
         }
@@ -95,7 +98,7 @@ internal class SystemDnsAuthority(
                             ),
                             AndroidLocalNetworkSource.localTransport(capabilities) != 0,
                         ),
-                    eligible = eligible(capabilities),
+                    eligible = eligible(capabilities, request),
                 )
             refresh()
         }
@@ -150,13 +153,37 @@ internal class SystemDnsAuthority(
             token++
             selected = next
             ambiguous = tied
+            homeSelection?.invoke(token, next != null)
         }
     }
 
-    private fun eligible(capabilities: NetworkCapabilities): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && request != null)
-            requestedModern(capabilities, checkNotNull(request))
-        else requestedLegacy(capabilities)
+    /** Same selector and incarnation as daemon DNS, without granting captured DNS I/O. */
+    var homeSelectionObserver: ((Long, Boolean) -> Unit)?
+        @Synchronized get() = homeSelection
+        @Synchronized
+        set(observer) {
+            homeSelection = null
+            refresh()
+            homeSelection = observer
+            observer?.invoke(token, selected != null)
+        }
+
+    fun resolveHome(expected: Long, host: String): ByteArray? {
+        val network =
+            synchronized(this) {
+                if (current(expected, own = true)) selected?.network else null
+            } ?: return null
+        // Android's per-Network resolver may block. Never hold the observer's lock.
+        val address =
+            try {
+                network.getAllByName(host).firstOrNull()?.address
+            } catch (_: IOException) {
+                null
+            } catch (_: RuntimeException) {
+                null
+            }
+        return address?.takeIf { current(expected, own = true) }
+    }
 
     @Synchronized
     fun current(expected: Long, own: Boolean = false): Boolean {
@@ -196,6 +223,11 @@ internal class SystemDnsAuthority(
     }
 
     companion object {
+        private fun eligible(capabilities: NetworkCapabilities, request: NetworkRequest?): Boolean =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && request != null)
+                requestedModern(capabilities, request)
+            else requestedLegacy(capabilities)
+
         /** Initial enumeration must match the passive request, including its platform defaults. */
         @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
         internal fun requestedModern(

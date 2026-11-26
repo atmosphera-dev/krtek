@@ -24,6 +24,11 @@ use talpid_types::{
 
 use super::{SourceFilter, to_gotatun_peer};
 
+mod roaming;
+#[cfg(test)]
+pub(super) use roaming::Platform;
+pub use roaming::{HomeRoaming, HomeRoamingConfig};
+
 /// Runtime configuration after resolving the endpoint on the selected physical network.
 pub struct HomeDeviceConfig {
     /// Private key of the local Home WireGuard interface.
@@ -50,23 +55,38 @@ pub enum StartError {
     /// GotaTun could not start with the supplied configuration and transport.
     #[error("Home WireGuard device setup failed")]
     Device(#[source] gotatun::device::Error),
+    /// The selected network or owning attempt was retired during setup.
+    #[error("Home network retired during setup")]
+    Retired,
 }
 
 /// A second GotaTun device attached to the Home target of an existing capture.
 pub struct HomeDevice<Udp: UdpTransportFactory> {
     // Drop revokes this exact target before the device's fallback shutdown.
-    control: AttemptControl,
+    control: DetachOnDrop,
+    _retire: Option<Arc<dyn Fn() + Send + Sync>>,
     device: Device<(Udp, HomeSend, SourceFilter<HomeReceive>)>,
 }
 
 impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
     /// Start on the existing capture receipt. The required UDP factory owns physical
     /// preparation; this layer never creates an alternate, unprepared transport.
+    #[cfg(test)]
     pub async fn start(
         broker: &AttachmentBroker,
         receipt: &CaptureReceipt,
         config: HomeDeviceConfig,
         udp: Udp,
+    ) -> Result<Self, StartError> {
+        Self::start_inner(broker, receipt, config, None, |_| udp).await
+    }
+
+    async fn start_inner(
+        broker: &AttachmentBroker,
+        receipt: &CaptureReceipt,
+        config: HomeDeviceConfig,
+        authority: Option<roaming::SetupAuthority<'_>>,
+        udp: impl FnOnce(Arc<AttemptControl>) -> Udp,
     ) -> Result<Self, StartError> {
         let HomeDeviceConfig {
             private_key,
@@ -82,6 +102,12 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         } = broker
             .acquire_target(receipt, RelayTargetId::HOME, assigned, mtu)
             .map_err(StartError::Attachment)?;
+        let control = Arc::new(control);
+        let retire = authority
+            .as_ref()
+            .map(|authority| authority.bind(&control))
+            .transpose()?;
+        let detach = DetachOnDrop(control.clone());
         let attempt = control.capability();
         let buffers = broker.application_buffers();
         let path = TargetPacketPath::new(
@@ -101,7 +127,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         let device = DeviceBuilder::new()
             .with_private_key(StaticSecret::from(private_key.to_bytes()))
             .with_peer(peer)
-            .with_udp(udp)
+            .with_udp(udp(control.clone()))
             .with_ip_pair(
                 HomeSend {
                     transport: send,
@@ -121,17 +147,34 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
             .build()
             .await
             .map_err(StartError::Device)?;
-        if let Err(error) = control.activate_with_receipt(receipt) {
+        let activate = || {
+            control
+                .activate_with_receipt(receipt)
+                .map_err(StartError::Attachment)
+        };
+        let activation = if let Some(authority) = authority {
+            authority
+                .network
+                .with_current(activate)
+                .unwrap_or(Err(StartError::Retired))
+        } else {
+            activate()
+        };
+        if let Err(error) = activation {
             control.detach();
             device.stop().await;
-            return Err(StartError::Attachment(error));
+            return Err(error);
         }
-        Ok(Self { control, device })
+        Ok(Self {
+            control: detach,
+            _retire: retire,
+            device,
+        })
     }
 
     /// Return the capability for this exact attachment attempt.
     pub fn attempt(&self) -> RelayAttempt {
-        self.control.capability()
+        self.control.0.capability()
     }
 
     /// Carrier activation admits packets; only an authenticated handshake establishes connectivity.
@@ -141,18 +184,26 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
             .await
             .iter()
             .any(|peer| peer.stats.last_handshake.is_some())
-            && self.control.current()
+            && self.control.0.current()
     }
 
     /// Detach this attempt without waiting for the device tasks to stop.
     pub fn revoke(&self) {
-        self.control.detach();
+        self.control.0.detach();
     }
 
     /// Revoke this attempt, then stop and join its device tasks.
     pub async fn stop(self) {
         self.revoke();
         self.device.stop().await;
+    }
+}
+
+struct DetachOnDrop(Arc<AttemptControl>);
+
+impl Drop for DetachOnDrop {
+    fn drop(&mut self) {
+        self.0.detach();
     }
 }
 

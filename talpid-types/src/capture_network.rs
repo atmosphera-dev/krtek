@@ -168,6 +168,7 @@ pub struct CaptureNetworkFeed {
     registration: i64,
     state: Mutex<State>,
     lockdown: watch::Sender<bool>,
+    home_network: crate::home_network::HomeNetworkFeed,
 }
 
 impl CaptureNetworkFeed {
@@ -175,6 +176,7 @@ impl CaptureNetworkFeed {
         Arc::new(Self {
             registration,
             lockdown: watch::channel(true).0,
+            home_network: crate::home_network::HomeNetworkFeed::default(),
             state: Mutex::new(State {
                 closed: registration <= 0,
                 last_generation: 0,
@@ -186,6 +188,12 @@ impl CaptureNetworkFeed {
 
     pub fn registration(&self) -> i64 {
         self.registration
+    }
+
+    /// Shares service/daemon registration lifetime only; no capture observation
+    /// is used to select the Home underlay.
+    pub fn home_network(&self) -> &crate::home_network::HomeNetworkFeed {
+        &self.home_network
     }
 
     /// Platform configuration input, never destination or socket authority.
@@ -463,6 +471,7 @@ impl CaptureNetworkFeed {
     }
 
     pub fn close(&self) {
+        self.home_network.close();
         let mut state = self.state.lock().expect("capture feed");
         state.closed = true;
         self.lockdown.send_replace(true);

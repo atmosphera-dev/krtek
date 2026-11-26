@@ -1987,6 +1987,17 @@ impl AttemptControl {
     pub fn live(&self) -> bool {
         !*self.attempt.cancelled.borrow()
     }
+    /// Hold the exact attempt through one nonblocking control I/O operation.
+    /// This permits pending handshakes but excludes retired attempts. `f` must
+    /// not call the platform, reenter the broker or wait for I/O readiness.
+    pub fn with_live<T>(&self, f: impl FnOnce() -> T) -> Option<T> {
+        let inner = self.inner.upgrade()?;
+        let state = inner.state.lock().expect("attachment state");
+        state
+            .attempt(self.attempt.target)
+            .is_some_and(|attempt| Arc::ptr_eq(attempt, &self.attempt) && self.live())
+            .then(f)
+    }
     pub fn capability(&self) -> RelayAttempt {
         self.attempt.owner.capability()
     }

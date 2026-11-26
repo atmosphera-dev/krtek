@@ -4,6 +4,8 @@ use talpid_netstack::address_translation::TranslationError;
 
 #[path = "feedback_integration_tests.rs"]
 mod feedback_integration_tests;
+#[path = "home_roaming_fixture.rs"]
+mod home_roaming_fixture;
 
 fn fixed() -> RelaySources {
     RelaySources {

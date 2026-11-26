@@ -111,6 +111,83 @@ pub struct LocalNetworkPlatform {
 }
 
 impl LocalNetworkPlatform {
+    pub fn home_network(
+        &self,
+    ) -> tokio::sync::watch::Receiver<Option<std::sync::Arc<talpid_types::home_network::HomeNetwork>>>
+    {
+        self.context.capture_network.home_network().subscribe()
+    }
+
+    pub fn resolve_home_endpoint(
+        &self,
+        token: i64,
+        host: &str,
+    ) -> Result<Option<std::net::IpAddr>, Error> {
+        use std::net::IpAddr;
+
+        let env = self
+            .context
+            .jvm
+            .attach_current_thread_as_daemon()
+            .map_err(Error::AttachJvmToThread)?;
+        let name = "resolveHomeEndpoint";
+        handled(&env, name, || {
+            let host = env
+                .new_string(host)
+                .map_err(|e| Error::CallMethod(name, e))?;
+            let host = env.auto_local(JObject::from(host));
+            let bytes = env
+                .call_method(
+                    self.context.vpn_service.as_obj(),
+                    name,
+                    "(JLjava/lang/String;)[B",
+                    &[JValue::Long(token), JValue::Object(host.as_obj())],
+                )
+                .and_then(|value| value.l())
+                .map_err(|e| Error::CallMethod(name, e))?;
+            if bytes.is_null() {
+                return Ok(None);
+            }
+            let bytes = env.auto_local(bytes);
+            let address = env
+                .convert_byte_array(bytes.as_obj().into_inner())
+                .map_err(|e| Error::CallMethod(name, e))?;
+            let address = match address.as_slice() {
+                [a, b, c, d] => IpAddr::from([*a, *b, *c, *d]),
+                bytes if bytes.len() == 16 => {
+                    IpAddr::from(<[u8; 16]>::try_from(bytes).expect("IPv6 bytes"))
+                }
+                _ => return Err(Error::TunnelDeviceError),
+            };
+            Ok(Some(address))
+        })
+    }
+
+    pub fn prepare_home_socket(&self, fd: RawFd, token: i64) -> Result<(), Error> {
+        let env = self
+            .context
+            .jvm
+            .attach_current_thread_as_daemon()
+            .map_err(Error::AttachJvmToThread)?;
+        let name = "prepareHomeSocket";
+        handled(&env, name, || {
+            let code = env
+                .call_method(
+                    self.context.vpn_service.as_obj(),
+                    name,
+                    "(IJ)I",
+                    &[JValue::Int(fd), JValue::Long(token)],
+                )
+                .and_then(|value| value.i())
+                .map_err(|e| Error::CallMethod(name, e))?;
+            if code == 0 {
+                Ok(())
+            } else {
+                Err(Error::TunnelDeviceError)
+            }
+        })
+    }
+
     pub fn system_dns_snapshot(
         &self,
     ) -> Result<Option<crate::android_frontend::SystemDnsSnapshot>, Error> {
