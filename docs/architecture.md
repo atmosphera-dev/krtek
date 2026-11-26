@@ -324,7 +324,7 @@ blocking DNS coverage through callbacks and establishment until both register.
 This does not grant physical or Ordinary authority. Non-Local/non-DNS
 traffic is dropped, and each Ordinary DNS I/O retains its live OS gate.
 Without DNS demand or lockdown, Partial retains host routes only.
-Android 9 retains the DNS-free Partial profile. The
+Android 9 retains the DNS-free Partial profile for both Home DNS path choices. The
 upstream safe blocking MTU is separately 1380. These app-facing address values
 are independent of Mullvad login, key rotation and tunnel assignment.
 Tunnel targets translate to their own assigned addresses; Local uses protected,
@@ -518,6 +518,19 @@ IP nor generates PMTU errors; real peer/network ICMP and its quotations pass
 through translation. Packets retain the exact target attempt through the final
 writer. The assigned source filter and separate private-control path remain
 unchanged.
+
+The Home DNS transport uses the Home tunnel's plaintext side. A bounded port
+ledger survives carrier replacements and DNS reconfiguration, even when Home DNS
+is disabled. For UDP/53, app flows that collide with the configured resolver's
+private range or an owned wire port get a distinct alias. Other app flows keep
+their ports. A recent direct wire tuple cannot be allocated as an alias or private
+port for 30 seconds after its last send. App aliases expire 30 seconds after their
+last send; retired private reservations remain quarantined for 30 seconds. Only
+exhaustion drops a colliding app flow, with a rate-limited warning. Replies and
+ICMP quotations undo app aliases before app address translation. Fragments
+without enough information to prove ownership must not cross the private/app
+boundary. DNS retains the selected input, attempt and capture sink through final
+output; an unavailable Home path never falls back to Local or Mullvad.
 
 Translation discovers address and checksum locations once, without validating
 endpoint-owned checksums, flags, ICMP codes or complete TCP options. Native

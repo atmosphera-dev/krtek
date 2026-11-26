@@ -6,6 +6,7 @@
 pub mod address_translation;
 pub mod buffer_budget;
 pub mod connection_tracker;
+pub mod home_udp_ports;
 mod icmp_quotation;
 pub mod ip_mux;
 pub mod raw_packet;
