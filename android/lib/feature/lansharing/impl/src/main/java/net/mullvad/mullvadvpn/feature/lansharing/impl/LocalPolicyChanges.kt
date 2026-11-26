@@ -6,41 +6,46 @@ import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 
-/** One guarded whole-policy transaction for switches, rule saves and deletion. */
+/** One screen-wide save slot and whole-policy CAS for Local, split DNS and Home. */
 internal class LocalPolicyChanges(
     private val settingsRepository: SettingsRepository,
     private val scope: CoroutineScope,
     private val saving: MutableStateFlow<Boolean>,
     private val error: MutableStateFlow<Int?>,
     private val editorOpen: () -> Boolean,
-    private val onSaved: suspend (closeEditor: Boolean, requestWifi: Boolean?) -> Unit,
 ) {
     /** If the caller has already checked the policy, pass that same snapshot as [current]. */
     fun change(
-        closeEditor: Boolean = false,
-        requestWifi: Boolean? = null,
         current: LocalNetworkAccess? = settingsRepository.settingsUpdates.value?.localNetworkAccess,
+        onEditorSaved: (suspend () -> Unit)? = null,
         update: (LocalNetworkAccess) -> LocalNetworkAccess,
     ) {
         if (saving.value || current == null) return
         // Only an explicit editor replacement may repair a representable invalid policy.
         // Switches cannot turn an unreadable/invalid policy into an editable default.
-        if (!closeEditor && (editorOpen() || current.validationError() != null)) return
+        if (onEditorSaved == null && (editorOpen() || current.validationError() != null)) return
 
         val replacement = update(current)
         if (replacement.validationError() != null) {
             error.value = R.string.local_access_invalid_rule
         } else {
-            saving.value = true
-            error.value = null
-            scope.launch {
-                try {
-                    settingsRepository
-                        .setLocalNetworkAccess(replacement, expected = current)
-                        .fold({ error.value = it.message() }, { onSaved(closeEditor, requestWifi) })
-                } finally {
-                    saving.value = false
-                }
+            save {
+                settingsRepository
+                    .setLocalNetworkAccess(replacement, expected = current)
+                    .fold({ error.value = it.message() }, { onEditorSaved?.invoke() })
+            }
+        }
+    }
+
+    fun save(operation: suspend () -> Unit) {
+        if (saving.value) return
+        saving.value = true
+        error.value = null
+        scope.launch {
+            try {
+                operation()
+            } finally {
+                saving.value = false
             }
         }
     }

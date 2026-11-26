@@ -1,0 +1,105 @@
+package net.mullvad.mullvadvpn.feature.lansharing.impl
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import net.mullvad.mullvadvpn.lib.model.HomeTunnel
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
+
+/** Home policy controls, sharing one editor slot with the import lifecycle. */
+internal class HomeTunnelSettings(
+    private val repository: SettingsRepository,
+    scope: CoroutineScope,
+    private val saving: MutableStateFlow<Boolean>,
+    private val error: MutableStateFlow<Int?>,
+    private val otherEditorOpen: () -> Boolean,
+    private val changes: LocalPolicyChanges,
+) : AutoCloseable {
+    private val editor = MutableStateFlow<HomeTunnelEditor?>(null)
+    val state = editor.asStateFlow()
+    private val imports = HomeImportSettings(repository, scope, saving, error, editor, changes)
+
+    private val policy: LocalNetworkAccess?
+        get() = repository.settingsUpdates.value?.localNetworkAccess
+
+    private val occupied: Boolean
+        get() = editor.value != null || saving.value || otherEditorOpen()
+
+    fun handle(action: HomeTunnelAction) {
+        when (action) {
+            is HomeTunnelAction.Enabled -> enabled(action.profile, action.enabled)
+            is HomeTunnelAction.EditRoutes -> editRoutes(action.profile)
+            is HomeTunnelAction.UpdateRoutes -> updateRoutes(action.prefixes)
+            HomeTunnelAction.SaveRoutes -> saveRoutes()
+            HomeTunnelAction.CloseRoutes ->
+                editRouteState { if (it.dirty) it.copy(confirmDiscard = true) else null }
+            HomeTunnelAction.DiscardRoutes -> editRouteState { null }
+            HomeTunnelAction.KeepRoutes -> editRouteState { it.copy(confirmDiscard = false) }
+            is HomeTunnelAction.BeginImport -> {
+                val current = policy
+                if (!occupied && current != null && current.validationError() == null) {
+                    imports.begin(action.mode)
+                }
+            }
+            is HomeTunnelAction.Import -> imports.handle(action)
+        }
+    }
+
+    override fun close() = imports.clear()
+
+    private fun enabled(profile: HomeTunnel, enabled: Boolean) {
+        if (occupied) return
+        val current = policy ?: return
+        if (current.matches(profile) && profile.enabled != enabled) {
+            changes.change(current = current) { it.withHome(profile.copy(enabled = enabled)) }
+        }
+    }
+
+    private fun editRoutes(profile: HomeTunnel) {
+        if (occupied) return
+        val current = policy ?: return
+        if (current.matches(profile) && current.validationError() == null) {
+            editor.value = HomeTunnelEditor.Routes(profile)
+            error.value = null
+        }
+    }
+
+    private fun updateRoutes(prefixes: List<String>) {
+        when (editor.value) {
+            is HomeTunnelEditor.Import -> imports.updateRoutes(prefixes)
+            is HomeTunnelEditor.Routes ->
+                editRouteState { it.copy(routedPrefixes = prefixes.toList()) }
+            null -> Unit
+        }
+    }
+
+    private fun saveRoutes() {
+        val draft =
+            (editor.value as? HomeTunnelEditor.Routes)?.takeUnless {
+                saving.value || it.confirmDiscard
+            } ?: return
+        val current = policy ?: return
+        when {
+            !current.matches(draft.installed) -> error.value = R.string.local_access_conflict
+            !draft.dirty -> editor.value = null
+            else ->
+                changes.change(current = current, onEditorSaved = { editor.value = null }) {
+                    it.withHome(draft.installed.copy(routedPrefixes = draft.routedPrefixes))
+                }
+        }
+    }
+
+    private fun editRouteState(edit: (HomeTunnelEditor.Routes) -> HomeTunnelEditor.Routes?) {
+        val current = editor.value as? HomeTunnelEditor.Routes ?: return
+        if (!saving.value) {
+            editor.value = edit(current)
+            error.value = null
+        }
+    }
+}
+
+// Only the exact installed profile may be changed, including its secret reference.
+private fun LocalNetworkAccess.matches(profile: HomeTunnel) = homeTunnels.singleOrNull() == profile
+
+private fun LocalNetworkAccess.withHome(profile: HomeTunnel) = copy(homeTunnels = listOf(profile))

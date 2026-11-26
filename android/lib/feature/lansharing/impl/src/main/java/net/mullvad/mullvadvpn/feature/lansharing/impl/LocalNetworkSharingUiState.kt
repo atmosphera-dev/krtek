@@ -15,9 +15,10 @@ data class LocalNetworkSharingUiState(
     val error: Int? = null,
     val deleteTarget: LocalRuleDeleteTarget? = null,
     val splitDnsEditor: SplitDnsEditorState = SplitDnsEditorState(),
+    val homeEditor: HomeTunnelEditor? = null,
 ) {
     val editing: Boolean
-        get() = editor.draft != null || splitDnsEditor.draft != null
+        get() = editor.draft != null || splitDnsEditor.draft != null || homeEditor != null
 
     val policyEditable: Boolean
         get() = policyReadable && policy.validationError() == null
@@ -28,4 +29,8 @@ data class LocalNetworkSharingUiState(
             policyReadable &&
                 policy.validationError() != null &&
                 policy.copy(splitDns = SplitDnsPolicy()).validationError() == null
+
+    // Nested policy, observation and draft fields are not part of the diagnostic contract.
+    override fun toString() =
+        "LocalNetworkSharingUiState(editing=$editing, saving=$saving, error=$error)"
 }
