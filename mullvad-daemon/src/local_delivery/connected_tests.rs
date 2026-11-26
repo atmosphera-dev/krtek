@@ -1973,11 +1973,13 @@ async fn continuation_leaves_off_status_for_the_daemon_notification_boundary() {
             rules: vec![],
             skip_local_rules_for_excluded_apps: true,
             split_dns: Default::default(),
+            home_tunnels: vec![],
         },
         LocalNetworkAccess {
             enabled: true,
             skip_local_rules_for_excluded_apps: true,
             split_dns: Default::default(),
+            home_tunnels: vec![],
             rules: policy()
                 .rules
                 .into_iter()

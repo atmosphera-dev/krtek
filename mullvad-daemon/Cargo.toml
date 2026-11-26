@@ -79,6 +79,8 @@ futures = { workspace = true }
 hickory-net = { workspace = true }
 hickory-proto = { workspace = true }
 ipnetwork = { workspace = true }
+uuid = { version = "1.4.1", features = ["v4"] }
+zeroize = { workspace = true }
 libc = "0.2"
 log = { workspace = true }
 log-panics = "2.0.0"

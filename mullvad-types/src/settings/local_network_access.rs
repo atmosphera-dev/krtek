@@ -7,6 +7,7 @@ use std::{collections::HashSet, fmt, net::IpAddr, str::FromStr};
 use uuid::Uuid;
 
 pub mod eligibility;
+pub mod home_tunnel;
 pub mod split_dns;
 pub mod status;
 
@@ -161,6 +162,8 @@ pub struct LocalNetworkAccess {
     #[serde(default = "default_skip_local_rules_for_excluded_apps")]
     pub skip_local_rules_for_excluded_apps: bool,
     pub split_dns: split_dns::SplitDnsPolicy,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub home_tunnels: Vec<home_tunnel::HomeTunnel>,
 }
 
 fn default_skip_local_rules_for_excluded_apps() -> bool {
@@ -174,6 +177,7 @@ impl Default for LocalNetworkAccess {
             rules: vec![],
             skip_local_rules_for_excluded_apps: default_skip_local_rules_for_excluded_apps(),
             split_dns: split_dns::SplitDnsPolicy::default(),
+            home_tunnels: vec![],
         }
     }
 }
@@ -229,6 +233,8 @@ pub enum PolicyError {
     NameTooLong,
     #[error(transparent)]
     SplitDns(#[from] split_dns::SplitDnsPolicyError),
+    #[error(transparent)]
+    HomeTunnel(#[from] home_tunnel::PolicyError),
 }
 
 impl LocalNetworkAccess {
@@ -237,6 +243,7 @@ impl LocalNetworkAccess {
     pub fn validate(&self) -> Result<(), PolicyError> {
         self.validate_local_rules()?;
         self.split_dns.validate(&self.rules)?;
+        home_tunnel::validate(&self.home_tunnels, &self.rules)?;
         Ok(())
     }
 
@@ -329,6 +336,7 @@ mod tests {
             enabled: true,
             skip_local_rules_for_excluded_apps: true,
             split_dns: Default::default(),
+            home_tunnels: vec![],
             rules: vec![LocalBypassRule {
                 id: Uuid::nil(),
                 name: "test-rule".into(),

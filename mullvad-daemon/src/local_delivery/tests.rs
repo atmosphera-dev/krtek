@@ -66,6 +66,7 @@ pub(crate) fn policy() -> LocalNetworkAccess {
         enabled: true,
         skip_local_rules_for_excluded_apps: true,
         split_dns: Default::default(),
+        home_tunnels: vec![],
         rules: vec![LocalBypassRule {
             id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
             name: "synthetic".into(),

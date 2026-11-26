@@ -1,0 +1,136 @@
+package net.mullvad.talpid
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.system.Os
+import android.system.OsConstants
+import androidx.annotation.Keep
+import java.io.DataInputStream
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Owned by the native daemon. No credential files are included in Android backups. */
+@Keep
+class HomeTunnelVault(noBackupFilesDir: File) {
+    private val root = File(noBackupFilesDir, "home-tunnel-v1")
+
+    @Synchronized
+    fun stage(reference: String, credentials: ByteArray) {
+        try {
+            val entry = entry(reference)
+            check(!entry.exists())
+            if (root.mkdir()) syncDirectory(checkNotNull(root.parentFile))
+            check(root.isDirectory)
+            val key = loadKey() ?: createKey()
+            val ciphertext = HomeTunnelEnvelope.seal(key, reference, credentials)
+            val tmp = Files.createTempFile(root.toPath(), "pending-", ".sealed").toFile()
+            try {
+                tmp.outputStream().use {
+                    it.write(ciphertext)
+                    it.fd.sync()
+                }
+                Files.move(tmp.toPath(), entry.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                syncDirectory(root)
+            } finally {
+                Files.deleteIfExists(tmp.toPath())
+            }
+        } finally {
+            credentials.fill(0)
+        }
+    }
+
+    @Synchronized
+    fun read(reference: String): ByteArray {
+        val key = loadKey() ?: throw IOException("Home credential key unavailable")
+        val ciphertext = ByteArray(HomeTunnelEnvelope.SEALED_SIZE)
+        DataInputStream(entry(reference).inputStream()).use {
+            it.readFully(ciphertext)
+            require(it.read() == -1)
+        }
+        return HomeTunnelEnvelope.open(key, reference, ciphertext)
+    }
+
+    @Synchronized
+    fun discard(reference: String) {
+        Files.deleteIfExists(entry(reference).toPath())
+    }
+
+    private fun entry(reference: String): File {
+        val parts = reference.split('/')
+        require(parts.size == 2 && parts.all { UUID.fromString(it).toString() == it })
+        return File(root, "${parts[0]}-${parts[1]}.sealed")
+    }
+
+    private fun loadKey(): SecretKey? =
+        KeyStore.getInstance(ANDROID_KEYSTORE).run {
+            load(null)
+            getKey(KEY_ALIAS, null) as SecretKey?
+        }
+
+    private fun createKey(): SecretKey =
+        KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE).run {
+            init(
+                KeyGenParameterSpec.Builder(
+                        KEY_ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                    )
+                    .setKeySize(KEY_BITS)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .build()
+            )
+            generateKey()
+        }
+
+    private fun syncDirectory(directory: File) {
+        val fd = Os.open(directory.path, OsConstants.O_RDONLY, 0)
+        try {
+            Os.fsync(fd)
+        } finally {
+            Os.close(fd)
+        }
+    }
+
+    private companion object {
+        const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val KEY_ALIAS = "krtek-home-tunnel-v1"
+        const val KEY_BITS = 256
+    }
+}
+
+internal object HomeTunnelEnvelope {
+    private const val ALGORITHM = "AES/GCM/NoPadding"
+    private const val TAG_BITS = 128
+    private const val NONCE_SIZE = 12
+    private const val CREDENTIAL_SIZE = 65
+    const val SEALED_SIZE = NONCE_SIZE + CREDENTIAL_SIZE + TAG_BITS / Byte.SIZE_BITS
+
+    fun seal(key: SecretKey, reference: String, plaintext: ByteArray): ByteArray {
+        require(plaintext.size == CREDENTIAL_SIZE)
+        val cipher = Cipher.getInstance(ALGORITHM)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val nonce = cipher.iv
+        check(nonce.size == NONCE_SIZE)
+        cipher.updateAAD(aad(reference))
+        return nonce + cipher.doFinal(plaintext)
+    }
+
+    fun open(key: SecretKey, reference: String, ciphertext: ByteArray): ByteArray {
+        require(ciphertext.size == SEALED_SIZE)
+        val cipher = Cipher.getInstance(ALGORITHM)
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, ciphertext, 0, NONCE_SIZE))
+        cipher.updateAAD(aad(reference))
+        return cipher.doFinal(ciphertext, NONCE_SIZE, SEALED_SIZE - NONCE_SIZE)
+    }
+
+    private fun aad(reference: String): ByteArray =
+        "krtek/home-tunnel/v1/$reference".encodeToByteArray()
+}

@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.app.service
 
 import net.mullvad.mullvadvpn.lib.endpoint.ApiEndpointOverride
+import net.mullvad.talpid.HomeTunnelVault
 
 object MullvadDaemon {
     init {
@@ -15,6 +16,7 @@ object MullvadDaemon {
         cacheDirectory: String,
         apiEndpointOverride: ApiEndpointOverride?,
         extraMetadata: Map<String, String>,
+        homeVault: HomeTunnelVault = HomeTunnelVault(vpnService.noBackupFilesDir),
     )
 
     external fun shutdown()

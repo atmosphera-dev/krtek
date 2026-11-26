@@ -8,6 +8,7 @@ fn policy() -> LocalNetworkAccess {
         enabled: true,
         skip_local_rules_for_excluded_apps: false,
         split_dns: Default::default(),
+        home_tunnels: vec![],
         rules: vec![LocalBypassRule {
             id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
             name: "private-rule-marker".into(),

@@ -3524,10 +3524,12 @@ dependencies = [
  "tokio-stream",
  "tracing-appender",
  "tracing-subscriber",
+ "uuid",
  "winapi",
  "windows-service",
  "windows-sys 0.61.2",
  "winresource",
+ "zeroize",
 ]
 
 [[package]]
@@ -3636,6 +3638,7 @@ dependencies = [
  "talpid-types",
  "thiserror 2.0.19",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
@@ -3668,6 +3671,7 @@ dependencies = [
  "chrono",
  "futures",
  "hyper-util",
+ "ipnetwork",
  "log",
  "mullvad-paths",
  "mullvad-types",

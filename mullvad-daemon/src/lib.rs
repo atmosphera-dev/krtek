@@ -746,6 +746,8 @@ pub struct Daemon {
     management_interface: ManagementInterfaceServer,
     migration_complete: migrations::MigrationComplete,
     settings: SettingsPersister,
+    #[cfg(target_os = "android")]
+    home_vault: Box<dyn settings::home_tunnel::Vault>,
     account_history: account_history::AccountHistory,
     device_checker: device::TunnelStateChangeHandler,
     account_manager: device::AccountManagerHandle,
@@ -773,10 +775,34 @@ pub struct DaemonConfig {
     pub endpoint: ApiEndpoint,
     #[cfg(target_os = "android")]
     pub android_context: AndroidContext,
+    #[cfg(target_os = "android")]
+    pub home_vault: Box<dyn settings::home_tunnel::Vault>,
     pub log_handle: logging::LogHandle,
 }
 
 impl Daemon {
+    /// The daemon owns the transaction; control-plane callers never receive key material.
+    #[cfg(target_os = "android")]
+    pub async fn save_home_tunnel(
+        &mut self,
+        profile: mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel,
+        credentials: settings::home_tunnel::Credentials,
+        expected: &LocalNetworkAccess,
+    ) -> Result<settings::MadeChanges, settings::Error> {
+        self.settings
+            .save_home_tunnel(self.home_vault.as_ref(), profile, credentials, expected)
+            .await
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn read_home_credentials(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<settings::home_tunnel::Credentials, settings::home_tunnel::Unavailable> {
+        self.settings
+            .read_home_credentials(self.home_vault.as_ref(), id)
+    }
+
     pub async fn start(
         config: DaemonConfig,
         daemon_command_channel: DaemonCommandChannel,
@@ -1174,6 +1200,8 @@ impl Daemon {
             management_interface,
             migration_complete,
             settings,
+            #[cfg(target_os = "android")]
+            home_vault: config.home_vault,
             account_history,
             device_checker: device::TunnelStateChangeHandler::new(account_manager.clone()),
             account_manager,

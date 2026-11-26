@@ -585,6 +585,23 @@ message LocalNetworkAccess {
   optional bool skip_local_rules_for_excluded_apps = 3;
   // Absent in old settings/clients means disabled, with no configured authority.
   SplitDnsPolicy split_dns = 4;
+  repeated HomeTunnel home_tunnels = 5;
+}
+
+// Public policy/CAS record. No private key or preshared key fields.
+message HomeTunnel {
+  string id = 1;
+  bool enabled = 2;
+  repeated string routed_prefixes = 3;
+  repeated string peer_allowed_ips = 4;
+  repeated string addresses = 5;
+  string endpoint_host = 6;
+  uint32 endpoint_port = 7;
+  bytes peer_public_key = 8;
+  optional uint32 persistent_keepalive = 9;
+  optional uint32 mtu = 10;
+  repeated string dns_servers = 11;
+  string secret_ref = 12;
 }
 
 message LocalNetworkPolicyUpdate {

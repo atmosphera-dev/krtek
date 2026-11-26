@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 jnix = { version = "0.5.1", features = ["derive"] }
+zeroize = { workspace = true }
 log = { workspace = true }
 log-panics = "2"
 mullvad-api = { path = "../mullvad-api" }
