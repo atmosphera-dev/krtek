@@ -73,7 +73,7 @@ impl Observation {
             lease,
             sources: config.sources(),
             dns_servers: match config {
-                CaptureConfig::Partial(config) => config.dns_servers.clone(),
+                CaptureConfig::Partial(config, _) => config.dns_servers.clone(),
                 _ => Vec::new(),
             },
             mtu: config.mtu(),

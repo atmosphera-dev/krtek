@@ -157,7 +157,7 @@ async fn carrier_ready_forwards_before_up_without_dropping_pending_ingress() {
     let enabled = Arc::new(AtomicBool::new(false));
     let policy = enabled.clone();
     if let CaptureConfig::Secured { disposition, .. } = &mut config {
-        *disposition = Arc::new(move |destination| {
+        *disposition = Arc::new(move |_, destination| {
             if policy.load(SeqCst) && destination.is_loopback() {
                 CaptureDisposition::Local
             } else {
@@ -276,7 +276,7 @@ fn configuration(broker: &AttachmentBroker) -> CaptureConfig {
     CaptureConfig::Secured {
         broker: broker.clone(),
         request: broker.pending_request().unwrap(),
-        disposition: Arc::new(|destination| {
+        disposition: Arc::new(|_, destination| {
             if destination.is_loopback() {
                 CaptureDisposition::Local
             } else {
@@ -725,7 +725,7 @@ async fn unsupported_capture_formats_never_admit_packets_and_retain_failed_relea
             let config = if secured {
                 managed
             } else {
-                CaptureConfig::Partial(routes().into())
+                CaptureConfig::local_only(routes().into())
             };
             let authority = Arc::new(Authority::default());
             let (address, mut hits, echo) = udp_echo(false).await;
@@ -880,7 +880,7 @@ fn managed(broker: &AttachmentBroker) -> (ConfigurationRequest, CaptureConfig) {
     let config = CaptureConfig::Secured {
         broker: broker.clone(),
         request: broker.pending_request().unwrap(),
-        disposition: Arc::new(|destination| {
+        disposition: Arc::new(|_, destination| {
             if destination.is_loopback() {
                 CaptureDisposition::Local
             } else {

@@ -11,7 +11,7 @@ async fn home_tunnel_mtu_and_saturated_ingress_do_not_block_sibling_capture() {
     let CaptureConfig::Secured { disposition, .. } = &mut config else {
         unreachable!()
     };
-    *disposition = Arc::new(|destination| {
+    *disposition = Arc::new(|_, destination| {
         CaptureDisposition::Tunnel(
             if destination == IpAddr::from([8, 8, 8, 8]) || destination.is_ipv6() {
                 RelayTargetId::HOME
@@ -103,7 +103,7 @@ async fn one_local_tcp_and_udp_engine_outlives_target_cancel_detach_and_replacem
     let (mut request, mut config) = managed(&broker);
     let second = RelayTargetId::new(2).unwrap();
     if let CaptureConfig::Secured { disposition, .. } = &mut config {
-        *disposition = Arc::new(move |destination| {
+        *disposition = Arc::new(move |_, destination| {
             if destination.is_loopback() {
                 CaptureDisposition::Local
             } else if destination == "8.8.8.8".parse::<IpAddr>().unwrap() {

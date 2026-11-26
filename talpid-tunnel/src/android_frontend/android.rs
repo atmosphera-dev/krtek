@@ -31,7 +31,7 @@ impl FrontendPlatform for LocalNetworkPlatform {
     }
     fn open(&self, generation: i64, config: &CaptureConfig) -> io::Result<AppliedTun> {
         match config {
-            CaptureConfig::Partial(config) => self.open_frontend(generation, config),
+            CaptureConfig::Partial(config, _) => self.open_frontend(generation, config),
             CaptureConfig::Router { config, .. } => {
                 self.open_secured_frontend(generation, config.clone())
             }
@@ -53,7 +53,7 @@ impl FrontendPlatform for LocalNetworkPlatform {
         config: &CaptureConfig,
     ) -> CaptureHandover {
         let config = match config {
-            CaptureConfig::Partial(config) => FrontendHandoverConfig::Partial(config),
+            CaptureConfig::Partial(config, _) => FrontendHandoverConfig::Partial(config),
             CaptureConfig::Router { config, .. } => FrontendHandoverConfig::Secured(config.clone()),
             CaptureConfig::Secured { request, .. } => {
                 FrontendHandoverConfig::Secured(request.config().clone())

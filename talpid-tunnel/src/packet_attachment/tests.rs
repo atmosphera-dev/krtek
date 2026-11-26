@@ -412,7 +412,7 @@ async fn ordinary_ingress_retains_the_dns_admission_scope_through_handoff() {
     let baseline = f.application.used();
     let (_scope, dns) = original();
     lease
-        .ingress_original(RelayTargetId::MULLVAD, dns)
+        .ingress_original(app.ip(), dns)
         .unwrap()
         .try_send()
         .unwrap();
@@ -427,7 +427,7 @@ async fn ordinary_ingress_retains_the_dns_admission_scope_through_handoff() {
     for revoke_after_dequeue in [false, true] {
         let (scope, dns) = original();
         lease
-            .ingress_original(RelayTargetId::MULLVAD, dns)
+            .ingress_original(app.ip(), dns)
             .unwrap()
             .try_send()
             .unwrap();

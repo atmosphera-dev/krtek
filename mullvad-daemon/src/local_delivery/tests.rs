@@ -500,7 +500,7 @@ fn local_route_union_preserves_upstream_exceptions_and_family_scope() {
         partial.router_config().is_none(),
         "Local-only acquired DNS/default routes"
     );
-    let talpid_tunnel::android_frontend::CaptureConfig::Partial(config) =
+    let talpid_tunnel::android_frontend::CaptureConfig::Partial(config, _) =
         partial.into_frontend(authority())
     else {
         panic!("Local-only")

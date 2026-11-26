@@ -19,22 +19,37 @@ pub enum CaptureDropReason {
     NoTarget,
 }
 
+pub type CaptureClassifier = Arc<dyn Fn(IpAddr, IpAddr) -> CaptureDisposition + Send + Sync>;
+
 #[derive(Clone)]
 pub enum CaptureConfig {
-    Partial(crate::tun_provider::PartialConfig),
+    Partial(crate::tun_provider::PartialConfig, CaptureClassifier),
     /// Capture owned independently of any tunnel's configuration request.
     Router {
         config: TunConfig,
-        disposition: Arc<dyn Fn(IpAddr) -> CaptureDisposition + Send + Sync>,
+        disposition: CaptureClassifier,
     },
     Secured {
         broker: AttachmentBroker,
         request: PendingCaptureRequest,
-        disposition: Arc<dyn Fn(IpAddr) -> CaptureDisposition + Send + Sync>,
+        disposition: CaptureClassifier,
     },
 }
 
 impl CaptureConfig {
+    #[cfg(test)]
+    pub(super) fn local_only(config: crate::tun_provider::PartialConfig) -> Self {
+        Self::Partial(config, Arc::new(|_, _| CaptureDisposition::Local))
+    }
+
+    pub(super) fn disposition(&self, source: IpAddr, destination: IpAddr) -> CaptureDisposition {
+        match self {
+            Self::Partial(_, disposition)
+            | Self::Router { disposition, .. }
+            | Self::Secured { disposition, .. } => disposition(source, destination),
+        }
+    }
+
     pub(super) fn applied(&self, profile: crate::tun_provider::AndroidTunConfig) -> Self {
         let mut config = self.secured_config().expect("full applied profile").clone();
         config.addresses = profile.addresses;
@@ -47,7 +62,7 @@ impl CaptureConfig {
             Self::Router { disposition, .. } | Self::Secured { disposition, .. } => {
                 disposition.clone()
             }
-            Self::Partial(_) => unreachable!(),
+            Self::Partial(..) => unreachable!(),
         };
         Self::Router {
             config,
@@ -82,14 +97,14 @@ impl CaptureConfig {
 
     pub(super) fn request(&self) -> Option<&PendingCaptureRequest> {
         match self {
-            Self::Partial(_) | Self::Router { .. } => None,
+            Self::Partial(..) | Self::Router { .. } => None,
             Self::Secured { request, .. } => Some(request),
         }
     }
 
     pub fn secured_config(&self) -> Option<&TunConfig> {
         match self {
-            Self::Partial(_) => None,
+            Self::Partial(..) => None,
             Self::Router { config, .. } => Some(config),
             Self::Secured { request, .. } => Some(request.config()),
         }

@@ -215,6 +215,26 @@ struct ReceiveRecord {
 type RetiredReceive = (ReceiveKey, u64, Arc<dyn RelayBufferReservation>);
 
 impl Inputs {
+    fn reserved(&self, destination: IpAddr) -> bool {
+        self.capture.as_ref().is_some_and(|capture| {
+            capture
+                .reserved
+                .iter()
+                .any(|prefix| prefix.contains(destination))
+        })
+    }
+
+    fn selects_local(&self, destination: IpAddr) -> bool {
+        self.policy.enabled
+            && self.policy.validate_local_rules().is_ok()
+            && !self.reserved(destination)
+            && !destination.is_unspecified()
+            && !destination.is_loopback()
+            && !destination.is_multicast()
+            && !matches!(destination, IpAddr::V4(ip) if ip.is_broadcast())
+            && self.policy.matching_rules(destination).next().is_some()
+    }
+
     fn compile_dns(policy: &LocalNetworkAccess) -> Option<Arc<SuffixMatcher>> {
         if !policy.split_dns.enabled {
             return None;
@@ -443,6 +463,53 @@ pub struct DeliveryAuthority {
 }
 
 impl DeliveryAuthority {
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+    fn capture_destination(
+        &self,
+        source: IpAddr,
+        destination: IpAddr,
+    ) -> talpid_tunnel::android_frontend::CaptureDisposition {
+        use talpid_tunnel::android_frontend::{CaptureDisposition, CaptureDropReason};
+        use talpid_types::relay_flow::RelayTargetId;
+
+        let inputs = self.inputs.read().unwrap();
+        if !inputs.reserved(destination)
+            && inputs
+                .policy
+                .selected_home_routes()
+                .any(|route| route.contains(destination))
+        {
+            if inputs.observation_confirmed
+                && inputs
+                    .grant_for(source, destination, ReceivePurpose::Local)
+                    .is_ok()
+            {
+                return CaptureDisposition::Local;
+            }
+            // Selected ranges stay private even while disabled or between carriers.
+            return if inputs
+                .policy
+                .home_tunnels
+                .first()
+                .is_some_and(|home| home.enabled)
+                && inputs
+                    .capture
+                    .as_ref()
+                    .and_then(|capture| capture.broker.as_ref())
+                    .is_some_and(AttachmentBroker::home_ready)
+            {
+                CaptureDisposition::Tunnel(RelayTargetId::HOME)
+            } else {
+                CaptureDisposition::Drop(CaptureDropReason::NoTarget)
+            };
+        }
+        if inputs.selects_local(destination) {
+            CaptureDisposition::Local
+        } else {
+            CaptureDisposition::Tunnel(RelayTargetId::MULLVAD)
+        }
+    }
+
     pub fn new(policy: &LocalNetworkAccess, preparer: Arc<SocketPreparer>) -> Self {
         Self {
             inputs: RwLock::new(Inputs {
@@ -780,20 +847,7 @@ impl LocalAuthority for DeliveryAuthority {
 
     fn disposition(&self, destination: IpAddr) -> Disposition {
         let inputs = self.inputs.read().unwrap();
-        if inputs.policy.enabled
-            && inputs.policy.validate_local_rules().is_ok()
-            && !inputs.capture.as_ref().is_some_and(|capture| {
-                capture
-                    .reserved
-                    .iter()
-                    .any(|prefix| prefix.contains(destination))
-            })
-            && !destination.is_unspecified()
-            && !destination.is_loopback()
-            && !destination.is_multicast()
-            && !matches!(destination, IpAddr::V4(ip) if ip.is_broadcast())
-            && inputs.policy.matching_rules(destination).next().is_some()
-        {
+        if inputs.selects_local(destination) {
             Disposition::Local
         } else {
             Disposition::Drop
@@ -1012,16 +1066,12 @@ impl DeliveryConfig {
         self,
         classifier: Arc<DeliveryAuthority>,
     ) -> talpid_tunnel::android_frontend::CaptureConfig {
-        use talpid_tunnel::android_frontend::{CaptureConfig, CaptureDisposition};
-        let disposition = Arc::new(move |destination| {
-            if classifier.disposition(destination) == Disposition::Local {
-                CaptureDisposition::Local
-            } else {
-                CaptureDisposition::Tunnel(talpid_types::relay_flow::RelayTargetId::MULLVAD)
-            }
+        use talpid_tunnel::android_frontend::CaptureConfig;
+        let disposition = Arc::new(move |source, destination| {
+            classifier.capture_destination(source, destination)
         });
         match self {
-            Self::Partial(routes) => CaptureConfig::Partial(routes),
+            Self::Partial(routes) => CaptureConfig::Partial(routes, disposition),
             Self::Router(config) => CaptureConfig::Router {
                 config,
                 disposition,

@@ -611,7 +611,8 @@ impl AttachmentBroker {
 
     /// Latest route input for future target requests. Existing requests stay
     /// immutable; the daemon hands live capture changes to its retained owner.
-    /// Updating Local routes never resumes a paused target.
+    /// Despite the existing name, this is the Local and selected Home union.
+    /// Updating private routes never resumes a paused target.
     pub fn set_local_routes(
         &self,
         routes: Vec<ipnetwork::IpNetwork>,
@@ -632,6 +633,7 @@ impl AttachmentBroker {
         Ok(())
     }
 
+    /// Current private-route union (Local and selected Home).
     pub fn local_routes(&self) -> Vec<ipnetwork::IpNetwork> {
         self.inner
             .state
@@ -1059,6 +1061,16 @@ impl AttachmentBroker {
     /// acquiring a carrier. An unbound or suspended capture cannot admit one.
     pub fn home_admission(&self) -> Option<HomeCaptureAdmission> {
         self.inner.home_changes.borrow().clone()
+    }
+
+    /// Classifier probe only; the packet lease independently checks exact admission.
+    pub fn home_ready(&self) -> bool {
+        self.inner
+            .state
+            .lock()
+            .expect("attachment state")
+            .attempt(RelayTargetId::HOME)
+            .is_some_and(|attempt| attempt.owner.capability().current())
     }
 
     /// Watch exact Home sink epochs, not Ordinary readiness. A rollback
@@ -1636,17 +1648,28 @@ impl CaptureLease {
         target: RelayTargetId,
         bytes: &[u8],
     ) -> Result<PendingIngress, AttachmentError> {
-        self.pending_ingress(target, |buffers| {
+        self.pending_ingress(target, None, |buffers| {
+            RelayBuffer::copy_from(bytes, buffers).map(OutboundPacket::Ordinary)
+        })
+    }
+
+    pub(crate) fn ingress_packet(
+        &self,
+        target: RelayTargetId,
+        source: std::net::IpAddr,
+        bytes: &[u8],
+    ) -> Result<PendingIngress, AttachmentError> {
+        self.pending_ingress(target, Some(source), |buffers| {
             RelayBuffer::copy_from(bytes, buffers).map(OutboundPacket::Ordinary)
         })
     }
 
     pub(crate) fn ingress_original(
         &self,
-        target: RelayTargetId,
+        source: std::net::IpAddr,
         original: RelayIngressOriginal,
     ) -> Result<PendingIngress, AttachmentError> {
-        self.pending_ingress(target, |buffers| {
+        self.pending_ingress(RelayTargetId::MULLVAD, Some(source), |buffers| {
             original.copy_to(buffers).map(OutboundPacket::Original)
         })
     }
@@ -1654,6 +1677,7 @@ impl CaptureLease {
     fn pending_ingress(
         &self,
         target: RelayTargetId,
+        source: Option<std::net::IpAddr>,
         copy: impl FnOnce(&dyn RelayBufferAllocator) -> Result<OutboundPacket, RelayFlowError>,
     ) -> Result<PendingIngress, AttachmentError> {
         let state = self.inner.state.lock().expect("attachment state");
@@ -1670,7 +1694,8 @@ impl CaptureLease {
             .as_ref()
             .and_then(|owner| owner.capability().sink())
             .ok_or(AttachmentError::OrdinaryUnready)?;
-        let (request, bridge) = if let Some(attempt) = state.attempt(target) {
+        let attempt = state.attempt(target);
+        let (request, bridge) = if let Some(attempt) = attempt {
             (None, &attempt.bridge)
         } else if target == RelayTargetId::MULLVAD && !state.paused {
             let request = capture
@@ -1687,6 +1712,24 @@ impl CaptureLease {
         })
         {
             return Err(AttachmentError::OrdinaryUnready);
+        }
+        // The fixed capture addresses may include a family added solely for
+        // private routing. Check the exact Ordinary request before queueing.
+        if target == RelayTargetId::MULLVAD
+            && source.is_some_and(|source| {
+                !attempt
+                    .and_then(|attempt| attempt.configuration.as_ref())
+                    .or(request)
+                    .is_some_and(|configuration| {
+                        configuration
+                            .target_config
+                            .addresses
+                            .iter()
+                            .any(|assigned| assigned.is_ipv4() == source.is_ipv4())
+                    })
+            })
+        {
+            return Err(AttachmentError::Invalid);
         }
         let queues = bridge.queues.lock().expect("attachment queues");
         if queues.retired {

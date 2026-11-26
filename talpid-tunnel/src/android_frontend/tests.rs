@@ -98,7 +98,7 @@ impl FrontendPlatform for Platform {
         assert!(generation > 0);
         self.generation.store(generation as u64, SeqCst);
         let routes = match config {
-            CaptureConfig::Partial(config) => config.routes.clone(),
+            CaptureConfig::Partial(config, _) => config.routes.clone(),
             CaptureConfig::Router { config, .. } => {
                 config.routes.iter().map(ToString::to_string).collect()
             }
@@ -230,7 +230,7 @@ async fn start<A: LocalAuthority>(
 ) -> io::Result<FrontendOwner> {
     let mut owner = FrontendOwner::start(
         platform,
-        CaptureConfig::Partial(routes.into()),
+        CaptureConfig::local_only(routes.into()),
         forwarder,
         updates,
         managed::broker(),
@@ -1240,7 +1240,7 @@ async fn release_failure_retains_ownership_until_explicit_joined_retry() {
         let (_updates, rx) = watch::channel(0);
         let mut owner = FrontendOwner::start(
             platform.clone(),
-            CaptureConfig::Partial(routes().into()),
+            CaptureConfig::local_only(routes().into()),
             test_forwarder(Arc::new(Authority::default())),
             rx.clone(),
             managed::broker(),
@@ -1267,7 +1267,7 @@ async fn release_failure_retains_ownership_until_explicit_joined_retry() {
         assert_eq!(platform.closed.load(SeqCst), 1);
         assert!(
             platform
-                .open(1, &CaptureConfig::Partial(routes().into()))
+                .open(1, &CaptureConfig::local_only(routes().into()))
                 .is_err(),
             "replacement admitted before release"
         );
@@ -1320,7 +1320,7 @@ async fn cancelled_readiness_and_stop_keep_the_recovery_owner() {
             inner: platform.clone(),
             pause: pause.clone(),
         }),
-        CaptureConfig::Partial(routes().into()),
+        CaptureConfig::local_only(routes().into()),
         test_forwarder(Arc::new(Authority::default())),
         rx,
         managed::broker(),
