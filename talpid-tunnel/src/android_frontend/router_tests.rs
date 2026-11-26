@@ -2,6 +2,101 @@ use super::*;
 use talpid_types::relay_flow::{RelaySources, RelayTargetId};
 
 #[tokio::test]
+async fn home_tunnel_mtu_and_saturated_ingress_do_not_block_sibling_capture() {
+    use crate::packet_attachment::PACKET_CAPACITY;
+
+    let (platform, peer) = Platform::new();
+    let broker = broker();
+    let (mut request, mut config) = managed(&broker);
+    let CaptureConfig::Secured { disposition, .. } = &mut config else {
+        unreachable!()
+    };
+    *disposition = Arc::new(|destination| {
+        CaptureDisposition::Tunnel(
+            if destination == IpAddr::from([8, 8, 8, 8]) || destination.is_ipv6() {
+                RelayTargetId::HOME
+            } else {
+                RelayTargetId::MULLVAD
+            },
+        )
+    });
+    let (_updates, updates) = watch::channel(0);
+    let mut owner = FrontendOwner::start(
+        platform,
+        config,
+        managed_forwarder(Arc::new(Authority::default())),
+        updates,
+        broker.clone(),
+    )
+    .unwrap();
+    bounded(owner.ready()).await.unwrap();
+    let outcome = bounded(request.configured_result()).await.unwrap();
+    let receipt = outcome.receipt;
+    assert_eq!(outcome.applied.mtu, 1440);
+    let mut mullvad = broker.acquire(&receipt).unwrap();
+    mullvad.control.activate().unwrap();
+    let home_sources = RelaySources {
+        ipv4: Some("10.77.0.2".parse().unwrap()),
+        ipv6: Some("fd77::2".parse().unwrap()),
+    };
+    let home = broker
+        .acquire_target(&receipt, RelayTargetId::HOME, home_sources, 1280)
+        .unwrap();
+    home.control.activate().unwrap();
+    let mut small = raw(253, b"saturated-home");
+    small[16..20].copy_from_slice(&[8, 8, 8, 8]);
+    for _ in 0..=PACKET_CAPACITY {
+        bounded(send(&peer, &small)).await;
+    }
+
+    for v4 in [true, false] {
+        let mut oversized = if v4 {
+            raw(253, &[1; 1301])
+        } else {
+            raw_ipv6(253, &[1; 1301])
+        };
+        let header = if v4 { 20 } else { 40 };
+        if v4 {
+            let len = oversized.len() as u16;
+            oversized[2..4].copy_from_slice(&len.to_be_bytes());
+            oversized[6..8].copy_from_slice(&0x4000u16.to_be_bytes());
+            oversized[16..20].copy_from_slice(&[8, 8, 8, 8]);
+        } else {
+            oversized[4..6].copy_from_slice(&1301u16.to_be_bytes());
+        }
+        bounded(send(&peer, &oversized)).await;
+        let feedback = bounded(receive(&peer)).await;
+        assert_eq!(
+            feedback[header..header + 2],
+            if v4 { [3, 4] } else { [2, 0] }
+        );
+        assert_eq!(&feedback[header + 6..header + 8], &1280u16.to_be_bytes());
+        assert_eq!(
+            &feedback[header + 8..],
+            &oversized[..feedback.len() - header - 8]
+        );
+    }
+
+    // Home still has no consumer; the next full-size Ordinary packet reaches
+    // its target and returns via the unchanged descriptor.
+    let ordinary = raw(253, &[2; 1420]);
+    bounded(send(&peer, &ordinary)).await;
+    bounded(mullvad.receive.recv())
+        .await
+        .unwrap()
+        .handoff(|bytes| assert_eq!(bytes, ordinary))
+        .unwrap();
+    mullvad.send.try_send(&ordinary).unwrap();
+    assert_eq!(bounded(receive(&peer)).await, ordinary);
+    assert_eq!(mullvad.control.capability().mtu(), 1440);
+    home.control.detach();
+    assert!(bounded(home.send.ready()).await.is_err());
+    assert!(mullvad.control.current());
+    request.transport_joined();
+    bounded(owner.stop()).await.unwrap();
+}
+
+#[tokio::test]
 async fn one_local_tcp_and_udp_engine_outlives_target_cancel_detach_and_replacement() {
     let (platform, peer) = Platform::new();
     let broker = broker();

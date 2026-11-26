@@ -205,7 +205,7 @@ struct CaptureState {
     live: bool,
     sink: Option<RelaySink>,
     last_sink: u64,
-    socket_revision: u64,
+    sink_revision: u64,
     attempts: [Weak<Attempt>; MAX_TARGETS],
 }
 
@@ -255,7 +255,7 @@ impl RelayCapture {
                 active.then(|| RelaySocketContext {
                     attempt: RelayAttempt(attempt),
                     sink: state.sink.clone().expect("checked sink"),
-                    revision: state.socket_revision,
+                    revision: state.sink_revision,
                 })
             })
     }
@@ -394,7 +394,7 @@ impl RelayCaptureOwner {
                 live: true,
                 sink: None,
                 last_sink: 0,
-                socket_revision: 0,
+                sink_revision: 0,
                 attempts: std::array::from_fn(|_| Weak::new()),
             }),
             _charge: charge,
@@ -488,10 +488,10 @@ impl RelayCaptureOwner {
             return Err(RelayFlowError::Stale);
         }
         state.sink = None;
-        state.socket_revision = state
-            .socket_revision
+        state.sink_revision = state
+            .sink_revision
             .checked_add(1)
-            .expect("capture socket revision exhausted");
+            .expect("capture sink revision exhausted");
         let records = sink_records(&state, false, "sink-suspended");
         drop(state);
         emit_records(records);
@@ -809,6 +809,7 @@ impl RelayAttempt {
             storage: Arc::new(bytes),
             attempt: self.clone(),
             admission,
+            sink_revision: None,
             consumed: false,
         })
     }
@@ -833,7 +834,7 @@ impl RelaySocketContext {
         let capture = self.attempt.0.capture.state.lock().expect("capture state");
         let phase = self.attempt.0.phase.lock().expect("attempt state");
         if !capture.live
-            || capture.socket_revision != self.revision
+            || capture.sink_revision != self.revision
             || !capture
                 .sink
                 .as_ref()
@@ -872,6 +873,11 @@ impl RelayIngressOriginal {
             self.admission.clone(),
         ))
     }
+
+    /// Replace bytes while retaining the original's exact admission grant.
+    pub fn with_bytes(self, bytes: RelayBuffer) -> Self {
+        Self::new(bytes, self.admission)
+    }
 }
 
 /// Run under the admission read guard, after any broker/capture/attempt locks.
@@ -895,6 +901,7 @@ pub struct RelayPacket {
     storage: Arc<RelayBuffer>,
     attempt: RelayAttempt,
     admission: Option<Arc<dyn RelayIngressAdmission>>,
+    sink_revision: Option<u64>,
     consumed: bool,
 }
 
@@ -913,6 +920,23 @@ pub enum RelayWriteOutcome {
 }
 
 impl RelayPacket {
+    /// Capture-generated feedback describes a read from this sink, unlike
+    /// authenticated return data. It cannot survive even a rolled-back handover.
+    pub fn pin_writer_to_sink(mut self, sink: &RelaySink) -> Result<Self, RelayFlowError> {
+        let capture = self.attempt.0.capture.state.lock().expect("capture state");
+        if !capture.live
+            || !capture
+                .sink
+                .as_ref()
+                .is_some_and(|current| current.same_sink(sink))
+        {
+            return Err(RelayFlowError::Stale);
+        }
+        self.sink_revision = Some(capture.sink_revision);
+        drop(capture);
+        Ok(self)
+    }
+
     /// Consume unique credited backing at the native boundary. Immutable views
     /// require a separately funded copy; keep both reservations through handoff.
     pub fn handoff_owned<T>(
@@ -992,7 +1016,13 @@ impl RelayPacket {
         }
         let capture = self.attempt.0.capture.state.lock().expect("capture state");
         let mut phase = self.attempt.0.phase.lock().expect("attempt state");
-        if !capture.live || capture.sink.is_none() || *phase != AttemptPhase::Active {
+        if !capture.live
+            || capture.sink.is_none()
+            || *phase != AttemptPhase::Active
+            || self
+                .sink_revision
+                .is_some_and(|revision| revision != capture.sink_revision)
+        {
             self.consumed = true;
             return RelayWriteOutcome::Stale;
         }

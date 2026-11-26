@@ -12,9 +12,7 @@ use gotatun::{
     udp::UdpTransportFactory,
     x25519::StaticSecret,
 };
-use talpid_netstack::address_translation::{
-    Direction, TargetConfig, TargetPacketPath, TranslationError,
-};
+use talpid_netstack::address_translation::{Direction, TargetConfig, TargetPacketPath};
 use talpid_tunnel::packet_attachment::{
     AttachmentBroker, AttachmentError, AttemptControl, CaptureReceipt, TransportPair,
     TransportReceive, TransportSend,
@@ -167,6 +165,10 @@ struct HomeSend {
 
 impl IpSend for HomeSend {
     async fn send(&mut self, packet: Packet<Ip>) -> io::Result<()> {
+        self.transport
+            .ready()
+            .await
+            .map_err(|err| io::Error::new(io::ErrorKind::BrokenPipe, err))?;
         let bytes = packet.into_bytes();
         let result = self
             .path
@@ -179,9 +181,10 @@ impl IpSend for HomeSend {
                 self.transport
                     .send_packet(packet)
                     .await
-                    .map_err(io::Error::other)
+                    .map_err(|err| io::Error::new(io::ErrorKind::BrokenPipe, err))
             }
-            Err(TranslationError::Stale) => Err(io::ErrorKind::BrokenPipe.into()),
+            // Suspension can race translation after readiness; discard this
+            // packet rather than ending the owner's I/O on a recoverable handover.
             Err(_) => Ok(()),
         }
     }

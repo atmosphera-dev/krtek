@@ -159,6 +159,37 @@ enum OutboundPacket {
     Original(RelayIngressOriginal),
 }
 
+impl OutboundPacket {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Ordinary(bytes) => bytes,
+            Self::Original(original) => original.bytes(),
+        }
+    }
+
+    fn feedback(
+        self,
+        attempt: &RelayAttempt,
+        sink: &RelaySink,
+        buffers: &dyn RelayBufferAllocator,
+    ) -> Result<Option<RelayPacket>, AttachmentError> {
+        let Some(reply) = talpid_netstack::address_translation::home_tunnel_mtu_feedback(
+            self.bytes(),
+            attempt,
+            sink,
+            buffers,
+        )?
+        else {
+            return Ok(None);
+        };
+        let packet = match self {
+            Self::Ordinary(_) => attempt.packet(reply),
+            Self::Original(original) => attempt.original_packet(original.with_bytes(reply)),
+        }?;
+        Ok(Some(packet.pin_writer_to_sink(sink)?))
+    }
+}
+
 struct Queues {
     outbound: VecDeque<OutboundPacket>,
     inbound: VecDeque<RelayPacket>,
@@ -461,6 +492,7 @@ pub struct AttachmentReply {
 pub struct PendingIngress {
     inner: Weak<Inner>,
     request: Arc<Configuration>,
+    target: RelayTargetId,
     bridge: Arc<Bridge>,
     generation: u64,
     sink: RelaySink,
@@ -1588,6 +1620,7 @@ impl CaptureLease {
         Ok(PendingIngress {
             inner: Arc::downgrade(&self.inner),
             request: request.clone(),
+            target,
             bridge: bridge.clone(),
             generation: queues.generation,
             sink,
@@ -1838,12 +1871,10 @@ impl PendingIngress {
             .and_then(|capture| capture.owner.as_ref())
             .and_then(|owner| owner.capability().sink());
         let attached = state
-            .attempts
-            .iter()
-            .flatten()
-            .any(|attempt| Arc::ptr_eq(&attempt.bridge, &self.bridge));
+            .attempt(self.target)
+            .filter(|attempt| Arc::ptr_eq(&attempt.bridge, &self.bridge));
         if !current.is_some_and(|sink| sink.same_sink(&self.sink))
-            || (!attached
+            || (attached.is_none()
                 && matches!(
                     &*self.request.status.borrow(),
                     RequestStatus::Cancelled | RequestStatus::Failed(_)
@@ -1855,8 +1886,27 @@ impl PendingIngress {
         if queues.retired || queues.generation != self.generation {
             return Err(AttachmentError::Stale);
         }
-        if self.packet.is_none() {
-            return Err(AttachmentError::Closed);
+        let packet = self.packet.as_ref().ok_or(AttachmentError::Closed)?;
+        if self.target == RelayTargetId::HOME {
+            let attempt = attached.ok_or(AttachmentError::Stale)?.owner.capability();
+            if !attempt.current() {
+                return Err(AttachmentError::OrdinaryUnready);
+            }
+            if packet.bytes().len() > usize::from(attempt.mtu()) {
+                let packet = self.packet.take().expect("owned ingress");
+                // Same attempt's bounded reply lane, never a wait on the sole reader.
+                // Full, unquotable or unfunded feedback still discards the ingress.
+                if queues.inbound.len() == PACKET_CAPACITY {
+                    return Err(AttachmentError::Full);
+                }
+                if let Some(reply) =
+                    packet.feedback(&attempt, &self.sink, inner.application.as_ref())?
+                {
+                    queues.inbound.push_back(reply);
+                    inner.replies.notify_one();
+                }
+                return Ok(());
+            }
         }
         if queues.outbound.len() == PACKET_CAPACITY {
             return Err(AttachmentError::Full);
@@ -1868,6 +1918,9 @@ impl PendingIngress {
         Ok(())
     }
     pub async fn send(&mut self) -> Result<(), AttachmentError> {
+        if self.target == RelayTargetId::HOME {
+            return self.try_send();
+        }
         let mut changed = self.bridge.changed.subscribe();
         loop {
             match self.try_send() {
@@ -2048,6 +2101,11 @@ impl TransportReceive {
 }
 
 impl TransportSend {
+    /// Pause return translation while the shared capture has no checked sink.
+    pub async fn ready(&self) -> Result<(), AttachmentError> {
+        self.control.ready().await
+    }
+
     /// Already-owned return bytes wait for capacity or exact retirement. A watch
     /// subscription precedes the locked recheck, so dequeue/close cannot be lost.
     pub async fn send_packet(&self, packet: RelayPacket) -> Result<(), AttachmentError> {

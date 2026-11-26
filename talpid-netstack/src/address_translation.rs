@@ -519,3 +519,5 @@ mod tests;
 
 mod path;
 pub use path::TargetPacketPath;
+mod pmtu;
+pub use pmtu::home_tunnel_mtu_feedback;

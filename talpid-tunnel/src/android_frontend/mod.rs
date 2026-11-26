@@ -31,7 +31,9 @@ use std::{
 };
 use talpid_lan_forwarder::{Forwarder, LocalAuthority};
 use talpid_types::capture_network::{CaptureExpectation, CaptureNetworkFeed};
-use talpid_types::relay_flow::{RelayCapture, RelayIngressOriginal, RelaySink, RelayWriteOutcome};
+use talpid_types::relay_flow::{
+    RelayCapture, RelayIngressOriginal, RelaySink, RelayTargetId, RelayWriteOutcome,
+};
 use tokio::{
     io::{Interest, unix::AsyncFd},
     sync::{mpsc, oneshot, watch},
@@ -497,7 +499,10 @@ fn dispatch<A: LocalAuthority>(
                     };
                     if let Ok(mut packet) = pending
                         && packet.try_send() == Err(AttachmentError::Full)
+                        && target == RelayTargetId::MULLVAD
                     {
+                        // Preserve Ordinary backpressure. A full Home lane must
+                        // not stop this reader from admitting unrelated packets.
                         return Some(packet);
                     }
                 }

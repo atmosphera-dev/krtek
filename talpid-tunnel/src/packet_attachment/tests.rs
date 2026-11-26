@@ -75,6 +75,104 @@ impl Fixture {
 }
 
 #[tokio::test]
+async fn home_tunnel_feedback_and_return_backpressure_keep_exact_authority() {
+    use futures::FutureExt;
+
+    let f = Fixture::new();
+    let (mut request, pending) = f.request();
+    let (lease, receipt) = f.bind(&pending);
+    f.broker.acknowledge(&pending, &receipt).unwrap();
+    let receipt = request.configured().await.unwrap();
+    let mut ordinary = f.broker.acquire(&receipt).unwrap();
+    ordinary.control.activate().unwrap();
+    let acquire_home = || {
+        f.broker
+            .acquire_target(&receipt, RelayTargetId::HOME, sources(), 1280)
+            .unwrap()
+    };
+    let home = acquire_home();
+    home.control.activate().unwrap();
+    let mut oversized = vec![0; 1281];
+    oversized[0] = 0x45;
+    oversized[2..4].copy_from_slice(&1281u16.to_be_bytes());
+    oversized[6] = 0x40;
+    oversized[9] = 253;
+    oversized[12..16].copy_from_slice(&sources().ipv4.unwrap().octets());
+    oversized[16..20].copy_from_slice(&[192, 0, 2, 4]);
+    let enqueue = || lease.try_send_to(RelayTargetId::HOME, &oversized);
+    let attempt = home.control.capability();
+    enqueue().unwrap();
+    let mut feedback = lease.reply().now_or_never().unwrap().unwrap();
+    assert!(matches!(
+        feedback.write(|_| Err(io::ErrorKind::WouldBlock.into())),
+        RelayWriteOutcome::Retry
+    ));
+    let mut change = lease.begin_handover(None, sources(), 1420).unwrap();
+    assert!(home.send.ready().now_or_never().is_none());
+    change.rollback().unwrap();
+    assert!(home.control.current());
+    assert!(matches!(
+        feedback.write(|_| panic!("pre-suspension ICMP revived")),
+        RelayWriteOutcome::Stale
+    ));
+    enqueue().unwrap();
+    let mut feedback = lease.reply().now_or_never().unwrap().unwrap();
+    assert!(matches!(
+        feedback.write(|bytes| Ok(bytes.len())),
+        RelayWriteOutcome::Written
+    ));
+
+    for _ in 0..PACKET_CAPACITY {
+        home.send.try_send(b"queued home reply").unwrap();
+    }
+    let mut held = pin!(
+        home.send.send_packet(
+            attempt
+                .packet(RelayBuffer::copy_from(b"held home reply", &f.application,).unwrap())
+                .unwrap()
+        )
+    );
+    assert!(held.as_mut().now_or_never().is_none());
+    assert_eq!(enqueue(), Err(AttachmentError::Full));
+    lease.try_send(b"still receives Ordinary").unwrap();
+    assert_eq!(
+        ordinary
+            .receive
+            .recv()
+            .now_or_never()
+            .unwrap()
+            .unwrap()
+            .view()
+            .bytes(),
+        b"still receives Ordinary"
+    );
+    ordinary.send.try_send(b"still writes Ordinary").unwrap();
+    // The round-robin writer last consumed Home, so Ordinary goes first.
+    let mut next = lease.reply().now_or_never().unwrap().unwrap();
+    assert!(matches!(
+        next.write(|bytes| {
+            assert_eq!(bytes, b"still writes Ordinary");
+            Ok(bytes.len())
+        }),
+        RelayWriteOutcome::Written
+    ));
+    let mut retired = lease.reply().now_or_never().unwrap().unwrap();
+    home.control.detach();
+    assert_eq!(
+        held.as_mut().now_or_never(),
+        Some(Err(AttachmentError::Stale))
+    );
+    let successor = acquire_home();
+    successor.control.activate().unwrap();
+    assert!(matches!(
+        retired.write(|_| panic!("retired Home wrote on successor")),
+        RelayWriteOutcome::Stale
+    ));
+    assert!(lease.reply().now_or_never().is_none());
+    assert!(ordinary.control.current());
+}
+
+#[tokio::test]
 async fn owned_packets_wait_for_capacity_in_both_directions() {
     use futures::FutureExt;
     let f = Fixture::new();

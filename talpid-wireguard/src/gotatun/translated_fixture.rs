@@ -161,10 +161,17 @@ async fn home_tunnel_second_device_translates_both_families_and_retires_exact_ou
 
     let (broker, _, _) = broker();
     let mullvad = config();
+    let mut capture_config = fixed_config(&mullvad);
+    capture_config.mtu = mullvad.mtu;
     let mut request = broker
-        .request_target_capture(tun_config(&mullvad), fixed_config(&mullvad))
+        .request_target_capture(tun_config(&mullvad), capture_config)
         .unwrap();
-    let capture = bind(&broker);
+    let pending = broker.pending_request().unwrap();
+    let capture = broker.open_capture(Some(&pending)).unwrap();
+    let capture_receipt = capture
+        .bind_observed_identity("tun17", 99, fixed(), mullvad.mtu)
+        .unwrap();
+    broker.acknowledge(&pending, &capture_receipt).unwrap();
     let receipt = request.configured().await.unwrap();
     let mut first = broker.acquire(&receipt).unwrap();
     first.control.activate().unwrap();
@@ -194,11 +201,29 @@ async fn home_tunnel_second_device_translates_both_families_and_retires_exact_ou
     assert!(!home.has_handshake().await);
 
     for v6 in [false, true] {
-        let request = packet(&config, v6, 17, b"home", false, false);
+        let overhead = if v6 { 60 } else { 40 };
+        let too_big = packet(&config, v6, 17, &vec![0x55; 1301 - overhead], false, false);
+        assert_eq!(too_big.len(), 1301);
+        capture.try_send_to(RelayTargetId::HOME, &too_big).unwrap();
+        let feedback = capture_bytes(&capture).await;
+        let (ip_len, code, icmp) = if v6 {
+            (40, [2, 0], 58)
+        } else {
+            (20, [3, 4], 1)
+        };
+        assert_eq!(feedback[ip_len..ip_len + 2], code);
+        assert_eq!(wire_sum(&feedback, ip_len, icmp), [0, 0]);
+        assert_eq!(
+            &feedback[ip_len + 8..],
+            &too_big[..feedback.len() - ip_len - 8]
+        );
+        let payload = vec![0x42; 1300 - overhead];
+        let request = packet(&config, v6, 17, &payload, false, false);
+        assert_eq!(request.len(), 1300);
         capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
         assert_eq!(
             observed(&mut observations).await,
-            packet(&config, v6, 17, b"home", true, false),
+            packet(&config, v6, 17, &payload, true, false),
         );
         assert_eq!(capture_bytes(&capture).await, application_reply(&request));
     }
