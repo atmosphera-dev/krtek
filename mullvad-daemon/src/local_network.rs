@@ -12,6 +12,20 @@ use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, BrokerS
 use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
 use tokio::sync::watch;
 
+/// App-facing coverage for both private paths. A saved Home prefix stays
+/// captured even while its carrier is disabled or unavailable.
+fn private_capture_routes(policy: &LocalNetworkAccess) -> Vec<ipnetwork::IpNetwork> {
+    let mut routes = policy
+        .announced_routes()
+        .into_iter()
+        .map(|cidr| cidr.network())
+        .collect::<Vec<_>>();
+    routes.extend(policy.selected_home_routes());
+    routes.sort_unstable_by_key(|route| (route.network(), route.prefix()));
+    routes.dedup();
+    routes
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TunnelPhase {
     Disconnected,
@@ -162,14 +176,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 .set_mode(AttachmentMode::ManagedRequired)
                 .expect("fresh runtime broker");
             broker
-                .set_local_routes(
-                    policy
-                        .announced_routes()
-                        .iter()
-                        .map(|cidr| cidr.network())
-                        .collect(),
-                )
-                .expect("bounded initial Local routes");
+                .set_local_routes(private_capture_routes(policy))
+                .expect("initial private routes");
         }
         let broker_updates = broker.changes();
         let release_updates = broker.capture_release_changes();
@@ -318,23 +326,17 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         if observed != self.observation {
             self.observation = observed;
         }
-        let routes = policy
-            .announced_routes()
-            .iter()
-            .map(|route| route.network())
-            .collect::<Vec<_>>();
-        if routes != self.broker.local_routes() && self.broker.set_local_routes(routes).is_err() {
+        let routes = private_capture_routes(policy);
+        if routes != self.broker.local_routes()
+            && self.broker.set_local_routes(routes.clone()).is_err()
+        {
             self.delivery.fail();
         }
         if target == TargetState::Unsecured && phase == TunnelPhase::Disconnected {
             self.blocking_config = None;
         }
         let partial = || {
-            let mut routes = policy
-                .announced_routes()
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>();
+            let mut routes = routes.iter().map(ToString::to_string).collect::<Vec<_>>();
             let dns_servers = if policy.split_dns.enabled {
                 self.delivery.partial_dns()
             } else {
@@ -385,11 +387,11 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 Some(config)
             } else if self.blocking_config.is_some() || phase == TunnelPhase::Error {
                 // Reproject only Error's current safe base, never cached target
-                // DNS/LAN. Router handover changes Local coverage without issuing
+                // DNS/LAN. Router handover changes private coverage without issuing
                 // another receipt for the original TSM blocking operation. The
                 // operation also owns the interval before public Error arrives.
                 match self.blocking_config.as_mut() {
-                    Some(config) => Some(config.reproject(self.broker.local_routes())),
+                    Some(config) => Some(config.reproject(routes.clone())),
                     None => self.delivery.pending_or_applied_config(),
                 }
             } else if phase != TunnelPhase::Error
@@ -402,11 +404,6 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 // until target parameters create a managed configuration request.
                 partial()
             } else {
-                let routes = policy
-                    .announced_routes()
-                    .iter()
-                    .map(|route| route.network())
-                    .collect();
                 let mut config = match &self.target_config {
                     Some(target) => talpid_tunnel::tun_provider::transport::router_config(
                         target.target_config(),
@@ -691,6 +688,51 @@ mod tests {
                 ssid_ids: vec![],
             }],
         }
+    }
+
+    fn home_profile(
+        enabled: bool,
+    ) -> mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
+        mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
+            id: uuid::Uuid::from_u128(1),
+            enabled,
+            routed_prefixes: vec!["fd00:1200::/48".parse().unwrap()],
+            peer_allowed_ips: vec!["fd00::/8".parse().unwrap()],
+            addresses: vec!["fd00:1200::2/128".parse().unwrap()],
+            endpoint_host: "192.0.2.10".into(),
+            endpoint_port: 51820,
+            peer_public_key: [1; 32],
+            persistent_keepalive: None,
+            mtu: None,
+            dns_servers: vec![],
+            secret_ref: uuid::Uuid::from_u128(2),
+        }
+    }
+
+    #[test]
+    fn home_admission_saved_home_expands_an_ipv4_only_capture_without_mutating_target() {
+        use talpid_tunnel::tun_provider::{blocking_config, transport};
+        let mut target = blocking_config();
+        target.addresses = vec!["10.64.1.2".parse().unwrap()];
+        target.ipv6_gateway = None;
+        target.routes = vec!["0.0.0.0/0".parse().unwrap()];
+        target.dns_servers = Some(vec!["192.0.2.53".parse().unwrap()]);
+        target.excluded_packages = vec!["test.excluded".into()];
+        target.mtu = 1200;
+        let mut policy = LocalNetworkAccess::default();
+        let baseline = transport::router_config(&target, private_capture_routes(&policy));
+        assert!(!baseline.routes.iter().any(ipnetwork::IpNetwork::is_ipv6));
+        for enabled in [false, true] {
+            policy.home_tunnels = vec![home_profile(enabled)];
+            let capture = transport::router_config(&target, private_capture_routes(&policy));
+            assert!(capture.routes.contains(&"::/0".parse().unwrap()));
+            assert!(capture.addresses.contains(&transport::ROUTER_IPV6.into()));
+            assert_eq!(capture.mtu, 1280);
+            assert_eq!(capture.dns_servers, target.dns_servers);
+            assert_eq!(capture.excluded_packages, target.excluded_packages);
+        }
+        assert_eq!(target.addresses.len(), 1);
+        assert_eq!(target.mtu, 1200);
     }
 
     #[test]

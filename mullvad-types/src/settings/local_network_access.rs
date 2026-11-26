@@ -316,6 +316,16 @@ impl LocalNetworkAccess {
         routes.dedup();
         routes
     }
+
+    /// Selected Home ranges reserve coverage, independently of carrier
+    /// availability or the Local master switch. Never project a default or an
+    /// unnormalized route from older settings read without validation.
+    pub fn selected_home_routes(&self) -> impl Iterator<Item = IpNetwork> + '_ {
+        self.home_tunnels
+            .iter()
+            .flat_map(|tunnel| tunnel.routed_prefixes.iter().copied())
+            .filter(|route| route.prefix() != 0 && route.ip() == route.network())
+    }
 }
 
 /// Physical link prefixes define broadcasts, not the policy's authorization CIDRs.

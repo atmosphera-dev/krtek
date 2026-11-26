@@ -306,12 +306,13 @@ See the [split tunneling documentation](split-tunneling.md).
 
 Krtek's logical Android identity uses the fixed private IPv4 address `172.27.1.1/32`
 and RFC 4193 ULA `fdf0:ce4a:801d::172:27:1:1/128`. Actual capture families and MTU
-follow Mullvad's upstream effective configuration, with only the enabled Local
-route/family union added afterward. A missing target family is not advertised
-unless Local needs it; that extra family captures and drops non-Local traffic,
-never enabling a physical internet fallback. For an IPv4-only target below 1280,
-Local IPv6 requires a capture-only MTU floor of 1280; the target/carrier MTU is
-unchanged. Partial capture uses MTU 1280 and enabled CIDRs. With split DNS enabled,
+follow Mullvad's upstream effective configuration, with the enabled Local and
+selected Home route/family union added afterward. If either path needs a family
+absent from Mullvad, capture adds the fixed address and default route for that
+family. Only eligible Local or Home traffic can leave in that family; other
+traffic is blocked, including selected Home while disabled or unavailable. For
+an IPv4-only target below 1280, IPv6 needs a capture-only MTU floor of 1280; the
+target/carrier MTU is unchanged. Partial capture uses MTU 1280 and private CIDRs. With split DNS enabled,
 Android 10+ adds the non-VPN default resolver list and its exact host routes.
 With DNS enabled and Android lockdown on, Partial instead captures both default
 routes so Android's normal lookup can see both exposed interface families.
