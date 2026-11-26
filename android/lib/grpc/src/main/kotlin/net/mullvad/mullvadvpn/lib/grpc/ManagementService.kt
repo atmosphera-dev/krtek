@@ -54,6 +54,7 @@ import mullvad_daemon.relay_selector.RelaySelectorServiceClient
 import net.mullvad.mullvadvpn.lib.grpc.mapper.asExpected
 import net.mullvad.mullvadvpn.lib.grpc.mapper.fromDomain
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toDomain
+import net.mullvad.mullvadvpn.lib.grpc.mapper.toDomainOrNull
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toSetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.grpc.util.GrpcEventListener
 import net.mullvad.mullvadvpn.lib.grpc.util.UnixDomainSocketFactory
@@ -102,6 +103,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
 import net.mullvad.mullvadvpn.lib.model.HomeImportSource
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelStatus
 import net.mullvad.mullvadvpn.lib.model.IpVersion
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
@@ -251,6 +253,9 @@ class ManagementService(
     private val _localNetworkStatus = MutableStateFlow<LocalNetworkStatus?>(null)
     val localNetworkStatus: StateFlow<LocalNetworkStatus?> = _localNetworkStatus.asStateFlow()
 
+    private val _homeTunnelStatus = MutableStateFlow<HomeTunnelStatus?>(null)
+    val homeTunnelStatus: StateFlow<HomeTunnelStatus?> = _homeTunnelStatus.asStateFlow()
+
     private val localStatusLock = Any()
     private var localStatusRevision: ULong? = null
     private var localSubscriptionGeneration = 0L
@@ -258,6 +263,22 @@ class ManagementService(
     private var activeLocalEditor: Long? = null
     private var minimumEditorSequence: ULong? = null
     private var latestLocalSample: LocalNetworkStatus? = null
+
+    private fun acceptHomeTunnelStatus(
+        status: mullvad_daemon.management_interface.HomeTunnelStatus,
+        subscription: Long,
+    ) {
+        val sample = status.toDomainOrNull() ?: return
+        synchronized(localStatusLock) {
+            val latest = _homeTunnelStatus.value
+            if (
+                subscription == localSubscriptionGeneration &&
+                    (latest == null || sample.revision > latest.revision)
+            ) {
+                _homeTunnelStatus.value = sample
+            }
+        }
+    }
 
     fun beginLocalNetworkEditor(): Either<Nothing, Long> =
         synchronized(localStatusLock) {
@@ -384,6 +405,7 @@ class ManagementService(
             localSubscriptionGeneration++
             latestLocalSample = null
             _localNetworkStatus.value = null
+            _homeTunnelStatus.value = null
             minimumEditorSequence = null
         }
         active.cancel(message = "ManagementService stopped")
@@ -402,6 +424,7 @@ class ManagementService(
                         localStatusRevision = null
                         latestLocalSample = null
                         _localNetworkStatus.value = null
+                        _homeTunnelStatus.value = null
                         localSubscriptionGeneration
                     }
                 try {
@@ -440,6 +463,8 @@ class ManagementService(
             is DaemonEvent.Event.Settings -> _mutableSettings.update { readSettings(event.value) }
             is DaemonEvent.Event.LocalNetworkStatus ->
                 acceptLocalNetworkStatus(event.value, subscription)
+            is DaemonEvent.Event.HomeTunnelStatus ->
+                acceptHomeTunnelStatus(event.value, subscription)
             is DaemonEvent.Event.TunnelState ->
                 _mutableTunnelState.update { event.value.toDomain() }
             is DaemonEvent.Event.VersionInfo ->
@@ -522,6 +547,16 @@ class ManagementService(
 
     private suspend fun getCurrentApiAccessMethod(): ApiAccessMethodSetting =
         grpc.GetCurrentApiAccessMethod().execute(Unit).toDomain()
+
+    private suspend fun getInitialHomeTunnelStatus(subscription: Long) {
+        try {
+            acceptHomeTunnelStatus(grpc.GetHomeTunnelStatus().execute(Unit), subscription)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Logger.w("Initial Home tunnel status unavailable")
+        }
+    }
 
     private suspend fun CoroutineScope.getInitialLocalNetworkStatus(subscription: Long) {
         while (isActive) {
@@ -629,6 +664,7 @@ class ManagementService(
             async { _mutableDeviceState.update { getDeviceState() } },
             async { _mutableSettings.update { getSettings() } },
             async { getInitialLocalNetworkStatus(subscription) },
+            async { getInitialHomeTunnelStatus(subscription) },
             async { _mutableVersionInfo.update { getVersionInfo().getOrNull() } },
             async { _mutableRelayList.update { getRelayList() } },
             async { _mutableCurrentAccessMethod.update { getCurrentApiAccessMethod() } },

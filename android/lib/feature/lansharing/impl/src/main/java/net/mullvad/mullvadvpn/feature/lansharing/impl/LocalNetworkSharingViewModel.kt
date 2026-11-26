@@ -94,11 +94,12 @@ class LocalNetworkSharingViewModel(
         combine(
                 settingsRepository.settingsUpdates.filterNotNull(),
                 settingsRepository.localNetworkStatus,
+                settingsRepository.homeTunnelStatus,
                 combine(editor, deleteTarget, dnsEditor) { edit, target, dns ->
                     Triple(edit, target, dns)
                 },
                 combine(saving, error, home.state, ::Triple),
-            ) { settings, status, editors, (busy, failure, homeEditor) ->
+            ) { settings, status, homeStatus, editors, (busy, failure, homeEditor) ->
                 LocalNetworkSharingUiState(
                         lanSharingEnabled = settings.allowLan,
                         isModal = isModal,
@@ -111,6 +112,7 @@ class LocalNetworkSharingViewModel(
                         deleteTarget = editors.second,
                         splitDnsEditor = editors.third,
                         homeEditor = homeEditor,
+                        homeTunnelStatus = homeStatus,
                     )
                     .toLc<Boolean, LocalNetworkSharingUiState>()
             }

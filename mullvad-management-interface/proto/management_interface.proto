@@ -53,6 +53,7 @@ service ManagementService {
   rpc SetAllowLan(google.protobuf.BoolValue) returns (google.protobuf.Empty) {}
   rpc SetLocalNetworkAccess(LocalNetworkPolicyUpdate) returns (google.protobuf.Empty) {}
   rpc GetLocalNetworkStatus(google.protobuf.Empty) returns (LocalNetworkStatus) {}
+  rpc GetHomeTunnelStatus(google.protobuf.Empty) returns (HomeTunnelStatus) {}
   rpc SetShowBetaReleases(google.protobuf.BoolValue) returns (google.protobuf.Empty) {}
   rpc SetLockdownMode(google.protobuf.BoolValue) returns (google.protobuf.Empty) {}
   rpc SetAutoConnect(google.protobuf.BoolValue) returns (google.protobuf.Empty) {}
@@ -945,6 +946,27 @@ message DaemonEvent {
     AccessMethodSetting new_access_method = 7;
     LeakInfo leak_info = 8;
     LocalNetworkStatus local_network_status = 9;
+    HomeTunnelStatus home_tunnel_status = 10;
+  }
+}
+
+// Observational only. A handshake belongs to the current Home attempt, not to
+// the saved profile or the ordinary Mullvad tunnel.
+message HomeTunnelStatus {
+  // Nonzero and monotonic within a daemon lifetime.
+  uint64 revision = 1;
+
+  enum Error {
+    UNSPECIFIED = 0;
+    CREDENTIALS_UNAVAILABLE = 1;
+    CARRIER_FAILED = 2;
+  }
+
+  oneof state {
+    google.protobuf.Empty inactive = 2;
+    google.protobuf.Empty connecting = 3;
+    int64 last_handshake_unix_seconds = 4;
+    Error error = 5;
   }
 }
 

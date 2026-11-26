@@ -51,6 +51,8 @@ pub enum DaemonEvent {
     LeakDetected(LeakInfo),
     LocalNetworkStatus(mullvad_types::settings::local_network_access::status::LocalNetworkStatus),
     LocalNetworkStatusUnavailable,
+    HomeTunnelStatus(mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelStatus),
+    HomeTunnelStatusUnavailable,
 }
 
 impl TryFrom<types::daemon_event::Event> for DaemonEvent {
@@ -89,6 +91,10 @@ impl TryFrom<types::daemon_event::Event> for DaemonEvent {
                 .try_into()
                 .map(DaemonEvent::LocalNetworkStatus)
                 .unwrap_or(DaemonEvent::LocalNetworkStatusUnavailable)),
+            types::daemon_event::Event::HomeTunnelStatus(status) => Ok(status
+                .try_into()
+                .map(DaemonEvent::HomeTunnelStatus)
+                .unwrap_or(DaemonEvent::HomeTunnelStatusUnavailable)),
         }
     }
 }

@@ -75,6 +75,7 @@ class HomeTunnelSettingsViewModelTest {
         mockk<SettingsRepository> {
             every { settingsUpdates } returns settings
             every { localNetworkStatus } returns status
+            every { homeTunnelStatus } returns MutableStateFlow(null)
         }
     private val saved = SavedStateHandle()
     private val store = ViewModelStore()

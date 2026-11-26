@@ -38,6 +38,7 @@ class LocalNetworkSharingSettingsViewModelTest {
         every { mockSettingsRepository.settingsUpdates } returns mockSettingsUpdate
         every { mockSettingsRepository.localNetworkStatus } returns
             MutableStateFlow<LocalNetworkStatus?>(null)
+        every { mockSettingsRepository.homeTunnelStatus } returns MutableStateFlow(null)
 
         viewModel =
             LocalNetworkSharingViewModel(

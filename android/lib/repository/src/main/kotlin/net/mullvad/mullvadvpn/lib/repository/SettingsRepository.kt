@@ -44,6 +44,9 @@ class SettingsRepository(
     val localNetworkStatus
         get() = managementService.localNetworkStatus
 
+    val homeTunnelStatus
+        get() = managementService.homeTunnelStatus
+
     private val localEditorLock = Any()
     private var localEditors = 0
     private val editorRequests = MutableStateFlow(LocalNetworkEditorRequest(0L, false))

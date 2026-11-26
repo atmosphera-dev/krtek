@@ -73,7 +73,9 @@ impl Status {
                         print_local_network_summary(&status);
                     }
                 }
-                DaemonEvent::LocalNetworkStatusUnavailable => {}
+                DaemonEvent::LocalNetworkStatusUnavailable
+                | DaemonEvent::HomeTunnelStatus(_)
+                | DaemonEvent::HomeTunnelStatusUnavailable => {}
                 DaemonEvent::LeakDetected(leak) => {
                     #[derive(Debug, Serialize)]
                     struct Leak {

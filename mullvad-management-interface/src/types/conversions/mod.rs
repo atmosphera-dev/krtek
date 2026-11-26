@@ -8,6 +8,7 @@ mod device;
 mod features;
 mod local_network_access;
 pub use local_network_access::local_policy_for_compare_set;
+mod home_tunnel_status;
 mod local_network_status;
 mod location;
 mod logging;

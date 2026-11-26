@@ -3,6 +3,7 @@ use std::{
     io,
     net::SocketAddr,
     sync::{Arc, Mutex, Weak},
+    time::{Duration, Instant, SystemTime},
 };
 
 use ipnetwork::IpNetwork;
@@ -12,7 +13,7 @@ use talpid_types::{
     net::wireguard::{PeerConfig, PresharedKey, PrivateKey, PublicKey},
     relay_flow::{RelayAttempt, RelaySources},
 };
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 pub(in crate::gotatun) use self::udp::Platform;
 use self::udp::{PreparedUdp, prepare};
@@ -70,7 +71,37 @@ pub struct HomeRoaming {
     owner: Arc<Owner>,
     stop: watch::Sender<bool>,
     attached: watch::Receiver<Option<Attached>>,
+    observation: watch::Receiver<Option<Observation>>,
     worker: Option<tokio::task::JoinHandle<()>>,
+}
+
+/// Observational only; attachment and packet admission are independent.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HomeCarrierStatus {
+    /// No authenticated handshake for the current inputs.
+    Connecting,
+    /// Last authenticated handshake for the current attempt, in Unix seconds.
+    Connected(i64),
+    /// Setup failed or the device stopped unexpectedly on the current inputs.
+    Failed,
+}
+
+struct Observation {
+    capture: watch::Receiver<Option<HomeCaptureAdmission>>,
+    network: watch::Receiver<Option<Arc<HomeNetwork>>>,
+    state: CarrierObservation,
+}
+
+enum CarrierObservation {
+    Connected(RelayAttempt, i64),
+    Failed,
+}
+
+impl Observation {
+    fn current(&self) -> bool {
+        matches!(self.capture.has_changed(), Ok(false))
+            && matches!(self.network.has_changed(), Ok(false))
+    }
 }
 
 pub(in crate::gotatun) struct Attached {
@@ -88,9 +119,17 @@ impl HomeRoaming {
         config: HomeRoamingConfig,
         platform: talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform,
         dns: HomeUdpConfig,
+        status_changed: Arc<Notify>,
     ) -> Self {
         let selected = platform.home_network();
-        Self::spawn_inner(broker, config, selected, platform, Some(dns))
+        Self::spawn_inner(
+            broker,
+            config,
+            selected,
+            platform,
+            Some(dns),
+            status_changed,
+        )
     }
 
     #[cfg(test)]
@@ -100,7 +139,7 @@ impl HomeRoaming {
         network: watch::Receiver<Option<Arc<HomeNetwork>>>,
         platform: impl Platform,
     ) -> Self {
-        Self::spawn_inner(broker, config, network, platform, None)
+        Self::spawn_inner(broker, config, network, platform, None, Arc::default())
     }
 
     fn spawn_inner(
@@ -109,10 +148,12 @@ impl HomeRoaming {
         network: watch::Receiver<Option<Arc<HomeNetwork>>>,
         platform: impl Platform,
         dns: Option<HomeUdpConfig>,
+        status_changed: Arc<Notify>,
     ) -> Self {
         let owner = Arc::new(Owner::default());
         let (stop, stopping) = watch::channel(false);
         let (publish, attempt) = watch::channel(None);
+        let (observe, observation) = watch::channel(None);
         let worker = Worker {
             capture: broker.home_admission_changes(),
             broker,
@@ -122,13 +163,39 @@ impl HomeRoaming {
             owner: owner.clone(),
             stopping,
             publish,
+            observe,
+            status_changed,
             dns,
         };
         Self {
             owner,
             stop,
             attached: attempt,
+            observation,
             worker: Some(tokio::spawn(worker.run())),
+        }
+    }
+
+    /// A retired attempt or superseded input cannot project a handshake or error.
+    pub fn status(&self) -> HomeCarrierStatus {
+        if *self.stop.borrow() {
+            return HomeCarrierStatus::Connecting;
+        }
+        match self
+            .observation
+            .borrow()
+            .as_ref()
+            .filter(|sample| sample.current())
+        {
+            Some(Observation {
+                state: CarrierObservation::Connected(attempt, seconds),
+                ..
+            }) if attempt.current() => HomeCarrierStatus::Connected(*seconds),
+            Some(Observation {
+                state: CarrierObservation::Failed,
+                ..
+            }) => HomeCarrierStatus::Failed,
+            _ => HomeCarrierStatus::Connecting,
         }
     }
 
@@ -220,32 +287,45 @@ struct Worker<P> {
     owner: Arc<Owner>,
     stopping: watch::Receiver<bool>,
     publish: watch::Sender<Option<Attached>>,
+    observe: watch::Sender<Option<Observation>>,
+    status_changed: Arc<Notify>,
     dns: Option<HomeUdpConfig>,
 }
 
 impl<P: Platform> Worker<P> {
+    fn publish_observation(&self, state: Option<CarrierObservation>) {
+        self.observe.send_replace(state.map(|state| Observation {
+            capture: self.capture.clone(),
+            network: self.network.clone(),
+            state,
+        }));
+        self.status_changed.notify_one();
+    }
+
     async fn run(mut self) {
         while !*self.stopping.borrow() {
             let admission = self.capture.borrow_and_update().clone();
             let selected = self.network.borrow_and_update().clone();
-            let mut device = match (admission, selected) {
-                (Some(admission), Some(network)) => self.build(admission, network).await,
-                _ => None,
+            let mut device = if let (Some(admission), Some(network)) = (admission, selected) {
+                let device = self.build(admission, network).await;
+                if device.is_none() {
+                    self.publish_observation(Some(CarrierObservation::Failed));
+                }
+                device
+            } else {
+                None
             };
             self.publish
                 .send_replace(device.as_ref().map(|device| Attached {
                     attempt: device.attempt(),
                     dns: device.dns(),
                 }));
-            let next = tokio::select! {
-                biased;
-                change = inputs_changed(&mut self.stopping, &mut self.capture, &mut self.network) => Some(change),
-                _ = wait_for_device(&mut device) => None,
-            };
+            let (next, failed) = self.observe_until_change(&mut device).await;
             if let Some(device) = &device {
                 device.revoke();
             }
             self.publish.send_replace(None);
+            self.publish_observation(failed.then_some(CarrierObservation::Failed));
             if let Some(device) = device {
                 device.stop().await;
             }
@@ -259,6 +339,45 @@ impl<P: Platform> Worker<P> {
             };
             if !changed {
                 break;
+            }
+        }
+    }
+
+    async fn observe_until_change(
+        &mut self,
+        device: &mut Option<HomeDevice<PreparedUdp>>,
+    ) -> (Option<bool>, bool) {
+        // A fixed clock anchor per attempt avoids wall-clock jumps changing a
+        // timestamp when GotaTun reports the same handshake with an older age.
+        let anchor = (Instant::now(), SystemTime::now());
+        let mut previous = None;
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                biased;
+                change = inputs_changed(&mut self.stopping, &mut self.capture, &mut self.network) => return (Some(change), false),
+                failed = wait_for_device(device) => return (None, failed),
+                _ = tick.tick(), if device.is_some() => {}
+            }
+            if let Some(device) = device.as_ref() {
+                let before = Instant::now();
+                let age = tokio::time::timeout(Duration::from_millis(50), device.handshake_age())
+                    .await
+                    .ok()
+                    .flatten();
+                if let Some(age) = age {
+                    let after = Instant::now();
+                    let seconds = handshake_time(anchor, before, after, age, &mut previous);
+                    if let Some(seconds) = seconds
+                        && device.control.0.current()
+                    {
+                        self.publish_observation(Some(CarrierObservation::Connected(
+                            device.attempt(),
+                            seconds,
+                        )));
+                    }
+                }
             }
         }
     }
@@ -308,14 +427,70 @@ async fn inputs_changed(
     }
 }
 
-async fn wait_for_device(device: &mut Option<HomeDevice<PreparedUdp>>) {
+async fn wait_for_device(device: &mut Option<HomeDevice<PreparedUdp>>) -> bool {
     match device {
         Some(device) => tokio::select! {
             biased;
-            _ = device.control.0.cancelled() => (),
-            _ = device.device.wait() => (),
+            _ = device.control.0.cancelled() => false,
+            _ = device.device.wait() => true,
         },
         None => std::future::pending().await,
+    }
+}
+
+fn handshake_time(
+    (monotonic, wall): (Instant, SystemTime),
+    before: Instant,
+    after: Instant,
+    age: Duration,
+    previous: &mut Option<(Instant, Instant)>,
+) -> Option<i64> {
+    let lower = before.checked_sub(age)?;
+    let upper = after.checked_sub(age)?;
+    if let Some((last_lower, last_upper)) = previous.as_mut()
+        && lower <= *last_upper
+        && *last_lower <= upper
+    {
+        *last_lower = (*last_lower).max(lower);
+        *last_upper = (*last_upper).min(upper);
+        return None;
+    }
+    let wall = if upper >= monotonic {
+        wall.checked_add(upper - monotonic)?
+    } else {
+        wall.checked_sub(monotonic - upper)?
+    };
+    let seconds =
+        i64::try_from(wall.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs()).ok()?;
+    *previous = Some((lower, upper));
+    (seconds > 0).then_some(seconds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn home_tunnel_status_dates_and_deduplicates_the_same_handshake_age() {
+        let now = Instant::now();
+        let anchor = (now, SystemTime::UNIX_EPOCH + Duration::from_secs(100));
+        let mut previous = None;
+        let mut observe = |before, after, age| {
+            handshake_time(
+                anchor,
+                now + Duration::from_millis(before),
+                now + Duration::from_millis(after),
+                Duration::from_millis(age),
+                &mut previous,
+            )
+        };
+        assert_eq!(observe(1_990, 2_010, 1_000), Some(101));
+        assert_eq!(
+            observe(2_975, 2_995, 2_000),
+            None,
+            "the same age sample straddles a wall-second boundary"
+        );
+        assert_eq!(observe(3_500, 3_510, 100), Some(103));
     }
 }
 

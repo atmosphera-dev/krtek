@@ -274,6 +274,23 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         &self.status
     }
 
+    pub fn home_status_notifier(&self) -> Option<Arc<tokio::sync::Notify>> {
+        #[cfg(target_os = "android")]
+        return Some(self.home_policy.status_changed.clone());
+        #[cfg(not(target_os = "android"))]
+        None
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn sample_home_status(
+        &self,
+    ) -> (
+        mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelStatus,
+        bool,
+    ) {
+        self.home_policy.sample_status()
+    }
+
     /// Register before asynchronous settings listeners. The persister already
     /// serializes every committed write/reset, not just the Local policy RPC.
     pub fn observe_settings(&self, settings: &mut crate::settings::SettingsPersister) {

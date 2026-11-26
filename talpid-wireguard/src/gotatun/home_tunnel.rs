@@ -3,7 +3,7 @@
 use std::{
     io,
     sync::{Arc, Mutex},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use gotatun::{
@@ -42,7 +42,7 @@ mod roaming;
 pub use dns_udp::{HomeUdpConfig, HomeUdpEndpoint, HomeUdpLease};
 #[cfg(test)]
 pub(super) use roaming::Platform;
-pub use roaming::{HomeRoaming, HomeRoamingConfig};
+pub use roaming::{HomeCarrierStatus, HomeRoaming, HomeRoamingConfig};
 
 /// Runtime configuration after resolving the endpoint on the selected physical network.
 pub struct HomeDeviceConfig {
@@ -304,13 +304,18 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
     }
 
     /// Carrier activation admits packets; only an authenticated handshake establishes connectivity.
+    #[cfg(test)]
     pub async fn has_handshake(&self) -> bool {
+        self.handshake_age().await.is_some() && self.control.0.current()
+    }
+
+    async fn handshake_age(&self) -> Option<Duration> {
+        // This device has exactly one configured peer (the Home peer).
         self.device
             .read(async |device| device.peers().await)
             .await
             .iter()
-            .any(|peer| peer.stats.last_handshake.is_some())
-            && self.control.0.current()
+            .find_map(|peer| peer.stats.last_handshake)
     }
 
     /// Detach this attempt without waiting for the device tasks to stop.

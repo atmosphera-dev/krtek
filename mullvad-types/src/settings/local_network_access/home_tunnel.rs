@@ -31,13 +31,22 @@ impl fmt::Debug for HomeTunnel {
 }
 
 /// Observational only; not a source of route admission.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HomeTunnelStatus {
+    pub revision: u64,
+    pub state: HomeTunnelState,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum HomeTunnelStatus {
+pub enum HomeTunnelState {
     #[default]
     Inactive,
     Connecting,
-    Connected,
+    Connected {
+        last_handshake_unix_seconds: i64,
+    },
     CredentialsUnavailable,
+    CarrierFailed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]

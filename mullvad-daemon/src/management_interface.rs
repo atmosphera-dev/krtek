@@ -325,6 +325,17 @@ impl ManagementService for ManagementServiceImpl {
             .map(|status| Response::new(types::LocalNetworkStatus::from(&status)))
     }
 
+    async fn get_home_tunnel_status(
+        &self,
+        _: Request<()>,
+    ) -> ServiceResult<types::HomeTunnelStatus> {
+        let (tx, rx) = oneshot::channel();
+        self.send_command_to_daemon(DaemonCommand::GetHomeTunnelStatus(tx))?;
+        self.wait_for_result(rx)
+            .await
+            .map(|status| Response::new(status.into()))
+    }
+
     async fn reset_settings(&self, request: Request<types::SettingsKeyList>) -> ServiceResult<()> {
         let preserved = SettingsKeyList::try_from(request.into_inner())?;
         log::debug!("reset_settings");
@@ -1561,6 +1572,16 @@ pub struct ManagementInterfaceEventBroadcaster {
 }
 
 impl ManagementInterfaceEventBroadcaster {
+    #[cfg(target_os = "android")]
+    pub(crate) fn notify_home_tunnel_status(
+        &self,
+        status: mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelStatus,
+    ) {
+        self.notify(types::DaemonEvent {
+            event: Some(daemon_event::Event::HomeTunnelStatus(status.into())),
+        });
+    }
+
     pub(crate) fn notify_local_network_status(
         &self,
         status: mullvad_types::settings::local_network_access::status::LocalNetworkStatus,

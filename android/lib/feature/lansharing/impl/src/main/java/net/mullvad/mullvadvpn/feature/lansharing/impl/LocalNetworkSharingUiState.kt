@@ -1,5 +1,6 @@
 package net.mullvad.mullvadvpn.feature.lansharing.impl
 
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelStatus
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
 import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
@@ -16,6 +17,7 @@ data class LocalNetworkSharingUiState(
     val deleteTarget: LocalRuleDeleteTarget? = null,
     val splitDnsEditor: SplitDnsEditorState = SplitDnsEditorState(),
     val homeEditor: HomeTunnelEditor? = null,
+    val homeTunnelStatus: HomeTunnelStatus? = null,
 ) {
     val editing: Boolean
         get() = editor.draft != null || splitDnsEditor.draft != null || homeEditor != null

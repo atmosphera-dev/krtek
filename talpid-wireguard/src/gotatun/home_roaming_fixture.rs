@@ -1,5 +1,5 @@
 use super::*;
-use crate::home_tunnel::{HomeRoaming, HomeRoamingConfig, Platform};
+use crate::home_tunnel::{HomeCarrierStatus, HomeRoaming, HomeRoamingConfig, Platform};
 use std::{io, net::IpAddr, sync::Mutex};
 use talpid_tunnel::packet_attachment::{ConfigurationRequest, TransportPair};
 use talpid_types::{home_network::HomeNetworkFeed, relay_flow::RelayTargetId};
@@ -96,6 +96,16 @@ async fn step(steps: &mut mpsc::UnboundedReceiver<Step>, expected: Step) {
     );
 }
 
+async fn wait_for_status(owner: &HomeRoaming, expected: impl Fn(HomeCarrierStatus) -> bool) {
+    tokio::time::timeout(TIMEOUT, async {
+        while !expected(owner.status()) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
 async fn started(owner: &HomeRoaming) {
     tokio::time::timeout(
         TIMEOUT,
@@ -135,6 +145,7 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     step(&mut steps, Step::Prepare(1)).await;
     started(&owner).await;
     let old = owner.attempt().unwrap();
+    assert_eq!(owner.status(), HomeCarrierStatus::Connecting);
     let request = packet(&config, false, 17, b"first", false, false);
     capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
     assert_eq!(
@@ -145,9 +156,15 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
         .await
         .unwrap()
         .unwrap();
+    wait_for_status(
+        &owner,
+        |status| matches!(status, HomeCarrierStatus::Connected(seconds) if seconds > 0),
+    )
+    .await;
 
     feed.publish(2, true);
     assert!(!old.current());
+    assert_eq!(owner.status(), HomeCarrierStatus::Connecting);
     assert!(matches!(
         held.write(|_| panic!("retired Home wrote")),
         RelayWriteOutcome::Stale
@@ -171,6 +188,7 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     step(&mut steps, Step::Prepare(3)).await;
     started(&owner).await;
     assert!(!owner.attempt().unwrap().same_attempt(&old));
+    assert_eq!(owner.status(), HomeCarrierStatus::Connecting);
     let request = packet(&config, true, 17, b"replacement", false, false);
     capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
     assert_eq!(
@@ -178,6 +196,10 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
         packet(&config, true, 17, b"replacement", true, false)
     );
     assert_eq!(capture_bytes(&capture).await, application_reply(&request));
+    wait_for_status(&owner, |status| {
+        matches!(status, HomeCarrierStatus::Connected(_))
+    })
+    .await;
 
     let replacement = owner.attempt().unwrap();
     assert!(ordinary.control.current());
@@ -188,10 +210,16 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     feed.publish(4, true);
     step(&mut steps, Step::Resolve(4)).await;
     assert!(owner.attempt().is_none());
+    wait_for_status(&owner, |status| status == HomeCarrierStatus::Failed).await;
     feed.publish(5, true);
     step(&mut steps, Step::Resolve(5)).await;
     step(&mut steps, Step::Prepare(5)).await;
     assert!(owner.attempt().is_none());
+    wait_for_status(&owner, |status| status == HomeCarrierStatus::Failed).await;
+    feed.publish(6, false);
+    assert_eq!(owner.status(), HomeCarrierStatus::Connecting);
+    owner.revoke();
+    assert_eq!(owner.status(), HomeCarrierStatus::Connecting);
     assert!(capture.try_send_to(RelayTargetId::HOME, &request).is_err());
     tokio::time::timeout(TIMEOUT, owner.stop())
         .await
