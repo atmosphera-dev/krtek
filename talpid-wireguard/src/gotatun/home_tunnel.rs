@@ -13,13 +13,16 @@ use gotatun::{
     x25519::StaticSecret,
 };
 use talpid_netstack::address_translation::{Direction, TargetConfig, TargetPacketPath};
+#[cfg(test)]
+use talpid_tunnel::packet_attachment::CaptureReceipt;
 use talpid_tunnel::packet_attachment::{
-    AttachmentBroker, AttachmentError, AttemptControl, CaptureReceipt, TransportPair,
-    TransportReceive, TransportSend,
+    AttachmentBroker, AttachmentError, AttemptControl, TransportPair, TransportReceive,
+    TransportSend,
 };
 use talpid_types::{
+    home_network::HomeNetwork,
     net::wireguard::{PeerConfig, PrivateKey},
-    relay_flow::{RelayAttempt, RelayBufferAllocator, RelaySources, RelayTargetId},
+    relay_flow::{RelayAttempt, RelayBufferAllocator, RelaySources},
 };
 
 use super::{SourceFilter, to_gotatun_peer};
@@ -68,6 +71,62 @@ pub struct HomeDevice<Udp: UdpTransportFactory> {
     device: Device<(Udp, HomeSend, SourceFilter<HomeReceive>)>,
 }
 
+struct HomeTransport {
+    control: DetachOnDrop,
+    receive: TransportReceive,
+    send: TransportSend,
+}
+
+impl From<TransportPair> for HomeTransport {
+    fn from(pair: TransportPair) -> Self {
+        Self {
+            control: DetachOnDrop(Arc::new(pair.control)),
+            receive: pair.receive,
+            send: pair.send,
+        }
+    }
+}
+
+enum Activation<'a> {
+    Home(&'a HomeNetwork),
+    #[cfg(test)]
+    Fixture(&'a CaptureReceipt),
+}
+
+impl Activation<'_> {
+    fn bind(&self, control: &Arc<AttemptControl>) -> Result<Option<Arc<Retire>>, StartError> {
+        match self {
+            Self::Home(network) => {
+                let weak = Arc::downgrade(control);
+                let retire: Arc<Retire> = Arc::new(move || {
+                    if let Some(control) = weak.upgrade() {
+                        control.detach();
+                    }
+                });
+                if !network.bind_attempt(&retire) || !control.live() {
+                    return Err(StartError::Retired);
+                }
+                Ok(Some(retire))
+            }
+            #[cfg(test)]
+            Self::Fixture(_) => Ok(None),
+        }
+    }
+
+    fn activate(self, control: &AttemptControl) -> Result<(), StartError> {
+        match self {
+            Self::Home(network) => network
+                .with_current(|| control.activate())
+                .ok_or(StartError::Retired)?,
+            #[cfg(test)]
+            Self::Fixture(receipt) => control.activate_with_receipt(receipt),
+        }
+        .map_err(StartError::Attachment)
+    }
+}
+
+type Retire = dyn Fn() + Send + Sync;
+
 impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
     /// Start on the existing capture receipt. The required UDP factory owns physical
     /// preparation; this layer never creates an alternate, unprepared transport.
@@ -78,14 +137,29 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         config: HomeDeviceConfig,
         udp: Udp,
     ) -> Result<Self, StartError> {
-        Self::start_inner(broker, receipt, config, None, |_| udp).await
+        let transport = broker
+            .acquire_target(
+                receipt,
+                talpid_types::relay_flow::RelayTargetId::HOME,
+                config.assigned,
+                config.mtu,
+            )
+            .map_err(StartError::Attachment)?;
+        Self::start_inner(
+            broker,
+            transport.into(),
+            config,
+            Activation::Fixture(receipt),
+            |_| udp,
+        )
+        .await
     }
 
     async fn start_inner(
         broker: &AttachmentBroker,
-        receipt: &CaptureReceipt,
+        transport: HomeTransport,
         config: HomeDeviceConfig,
-        authority: Option<roaming::SetupAuthority<'_>>,
+        activation: Activation<'_>,
         udp: impl FnOnce(Arc<AttemptControl>) -> Udp,
     ) -> Result<Self, StartError> {
         let HomeDeviceConfig {
@@ -95,19 +169,13 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
             assigned,
             mtu,
         } = config;
-        let TransportPair {
-            control,
+        let HomeTransport {
+            control: detach,
             receive,
             send,
-        } = broker
-            .acquire_target(receipt, RelayTargetId::HOME, assigned, mtu)
-            .map_err(StartError::Attachment)?;
-        let control = Arc::new(control);
-        let retire = authority
-            .as_ref()
-            .map(|authority| authority.bind(&control))
-            .transpose()?;
-        let detach = DetachOnDrop(control.clone());
+        } = transport;
+        let control = &detach.0;
+        let retire = activation.bind(control)?;
         let attempt = control.capability();
         let buffers = broker.application_buffers();
         let path = TargetPacketPath::new(
@@ -147,20 +215,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
             .build()
             .await
             .map_err(StartError::Device)?;
-        let activate = || {
-            control
-                .activate_with_receipt(receipt)
-                .map_err(StartError::Attachment)
-        };
-        let activation = if let Some(authority) = authority {
-            authority
-                .network
-                .with_current(activate)
-                .unwrap_or(Err(StartError::Retired))
-        } else {
-            activate()
-        };
-        if let Err(error) = activation {
+        if let Err(error) = activation.activate(control) {
             control.detach();
             device.stop().await;
             return Err(error);

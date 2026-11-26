@@ -1,7 +1,7 @@
 use super::*;
 use crate::home_tunnel::{HomeRoaming, HomeRoamingConfig, Platform};
 use std::{io, net::IpAddr, sync::Mutex};
-use talpid_tunnel::packet_attachment::{CaptureReceipt, ConfigurationRequest, TransportPair};
+use talpid_tunnel::packet_attachment::{ConfigurationRequest, TransportPair};
 use talpid_types::{
     home_network::HomeNetworkFeed,
     relay_flow::{RelayAttempt, RelayTargetId},
@@ -12,9 +12,8 @@ const TIMEOUT: Duration = Duration::from_secs(4);
 struct Fixture {
     broker: AttachmentBroker,
     capture: CaptureLease,
-    receipt: CaptureReceipt,
     ordinary: TransportPair,
-    // The receipt borrows the live configuration; dropping its request revokes it.
+    // Only the sibling Ordinary transport needs to retain this request.
     _request: ConfigurationRequest,
 }
 
@@ -31,7 +30,6 @@ async fn attachment() -> Fixture {
     Fixture {
         broker,
         capture,
-        receipt,
         ordinary,
         _request: request,
     }
@@ -118,7 +116,6 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     let Fixture {
         broker,
         capture,
-        receipt,
         mut ordinary,
         _request,
     } = attachment().await;
@@ -128,8 +125,7 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     let (tx, mut steps) = mpsc::unbounded_channel();
     let (release, blocked) = std::sync::mpsc::channel();
     let owner = HomeRoaming::spawn(
-        broker,
-        receipt,
+        broker.clone(),
         home(&config, None),
         feed.subscribe(),
         Underlay {
@@ -186,6 +182,12 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     );
     assert_eq!(capture_bytes(&capture).await, application_reply(&request));
 
+    let replacement = owner.attempt().unwrap();
+    assert!(ordinary.control.current());
+    broker.pause_transport();
+    assert!(!ordinary.control.current());
+    assert!(replacement.current());
+
     feed.publish(4, true);
     step(&mut steps, Step::Resolve(4)).await;
     assert!(owner.attempt().is_none());
@@ -198,7 +200,6 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
         .await
         .unwrap()
         .unwrap();
-    assert!(ordinary.control.current());
     remote.stop().await;
 }
 
@@ -213,7 +214,6 @@ async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() 
         let Fixture {
             broker,
             capture,
-            receipt,
             _request,
             ..
         } = attachment().await;
@@ -224,7 +224,6 @@ async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() 
         settings.endpoint_port = port;
         let owner = HomeRoaming::spawn(
             broker,
-            receipt,
             settings,
             feed.subscribe(),
             Underlay {
@@ -259,4 +258,124 @@ async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() 
             .unwrap()
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn home_tunnel_roaming_partial_rollback_rebuilds_without_ordinary_change() {
+    let (broker, _, _) = broker();
+    let capture = broker.open_capture(None).unwrap();
+    let mut config = config();
+    let (remote, mut seen) = remote(&mut config, false).await;
+    let feed = HomeNetworkFeed::default();
+    feed.publish(1, true);
+    let (tx, mut steps) = mpsc::unbounded_channel();
+    let owner = HomeRoaming::spawn(
+        broker.clone(),
+        home(&config, None),
+        feed.subscribe(),
+        Underlay {
+            steps: tx,
+            unblock: None,
+        },
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), steps.recv())
+            .await
+            .is_err()
+    );
+    capture
+        .bind_partial_identity("tun17", fixed(), 1280)
+        .unwrap();
+    step(&mut steps, Step::Resolve(1)).await;
+    step(&mut steps, Step::Prepare(1)).await;
+    started(&owner).await;
+    let old = owner.attempt().unwrap();
+    let request = packet(&config, false, 17, b"retired", false, false);
+    assert!(capture.try_send(&request).is_err());
+    capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
+    assert_eq!(
+        observed(&mut seen).await,
+        packet(&config, false, 17, b"retired", true, false)
+    );
+    let mut held = tokio::time::timeout(TIMEOUT, capture.reply())
+        .await
+        .unwrap()
+        .unwrap();
+
+    let ordinary_snapshot = broker.snapshot();
+    let mut change = capture.begin_handover(None, fixed(), 1280).unwrap();
+    assert!(!old.current());
+    change.rollback().unwrap();
+    // No await between suspension and rollback: the Ordinary snapshot can
+    // coalesce to its original value, but the Home incarnation is gone.
+    assert_eq!(broker.snapshot(), ordinary_snapshot);
+    assert!(matches!(
+        held.write(|_| panic!("retired Home wrote")),
+        RelayWriteOutcome::Stale
+    ));
+    step(&mut steps, Step::Resolve(1)).await;
+    step(&mut steps, Step::Prepare(1)).await;
+    started(&owner).await;
+    let replacement = owner.attempt().unwrap();
+    assert!(!replacement.same_attempt(&old));
+    let request = packet(&config, true, 17, b"restored", false, false);
+    capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
+    assert_eq!(
+        observed(&mut seen).await,
+        packet(&config, true, 17, b"restored", true, false)
+    );
+    assert_eq!(capture_bytes(&capture).await, application_reply(&request));
+
+    owner.revoke();
+    assert!(!replacement.current());
+    assert!(capture.try_send_to(RelayTargetId::HOME, &request).is_err());
+    tokio::time::timeout(TIMEOUT, owner.stop())
+        .await
+        .unwrap()
+        .unwrap();
+    remote.stop().await;
+}
+
+#[tokio::test]
+async fn home_tunnel_roaming_revoked_policy_joins_late_resolver_without_admitting() {
+    let (broker, _, _) = broker();
+    let capture = broker.open_capture(None).unwrap();
+    capture
+        .bind_partial_identity("tun17", fixed(), 1280)
+        .unwrap();
+    let config = config();
+    let feed = HomeNetworkFeed::default();
+    let (tx, mut steps) = mpsc::unbounded_channel();
+    let (release, blocked) = std::sync::mpsc::channel();
+    let owner = HomeRoaming::spawn(
+        broker.clone(),
+        home(&config, None),
+        feed.subscribe(),
+        Underlay {
+            steps: tx,
+            unblock: Some(Mutex::new(blocked)),
+        },
+    );
+    feed.publish(2, true);
+    step(&mut steps, Step::Resolve(2)).await;
+    owner.revoke();
+    let mut joining = std::pin::pin!(owner.stop());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), &mut joining)
+            .await
+            .is_err()
+    );
+    let request = packet(&config, false, 17, b"disabled", false, false);
+    assert!(capture.try_send_to(RelayTargetId::HOME, &request).is_err());
+    release.send(()).unwrap();
+    step(&mut steps, Step::Prepare(2)).await;
+    tokio::time::timeout(TIMEOUT, joining)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(capture.try_send_to(RelayTargetId::HOME, &request).is_err());
+    // The revoked owner neither occupies the target slot nor closes capture.
+    broker
+        .acquire_home(broker.home_admission().unwrap(), fixed(), 1280)
+        .unwrap();
 }

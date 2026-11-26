@@ -384,6 +384,7 @@ impl State {
 struct Inner {
     state: Mutex<State>,
     changes: watch::Sender<BrokerSnapshot>,
+    home_changes: watch::Sender<Option<HomeCaptureAdmission>>,
     release_changes: watch::Sender<u64>,
     replies: Notify,
     application: Arc<dyn RelayBufferAllocator>,
@@ -394,7 +395,7 @@ struct Inner {
 }
 
 impl Inner {
-    fn publish(&self, state: &State) {
+    fn publish(self: &Arc<Self>, state: &State) {
         // Capacity and selector loss share the same exact bridge wake. Waiters
         // subscribe before rechecking, and never hold these locks while asleep.
         for attempt in state.attempts.iter().flatten() {
@@ -408,6 +409,17 @@ impl Inner {
         {
             config.bridge.wake();
         }
+        let home_epoch = state.home_capture().map(|capture| capture.home_epoch);
+        self.home_changes.send_if_modified(|admission| {
+            if admission.as_ref().map(|a| a.epoch) == home_epoch {
+                return false;
+            }
+            *admission = home_epoch.map(|epoch| HomeCaptureAdmission {
+                inner: Arc::downgrade(self),
+                epoch,
+            });
+            true
+        });
         self.changes.send_if_modified(|snapshot| {
             let next = state.snapshot();
             if *snapshot == next {
@@ -479,6 +491,7 @@ pub struct CaptureReceipt {
 
 /// One Home attachment opportunity on the currently observed capture. It
 /// carries no Mullvad configuration or Ordinary authority.
+#[derive(Clone)]
 pub struct HomeCaptureAdmission {
     inner: Weak<Inner>,
     epoch: u64,
@@ -548,6 +561,7 @@ impl AttachmentBroker {
             inner: Arc::new(Inner {
                 state: Mutex::new(state),
                 changes,
+                home_changes: watch::channel(None).0,
                 release_changes: watch::channel(0).0,
                 replies: Notify::new(),
                 application,
@@ -1044,12 +1058,13 @@ impl AttachmentBroker {
     /// The daemon still owns policy and must select this Home profile before
     /// acquiring a carrier. An unbound or suspended capture cannot admit one.
     pub fn home_admission(&self) -> Option<HomeCaptureAdmission> {
-        let state = self.inner.state.lock().expect("attachment state");
-        let capture = state.home_capture()?;
-        Some(HomeCaptureAdmission {
-            inner: Arc::downgrade(&self.inner),
-            epoch: capture.home_epoch,
-        })
+        self.inner.home_changes.borrow().clone()
+    }
+
+    /// Watch exact Home sink epochs, not Ordinary readiness. A rollback
+    /// publishes a new admission even when the same descriptor is restored.
+    pub fn home_admission_changes(&self) -> watch::Receiver<Option<HomeCaptureAdmission>> {
+        self.inner.home_changes.subscribe()
     }
 
     /// Attach Home without borrowing or delaying any Mullvad request.

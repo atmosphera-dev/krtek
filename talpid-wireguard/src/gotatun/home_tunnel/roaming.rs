@@ -6,7 +6,7 @@ use std::{
 };
 
 use ipnetwork::IpNetwork;
-use talpid_tunnel::packet_attachment::{AttachmentBroker, AttemptControl, CaptureReceipt};
+use talpid_tunnel::packet_attachment::{AttachmentBroker, AttemptControl, HomeCaptureAdmission};
 use talpid_types::{
     home_network::HomeNetwork,
     net::wireguard::{PeerConfig, PresharedKey, PrivateKey, PublicKey},
@@ -16,7 +16,7 @@ use tokio::sync::watch;
 
 pub(in crate::gotatun) use self::udp::Platform;
 use self::udp::{PreparedUdp, prepare};
-use super::{HomeDevice, HomeDeviceConfig, StartError};
+use super::{Activation, HomeDevice, HomeDeviceConfig, HomeTransport};
 
 #[cfg(target_os = "android")]
 mod android;
@@ -73,21 +73,20 @@ pub struct HomeRoaming {
 
 impl HomeRoaming {
     /// Start Home using the service's existing non-VPN Internet selection.
-    /// The caller supplies capture admission, not an Android network selector.
+    /// The caller supplies a validated, enabled policy. The owner independently
+    /// waits for the exact bound capture and physical-network selection.
     #[cfg(target_os = "android")]
     pub fn spawn_android(
         broker: AttachmentBroker,
-        receipt: CaptureReceipt,
         config: HomeRoamingConfig,
         platform: talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform,
     ) -> Self {
         let selected = platform.home_network();
-        Self::spawn(broker, receipt, config, selected, platform)
+        Self::spawn(broker, config, selected, platform)
     }
 
     pub(in crate::gotatun) fn spawn(
         broker: AttachmentBroker,
-        receipt: CaptureReceipt,
         config: HomeRoamingConfig,
         network: watch::Receiver<Option<Arc<HomeNetwork>>>,
         platform: impl Platform,
@@ -96,8 +95,8 @@ impl HomeRoaming {
         let (stop, stopping) = watch::channel(false);
         let (publish, attempt) = watch::channel(None);
         let worker = Worker {
+            capture: broker.home_admission_changes(),
             broker,
-            receipt,
             config,
             network,
             platform: Arc::new(platform),
@@ -127,7 +126,8 @@ impl HomeRoaming {
         self.attempt.clone()
     }
 
-    fn revoke(&self) {
+    /// Permanently retire this policy's attempt before any asynchronous join.
+    pub fn revoke(&self) {
         self.owner.close();
         self.stop.send_replace(true);
     }
@@ -155,13 +155,23 @@ struct OwnerState {
 }
 
 impl Owner {
-    fn install(&self, attempt: &Arc<AttemptControl>) -> bool {
+    fn acquire(
+        &self,
+        broker: &AttachmentBroker,
+        admission: HomeCaptureAdmission,
+        config: &HomeRoamingConfig,
+    ) -> Option<HomeTransport> {
         let mut state = self.0.lock().expect("Home owner");
         if state.closed {
-            return false;
+            return None;
         }
-        state.attempt = Arc::downgrade(attempt);
-        true
+        let transport = HomeTransport::from(
+            broker
+                .acquire_home(admission, config.assigned, config.mtu)
+                .ok()?,
+        );
+        state.attempt = Arc::downgrade(&transport.control.0);
+        Some(transport)
     }
 
     fn close(&self) {
@@ -173,32 +183,9 @@ impl Owner {
     }
 }
 
-pub(super) struct SetupAuthority<'a> {
-    pub(super) network: &'a HomeNetwork,
-    owner: &'a Owner,
-}
-
-impl SetupAuthority<'_> {
-    pub(super) fn bind(
-        &self,
-        attempt: &Arc<AttemptControl>,
-    ) -> Result<Arc<dyn Fn() + Send + Sync>, StartError> {
-        let weak = Arc::downgrade(attempt);
-        let retire: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-            if let Some(attempt) = weak.upgrade() {
-                attempt.detach();
-            }
-        });
-        if !self.owner.install(attempt) || !self.network.bind_attempt(&retire) || !attempt.live() {
-            return Err(StartError::Retired);
-        }
-        Ok(retire)
-    }
-}
-
 struct Worker<P> {
     broker: AttachmentBroker,
-    receipt: CaptureReceipt,
+    capture: watch::Receiver<Option<HomeCaptureAdmission>>,
     config: HomeRoamingConfig,
     network: watch::Receiver<Option<Arc<HomeNetwork>>>,
     platform: Arc<P>,
@@ -210,31 +197,33 @@ struct Worker<P> {
 impl<P: Platform> Worker<P> {
     async fn run(mut self) {
         while !*self.stopping.borrow() {
+            let admission = self.capture.borrow_and_update().clone();
             let selected = self.network.borrow_and_update().clone();
-            let mut device = match selected {
-                Some(network) => self.build(network).await,
-                None => None,
+            let mut device = match (admission, selected) {
+                (Some(admission), Some(network)) => self.build(admission, network).await,
+                _ => None,
             };
             self.publish
                 .send_replace(device.as_ref().map(HomeDevice::attempt));
             let next = tokio::select! {
                 biased;
-                _ = self.stopping.changed() => Some(false),
-                change = self.network.changed() => Some(change.is_ok()),
+                change = inputs_changed(&mut self.stopping, &mut self.capture, &mut self.network) => Some(change),
                 _ = wait_for_device(&mut device) => None,
             };
+            if let Some(device) = &device {
+                device.revoke();
+            }
+            self.publish.send_replace(None);
             if let Some(device) = device {
                 device.stop().await;
             }
-            self.publish.send_replace(None);
             let changed = match next {
                 Some(changed) => changed,
-                // A failed device cannot reenter on the same selection.
-                None => tokio::select! {
-                    biased;
-                    _ = self.stopping.changed() => false,
-                    change = self.network.changed() => change.is_ok(),
-                },
+                // Exact attempt retirement wakes us even when the Ordinary
+                // snapshot hasn't changed. Never retry on the same inputs.
+                None => {
+                    inputs_changed(&mut self.stopping, &mut self.capture, &mut self.network).await
+                }
             };
             if !changed {
                 break;
@@ -242,7 +231,11 @@ impl<P: Platform> Worker<P> {
         }
     }
 
-    async fn build(&self, network: Arc<HomeNetwork>) -> Option<HomeDevice<PreparedUdp>> {
+    async fn build(
+        &self,
+        admission: HomeCaptureAdmission,
+        network: Arc<HomeNetwork>,
+    ) -> Option<HomeDevice<PreparedUdp>> {
         let platform = self.platform.clone();
         let host = self.config.endpoint_host.clone();
         let port = self.config.endpoint_port;
@@ -254,18 +247,14 @@ impl<P: Platform> Worker<P> {
                 .await
                 .ok()?
                 .ok()?;
-        if *self.stopping.borrow() || network.with_current(|| ()).is_none() {
-            return None;
-        }
         let socket = tokio::net::UdpSocket::from_std(prepared.socket).ok()?;
+        let transport = network
+            .with_current(|| self.owner.acquire(&self.broker, admission, &self.config))??;
         HomeDevice::start_inner(
             &self.broker,
-            &self.receipt,
+            transport,
             self.config.resolved(prepared.endpoint),
-            Some(SetupAuthority {
-                network: &network,
-                owner: &self.owner,
-            }),
+            Activation::Home(&network),
             |attempt| PreparedUdp::new(socket, attempt),
         )
         .await
@@ -273,9 +262,26 @@ impl<P: Platform> Worker<P> {
     }
 }
 
+async fn inputs_changed(
+    stopping: &mut watch::Receiver<bool>,
+    capture: &mut watch::Receiver<Option<HomeCaptureAdmission>>,
+    network: &mut watch::Receiver<Option<Arc<HomeNetwork>>>,
+) -> bool {
+    tokio::select! {
+        biased;
+        _ = stopping.changed() => false,
+        change = capture.changed() => change.is_ok(),
+        change = network.changed() => change.is_ok(),
+    }
+}
+
 async fn wait_for_device(device: &mut Option<HomeDevice<PreparedUdp>>) {
     match device {
-        Some(device) => device.device.wait().await,
+        Some(device) => tokio::select! {
+            biased;
+            _ = device.control.0.cancelled() => (),
+            _ = device.device.wait() => (),
+        },
         None => std::future::pending().await,
     }
 }
