@@ -15,8 +15,9 @@ use gotatun::{
 };
 use talpid_netstack::{
     address_translation::{Direction, TargetConfig, TargetPacketPath},
+    home_tcp_ports::TcpPorts,
     home_udp_packet::{
-        HomeUdpInput, allow_private_outbound, rewrite_app_outbound, rewrite_inbound,
+        HomeUdpInput, allow_private_dns_outbound, rewrite_dns_app_outbound, rewrite_dns_inbound,
     },
     home_udp_ports::{Namespace, PortAttempt},
     smoltcp_network::{self, SmoltcpIpRecv, SmoltcpIpSend, SmoltcpNetworkGuard},
@@ -206,6 +207,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         .map_err(|_| StartError::PacketPath)?;
         let path = Arc::new(Mutex::new(path));
         let ports = dns_config.map(|dns| dns.ports.attempt(dns.resolver, Instant::now()));
+        let tcp = dns_config.map(|dns| dns.tcp.attempt(dns.resolver, Instant::now()));
         let namespace = dns_config.and_then(|dns| {
             let resolver = dns.resolver?;
             let assigned = if resolver.is_ipv4() {
@@ -217,13 +219,15 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         });
         let mut stack = None;
         let (mut dns, mut private_recv, mut private_send) = (None, None, None);
-        if let Some((namespace, ports)) = namespace.zip(ports.as_ref()) {
+        if let (Some(namespace), Some(ports), Some(tcp)) = (namespace, ports.as_ref(), tcp.as_ref())
+        {
             match smoltcp_network::home_dns_network(assigned, mtu, &*broker.control_buffers()) {
                 Ok((handle, recv, send, guard)) => {
                     dns = Some(HomeUdpEndpoint {
                         control: control.clone(),
                         stack: handle,
                         ports: ports.clone(),
+                        tcp: tcp.clone(),
                         namespace,
                     });
                     private_recv = Some(recv);
@@ -245,6 +249,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
                     path: path.clone(),
                     attempt: attempt.clone(),
                     ports: ports.clone(),
+                    tcp: tcp.clone(),
                     private: private_send,
                     mtu,
                 },
@@ -257,6 +262,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
                         attempt,
                         control: control.clone(),
                         ports,
+                        tcp,
                         private: private_recv,
                     },
                     assigned.ipv4,
@@ -341,6 +347,7 @@ struct HomeSend {
     path: PacketPath,
     attempt: RelayAttempt,
     ports: Option<PortAttempt>,
+    tcp: Option<TcpPorts>,
     private: Option<SmoltcpIpSend>,
     mtu: u16,
 }
@@ -353,7 +360,7 @@ impl IpSend for HomeSend {
             .map_err(|err| io::Error::new(io::ErrorKind::BrokenPipe, err))?;
         let mut bytes = packet.into_bytes();
         if let Some(ports) = &self.ports {
-            match rewrite_inbound(ports, &mut bytes, Instant::now()) {
+            match rewrite_dns_inbound(ports, self.tcp.as_ref(), &mut bytes, Instant::now()) {
                 HomeUdpInput::Drop => return Ok(()),
                 HomeUdpInput::Private => {
                     if let Some(stack) = &self.private
@@ -395,6 +402,7 @@ struct HomeReceive {
     attempt: RelayAttempt,
     control: Arc<AttemptControl>,
     ports: Option<PortAttempt>,
+    tcp: Option<TcpPorts>,
     private: Option<SmoltcpIpRecv>,
 }
 
@@ -426,7 +434,12 @@ impl IpRecv for HomeReceive {
                 Outbound::Private(packet) => {
                     let allowed = self.attempt.with_current(|| {
                         self.ports.as_ref().is_some_and(|ports| {
-                            allow_private_outbound(ports, packet.as_bytes(), Instant::now())
+                            allow_private_dns_outbound(
+                                ports,
+                                self.tcp.as_ref(),
+                                packet.as_bytes(),
+                                Instant::now(),
+                            )
                         })
                     });
                     if allowed == Ok(true) {
@@ -445,9 +458,14 @@ impl IpRecv for HomeReceive {
                 let packet = match &self.ports {
                     Some(ports) => packet
                         .try_rewrite(&self.attempt, &*self.buffers, |bytes| {
-                            rewrite_app_outbound(ports, bytes, Instant::now())
-                                .then_some(())
-                                .ok_or(RelayFlowError::Invalid)
+                            rewrite_dns_app_outbound(
+                                ports,
+                                self.tcp.as_ref(),
+                                bytes,
+                                Instant::now(),
+                            )
+                            .then_some(())
+                            .ok_or(RelayFlowError::Invalid)
                         })
                         .ok()?,
                     None => packet,

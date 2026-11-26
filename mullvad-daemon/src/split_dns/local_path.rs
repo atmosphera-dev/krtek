@@ -47,15 +47,13 @@ impl LocalHomeDnsPath {
         self.tunnel = Some(tunnel);
         self
     }
-}
-
-impl HomeDnsPath for LocalHomeDnsPath {
     #[cfg(target_os = "android")]
-    fn pin_udp(
+    fn pin_tunnel(
         &self,
         input: &DnsInput,
         client: SocketAddr,
         capture: &talpid_types::relay_flow::RelayCapture,
+        protocol: Protocol,
     ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
         let (association, resolver) = input.tunnel()?;
         Some((|| {
@@ -69,7 +67,7 @@ impl HomeDnsPath for LocalHomeDnsPath {
             let lease = self
                 .tunnel
                 .as_ref()
-                .and_then(|home| home.pin_udp(association, resolver, capture))
+                .and_then(|home| home.pin_dns(association, resolver, capture))
                 .ok_or(ExchangeError::Closed)?;
             let storage = self
                 .buffers
@@ -80,12 +78,35 @@ impl HomeDnsPath for LocalHomeDnsPath {
             }
             Ok(Box::new(TunnelQuery {
                 lease,
+                protocol,
                 scope: scope.clone(),
                 authority: self.authority.clone(),
                 buffers: self.buffers.clone(),
                 _storage: storage,
             }) as Box<dyn HomeDnsQuery>)
         })())
+    }
+}
+
+impl HomeDnsPath for LocalHomeDnsPath {
+    #[cfg(target_os = "android")]
+    fn pin_udp(
+        &self,
+        input: &DnsInput,
+        client: SocketAddr,
+        capture: &talpid_types::relay_flow::RelayCapture,
+    ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
+        self.pin_tunnel(input, client, capture, Protocol::Udp)
+    }
+
+    #[cfg(target_os = "android")]
+    fn pin_tcp(
+        &self,
+        input: &DnsInput,
+        client: SocketAddr,
+        capture: &talpid_types::relay_flow::RelayCapture,
+    ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
+        self.pin_tunnel(input, client, capture, Protocol::Tcp)
     }
 
     fn authorize(
@@ -121,6 +142,7 @@ impl HomeDnsPath for LocalHomeDnsPath {
 #[cfg(target_os = "android")]
 struct TunnelQuery {
     lease: talpid_wireguard::home_tunnel::HomeUdpLease,
+    protocol: Protocol,
     scope: talpid_lan_forwarder::ReceiveScope,
     authority: Arc<DeliveryAuthority>,
     buffers: Arc<dyn RelayBufferAllocator>,
@@ -129,7 +151,7 @@ struct TunnelQuery {
 
 #[cfg(target_os = "android")]
 impl HomeDnsQuery for TunnelQuery {
-    fn udp_output_fence(
+    fn output_fence(
         &self,
     ) -> Option<(
         &talpid_types::relay_flow::RelaySocketContext,
@@ -159,10 +181,37 @@ impl HomeDnsQuery for TunnelQuery {
         timeout: Duration,
         message: Message,
     ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
-        Box::pin(super::transport::exchange_home_udp(
+        match self.protocol {
+            Protocol::Udp => Box::pin(super::transport::exchange_home_udp(
+                timeout,
+                message,
+                |bytes| self.lease.exchange(bytes, &*self.buffers),
+            )),
+            Protocol::Tcp => self.tcp(timeout, message),
+        }
+    }
+
+    fn retry_tcp(
+        &self,
+        timeout: Duration,
+        message: Message,
+    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+        self.tcp(timeout, message)
+    }
+}
+
+#[cfg(target_os = "android")]
+impl TunnelQuery {
+    fn tcp(
+        &self,
+        timeout: Duration,
+        message: Message,
+    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+        Box::pin(super::transport::exchange_home_tcp(
             timeout,
             message,
-            |bytes| self.lease.exchange(bytes, &*self.buffers),
+            self.lease.peer(),
+            self.lease.connect_tcp(&*self.buffers),
         ))
     }
 }

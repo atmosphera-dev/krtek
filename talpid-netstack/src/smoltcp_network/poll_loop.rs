@@ -37,6 +37,12 @@ const ICMP_CHANNEL_CAPACITY: usize = 16;
 
 /// Size of TCP socket receive and send buffers within smoltcp.
 const TCP_BUFFER_SIZE: usize = 65535;
+pub(super) const HOME_TCP_CHUNK: usize = 4096;
+const HOME_TCP_CHANNEL_CAPACITY: usize = 2;
+// Two smoltcp rings, both channels, one write backlog, one stream read tail,
+// transient producer allocations, and the socket/command/channel metadata.
+pub(super) const HOME_TCP_STORAGE: usize = 2 * TCP_BUFFER_SIZE + 8 * HOME_TCP_CHUNK + 4096;
+const HOME_TCP_CLOSE: Duration = Duration::from_secs(5);
 /// Number of ICMP packet metadata slots.
 const ICMP_METADATA_SLOTS: usize = 8;
 /// Size of ICMP packet buffer.
@@ -52,11 +58,17 @@ pub(super) struct UdpExchange {
     pub storage: Arc<dyn RelayBufferReservation>,
 }
 
+pub(super) struct PrivateTcp {
+    pub port: crate::home_tcp_ports::TcpPort,
+    pub storage: Arc<dyn RelayBufferReservation>,
+}
+
 pub(super) enum SocketCmd {
     TcpConnect {
         addr: SocketAddr,
         response: oneshot::Sender<io::Result<SmoltcpTcpStream>>,
         timeout: Option<Duration>,
+        private: Option<PrivateTcp>,
     },
     CreateIcmpSocket {
         ident: u16,
@@ -70,6 +82,8 @@ struct ActiveTcpSocket {
     read_tx: mpsc::Sender<io::Result<BytesMut>>,
     write_rx: mpsc::Receiver<Vec<u8>>,
     write_buf: VecDeque<u8>,
+    private: Option<PrivateTcp>,
+    closing: Option<StdInstant>,
 }
 
 struct ActiveIcmpSocket {
@@ -245,9 +259,18 @@ impl SmoltcpStack {
     /// How long the poll loop may sleep before smoltcp next needs servicing,
     /// or `None` if no timer is pending.
     fn poll_delay(&mut self, now: SmoltcpInstant) -> Option<Duration> {
-        self.iface
+        let stack = self
+            .iface
             .poll_delay(now, &self.sockets)
-            .map(|d| Duration::from_millis(d.total_millis()))
+            .map(|d| Duration::from_millis(d.total_millis()));
+        let clock = StdInstant::now();
+        stack
+            .into_iter()
+            .chain(self.active_tcp.iter().filter_map(|tcp| {
+                tcp.closing
+                    .map(|deadline| deadline.saturating_duration_since(clock))
+            }))
+            .min()
     }
 
     /// Queue an inbound (decrypted) IP packet for smoltcp to process.
@@ -264,13 +287,28 @@ impl SmoltcpStack {
     fn pump_tcp_writes(&mut self) {
         let sockets = &mut self.sockets;
         for tcp_sock in self.active_tcp.iter_mut() {
+            let socket = sockets.get_mut::<tcp::Socket<'_>>(tcp_sock.socket_handle);
+            if tcp_sock.private.is_some() && tcp_sock.read_tx.is_closed() {
+                // No application bytes after cancellation. Retain tuple and
+                // credit until FIN processing or the bounded closing deadline.
+                if let Some(deadline) = tcp_sock.closing {
+                    if deadline <= StdInstant::now() {
+                        socket.abort();
+                    }
+                } else {
+                    socket.close();
+                    tcp_sock.closing = Some(StdInstant::now() + HOME_TCP_CLOSE);
+                }
+                continue;
+            }
             // Drain channel into per-socket write buffer
-            while let Ok(data) = tcp_sock.write_rx.try_recv() {
+            while (tcp_sock.private.is_none() || tcp_sock.write_buf.is_empty())
+                && let Ok(data) = tcp_sock.write_rx.try_recv()
+            {
                 tcp_sock.write_buf.extend(data.iter());
             }
 
             // Write from buffer into smoltcp socket
-            let socket = sockets.get_mut::<tcp::Socket<'_>>(tcp_sock.socket_handle);
             while !tcp_sock.write_buf.is_empty() && socket.can_send() {
                 let data = tcp_sock.write_buf.make_contiguous();
                 match socket.send_slice(data) {
@@ -317,7 +355,11 @@ impl SmoltcpStack {
             if socket.can_recv() && socket.recv_queue() > 0 {
                 match tcp_sock.read_tx.try_reserve() {
                     Ok(permit) => {
-                        let queue_len = socket.recv_queue();
+                        let queue_len = if tcp_sock.private.is_some() {
+                            socket.recv_queue().min(HOME_TCP_CHUNK)
+                        } else {
+                            socket.recv_queue()
+                        };
                         let mut buf = BytesMut::zeroed(queue_len);
                         match socket.recv_slice(&mut buf) {
                             Ok(n) => {
@@ -342,7 +384,10 @@ impl SmoltcpStack {
             // Clean up closed sockets or sockets whose stream was dropped
             let state = socket.state();
             let stream_dropped = tcp_sock.read_tx.is_closed();
-            if state == tcp::State::Closed || state == tcp::State::TimeWait || stream_dropped {
+            if state == tcp::State::Closed
+                || state == tcp::State::TimeWait
+                || (stream_dropped && tcp_sock.private.is_none())
+            {
                 if stream_dropped {
                     socket.close();
                 }
@@ -451,21 +496,36 @@ impl SmoltcpStack {
                 addr,
                 response,
                 timeout,
+                private,
             } => {
+                if response.is_closed() {
+                    return;
+                }
                 let rx_buffer = tcp::SocketBuffer::new(vec![0u8; TCP_BUFFER_SIZE]);
                 let tx_buffer = tcp::SocketBuffer::new(vec![0u8; TCP_BUFFER_SIZE]);
                 let mut tcp_socket = tcp::Socket::new(rx_buffer, tx_buffer);
 
                 tcp_socket.set_timeout(timeout.map(Into::into));
 
-                let local_port = self
-                    .next_local_port
-                    .next()
-                    .expect("Cycle<Range> is expected to repeat forever");
-
-                let local_endpoint = IpListenEndpoint {
-                    addr: None,
-                    port: local_port,
+                let (local_endpoint, capacity) = if let Some(private) = &private {
+                    let source = to_smoltcp_endpoint(private.port.source());
+                    if !self.iface.has_ip_addr(source.addr) {
+                        let _ = response.send(Err(io::ErrorKind::AddrNotAvailable.into()));
+                        return;
+                    }
+                    (
+                        IpListenEndpoint {
+                            addr: Some(source.addr),
+                            port: source.port,
+                        },
+                        HOME_TCP_CHANNEL_CAPACITY,
+                    )
+                } else {
+                    let port = self.next_local_port.next().expect("ephemeral port range");
+                    (
+                        IpListenEndpoint { addr: None, port },
+                        TCP_DATA_CHANNEL_CAPACITY,
+                    )
                 };
                 let remote_endpoint = to_smoltcp_endpoint(addr);
 
@@ -478,19 +538,26 @@ impl SmoltcpStack {
 
                 let socket_handle = self.sockets.add(tcp_socket);
 
-                let (read_tx, read_rx) = mpsc::channel(TCP_DATA_CHANNEL_CAPACITY);
-                let (write_tx, write_rx) = mpsc::channel(TCP_DATA_CHANNEL_CAPACITY);
+                let (read_tx, read_rx) = mpsc::channel(capacity);
+                let (write_tx, write_rx) = mpsc::channel(capacity);
 
                 // Return stream immediately. Reads pend until handshake completes
                 // and data arrives. Writes buffer in the channel and are flushed
                 // once can_send() returns true (after Established state).
-                let stream = SmoltcpTcpStream::new(read_rx, write_tx, notify.clone());
+                let stream = SmoltcpTcpStream::new(
+                    read_rx,
+                    write_tx,
+                    notify.clone(),
+                    private.as_ref().map(|tcp| tcp.storage.clone()),
+                );
 
                 self.active_tcp.push(ActiveTcpSocket {
                     socket_handle,
                     read_tx,
                     write_rx,
                     write_buf: VecDeque::new(),
+                    private,
+                    closing: None,
                 });
 
                 let _ = response.send(Ok(stream));
@@ -752,6 +819,7 @@ mod tests {
                 addr: "10.0.0.2:1337".parse().unwrap(),
                 response: resp_tx,
                 timeout: None,
+                private: None,
             },
             &notify,
         );
@@ -801,6 +869,7 @@ mod tests {
                 addr: "10.0.0.2:1337".parse().unwrap(),
                 response: resp_tx,
                 timeout: None,
+                private: None,
             },
             &notify,
         );
@@ -856,6 +925,7 @@ mod tests {
                 addr: "10.0.0.2:1337".parse().unwrap(),
                 response: resp_tx,
                 timeout: None,
+                private: None,
             },
             &notify,
         );

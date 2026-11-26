@@ -179,12 +179,14 @@ impl Fixture {
 struct PinnedPath {
     attempt: Option<talpid_types::relay_flow::RelayAttempt>,
     polls: Arc<AtomicUsize>,
+    truncate: bool,
 }
 
 struct PinnedQuery {
     context: talpid_types::relay_flow::RelaySocketContext,
     scope: ReceiveScope,
     polls: Arc<AtomicUsize>,
+    truncate: bool,
 }
 
 impl HomeDnsPath for PinnedPath {
@@ -203,6 +205,7 @@ impl HomeDnsPath for PinnedPath {
                         context,
                         scope: input.scope().clone(),
                         polls: self.polls.clone(),
+                        truncate: self.truncate,
                     }) as Box<dyn HomeDnsQuery>
                 })
                 .ok_or(ExchangeError::Closed),
@@ -224,7 +227,7 @@ impl HomeDnsPath for PinnedPath {
 }
 
 impl HomeDnsQuery for PinnedQuery {
-    fn udp_output_fence(
+    fn output_fence(
         &self,
     ) -> Option<(&talpid_types::relay_flow::RelaySocketContext, &ReceiveScope)> {
         Some((&self.context, &self.scope))
@@ -243,6 +246,7 @@ impl HomeDnsQuery for PinnedQuery {
         Box::pin(async move {
             self.polls.fetch_add(1, SeqCst);
             let mut response = message.into_response();
+            response.metadata.truncation = self.truncate;
             response.add_answer(hickory_proto::rr::Record::from_rdata(
                 response.queries[0].name().clone(),
                 317,
@@ -250,6 +254,23 @@ impl HomeDnsQuery for PinnedQuery {
             ));
             DnsResponse::from_buffer(response.to_vec().unwrap())
                 .map_err(|_| ExchangeError::Malformed)
+        })
+    }
+
+    fn retry_tcp(
+        &self,
+        timeout: Duration,
+        message: Message,
+    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+        Box::pin(async move {
+            assert!(self.current() && self.truncate);
+            let retry = Self {
+                context: self.context.clone(),
+                scope: self.scope.clone(),
+                polls: self.polls.clone(),
+                truncate: false,
+            };
+            retry.exchange(timeout, message).await
         })
     }
 }
@@ -277,6 +298,7 @@ fn select_pinned(
     f.work.path = Some(Arc::new(PinnedPath {
         attempt: attempt.map(|attempt| attempt.capability()),
         polls: polls.clone(),
+        truncate: false,
     }));
     polls
 }
@@ -303,6 +325,36 @@ async fn home_dns_udp_attempt_pinned_answer_reaches_capture_sink() {
             })
             .unwrap()
     );
+}
+
+#[tokio::test]
+async fn home_dns_udp_tc_retries_on_the_admitted_attempt() {
+    let mut f = Fixture::new(false);
+    let attempt = attach_home(&f);
+    let polls = Arc::new(AtomicUsize::new(0));
+    f.work.path = Some(Arc::new(PinnedPath {
+        attempt: Some(attempt.capability()),
+        polls: polls.clone(),
+        truncate: true,
+    }));
+    f.submit(49403);
+    // Any new path authorization would panic or produce SERVFAIL.
+    let other = select_pinned(&mut f, None);
+    f.ready().await;
+    let sink = f.capture.capability().sink().unwrap();
+    assert!(
+        f.work
+            .write_output(&sink, |bytes| {
+                let response = decode_message(packet::parse(bytes).unwrap().payload).unwrap();
+                assert_eq!(response.metadata.id, 49403);
+                assert!(!response.metadata.truncation);
+                assert_eq!(response.answers[0].ttl, 317);
+                Ok(bytes.len())
+            })
+            .unwrap()
+    );
+    assert_eq!(polls.load(SeqCst), 2);
+    assert_eq!(other.load(SeqCst), 0);
 }
 
 #[tokio::test]

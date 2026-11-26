@@ -71,6 +71,191 @@ fn query(name: &str, id: u16) -> Vec<u8> {
     message.add_query(Query::query(Name::from_ascii(name).unwrap(), RecordType::A));
     message.to_vec().unwrap()
 }
+
+struct PinnedHome {
+    context: Mutex<Option<talpid_types::relay_flow::RelaySocketContext>>,
+    calls: AtomicUsize,
+    on_exchange: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+struct PinnedFrame {
+    context: talpid_types::relay_flow::RelaySocketContext,
+    scope: ReceiveScope,
+    on_exchange: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl HomeDnsPath for PinnedHome {
+    fn pin_tcp(
+        &self,
+        input: &DnsInput,
+        _: SocketAddr,
+        _: &RelayCapture,
+    ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
+        self.calls.fetch_add(1, SeqCst);
+        Some(
+            self.context
+                .lock()
+                .unwrap()
+                .clone()
+                .map(|context| {
+                    Box::new(PinnedFrame {
+                        context,
+                        scope: input.scope().clone(),
+                        on_exchange: self.on_exchange.clone(),
+                    }) as Box<dyn HomeDnsQuery>
+                })
+                .ok_or(ExchangeError::Closed),
+        )
+    }
+
+    fn authorize(
+        &self,
+        _: &DnsInput,
+        _: SocketAddr,
+        _: Protocol,
+    ) -> Result<Box<dyn HomeDnsQuery>, ExchangeError> {
+        panic!("tunnel TCP cannot authorize another path")
+    }
+
+    fn close(&self) -> PathFuture<'_, io::Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl HomeDnsQuery for PinnedFrame {
+    fn output_fence(
+        &self,
+    ) -> Option<(&talpid_types::relay_flow::RelaySocketContext, &ReceiveScope)> {
+        Some((&self.context, &self.scope))
+    }
+    fn current(&self) -> bool {
+        self.context.current() && self.scope.current()
+    }
+    fn retired(&self) -> PathFuture<'_, ()> {
+        Box::pin(std::future::pending())
+    }
+    fn exchange(
+        &self,
+        _: Duration,
+        message: Message,
+    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+        Box::pin(async move {
+            if let Some(retire) = &self.on_exchange {
+                retire();
+            }
+            DnsResponse::from_buffer(message.into_response().to_vec().unwrap())
+                .map_err(|_| ExchangeError::Malformed)
+        })
+    }
+}
+
+fn attach_home(
+    capture: &RelayCaptureOwner,
+    buffers: &dyn RelayBufferAllocator,
+) -> talpid_types::relay_flow::RelayAttemptOwner {
+    let attempt = capture
+        .open_target(
+            talpid_types::relay_flow::RelayTargetId::HOME,
+            capture.identity().sources,
+            1280,
+            buffers,
+        )
+        .unwrap();
+    attempt.activate().unwrap();
+    attempt
+}
+
+#[tokio::test]
+async fn home_dns_tcp_pins_each_frame_and_unavailable_servfails() {
+    let buffers = Arc::new(BufferBudget::new(32 * 1024 * 1024));
+    let resolver = "127.0.0.1:53".parse().unwrap();
+    let (capture, session) = session(resolver, &*buffers);
+    let attempt = attach_home(&capture, &*buffers);
+    let path = Arc::new(PinnedHome {
+        context: Mutex::new(None),
+        calls: AtomicUsize::new(0),
+        on_exchange: None,
+    });
+    let (client, codec) = ServiceStream::pair(&*buffers, 7).unwrap();
+    let worker = tokio::spawn(serve(
+        session.clone(),
+        codec,
+        path.clone(),
+        Arc::default(),
+        buffers,
+    ));
+    let (mut client, mut sender) = TcpStream::from_stream(CodecIo(client), resolver);
+    for (id, context, code) in [
+        (20, None, ResponseCode::ServFail),
+        (
+            21,
+            attempt.capability().socket_context(),
+            ResponseCode::NoError,
+        ),
+        (22, None, ResponseCode::ServFail),
+    ] {
+        *path.context.lock().unwrap() = context;
+        sender
+            .send(SerialMessage::new(query("query.home.", id), resolver))
+            .unwrap();
+        let reply = tokio::time::timeout(Duration::from_secs(1), client.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let reply = decode_message(&reply.into_parts().0).unwrap();
+        assert_eq!(
+            (reply.metadata.id, reply.metadata.response_code),
+            (id, code)
+        );
+    }
+    assert_eq!(path.calls.load(SeqCst), 3);
+    assert_eq!(
+        session.write_output(&session.sink, || Ok(7)).unwrap(),
+        Some(7)
+    );
+    attempt.retire();
+    assert_eq!(
+        session
+            .write_output(&session.sink, || panic!("stale queued output"))
+            .unwrap(),
+        None
+    );
+    drop(client);
+    drop(sender);
+    tokio::time::timeout(Duration::from_secs(1), worker)
+        .await
+        .unwrap()
+        .unwrap()
+        .ok();
+}
+
+#[tokio::test]
+async fn home_dns_tcp_stale_completion_never_reaches_client() {
+    let buffers = Arc::new(BufferBudget::new(32 * 1024 * 1024));
+    let resolver = "127.0.0.1:53".parse().unwrap();
+    let (capture, session) = session(resolver, &*buffers);
+    let attempt = attach_home(&capture, &*buffers);
+    let path = Arc::new(PinnedHome {
+        context: Mutex::new(attempt.capability().socket_context()),
+        calls: AtomicUsize::new(0),
+        on_exchange: Some(Arc::new(move || attempt.retire())),
+    });
+    let (client, codec) = ServiceStream::pair(&*buffers, 7).unwrap();
+    let worker = tokio::spawn(serve(session, codec, path.clone(), Arc::default(), buffers));
+    let (mut client, mut sender) = TcpStream::from_stream(CodecIo(client), resolver);
+    sender
+        .send(SerialMessage::new(query("query.home.", 23), resolver))
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), client.next())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(matches!(worker.await.unwrap(), Err(ExchangeError::Closed)));
+    assert_eq!(path.calls.load(SeqCst), 1);
+}
 fn session(
     resolver: SocketAddr,
     buffers: &dyn RelayBufferAllocator,

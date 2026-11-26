@@ -257,6 +257,16 @@ pub struct TcpPort {
 }
 
 impl TcpPort {
+    /// Exact local endpoint reserved for a private DNS TCP stream.
+    pub(crate) fn source(&self) -> std::net::SocketAddr {
+        std::net::SocketAddr::new(self.tuple.0.assigned, self.source_port())
+    }
+
+    /// Exact remote endpoint paired with this private reservation.
+    pub(crate) fn peer(&self) -> std::net::SocketAddr {
+        std::net::SocketAddr::new(self.tuple.0.resolver, 53)
+    }
+
     pub fn source_port(&self) -> u16 {
         self.tuple.1
     }

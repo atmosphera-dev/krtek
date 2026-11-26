@@ -232,6 +232,7 @@ impl SmoltcpHandle {
                 addr,
                 response: tx,
                 timeout,
+                private: None,
             })
             .await
             .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "poll loop closed"))?;
@@ -243,6 +244,38 @@ impl SmoltcpHandle {
             stream = stream.log_stats_on_drop();
         }
         Ok(stream)
+    }
+
+    /// Open a bounded DNS stream from the exact private wire reservation. The
+    /// stack owns the tuple, including while the socket is closing.
+    pub async fn home_tcp_connect(
+        &self,
+        port: crate::home_tcp_ports::TcpPort,
+        budget: &dyn talpid_types::relay_flow::RelayBufferAllocator,
+    ) -> io::Result<SmoltcpTcpStream> {
+        let storage = budget
+            .try_reserve(poll_loop::HOME_TCP_STORAGE)
+            .map_err(|_| io::ErrorKind::OutOfMemory)?;
+        let (response, rx) = oneshot::channel();
+        self.cmd_tx
+            .try_send(SocketCmd::TcpConnect {
+                addr: port.peer(),
+                response,
+                timeout: None,
+                private: Some(poll_loop::PrivateTcp { port, storage }),
+            })
+            .map_err(|err| match err {
+                mpsc::error::TrySendError::Full(_) => io::ErrorKind::WouldBlock,
+                mpsc::error::TrySendError::Closed(_) => io::ErrorKind::BrokenPipe,
+            })?;
+        let mut pending = PendingReply {
+            rx,
+            notify: &self.notify,
+        };
+        self.notify.notify_one();
+        (&mut pending.rx)
+            .await
+            .map_err(|_| io::ErrorKind::BrokenPipe)?
     }
 
     /// Send one UDP datagram from an already reserved source to one exact peer.
@@ -278,7 +311,7 @@ impl SmoltcpHandle {
                 mpsc::error::TrySendError::Closed(_) => io::ErrorKind::BrokenPipe,
             })?;
         // Wake the stack on cancellation too, so a quiet socket is reaped.
-        let mut pending = PendingUdpReply {
+        let mut pending = PendingReply {
             rx,
             notify: &self.notify,
         };
@@ -332,12 +365,12 @@ impl AsRef<[u8]> for SmoltcpUdpReply {
     }
 }
 
-struct PendingUdpReply<'a> {
-    rx: oneshot::Receiver<io::Result<SmoltcpUdpReply>>,
+struct PendingReply<'a, T> {
+    rx: oneshot::Receiver<io::Result<T>>,
     notify: &'a Notify,
 }
 
-impl Drop for PendingUdpReply<'_> {
+impl<T> Drop for PendingReply<'_, T> {
     fn drop(&mut self) {
         self.rx.close();
         self.notify.notify_one();

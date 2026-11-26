@@ -1586,6 +1586,19 @@ impl<A: LocalAuthority> Forwarder<A> {
         &mut self,
         write: impl FnOnce(&[u8]) -> io::Result<usize>,
     ) -> io::Result<bool> {
+        let mut write = Some(write);
+        self.write_output_authorized(|_, bytes| {
+            write.take().expect("one output write")(bytes).map(Some)
+        })
+    }
+
+    /// Like `write_output`, but exposes the exact queued grant to the sink
+    /// owner so it can hold additional fences through the syscall. `Ok(None)`
+    /// discards this packet without writing and continues checking the queue.
+    pub fn write_output_authorized(
+        &mut self,
+        mut write: impl FnMut(Option<&A::Grant>, &[u8]) -> io::Result<Option<usize>>,
+    ) -> io::Result<bool> {
         while let Some(output) = self.output.front() {
             let owns_output = output.tcp.is_none_or(|owner| {
                 if self
@@ -1627,8 +1640,8 @@ impl<A: LocalAuthority> Forwarder<A> {
                     .grant
                     .as_ref()
                     .is_none_or(|grant| self.authority.current(grant))
+                && let Some(n) = write(output.grant.as_deref(), &output.bytes)?
             {
-                let n = write(&output.bytes)?;
                 if n != output.bytes.len() {
                     return Err(io::Error::new(
                         io::ErrorKind::WriteZero,

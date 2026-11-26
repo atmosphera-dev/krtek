@@ -217,6 +217,27 @@ async fn hickory_udp_and_tcp_exchange_preserve_complete_message() {
 }
 
 #[tokio::test]
+async fn home_dns_tcp_hickory_stream_preserves_complete_response() {
+    let (peer, server) = tcp_fixture(true).await;
+    let request = question();
+    let reply = exchange_home_tcp(
+        Duration::from_secs(3),
+        request.clone(),
+        peer,
+        TcpStream::connect(peer),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reply.into_message(), response(request.clone(), true));
+    let mut upstream = tokio::time::timeout(Duration::from_secs(3), server)
+        .await
+        .unwrap()
+        .unwrap();
+    upstream.metadata.id = request.metadata.id;
+    assert_eq!(upstream, request);
+}
+
+#[tokio::test]
 async fn partial_ordinary_udp_and_tcp_preserve_original_bytes_and_response() {
     for protocol in [Protocol::Udp, Protocol::Tcp] {
         let (peer, server) = match protocol {

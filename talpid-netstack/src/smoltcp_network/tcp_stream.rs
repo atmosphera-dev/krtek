@@ -5,7 +5,7 @@ use bytes::{Buf, BytesMut};
 use std::{
     io,
     pin::Pin,
-    sync::Arc,
+    sync::{Arc, Mutex},
     task::{Context, Poll, ready},
     time::Instant,
 };
@@ -22,13 +22,16 @@ pub struct SmoltcpTcpStream {
     /// Channel on which data from upstream TCP peer is delivered
     pub(super) upstream_rx: mpsc::Receiver<io::Result<BytesMut>>,
     /// Channel used to deliver data to upstream TCP peer
-    upstream_tx: PollSender<Vec<u8>>,
+    // PollSender's reservation future is Send but not Sync. Keep exclusive
+    // access even when Hickory requires sharing the enclosing stream type.
+    upstream_tx: Mutex<PollSender<Vec<u8>>>,
     /// Notifies smoltcp's _device_ about new writes to [`Self::upstream_tx`]
     notify: Arc<Notify>,
     /// Buffer received bytes
     read_buf: BytesMut,
     /// Traffic counters. Enabled by [`Self::log_stats_on_drop`].
     stats: Option<Stats>,
+    storage: super::Storage,
 }
 
 /// Traffic counters for a stream, logged when it is dropped.
@@ -44,13 +47,15 @@ impl SmoltcpTcpStream {
         read_rx: mpsc::Receiver<io::Result<BytesMut>>,
         write_tx: mpsc::Sender<Vec<u8>>,
         notify: Arc<Notify>,
+        storage: super::Storage,
     ) -> Self {
         Self {
             upstream_rx: read_rx,
-            upstream_tx: PollSender::new(write_tx),
+            upstream_tx: Mutex::new(PollSender::new(write_tx)),
             notify,
             read_buf: BytesMut::new(),
             stats: None,
+            storage,
         }
     }
 
@@ -67,6 +72,10 @@ impl SmoltcpTcpStream {
 
 impl Drop for SmoltcpTcpStream {
     fn drop(&mut self) {
+        if self.storage.is_some() {
+            self.upstream_rx.close();
+            self.notify.notify_one();
+        }
         if let Some(stats) = &self.stats {
             log::debug!(
                 "smoltcp TCP stream closed. RX: {} bytes, TX: {} bytes, duration: {:?}",
@@ -127,10 +136,21 @@ impl AsyncWrite for SmoltcpTcpStream {
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
 
-        ready!(this.upstream_tx.poll_reserve(cx)).map_err(|_| broken_pipe())?;
-        let n = buf.len();
-        this.upstream_tx
-            .send_item(buf.to_vec())
+        if buf.is_empty() {
+            return Poll::Ready(Ok(0));
+        }
+        let sender = this
+            .upstream_tx
+            .get_mut()
+            .expect("exclusive TCP write access");
+        ready!(sender.poll_reserve(cx)).map_err(|_| broken_pipe())?;
+        let n = if this.storage.is_some() {
+            buf.len().min(super::poll_loop::HOME_TCP_CHUNK)
+        } else {
+            buf.len()
+        };
+        sender
+            .send_item(buf[..n].to_vec())
             .map_err(|_| broken_pipe())?;
         this.notify.notify_one();
         if let Some(stats) = &mut this.stats {
@@ -148,7 +168,11 @@ impl AsyncWrite for SmoltcpTcpStream {
     fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         // Dropping the sender closes the write half; the poll loop observes the
         // closed channel and closes the smoltcp socket.
-        self.get_mut().upstream_tx.close();
+        self.get_mut()
+            .upstream_tx
+            .get_mut()
+            .expect("exclusive TCP shutdown access")
+            .close();
         Poll::Ready(Ok(()))
     }
 }

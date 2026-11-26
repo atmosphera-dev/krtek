@@ -8,7 +8,7 @@ use std::{
     net::IpAddr,
     sync::{Arc, Mutex},
 };
-use talpid_netstack::home_udp_ports::HomeUdpPorts;
+use talpid_netstack::{home_tcp_ports::HomeTcpPorts, home_udp_ports::HomeUdpPorts};
 use talpid_tunnel::{
     packet_attachment::AttachmentBroker, tun_provider::local_network::LocalNetworkPlatform,
 };
@@ -32,7 +32,7 @@ pub(crate) struct HomePolicy {
 }
 
 impl HomePolicy {
-    pub(crate) fn pin_udp(
+    pub(crate) fn pin_dns(
         &self,
         association: TunnelDnsAssociation,
         resolver: IpAddr,
@@ -96,6 +96,8 @@ impl HomePolicy {
         // Allocate once per policy owner, not per resolver or roaming attempt.
         let ports =
             HomeUdpPorts::new(&*broker.control_buffers()).expect("fixed Home UDP ledger storage");
+        let tcp =
+            HomeTcpPorts::new(&*broker.control_buffers()).expect("fixed Home TCP ledger storage");
         tokio::spawn(async move {
             let mut processed = None;
             loop {
@@ -144,6 +146,7 @@ impl HomePolicy {
                                 platform.clone(),
                                 HomeUdpConfig {
                                     ports: ports.clone(),
+                                    tcp: tcp.clone(),
                                     resolver,
                                 },
                             ))

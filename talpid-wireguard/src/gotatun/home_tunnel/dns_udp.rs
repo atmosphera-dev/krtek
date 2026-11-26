@@ -6,8 +6,9 @@ use std::{
 };
 
 use talpid_netstack::{
+    home_tcp_ports::{HomeTcpPorts, TcpPorts},
     home_udp_ports::{HomeUdpPorts, Namespace, PortAttempt},
-    smoltcp_network::{SmoltcpHandle, SmoltcpUdpReply},
+    smoltcp_network::{SmoltcpHandle, SmoltcpTcpStream, SmoltcpUdpReply},
 };
 use talpid_tunnel::packet_attachment::AttemptControl;
 use talpid_types::relay_flow::{RelayBufferAllocator, RelayCapture, RelaySocketContext};
@@ -16,6 +17,8 @@ use talpid_types::relay_flow::{RelayBufferAllocator, RelayCapture, RelaySocketCo
 pub struct HomeUdpConfig {
     /// Shared port ownership, including direct history when DNS is disabled.
     pub ports: Arc<HomeUdpPorts>,
+    /// Separate, retained TCP tuple ownership.
+    pub tcp: Arc<HomeTcpPorts>,
     /// Resolver selected for the current Home policy, if any.
     pub resolver: Option<IpAddr>,
 }
@@ -26,6 +29,7 @@ pub struct HomeUdpEndpoint {
     pub(super) control: Arc<AttemptControl>,
     pub(super) stack: SmoltcpHandle,
     pub(super) ports: PortAttempt,
+    pub(super) tcp: TcpPorts,
     pub(super) namespace: Namespace,
 }
 
@@ -53,6 +57,28 @@ pub struct HomeUdpLease {
 }
 
 impl HomeUdpLease {
+    /// Connect only to this lease's resolver on this same carrier.
+    pub async fn connect_tcp(
+        &self,
+        buffers: &dyn RelayBufferAllocator,
+    ) -> io::Result<SmoltcpTcpStream> {
+        let port = self
+            .context
+            .with_current(|| {
+                self.endpoint
+                    .tcp
+                    .reserve(self.endpoint.namespace, Instant::now())
+            })
+            .map_err(|_| io::ErrorKind::BrokenPipe)?
+            .ok_or(io::ErrorKind::WouldBlock)?;
+        self.endpoint.stack.home_tcp_connect(port, buffers).await
+    }
+
+    /// Resolver bound to this lease, never a newly selected path.
+    pub fn peer(&self) -> SocketAddr {
+        SocketAddr::new(self.endpoint.namespace.resolver, 53)
+    }
+
     /// Final emission must use this context rather than pinning a fresh sink.
     pub fn context(&self) -> &RelaySocketContext {
         &self.context

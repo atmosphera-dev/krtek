@@ -83,6 +83,30 @@ pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Res
     )
 }
 
+#[cfg(any(target_os = "android", test))]
+pub(super) async fn exchange_home_tcp<S>(
+    timeout: Duration,
+    message: Message,
+    resolver: SocketAddr,
+    connect: impl std::future::Future<Output = io::Result<S>>,
+) -> Result<DnsResponse, ExchangeError>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Sync + Unpin + 'static,
+{
+    use hickory_net::runtime::iocompat::AsyncIoTokioAsStd;
+    let (request, client_id, bytes) = home_request(message)?;
+    let reply = tokio::time::timeout(timeout, async {
+        let (mut stream, mut sender) =
+            TcpStream::from_stream(AsyncIoTokioAsStd(connect.await?), resolver);
+        sender.send(SerialMessage::new(bytes, resolver))?;
+        let reply = stream.next().await.ok_or(ExchangeError::Closed)??;
+        Ok::<_, ExchangeError>(reply.into_parts().0)
+    })
+    .await
+    .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    restore_client_id(validate_reply(reply, &request)?, client_id)
+}
+
 fn home_request(message: Message) -> Result<(Message, u16, Vec<u8>), ExchangeError> {
     if message.metadata.message_type != MessageType::Query || message.queries.is_empty() {
         return Err(ExchangeError::Malformed);

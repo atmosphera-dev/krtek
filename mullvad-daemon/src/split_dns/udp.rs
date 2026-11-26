@@ -201,7 +201,7 @@ impl HomeUdpOutput {
             output.write_output(sink.identity().mtu, |bytes| {
                 if let Some((context, scope)) = authority.leases[0]
                     .as_ref()
-                    .and_then(|lease| lease.udp_output_fence())
+                    .and_then(|lease| lease.output_fence())
                 {
                     if sink.same_sink(context.sink())
                         && let Ok(Some(result)) =
@@ -326,9 +326,10 @@ impl UdpQuery {
             .answer_with(
                 |protocol, message| {
                     let previous = leases[0].clone();
-                    let query = if fixed {
-                        // Tunnel TCP retry is a separate slice. In particular,
-                        // do not reauthorize it on another attempt or Local.
+                    let retry_pinned = fixed && protocol == Protocol::Tcp;
+                    let query = if retry_pinned {
+                        previous.clone().ok_or(ExchangeError::Closed)
+                    } else if fixed {
                         pinned
                             .take()
                             .unwrap_or(Err(ExchangeError::Closed))
@@ -340,7 +341,7 @@ impl UdpQuery {
                     } else {
                         Err(ExchangeError::Closed)
                     };
-                    if let Ok(query) = &query {
+                    if !retry_pinned && let Ok(query) = &query {
                         let index = match protocol {
                             Protocol::Udp => 0,
                             Protocol::Tcp => 1,
@@ -351,14 +352,20 @@ impl UdpQuery {
                         let query = query?;
                         tokio::select! {
                             biased;
-                            _ = async {
-                                match previous {
+                             _ = async {
+                                 match previous.filter(|_| !retry_pinned) {
                                     Some(query) => query.retired().await,
                                     None => std::future::pending().await,
                                 }
                             } => Err(ExchangeError::Closed),
                             _ = query.retired() => Err(ExchangeError::Closed),
-                            result = query.exchange(timeout, message) => result,
+                             result = async {
+                                 if retry_pinned {
+                                     query.retry_tcp(timeout, message).await
+                                 } else {
+                                     query.exchange(timeout, message).await
+                                 }
+                             } => result,
                         }
                     }
                 },
