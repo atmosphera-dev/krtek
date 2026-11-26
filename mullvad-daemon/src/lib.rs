@@ -312,6 +312,12 @@ pub enum DaemonCommand {
             mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelStatus,
         >,
     ),
+    /// Remove the sole Home profile if the confirmation still matches the policy.
+    #[cfg(target_os = "android")]
+    DeleteHomeTunnel(
+        ResponseTx<(), settings::home_tunnel::DeleteError>,
+        LocalNetworkAccess,
+    ),
     /// Set the beta program setting.
     SetShowBetaReleases(ResponseTx<(), settings::Error>, bool),
     /// Set the lockdown_mode setting.
@@ -853,6 +859,13 @@ impl Daemon {
         // NOTE: This code may be removed once app versions prior to mid 2026 are unsupported.
         persist_split_filter_migration_scenario(&migration_data, &config.cache_dir).await;
 
+        #[cfg(target_os = "android")]
+        let mut settings = SettingsPersister::load_with_home_retirement(
+            &config.settings_dir,
+            config.home_vault.as_ref(),
+        )
+        .await;
+        #[cfg(not(target_os = "android"))]
         let mut settings = SettingsPersister::load(&config.settings_dir).await;
 
         let relay_selector = {
@@ -1859,6 +1872,14 @@ impl Daemon {
             }
             GetHomeTunnelStatus(tx) => {
                 Self::oneshot_send(tx, self.home_tunnel_status(), "Home tunnel status response");
+            }
+            #[cfg(target_os = "android")]
+            DeleteHomeTunnel(tx, expected) => {
+                let result = self
+                    .settings
+                    .delete_home_tunnel(self.home_vault.as_ref(), &expected)
+                    .await;
+                Self::oneshot_send(tx, result, "delete_home_tunnel response");
             }
             SetShowBetaReleases(tx, enabled) => self.on_set_show_beta_releases(tx, enabled).await,
             #[cfg(not(target_os = "android"))]

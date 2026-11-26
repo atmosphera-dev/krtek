@@ -158,6 +158,27 @@ impl SettingsPersister {
     /// Loads user settings from file. If it fails, it returns the defaults, and overwrites the old
     /// settings.
     pub async fn load(settings_dir: &Path) -> Self {
+        Self::load_impl(
+            settings_dir,
+            #[cfg(any(target_os = "android", test))]
+            None,
+        )
+        .await
+    }
+
+    /// Resume durable credential retirement before any startup settings rewrite.
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) async fn load_with_home_retirement(
+        settings_dir: &Path,
+        vault: &dyn home_tunnel::Vault,
+    ) -> Self {
+        Self::load_impl(settings_dir, Some(vault)).await
+    }
+
+    async fn load_impl(
+        settings_dir: &Path,
+        #[cfg(any(target_os = "android", test))] vault: Option<&dyn home_tunnel::Vault>,
+    ) -> Self {
         let path = settings_dir.join(SETTINGS_FILE);
         let LoadSettingsResult {
             settings,
@@ -169,6 +190,19 @@ impl SettingsPersister {
             path,
             on_change_listeners: vec![],
         };
+
+        #[cfg(any(target_os = "android", test))]
+        if let Some(vault) = vault
+            && let Err(error) = persister.finish_home_retirement(vault).await
+        {
+            // Keep the journal for retry. Do not turn a missing/unreadable
+            // settings file into evidence of a committed deletion on restart.
+            log::warn!(
+                "{}",
+                error.display_chain_with_msg("Failed to resume Home tunnel retirement")
+            );
+            return persister;
+        }
 
         if should_save && let Err(error) = persister.save().await {
             log::error!(

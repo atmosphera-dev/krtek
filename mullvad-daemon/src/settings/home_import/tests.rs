@@ -154,6 +154,17 @@ impl Vault for TestVault {
     fn discard(&self, _: CredentialRef) {
         *self.0.lock().unwrap() = None;
     }
+
+    fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable> {
+        let mut entry = self.0.lock().unwrap();
+        if entry
+            .as_ref()
+            .is_some_and(|(reference, _)| reference.profile == profile)
+        {
+            *entry = None;
+        }
+        Ok(())
+    }
 }
 
 #[tokio::test]

@@ -54,6 +54,7 @@ service ManagementService {
   rpc SetLocalNetworkAccess(LocalNetworkPolicyUpdate) returns (google.protobuf.Empty) {}
   rpc GetLocalNetworkStatus(google.protobuf.Empty) returns (LocalNetworkStatus) {}
   rpc GetHomeTunnelStatus(google.protobuf.Empty) returns (HomeTunnelStatus) {}
+  rpc DeleteHomeTunnel(DeleteHomeTunnelRequest) returns (google.protobuf.Empty) {}
   rpc SetShowBetaReleases(google.protobuf.BoolValue) returns (google.protobuf.Empty) {}
   rpc SetLockdownMode(google.protobuf.BoolValue) returns (google.protobuf.Empty) {}
   rpc SetAutoConnect(google.protobuf.BoolValue) returns (google.protobuf.Empty) {}
@@ -686,6 +687,11 @@ message LocalNetworkPolicyUpdate {
   LocalNetworkAccess policy = 1;
   // When present, reject an update if the current policy differs.
   optional LocalNetworkAccess expected = 2;
+}
+
+message DeleteHomeTunnelRequest {
+  // Required exact snapshot, used for comparison only (never saved).
+  LocalNetworkAccess expected = 1;
 }
 
 message Settings {

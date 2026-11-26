@@ -229,6 +229,64 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
 }
 
 #[tokio::test]
+async fn home_tunnel_delete_revokes_running_attempt_and_joins_carrier() {
+    let Fixture {
+        broker,
+        capture,
+        ordinary,
+        _request,
+    } = attachment().await;
+    let mut config = config();
+    let (remote, mut seen) = remote(&mut config, false).await;
+    let feed = HomeNetworkFeed::default();
+    let (tx, mut steps) = mpsc::unbounded_channel();
+    let owner = HomeRoaming::spawn(
+        broker.clone(),
+        home(&config, None),
+        feed.subscribe(),
+        Underlay {
+            steps: tx,
+            unblock: None,
+        },
+    );
+    feed.publish(1, true);
+    step(&mut steps, Step::Resolve(1)).await;
+    step(&mut steps, Step::Prepare(1)).await;
+    started(&owner).await;
+    let attempt = owner.attempt().unwrap();
+    let request = packet(&config, false, 17, b"before deletion", false, false);
+    capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
+    assert_eq!(
+        observed(&mut seen).await,
+        packet(&config, false, 17, b"before deletion", true, false)
+    );
+    let mut held_reply = tokio::time::timeout(TIMEOUT, capture.reply())
+        .await
+        .unwrap()
+        .unwrap();
+
+    // Mirrors the daemon observer/worker handoff on committed profile removal:
+    // revoke before publishing routes, then join the retired carrier.
+    owner.revoke();
+    assert!(!attempt.current());
+    assert!(capture.try_send_to(RelayTargetId::HOME, &request).is_err());
+    assert!(matches!(
+        held_reply.write(|_| panic!("deleted Home wrote")),
+        RelayWriteOutcome::Stale
+    ));
+    tokio::time::timeout(TIMEOUT, owner.stop())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(ordinary.control.current());
+    assert!(capture.try_send_to(RelayTargetId::HOME, &request).is_err());
+    broker
+        .acquire_home(broker.home_admission().unwrap(), fixed(), 1280)
+        .unwrap();
+    remote.stop().await;
+}
+
+#[tokio::test]
 async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() {
     for keepalive in [None, Some(1)] {
         let first = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
