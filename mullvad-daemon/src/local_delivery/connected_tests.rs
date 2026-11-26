@@ -231,6 +231,9 @@ impl FrontendFactory for PacketFactory {
     fn supported(&self) -> bool {
         true
     }
+    fn partial_lockdown(&self) -> bool {
+        self.0.feed.lockdown()
+    }
     fn start(
         &self,
         config: DeliveryConfig,

@@ -88,6 +88,136 @@ async fn ordinary_control(h: &mut Handover, peer: &std::os::unix::net::UnixDatag
     delivered(h.transport.as_mut().unwrap(), &control).await;
 }
 
+fn home_only_policy() -> LocalNetworkAccess {
+    let mut policy = home_policy();
+    policy.rules.clear();
+    assert!(policy.announced_routes().is_empty());
+    policy
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn home_admission_home_only_partial_honors_excluded_app_switch() {
+    let mut h = Handover::new(home_only_policy());
+    h.target = TargetState::Unsecured;
+    let packages = vec!["com.android.deskclock".to_owned()];
+    h.runtime.set_excluded_packages(packages.clone());
+    let broker = h.runtime.broker();
+    let mut previous: Option<TransportPair> = None;
+
+    // The descriptor is downstream of Android's UID filter; the applied package
+    // list proves the filter input. Packets below represent admitted UIDs only.
+    for (row, skip) in [true, false, true].into_iter().enumerate() {
+        h.policy.skip_local_rules_for_excluded_apps = skip;
+        h.advance().await.unwrap();
+        h.settle_capture().await;
+        let expected = if skip { packages.as_slice() } else { &[] };
+        assert_eq!(
+            h.platform
+                .application_coverage
+                .lock()
+                .unwrap()
+                .last()
+                .map(Vec::as_slice),
+            Some(expected),
+            "Home-only Partial with skip={skip}"
+        );
+        assert!(h.platform.opened.lock().unwrap().is_empty());
+        assert_eq!(h.platform.starts.load(SeqCst), row + 1);
+        assert!(!broker.snapshot().ordinary_ready);
+        if let Some(prior) = previous.take() {
+            assert!(
+                !prior.control.live(),
+                "old UID coverage retired with its sink"
+            );
+        }
+
+        let mut home = attach_home(&h);
+        let selected = packet_to(
+            "10.0.2.9:443".parse().unwrap(),
+            48010 + row as u16,
+            b"home-only",
+        );
+        peer(&h).send(&selected).unwrap();
+        delivered(&mut home, &selected).await;
+        previous = Some(home);
+    }
+    h.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn home_admission_mullvad_phase_and_lockdown_matrix() {
+    for lockdown in [false, true] {
+        let mut h = Handover::new(home_only_policy());
+        h.target = TargetState::Unsecured;
+        h.platform.feed.publish_lockdown(43, lockdown);
+        assert_eq!(
+            PacketFactory(h.platform.clone()).partial_lockdown(),
+            lockdown
+        );
+        h.advance().await.unwrap();
+        h.settle_capture().await;
+        let mut home = attach_home(&h);
+        blocked_ordinary_control(&h, &mut home, lockdown, 48020).await;
+
+        // A connect command and public Connecting are not a target receipt.
+        h.target = TargetState::Secured;
+        h.continuation.connect();
+        assert_eq!(h.advance().await.unwrap(), Some("Connect"));
+        h.observe(TunnelPhase::Connecting);
+        h.advance().await.unwrap();
+        h.settle_capture().await;
+        assert!(
+            home.control.current(),
+            "pre-parameter Connecting keeps Home"
+        );
+        blocked_ordinary_control(&h, &mut home, lockdown, 48021).await;
+
+        // Process a Blocking capture request, not just a synthetic Error phase.
+        h.enter_blocking_error().await;
+        h.advance().await.unwrap();
+        h.settle_capture().await;
+        assert!(
+            !home.control.live(),
+            "safe reprojection retires the Partial sink"
+        );
+        let mut home = attach_home(&h);
+        blocked_ordinary_control(&h, &mut home, lockdown, 48022).await;
+
+        h.connect_endpoint().await;
+        let old = home;
+        let mut home = attach_home(&h);
+        assert!(
+            !old.control.live(),
+            "target reprojection retires the safe sink"
+        );
+        let peer = peer(&h);
+        let selected = packet_to("10.0.2.9:443".parse().unwrap(), 48023, b"home-connected");
+        peer.send(&selected).unwrap();
+        delivered(&mut home, &selected).await;
+        ordinary_control(&mut h, &peer).await;
+        assert!(home.receive.recv().now_or_never().is_none());
+        h.close().await;
+    }
+}
+
+async fn blocked_ordinary_control(
+    h: &Handover,
+    home: &mut TransportPair,
+    lockdown: bool,
+    port: u16,
+) {
+    assert!(home.control.current(), "{:?}, lockdown={lockdown}", h.phase);
+    assert!(!h.runtime.broker().snapshot().ordinary_ready);
+    let outside = packet_to("192.0.2.3:443".parse().unwrap(), port, b"not-home");
+    let selected = packet_to("10.0.2.9:443".parse().unwrap(), port, b"home-selected");
+    let peer = peer(h);
+    // The selected packet is also a FIFO barrier: the earlier outside packet
+    // must not appear in Home, and there is no Ordinary carrier to receive it.
+    peer.send(&outside).unwrap();
+    peer.send(&selected).unwrap();
+    delivered(home, &selected).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn home_admission_local_overlap_uses_current_eligibility() {
     let local = UdpSocket::bind("127.0.0.1:0").await.unwrap();
