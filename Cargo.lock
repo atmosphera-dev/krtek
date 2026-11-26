@@ -3519,6 +3519,7 @@ dependencies = [
  "talpid-tunnel",
  "talpid-types",
  "talpid-windows",
+ "talpid-wireguard",
  "thiserror 2.0.19",
  "tikv-jemallocator",
  "tokio",

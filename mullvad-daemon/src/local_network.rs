@@ -12,6 +12,9 @@ use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, BrokerS
 use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
 use tokio::sync::watch;
 
+#[cfg(target_os = "android")]
+mod home;
+
 /// App-facing coverage for both private paths. A saved Home prefix stays
 /// captured even while its carrier is disabled or unavailable.
 fn private_capture_routes(policy: &LocalNetworkAccess) -> Vec<ipnetwork::IpNetwork> {
@@ -111,6 +114,12 @@ pub struct LocalNetworkRuntime<F: FrontendFactory = PlatformFactory> {
     target_config: Option<talpid_tunnel::packet_attachment::PendingCaptureRequest>,
     blocking_config: Option<BlockingConfiguration>,
     excluded_packages: Option<Vec<String>>,
+    #[cfg(target_os = "android")]
+    home_policy: Arc<home::HomePolicy>,
+    #[cfg(target_os = "android")]
+    home_worker: Option<tokio::task::JoinHandle<std::io::Result<()>>>,
+    #[cfg(target_os = "android")]
+    home_platform: Option<Arc<talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform>>,
 }
 
 /// Keep Error's prepared safe base separate from its current Local projection.
@@ -146,11 +155,18 @@ impl LocalNetworkRuntime {
         #[cfg(target_os = "android")]
         let (factory, preparer) = (
             PlatformFactory(platform.clone()),
-            local_delivery::preparer(platform),
+            local_delivery::preparer(platform.clone()),
         );
         #[cfg(not(target_os = "android"))]
         let (factory, preparer) = (PlatformFactory, local_delivery::preparer());
-        Self::with_factory(policy, feed, factory, preparer)
+        let runtime = Self::with_factory(policy, feed, factory, preparer);
+        #[cfg(target_os = "android")]
+        let runtime = {
+            let mut runtime = runtime;
+            runtime.home_platform = Some(platform);
+            runtime
+        };
+        runtime
     }
 }
 
@@ -204,6 +220,12 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             target_config: None,
             blocking_config: None,
             excluded_packages: None,
+            #[cfg(target_os = "android")]
+            home_policy: Arc::default(),
+            #[cfg(target_os = "android")]
+            home_worker: None,
+            #[cfg(target_os = "android")]
+            home_platform: None,
         };
         runtime.observation = runtime.observation();
         if let Some(feed) = &runtime.feed {
@@ -253,11 +275,42 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
     /// serializes every committed write/reset, not just the Local policy RPC.
     pub fn observe_settings(&self, settings: &mut crate::settings::SettingsPersister) {
         let authority = Arc::downgrade(&self.delivery.authority);
+        #[cfg(target_os = "android")]
+        let home = Arc::downgrade(&self.home_policy);
         settings.register_change_listener(move |settings| {
-            if let Some(authority) = authority.upgrade() {
-                authority.update_policy(&settings.local_network_access);
+            let publish = || {
+                if let Some(authority) = authority.upgrade() {
+                    authority.update_policy(&settings.local_network_access);
+                }
+            };
+            #[cfg(target_os = "android")]
+            if let Some(home) = home.upgrade() {
+                home.commit(&settings.local_network_access, publish);
+                return;
             }
+            publish();
         });
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn refresh_home(
+        &mut self,
+        policy: &LocalNetworkAccess,
+        vault: &Arc<dyn crate::settings::home_tunnel::Vault>,
+    ) {
+        if !self.shutting_down
+            && self.home_worker.is_none()
+            && let Some(platform) = &self.home_platform
+        {
+            // The committed-policy observer, not coalesced updates here, owns
+            // all subsequent revisions (including OFF followed by ON).
+            self.home_policy.commit(policy, || {});
+            self.home_worker = Some(self.home_policy.start(
+                vault.clone(),
+                self.broker.clone(),
+                (**platform).clone(),
+            ));
+        }
     }
 
     #[cfg(any(target_os = "android", test))]
@@ -606,6 +659,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             return;
         }
         self.shutting_down = true;
+        #[cfg(target_os = "android")]
+        self.home_policy.revoke();
         self.suspended = true;
         self.delivery.defer_release();
         self.delivery.authority.revoke();
@@ -623,6 +678,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
 
     pub async fn shutdown(&mut self) -> std::io::Result<()> {
         self.begin_shutdown();
+        #[cfg(target_os = "android")]
+        self.join_home().await?;
         if !self.delivery.release_ready() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::WouldBlock,
@@ -648,9 +705,33 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
     ) -> std::io::Result<()> {
         self.begin_shutdown();
         self.broker.close();
+        #[cfg(target_os = "android")]
+        {
+            let (transport, home) = tokio::join!(joined, self.join_home());
+            transport?;
+            home?;
+        }
+        #[cfg(not(target_os = "android"))]
         joined.await?;
         self.transport_shutdown_joined();
         self.shutdown().await
+    }
+
+    #[cfg(target_os = "android")]
+    async fn join_home(&mut self) -> std::io::Result<()> {
+        if let Some(worker) = &mut self.home_worker {
+            let result = worker.await;
+            self.home_worker = None;
+            result.map_err(std::io::Error::other)??;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "android")]
+impl<F: FrontendFactory> Drop for LocalNetworkRuntime<F> {
+    fn drop(&mut self) {
+        self.home_policy.revoke();
     }
 }
 

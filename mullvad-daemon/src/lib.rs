@@ -760,7 +760,7 @@ pub struct Daemon {
     migration_complete: migrations::MigrationComplete,
     settings: SettingsPersister,
     #[cfg(target_os = "android")]
-    home_vault: Box<dyn settings::home_tunnel::Vault>,
+    home_vault: Arc<dyn settings::home_tunnel::Vault>,
     #[cfg(target_os = "android")]
     home_imports: settings::home_import::Imports,
     account_history: account_history::AccountHistory,
@@ -1216,7 +1216,7 @@ impl Daemon {
             migration_complete,
             settings,
             #[cfg(target_os = "android")]
-            home_vault: config.home_vault,
+            home_vault: config.home_vault.into(),
             #[cfg(target_os = "android")]
             home_imports: settings::home_import::Imports::default(),
             account_history,
@@ -1424,6 +1424,9 @@ impl Daemon {
     }
 
     async fn refresh_local_network_status(&mut self, external: bool) {
+        #[cfg(target_os = "android")]
+        self.local_network
+            .refresh_home(&self.settings.local_network_access, &self.home_vault);
         #[cfg(target_os = "android")]
         self.local_network
             .set_excluded_packages(if self.settings.split_tunnel.enable_exclusions {

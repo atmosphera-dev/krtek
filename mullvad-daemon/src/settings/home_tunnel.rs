@@ -38,6 +38,43 @@ impl Credentials {
             _ => Err(Unavailable),
         }
     }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn into_runtime(
+        self,
+        profile: HomeTunnel,
+    ) -> talpid_wireguard::home_tunnel::HomeRoamingConfig {
+        use talpid_types::{net::wireguard::PresharedKey, relay_flow::RelaySources};
+        let mut assigned = RelaySources {
+            ipv4: None,
+            ipv6: None,
+        };
+        for address in profile.addresses {
+            match address.ip() {
+                std::net::IpAddr::V4(ip) => assigned.ipv4 = Some(ip),
+                std::net::IpAddr::V6(ip) => assigned.ipv6 = Some(ip),
+            }
+        }
+        talpid_wireguard::home_tunnel::HomeRoamingConfig {
+            endpoint_host: profile.endpoint_host,
+            endpoint_port: profile.endpoint_port,
+            private_key: <[u8; 32]>::try_from(&self.0[1..33])
+                .expect("fixed key size")
+                .into(),
+            public_key: profile.peer_public_key.into(),
+            psk: (self.0[0] == 1).then(|| {
+                let mut key = Box::new([0; 32]);
+                key.copy_from_slice(&self.0[33..]);
+                PresharedKey::from(key)
+            }),
+            allowed_ips: profile.peer_allowed_ips,
+            keepalive: profile.persistent_keepalive,
+            mtu: profile
+                .mtu
+                .unwrap_or(talpid_tunnel::tun_provider::transport::LOCAL_ONLY_MTU),
+            assigned,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
