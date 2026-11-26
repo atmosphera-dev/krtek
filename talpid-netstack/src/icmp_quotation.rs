@@ -203,28 +203,14 @@ pub(crate) fn inspect(
         if !is_icmp_error(view, &parent.header) {
             break;
         }
-        let start = parent.start + parent.header.transport + 8;
-        if start > parent.end {
+        let Some(range) = quote_range(view, &parent.header) else {
             if outer_fragmented && (parent.base_swap || parent.pseudo_swap) {
                 return Err(TranslationError::ShortHeader);
             }
             break;
-        }
-        // RFC 4884's original-datagram length excludes the appended extension
-        // structure. It is type-specific: PTB MTUs and parameter pointers must
-        // never be mistaken for lengths. Zero retains the legacy full quote.
-        let transport = parent.header.transport;
-        let length = match (parent.header.ipv4, view[transport]) {
-            (true, 3 | 11 | 12) => usize::from(view[transport + 5]) * 4,
-            (false, 1 | 3) => usize::from(view[transport + 4]) * 8,
-            _ => 0,
         };
-        let end = if length == 0 {
-            parent.end
-        } else {
-            parent.end.min(start + length)
-        };
-        let quoted = &bytes[start..end];
+        let start = parent.start + range.start;
+        let quoted = &view[range];
         if quoted.len()
             < if quoted.first().is_some_and(|byte| byte >> 4 == 6) {
                 40
@@ -278,6 +264,29 @@ pub(crate) fn inspect(
         result.quotes.push(layer);
     }
     Ok(result)
+}
+
+/// The original datagram before any RFC 4884 extension. The caller has
+/// already identified an ICMP error and bounded its view by the IP length.
+pub(crate) fn quote_range(bytes: &[u8], header: &Header) -> Option<std::ops::Range<usize>> {
+    let transport = header.transport;
+    let start = transport + 8;
+    if start > bytes.len() {
+        return None;
+    }
+    // PTB MTUs and parameter pointers are not lengths. Zero is the legacy
+    // case, when the rest of the message is the quote.
+    let length = match (header.ipv4, bytes[transport]) {
+        (true, 3 | 11 | 12) => usize::from(bytes[transport + 5]) * 4,
+        (false, 1 | 3) => usize::from(bytes[transport + 4]) * 8,
+        _ => 0,
+    };
+    let end = if length == 0 {
+        bytes.len()
+    } else {
+        bytes.len().min(start + length)
+    };
+    Some(start..end)
 }
 
 impl PacketRewrite {

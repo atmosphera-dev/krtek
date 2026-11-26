@@ -109,6 +109,24 @@ pub struct PortAttempt {
 }
 
 impl PortAttempt {
+    pub(super) fn ambiguous(
+        &self,
+        assigned: IpAddr,
+        resolver: Option<IpAddr>,
+        now: Instant,
+    ) -> bool {
+        let ledger = self.ledger.0.lock().unwrap();
+        ledger.next_attempt != self.generation
+            || self.resolver.is_some_and(|addr| {
+                addr.is_ipv4() == assigned.is_ipv4() && resolver.is_none_or(|peer| peer == addr)
+            })
+            || ledger.owners.iter().any(|(wire, owner)| {
+                wire.0.assigned == assigned
+                    && resolver.is_none_or(|peer| wire.0.resolver == peer)
+                    && ledger.held(owner, now)
+            })
+    }
+
     pub fn reserve(&self, namespace: Namespace, now: Instant) -> Option<PrivatePort> {
         let mut ledger = self.ledger.0.lock().unwrap();
         if ledger.next_attempt != self.generation || self.resolver != Some(namespace.resolver) {
