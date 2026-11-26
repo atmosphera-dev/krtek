@@ -42,7 +42,7 @@ pub struct MullvadProxyClient(crate::ManagementServiceClient);
 #[derive(Debug)]
 pub enum DaemonEvent {
     TunnelState(TunnelState),
-    Settings(Settings),
+    Settings(Box<Settings>),
     RelayList(RelayList),
     AppVersionInfo(AppVersionInfo),
     Device(DeviceEvent),
@@ -62,6 +62,7 @@ impl TryFrom<types::daemon_event::Event> for DaemonEvent {
                 .map(DaemonEvent::TunnelState)
                 .map_err(Error::InvalidResponse),
             types::daemon_event::Event::Settings(settings) => Settings::try_from(settings)
+                .map(Box::new)
                 .map(DaemonEvent::Settings)
                 .map_err(Error::InvalidResponse),
             types::daemon_event::Event::RelayList(list) => RelayList::try_from(list)

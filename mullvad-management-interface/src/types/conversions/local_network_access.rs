@@ -2,7 +2,8 @@ use crate::types::{FromProtobufTypeError, proto};
 use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, MAX_CIDRS_PER_RULE, MAX_RULE_NAME_CHARS, MAX_RULES,
-    MAX_SSIDS_PER_RULE, SsidIdentity, split_dns::SplitDnsPolicy,
+    MAX_SSIDS_PER_RULE, SsidIdentity,
+    split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
 
 impl From<&LocalNetworkAccess> for proto::LocalNetworkAccess {
@@ -200,6 +201,11 @@ impl From<&SplitDnsPolicy> for proto::SplitDnsPolicy {
             suffixes: policy.suffixes.clone(),
             home_resolver: policy.home_resolver.map(|ip| ip.to_string()),
             local_rule_id: policy.local_rule_id.map(|id| id.to_string()),
+            home_tunnel: policy
+                .home_tunnel
+                .map(|association| proto::TunnelDnsAssociation {
+                    profile_id: association.profile_id.map(|id| id.to_string()),
+                }),
         }
     }
 }
@@ -215,6 +221,18 @@ fn read_split_dns(policy: proto::SplitDnsPolicy) -> Result<SplitDnsPolicy, FromP
         local_rule_id: policy
             .local_rule_id
             .map(|text| super::arg_from_str(&text, "invalid Home Local rule identifier"))
+            .transpose()?,
+        home_tunnel: policy.home_tunnel.map(read_tunnel_dns).transpose()?,
+    })
+}
+
+fn read_tunnel_dns(
+    association: proto::TunnelDnsAssociation,
+) -> Result<TunnelDnsAssociation, FromProtobufTypeError> {
+    Ok(TunnelDnsAssociation {
+        profile_id: association
+            .profile_id
+            .map(|text| super::arg_from_str(&text, "invalid Home DNS profile identifier"))
             .transpose()?,
     })
 }
@@ -525,7 +543,7 @@ mod tests {
     }
 
     #[test]
-    fn split_dns_wire_absence_and_present_empty_mean_disabled_without_changing_local_fields() {
+    fn home_dns_wire_absence_and_present_empty_keep_legacy_direct() {
         let original = policy();
         for split_dns in [None, Some(proto::SplitDnsPolicy::default())] {
             let mut wire = proto::LocalNetworkAccess::from(&original);
@@ -558,6 +576,7 @@ mod tests {
             suffixes: vec![".HOME.".into(), "home".into(), "nas.home".into()],
             home_resolver: Some("192.168.240.10".parse().unwrap()),
             local_rule_id: Some(stored.rules[0].id),
+            home_tunnel: None,
         };
         let wire = proto::LocalNetworkAccess::from(&stored);
         let decoded = proto::LocalNetworkAccess::decode(wire.encode_to_vec().as_slice()).unwrap();
@@ -587,6 +606,71 @@ mod tests {
         let error = LocalNetworkAccess::try_from(wire).unwrap_err();
         assert!(!format!("{error} {error:?}").contains("secret"));
         assert_eq!(stored.announced_routes(), policy().announced_routes());
+    }
+
+    #[test]
+    fn home_dns_tunnel_wire_preserves_drafts_and_exact_compare_tokens() {
+        let mut stored = policy();
+        let resolver = Some("192.168.240.10".parse().unwrap());
+        let local_id = stored.rules[0].id;
+        let home_id = "00000000-0000-0000-0000-000000000046".parse().unwrap();
+        stored.home_tunnels.push(HomeTunnel {
+            id: home_id,
+            enabled: false,
+            routed_prefixes: vec![],
+            peer_allowed_ips: vec!["192.168.240.0/24".parse().unwrap()],
+            addresses: vec!["10.0.0.2/32".parse().unwrap()],
+            endpoint_host: "router.test".into(),
+            endpoint_port: 51820,
+            peer_public_key: [9; 32],
+            persistent_keepalive: None,
+            mtu: None,
+            dns_servers: vec![],
+            secret_ref: "00000000-0000-0000-0000-000000000047".parse().unwrap(),
+        });
+        for (enabled, local_rule_id, profile_id) in [
+            (false, None, None),
+            (false, None, Some(home_id)),
+            (true, Some(local_id), Some(home_id)),
+            (true, None, Some(local_id)),
+            (true, None, Some(home_id)),
+        ] {
+            stored.split_dns = SplitDnsPolicy {
+                enabled,
+                suffixes: vec![".HOME.".into()],
+                home_resolver: resolver,
+                local_rule_id,
+                home_tunnel: Some(TunnelDnsAssociation { profile_id }),
+            };
+            let wire = proto::LocalNetworkAccess::from(&stored);
+            let bytes = wire.encode_to_vec();
+            let decoded = proto::LocalNetworkAccess::decode(bytes.as_slice()).unwrap();
+            assert_eq!(decoded, wire);
+            assert_eq!(read_local_policy(decoded.clone()).unwrap(), stored);
+            assert_eq!(
+                local_policy_for_compare_set(decoded.clone()).unwrap(),
+                stored
+            );
+            let replacement = LocalNetworkAccess::try_from(decoded);
+            if enabled && (local_rule_id.is_some() || profile_id != Some(home_id)) {
+                // The Local id is not a tunnel profile id, and both associations are invalid.
+                assert!(replacement.is_err());
+            } else {
+                let accepted = replacement.unwrap();
+                assert_eq!(accepted.split_dns.suffixes, ["home."]);
+                assert!(accepted.split_dns.home_tunnel == stored.split_dns.home_tunnel);
+            }
+        }
+        let mut wire = proto::LocalNetworkAccess::from(&stored);
+        wire.split_dns
+            .as_mut()
+            .unwrap()
+            .home_tunnel
+            .as_mut()
+            .unwrap()
+            .profile_id = Some("unrepresentable-profile-id".into());
+        let error = local_policy_for_compare_set(wire).unwrap_err();
+        assert!(!format!("{error:?}").contains("unrepresentable-profile-id"));
     }
 
     #[test]

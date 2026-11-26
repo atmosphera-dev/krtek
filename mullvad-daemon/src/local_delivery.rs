@@ -294,7 +294,9 @@ impl Inputs {
             let dns = &self.policy.split_dns;
             if !dns.enabled
                 || dns.home_resolver != Some(destination)
-                || dns.validate(&self.policy.rules).is_err()
+                || dns
+                    .validate(&self.policy.rules, &self.policy.home_tunnels)
+                    .is_err()
             {
                 return Err(Refused::Denied);
             }
@@ -302,7 +304,7 @@ impl Inputs {
                 &self.policy,
                 observation,
                 destination,
-                dns.local_rule_id.ok_or(Refused::Denied)?,
+                dns.local_association().ok_or(Refused::Denied)?,
             )
         } else {
             evaluate(&self.policy, observation, destination)
@@ -930,11 +932,17 @@ impl LocalAuthority for DeliveryAuthority {
                     inputs.dns_revision == grant.dns_revision
                         && inputs.policy.split_dns.enabled
                         && inputs.policy.split_dns.home_resolver == Some(grant.physical.destination)
-                        && inputs.policy.split_dns.local_rule_id.is_some_and(|id| {
-                            grant
-                                .physical
-                                .is_current_associated(&inputs.policy, observation, id)
-                        })
+                        && inputs
+                            .policy
+                            .split_dns
+                            .local_association()
+                            .is_some_and(|id| {
+                                grant.physical.is_current_associated(
+                                    &inputs.policy,
+                                    observation,
+                                    id,
+                                )
+                            })
                 } else {
                     grant.physical.is_current(&inputs.policy, observation)
                 }

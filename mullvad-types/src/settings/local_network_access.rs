@@ -242,7 +242,7 @@ impl LocalNetworkAccess {
     /// existing settings uses the normal upstream deserialization path instead.
     pub fn validate(&self) -> Result<(), PolicyError> {
         self.validate_local_rules()?;
-        self.split_dns.validate(&self.rules)?;
+        self.split_dns.validate(&self.rules, &self.home_tunnels)?;
         home_tunnel::validate(&self.home_tunnels, &self.rules)?;
         Ok(())
     }
@@ -641,6 +641,7 @@ mod tests {
             suffixes: vec!["*.secret.home".into(), "*.secret.home".into()],
             home_resolver: Some("192.168.240.10".parse().unwrap()),
             local_rule_id: Some(local_rule.id),
+            home_tunnel: None,
         };
         assert!(configured.validate().is_err());
         assert_eq!(configured.validate_local_rules(), Ok(()));
@@ -665,6 +666,7 @@ mod tests {
             suffixes: vec![".HOME.".into(), "home".into(), "nas.home".into()],
             home_resolver: Some("192.168.240.10".parse().unwrap()),
             local_rule_id: Some(configured.rules[0].id),
+            home_tunnel: None,
         };
         let before = configured.clone();
         configured.normalize().unwrap();

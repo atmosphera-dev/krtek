@@ -586,6 +586,13 @@ message SplitDnsPolicy {
   repeated string suffixes = 2;
   optional string home_resolver = 3;
   optional string local_rule_id = 4;
+  // Absence selects the legacy direct path. Presence selects the tunnel even
+  // when a disabled draft does not yet have a profile ID.
+  optional TunnelDnsAssociation home_tunnel = 5;
+}
+
+message TunnelDnsAssociation {
+  optional string profile_id = 1;
 }
 
 message LocalNetworkAccess {

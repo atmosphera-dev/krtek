@@ -5,7 +5,7 @@ use std::{fmt, net::IpAddr};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::super::LocalBypassRule;
+use super::super::{LocalBypassRule, home_tunnel::HomeTunnel};
 use super::{DomainError, SuffixMatcher};
 
 #[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -15,6 +15,14 @@ pub struct SplitDnsPolicy {
     pub suffixes: Vec<String>,
     pub home_resolver: Option<IpAddr>,
     pub local_rule_id: Option<Uuid>,
+    /// Absent on legacy policies, which select the direct Local path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_tunnel: Option<TunnelDnsAssociation>,
+}
+
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+pub struct TunnelDnsAssociation {
+    pub profile_id: Option<Uuid>,
 }
 
 impl fmt::Debug for SplitDnsPolicy {
@@ -24,6 +32,7 @@ impl fmt::Debug for SplitDnsPolicy {
             .field("suffix_count", &self.suffixes.len())
             .field("has_resolver", &self.home_resolver.is_some())
             .field("has_association", &self.local_rule_id.is_some())
+            .field("via_tunnel", &self.home_tunnel.is_some())
             .finish()
     }
 }
@@ -36,16 +45,32 @@ pub enum SplitDnsPolicyError {
     MissingSuffix,
     #[error("enabled split DNS has no Home resolver")]
     MissingResolver,
-    #[error("enabled split DNS has no Local rule association")]
+    #[error("enabled split DNS has no association for its selected path")]
     MissingAssociation,
-    #[error("split DNS references an absent Local rule")]
+    #[error("split DNS contains associations for both paths")]
+    ConflictingAssociations,
+    #[error("split DNS references an absent rule or profile")]
     UnknownAssociation,
-    #[error("the associated Local rule does not cover the Home resolver")]
+    #[error("the selected path does not cover the Home resolver")]
     ResolverNotCovered,
+    #[error("the Home tunnel cannot address the resolver")]
+    UnusableTunnelResolver,
 }
 
 impl SplitDnsPolicy {
-    pub fn validate(&self, rules: &[LocalBypassRule]) -> Result<(), SplitDnsPolicyError> {
+    /// Never grants direct Local authority to a tunnel selection, even for an invalid read.
+    pub fn local_association(&self) -> Option<Uuid> {
+        if self.home_tunnel.is_some() {
+            return None;
+        }
+        self.local_rule_id
+    }
+
+    pub fn validate(
+        &self,
+        rules: &[LocalBypassRule],
+        tunnels: &[HomeTunnel],
+    ) -> Result<(), SplitDnsPolicyError> {
         // Disabled drafts may be incomplete. Provided names still use the one
         // strict normalization contract; loading never replaces invalid strings.
         SuffixMatcher::compile(self.suffixes.iter().map(String::as_str))
@@ -59,6 +84,39 @@ impl SplitDnsPolicy {
         let resolver = self
             .home_resolver
             .ok_or(SplitDnsPolicyError::MissingResolver)?;
+        if let Some(association) = self.home_tunnel {
+            if self.local_rule_id.is_some() {
+                return Err(SplitDnsPolicyError::ConflictingAssociations);
+            }
+            let id = association
+                .profile_id
+                .ok_or(SplitDnsPolicyError::MissingAssociation)?;
+            let tunnel = tunnels
+                .iter()
+                .find(|tunnel| tunnel.id == id)
+                .ok_or(SplitDnsPolicyError::UnknownAssociation)?;
+            // DNS is sent on the private plaintext side, not through the app route classifier.
+            if !tunnel
+                .peer_allowed_ips
+                .iter()
+                .any(|cidr| cidr.contains(resolver))
+            {
+                return Err(SplitDnsPolicyError::ResolverNotCovered);
+            }
+            let addresses = &tunnel.addresses;
+            if resolver.is_unspecified()
+                || resolver.is_loopback()
+                || resolver.is_multicast()
+                || resolver == IpAddr::V4(std::net::Ipv4Addr::BROADCAST)
+                || addresses.iter().any(|addr| addr.ip() == resolver)
+                || !addresses
+                    .iter()
+                    .any(|addr| addr.ip().is_ipv4() == resolver.is_ipv4())
+            {
+                return Err(SplitDnsPolicyError::UnusableTunnelResolver);
+            }
+            return Ok(());
+        }
         let id = self
             .local_rule_id
             .ok_or(SplitDnsPolicyError::MissingAssociation)?;
@@ -104,20 +162,29 @@ mod tests {
             suffixes: vec![".HOME.".into()],
             home_resolver: Some("10.77.10.53".parse().unwrap()),
             local_rule_id: Some(rule.id),
+            home_tunnel: None,
         }
     }
 
     #[test]
-    fn split_dns_absence_is_disabled_and_incomplete_disabled_drafts_round_trip() {
+    fn home_dns_legacy_disk_defaults_to_direct_local_and_disabled_drafts_round_trip() {
         let absent: SplitDnsPolicy = serde_json::from_str("{}").unwrap();
         assert_eq!(absent, SplitDnsPolicy::default());
-        assert_eq!(absent.validate(&[]), Ok(()));
+        assert_eq!(absent.validate(&[], &[]), Ok(()));
+        let legacy = r#"{"enabled":true,"suffixes":[".HOME."],"home_resolver":"10.77.10.53","local_rule_id":"00000000-0000-0000-0000-00000000000b"}"#;
+        let local = rule();
+        let read: SplitDnsPolicy = serde_json::from_str(legacy).unwrap();
+        assert_eq!(read, policy(&local));
+        assert_eq!(read.local_association(), Some(local.id));
+        assert_eq!(read.validate(&[local], &[]), Ok(()));
+        assert_eq!(serde_json::to_string(&read).unwrap(), legacy);
         let draft = SplitDnsPolicy {
             suffixes: vec!["home".into()],
-            local_rule_id: Some(Uuid::from_u128(99)),
+            home_tunnel: Some(TunnelDnsAssociation { profile_id: None }),
             ..SplitDnsPolicy::default()
         };
-        assert_eq!(draft.validate(&[]), Ok(()));
+        assert_eq!(draft.validate(&[], &[]), Ok(()));
+        assert_ne!(draft, SplitDnsPolicy::default());
         assert_eq!(
             serde_json::from_str::<SplitDnsPolicy>(&serde_json::to_string(&draft).unwrap())
                 .unwrap(),
@@ -126,39 +193,118 @@ mod tests {
     }
 
     #[test]
-    fn split_dns_enabling_requires_complete_covered_association_without_enabling_local() {
+    fn home_dns_enabling_requires_complete_covered_association_without_enabling_local() {
         let rule = rule();
         let complete = policy(&rule);
-        assert_eq!(complete.validate(std::slice::from_ref(&rule)), Ok(()));
+        assert_eq!(complete.validate(std::slice::from_ref(&rule), &[]), Ok(()));
         assert!(!rule.enabled);
         let mut missing = complete.clone();
         missing.suffixes.clear();
         assert_eq!(
-            missing.validate(std::slice::from_ref(&rule)),
+            missing.validate(std::slice::from_ref(&rule), &[]),
             Err(SplitDnsPolicyError::MissingSuffix)
         );
         missing = complete.clone();
         missing.home_resolver = None;
         assert_eq!(
-            missing.validate(std::slice::from_ref(&rule)),
+            missing.validate(std::slice::from_ref(&rule), &[]),
             Err(SplitDnsPolicyError::MissingResolver)
         );
         missing = complete.clone();
         missing.local_rule_id = None;
         assert_eq!(
-            missing.validate(std::slice::from_ref(&rule)),
+            missing.validate(std::slice::from_ref(&rule), &[]),
             Err(SplitDnsPolicyError::MissingAssociation)
         );
         assert_eq!(
-            complete.validate(&[]),
+            complete.validate(&[], &[]),
             Err(SplitDnsPolicyError::UnknownAssociation)
         );
         missing = complete;
         missing.home_resolver = Some("1.1.1.1".parse().unwrap());
         assert_eq!(
-            missing.validate(std::slice::from_ref(&rule)),
+            missing.validate(std::slice::from_ref(&rule), &[]),
             Err(SplitDnsPolicyError::ResolverNotCovered)
         );
+    }
+
+    #[test]
+    fn home_dns_tunnel_association_requires_peer_coverage_and_a_source_in_each_resolver_family() {
+        let local = rule();
+        let id = Uuid::from_u128(20);
+        let mut profile = HomeTunnel {
+            id,
+            enabled: false,
+            routed_prefixes: vec![],
+            peer_allowed_ips: vec![
+                "10.77.10.0/24".parse().unwrap(),
+                "fd77::/64".parse().unwrap(),
+            ],
+            addresses: vec![
+                "10.77.10.3/32".parse().unwrap(),
+                "fd77::3/128".parse().unwrap(),
+            ],
+            endpoint_host: "router.test".into(),
+            endpoint_port: 51820,
+            peer_public_key: [0; 32],
+            persistent_keepalive: None,
+            mtu: None,
+            dns_servers: vec![],
+            secret_ref: Uuid::from_u128(21),
+        };
+        let mut dns = policy(&local);
+        let rules = &[local];
+        dns.home_tunnel = Some(TunnelDnsAssociation {
+            profile_id: Some(id),
+        });
+        assert_eq!(dns.local_association(), None);
+        assert_eq!(
+            dns.validate(rules, std::slice::from_ref(&profile)),
+            Err(SplitDnsPolicyError::ConflictingAssociations)
+        );
+        dns.local_rule_id = None;
+        assert_eq!(
+            dns.validate(rules, &[]),
+            Err(SplitDnsPolicyError::UnknownAssociation)
+        );
+        dns.home_tunnel = Some(TunnelDnsAssociation {
+            profile_id: Some(rules[0].id),
+        });
+        assert_eq!(
+            dns.validate(rules, std::slice::from_ref(&profile)),
+            Err(SplitDnsPolicyError::UnknownAssociation)
+        );
+        dns.home_tunnel = Some(TunnelDnsAssociation { profile_id: None });
+        assert_eq!(
+            dns.validate(rules, std::slice::from_ref(&profile)),
+            Err(SplitDnsPolicyError::MissingAssociation)
+        );
+        dns.home_tunnel = Some(TunnelDnsAssociation {
+            profile_id: Some(id),
+        });
+        for (resolver, result) in [
+            ("10.77.10.53", Ok(())),
+            ("fd77::53", Ok(())),
+            (
+                "10.77.10.3",
+                Err(SplitDnsPolicyError::UnusableTunnelResolver),
+            ),
+            ("fd88::53", Err(SplitDnsPolicyError::ResolverNotCovered)),
+        ] {
+            dns.home_resolver = Some(resolver.parse().unwrap());
+            assert_eq!(dns.validate(rules, std::slice::from_ref(&profile)), result);
+        }
+        dns.home_resolver = Some("fd77::53".parse().unwrap());
+        profile.addresses.pop();
+        assert_eq!(
+            dns.validate(rules, &[profile]),
+            Err(SplitDnsPolicyError::UnusableTunnelResolver)
+        );
+        assert_eq!(
+            serde_json::from_str::<SplitDnsPolicy>(&serde_json::to_string(&dns).unwrap()).unwrap(),
+            dns
+        );
+        assert!(!format!("{dns:?}").contains(&id.to_string()));
     }
 
     #[test]
@@ -170,7 +316,7 @@ mod tests {
         let mut read: SplitDnsPolicy = serde_json::from_str(&bytes).unwrap();
         assert_eq!(read, invalid);
         assert_eq!(
-            read.validate(std::slice::from_ref(&rule)),
+            read.validate(std::slice::from_ref(&rule), &[]),
             Err(SplitDnsPolicyError::InvalidDomain)
         );
         assert!(read.normalize_suffixes().is_err());
