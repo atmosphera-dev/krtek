@@ -64,7 +64,9 @@ internal class SplitDnsSettings(
     /** Turning on an incomplete policy opens its editor; nothing is saved until Save. */
     private fun enabled(enabled: Boolean) {
         val policy = repository.settingsUpdates.value?.localNetworkAccess ?: return
-        if (enabled && policy.splitDns.copy(enabled = true).validationError(policy.rules) != null) {
+        val problem =
+            policy.splitDns.copy(enabled = true).validationError(policy.rules, policy.homeTunnels)
+        if (enabled && problem != null) {
             edit()
             update { it.copy(enabled = true) }
         } else {
@@ -78,7 +80,7 @@ internal class SplitDnsSettings(
         val draft = state.draft
         if (current == null || draft == null || saving.value) return
         val stored = SplitDnsDraft.from(current.splitDns)
-        val problem = draft.problem(current.rules)
+        val problem = draft.problem(current)
         val replacement = draft.replacement(current)
         when {
             state.baseline != null && !stored.sameContent(state.baseline) -> {

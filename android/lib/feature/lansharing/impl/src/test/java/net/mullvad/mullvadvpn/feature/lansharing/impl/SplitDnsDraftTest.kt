@@ -11,6 +11,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
+import net.mullvad.mullvadvpn.lib.model.HomeTunnel
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelDnsAssociation
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -163,6 +165,55 @@ class SplitDnsDraftTest {
     }
 
     @Test
+    fun `should require the selected Home profile without using Local route coverage`() {
+        val home = homeTunnel()
+        val current = LocalNetworkAccess(homeTunnels = listOf(home))
+        val homePolicy =
+            policy.copy(localRuleId = null, homeTunnel = HomeTunnelDnsAssociation(home.id))
+        val draft = SplitDnsDraft.from(policy).selectHomeTunnel(home.id)
+
+        assertNull(draft.localRuleId)
+        assertEquals(homePolicy, draft.replacement(current)?.splitDns)
+        assertNull(draft.problem(current))
+
+        val missing = current.copy(homeTunnels = emptyList())
+        assertNull(draft.replacement(missing))
+        assertEquals(R.string.split_dns_missing_home_tunnel, draft.problem(missing))
+    }
+
+    @Test
+    fun `should preserve a disabled Home selection without a profile`() {
+        val saved = SplitDnsPolicy(homeTunnel = HomeTunnelDnsAssociation(null))
+        val current = LocalNetworkAccess(splitDns = saved)
+        val draft = SplitDnsDraft.from(saved)
+
+        assertTrue(draft.viaHomeTunnel)
+        assertEquals(saved, draft.replacement(current)?.splitDns)
+        assertNotEquals(saved, draft.selectLocal().replacement(current)?.splitDns)
+    }
+
+    @Test
+    fun `should retain both associations until a conflicting policy is repaired`() {
+        val home = homeTunnel()
+        val association = HomeTunnelDnsAssociation(home.id)
+        val saved = policy.copy(homeTunnel = association)
+        val current =
+            LocalNetworkAccess(rules = listOf(rule), splitDns = saved, homeTunnels = listOf(home))
+        val draft = SplitDnsDraft.from(saved)
+
+        assertTrue(draft.viaHomeTunnel)
+        assertEquals(home.id.toString(), draft.homeTunnelId)
+        assertEquals(rule.id.toString(), draft.localRuleId)
+        assertNull(draft.replacement(current))
+        assertEquals(R.string.split_dns_conflicting_paths, draft.problem(current))
+        assertEquals(policy, draft.selectLocal().replacement(current)?.splitDns)
+        assertEquals(
+            saved.copy(localRuleId = null),
+            draft.selectHomeTunnel(home.id).replacement(current)?.splitDns,
+        )
+    }
+
+    @Test
     fun `should retain separate stable row identities for equal domain text`() {
         val draft = SplitDnsDraft.from(policy.copy(suffixes = listOf("home.", "home.")))
         assertNotEquals(draft.domains[0].id, draft.domains[1].id)
@@ -228,4 +279,21 @@ class SplitDnsDraftTest {
     private fun rows(vararg text: String): List<SplitDnsDomainDraft> = text.map {
         SplitDnsDomainDraft(UUID.randomUUID().toString(), it)
     }
+
+    private fun homeTunnel() =
+        HomeTunnel(
+            id = UUID.randomUUID(),
+            enabled = false,
+            routedPrefixes = listOf("10.0.0.0/24"),
+            peer =
+                HomeTunnel.Peer(
+                    allowedIps = listOf("192.168.1.1/32"),
+                    endpointHost = "example.com",
+                    endpointPort = 51820,
+                    publicKey = List(32) { 0 },
+                    persistentKeepalive = null,
+                ),
+            network = HomeTunnel.Network(listOf("10.0.0.2/32"), null, emptyList()),
+            secretRef = UUID.randomUUID(),
+        )
 }

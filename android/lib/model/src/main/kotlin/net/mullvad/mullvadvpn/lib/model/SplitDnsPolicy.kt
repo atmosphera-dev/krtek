@@ -8,16 +8,35 @@ data class SplitDnsPolicy(
     val suffixes: List<String> = emptyList(),
     val homeResolver: HomeDnsResolver? = null,
     val localRuleId: UUID? = null,
+    val homeTunnel: HomeTunnelDnsAssociation? = null,
 ) {
-    fun validationError(rules: List<LocalBypassRule>): SplitDnsPolicyError? =
+    fun validationError(
+        rules: List<LocalBypassRule>,
+        homeTunnels: List<HomeTunnel> = emptyList(),
+    ): SplitDnsPolicyError? =
         when {
             suffixes.any { SplitDnsDomain.normalize(it) == null } ->
                 SplitDnsPolicyError.InvalidDomain
             !enabled -> null
             suffixes.isEmpty() -> SplitDnsPolicyError.MissingSuffix
             homeResolver == null -> SplitDnsPolicyError.MissingResolver
+            homeTunnel != null -> homeAssociationError(homeTunnels, homeTunnel)
             localRuleId == null -> SplitDnsPolicyError.MissingAssociation
             else -> associationError(rules, homeResolver, localRuleId)
+        }
+
+    // Resolver eligibility for Home belongs to the daemon: it checks peer AllowedIPs and
+    // assigned addresses, not app-routed ranges. Never reinterpret it as a Local rule.
+    private fun homeAssociationError(
+        tunnels: List<HomeTunnel>,
+        association: HomeTunnelDnsAssociation,
+    ): SplitDnsPolicyError? =
+        when {
+            localRuleId != null -> SplitDnsPolicyError.ConflictingAssociations
+            association.profileId == null -> SplitDnsPolicyError.MissingAssociation
+            tunnels.none { it.id == association.profileId } ->
+                SplitDnsPolicyError.UnknownAssociation
+            else -> null
         }
 
     private fun associationError(
@@ -46,5 +65,6 @@ enum class SplitDnsPolicyError {
     MissingResolver,
     MissingAssociation,
     UnknownAssociation,
+    ConflictingAssociations,
     ResolverNotCovered,
 }
