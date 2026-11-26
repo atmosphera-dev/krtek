@@ -22,6 +22,9 @@
     <string name="home_tunnel_status_unavailable">Home tunnel status is unavailable.</string>
     <string name="home_tunnel_paste">Paste configuration</string>
     <string name="home_tunnel_document">Choose .conf file</string>
+    <string name="home_tunnel_scan">Scan QR code</string>
+    <string name="home_tunnel_scan_help">Point the camera at a WireGuard configuration QR code.</string>
+    <string name="home_tunnel_camera_unavailable">Couldn\'t open the camera. Try again or use another import method.</string>
     <string name="home_tunnel_manual">Enter manually</string>
     <string name="home_tunnel_config">WireGuard configuration</string>
     <string name="home_tunnel_private_key">Private key</string>

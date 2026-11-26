@@ -199,6 +199,43 @@ class HomeTunnelSettingsViewModelTest {
     }
 
     @Test
+    fun `should preview decoded QR text and ignore delivery after cancellation`() = runTest {
+        val text = "[Interface]\n[Peer]\n"
+        val size = 256
+        val stride = size + 8
+        val code =
+            com.google.zxing.qrcode
+                .QRCodeWriter()
+                .encode(text, com.google.zxing.BarcodeFormat.QR_CODE, size, size)
+        val luma =
+            ByteArray(stride * size) { pixel ->
+                val x = pixel % stride
+                if (x < size && code[x, pixel / stride]) 0 else -1
+            }
+        val decoded = HomeQrDecoder().decode(java.nio.ByteBuffer.wrap(luma), stride, size, size)
+        assertEquals(text, decoded)
+        coEvery { repository.previewHomeImport(text) } returns preview.right()
+        viewModel.uiState.test {
+            awaitItem()
+            val cancelled = begin(HomeImportMode.Scan)
+            action(HomeTunnelAction.CancelImport(cancelled))
+            val active = begin(HomeImportMode.Scan)
+            action(HomeTunnelAction.PreviewText(cancelled, checkNotNull(decoded)))
+            assertNull(importEditor().preview)
+            action(HomeTunnelAction.PreviewText(active, checkNotNull(decoded)))
+            runCurrent()
+            assertEquals(preview, importEditor().preview)
+            action(HomeTunnelAction.CancelImport(active))
+            runCurrent()
+            assertNull(state().homeEditor)
+            coVerify(exactly = 1) { repository.previewHomeImport(text) }
+            coVerify(exactly = 1) { repository.cancelHomeImport(preview.draft) }
+            coVerify(exactly = 0) { repository.confirmHomeImport(any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `should bind the document callback and cancel the exact reviewed handle`() = runTest {
         val open: () -> InputStream? = { error("The view model does not open the document") }
         coEvery { repository.previewHomeImport(open) } returns preview.right()

@@ -1,6 +1,13 @@
 package net.mullvad.mullvadvpn.feature.lansharing.impl
 
+import android.Manifest
 import android.os.Build
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import de.mannodermaus.junit5.compose.ComposeContext
 import io.mockk.MockKAnnotations
@@ -148,6 +156,81 @@ class LocalNetworkSharingScreenTest {
         onNodeWithTag("home_tunnel_add").performScrollTo().performClick()
         onNodeWithText(copy(R.string.home_tunnel_paste)).performClick()
         assertEquals(listOf(HomeTunnelAction.BeginImport(HomeImportMode.Paste)), actions)
+    }
+
+    @Test
+    fun homeQrRequestsPermissionOnlyOnScanAndCancelsOnlyTheGrantedImport() = composeExtension.use {
+        val registry = CameraPermissionRegistry()
+        val actions = mutableListOf<HomeTunnelAction>()
+        val request = UUID.randomUUID()
+        val state = mutableStateOf(createDefaultUiState())
+        setContentWithTheme {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) {
+                LocalNetworkSharingScreen(
+                    state = state.value.toLc(),
+                    onBackClick = {},
+                    onLocalNetworkSharingEnable = {},
+                    policyActions =
+                        LocalPolicyActions(
+                            home = { action ->
+                                actions.add(action)
+                                when (action) {
+                                    HomeTunnelAction.BeginImport(HomeImportMode.Scan) -> {
+                                        // Show the scan pane without accessing real camera
+                                        // hardware.
+                                        state.value =
+                                            createDefaultUiState()
+                                                .copy(
+                                                    homeEditor =
+                                                        HomeTunnelEditor.Import(
+                                                            requestId = request,
+                                                            mode = HomeImportMode.Scan,
+                                                            previewLoading = true,
+                                                        )
+                                                )
+                                    }
+                                    HomeTunnelAction.CancelImport(request) -> {
+                                        state.value = createDefaultUiState()
+                                    }
+                                    else -> Unit
+                                }
+                            }
+                        ),
+                )
+            }
+        }
+        val add = onNodeWithTag("home_tunnel_add")
+        val scan = onNodeWithText(copy(R.string.home_tunnel_scan))
+        val cancel = onNodeWithTag("home_tunnel_cancel")
+        runOnIdle { assertTrue(registry.requests.isEmpty()) }
+        add.performScrollTo().performClick()
+        scan.assertIsDisplayed()
+        runOnIdle { assertTrue(registry.requests.isEmpty()) }
+        scan.performClick()
+        runOnIdle {
+            assertEquals(listOf(Manifest.permission.CAMERA), registry.requests)
+            assertTrue(actions.isEmpty())
+            registry.answer(false)
+        }
+        cancel.assertDoesNotExist()
+        add.performScrollTo().performClick()
+        scan.performClick()
+        runOnIdle {
+            assertEquals(List(2) { Manifest.permission.CAMERA }, registry.requests)
+            assertTrue(actions.isEmpty())
+            registry.answer(true)
+        }
+        cancel.assertIsDisplayed().performClick()
+        cancel.assertDoesNotExist()
+        runOnIdle {
+            assertEquals(
+                listOf(
+                    HomeTunnelAction.BeginImport(HomeImportMode.Scan),
+                    HomeTunnelAction.CancelImport(request),
+                ),
+                actions,
+            )
+        }
     }
 
     @Test
@@ -450,5 +533,28 @@ class LocalNetworkSharingScreenTest {
             .assertIsNotEnabled()
         onNodeWithTag("split_dns_edit").performScrollTo().performClick()
         assertEquals(1, edits)
+    }
+
+    private class CameraPermissionRegistry : ActivityResultRegistry(), ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry
+            get() = this
+
+        val requests = mutableListOf<String>()
+        private var lastRequest: Int? = null
+
+        override fun <I, O> onLaunch(
+            requestCode: Int,
+            contract: ActivityResultContract<I, O>,
+            input: I,
+            options: ActivityOptionsCompat?,
+        ) {
+            requests.add(input as String)
+            lastRequest = requestCode
+        }
+
+        fun answer(granted: Boolean) {
+            assertTrue(dispatchResult(checkNotNull(lastRequest), granted))
+            lastRequest = null
+        }
     }
 }

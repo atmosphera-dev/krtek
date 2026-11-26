@@ -14,6 +14,11 @@ dependencies {
     implementation(projects.lib.repository)
     implementation(projects.lib.ui.util)
 
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.zxing.core)
     implementation(libs.koin.compose)
     implementation(libs.arrow)
 }
