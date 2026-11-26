@@ -103,6 +103,26 @@ pub trait Vault: Send + Sync {
     fn discard(&self, reference: CredentialRef);
 }
 
+/// A current CAS holder can edit the switch and routes, not replace an import.
+pub(super) fn allows_policy_update(
+    current: &[HomeTunnel],
+    next: &[HomeTunnel],
+    compared: bool,
+) -> bool {
+    if current == next {
+        return true;
+    }
+    match (current, next) {
+        ([current], [next]) if compared => {
+            let mut editable = current.clone();
+            editable.enabled = next.enabled;
+            editable.routed_prefixes.clone_from(&next.routed_prefixes);
+            editable == *next
+        }
+        _ => false,
+    }
+}
+
 impl SettingsPersister {
     /// Commit metadata only after an immutable, authenticated secret has been
     /// staged. Keep the old reference through disk persistence and publication.
@@ -309,6 +329,63 @@ mod tests {
             persister
                 .read_home_credentials(&vault, second.profile)
                 .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn home_tunnel_controls_keep_the_installed_credential_pair() {
+        let work = TestSettingsDir::new();
+        let mut persister = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let credentials = || Credentials::new(&[42; 32], Some(&[43; 32]));
+        let empty = persister.local_network_access.clone();
+        persister
+            .save_home_tunnel(&vault, profile(), credentials(), &empty)
+            .await
+            .unwrap();
+        let current = persister.local_network_access.clone();
+        let reference = CredentialRef::from(&current.home_tunnels[0]);
+        let mut updated = current.clone();
+        updated.home_tunnels[0].enabled = true;
+        updated.home_tunnels[0].routed_prefixes = vec!["192.168.101.0/24".parse().unwrap()];
+        assert!(
+            persister
+                .set_local_network_access(updated.clone(), None)
+                .await
+                .is_err()
+        );
+        assert!(
+            persister
+                .set_local_network_access(updated.clone(), Some(empty))
+                .await
+                .is_err()
+        );
+        let mut replaced = updated.clone();
+        replaced.home_tunnels[0].secret_ref = Uuid::new_v4();
+        assert!(
+            persister
+                .set_local_network_access(replaced, Some(current.clone()))
+                .await
+                .is_err()
+        );
+        assert_eq!(persister.local_network_access, current);
+        assert!(
+            persister
+                .set_local_network_access(updated.clone(), Some(current))
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            SettingsPersister::load(&work.0).await.local_network_access,
+            updated,
+        );
+        assert_eq!(vault.0.lock().unwrap().len(), 1);
+        assert_eq!(
+            persister
+                .read_home_credentials(&vault, reference.profile)
+                .unwrap()
+                .as_bytes(),
+            credentials().as_bytes(),
         );
     }
 

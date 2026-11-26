@@ -494,7 +494,11 @@ impl SettingsPersister {
                 return Err(PolicyError::Conflict);
             }
             policy.normalize()?;
-            if policy.home_tunnels != settings.local_network_access.home_tunnels {
+            if !home_tunnel::allows_policy_update(
+                &settings.local_network_access.home_tunnels,
+                &policy.home_tunnels,
+                expected.is_some(),
+            ) {
                 return Err(home_tunnel::PolicyError::CredentialOwnerRequired.into());
             }
             settings.local_network_access = policy;
