@@ -616,6 +616,24 @@ These are inherited limitations, not complete RFC corner-case compliance. See
 rerun native/ABI, maximum-length, provenance and complete-consumer gates; a larger
 IPv6 ceiling requires a dependency/API decision, not larger pools.
 
+#### Home tunnel settings
+
+The Android Home editor accepts pasted text, a selected WireGuard configuration
+file, manual input, or a QR code. Only selecting Scan requests camera permission;
+denial does not start an import. The scan pane binds CameraX preview and analysis
+to the screen lifecycle. ZXing decodes QR frames on-device, and the pane delivers
+one result to the same request-scoped preview path as paste. Leaving the pane
+unbinds the camera; cancellation or a replacement request invalidates late results.
+The scanner does not save frames or put decoded credentials in saved UI state.
+
+The daemon owns import parsing and the draft. The editor shows redacted preview
+metadata and lets the user select specific routes, never default routes. Confirm
+is explicit and does not enable the tunnel. Switch, route edit and deletion use
+the exact displayed policy for compare-and-set; Android waits for persisted
+readback. Deletion refuses an enabled split DNS policy that selects the tunnel.
+The daemon revokes admission when it publishes the removal and retires the
+profile's sealed credentials through its restart-recoverable deletion journal.
+
 ### iOS
 
 ### CLI
