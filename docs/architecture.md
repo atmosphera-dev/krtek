@@ -338,8 +338,16 @@ projects Mullvad's effective exclusions into Partial capture. OFF includes those
 apps in Partial only, including the retained Partial before target parameters
 exist. Full Connecting/Connected, safe blocking and Error retain Mullvad's
 exclusions. Disabled split tunneling contributes no exclusions even when names
-remain stored. This preference never creates capture without enabled Local routes
-and does not itself request a tunnel reconnect.
+remain stored. This preference applies to Local- and Home-driven Partial capture
+alike. It does not itself create capture or request a tunnel reconnect.
+
+Home is a separate WireGuard target over a protected, physical-network-bound
+socket, not nested inside Mullvad. Only selected non-default peer prefixes can
+be routed to Home; disabling it or losing its attempt does not send those ranges
+to Mullvad or the physical network. Eligible Local rules still take precedence.
+Import reviews public metadata and selected ranges before saving the tunnel off;
+imported DNS values do not change split DNS. Split DNS uses direct Local or the
+selected Home attempt, never both, and a failed Home lookup does not fall back.
 
 Descriptor MTU and exposed-family configuration belong to the checked sink epoch,
 not the immutable logical session. Necessary sink handovers retain eligible Local

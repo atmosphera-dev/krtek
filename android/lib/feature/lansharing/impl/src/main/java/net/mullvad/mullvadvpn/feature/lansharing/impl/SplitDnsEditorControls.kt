@@ -20,9 +20,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import java.util.UUID
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.CustomTextField
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.mullvadDarkTextFieldColors
@@ -40,7 +42,7 @@ internal fun SplitDnsSection(
     sdkInt: Int,
 ) {
     val split = state.policy.splitDns
-    val rule = state.policy.rules.find { it.id == split.localRuleId }
+    val rule = state.policy.rules.find { it.id == split.localRuleId && split.homeTunnel == null }
     HorizontalDivider()
     Text(stringResource(R.string.split_dns_title), style = MaterialTheme.typography.titleMedium)
     if (state.splitDnsRepairable) {
@@ -67,6 +69,12 @@ internal fun SplitDnsSection(
     }
     split.homeResolver?.let {
         SplitDnsSummaryValue(R.string.split_dns_home_ip, listOf(it.numericAddress))
+    }
+    if (split.homeTunnel != null) {
+        SplitDnsSummaryValue(
+            R.string.home_dns_path,
+            listOf(stringResource(R.string.home_dns_path_tunnel)),
+        )
     }
     rule?.let { SplitDnsSummaryValue(R.string.split_dns_home_network, listOf(it.networkLabel())) }
     if (split.suffixes.isNotEmpty()) {
@@ -107,7 +115,7 @@ private fun SplitDnsSummaryValue(label: Int, values: List<String>) {
 @Composable
 internal fun SplitDnsEditorControls(
     draft: SplitDnsDraft,
-    rules: List<LocalBypassRule>,
+    policy: LocalNetworkAccess,
     enabled: Boolean,
     onUpdate: ((SplitDnsDraft) -> SplitDnsDraft) -> Unit,
 ) {
@@ -147,8 +155,55 @@ internal fun SplitDnsEditorControls(
             stringResource(R.string.split_dns_home_ip_help),
             style = MaterialTheme.typography.bodyMedium,
         )
-        SplitDnsHomeNetworkPicker(draft.localRuleId, rules) { id ->
-            onUpdate { it.copy(localRuleId = id) }
+        SplitDnsPathPicker(draft.viaHomeTunnel) { viaTunnel ->
+            onUpdate {
+                if (viaTunnel) it.selectHomeTunnel(policy.homeTunnels.singleOrNull()?.id)
+                else it.selectLocal()
+            }
+        }
+        if (draft.viaHomeTunnel) {
+            Text(
+                stringResource(R.string.home_dns_path_tunnel_help),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (policy.homeTunnels.none { it.id.toString() == draft.homeTunnelId }) {
+                Text(
+                    stringResource(R.string.split_dns_missing_home_tunnel),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        } else {
+            SplitDnsHomeNetworkPicker(draft.localRuleId, policy.rules) { id ->
+                onUpdate { it.copy(localRuleId = id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitDnsPathPicker(viaTunnel: Boolean, onSelect: (Boolean) -> Unit) {
+    val paths = listOf(R.string.home_dns_path_direct, R.string.home_dns_path_tunnel)
+    MullvadExposedDropdownMenuBox(
+        modifier = Modifier.testTag("home_dns_path"),
+        label = stringResource(R.string.home_dns_path),
+        title = stringResource(paths[if (viaTunnel) 1 else 0]),
+        colors = mullvadDarkTextFieldColors(),
+    ) { close ->
+        paths.forEachIndexed { index, path ->
+            DropdownMenuItem(
+                modifier =
+                    Modifier.testTag(
+                        if (index == 1) "home_dns_path_tunnel" else "home_dns_path_direct"
+                    ),
+                colors = menuItemColors,
+                text = {
+                    Text(stringResource(path), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                onClick = {
+                    close()
+                    onSelect(index == 1)
+                },
+            )
         }
     }
 }
