@@ -210,8 +210,7 @@ struct CaptureState {
 }
 
 /// Routing identity, separate from the unrepeatable lifetime of an attempt.
-/// Only Mullvad is installed in production. The bounded second slot also lets
-/// lifetime tests exercise an unrelated target without a plugin registry.
+/// The bounded slots hold independently owned carriers on one capture.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RelayTargetId(u64);
 
@@ -219,6 +218,7 @@ pub const MAX_TARGETS: usize = 2;
 
 impl RelayTargetId {
     pub const MULLVAD: Self = Self(1);
+    pub const HOME: Self = Self(2);
 
     pub fn new(id: u64) -> Result<Self, RelayFlowError> {
         if id == 0 {

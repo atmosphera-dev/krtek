@@ -154,6 +154,81 @@ async fn capture_bytes(capture: &CaptureLease) -> Vec<u8> {
     bytes.unwrap()
 }
 
+#[tokio::test]
+async fn home_tunnel_second_device_translates_both_families_and_retires_exact_output() {
+    use crate::home_tunnel::{HomeDevice, HomeDeviceConfig};
+    use talpid_types::relay_flow::RelayTargetId;
+
+    let (broker, _, _) = broker();
+    let mullvad = config();
+    let mut request = broker
+        .request_target_capture(tun_config(&mullvad), fixed_config(&mullvad))
+        .unwrap();
+    let capture = bind(&broker);
+    let receipt = request.configured().await.unwrap();
+    let mut first = broker.acquire(&receipt).unwrap();
+    first.control.activate().unwrap();
+
+    let mut config = config();
+    config.tunnel.addresses = vec!["10.77.0.2".parse().unwrap(), "fd77::2".parse().unwrap()];
+    let (remote, mut observations) = remote(&mut config, false).await;
+    let home = HomeDevice::start(
+        &broker,
+        &receipt,
+        HomeDeviceConfig {
+            private_key: config.tunnel.private_key.clone(),
+            peer: config.entry_peer.clone(),
+            keepalive: None,
+            assigned: RelaySources {
+                ipv4: config.tunnel_ipv4(),
+                ipv6: config.tunnel_ipv6(),
+            },
+            mtu: 1300,
+        },
+        gotatun::udp::socket::UdpSocketFactory::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(home.attempt().target(), RelayTargetId::HOME);
+    assert_eq!(home.attempt().mtu(), 1300);
+    assert!(!home.has_handshake().await);
+
+    for v6 in [false, true] {
+        let request = packet(&config, v6, 17, b"home", false, false);
+        capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
+        assert_eq!(
+            observed(&mut observations).await,
+            packet(&config, v6, 17, b"home", true, false),
+        );
+        assert_eq!(capture_bytes(&capture).await, application_reply(&request));
+    }
+    assert!(home.has_handshake().await);
+
+    let held = packet(&config, false, 17, b"retire", false, false);
+    capture.try_send_to(RelayTargetId::HOME, &held).unwrap();
+    let mut held = tokio::time::timeout(Duration::from_secs(2), capture.reply())
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), home.stop())
+        .await
+        .expect("revoked Home device must join");
+    assert!(matches!(
+        held.write(|_| panic!("retired Home wrote to capture")),
+        RelayWriteOutcome::Stale
+    ));
+    assert!(first.control.current());
+    let ordinary = packet(&mullvad, false, 17, b"mullvad", false, false);
+    capture.try_send(&ordinary).unwrap();
+    tokio::time::timeout(Duration::from_secs(2), first.receive.recv())
+        .await
+        .unwrap()
+        .unwrap()
+        .handoff(|bytes| assert_eq!(bytes, ordinary))
+        .unwrap();
+    remote.stop().await;
+}
+
 fn quoted_error(config: &Config, v6: bool, protocol: u8, inbound: bool, assigned: bool) -> Vec<u8> {
     let offset = if v6 { 40 } else { 20 };
     let icmp = if v6 { 58 } else { 1 };
