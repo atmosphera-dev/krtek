@@ -130,6 +130,92 @@ fn quote(ns: Namespace, request: bool, quoted: &[u8], words: u8) -> Vec<u8> {
     bytes
 }
 
+fn segment(ns: Namespace, request: bool, client: u16, service: u16) -> Vec<u8> {
+    let (source, destination) = if request {
+        (client, service)
+    } else {
+        (service, client)
+    };
+    let mut tcp = [0; 20];
+    put(&mut tcp, 0, source);
+    put(&mut tcp, 2, destination);
+    tcp[12] = 5 << 4;
+    tcp[13] = if request { 0x02 } else { 0x12 };
+    let mut bytes = packet(ns, request, TCP, &tcp);
+    let ip = Header::base(&bytes).unwrap();
+    put(&mut bytes, ip.transport + 16, transport_checksum(&ip, &tcp));
+    bytes
+}
+
+#[test]
+fn home_dns_tcp_packet_separates_private_and_app_segments() {
+    use crate::home_tcp_ports::HomeTcpPorts;
+
+    let budget = BufferBudget::new(1024 * 1024);
+    let udp = HomeUdpPorts::new(&budget).unwrap();
+    let tcp = HomeTcpPorts::new(&budget).unwrap();
+    for ns in families() {
+        let now = Instant::now();
+        let udp = udp.attempt(Some(ns.resolver), now);
+        let first = tcp.attempt(Some(ns.resolver), now);
+        let port = first.reserve(ns, now).unwrap();
+        let client = port.source_port();
+        let request = segment(ns, true, client, DNS);
+        assert!(allow_private_dns_outbound(
+            &udp,
+            Some(&first),
+            &request,
+            now
+        ));
+        assert!(!allow_private_dns_outbound(
+            &udp,
+            Some(&first),
+            &segment(ns, true, client, 54),
+            now
+        ));
+        let mut app = request.clone();
+        assert!(rewrite_dns_app_outbound(&udp, Some(&first), &mut app, now));
+        let ip = Header::base(&app).unwrap();
+        let alias = word(&app, ip.transport);
+        assert_ne!(client, alias);
+        assert_eq!(transport_checksum(&ip, &app[ip.transport..]), 0);
+        assert!(!allow_private_dns_outbound(&udp, Some(&first), &app, now));
+
+        let private = segment(ns, false, client, DNS);
+        assert_eq!(
+            rewrite_dns_inbound(&udp, Some(&first), &mut private.clone(), now),
+            HomeUdpInput::Private
+        );
+        let mut reply = segment(ns, false, alias, DNS);
+        assert_eq!(
+            rewrite_dns_inbound(&udp, Some(&first), &mut reply, now),
+            HomeUdpInput::App
+        );
+        assert_eq!(reply, private);
+
+        let mut quoted_private = quote(ns, false, &request, 0);
+        assert_eq!(
+            rewrite_dns_inbound(&udp, Some(&first), &mut quoted_private, now),
+            HomeUdpInput::Drop
+        );
+        let next = tcp.attempt(None, now);
+        assert!(!allow_private_dns_outbound(
+            &udp,
+            Some(&first),
+            &request,
+            now
+        ));
+        assert_eq!(
+            rewrite_dns_inbound(&udp, Some(&next), &mut private.clone(), now),
+            HomeUdpInput::Drop
+        );
+        assert_eq!(
+            rewrite_dns_inbound(&udp, Some(&next), &mut segment(ns, false, alias, DNS), now),
+            HomeUdpInput::App
+        );
+    }
+}
+
 #[test]
 fn home_dns_udp_packet_separates_private_alias_and_direct() {
     let ledger = HomeUdpPorts::new(&BufferBudget::new(1024 * 1024)).unwrap();
