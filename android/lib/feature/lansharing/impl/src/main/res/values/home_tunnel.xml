@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_tunnel_title">Home tunnel</string>
+    <string name="home_tunnel_delete_title">Delete home tunnel?</string>
+    <string name="home_tunnel_delete_description">This removes the home tunnel configuration and its keys.</string>
+    <string name="home_tunnel_delete_conflict">The home tunnel or local settings changed. Review your settings and try again.</string>
+    <string name="home_tunnel_delete_split_dns">Split DNS uses the home tunnel. Change the Home DNS path or turn off split DNS before deleting the tunnel.</string>
+    <string name="home_tunnel_delete_error">The app could not finish deleting the home tunnel.</string>
     <string name="home_tunnel_add">Add home tunnel</string>
     <string name="home_tunnel_enable">Use home tunnel</string>
     <string name="home_tunnel_scope">Works without Mullvad. If the home tunnel is off or unavailable, its traffic is blocked.</string>

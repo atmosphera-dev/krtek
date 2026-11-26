@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
+import net.mullvad.mullvadvpn.lib.model.DeleteHomeTunnelError
 import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
@@ -113,6 +114,61 @@ class HomeTunnelSettingsViewModelTest {
     private fun importEditor() = assertIs<HomeTunnelEditor.Import>(state().homeEditor)
 
     private fun routesEditor() = assertIs<HomeTunnelEditor.Routes>(state().homeEditor)
+
+    @Test
+    fun `should serialize delete and let persisted settings remove Home`() = runTest {
+        val completed = CompletableDeferred<Unit>()
+        coEvery { repository.deleteHomeTunnel(policy) } coAnswers
+            {
+                completed.await()
+                Unit.right()
+            }
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Delete(policy))
+            action(HomeTunnelAction.Delete(policy))
+            viewModel.setPolicyEnabled(false)
+            runCurrent()
+            assertTrue(state().saving)
+            assertEquals(policy, state().policy)
+            coVerify(exactly = 1) { repository.deleteHomeTunnel(policy) }
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+
+            completed.complete(Unit)
+            runCurrent()
+            assertFalse(state().saving)
+            assertEquals(policy, state().policy)
+            val persisted = policy.copy(homeTunnels = emptyList())
+            publish(persisted)
+            runCurrent()
+            assertEquals(persisted, state().policy)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `should reject stale deletion and surface the daemon split DNS refusal`() = runTest {
+        val current = policy.copy(enabled = !policy.enabled)
+        coEvery { repository.deleteHomeTunnel(current) } returns
+            DeleteHomeTunnelError.InUseBySplitDns.left()
+        viewModel.uiState.test {
+            awaitItem()
+            publish(current)
+            action(HomeTunnelAction.Delete(policy))
+            runCurrent()
+            assertEquals(R.string.home_tunnel_delete_conflict, state().error)
+            coVerify(exactly = 0) { repository.deleteHomeTunnel(any()) }
+
+            action(HomeTunnelAction.Delete(current))
+            runCurrent()
+            assertEquals(R.string.home_tunnel_delete_split_dns, state().error)
+            assertEquals(current, state().policy)
+            assertFalse(state().saving)
+            coVerify(exactly = 1) { repository.deleteHomeTunnel(current) }
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun `should save pasted config only after review and allow clearing routes`() = runTest {

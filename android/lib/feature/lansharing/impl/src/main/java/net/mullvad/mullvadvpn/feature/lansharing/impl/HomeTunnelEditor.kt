@@ -6,6 +6,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
 import net.mullvad.mullvadvpn.lib.model.HomeImportSource
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 
 enum class HomeImportMode {
     Paste,
@@ -48,6 +49,8 @@ sealed interface HomeTunnelAction {
     data class Enabled(val profile: HomeTunnel, val enabled: Boolean) : HomeTunnelAction
 
     data class EditRoutes(val profile: HomeTunnel) : HomeTunnelAction
+
+    data class Delete(val expected: LocalNetworkAccess) : HomeTunnelAction
 
     data class UpdateRoutes(val prefixes: List<String>) : HomeTunnelAction
 

@@ -26,6 +26,7 @@ import java.time.Instant
 import kotlinx.coroutines.delay
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
@@ -62,6 +63,36 @@ internal fun HomeTunnelSection(
             text = stringResource(R.string.local_access_edit),
             isEnabled = state.policyEditable,
             onClick = { onAction(HomeTunnelAction.EditRoutes(profile)) },
+        )
+        HomeDeleteButton(state.policy, state.policyEditable && !state.saving) {
+            onAction(HomeTunnelAction.Delete(it))
+        }
+    }
+}
+
+@Composable
+private fun HomeDeleteButton(
+    policy: LocalNetworkAccess,
+    enabled: Boolean,
+    onDelete: (LocalNetworkAccess) -> Unit,
+) {
+    var confirming by remember(policy, enabled) { mutableStateOf(false) }
+    PrimaryTextButton(
+        modifier = Modifier.testTag("home_tunnel_delete"),
+        text = stringResource(R.string.local_access_delete),
+        isEnabled = enabled,
+        onClick = { confirming = true },
+    )
+    if (confirming) {
+        LocalPolicyConfirmation(
+            title = R.string.home_tunnel_delete_title,
+            description = stringResource(R.string.home_tunnel_delete_description),
+            confirm = R.string.local_access_delete,
+            onConfirm = {
+                confirming = false
+                onDelete(policy)
+            },
+            onCancel = { confirming = false },
         )
     }
 }

@@ -142,6 +142,9 @@ class SettingsRepository(
         expected: LocalNetworkAccess? = null,
     ) = managementService.setLocalNetworkAccess(policy, expected)
 
+    suspend fun deleteHomeTunnel(expected: LocalNetworkAccess) =
+        managementService.deleteHomeTunnel(expected)
+
     suspend fun previewHomeImport(manual: HomeImportSource.Manual) =
         managementService.previewHomeImport(manual)
 

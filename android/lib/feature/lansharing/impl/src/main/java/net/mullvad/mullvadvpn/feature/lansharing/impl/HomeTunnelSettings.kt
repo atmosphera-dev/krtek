@@ -3,6 +3,7 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import net.mullvad.mullvadvpn.lib.model.DeleteHomeTunnelError
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
@@ -30,6 +31,7 @@ internal class HomeTunnelSettings(
         when (action) {
             is HomeTunnelAction.Enabled -> enabled(action.profile, action.enabled)
             is HomeTunnelAction.EditRoutes -> editRoutes(action.profile)
+            is HomeTunnelAction.Delete -> delete(action.expected)
             is HomeTunnelAction.UpdateRoutes -> updateRoutes(action.prefixes)
             HomeTunnelAction.SaveRoutes -> saveRoutes()
             HomeTunnelAction.CloseRoutes ->
@@ -47,6 +49,18 @@ internal class HomeTunnelSettings(
     }
 
     override fun close() = imports.clear()
+
+    private fun delete(expected: LocalNetworkAccess) {
+        if (occupied || expected.homeTunnels.singleOrNull() == null) return
+        when {
+            policy != expected -> error.value = R.string.home_tunnel_delete_conflict
+            expected.validationError() == null ->
+                changes.save {
+                    error.value =
+                        repository.deleteHomeTunnel(expected).fold({ it.message() }, { null })
+                }
+        }
+    }
 
     private fun enabled(profile: HomeTunnel, enabled: Boolean) {
         if (occupied) return
@@ -103,3 +117,10 @@ internal class HomeTunnelSettings(
 private fun LocalNetworkAccess.matches(profile: HomeTunnel) = homeTunnels.singleOrNull() == profile
 
 private fun LocalNetworkAccess.withHome(profile: HomeTunnel) = copy(homeTunnels = listOf(profile))
+
+private fun DeleteHomeTunnelError.message(): Int =
+    when (this) {
+        DeleteHomeTunnelError.Conflict -> R.string.home_tunnel_delete_conflict
+        DeleteHomeTunnelError.InUseBySplitDns -> R.string.home_tunnel_delete_split_dns
+        DeleteHomeTunnelError.Unknown -> R.string.home_tunnel_delete_error
+    }

@@ -45,6 +45,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mullvad_daemon.management_interface.DaemonEvent
+import mullvad_daemon.management_interface.DeleteHomeTunnelRequest
 import mullvad_daemon.management_interface.Device
 import mullvad_daemon.management_interface.DeviceRemoval
 import mullvad_daemon.management_interface.LocalNetworkPolicyUpdate
@@ -53,6 +54,7 @@ import mullvad_daemon.management_interface.NewCustomList
 import mullvad_daemon.relay_selector.RelaySelectorServiceClient
 import net.mullvad.mullvadvpn.lib.grpc.mapper.asExpected
 import net.mullvad.mullvadvpn.lib.grpc.mapper.fromDomain
+import net.mullvad.mullvadvpn.lib.grpc.mapper.toDeleteHomeTunnelError
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toDomain
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toDomainOrNull
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toSetLocalNetworkAccessError
@@ -82,6 +84,7 @@ import net.mullvad.mullvadvpn.lib.model.DefaultDnsOptions
 import net.mullvad.mullvadvpn.lib.model.DeleteAccountError
 import net.mullvad.mullvadvpn.lib.model.DeleteCustomListError
 import net.mullvad.mullvadvpn.lib.model.DeleteDeviceError
+import net.mullvad.mullvadvpn.lib.model.DeleteHomeTunnelError
 import net.mullvad.mullvadvpn.lib.model.Device as ModelDevice
 import net.mullvad.mullvadvpn.lib.model.DeviceId
 import net.mullvad.mullvadvpn.lib.model.DeviceState as ModelDeviceState
@@ -875,6 +878,16 @@ class ManagementService(
             }
             .onLeft { Logger.e("Set local network policy error") }
             .mapLeft { it.toSetLocalNetworkAccessError() }
+
+    suspend fun deleteHomeTunnel(
+        expected: LocalNetworkAccess
+    ): Either<DeleteHomeTunnelError, Unit> =
+        Either.catch {
+                grpc
+                    .DeleteHomeTunnel()
+                    .execute(DeleteHomeTunnelRequest(expected = expected.asExpected()))
+            }
+            .mapLeft { it.toDeleteHomeTunnelError() }
 
     suspend fun previewHomeImport(
         source: HomeImportSource
