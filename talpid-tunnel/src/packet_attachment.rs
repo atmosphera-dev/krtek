@@ -148,6 +148,7 @@ pub struct PendingCaptureRequest(Arc<Configuration>);
 struct Capture {
     generation: u64,
     epoch: u64,
+    home_epoch: u64,
     predecessor: Option<u64>,
     config: Option<Arc<Configuration>>,
     profile: Option<TunConfig>,
@@ -248,7 +249,7 @@ impl Bridge {
 struct Attempt {
     id: u64,
     target: RelayTargetId,
-    request: Arc<Configuration>,
+    configuration: Option<Arc<Configuration>>,
     owner: RelayAttemptOwner,
     bridge: Arc<Bridge>,
     cancelled: watch::Sender<bool>,
@@ -281,6 +282,18 @@ struct State {
 }
 
 impl State {
+    fn home_capture(&self) -> Option<&Capture> {
+        if self.closed || self.mode != AttachmentMode::ManagedRequired {
+            return None;
+        }
+        self.capture.as_ref().filter(|capture| {
+            capture
+                .owner
+                .as_ref()
+                .is_some_and(|owner| owner.capability().sink().is_some())
+        })
+    }
+
     fn attempt(&self, target: RelayTargetId) -> Option<&Arc<Attempt>> {
         self.attempts.iter().flatten().find(|a| a.target == target)
     }
@@ -464,6 +477,13 @@ pub struct CaptureReceipt {
     configuration: Weak<Configuration>,
 }
 
+/// One Home attachment opportunity on the currently observed capture. It
+/// carries no Mullvad configuration or Ordinary authority.
+pub struct HomeCaptureAdmission {
+    inner: Weak<Inner>,
+    epoch: u64,
+}
+
 pub struct AttemptControl {
     inner: Weak<Inner>,
     attempt: Arc<Attempt>,
@@ -491,7 +511,7 @@ pub struct AttachmentReply {
 /// descriptor epoch. Waiting for capacity never reselects a successor.
 pub struct PendingIngress {
     inner: Weak<Inner>,
-    request: Arc<Configuration>,
+    request: Option<Arc<Configuration>>,
     target: RelayTargetId,
     bridge: Arc<Bridge>,
     generation: u64,
@@ -740,6 +760,7 @@ impl AttachmentBroker {
         state.capture = Some(Capture {
             generation: generation.get(),
             epoch: generation.get(),
+            home_epoch: generation.get(),
             predecessor: None,
             config: request.map(|r| r.0.clone()),
             profile: request.map(|r| r.0.config.clone()),
@@ -1003,6 +1024,62 @@ impl AttachmentBroker {
         if !receipt.matches(&self.inner, &state) {
             return Err(AttachmentError::CaptureUnready);
         }
+        let request = state
+            .capture
+            .as_ref()
+            .and_then(|c| c.config.as_ref())
+            .filter(|r| {
+                receipt
+                    .configuration
+                    .upgrade()
+                    .is_some_and(|expected| Arc::ptr_eq(r, &expected))
+                    && matches!(&*r.status.borrow(), RequestStatus::Ready(outcome) if outcome.cause.is_none())
+            })
+            .cloned()
+            .ok_or(AttachmentError::CaptureUnready)?;
+        self.attach(&mut state, target, sources, mtu, bridge, Some(request))
+    }
+
+    /// Borrow the exact bound sink independently of any configuration request.
+    /// The daemon still owns policy and must select this Home profile before
+    /// acquiring a carrier. An unbound or suspended capture cannot admit one.
+    pub fn home_admission(&self) -> Option<HomeCaptureAdmission> {
+        let state = self.inner.state.lock().expect("attachment state");
+        let capture = state.home_capture()?;
+        Some(HomeCaptureAdmission {
+            inner: Arc::downgrade(&self.inner),
+            epoch: capture.home_epoch,
+        })
+    }
+
+    /// Attach Home without borrowing or delaying any Mullvad request.
+    pub fn acquire_home(
+        &self,
+        admission: HomeCaptureAdmission,
+        sources: RelaySources,
+        mtu: u16,
+    ) -> Result<TransportPair, AttachmentError> {
+        let bridge = Bridge::new(self.inner.capture.as_ref())?;
+        let mut state = self.inner.state.lock().expect("attachment state");
+        if !Weak::ptr_eq(&admission.inner, &Arc::downgrade(&self.inner))
+            || !state
+                .home_capture()
+                .is_some_and(|capture| capture.home_epoch == admission.epoch)
+        {
+            return Err(AttachmentError::CaptureUnready);
+        }
+        self.attach(&mut state, RelayTargetId::HOME, sources, mtu, bridge, None)
+    }
+
+    fn attach(
+        &self,
+        state: &mut State,
+        target: RelayTargetId,
+        sources: RelaySources,
+        mtu: u16,
+        bridge: Arc<Bridge>,
+        configuration: Option<Arc<Configuration>>,
+    ) -> Result<TransportPair, AttachmentError> {
         if state.attempt(target).is_some() {
             return Err(AttachmentError::Busy);
         }
@@ -1011,20 +1088,6 @@ impl AttachmentBroker {
             .iter()
             .position(Option::is_none)
             .ok_or(AttachmentError::Full)?;
-        if !state
-            .capture
-            .as_ref()
-            .and_then(|c| c.config.as_ref())
-            .is_some_and(|r| {
-                receipt
-                    .configuration
-                    .upgrade()
-                    .is_some_and(|expected| Arc::ptr_eq(r, &expected))
-                    && matches!(*r.status.borrow(), RequestStatus::Ready(_))
-            })
-        {
-            return Err(AttachmentError::CaptureUnready);
-        }
         let id = state
             .next_attempt
             .checked_add(1)
@@ -1035,19 +1098,13 @@ impl AttachmentBroker {
             .and_then(|c| c.owner.as_ref())
             .ok_or(AttachmentError::CaptureUnready)?
             .open_target(target, sources, mtu, self.inner.capture.as_ref())?;
-        state
-            .capture
-            .as_ref()
-            .and_then(|capture| capture.config.as_ref())
-            .expect("configured capture")
-            .update_release(|release| release.transport_joined = false);
+        if let Some(configuration) = &configuration {
+            configuration.update_release(|release| release.transport_joined = false);
+        }
         let attempt = Arc::new(Attempt {
             id,
             target,
-            request: receipt
-                .configuration
-                .upgrade()
-                .ok_or(AttachmentError::CaptureUnready)?,
+            configuration,
             owner,
             bridge: bridge.clone(),
             cancelled: watch::channel(false).0,
@@ -1066,7 +1123,7 @@ impl AttachmentBroker {
         state.next_attempt = id;
         state.attempts[slot] = Some(attempt);
         log::debug!("router-target attempt={id} target={target:?} sources={sources:?} mtu={mtu}");
-        self.inner.publish(&state);
+        self.inner.publish(state);
         Ok(pair)
     }
 
@@ -1316,7 +1373,8 @@ fn cancel_configuration(inner: &Weak<Inner>, request: &Arc<Configuration>) {
         }
         if state
             .attempt(RelayTargetId::MULLVAD)
-            .is_some_and(|a| Arc::ptr_eq(&a.request, request))
+            .and_then(|attempt| attempt.configuration.as_ref())
+            .is_some_and(|configuration| Arc::ptr_eq(configuration, request))
         {
             state.detach_target(RelayTargetId::MULLVAD);
         }
@@ -1420,6 +1478,9 @@ impl CaptureLease {
         let previous_profile = capture.profile.take();
         capture.predecessor = Some(capture.epoch);
         capture.epoch = generation.get();
+        // Unlike the scheduler's capture epoch, an old Home admission cannot
+        // revive on rollback. Retire its queued traffic before releasing the lock.
+        capture.home_epoch = generation.get();
         capture.config = request.map(|request| request.0.clone());
         capture.profile = request.map(|request| request.0.config.clone());
         let change = CaptureEpochChange {
@@ -1434,6 +1495,12 @@ impl CaptureLease {
             unbound: Mutex::new(Some(generation)),
             completed: false,
         };
+        if state
+            .attempt(RelayTargetId::HOME)
+            .is_some_and(|attempt| attempt.configuration.is_none())
+        {
+            state.detach_target(RelayTargetId::HOME);
+        }
         self.inner.publish(&state);
         self.inner.replies.notify_one();
         Ok(change)
@@ -1588,20 +1655,21 @@ impl CaptureLease {
             .as_ref()
             .and_then(|owner| owner.capability().sink())
             .ok_or(AttachmentError::OrdinaryUnready)?;
-        let (request, bridge, attached) = if let Some(attempt) = state.attempt(target) {
-            (&attempt.request, &attempt.bridge, true)
+        let (request, bridge) = if let Some(attempt) = state.attempt(target) {
+            (None, &attempt.bridge)
         } else if target == RelayTargetId::MULLVAD && !state.paused {
             let request = capture
                 .config
                 .as_ref()
                 .ok_or(AttachmentError::OrdinaryUnready)?;
-            (request, &request.bridge, false)
+            (Some(request), &request.bridge)
         } else {
             return Err(AttachmentError::OrdinaryUnready);
         };
-        if !attached
-            && (request.purpose != ConfigurationPurpose::Target
-                || !matches!(&*request.status.borrow(), RequestStatus::Ready(outcome) if outcome.cause.is_none()))
+        if request.is_some_and(|request| {
+            request.purpose != ConfigurationPurpose::Target
+                || !matches!(&*request.status.borrow(), RequestStatus::Ready(outcome) if outcome.cause.is_none())
+        })
         {
             return Err(AttachmentError::OrdinaryUnready);
         }
@@ -1619,7 +1687,7 @@ impl CaptureLease {
         })?;
         Ok(PendingIngress {
             inner: Arc::downgrade(&self.inner),
-            request: request.clone(),
+            request: request.cloned(),
             target,
             bridge: bridge.clone(),
             generation: queues.generation,
@@ -1875,10 +1943,12 @@ impl PendingIngress {
             .filter(|attempt| Arc::ptr_eq(&attempt.bridge, &self.bridge));
         if !current.is_some_and(|sink| sink.same_sink(&self.sink))
             || (attached.is_none()
-                && matches!(
-                    &*self.request.status.borrow(),
-                    RequestStatus::Cancelled | RequestStatus::Failed(_)
-                ))
+                && self.request.as_ref().is_none_or(|request| {
+                    matches!(
+                        &*request.status.borrow(),
+                        RequestStatus::Cancelled | RequestStatus::Failed(_)
+                    )
+                }))
         {
             return Err(AttachmentError::Stale);
         }

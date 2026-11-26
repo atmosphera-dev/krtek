@@ -26,6 +26,159 @@ fn sources() -> RelaySources {
     }
 }
 
+#[tokio::test]
+async fn home_admission_partial_never_grants_ordinary_and_retires_exactly() {
+    use futures::FutureExt;
+
+    let f = Fixture::new();
+    let lease = f.broker.open_capture(None).unwrap();
+    assert!(f.broker.home_admission().is_none());
+    let partial = lease
+        .bind_partial_identity("tun7", sources(), 1280)
+        .unwrap();
+    assert!(matches!(
+        f.broker.acquire(&partial),
+        Err(AttachmentError::CaptureUnready)
+    ));
+    let acquire = || {
+        f.broker
+            .acquire_home(f.broker.home_admission().unwrap(), sources(), 1280)
+            .unwrap()
+    };
+    let mut home = acquire();
+    assert!(!home.control.current());
+    assert!(
+        lease
+            .try_send_to(RelayTargetId::HOME, b"premature")
+            .is_err()
+    );
+    home.control.activate().unwrap();
+    f.broker.pause_transport();
+    assert!(home.control.current());
+    assert!(!f.broker.snapshot().ordinary_ready);
+    assert!(lease.try_send(b"ordinary").is_err());
+    lease.try_send_to(RelayTargetId::HOME, b"home").unwrap();
+    let packet = home.receive.recv().now_or_never().unwrap().unwrap();
+    assert_eq!(packet.view().bytes(), b"home");
+
+    let mut selected = lease
+        .ingress(RelayTargetId::HOME, b"old selection")
+        .unwrap();
+    home.control.detach();
+    let successor = acquire();
+    successor.control.activate().unwrap();
+    assert_eq!(selected.try_send(), Err(AttachmentError::Stale));
+    home.control.detach();
+    assert!(successor.control.current());
+    let admission = f.broker.home_admission().unwrap();
+    f.broker.close();
+    assert!(!successor.control.live());
+    assert!(f.broker.home_admission().is_none());
+    assert!(matches!(
+        f.broker.acquire_home(admission, sources(), 1280),
+        Err(AttachmentError::CaptureUnready)
+    ));
+}
+
+#[tokio::test]
+async fn home_admission_on_equal_target_and_blocking_capture_is_independent() {
+    use futures::FutureExt;
+
+    let f = Fixture::new();
+    let mut blocking = f
+        .broker
+        .request_configuration(config(), config(), ConfigurationPurpose::Blocking)
+        .unwrap();
+    let pending = f.broker.pending_request().unwrap();
+    let (lease, receipt) = f.bind(&pending);
+    f.broker
+        .complete_capture_request(&pending, &receipt, None)
+        .unwrap();
+    let receipt = blocking.configured().await.unwrap();
+    assert!(matches!(
+        f.broker.acquire(&receipt),
+        Err(AttachmentError::CaptureUnready)
+    ));
+    let mut home = f
+        .broker
+        .acquire_home(f.broker.home_admission().unwrap(), sources(), 1280)
+        .unwrap();
+    home.control.activate().unwrap();
+    assert!(!f.broker.snapshot().ordinary_ready);
+    assert!(
+        pending.0.release_ready(),
+        "Home does not hold the TSM cleanup receipt"
+    );
+
+    let (mut request, pending) = f.request();
+    assert!(
+        home.control.current(),
+        "pending Connect need not suspend Home"
+    );
+    receipt.acknowledge(&pending).unwrap();
+    let target_receipt = request.configured().await.unwrap();
+    assert_eq!(receipt.generation(), target_receipt.generation());
+    let mut ordinary = f.broker.acquire(&target_receipt).unwrap();
+    ordinary.control.activate().unwrap();
+    assert!(f.broker.snapshot().ordinary_ready);
+    lease.try_send(b"ordinary").unwrap();
+    let packet = ordinary.receive.recv().now_or_never().unwrap().unwrap();
+    assert_eq!(packet.view().bytes(), b"ordinary");
+    f.broker.pause_transport();
+    assert!(!ordinary.control.live());
+    assert!(!f.broker.snapshot().ordinary_ready);
+    assert!(home.control.current());
+    lease
+        .try_send_to(RelayTargetId::HOME, b"after disconnect")
+        .unwrap();
+    let packet = home.receive.recv().now_or_never().unwrap().unwrap();
+    assert_eq!(packet.view().bytes(), b"after disconnect");
+}
+
+#[tokio::test]
+async fn home_admission_does_not_revive_old_work_after_sink_suspension() {
+    use futures::FutureExt;
+
+    let f = Fixture::new();
+    let lease = f.broker.open_capture(None).unwrap();
+    lease
+        .bind_partial_identity("tun7", sources(), 1280)
+        .unwrap();
+    let stale = f.broker.home_admission().unwrap();
+    let home = f
+        .broker
+        .acquire_home(f.broker.home_admission().unwrap(), sources(), 1280)
+        .unwrap();
+    home.control.activate().unwrap();
+    home.send.try_send(b"old return").unwrap();
+    let mut reply = lease.reply().now_or_never().unwrap().unwrap();
+    let mut change = lease.begin_handover(None, sources(), 1280).unwrap();
+    assert!(!home.control.live());
+    assert!(f.broker.home_admission().is_none());
+    change.rollback().unwrap();
+    assert!(matches!(
+        f.broker.acquire_home(stale, sources(), 1280),
+        Err(AttachmentError::CaptureUnready)
+    ));
+    let successor = f
+        .broker
+        .acquire_home(f.broker.home_admission().unwrap(), sources(), 1280)
+        .unwrap();
+    successor.control.activate().unwrap();
+    assert!(
+        !successor
+            .control
+            .capability()
+            .same_attempt(&home.control.capability())
+    );
+    assert!(matches!(
+        reply.write(|_| panic!("retired output")),
+        RelayWriteOutcome::Stale
+    ));
+    (lease.revoker())();
+    assert!(!successor.control.live());
+}
+
 struct Fixture {
     broker: AttachmentBroker,
     application: BufferBudget,
