@@ -285,7 +285,8 @@ private class HomeMatrixQueryTest private constructor(val name: String, val type
 
     companion object {
         fun publicCheck(ipv6: Boolean = false) =
-            HomeMatrixQueryTest(MULLVAD_CHECK_HOST, if (ipv6) AAAA else A)
+            if (ipv6) HomeMatrixQueryTest("ipv6.$MULLVAD_CHECK_HOST", AAAA)
+            else HomeMatrixQueryTest(MULLVAD_CHECK_HOST, A)
 
         private const val A = 1
         private const val AAAA = 28
