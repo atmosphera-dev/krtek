@@ -101,15 +101,11 @@ internal class HomeMatrixRowTest(
         dnsPair("direct-local-revoked", suffix, "servfail")
         policy.replace(original)
         dnsPair("listed-restored", suffix, "home")
-        dnsPair("unlisted", row.ordinarySuffix, ordinaryDnsPath(ordinaryAllowed))
+        unlistedDnsPair("unlisted", ordinaryAllowed)
         mullvad.withLockdownInverted(row.lockdown) {
             fixture.control("lockdown-inverted")
             dnsPair("listed-lockdown-inverted", suffix, "home")
-            dnsPair(
-                "unlisted-lockdown-inverted",
-                row.ordinarySuffix,
-                ordinaryDnsPath(row.mullvad || row.lockdown),
-            )
+            unlistedDnsPair("unlisted-lockdown-inverted", row.mullvad || row.lockdown)
         }
         fixture.control("lockdown-restored")
     }
@@ -124,7 +120,15 @@ internal class HomeMatrixRowTest(
         probes.dns("$phase-tcp", domain, path, tcp = true)
     }
 
-    private fun ordinaryDnsPath(allowed: Boolean) = if (allowed) "ordinary" else "blocked"
+    private fun unlistedDnsPair(phase: String, allowed: Boolean) {
+        if (row.mullvad) {
+            check(allowed)
+            probes.mullvadDns("$phase-udp", tcp = false)
+            probes.mullvadDns("$phase-tcp", tcp = true)
+        } else {
+            dnsPair(phase, row.ordinarySuffix, if (allowed) "ordinary" else "blocked")
+        }
+    }
 
     private fun ruleFor(addresses: Collection<String>) =
         LocalBypassRule(

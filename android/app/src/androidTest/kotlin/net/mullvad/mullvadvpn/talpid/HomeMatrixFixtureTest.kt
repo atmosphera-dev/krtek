@@ -24,6 +24,28 @@ internal class HomeMatrixFixtureTest(
 
     fun control(action: String) = exchange(action, JSONObject())
 
+    fun observeExit(phase: String, family: Int, probe: () -> Bundle): Bundle {
+        val intent =
+            JSONObject()
+                .put("name", "ipv$family.$MULLVAD_CHECK_HOST")
+                .put("family", family)
+                .put("port", 443)
+                .put("transport", "https")
+                .put("path", "ordinary-mullvad")
+        exchange("$phase-start", intent)
+        val result = probe()
+        exchange(
+            "$phase-finish",
+            intent
+                .put("outcome", result.getString("outcome"))
+                .put("uid", result.getInt("uid"))
+                .put("http_status", result.getInt("http_status"))
+                .put("exit_family", result.getInt("family"))
+                .put("mullvad_exit_ip", result.getBoolean("mullvad_exit_ip")),
+        )
+        return result
+    }
+
     fun withControl(start: String, restore: String, block: () -> Unit) {
         AutoCloseable { control(restore) }
             .use {
@@ -83,15 +105,15 @@ internal class HomeMatrixInputsTest(private val args: Bundle) {
     val resolver = address("home_capture_dns$family", family)
     val homeAnswer = address("home_dns_answer", 4)
     val localAnswer = address("home_local_dns_answer", 4)
-    val ordinaryAnswer = address("home_ordinary_dns_answer", 4)
-    val ordinarySuffix = required("home_ordinary_suffix")
+    val ordinaryAnswer = if (mullvad) null else address("home_ordinary_dns_answer", 4)
+    val ordinarySuffix = if (mullvad) MULLVAD_CHECK_HOST else required("home_ordinary_suffix")
 
     init {
         require(
             args.getString("krtek_expect_tunnel") == if (mullvad) "Connected" else "Disconnected"
         )
         require(args.getString("krtek_expect_lockdown") == if (lockdown) "1" else "0")
-        require(setOf(homeAnswer, localAnswer, ordinaryAnswer).size == 3)
+        require(homeAnswer != localAnswer && ordinaryAnswer !in setOf(homeAnswer, localAnswer))
     }
 
     private fun switch(key: String): Boolean =
@@ -112,3 +134,5 @@ internal class HomeMatrixInputsTest(private val args: Bundle) {
             check(address.address.size == if (family == 4) 4 else 16)
         }
 }
+
+internal const val MULLVAD_CHECK_HOST = "am.i.mullvad.net"

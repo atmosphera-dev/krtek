@@ -15,8 +15,24 @@ internal class HomeMatrixProbesTest(
     fun home(phase: String, family: Int = row.family, path: String = "home") =
         echo(phase, row.endpoints.getValue(family), path)
 
-    fun ordinary(phase: String, allowed: Boolean) =
-        echo(phase, row.ordinary, if (allowed) "ordinary" else "blocked")
+    fun ordinary(phase: String, allowed: Boolean) {
+        if (!row.mullvad || !allowed) {
+            echo(phase, row.ordinary, if (allowed) "ordinary" else "blocked")
+            return
+        }
+        val result =
+            fixture.observeExit(phase, row.family) {
+                consumer.request(
+                    Bundle().apply {
+                        putString("transport", "home-matrix-exit-check")
+                        putInt("family", row.family)
+                    }
+                )
+            }
+        check(result.getString("outcome") == "exit-check")
+        check(result.getInt("http_status") == 200 && result.getBoolean("mullvad_exit_ip"))
+        check(result.getInt("family") == row.family)
+    }
 
     fun pmtu(mtu: Int) {
         val address = row.endpoints.getValue(row.family)
@@ -35,6 +51,11 @@ internal class HomeMatrixProbesTest(
         dns(phase, HomeMatrixQueryTest(suffix), path, tcp)
     }
 
+    fun mullvadDns(phase: String, tcp: Boolean) {
+        dns("$phase-a", HomeMatrixQueryTest.publicCheck(), "ordinary-mullvad", tcp)
+        dns("$phase-aaaa", HomeMatrixQueryTest.publicCheck(ipv6 = true), "ordinary-mullvad", tcp)
+    }
+
     fun truncated(suffix: String) {
         val query = HomeMatrixQueryTest(suffix)
         dns("dns-truncated-udp", query, "home-truncated", tcp = false)
@@ -49,6 +70,7 @@ internal class HomeMatrixProbesTest(
                         .put("destination", row.resolver)
                         .put("name", query.name)
                         .put("id", query.id)
+                        .put("qtype", query.type)
                         .put("port", DNS_PORT)
                         .put("path", path),
                     query.wire,
@@ -59,7 +81,8 @@ internal class HomeMatrixProbesTest(
         when (path) {
             "home" -> query.assertAnswer(checkNotNull(reply), row.homeAnswer)
             "local" -> query.assertAnswer(checkNotNull(reply), row.localAnswer)
-            "ordinary" -> query.assertAnswer(checkNotNull(reply), row.ordinaryAnswer)
+            "ordinary" -> query.assertAnswer(checkNotNull(reply), checkNotNull(row.ordinaryAnswer))
+            "ordinary-mullvad" -> query.assertPublicAnswer(checkNotNull(reply))
             "home-truncated" -> query.assertEmpty(checkNotNull(reply), truncated = true)
             "servfail" -> query.assertEmpty(checkNotNull(reply), truncated = false)
             "blocked" -> {
@@ -139,10 +162,12 @@ internal class HomeMatrixProbesTest(
     }
 }
 
-/** The owned responder returns a single IN A record to a fresh, uncacheable question. */
-private class HomeMatrixQueryTest(suffix: String) {
+private class HomeMatrixQueryTest private constructor(val name: String, val type: Int) {
+    constructor(
+        suffix: String
+    ) : this("m${UUID.randomUUID().toString().replace("-", "")}.$suffix".trimEnd('.'), A)
+
     private val nonce = UUID.randomUUID()
-    val name = "m${nonce.toString().replace("-", "")}.$suffix".trimEnd('.')
     val id = nonce.leastSignificantBits.toInt() and WORD_MASK
     val wire =
         ByteArrayOutputStream()
@@ -158,7 +183,7 @@ private class HomeMatrixQueryTest(suffix: String) {
                         out.writeBytes(label)
                     }
                     out.writeByte(0)
-                    out.writeShort(1) // A
+                    out.writeShort(type)
                     out.writeShort(1) // IN
                 }
             }
@@ -185,12 +210,54 @@ private class HomeMatrixQueryTest(suffix: String) {
         check(reply.size == wire.size)
     }
 
+    fun assertPublicAnswer(reply: ByteArray) {
+        val answers = reply.word(6)
+        check(answers > 0)
+        checkQuestion(reply, expectedFlags = 0, answers = answers)
+        var offset = wire.size
+        var addressFound = false
+        repeat(answers) {
+            offset = reply.skipAnswerName(offset)
+            val recordType = reply.word(offset)
+            val recordClass = reply.word(offset + 2)
+            val dataLength = reply.word(offset + 8)
+            offset += 10 + dataLength
+            check(offset <= reply.size)
+            addressFound =
+                addressFound ||
+                    (recordType == type &&
+                        recordClass == 1 &&
+                        dataLength == if (type == A) 4 else 16)
+        }
+        check(addressFound) { "No IN address of the requested type for $name" }
+    }
+
+    private fun ByteArray.skipAnswerName(start: Int): Int {
+        var offset = start
+        while (true) {
+            val size = this[offset++].toInt() and BYTE_MASK
+            when {
+                size == 0 -> return offset
+                size <= 63 -> offset += size
+                size >= 192 -> {
+                    check(word(offset - 1) - QUESTION_POINTER in HEADER until offset - 1)
+                    return offset + 1
+                }
+                else -> error("Invalid DNS answer name")
+            }
+        }
+    }
+
     private fun checkEnvelope(reply: ByteArray, expectedFlags: Int, answers: Int) {
+        checkQuestion(reply, expectedFlags, answers)
+        check(reply.word(8) == 0 && reply.word(10) == 0)
+    }
+
+    private fun checkQuestion(reply: ByteArray, expectedFlags: Int, answers: Int) {
         check(reply.size >= wire.size && reply.word(0) == id)
         val flags = reply.word(2)
         check((flags and REPLY_MASK) == (QR or expectedFlags))
         check(reply.word(4) == 1 && reply.word(6) == answers)
-        check(reply.word(8) == 0 && reply.word(10) == 0)
         check(
             reply.copyOfRange(HEADER, wire.size).contentEquals(wire.copyOfRange(HEADER, wire.size))
         )
@@ -199,7 +266,12 @@ private class HomeMatrixQueryTest(suffix: String) {
     private fun ByteArray.word(offset: Int): Int =
         ((this[offset].toInt() and BYTE_MASK) shl 8) or (this[offset + 1].toInt() and BYTE_MASK)
 
-    private companion object {
+    companion object {
+        fun publicCheck(ipv6: Boolean = false) =
+            HomeMatrixQueryTest(MULLVAD_CHECK_HOST, if (ipv6) AAAA else A)
+
+        private const val A = 1
+        private const val AAAA = 28
         const val HEADER = 12
         const val BYTE_MASK = 0xff
         const val WORD_MASK = 0xffff
