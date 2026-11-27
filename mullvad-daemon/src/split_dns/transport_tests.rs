@@ -18,6 +18,21 @@ use hickory_proto::{
 };
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
+async fn exchange<P: RuntimeProvider>(
+    provider: P,
+    resolver: SocketAddr,
+    protocol: Protocol,
+    timeout: Duration,
+    request: Message,
+) -> Result<DnsResponse, ExchangeError> {
+    tokio::time::timeout(
+        timeout,
+        super::exchange(provider, resolver, protocol, request),
+    )
+    .await
+    .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+}
+
 #[test]
 fn section_wire_bound_counts_questions_and_all_record_sections() {
     let counts = HeaderCounts {
@@ -220,13 +235,12 @@ async fn hickory_udp_and_tcp_exchange_preserve_complete_message() {
 async fn home_dns_tcp_hickory_stream_preserves_complete_response() {
     let (peer, server) = tcp_fixture(true).await;
     let request = question();
-    let reply = exchange_home_tcp(
+    let reply = tokio::time::timeout(
         Duration::from_secs(3),
-        request.clone(),
-        peer,
-        TcpStream::connect(peer),
+        exchange_home_tcp(request.clone(), peer, TcpStream::connect(peer)),
     )
     .await
+    .unwrap()
     .unwrap();
     assert_eq!(reply.into_message(), response(request.clone(), true));
     let mut upstream = tokio::time::timeout(Duration::from_secs(3), server)

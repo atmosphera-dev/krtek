@@ -8,7 +8,6 @@ use std::{
     pin::Pin,
     sync::Arc,
     task::{Context, Poll},
-    time::Duration,
 };
 
 use talpid_lan_forwarder::packet_receiver::{CompletedDatagram, IpError, PacketReceiver};
@@ -17,7 +16,7 @@ use talpid_types::relay_flow::{
 };
 
 use super::{
-    home_path::HomeDnsPath,
+    home_path::{HomeDeadline, HomeDnsPath},
     transport::ExchangeError,
     udp::{HomeUdpOutput, HomeUdpReply, UdpQuery},
 };
@@ -110,7 +109,6 @@ impl HomeUdpWork {
         &mut self,
         query: UdpQuery,
         input: CompletedDatagram,
-        timeout: Duration,
         tcp_retry: bool,
         injection_limit: u16,
     ) -> Result<(), IpError> {
@@ -120,6 +118,7 @@ impl HomeUdpWork {
         }
         // A mismatched decoded request must not even authorize upstream I/O.
         query.check_input(&input)?;
+        let deadline = HomeDeadline::new();
         let pinned = query.pin_udp(self.path.as_deref(), &self.capture);
         let path = self.path.clone();
         let buffers = self.buffers.clone();
@@ -128,7 +127,7 @@ impl HomeUdpWork {
                 .answer_admitted(
                     path.as_deref(),
                     pinned,
-                    timeout,
+                    deadline,
                     tcp_retry,
                     injection_limit,
                     &*buffers,

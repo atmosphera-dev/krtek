@@ -12,6 +12,7 @@ use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
 use std::{
     net::SocketAddr,
     sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+    time::Duration,
 };
 use talpid_lan_forwarder::{Flow, ReceiveScope, Transport, packet};
 use talpid_netstack::buffer_budget::BufferBudget;
@@ -65,11 +66,7 @@ impl HomeDnsQuery for Lease {
     fn retired(&self) -> PathFuture<'_, ()> {
         Box::pin(std::future::pending())
     }
-    fn exchange(
-        &self,
-        _: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async move {
             if self.client.port() == 49000 {
                 return std::future::pending().await;
@@ -163,9 +160,7 @@ impl Fixture {
     }
     fn submit(&mut self, port: u16) -> ReceiveScope {
         let (query, scope, input) = self.input(port);
-        self.work
-            .submit(query, input, Duration::from_secs(1), true, 65507)
-            .unwrap();
+        self.work.submit(query, input, true, 65507).unwrap();
         scope
     }
     async fn ready(&mut self) {
@@ -238,13 +233,16 @@ impl HomeDnsQuery for PinnedQuery {
     fn retired(&self) -> PathFuture<'_, ()> {
         Box::pin(std::future::pending())
     }
-    fn exchange(
-        &self,
-        _: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async move {
             self.polls.fetch_add(1, SeqCst);
+            if message.metadata.id == 49404 {
+                tokio::time::sleep(Duration::from_secs(4)).await;
+            }
+            if message.metadata.id == 49405 {
+                // Each leg is individually fast enough; their sum is not.
+                tokio::time::sleep(Duration::from_millis(1500)).await;
+            }
             let mut response = message.into_response();
             response.metadata.truncation = self.truncate;
             response.add_answer(hickory_proto::rr::Record::from_rdata(
@@ -257,11 +255,7 @@ impl HomeDnsQuery for PinnedQuery {
         })
     }
 
-    fn retry_tcp(
-        &self,
-        timeout: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn retry_tcp(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async move {
             assert!(self.current() && self.truncate);
             let retry = Self {
@@ -270,7 +264,7 @@ impl HomeDnsQuery for PinnedQuery {
                 polls: self.polls.clone(),
                 truncate: false,
             };
-            retry.exchange(timeout, message).await
+            retry.exchange(message).await
         })
     }
 }
@@ -355,6 +349,43 @@ async fn home_dns_udp_tc_retries_on_the_admitted_attempt() {
     );
     assert_eq!(polls.load(SeqCst), 2);
     assert_eq!(other.load(SeqCst), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn home_dns_udp_slow_live_attempt_servfails_without_late_output() {
+    let mut f = Fixture::new(false);
+    let attempt = attach_home(&f);
+    let sink = f.capture.capability().sink().unwrap();
+    for (id, truncate, exchanges) in [(49404, false, 1), (49405, true, 2)] {
+        let polls = Arc::new(AtomicUsize::new(0));
+        f.work.path = Some(Arc::new(PinnedPath {
+            attempt: Some(attempt.capability()),
+            polls: polls.clone(),
+            truncate,
+        }));
+        f.submit(id);
+        tokio::time::timeout(Duration::from_millis(2500), f.work.wait())
+            .await
+            .expect("no DNS reply within client budget");
+        f.work.process(&mut f.receiver);
+        assert!(
+            f.work
+                .write_output(&sink, |bytes| {
+                    let response = decode_message(packet::parse(bytes).unwrap().payload).unwrap();
+                    assert_eq!(response.metadata.id, id);
+                    assert_eq!(response.metadata.response_code, ResponseCode::ServFail);
+                    assert!(response.answers.is_empty());
+                    Ok(bytes.len())
+                })
+                .unwrap()
+        );
+        assert!(
+            tokio::time::timeout(Duration::from_secs(5), f.work.wait())
+                .await
+                .is_err()
+        );
+        assert_eq!(polls.load(SeqCst), exchanges);
+    }
 }
 
 #[tokio::test]
@@ -445,12 +476,7 @@ async fn split_dns_udp_work_tcp_input_cannot_obtain_home_udp_authority() {
     wire[10..12].copy_from_slice(&header.to_be_bytes());
     let input = fixture.receiver.ingest(&scope, &wire).unwrap().unwrap();
     assert_eq!(input.packet().unwrap().flow.transport, Transport::Tcp);
-    assert!(
-        fixture
-            .work
-            .submit(query, input, Duration::from_secs(1), true, 65507)
-            .is_err()
-    );
+    assert!(fixture.work.submit(query, input, true, 65507).is_err());
     assert_eq!(fixture.path.calls.load(SeqCst), 0);
     fixture.work.close().await.unwrap();
 }
@@ -607,13 +633,7 @@ async fn split_dns_udp_work_refuses_wrong_input_and_unfunded_job_before_authoriz
         }
         assert!(
             f.work
-                .submit(
-                    query,
-                    if unfunded { input } else { other },
-                    Duration::from_secs(1),
-                    true,
-                    65507
-                )
+                .submit(query, if unfunded { input } else { other }, true, 65507)
                 .is_err()
         );
         assert_eq!(f.path.calls.load(SeqCst), 0);
@@ -632,8 +652,7 @@ async fn split_dns_udp_work_close_retains_join_owner_across_cancellation() {
     assert_eq!(f.path.active.load(SeqCst), 0);
     let (query, _scope, input) = f.input(49002);
     assert!(matches!(
-        f.work
-            .submit(query, input, Duration::from_secs(1), true, 65507),
+        f.work.submit(query, input, true, 65507),
         Err(IpError::Stale)
     ));
     f.path.hold_close.store(false, SeqCst);

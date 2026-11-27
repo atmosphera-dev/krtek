@@ -47,11 +47,7 @@ impl HomeDnsQuery for Home {
     fn retired(&self) -> PathFuture<'_, ()> {
         Box::pin(std::future::pending())
     }
-    fn exchange(
-        &self,
-        _: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async move {
             if message.queries[0].name() == &Name::from_ascii("silent.home.").unwrap() {
                 return std::future::pending().await;

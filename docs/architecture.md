@@ -543,6 +543,11 @@ ICMP quotations undo app aliases before app address translation. Fragments
 without enough information to prove ownership must not cross the private/app
 boundary. DNS retains the selected input, attempt and capture sink through final
 output; an unavailable Home path never falls back to Local or Mullvad.
+Every listed UDP query and every listed message on a TCP connection has a
+two-second upstream deadline, even while the Home attempt looks live. A UDP
+retry over TCP shares the query's original deadline. Expiry cancels the exchange
+and returns SERVFAIL if the input and capture are still current; late upstream
+replies cannot replace it. Ordinary DNS deadlines are unchanged.
 
 Translation discovers address and checksum locations once, without validating
 endpoint-owned checksums, flags, ICMP codes or complete TCP options. Native

@@ -228,12 +228,11 @@ impl HomeRuntime {
     pub(crate) async fn exchange(
         &self,
         protocol: Protocol,
-        timeout: Duration,
         message: hickory_proto::op::Message,
     ) -> Result<hickory_proto::op::DnsResponse, ExchangeError> {
         let server = self.capability.destination();
         self.check(server)?;
-        let result = transport::exchange(self.clone(), server, protocol, timeout, message).await;
+        let result = transport::exchange(self.clone(), server, protocol, message).await;
         self.check(server)?;
         result
     }

@@ -10,6 +10,7 @@ use std::{
         Mutex,
         atomic::{AtomicUsize, Ordering::SeqCst},
     },
+    time::Duration,
 };
 use talpid_netstack::buffer_budget::BufferBudget;
 
@@ -89,11 +90,7 @@ impl HomeDnsQuery for Lease {
             }
         })
     }
-    fn exchange(
-        &self,
-        _: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async move {
             if self.state.pending && (!self.state.truncate || self.protocol == Protocol::Tcp) {
                 return std::future::pending().await;
@@ -164,7 +161,7 @@ async fn split_dns_udp_path_retains_both_transport_leases_through_reply_retries(
         let query = query();
         let context_id = query.context.scope().id();
         let reply = query
-            .answer(Some(&path), Duration::from_secs(1), true, 65507, &budget)
+            .answer(Some(&path), true, 65507, &budget)
             .await
             .unwrap();
         assert_eq!(path.0.active.load(SeqCst), if truncate { 2 } else { 1 });
@@ -199,7 +196,7 @@ async fn split_dns_udp_path_revoked_reply_never_calls_an_emitter() {
     let path = Path::new(true, false, false);
     let budget = BufferBudget::new(256 * 1024);
     let reply = query()
-        .answer(Some(&path), Duration::from_secs(1), true, 65507, &budget)
+        .answer(Some(&path), true, 65507, &budget)
         .await
         .unwrap();
     path.close().await.unwrap();
@@ -220,7 +217,7 @@ async fn split_dns_udp_path_unavailable_or_denied_produces_only_servfail() {
     let budget = BufferBudget::new(256 * 1024);
     for selected in [None, Some(&path as &dyn HomeDnsPath)] {
         let reply = query()
-            .answer(selected, Duration::from_secs(1), true, 65507, &budget)
+            .answer(selected, true, 65507, &budget)
             .await
             .unwrap();
         reply
@@ -243,13 +240,7 @@ async fn split_dns_udp_path_unfunded_reply_cannot_authorize_or_exchange() {
     let path = Path::new(false, false, false);
     assert!(
         query()
-            .answer(
-                Some(&path),
-                Duration::from_secs(1),
-                true,
-                65507,
-                &BufferBudget::new(0)
-            )
+            .answer(Some(&path), true, 65507, &BufferBudget::new(0))
             .await
             .is_err()
     );
@@ -263,7 +254,7 @@ async fn split_dns_udp_path_cancelled_exchange_refunds_and_retires_every_lease()
         let path = Path::new(truncate, true, false);
         let budget = BufferBudget::new(256 * 1024);
         {
-            let waiting = query().answer(Some(&path), Duration::from_secs(1), true, 65507, &budget);
+            let waiting = query().answer(Some(&path), true, 65507, &budget);
             tokio::pin!(waiting);
             assert!(futures::poll!(waiting.as_mut()).is_pending());
             assert_eq!(path.0.active.load(SeqCst), if truncate { 2 } else { 1 });
@@ -279,8 +270,7 @@ async fn split_dns_udp_path_retirement_wakes_a_silent_exchange_without_an_emissi
         let path = Path::new(truncate, true, false);
         let budget = BufferBudget::new(256 * 1024);
         {
-            let waiting =
-                query().answer(Some(&path), Duration::from_secs(60), true, 65507, &budget);
+            let waiting = query().answer(Some(&path), true, 65507, &budget);
             tokio::pin!(waiting);
             assert!(futures::poll!(waiting.as_mut()).is_pending());
             path.close().await.unwrap();
@@ -329,11 +319,7 @@ impl HomeDnsQuery for FreshTcp {
     fn retired(&self) -> PathFuture<'_, ()> {
         Box::pin(std::future::pending())
     }
-    fn exchange(
-        &self,
-        _: Duration,
-        _: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, _: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async {
             self.0.fetch_add(1, SeqCst);
             Err(ExchangeError::Closed)
@@ -350,7 +336,7 @@ async fn split_dns_udp_path_tc_cannot_cross_into_successor_authority() {
     let budget = BufferBudget::new(256 * 1024);
     assert!(
         query()
-            .answer(Some(&path), Duration::from_secs(1), true, 65507, &budget)
+            .answer(Some(&path), true, 65507, &budget)
             .await
             .is_err()
     );
@@ -416,13 +402,7 @@ async fn split_dns_udp_output_home_bytes_reach_native_consumer_through_checked_s
             let mut receiver = PacketReceiver::new(buffers.clone(), 1280).unwrap();
             let (_scope, input) = capture_input(&query, &mut receiver);
             let reply = query
-                .answer(
-                    Some(&path),
-                    Duration::from_secs(1),
-                    true,
-                    65487,
-                    buffers.as_ref(),
-                )
+                .answer(Some(&path), true, 65487, buffers.as_ref())
                 .await
                 .unwrap();
             let expected = reply.with_current(|_, _, bytes| bytes.to_vec()).unwrap();
@@ -490,13 +470,7 @@ async fn split_dns_udp_output_revocation_discards_tail_and_refunds_home_storage(
         let mut receiver = PacketReceiver::new(buffers.clone(), 1280).unwrap();
         let (_scope, input) = capture_input(&query, &mut receiver);
         let reply = query
-            .answer(
-                Some(&path),
-                Duration::from_secs(1),
-                true,
-                65507,
-                buffers.as_ref(),
-            )
+            .answer(Some(&path), true, 65507, buffers.as_ref())
             .await
             .unwrap();
         let mut output = reply
@@ -553,13 +527,7 @@ async fn split_dns_udp_output_cannot_emit_through_another_capture_sink_or_tuple(
         }
         let (_scope, input) = capture_input(&input_query, &mut receiver);
         let reply = query
-            .answer(
-                Some(&path),
-                Duration::from_secs(1),
-                true,
-                65507,
-                buffers.as_ref(),
-            )
+            .answer(Some(&path), true, 65507, buffers.as_ref())
             .await
             .unwrap();
         let output = reply.into_output(&mut receiver, input, buffers.as_ref(), capture);
@@ -588,7 +556,7 @@ async fn split_dns_udp_output_unavailable_home_servfail_reaches_native_consumer(
     let mut receiver = PacketReceiver::new(buffers.clone(), 1280).unwrap();
     let (_scope, input) = capture_input(&query, &mut receiver);
     let reply = query
-        .answer(None, Duration::from_secs(1), true, 65507, buffers.as_ref())
+        .answer(None, true, 65507, buffers.as_ref())
         .await
         .unwrap();
     let mut output = reply
@@ -623,13 +591,7 @@ async fn split_dns_udp_output_sink_family_loss_discards_without_a_write() {
     let mut receiver = PacketReceiver::new(buffers.clone(), 1280).unwrap();
     let (scope, input) = capture_input(&query, &mut receiver);
     let reply = query
-        .answer(
-            Some(&path),
-            Duration::from_secs(1),
-            true,
-            65487,
-            buffers.as_ref(),
-        )
+        .answer(Some(&path), true, 65487, buffers.as_ref())
         .await
         .unwrap();
     let mut output = reply

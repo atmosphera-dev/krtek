@@ -9,6 +9,7 @@ use mullvad_types::settings::local_network_access::{
     split_dns::{SplitDnsPolicy, SuffixMatcher},
 };
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::time::Duration;
 use talpid_lan_forwarder::{ReceiveScope, Refused};
 use talpid_netstack::buffer_budget::BufferBudget;
 
@@ -113,12 +114,7 @@ async fn split_dns_home_path_local_policy_and_network_revocation_never_revive_a_
             .await
             .unwrap();
         assert!(!query.current());
-        assert!(
-            query
-                .exchange(Duration::from_secs(1), message())
-                .await
-                .is_err()
-        );
+        assert!(query.exchange(message()).await.is_err());
         assert!(
             path.authorize(&input(&authority), client(), Protocol::Tcp)
                 .unwrap()
@@ -145,12 +141,7 @@ async fn split_dns_home_path_local_close_retires_existing_leases_and_refuses_new
     assert!(!query.current());
     assert!(path.authorize(&input, client(), Protocol::Udp).is_err());
     assert!(path.authorize(&input, client(), Protocol::Tcp).is_err());
-    assert!(
-        query
-            .exchange(Duration::from_secs(1), message())
-            .await
-            .is_err()
-    );
+    assert!(query.exchange(message()).await.is_err());
     path.close().await.unwrap();
 }
 
@@ -187,9 +178,9 @@ async fn assert_exchange_reuses_admitted_runtime_credit(protocol: Protocol) {
         .reserve(budget.limit() - budget.used() - 18 * 1024)
         .unwrap();
     assert!(
-        query
-            .exchange(Duration::from_secs(1), message())
+        tokio::time::timeout(Duration::from_secs(1), query.exchange(message()))
             .await
+            .unwrap()
             .is_err()
     );
     assert_eq!(
@@ -269,11 +260,7 @@ impl HomeDnsQuery for MemoryQuery {
     fn retired(&self) -> PathFuture<'_, ()> {
         Box::pin(std::future::pending())
     }
-    fn exchange(
-        &self,
-        _: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async move {
             let bytes = message
                 .into_response()
@@ -303,13 +290,7 @@ async fn split_dns_home_path_udp_message_consumer_accepts_a_nonlocal_injected_pa
     };
     let path = path.as_ref();
     let reply = query
-        .answer(
-            Some(path),
-            Duration::from_secs(1),
-            false,
-            65507,
-            &BufferBudget::new(256 * 1024),
-        )
+        .answer(Some(path), false, 65507, &BufferBudget::new(256 * 1024))
         .await
         .unwrap();
     reply
@@ -357,13 +338,7 @@ async fn split_dns_home_path_unavailable_path_is_servfail_without_an_ordinary_ca
     };
     let path = path.as_ref();
     let reply = query
-        .answer(
-            Some(path),
-            Duration::from_secs(1),
-            false,
-            65507,
-            &BufferBudget::new(256 * 1024),
-        )
+        .answer(Some(path), false, 65507, &BufferBudget::new(256 * 1024))
         .await
         .unwrap();
     let response = reply

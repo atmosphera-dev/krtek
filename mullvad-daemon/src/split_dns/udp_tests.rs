@@ -471,14 +471,13 @@ async fn split_dns_udp_real_home_transport_both_families_and_tcp_recovery() {
         let original = request("nonce.home.", RecordType::TXT, Some(8192));
         let reply = intercepted(&original, peer.is_ipv6())
             .answer_with(
-                |protocol, q| {
-                    exchange(
-                        TokioRuntimeProvider::default(),
-                        peer,
-                        protocol,
+                |protocol, q| async move {
+                    tokio::time::timeout(
                         Duration::from_secs(2),
-                        q,
+                        exchange(TokioRuntimeProvider::default(), peer, protocol, q),
                     )
+                    .await
+                    .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))?
                 },
                 false,
                 65487,

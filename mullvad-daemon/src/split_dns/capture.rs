@@ -5,7 +5,7 @@ use super::{
     udp_work::HomeUdpWork,
 };
 use crate::local_delivery::DeliveryAuthority;
-use std::{io, net::IpAddr, sync::Arc, time::Duration};
+use std::{io, net::IpAddr, sync::Arc};
 use talpid_lan_forwarder::{
     Transport,
     packet_receiver::{CompletedDatagram, PacketReceiver, dns_endpoints},
@@ -185,13 +185,11 @@ impl DnsReceiver for CaptureDns {
                 UdpDecision::Drop => {}
                 UdpDecision::Intercept(query) => {
                     let limit = if source.is_ipv4() { 65507 } else { 65487 };
-                    let _ = self.work.as_mut().expect("DNS work owner").submit(
-                        *query,
-                        input,
-                        Duration::from_secs(5),
-                        true,
-                        limit,
-                    );
+                    let _ = self
+                        .work
+                        .as_mut()
+                        .expect("DNS work owner")
+                        .submit(*query, input, true, limit);
                 }
             }
         }
