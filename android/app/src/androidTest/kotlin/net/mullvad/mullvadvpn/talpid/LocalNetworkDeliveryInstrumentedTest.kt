@@ -3587,6 +3587,14 @@ class LocalNetworkDeliveryInstrumentedTest {
             CaptureReadiness.forwardingPrefixes(vpnRoutes(agent)).takeIf { it.isNotEmpty() }
         }
 
+    internal fun activeVpnDnsServers(): List<InetAddress>? =
+        vpnAgents(shell("dumpsys connectivity")).singleOrNull()?.let { agent ->
+            checkNotNull(delimitedField(agent, "DnsAddresses: [", ']'))
+                .split(',')
+                .filter { it.isNotBlank() }
+                .map { InetAddresses.parseNumericAddress(it.trim().removePrefix("/")) }
+        }
+
     internal fun appliedConfiguration(
         policy: LocalNetworkAccess,
         forwarding: ForwardingAvailability,

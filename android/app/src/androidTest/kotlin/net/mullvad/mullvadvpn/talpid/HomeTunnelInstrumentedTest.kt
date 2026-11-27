@@ -44,7 +44,8 @@ class HomeTunnelInstrumentedTest {
         val fixture = HomeMatrixFixtureTest(target.filesDir, token, harness::report)
         harness.withForegroundConsumer { consumer, repository, connection ->
             HomeMatrixPolicyTest(repository).use { policy ->
-                val probes = HomeMatrixProbesTest(consumer, fixture, row)
+                val probes =
+                    HomeMatrixProbesTest(consumer, fixture, row, harness::activeVpnDnsServers)
                 val mullvad = HomeMatrixMullvadTest(harness, repository, connection)
                 harness.daemonUnaryClient().use { transport ->
                     val readiness =

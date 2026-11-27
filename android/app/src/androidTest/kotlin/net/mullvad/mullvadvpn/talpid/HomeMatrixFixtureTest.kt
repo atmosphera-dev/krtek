@@ -107,9 +107,10 @@ internal class HomeMatrixInputsTest(private val args: Bundle) {
     val mullvad = switch("mullvad")
     val lockdown = switch("lockdown")
     val family = required("family").toInt().also { require(it == 4 || it == 6) }
+    val familyBytes = if (family == 4) 4 else 16
     val endpoints = mapOf(4 to address("home_peer4", 4), 6 to address("home_peer6", 6))
     val ordinary = address("home_ordinary$family", family)
-    val resolver = address("home_capture_dns$family", family)
+    val systemResolver = address("home_capture_dns$family", family)
     val homeAnswer = address("home_dns_answer", 4)
     val localAnswer = address("home_local_dns_answer", 4)
     val ordinaryAnswer = if (mullvad) null else address("home_ordinary_dns_answer", 4)

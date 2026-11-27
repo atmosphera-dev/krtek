@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.system.OsConstants
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
+import java.net.InetAddress
 import java.util.UUID
 import org.json.JSONObject
 
@@ -12,6 +13,7 @@ internal class HomeMatrixProbesTest(
     private val consumer: LocalNetworkDeliveryInstrumentedTest.Consumer,
     private val fixture: HomeMatrixFixtureTest,
     private val row: HomeMatrixInputsTest,
+    private val activeVpnDnsServers: () -> List<InetAddress>?,
 ) {
     fun home(phase: String, family: Int = row.family, path: String = "home") =
         echo(phase, row.endpoints.getValue(family), path)
@@ -68,11 +70,22 @@ internal class HomeMatrixProbesTest(
     }
 
     private fun dns(phase: String, query: HomeMatrixQueryTest, path: String, tcp: Boolean) {
+        // Full capture advertises Mullvad's DNS, not the physical network's DNS.
+        // Partial capture advertises the fixture's underlying addresses instead.
+        val resolver =
+            checkNotNull(
+                activeVpnDnsServers()?.firstOrNull { it.address.size == row.familyBytes }
+            ) {
+                "No active VPN resolver for IPv${row.family} at $phase"
+            }
+        check(row.mullvad || resolver == InetAddresses.parseNumericAddress(row.systemResolver)) {
+            "Unexpected Partial resolver at $phase"
+        }
         val result =
             probe(
                 phase,
                 JSONObject()
-                    .put("destination", row.resolver)
+                    .put("destination", checkNotNull(resolver.hostAddress))
                     .put("name", query.name)
                     .put("id", query.id)
                     .put("qtype", query.type)
