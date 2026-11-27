@@ -207,7 +207,7 @@ public final class LocalNetworkConsumerService extends Service {
     }
     if ("home-matrix-udp".equals(transport) || "home-matrix-dns-tcp".equals(transport)) {
       return withProbeResources(ownedResources, resources ->
-          HomeMatrixSocketTest.run(command, resources::icmpSocket, resources::tcpSocket));
+          HomeMatrixSocketProbe.run(command, resources::icmpSocket, resources::tcpSocket));
     }
     if ("gateway-echo".equals(transport)) {
       int family = command.getInt("family");

@@ -18,7 +18,7 @@ import java.net.SocketTimeoutException;
 import java.util.Arrays;
 
 /** One ordinary-UID transaction on the default network; never binds a network or protects a socket. */
-final class HomeMatrixSocketTest {
+final class HomeMatrixSocketProbe {
   private static final int TIMEOUT_MS = 5000;
   private static final int DNS_PORT = 53;
   private static final int ECHO_PORT = 18081;
@@ -31,7 +31,7 @@ final class HomeMatrixSocketTest {
     void register(Socket socket) throws IOException;
   }
 
-  private HomeMatrixSocketTest() {}
+  private HomeMatrixSocketProbe() {}
 
   static Bundle run(Bundle command, FragmentedUdpProbe.SocketOwner udpOwner, TcpOwner tcpOwner) {
     Bundle result = new Bundle();
