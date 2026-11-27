@@ -255,7 +255,9 @@ private class HomeMatrixQueryTest private constructor(val name: String, val type
                 size == 0 -> return offset
                 size <= 63 -> offset += size
                 size >= 192 -> {
-                    check(word(offset - 1) - QUESTION_POINTER in HEADER until offset - 1)
+                    val pointerStart = offset - 1
+                    val target = word(pointerStart) and COMPRESSION_OFFSET_MASK
+                    check(target in HEADER until pointerStart)
                     return offset + 1
                 }
                 else -> error("Invalid DNS answer name")
@@ -294,6 +296,7 @@ private class HomeMatrixQueryTest private constructor(val name: String, val type
         const val QR = 0x8000
         const val SERVFAIL = 2
         const val REPLY_MASK = 0xfa0f
+        const val COMPRESSION_OFFSET_MASK = 0x3fff
         const val QUESTION_POINTER = 0xc00c
         const val A_RECORD_BYTES = 16
         val LABEL = Regex("[a-zA-Z0-9-]{1,63}")
