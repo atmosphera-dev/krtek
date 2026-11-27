@@ -31,23 +31,32 @@ internal class HomeMatrixRowTest(
     private val ordinaryAllowed = row.mullvad || !row.lockdown
 
     fun exercise() {
-        check(profile.enabled && original.splitDns.enabled)
-        check(original.splitDns.homeTunnel?.profileId == profile.id)
-        check(row.ordinarySuffix != suffix && !row.ordinarySuffix.endsWith(".$suffix"))
-        fixture.mark("row-start")
+        start()
         policy.awaitConnectedAfter()
         healthy()
         unavailable()
         probes.pmtu(checkNotNull(profile.network.mtu))
+        dns()
+        if (row.lockdown) mullvad.faults(row.mullvad, fixture, ::heldProbes)
+    }
+
+    fun roam() {
+        start()
+        policy.awaitConnectedAfter()
         fixture.withControl("roam-arm", "roam-restore") {
             val before = policy.awaitConnectedAfter()
             fixture.control("roam-change-network-and-hostname")
             policy.awaitConnectedAfter(before)
             probes.home("roam-new-path")
             fixture.mark("roam-old-path-closed")
-            dns()
-            if (row.lockdown) mullvad.faults(row.mullvad, fixture, ::heldProbes)
         }
+    }
+
+    private fun start() {
+        check(profile.enabled && original.splitDns.enabled)
+        check(original.splitDns.homeTunnel?.profileId == profile.id)
+        check(row.ordinarySuffix != suffix && !row.ordinarySuffix.endsWith(".$suffix"))
+        fixture.mark("row-start")
     }
 
     private fun healthy() {

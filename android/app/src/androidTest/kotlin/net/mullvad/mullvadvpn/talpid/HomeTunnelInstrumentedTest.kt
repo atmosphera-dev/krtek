@@ -28,17 +28,28 @@ class HomeTunnelInstrumentedTest {
     @Test
     fun matrixRow() {
         val token = challenge()
+        withMatrixRow(token, HomeMatrixRowTest::exercise)
+        harness.report("home_matrix_passed", token)
+    }
+
+    @Test
+    fun matrixRoaming() {
+        val token = challenge()
+        withMatrixRow(token, HomeMatrixRowTest::roam)
+        harness.report("home_roaming_passed", token)
+    }
+
+    private fun withMatrixRow(token: String, block: (HomeMatrixRowTest) -> Unit) {
         val row = HomeMatrixInputsTest(InstrumentationRegistry.getArguments())
         val fixture = HomeMatrixFixtureTest(target.filesDir, token, harness::report)
         harness.withForegroundConsumer { consumer, repository, connection ->
             HomeMatrixPolicyTest(repository).use { policy ->
                 val probes = HomeMatrixProbesTest(consumer, fixture, row)
                 val mullvad = HomeMatrixMullvadTest(harness, repository, connection)
-                HomeMatrixRowTest(row, policy, probes, repository, fixture, mullvad).exercise()
+                block(HomeMatrixRowTest(row, policy, probes, repository, fixture, mullvad))
             }
         }
         fixture.mark("row-finish")
-        harness.report("home_matrix_passed", token)
     }
 
     @Test
@@ -46,6 +57,19 @@ class HomeTunnelInstrumentedTest {
         val token = challenge()
         val resume = InstrumentationRegistry.getArguments().getString("home_import_resume")
         require(resume == null || (resume != token && TOKEN.matches(resume)))
+        withImportScenario(token) { it.exercise(resume) }
+        val marker = if (resume == null) "home_import_saved" else "home_import_passed"
+        harness.report(marker, token)
+    }
+
+    @Test
+    fun cameraQrIntake() {
+        val token = challenge()
+        withImportScenario(token, HomeImportScenarioTest::cameraQrIntake)
+        harness.report("home_qr_camera_passed", token)
+    }
+
+    private fun withImportScenario(token: String, block: (HomeImportScenarioTest) -> Unit) {
         val fixture = HomeMatrixFixtureTest(target.filesDir, token, harness::report)
         withResumedMainActivity {
             val repository =
@@ -54,10 +78,8 @@ class HomeTunnelInstrumentedTest {
                     .get<SettingsRepository>()
             val ui = HomeImportUiTest(harness::shell)
             val audit = HomeImportAuditTest(target, token)
-            HomeImportScenarioTest(ui, repository, fixture, audit).exercise(resume)
+            block(HomeImportScenarioTest(ui, repository, fixture, audit))
         }
-        val marker = if (resume == null) "home_import_saved" else "home_import_passed"
-        harness.report(marker, token)
     }
 
     @Test

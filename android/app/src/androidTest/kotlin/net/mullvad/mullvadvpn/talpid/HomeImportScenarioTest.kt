@@ -25,21 +25,39 @@ internal class HomeImportScenarioTest(
     }
 
     private fun initial(baseline: LocalNetworkAccess) {
+        withCameraDenied(baseline) { unchanged ->
+            previewThenCancel(unchanged) { ui.paste(audit.config.text) }
+            previewThenCancel(unchanged, ui::document)
+            previewThenCancel(unchanged) { ui.manual(audit.config.manualFields()) }
+            ui.paste(audit.config.text)
+            saveAndEnable(baseline, unchanged)
+        }
+    }
+
+    fun cameraQrIntake() {
+        val baseline = policy()
+        ui.open()
+        withCameraDenied(baseline) { unchanged ->
+            // Start with a blank camera; supply real frames only after the second scan opens.
+            ui.scan(requestGrant = true)
+            ui.cancel()
+            unchanged()
+            ui.scan(requestGrant = false)
+            fixture.control("import-camera-ready")
+            saveAndEnable(baseline, unchanged)
+        }
+    }
+
+    private fun withCameraDenied(baseline: LocalNetworkAccess, block: (() -> Unit) -> Unit) {
         check(baseline.homeTunnels.isEmpty()) { "Stage an empty Home policy" }
         val entries = audit.vaultEntries()
         val unchanged = { checkUnchanged(baseline, entries) }
         ui.denyFirstScan()
         unchanged()
-        previewThenCancel(unchanged) { ui.paste(audit.config.text) }
-        previewThenCancel(unchanged, ui::document)
-        previewThenCancel(unchanged) { ui.manual(audit.config.manualFields()) }
-        // The fixture starts with a blank camera, then supplies real back-camera frames only
-        // after the second scan enters its camera screen (never a synthetic decoder result).
-        ui.scan(requestGrant = true)
-        ui.cancel()
-        unchanged()
-        ui.scan(requestGrant = false)
-        fixture.control("import-camera-ready")
+        block(unchanged)
+    }
+
+    private fun saveAndEnable(baseline: LocalNetworkAccess, unchanged: () -> Unit) {
         ui.preview(audit.config)
         unchanged()
         ui.selectRoute(audit.config)
