@@ -167,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn home_dns_legacy_disk_defaults_to_direct_local_and_disabled_drafts_round_trip() {
+    fn split_dns_absence_is_disabled_and_incomplete_disabled_drafts_round_trip() {
         let absent: SplitDnsPolicy = serde_json::from_str("{}").unwrap();
         assert_eq!(absent, SplitDnsPolicy::default());
         assert_eq!(absent.validate(&[], &[]), Ok(()));
@@ -193,7 +193,7 @@ mod tests {
     }
 
     #[test]
-    fn home_dns_enabling_requires_complete_covered_association_without_enabling_local() {
+    fn split_dns_enabling_requires_complete_covered_association_without_enabling_local() {
         let rule = rule();
         let complete = policy(&rule);
         assert_eq!(complete.validate(std::slice::from_ref(&rule), &[]), Ok(()));
