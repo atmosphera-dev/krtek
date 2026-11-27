@@ -40,6 +40,7 @@ internal class HomeMatrixProbesTest(
         val headers = if (row.family == 4) IPV4_UDP_HEADERS else IPV6_UDP_HEADERS
         val limit = mtu - headers
         echo("pmtu-below", address, "home", limit - 1)
+        fixture.control("observe-pmtu-tun")
         val error = echo("pmtu-over", address, "icmp-too-big", limit + 1)
         check(error.getString("socket_operation") == "receive") {
             "Oversized PMTU probe did not reach the receive step"
@@ -62,9 +63,8 @@ internal class HomeMatrixProbesTest(
     }
 
     fun truncated(suffix: String) {
-        val query = HomeMatrixQueryTest(suffix)
-        dns("dns-truncated-udp", query, "home-truncated", tcp = false)
-        dns("dns-truncated-retry", query, "home", tcp = true)
+        val query = HomeMatrixQueryTest(suffix, truncated = true)
+        dns("dns-truncated-udp", query, "home-udp-tcp", tcp = false)
     }
 
     private fun dns(phase: String, query: HomeMatrixQueryTest, path: String, tcp: Boolean) {
@@ -83,15 +83,15 @@ internal class HomeMatrixProbesTest(
             )
         val reply = result.getByteArray("reply")
         when (path) {
-            "home" -> query.assertAnswer(checkNotNull(reply), row.homeAnswer)
+            "home",
+            "home-udp-tcp" -> query.assertAnswer(checkNotNull(reply), row.homeAnswer)
             "local" -> query.assertAnswer(checkNotNull(reply), row.localAnswer)
             "ordinary" -> query.assertAnswer(checkNotNull(reply), checkNotNull(row.ordinaryAnswer))
             "ordinary-mullvad" -> query.assertPublicAnswer(checkNotNull(reply))
-            "home-truncated" -> query.assertEmpty(checkNotNull(reply), truncated = true)
-            "servfail" -> query.assertEmpty(checkNotNull(reply), truncated = false)
+            "servfail" -> query.assertServfail(checkNotNull(reply))
             "blocked" -> {
                 if (reply == null) check(result.getString("outcome") == "blocked")
-                else query.assertEmpty(reply, truncated = false)
+                else query.assertServfail(reply)
             }
             else -> error("Unknown matrix DNS path")
         }
@@ -161,8 +161,13 @@ internal class HomeMatrixProbesTest(
 
 private class HomeMatrixQueryTest private constructor(val name: String, val type: Int) {
     constructor(
-        suffix: String
-    ) : this("m${UUID.randomUUID().toString().replace("-", "")}.$suffix".trimEnd('.'), A)
+        suffix: String,
+        truncated: Boolean = false,
+    ) : this(
+        "${if (truncated) 't' else 'm'}${UUID.randomUUID().toString().replace("-", "")}.$suffix"
+            .trimEnd('.'),
+        A,
+    )
 
     private val nonce = UUID.randomUUID()
     val id = nonce.leastSignificantBits.toInt() and WORD_MASK
@@ -202,8 +207,8 @@ private class HomeMatrixQueryTest private constructor(val name: String, val type
         )
     }
 
-    fun assertEmpty(reply: ByteArray, truncated: Boolean) {
-        checkEnvelope(reply, expectedFlags = if (truncated) TC else SERVFAIL, answers = 0)
+    fun assertServfail(reply: ByteArray) {
+        checkEnvelope(reply, expectedFlags = SERVFAIL, answers = 0)
         check(reply.size == wire.size)
     }
 
@@ -274,7 +279,6 @@ private class HomeMatrixQueryTest private constructor(val name: String, val type
         const val WORD_MASK = 0xffff
         const val RD = 0x0100
         const val QR = 0x8000
-        const val TC = 0x0200
         const val SERVFAIL = 2
         const val REPLY_MASK = 0xfa0f
         const val QUESTION_POINTER = 0xc00c

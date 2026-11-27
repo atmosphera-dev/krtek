@@ -9,7 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
-/** Publishes correlation markers; only external fixture mutations need a completion reply. */
+/** Publishes correlation markers and synchronizes actions that must precede a probe. */
 internal class HomeMatrixFixtureTest(
     files: File,
     private val token: String,
