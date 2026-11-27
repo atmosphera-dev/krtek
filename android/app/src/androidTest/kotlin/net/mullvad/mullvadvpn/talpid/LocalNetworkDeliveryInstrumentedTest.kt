@@ -1666,6 +1666,34 @@ class LocalNetworkDeliveryInstrumentedTest {
         }
     }
 
+    internal fun daemonUnaryClient(): DaemonUnaryClientTest {
+        val koin = (target.applicationContext as MullvadApplication).getKoin()
+        val socket = koin.get<File>(named(GRPC_SOCKET_FILE_NAMED_ARGUMENT))
+        val client =
+            OkHttpClient.Builder()
+                .socketFactory(UnixDomainSocketFactory(socket))
+                .protocols(listOf(Protocol.H2_PRIOR_KNOWLEDGE))
+                .proxy(Proxy.NO_PROXY)
+                .callTimeout(10, TimeUnit.SECONDS)
+                .build()
+        return DaemonUnaryClientTest(client)
+    }
+
+    internal class DaemonUnaryClientTest(private val client: OkHttpClient) : AutoCloseable {
+        val rpc =
+            GrpcClient.Builder()
+                .client(client)
+                .baseUrl("http://localhost/")
+                .minMessageToCompress(Long.MAX_VALUE)
+                .build()
+                .create(ManagementServiceClient::class)
+
+        override fun close() {
+            client.connectionPool.evictAll()
+            client.dispatcher.executorService.shutdown()
+        }
+    }
+
     /**
      * Selects an owned empty custom list (NoMatchingRelay), then restores the exact relay proto.
      */
@@ -1676,21 +1704,8 @@ class LocalNetworkDeliveryInstrumentedTest {
         val koin = (target.applicationContext as MullvadApplication).getKoin()
         val management = koin.get<ManagementService>()
         // Preserve the complete proto, including Constraint.Any, using the normal API.
-        val socket = koin.get<File>(named(GRPC_SOCKET_FILE_NAMED_ARGUMENT))
-        val client =
-            OkHttpClient.Builder()
-                .socketFactory(UnixDomainSocketFactory(socket))
-                .protocols(listOf(Protocol.H2_PRIOR_KNOWLEDGE))
-                .proxy(Proxy.NO_PROXY)
-                .callTimeout(10, TimeUnit.SECONDS)
-                .build()
-        val rpc =
-            GrpcClient.Builder()
-                .client(client)
-                .baseUrl("http://localhost/")
-                .minMessageToCompress(Long.MAX_VALUE)
-                .build()
-                .create(ManagementServiceClient::class)
+        val transport = daemonUnaryClient()
+        val rpc = transport.rpc
         val saved = checkNotNull(rpc.GetSettings().execute(Unit).relay_settings)
         val before = checkNotNull(repository.settingsUpdates.value).relaySettings
         val list =
@@ -1731,8 +1746,7 @@ class LocalNetworkDeliveryInstrumentedTest {
             } catch (cleanup: Throwable) {
                 failure?.addSuppressed(cleanup) ?: throw cleanup
             } finally {
-                client.connectionPool.evictAll()
-                client.dispatcher.executorService.shutdown()
+                transport.close()
             }
         }
     }
@@ -3547,6 +3561,32 @@ class LocalNetworkDeliveryInstrumentedTest {
     private fun tokenField(text: String, marker: String): String? =
         delimitedField(text, marker, ' ')?.takeIf { it.isNotEmpty() }
 
+    private fun vpnAgents(connectivity: String): List<String> =
+        connectivity
+            .lineSequence()
+            .filter {
+                it.contains("NetworkAgentInfo{") &&
+                    tokenField(it, "Transports: ")?.split('|')?.contains("VPN") == true &&
+                    tokenField(it, "OwnerUid: ") == target.applicationInfo.uid.toString()
+            }
+            .toList()
+
+    private fun vpnRoutes(agent: String): Set<CaptureReadiness.Route> =
+        checkNotNull(delimitedField(agent, "Routes: [", ']'))
+            .split(',')
+            .filter { it.isNotBlank() }
+            .map {
+                CaptureReadiness.route(it).let { route ->
+                    route.copy(prefix = canonicalPrefix(route.prefix))
+                }
+            }
+            .toSet()
+
+    internal fun activeVpnForwardingPrefixes(): Set<String>? =
+        vpnAgents(shell("dumpsys connectivity")).singleOrNull()?.let { agent ->
+            CaptureReadiness.forwardingPrefixes(vpnRoutes(agent)).takeIf { it.isNotEmpty() }
+        }
+
     internal fun appliedConfiguration(
         policy: LocalNetworkAccess,
         forwarding: ForwardingAvailability,
@@ -3595,17 +3635,7 @@ class LocalNetworkDeliveryInstrumentedTest {
                 // Vpn.dump does not print VpnConfig. Read the active VPN's actual
                 // LinkProperties from ConnectivityService, not a physical network
                 // or a historical route/configuration record.
-                val agents =
-                    connectivity
-                        .lineSequence()
-                        .filter {
-                            it.contains("NetworkAgentInfo{") &&
-                                tokenField(it, "Transports: ")?.split('|')?.contains("VPN") ==
-                                    true &&
-                                tokenField(it, "OwnerUid: ") ==
-                                    target.applicationInfo.uid.toString()
-                        }
-                        .toList()
+                val agents = vpnAgents(connectivity)
                 val agent = agents.singleOrNull()
                 val active = vpn.contains("Active vpn type: 1")
                 if (forwarding == ForwardingAvailability.Off && expectedTunnel == "Disconnected") {
@@ -3654,18 +3684,8 @@ class LocalNetworkDeliveryInstrumentedTest {
                                 .toSet()
                         else bookkeeping
                     val frontend = addresses == connectedFamilies
-                    val routeText = checkNotNull(delimitedField(agent, "Routes: [", ']'))
                     val dns = checkNotNull(delimitedField(agent, "DnsAddresses: [", ']')).trim()
-                    val routeTypes =
-                        routeText
-                            .split(',')
-                            .filter { it.isNotBlank() }
-                            .map {
-                                CaptureReadiness.route(it).let { route ->
-                                    route.copy(prefix = canonicalPrefix(route.prefix))
-                                }
-                            }
-                            .toSet()
+                    val routeTypes = vpnRoutes(agent)
                     val allRoutes = routeTypes.map { it.prefix }.toSet()
                     val routes = allRoutes - bookkeeping
                     val iface = tokenField(agent, "InterfaceName: ")

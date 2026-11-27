@@ -46,7 +46,23 @@ class HomeTunnelInstrumentedTest {
             HomeMatrixPolicyTest(repository).use { policy ->
                 val probes = HomeMatrixProbesTest(consumer, fixture, row)
                 val mullvad = HomeMatrixMullvadTest(harness, repository, connection)
-                block(HomeMatrixRowTest(row, policy, probes, repository, fixture, mullvad))
+                harness.daemonUnaryClient().use { transport ->
+                    val readiness =
+                        HomeMatrixReadinessTest(harness::activeVpnForwardingPrefixes) {
+                            transport.rpc.GetHomeTunnelStatus().execute(Unit)
+                        }
+                    block(
+                        HomeMatrixRowTest(
+                            row,
+                            policy,
+                            probes,
+                            repository,
+                            fixture,
+                            mullvad,
+                            readiness,
+                        )
+                    )
+                }
             }
         }
         fixture.mark("row-finish")

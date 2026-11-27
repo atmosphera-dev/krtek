@@ -25,6 +25,7 @@ internal class HomeMatrixRowTest(
     private val repository: SettingsRepository,
     private val fixture: HomeMatrixFixtureTest,
     private val mullvad: HomeMatrixMullvadTest,
+    private val readiness: HomeMatrixReadinessTest,
 ) {
     private val original = policy.policy
     private val profile = original.homeTunnels.single()
@@ -62,11 +63,14 @@ internal class HomeMatrixRowTest(
 
     private fun healthy() {
         row.endpoints.keys.forEach { family -> probes.home("healthy-$family", family) }
+        val homeRoutes = readiness.captureRoutes()
         val rule = ruleFor(row.endpoints.values)
         val eligible = original.copy(enabled = true, rules = original.rules + rule)
         replaceRule(eligible, rule, active = true)
+        readiness.awaitLocalCapture(rule)
         row.endpoints.keys.forEach { family -> probes.home("local-wins-$family", family, "local") }
         replaceRule(eligible, rule.copy(enabled = false), active = false)
+        readiness.awaitRestoredHome(homeRoutes)
         row.endpoints.keys.forEach { family -> probes.home("home-wins-$family", family) }
         policy.replace(original)
         probes.ordinary("ordinary-with-home", ordinaryAllowed)
@@ -97,6 +101,7 @@ internal class HomeMatrixRowTest(
     private fun dns() {
         dnsPair("listed", suffix, "home")
         probes.truncated(suffix)
+        val homeRoutes = readiness.captureRoutes()
         val resolver = checkNotNull(original.splitDns.homeResolver).numericAddress
         val rule = ruleFor(listOf(resolver))
         val local =
@@ -106,10 +111,12 @@ internal class HomeMatrixRowTest(
                 splitDns = original.splitDns.copy(homeTunnel = null, localRuleId = rule.id),
             )
         replaceRule(local, rule, active = true)
+        readiness.awaitLocalCapture(rule)
         dnsPair("direct-local-control", suffix, "local")
         replaceRule(local, rule.copy(enabled = false), active = false)
         dnsPair("direct-local-revoked", suffix, "servfail")
         policy.replace(original)
+        readiness.awaitRestoredHome(homeRoutes)
         dnsPair("listed-restored", suffix, "home")
         unlistedDnsPair("unlisted", ordinaryAllowed)
         mullvad.withLockdownInverted(row.lockdown) {
