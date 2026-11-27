@@ -34,7 +34,7 @@ internal class HomeMatrixRowTest(
         check(profile.enabled && original.splitDns.enabled)
         check(original.splitDns.homeTunnel?.profileId == profile.id)
         check(row.ordinarySuffix != suffix && !row.ordinarySuffix.endsWith(".$suffix"))
-        fixture.control("row-start")
+        fixture.mark("row-start")
         policy.awaitConnectedAfter()
         healthy()
         unavailable()
@@ -44,7 +44,7 @@ internal class HomeMatrixRowTest(
             fixture.control("roam-change-network-and-hostname")
             policy.awaitConnectedAfter(before)
             probes.home("roam-new-path")
-            fixture.control("roam-old-path-closed")
+            fixture.mark("roam-old-path-closed")
             dns()
             if (row.lockdown) mullvad.faults(row.mullvad, fixture, ::heldProbes)
         }
@@ -103,11 +103,11 @@ internal class HomeMatrixRowTest(
         dnsPair("listed-restored", suffix, "home")
         unlistedDnsPair("unlisted", ordinaryAllowed)
         mullvad.withLockdownInverted(row.lockdown) {
-            fixture.control("lockdown-inverted")
+            fixture.mark("lockdown-inverted")
             dnsPair("listed-lockdown-inverted", suffix, "home")
             unlistedDnsPair("unlisted-lockdown-inverted", row.mullvad || row.lockdown)
         }
-        fixture.control("lockdown-restored")
+        fixture.mark("lockdown-restored")
     }
 
     private fun heldProbes(phase: String) {

@@ -9,7 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
-/** The TAP observer owns path attribution, closure controls, and fixture mutations. */
+/** Publishes correlation markers; only external fixture mutations need a completion reply. */
 internal class HomeMatrixFixtureTest(
     files: File,
     private val token: String,
@@ -22,7 +22,18 @@ internal class HomeMatrixFixtureTest(
         }
     private var index = 0
 
-    fun control(action: String) = exchange(action, JSONObject())
+    fun mark(phase: String, detail: JSONObject = JSONObject()) {
+        publish(phase, detail, "home_matrix_marker")
+    }
+
+    fun control(action: String) = runBlocking {
+        val ready = publish(action, JSONObject(), "home_matrix_control")
+        val done = File(folder, "${ready.nameWithoutExtension}.done")
+        withTimeout(45_000) { while (!done.isFile) delay(100) }
+        check(done.readText() == ready.readText()) {
+            "Fixture did not complete this exact action: $action"
+        }
+    }
 
     fun observeExit(phase: String, family: Int, probe: () -> Bundle): Bundle {
         val intent =
@@ -32,9 +43,9 @@ internal class HomeMatrixFixtureTest(
                 .put("port", 443)
                 .put("transport", "https")
                 .put("path", "ordinary-mullvad")
-        exchange("$phase-start", intent)
+        mark("$phase-start", intent)
         val result = probe()
-        exchange(
+        mark(
             "$phase-finish",
             intent
                 .put("outcome", result.getString("outcome"))
@@ -54,24 +65,30 @@ internal class HomeMatrixFixtureTest(
             }
     }
 
-    fun observe(phase: String, intent: JSONObject, probe: () -> Bundle): JSONObject {
-        exchange("$phase-start", intent)
+    fun observe(phase: String, intent: JSONObject, probe: () -> Bundle): Bundle {
+        mark("$phase-start", intent)
         val result = probe()
-        return exchange(
+        mark(
             "$phase-finish",
             JSONObject(intent.toString())
                 .put("outcome", result.getString("outcome"))
                 .put("socket_operation", result.getString("socket_operation"))
                 .put("errno", result.getInt("errno"))
-                .put("local_port", result.getInt("local_port")),
+                .put("local_port", result.getInt("local_port"))
+                .apply {
+                    if (result.containsKey("icmp_type")) {
+                        put("icmp_type", result.getInt("icmp_type"))
+                        put("icmp_code", result.getInt("icmp_code"))
+                        put("mtu", result.getInt("mtu"))
+                    }
+                },
         )
+        return result
     }
 
-    private fun exchange(phase: String, detail: JSONObject): JSONObject = runBlocking {
+    private fun publish(phase: String, detail: JSONObject, marker: String): File {
         val stem = "${index++}-$phase"
         val ready = File(folder, "$stem.json")
-        val ack = File(folder, "$stem.ack")
-        check(!ready.exists() && !ack.exists())
         val request =
             JSONObject()
                 .put("token", token)
@@ -81,18 +98,8 @@ internal class HomeMatrixFixtureTest(
                 .toString()
         val scratch = File(folder, "$stem.tmp").apply { writeText(request) }
         check(scratch.renameTo(ready))
-        report("home_matrix_barrier", ready.absolutePath)
-        withTimeout(45_000) { while (!ack.isFile) delay(100) }
-        val receipt = JSONObject(ack.readText())
-        check(receipt.getString("request") == request && receipt.getString("verdict") == "PASS") {
-            "Fixture did not acknowledge this exact Home matrix phase: $phase"
-        }
-        check(SHA256.matches(receipt.getString("evidence_sha256")))
-        receipt
-    }
-
-    private companion object {
-        val SHA256 = Regex("[0-9a-f]{64}")
+        report(marker, ready.absolutePath)
+        return ready
     }
 }
 

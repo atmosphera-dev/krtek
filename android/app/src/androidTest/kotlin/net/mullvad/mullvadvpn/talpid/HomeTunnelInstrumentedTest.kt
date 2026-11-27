@@ -37,7 +37,7 @@ class HomeTunnelInstrumentedTest {
                 HomeMatrixRowTest(row, policy, probes, repository, fixture, mullvad).exercise()
             }
         }
-        fixture.control("row-finish")
+        fixture.mark("row-finish")
         harness.report("home_matrix_passed", token)
     }
 

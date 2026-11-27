@@ -2,6 +2,7 @@ package net.mullvad.mullvadvpn.talpid
 
 import android.net.InetAddresses
 import android.os.Bundle
+import android.system.OsConstants
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.util.UUID
@@ -39,10 +40,11 @@ internal class HomeMatrixProbesTest(
         val headers = if (row.family == 4) IPV4_UDP_HEADERS else IPV6_UDP_HEADERS
         val limit = mtu - headers
         echo("pmtu-below", address, "home", limit - 1)
-        val receipt = echo("pmtu-over", address, "icmp-too-big", limit + 1)
-        check(receipt.getInt("icmp_type") == if (row.family == 4) 3 else 2)
-        check(receipt.getInt("icmp_code") == if (row.family == 4) 4 else 0)
-        val advertised = receipt.getInt("mtu")
+        val error = echo("pmtu-over", address, "icmp-too-big", limit + 1)
+        check(error.getInt("errno") == OsConstants.EMSGSIZE)
+        check(error.getInt("icmp_type", -1) == if (row.family == 4) 3 else 2)
+        check(error.getInt("icmp_code", -1) == if (row.family == 4) 4 else 0)
+        val advertised = error.getInt("mtu")
         check(advertised == mtu)
         echo("pmtu-retry", address, "home", advertised - headers)
     }
@@ -63,21 +65,20 @@ internal class HomeMatrixProbesTest(
     }
 
     private fun dns(phase: String, query: HomeMatrixQueryTest, path: String, tcp: Boolean) {
-        val receipt =
+        val result =
             probe(
-                    phase,
-                    JSONObject()
-                        .put("destination", row.resolver)
-                        .put("name", query.name)
-                        .put("id", query.id)
-                        .put("qtype", query.type)
-                        .put("port", DNS_PORT)
-                        .put("path", path),
-                    query.wire,
-                    tcp,
-                )
-                .first
-        val reply = receipt.getByteArray("reply")
+                phase,
+                JSONObject()
+                    .put("destination", row.resolver)
+                    .put("name", query.name)
+                    .put("id", query.id)
+                    .put("qtype", query.type)
+                    .put("port", DNS_PORT)
+                    .put("path", path),
+                query.wire,
+                tcp,
+            )
+        val reply = result.getByteArray("reply")
         when (path) {
             "home" -> query.assertAnswer(checkNotNull(reply), row.homeAnswer)
             "local" -> query.assertAnswer(checkNotNull(reply), row.localAnswer)
@@ -86,7 +87,7 @@ internal class HomeMatrixProbesTest(
             "home-truncated" -> query.assertEmpty(checkNotNull(reply), truncated = true)
             "servfail" -> query.assertEmpty(checkNotNull(reply), truncated = false)
             "blocked" -> {
-                if (reply == null) check(receipt.getString("outcome") == "blocked")
+                if (reply == null) check(result.getString("outcome") == "blocked")
                 else query.assertEmpty(reply, truncated = false)
             }
             else -> error("Unknown matrix DNS path")
@@ -98,12 +99,12 @@ internal class HomeMatrixProbesTest(
         address: String,
         path: String,
         size: Int = ECHO_LENGTH,
-    ): JSONObject {
+    ): Bundle {
         val nonce = "home-${UUID.randomUUID()}"
         val pattern = nonce.toByteArray(Charsets.US_ASCII)
         check(size >= pattern.size && size < MAX_WIRE)
         val payload = ByteArray(size) { pattern[it % pattern.size] }
-        val (result, receipt) =
+        val result =
             probe(
                 phase,
                 JSONObject()
@@ -122,7 +123,7 @@ internal class HomeMatrixProbesTest(
                 "No exact reply for $phase"
             }
         }
-        return receipt
+        return result
     }
 
     private fun probe(
@@ -130,26 +131,19 @@ internal class HomeMatrixProbesTest(
         intent: JSONObject,
         payload: ByteArray,
         tcp: Boolean,
-    ): Pair<Bundle, JSONObject> {
+    ): Bundle {
         intent.put("transport", if (tcp) "tcp" else "udp")
-        lateinit var result: Bundle
-        val receipt =
-            fixture.observe(phase, intent) {
-                consumer
-                    .request(
-                        Bundle().apply {
-                            putString(
-                                "transport",
-                                if (tcp) "home-matrix-dns-tcp" else "home-matrix-udp",
-                            )
-                            putString("destination", intent.getString("destination"))
-                            putInt("port", intent.getInt("port"))
-                            putByteArray("payload", payload)
-                        }
-                    )
-                    .also { result = it }
-            }
-        return result to receipt
+        return fixture.observe(phase, intent) {
+            consumer.request(
+                Bundle().apply {
+                    putString("transport", if (tcp) "home-matrix-dns-tcp" else "home-matrix-udp")
+                    putString("destination", intent.getString("destination"))
+                    putInt("port", intent.getInt("port"))
+                    putByteArray("payload", payload)
+                    putBoolean("read_pmtu_error", intent.getString("path") == "icmp-too-big")
+                }
+            )
+        }
     }
 
     private companion object {

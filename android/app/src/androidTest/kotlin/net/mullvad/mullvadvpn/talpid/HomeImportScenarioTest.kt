@@ -59,7 +59,7 @@ internal class HomeImportScenarioTest(
         val handshake = handshake { it >= enableTime }
         ui.status(audit.config, connected = true)
         audit.saveCheckpoint(audit.verifySaved(enabled), handshake)
-        fixture.control("import-initial-handshake")
+        fixture.mark("import-initial-handshake")
     }
 
     private fun resumed(profile: HomeTunnel, token: String) {
@@ -67,8 +67,8 @@ internal class HomeImportScenarioTest(
         val old = audit.oldHandshake(token, audit.verifySaved(profile))
         handshake { it > old }
         ui.status(audit.config, connected = true)
-        fixture.control("import-restart-handshake")
-        fixture.control("import-secrets-audited")
+        fixture.mark("import-restart-handshake")
+        fixture.mark("import-secrets-audited")
     }
 
     private fun previewThenCancel(unchanged: () -> Unit, input: () -> Unit) {
