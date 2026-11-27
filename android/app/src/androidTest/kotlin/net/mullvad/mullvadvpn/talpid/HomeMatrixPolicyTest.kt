@@ -7,6 +7,7 @@ import kotlinx.coroutines.withTimeout
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelStatus
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 
 /** A row owns policy changes only while the daemon still has its last exact write. */
@@ -23,8 +24,15 @@ internal class HomeMatrixPolicyTest(private val repository: SettingsRepository) 
     }
 
     fun replace(next: LocalNetworkAccess) = runBlocking {
-        check(repository.setLocalNetworkAccess(next, owned).isRight()) {
-            "Home row policy compare-and-set failed"
+        repository.setLocalNetworkAccess(next, owned).onLeft {
+            // Keep raw errors and policy values out of instrumentation output.
+            val category =
+                when (it) {
+                    SetLocalNetworkAccessError.Conflict -> "conflict"
+                    SetLocalNetworkAccessError.Invalid -> "invalid"
+                    is SetLocalNetworkAccessError.Unknown -> "unknown"
+                }
+            error("Home row policy write rejected: $category")
         }
         // Record what the write returned before waiting for asynchronous readback, so close
         // still has the right CAS operand if this observation times out.

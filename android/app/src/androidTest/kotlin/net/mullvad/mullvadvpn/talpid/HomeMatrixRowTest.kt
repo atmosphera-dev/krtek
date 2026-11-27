@@ -10,6 +10,7 @@ import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
+import net.mullvad.mullvadvpn.lib.model.LocalCidrError
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalRuleState
 import net.mullvad.mullvadvpn.lib.model.ParameterGenerationError
@@ -145,10 +146,24 @@ internal class HomeMatrixRowTest(
             name = "Home matrix fixture",
             enabled = true,
             cidrs =
-                addresses.map {
-                    checkNotNull(LocalCidr.parse("$it/${if (':' in it) 128 else 32}").getOrNull())
+                addresses.map(::overlappingLocalPrefix).also { prefixes ->
+                    val ordinary = checkNotNull(LocalCidr.parseAddress(row.ordinary))
+                    check(prefixes.none { it.contains(ordinary) })
                 },
         )
+
+    private fun overlappingLocalPrefix(address: String): LocalCidr {
+        // Home uses host routes. Overlap them without triggering equal-prefix validation.
+        val prefix = if (':' in address) 127 else 31
+        return LocalCidr.parse("$address/$prefix")
+            .fold(
+                { invalid ->
+                    check(invalid is LocalCidrError.Noncanonical)
+                    checkNotNull(LocalCidr.parse(invalid.suggested).getOrNull())
+                },
+                { it },
+            )
+    }
 
     private fun replaceRule(
         containing: LocalNetworkAccess,
