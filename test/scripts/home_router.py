@@ -27,6 +27,9 @@ TARGET_ADDRESSES = ("10.77.13.2/24", "fd71:7274:656b:13::2/64")
 PORT = 51872
 # Linux disables IPv6 on an interface below IPv6's minimum link MTU.
 MTU = 1280
+# Phase 2a imports this smaller client MTU so the Android TUN can transmit
+# a packet above the Home target limit without changing either kernel link.
+MATRIX_HOME_MTU = 1200
 
 
 def run(*argv, namespace=None, data=None, expected_exit=0):

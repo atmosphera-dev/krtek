@@ -41,6 +41,9 @@ internal class HomeMatrixProbesTest(
         val limit = mtu - headers
         echo("pmtu-below", address, "home", limit - 1)
         val error = echo("pmtu-over", address, "icmp-too-big", limit + 1)
+        check(error.getString("socket_operation") == "receive") {
+            "Oversized PMTU probe did not reach the receive step"
+        }
         check(error.getInt("errno") == OsConstants.EMSGSIZE)
         check(error.getInt("icmp_type", -1) == if (row.family == 4) 3 else 2)
         check(error.getInt("icmp_code", -1) == if (row.family == 4) 4 else 0)
