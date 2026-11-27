@@ -21,6 +21,22 @@ class HomeTunnelInstrumentedTest {
     private val target = instrumentation.targetContext
 
     @Test
+    fun matrixRow() {
+        val token = challenge()
+        val row = HomeMatrixInputsTest(InstrumentationRegistry.getArguments())
+        val fixture = HomeMatrixFixtureTest(target.filesDir, token, harness::report)
+        harness.withForegroundConsumer { consumer, repository, connection ->
+            HomeMatrixPolicyTest(repository).use { policy ->
+                val probes = HomeMatrixProbesTest(consumer, fixture, row)
+                val mullvad = HomeMatrixMullvadTest(harness, repository, connection)
+                HomeMatrixRowTest(row, policy, probes, repository, fixture, mullvad).exercise()
+            }
+        }
+        fixture.control("row-finish")
+        harness.report("home_matrix_passed", token)
+    }
+
+    @Test
     fun scanPermissionOnlyAfterScan() {
         val token = challenge()
         withResumedMainActivity {

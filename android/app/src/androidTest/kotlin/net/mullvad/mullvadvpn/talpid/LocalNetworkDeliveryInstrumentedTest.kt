@@ -943,7 +943,7 @@ class LocalNetworkDeliveryInstrumentedTest {
         withTimeout(timeoutMillis) { events.await(start, matches) }
     }
 
-    private class OrderedTunnelEvents {
+    internal class OrderedTunnelEvents {
         private val records = mutableListOf<RpcTunnelState.State>()
         private val changed = Channel<Unit>(Channel.CONFLATED)
         private var failure: Throwable? = null
@@ -1042,7 +1042,7 @@ class LocalNetworkDeliveryInstrumentedTest {
         }
     }
 
-    private fun withOrderedTunnelEvents(block: (OrderedTunnelEvents) -> Unit) =
+    internal fun withOrderedTunnelEvents(block: (OrderedTunnelEvents) -> Unit) =
         withOrderedDaemonEvents { events, _ ->
             block(events)
         }
@@ -1703,11 +1703,15 @@ class LocalNetworkDeliveryInstrumentedTest {
                     .getOrNull()
             )
         report("owned_error_list_created", list.value)
+        var failure: Throwable? = null
         try {
             assertTrue(
                 management.setRelayLocationMultihop(MultihopMode.NEVER, null, list).isRight()
             )
             return block()
+        } catch (error: Throwable) {
+            failure = error
+            throw error
         } finally {
             try {
                 rpc.SetRelaySettings().execute(saved)
@@ -1724,6 +1728,8 @@ class LocalNetworkDeliveryInstrumentedTest {
                 }
                 assertEquals(saved, rpc.GetSettings().execute(Unit).relay_settings)
                 report("owned_error_list_deleted", list.value)
+            } catch (cleanup: Throwable) {
+                failure?.addSuppressed(cleanup) ?: throw cleanup
             } finally {
                 client.connectionPool.evictAll()
                 client.dispatcher.executorService.shutdown()

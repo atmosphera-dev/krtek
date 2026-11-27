@@ -1,0 +1,237 @@
+package net.mullvad.mullvadvpn.talpid
+
+import java.util.UUID
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import mullvad_daemon.management_interface.TunnelState as RpcTunnelState
+import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
+import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
+import net.mullvad.mullvadvpn.lib.model.LocalCidr
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.LocalRuleState
+import net.mullvad.mullvadvpn.lib.model.ParameterGenerationError
+import net.mullvad.mullvadvpn.lib.model.TunnelState
+import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
+import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
+
+internal class HomeMatrixRowTest(
+    private val row: HomeMatrixInputsTest,
+    private val policy: HomeMatrixPolicyTest,
+    private val probes: HomeMatrixProbesTest,
+    private val repository: SettingsRepository,
+    private val fixture: HomeMatrixFixtureTest,
+    private val mullvad: HomeMatrixMullvadTest,
+) {
+    private val original = policy.policy
+    private val profile = original.homeTunnels.single()
+    private val suffix = original.splitDns.suffixes.single()
+    private val ordinaryAllowed = row.mullvad || !row.lockdown
+
+    fun exercise() {
+        check(profile.enabled && original.splitDns.enabled)
+        check(original.splitDns.homeTunnel?.profileId == profile.id)
+        check(row.ordinarySuffix != suffix && !row.ordinarySuffix.endsWith(".$suffix"))
+        fixture.control("row-start")
+        policy.awaitConnectedAfter()
+        healthy()
+        unavailable()
+        probes.pmtu(checkNotNull(profile.network.mtu))
+        fixture.withControl("roam-arm", "roam-restore") {
+            val before = policy.awaitConnectedAfter()
+            fixture.control("roam-change-network-and-hostname")
+            policy.awaitConnectedAfter(before)
+            probes.home("roam-new-path")
+            fixture.control("roam-old-path-closed")
+            dns()
+            if (row.lockdown) mullvad.faults(row.mullvad, fixture, ::heldProbes)
+        }
+    }
+
+    private fun healthy() {
+        row.endpoints.keys.forEach { family -> probes.home("healthy-$family", family) }
+        val rule = ruleFor(row.endpoints.values)
+        val eligible = original.copy(enabled = true, rules = original.rules + rule)
+        replaceRule(eligible, rule, active = true)
+        row.endpoints.keys.forEach { family -> probes.home("local-wins-$family", family, "local") }
+        replaceRule(eligible, rule.copy(enabled = false), active = false)
+        row.endpoints.keys.forEach { family -> probes.home("home-wins-$family", family) }
+        policy.replace(original)
+        probes.ordinary("ordinary-with-home", ordinaryAllowed)
+    }
+
+    private fun unavailable() {
+        val before = policy.awaitConnectedAfter()
+        policy.setHomeEnabled(false)
+        policy.awaitHomeStatus {
+            it.revision > before.revision && it.state == HomeTunnelState.Inactive
+        }
+        unavailableProbes("disabled")
+        policy.setHomeEnabled(true)
+        val reenabled = policy.awaitConnectedAfter(before)
+        probes.home("reenabled-fresh")
+        fixture.withControl("peer-stop", "peer-restart") { unavailableProbes("peer-stopped") }
+        policy.awaitConnectedAfter(reenabled)
+        probes.home("peer-restarted-fresh")
+    }
+
+    private fun unavailableProbes(phase: String) {
+        probes.home("$phase-data", path = "blocked")
+        probes.dns("$phase-dns-udp", suffix, "servfail")
+        probes.dns("$phase-dns-tcp", suffix, "servfail", tcp = true)
+        probes.ordinary("$phase-ordinary", ordinaryAllowed)
+    }
+
+    private fun dns() {
+        dnsPair("listed", suffix, "home")
+        probes.truncated(suffix)
+        val resolver = checkNotNull(original.splitDns.homeResolver).numericAddress
+        val rule = ruleFor(listOf(resolver))
+        val local =
+            original.copy(
+                enabled = true,
+                rules = original.rules + rule,
+                splitDns = original.splitDns.copy(homeTunnel = null, localRuleId = rule.id),
+            )
+        replaceRule(local, rule, active = true)
+        dnsPair("direct-local-control", suffix, "local")
+        replaceRule(local, rule.copy(enabled = false), active = false)
+        dnsPair("direct-local-revoked", suffix, "servfail")
+        policy.replace(original)
+        dnsPair("listed-restored", suffix, "home")
+        dnsPair("unlisted", row.ordinarySuffix, ordinaryDnsPath(ordinaryAllowed))
+        mullvad.withLockdownInverted(row.lockdown) {
+            fixture.control("lockdown-inverted")
+            dnsPair("listed-lockdown-inverted", suffix, "home")
+            dnsPair(
+                "unlisted-lockdown-inverted",
+                row.ordinarySuffix,
+                ordinaryDnsPath(row.mullvad || row.lockdown),
+            )
+        }
+        fixture.control("lockdown-restored")
+    }
+
+    private fun heldProbes(phase: String) {
+        probes.home("$phase-home")
+        probes.ordinary("$phase-ordinary", allowed = false)
+    }
+
+    private fun dnsPair(phase: String, domain: String, path: String) {
+        probes.dns("$phase-udp", domain, path)
+        probes.dns("$phase-tcp", domain, path, tcp = true)
+    }
+
+    private fun ordinaryDnsPath(allowed: Boolean) = if (allowed) "ordinary" else "blocked"
+
+    private fun ruleFor(addresses: Collection<String>) =
+        LocalBypassRule(
+            id = UUID.randomUUID(),
+            name = "Home matrix fixture",
+            enabled = true,
+            cidrs =
+                addresses.map {
+                    checkNotNull(LocalCidr.parse("$it/${if (':' in it) 128 else 32}").getOrNull())
+                },
+        )
+
+    private fun replaceRule(
+        containing: LocalNetworkAccess,
+        rule: LocalBypassRule,
+        active: Boolean,
+    ) = runBlocking {
+        val before = repository.localNetworkStatus.value?.revision
+        policy.replace(
+            containing.copy(rules = containing.rules.map { if (it.id == rule.id) rule else it })
+        )
+        withTimeout(30_000) {
+            repository.localNetworkStatus.filterNotNull().first { sample ->
+                (before == null || sample.revision > before) &&
+                    sample.rules.any { status ->
+                        status.id == rule.id &&
+                            if (active) status.state == LocalRuleState.Forwarding
+                            else status.state is LocalRuleState.Inactive
+                    }
+            }
+        }
+        Unit
+    }
+}
+
+internal class HomeMatrixMullvadTest(
+    private val harness: LocalNetworkDeliveryInstrumentedTest,
+    private val repository: SettingsRepository,
+    private val connection: ConnectionProxy,
+) {
+    fun withLockdownInverted(original: Boolean, block: () -> Unit) {
+        val settings = PartialLockdownSettingsTest(harness::shell)
+        check(settings.read() == original)
+        AutoCloseable { settings.set(original) }
+            .use {
+                settings.set(!original)
+                block()
+            }
+    }
+
+    fun faults(connected: Boolean, fixture: HomeMatrixFixtureTest, heldProbes: (String) -> Unit) {
+        harness.withOrderedTunnelEvents { events ->
+            AutoCloseable { restoreMullvad(connected) }
+                .use {
+                    if (connected) harness.disconnect(connection)
+                    fixture.withControl("hold-connecting", "release-connecting") {
+                        val start = events.cursor()
+                        runBlocking { check(connection.connect().isRight()) }
+                        runBlocking {
+                            withTimeout(30_000) {
+                                events.await(start) { it is RpcTunnelState.State.Connecting }
+                            }
+                        }
+                        awaitMullvad { it is TunnelState.Connecting }
+                        heldProbes("connecting")
+                        check(awaitMullvad { true } is TunnelState.Connecting)
+                        check(
+                            events.lifecycleSince(start).last() is RpcTunnelState.State.Connecting
+                        )
+                        harness.disconnect(connection)
+                    }
+                    parameterError(events, heldProbes)
+                }
+        }
+    }
+
+    private fun parameterError(
+        events: LocalNetworkDeliveryInstrumentedTest.OrderedTunnelEvents,
+        heldProbes: (String) -> Unit,
+    ) {
+        runBlocking {
+            harness.withEmptyRelayList(repository) {
+                val start = events.cursor()
+                check(connection.connect().isRight())
+                withTimeout(60_000) { events.await(start) { it is RpcTunnelState.State.Error } }
+                val error = awaitMullvad { it is TunnelState.Error } as TunnelState.Error
+                check(error.errorState.isBlocking)
+                check(
+                    error.errorState.cause ==
+                        ErrorStateCause.TunnelParameterError(
+                            ParameterGenerationError.NoMatchingRelay
+                        )
+                )
+                heldProbes("parameter-error")
+                check(awaitMullvad { true } == error)
+                check(events.lifecycleSince(start).last() is RpcTunnelState.State.Error)
+                harness.disconnect(connection)
+            }
+        }
+    }
+
+    private fun restoreMullvad(connected: Boolean) {
+        if (awaitMullvad { true } !is TunnelState.Disconnected) harness.disconnect(connection)
+        if (connected) harness.connect(connection)
+    }
+
+    private fun awaitMullvad(predicate: (TunnelState) -> Boolean): TunnelState = runBlocking {
+        withTimeout(30_000) { connection.tunnelState.first(predicate) }
+    }
+}

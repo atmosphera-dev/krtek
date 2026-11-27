@@ -205,6 +205,10 @@ public final class LocalNetworkConsumerService extends Service {
     if ("split-dns-tcp".equals(transport)) {
       return withProbeResources(ownedResources, resources -> splitDnsTcp(command, resources));
     }
+    if ("home-matrix-udp".equals(transport) || "home-matrix-dns-tcp".equals(transport)) {
+      return withProbeResources(ownedResources, resources ->
+          HomeMatrixSocketTest.run(command, resources::icmpSocket, resources::tcpSocket));
+    }
     if ("gateway-echo".equals(transport)) {
       int family = command.getInt("family");
       int size = command.getInt("payload_size");
