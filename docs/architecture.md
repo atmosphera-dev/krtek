@@ -372,6 +372,10 @@ and SOCKS exceptions remain reserved.
 Partial unlisted DNS uses its own runtime-only system authority, never a Home
 grant or a saved Mullvad target. A passive NOT_VPN + INTERNET observation supplies
 the resolver list independently of the app default, which can be Krtek's VPN.
+Both the system DNS and Local startup inventories match their own passive
+requests, including Android's foreground-network requirement. The inventory is
+only a fence: candidates require callback data. Startup rechecks remove members
+that no longer match; silence alone never authorizes selection or DNS replies.
 Prefer the Local observer's unambiguous physical network; otherwise prefer
 validated networks, then Wi-Fi/Ethernet, refusing tied candidates. Incomplete
 observations do not select a network, and an empty selected resolver list never

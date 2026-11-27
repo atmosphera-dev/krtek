@@ -26,7 +26,7 @@ internal class LocalNetworkWatcher(
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private val networks = linkedMapOf<Long, LocalPhysicalNetwork>()
     // Networks present at registration whose first capabilities have not arrived yet.
-    private val initial = mutableSetOf<Long>()
+    private val initial = StartupNetworkInventory<Long>()
     private var access = LocalIdentityAccess(false, false, false, false, false)
     private var running = false
     private var registration = 0L
@@ -125,16 +125,24 @@ internal class LocalNetworkWatcher(
                     if (running && current == epoch) {
                         event.applyTo(networks)
                         if (event is LocalNetworkEvent.Lost) initial.remove(event.handle)
-                        initial.removeAll { networks[it]?.capabilitiesFresh == true }
+                        initial.removeIf { networks[it]?.capabilitiesFresh == true }
                         changed()
                     }
                 }
             },
             { synchronized(lock) { if (running && current == epoch) changed() } },
         )
-        // Callbacks are already registered, so every listed network reports itself; callbacks
-        // wait for this lock, so none can be missed between registration and this read.
-        initial += source.currentNetworks()
+        // Callbacks wait for this lock. The inventory fences publication until matching network
+        // records arrive or Android confirms a member no longer matches.
+        initial.add(source.currentNetworks())
+        initial.removeIf { networks[it]?.capabilitiesFresh == true }
+        initial.start(scope) {
+            synchronized(lock) {
+                (running && current == epoch && initial.pending).also {
+                    if (it) changes.trySend(Unit)
+                }
+            }
+        }
     }
 
     private fun changed() {
@@ -245,11 +253,14 @@ internal class LocalNetworkWatcher(
             }
             access = fresh
             // A network that left before its callbacks can no longer complete the initial set.
-            if (initial.isNotEmpty()) initial.retainAll(source.currentNetworks())
+            if (initial.pending) {
+                val current = source.currentNetworks()
+                initial.removeIf { it !in current }
+            }
             // Until the networks present at registration have reported, an empty or partial set
             // would read as "not on Wi-Fi". Publish nothing (the daemon keeps Pending), and revoke
             // a record from an earlier subscription rather than leave its authority in place.
-            if (initial.isNotEmpty()) {
+            if (initial.pending) {
                 if (published?.observerRunning == true) inactiveSnapshot() else null
             } else {
                 val observed = source.withLegacyIdentity(networks.values.toList(), access.identity)

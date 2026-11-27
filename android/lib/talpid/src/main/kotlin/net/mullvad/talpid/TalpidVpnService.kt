@@ -100,7 +100,9 @@ open class TalpidVpnService : LifecycleVpnService() {
                 localNetwork = { localNetworkWatcher.physicalNetworkHandle },
                 observeForDaemon = true,
             )
-        getSystemService<ConnectivityManager>()?.let(systemDnsAuthority::register)
+        getSystemService<ConnectivityManager>()?.let {
+            systemDnsAuthority.register(it, lifecycleScope)
+        }
     }
 
     @CallSuper

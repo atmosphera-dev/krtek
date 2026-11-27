@@ -15,6 +15,11 @@ import io.mockk.verify
 import io.mockk.verifyOrder
 import java.io.FileDescriptor
 import java.net.InetAddress
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -23,6 +28,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SystemDnsAdapterTest {
     private val wifi = mockk<Network> { every { networkHandle } returns 120L }
     private val cell = mockk<Network> { every { networkHandle } returns 121L }
@@ -39,12 +45,18 @@ class SystemDnsAdapterTest {
 
     @AfterEach fun cleanup() = unmockkAll()
 
-    private fun capabilities(validated: Boolean = true, local: Boolean = true) =
+    private fun capabilities(
+        validated: Boolean = true,
+        local: Boolean = true,
+        foreground: Boolean = true,
+    ) =
         mockk<NetworkCapabilities>(relaxed = true) {
             every { hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) } returns true
             every { hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } returns true
             every { hasCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED) } returns true
             every { hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED) } returns true
+            every { hasCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND) } returns
+                foreground
             every { hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) } returns validated
             every { hasTransport(NetworkCapabilities.TRANSPORT_WIFI) } returns local
             every { hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) } returns !local
@@ -64,7 +76,7 @@ class SystemDnsAdapterTest {
     }
 
     @Suppress("DEPRECATION") // Test the initial-set read used by the passive adapter.
-    private fun register(
+    private fun TestScope.register(
         initial: Array<Network> = emptyArray(),
         initialCapabilities: Map<Network, NetworkCapabilities> = emptyMap(),
     ): ConnectivityManager {
@@ -79,36 +91,40 @@ class SystemDnsAdapterTest {
             every { manager.getNetworkCapabilities(it) } returns
                 (initialCapabilities[it] ?: capabilities())
         }
-        authority.register(manager)
+        authority.register(manager, backgroundScope)
         verify { builder.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }
+        verify { builder.addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND) }
         return manager
     }
 
     @Test
-    fun `should register only a passive non VPN Internet feed and unregister exactly it`() {
-        val manager = register()
-        verify(exactly = 1) { manager.registerNetworkCallback(any<NetworkRequest>(), authority) }
-        verify(exactly = 0) {
-            manager.registerDefaultNetworkCallback(any<ConnectivityManager.NetworkCallback>())
+    fun `should register only a passive non VPN Internet feed and unregister exactly it`() =
+        runTest {
+            val manager = register()
+            verify(exactly = 1) {
+                manager.registerNetworkCallback(any<NetworkRequest>(), authority)
+            }
+            verify(exactly = 0) {
+                manager.registerDefaultNetworkCallback(any<ConnectivityManager.NetworkCallback>())
+            }
+            verify(exactly = 0) {
+                manager.requestNetwork(
+                    any<NetworkRequest>(),
+                    any<ConnectivityManager.NetworkCallback>(),
+                )
+            }
+            verify {
+                anyConstructed<NetworkRequest.Builder>()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            }
+            authority.close()
+            verify(exactly = 1) { manager.unregisterNetworkCallback(authority) }
+            ready(wifi, "10.77.10.54")
+            assertNull(authority.snapshot(), "late callback must not reopen closed ownership")
         }
-        verify(exactly = 0) {
-            manager.requestNetwork(
-                any<NetworkRequest>(),
-                any<ConnectivityManager.NetworkCallback>(),
-            )
-        }
-        verify {
-            anyConstructed<NetworkRequest.Builder>()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-        }
-        authority.close()
-        verify(exactly = 1) { manager.unregisterNetworkCallback(authority) }
-        ready(wifi, "10.77.10.54")
-        assertNull(authority.snapshot(), "late callback must not reopen closed ownership")
-    }
 
     @Test
-    fun `should await the complete initial set and revoke during ambiguous selection`() {
+    fun `should await the complete initial set and revoke during ambiguous selection`() = runTest {
         register(arrayOf(wifi, cell))
         ready(wifi, "10.77.10.54")
         assertNull(authority.snapshot())
@@ -240,11 +256,11 @@ class SystemDnsAdapterTest {
     }
 
     @Test
-    fun `should keep Android nine paused without registering a network request`() {
+    fun `should keep Android nine paused without registering a network request`() = runTest {
         val manager = mockk<ConnectivityManager>()
         val unsupported =
             SystemDnsAuthority({ error("no lockdown API") }, protect, supported = false)
-        unsupported.register(manager)
+        unsupported.register(manager, backgroundScope)
         assertNull(unsupported.snapshot())
         unsupported.close()
         verify(exactly = 0) { manager.registerNetworkCallback(any<NetworkRequest>(), unsupported) }
@@ -252,7 +268,7 @@ class SystemDnsAdapterTest {
     }
 
     @Test
-    fun `should not await initial networks that the passive request cannot observe`() {
+    fun `should not await initial networks that the passive request cannot observe`() = runTest {
         val untrusted = capabilities()
         every { untrusted.hasCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED) } returns false
         register(arrayOf(wifi, cell), mapOf(cell to untrusted))
@@ -262,4 +278,61 @@ class SystemDnsAdapterTest {
             checkNotNull(authority.snapshot()).dnsServers,
         )
     }
+
+    @Test
+    fun `should report Home ready on restart despite a silent background network in allNetworks`() =
+        runTest {
+            val readiness = mutableListOf<Pair<Long, Boolean>>()
+            authority.homeSelectionObserver = { token, ready -> readiness += token to ready }
+            register(arrayOf(wifi, cell), mapOf(cell to capabilities(foreground = false)))
+            ready(wifi, "10.77.10.54")
+
+            assertEquals(listOf(false, true), readiness.map { it.second })
+            assertNotEquals(readiness.first().first, readiness.last().first)
+        }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `should publish Home readiness when a startup member disappears without callbacks`() =
+        runTest {
+            val readiness = mutableListOf<Boolean>()
+            authority.homeSelectionObserver = { _, ready -> readiness += ready }
+            val manager = register(arrayOf(wifi, cell))
+            ready(wifi, "10.77.10.54")
+            assertEquals(listOf(false), readiness)
+
+            every { manager.allNetworks } returns arrayOf(wifi)
+            advanceTimeBy(STARTUP_NETWORK_GRACE_MS)
+            runCurrent()
+
+            assertEquals(listOf(false, true), readiness)
+            advanceTimeBy(10_000)
+            verify(exactly = 2) { manager.allNetworks }
+        }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `should fail closed after the startup grace when a matching network stays silent`() =
+        runTest {
+            val readiness = mutableListOf<Boolean>()
+            authority.homeSelectionObserver = { _, ready -> readiness += ready }
+            val manager = register(arrayOf(wifi, cell))
+            ready(wifi, "10.77.10.54")
+
+            advanceTimeBy(STARTUP_NETWORK_GRACE_MS)
+            runCurrent()
+
+            verify(exactly = 2) { manager.allNetworks }
+            assertEquals(listOf(false), readiness)
+            assertNull(authority.ownSnapshot())
+            assertEquals(0L, authority.failureToken(), "silence is not a complete DNS tie")
+            assertEquals(LocalSocketPreparation.STALE, authority.prepareOwn(7, 1L))
+            verify(exactly = 0) { protect(any()) }
+
+            ready(cell, "10.77.10.55")
+            assertEquals(listOf(false, false), readiness)
+            assertTrue(authority.failureToken() > 0, "complete tie has reply-only authority")
+            authority.onLost(cell)
+            assertEquals(listOf(false, false, true), readiness)
+        }
 }

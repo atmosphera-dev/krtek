@@ -36,6 +36,8 @@ class SystemDnsAuthorityTest {
             true
         every { capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED) } returns
             true
+        every { capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND) } returns
+            true
         every {
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
         } returns true

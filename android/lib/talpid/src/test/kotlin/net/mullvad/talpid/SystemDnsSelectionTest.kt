@@ -49,6 +49,7 @@ class SystemDnsSelectionTest {
         every { caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } returns true
         every { caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED) } returns true
         every { caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED) } returns true
+        every { caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND) } returns true
         assertTrue(SystemDnsAuthority.requestedLegacy(caps))
         every { caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED) } returns false
         assertFalse(SystemDnsAuthority.requestedLegacy(caps))

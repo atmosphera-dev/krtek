@@ -34,6 +34,7 @@ class HomeTunnelRoamingAdapterTest {
                 every { hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) } returns physical
                 every { hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } returns true
                 every { hasCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED) } returns true
+                every { hasCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND) } returns true
                 every { hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED) } returns
                     true
                 every { hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) } returns true
