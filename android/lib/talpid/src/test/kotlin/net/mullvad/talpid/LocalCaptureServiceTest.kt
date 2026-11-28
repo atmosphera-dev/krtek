@@ -1,5 +1,7 @@
 package net.mullvad.talpid
 
+import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkAddress
@@ -136,6 +138,71 @@ class LocalCaptureServiceTest {
     fun cleanup() {
         unmockkAll()
         setSdk(oldSdk)
+    }
+
+    @Test
+    fun `should refuse stale capture opens and handovers once teardown begins`() {
+        assertTrue(service.openLocalFrontend(11, arrayOf("10.0.2.2/32")) is CreateTunResult.Success)
+        service.beginServiceTeardown()
+        assertEquals(
+            CaptureHandoverResult(CreateTunResult.EstablishError, false),
+            service.handoverSecuredFrontend(11, 12, config),
+        )
+        service.finishLocalFrontend(11)
+        assertEquals(CreateTunResult.EstablishError, service.openSecuredFrontend(13, config))
+        assertEquals(CreateTunResult.EstablishError, service.openTun(config))
+        verify(exactly = 1) { anyConstructed<VpnService.Builder>().establish() }
+    }
+
+    @Test
+    fun `should keep one service binding across capture profile changes and empty gaps`() {
+        mockkConstructor(Intent::class)
+        every { anyConstructed<Intent>().setAction(any()) } returns mockk()
+        val hold = slot<ServiceConnection>()
+        every { service.bindService(any<Intent>(), capture(hold), any<Int>()) } returns true
+        every { service.unbindService(any()) } returns Unit
+        var unregistered = 0
+        every {
+            connectivity.unregisterNetworkCallback(any<ConnectivityManager.NetworkCallback>())
+        } answers
+            {
+                assertTrue(firstArg<ConnectivityManager.NetworkCallback>() in callbacks)
+                unregistered++
+            }
+
+        val cycles = 128
+        assertTrue(service.setCaptureServiceLifetime(true))
+        repeat(cycles) { iteration ->
+            val generation = 11L + 2 * iteration
+            assertTrue(service.setCaptureServiceLifetime(true))
+            assertEquals(
+                CreateTunResult.Success(7),
+                service.openSecuredFrontend(generation, config),
+            )
+            assertEquals(
+                CaptureHandoverResult(CreateTunResult.Success(7), false),
+                service.handoverSecuredFrontend(
+                    generation,
+                    generation + 1,
+                    config.copy(mtu = 1280),
+                ),
+            )
+            assertEquals(2, callbacks.size - unregistered)
+            service.finishLocalFrontend(generation)
+            service.finishLocalFrontend(generation + 1)
+            assertEquals(0, callbacks.size - unregistered)
+            assertFalse(service.isLocalFrontendActive())
+        }
+        verify(exactly = 0) { service.unbindService(any()) }
+        verify(exactly = 1) { service.bindService(any<Intent>(), any(), any<Int>()) }
+        verify(exactly = cycles * 2) { anyConstructed<VpnService.Builder>().establish() }
+        assertEquals(cycles * 2, callbacks.toSet().size)
+        for (callback in callbacks) {
+            verify(exactly = 1) { connectivity.unregisterNetworkCallback(callback) }
+        }
+        assertTrue(service.setCaptureServiceLifetime(false))
+        assertTrue(service.setCaptureServiceLifetime(false))
+        verify(exactly = 1) { service.unbindService(hold.captured) }
     }
 
     private fun setSdk(value: Int) {

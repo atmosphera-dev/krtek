@@ -111,6 +111,27 @@ pub struct LocalNetworkPlatform {
 }
 
 impl LocalNetworkPlatform {
+    pub(crate) fn set_capture_lifetime(&self, wanted: bool) -> Result<(), Error> {
+        let env = self
+            .context
+            .jvm
+            .attach_current_thread_as_daemon()
+            .map_err(Error::AttachJvmToThread)?;
+        let name = "setCaptureServiceLifetime";
+        handled(&env, name, || {
+            let accepted = env
+                .call_method(
+                    self.context.vpn_service.as_obj(),
+                    name,
+                    "(Z)Z",
+                    &[JValue::Bool(wanted.into())],
+                )
+                .and_then(|value| value.z())
+                .map_err(|error| Error::CallMethod(name, error))?;
+            accepted.then_some(()).ok_or(Error::TunnelDeviceError)
+        })
+    }
+
     pub fn home_network(
         &self,
     ) -> tokio::sync::watch::Receiver<Option<std::sync::Arc<talpid_types::home_network::HomeNetwork>>>

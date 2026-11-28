@@ -1,5 +1,6 @@
 package net.mullvad.talpid
 
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
@@ -59,7 +60,7 @@ open class TalpidVpnService : LifecycleVpnService() {
     private val localPolicyRegistrationLock = Any()
     private var localPolicyDemandSequence = -1L
     private val localFrontendOwnership = LocalFrontendOwnership()
-    private var destroying = false
+    private val captureLifetime = CaptureServiceLifetime()
     private var captureRegistration = 0L
     private val captureObservers = mutableMapOf<Long, LocalCaptureNetworkObserver>()
     // Until native has decoded the complete result, this epoch still owns the
@@ -107,16 +108,29 @@ open class TalpidVpnService : LifecycleVpnService() {
 
     @CallSuper
     override fun onDestroy() {
-        synchronized(this) {
-            destroying = true
-            invalidateCaptureObservation()
-        }
+        beginServiceTeardown()
         localNetworkWatcher.stop()
         systemDnsAuthority.close()
         lockdownObserver?.close()
         lockdownObserver = null
         super.onDestroy()
     }
+
+    internal fun beginServiceTeardown(): Unit =
+        synchronized(this) {
+            localFrontendOwnership.retire()
+            invalidateCaptureObservation()
+            captureLifetime.retire(this)
+        }
+
+    // Native capture demand outlives an individual TUN descriptor or system VPN binding.
+    // This is not a started-service command and cannot trigger Connect.
+    @Suppress("Unused")
+    fun setCaptureServiceLifetime(wanted: Boolean): Boolean =
+        synchronized(this) { captureLifetime.setWanted(this, wanted) }
+
+    protected fun isCaptureLifetimeBinding(intent: Intent?): Boolean =
+        CaptureServiceLifetime.matches(intent)
 
     // Used by JNI. Attach is the only way to enable native delivery.
     @Suppress("Unused")
@@ -164,7 +178,8 @@ open class TalpidVpnService : LifecycleVpnService() {
     @Suppress("Unused")
     fun attachCaptureNetwork(registration: Long): Boolean =
         synchronized(this) {
-            if (registration <= 0 || captureRegistration != 0L) return false
+            if (captureLifetime.retired || registration <= 0 || captureRegistration != 0L)
+                return false
             captureRegistration = registration
             if (
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ::systemDnsAuthority.isInitialized
@@ -488,7 +503,9 @@ open class TalpidVpnService : LifecycleVpnService() {
     // so establishment cannot cross a stock DNS send or start an unbound connect.
     @Suppress("Unused")
     fun ownDnsCaptureEpoch(): Long =
-        synchronized(this) { if (destroying) 0L else localFrontendOwnership.ownDnsCaptureEpoch }
+        synchronized(this) {
+            if (captureLifetime.retired) 0L else localFrontendOwnership.ownDnsCaptureEpoch
+        }
 
     @Suppress("Unused")
     fun ownSystemDnsSnapshot(): net.mullvad.talpid.model.SystemDnsSnapshot? =

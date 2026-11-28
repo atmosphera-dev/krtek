@@ -41,6 +41,9 @@ use tokio::{
 };
 
 pub trait FrontendPlatform: Send + Sync + 'static {
+    fn set_capture_service_lifetime(&self, _wanted: bool) -> io::Result<()> {
+        Ok(())
+    }
     fn system_dns(&self) -> Option<SystemDnsSnapshot> {
         None
     }

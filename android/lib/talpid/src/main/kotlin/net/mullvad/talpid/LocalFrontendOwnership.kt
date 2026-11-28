@@ -12,6 +12,7 @@ internal class LocalFrontendOwnership {
 
     private var owner = Owner.Idle
     private var revoked = false
+    private var retired = false
     private val epochs = mutableSetOf<Long>()
     private var current: Long? = null
     private var dnsEpoch = 1L
@@ -27,7 +28,7 @@ internal class LocalFrontendOwnership {
         get() = frontendActive && !revoked && current != null
 
     fun tryUpstream(): Boolean {
-        if (frontendActive) return false
+        if (retired || frontendActive) return false
         dnsEpoch++
         revoked = false
         owner = Owner.Upstream
@@ -42,7 +43,7 @@ internal class LocalFrontendOwnership {
     }
 
     fun tryFrontend(generation: Long): Boolean {
-        if (generation <= 0 || owner != Owner.Idle) return false
+        if (retired || generation <= 0 || owner != Owner.Idle) return false
         dnsEpoch++
         owner = Owner.Frontend
         revoked = false
@@ -85,5 +86,10 @@ internal class LocalFrontendOwnership {
     fun revoke() {
         if (!revoked && owner != Owner.Idle) dnsEpoch++
         revoked = true
+    }
+
+    fun retire() {
+        retired = true
+        revoke()
     }
 }

@@ -974,6 +974,9 @@ pub trait DeliveryOwner {
 pub trait FrontendFactory: Send + Sync {
     type Owner: DeliveryOwner + Send;
     fn supported(&self) -> bool;
+    fn set_capture_service_lifetime(&self, _wanted: bool) -> io::Result<()> {
+        Ok(())
+    }
     fn partial_dns(&self) -> Vec<IpAddr> {
         vec![]
     }
@@ -1103,6 +1106,7 @@ pub struct Delivery<F: FrontendFactory> {
     owner_ready: bool,
     pending: Option<Readiness>,
     desired: Option<DeliveryConfig>,
+    service_held: bool,
     handover_failed: bool,
     // A failed establishment belongs to its exact configuration/request, not
     // whichever broker notification happens to reconcile it next.
@@ -1222,6 +1226,7 @@ impl<F: FrontendFactory> Delivery<F> {
             owner_ready: false,
             pending: None,
             desired: None,
+            service_held: false,
             handover_failed: false,
             failed_establishment: None,
             retry_requested: false,
@@ -1477,12 +1482,14 @@ impl<F: FrontendFactory> Delivery<F> {
             self.retain_release(&config)
                 .expect("no owner retains a release");
             self.authority.install(config.authority(&self.broker));
-            match self.factory.start(
-                config.clone(),
-                self.authority.clone(),
-                self.buffers.clone(),
-                self.broker.clone(),
-            ) {
+            match self.capture_service_lifetime(true).and_then(|()| {
+                self.factory.start(
+                    config.clone(),
+                    self.authority.clone(),
+                    self.buffers.clone(),
+                    self.broker.clone(),
+                )
+            }) {
                 Ok(owner) => {
                     // Acquire the recovery handle before the first suspension.
                     self.owner = Some(owner);
@@ -1512,6 +1519,23 @@ impl<F: FrontendFactory> Delivery<F> {
                     self.authority.revoke();
                 }
             }
+        } else if self.desired.is_none() && !self.has_owner() {
+            self.release_idle_service();
+        }
+    }
+
+    fn capture_service_lifetime(&mut self, wanted: bool) -> io::Result<()> {
+        if self.service_held != wanted {
+            self.factory.set_capture_service_lifetime(wanted)?;
+            self.service_held = wanted;
+        }
+        Ok(())
+    }
+
+    fn release_idle_service(&mut self) {
+        if let Err(error) = self.capture_service_lifetime(false) {
+            log::warn!("Could not release Android capture service: {error}");
+            self.last_start_failed = true;
         }
     }
 
@@ -1546,7 +1570,10 @@ impl<F: FrontendFactory> Delivery<F> {
     pub async fn stop(&mut self) -> io::Result<()> {
         self.desired = None;
         self.retry_requested = false;
-        let result = self.stop_owner(self.can_retry_release()).await;
+        let result = self
+            .stop_owner(self.can_retry_release())
+            .await
+            .and_then(|()| self.capture_service_lifetime(false));
         if result.is_ok() {
             self.failed_establishment = None;
             self.handover_failed = false;

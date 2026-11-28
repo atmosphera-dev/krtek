@@ -417,8 +417,13 @@ Changing Android UID coverage can destroy open sockets, including when the new
 preference changes a live Partial or OFF makes full/Partial coverage differ.
 Local session retention does not override that platform behavior.
 Android system Connect follows the same upstream keyguard and command order even
-while a Partial, full or failed capture is retained. Capture ownership extends
-foreground service lifetime only; it never substitutes for dispatching Connect.
+while a Partial, full or failed capture is retained. Managed capture demand owns
+one Android self-binding before the first Builder operation, until demand ends
+and descriptor and callback cleanup joins. It survives an Android VPN agent
+rebind and gaps between capture generations. This binding neither starts nor
+dispatches Connect; stock service lifetime is unchanged without capture demand.
+Service teardown permanently closes Builder admission before joining the daemon;
+exact descriptor and callback releases remain callable.
 
 Local status is auxiliary to the original management subscription. Its initial
 RPC or a malformed Local event can make Local unavailable without cancelling
