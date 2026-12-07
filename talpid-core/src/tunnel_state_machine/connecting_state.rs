@@ -40,6 +40,61 @@ const MAX_ATTEMPT_CREATE_TUN: u32 = 4;
 
 const INITIAL_ALLOWED_TUNNEL_TRAFFIC: AllowedTunnelTraffic = AllowedTunnelTraffic::None;
 
+#[cfg(any(target_os = "android", test))]
+fn direct_attempt_endpoint(
+    endpoint: &talpid_types::net::TunnelEndpoint,
+) -> Option<std::net::SocketAddr> {
+    use talpid_types::net::TransportProtocol;
+
+    (endpoint.entry_endpoint.is_none()
+        && endpoint.obfuscation.is_none()
+        && endpoint.endpoint.protocol == TransportProtocol::Udp)
+        .then_some(endpoint.endpoint.address)
+}
+
+#[cfg(target_os = "android")]
+fn record_direct_attempt(parameters: &TunnelParameters) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+    if let Some(peer) = direct_attempt_endpoint(&parameters.get_tunnel_endpoint())
+        && let Ok(epoch) = SystemTime::now().duration_since(UNIX_EPOCH)
+    {
+        log::debug!(
+            "Starting direct WireGuard attempt sequence={sequence} endpoint={peer} epoch_ns={}",
+            epoch.as_nanos(),
+        );
+    }
+}
+
+#[cfg(test)]
+mod direct_attempt_tests {
+    use super::direct_attempt_endpoint;
+    use std::net::Ipv4Addr;
+    use talpid_types::net::{Endpoint, TransportProtocol, TunnelEndpoint};
+
+    #[test]
+    fn only_the_direct_udp_attempt_identifies_a_physical_relay() {
+        let peer = Endpoint::new(Ipv4Addr::new(192, 0, 2, 1), 51820, TransportProtocol::Udp);
+        let mut attempt = TunnelEndpoint {
+            endpoint: peer,
+            quantum_resistant: true,
+            obfuscation: None,
+            entry_endpoint: None,
+            tunnel_interface: None,
+            daita: false,
+        };
+        assert_eq!(direct_attempt_endpoint(&attempt), Some(peer.address));
+        attempt.entry_endpoint = Some(peer);
+        assert_eq!(direct_attempt_endpoint(&attempt), None);
+        attempt.entry_endpoint = None;
+        attempt.endpoint.protocol = TransportProtocol::Tcp;
+        assert_eq!(direct_attempt_endpoint(&attempt), None);
+    }
+}
+
 /// The tunnel has been started, but it is not established/functional.
 pub struct ConnectingState {
     tunnel_events: TunnelEventsReceiver,
@@ -243,6 +298,8 @@ impl ConnectingState {
 
         let tunnel_parameters = parameters.clone();
 
+        #[cfg(target_os = "android")]
+        record_direct_attempt(&parameters);
         tokio::task::spawn_blocking(move || {
             let start = Instant::now();
 
