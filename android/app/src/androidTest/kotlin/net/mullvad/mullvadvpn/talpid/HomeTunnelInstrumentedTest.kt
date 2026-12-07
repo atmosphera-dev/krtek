@@ -318,8 +318,22 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
     }
 
     private fun method(label: String): AccessibilityNodeInfo {
-        tap(appControl("home_tunnel_add", scroll = true))
+        clickAddHomeTunnel()
         return appText(label)
+    }
+
+    private fun clickAddHomeTunnel() {
+        val button = appControl("home_tunnel_add", scroll = true)
+        check(
+            button.refresh() && button.isVisibleToUser && button.isEnabled && button.isClickable
+        ) {
+            "Add home tunnel is no longer an actionable control"
+        }
+        // The scroll action can move this node after it first becomes visible.
+        // Deliver its click to the node, rather than tapping a moving coordinate.
+        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            "Add home tunnel rejected its accessibility click"
+        }
     }
 
     private fun permissionButton(resource: String) =
