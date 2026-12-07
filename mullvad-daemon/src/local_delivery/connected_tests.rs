@@ -244,6 +244,9 @@ impl FrontendFactory for PacketFactory {
     fn partial_lockdown(&self) -> bool {
         self.0.feed.lockdown()
     }
+    fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
+        Some(self.0.feed.lockdown_changes())
+    }
     fn start(
         &self,
         config: DeliveryConfig,
@@ -1945,6 +1948,33 @@ async fn exclusion_change_establishes_one_effective_capture() {
         );
         h.close().await;
     }
+}
+
+#[tokio::test]
+async fn home_dns_full_lockdown_observation_reuses_capture() {
+    let mut configured = policy();
+    configured.split_dns.enabled = true;
+    configured.split_dns.suffixes = vec!["home.".into()];
+    configured.split_dns.home_resolver = Some("10.0.2.2".parse().unwrap());
+    configured.split_dns.local_rule_id = Some(configured.rules[0].id);
+    let mut h = Handover::new(configured);
+    let feed = h.platform.feed.clone();
+    feed.publish_lockdown(feed.registration(), false);
+    h.continuation.connect();
+    assert_eq!(h.admit().await, Some("Connect"));
+    h.connect_endpoint().await;
+    let broker = h.runtime.broker();
+    let generation = broker.snapshot().capture_generation;
+    let starts = h.platform.starts.load(SeqCst);
+    for locked in [true, false] {
+        feed.publish_lockdown(feed.registration(), locked);
+        bounded(h.runtime.notifications().2).await;
+        h.settle_capture().await;
+        assert_eq!(h.platform.starts.load(SeqCst), starts);
+        assert_eq!(broker.snapshot().capture_generation, generation);
+        assert!(h.transport.as_ref().unwrap().control.current());
+    }
+    h.close().await;
 }
 
 #[tokio::test]

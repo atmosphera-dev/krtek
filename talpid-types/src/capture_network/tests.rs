@@ -68,6 +68,101 @@ fn expected() -> CaptureExpectation {
 }
 
 #[test]
+fn acknowledged_descriptor_blocks_agent_gap_and_resumes_only_current_verified_successor() {
+    let feed = CaptureNetworkFeed::new(9);
+    let rx = feed.begin(11).unwrap();
+    let index = NonZeroU32::new(24).unwrap();
+    assert!(feed.bind_descriptor(11, expected(), Some(index)));
+    let old = observed();
+    assert!(feed.publish(9, 11, old.clone()));
+    let revocations = Arc::new(AtomicUsize::new(0));
+    let count = revocations.clone();
+    assert_eq!(
+        feed.acknowledge(
+            11,
+            Arc::new(move || {
+                count.fetch_add(1, Ordering::SeqCst);
+            }),
+            |_| ()
+        ),
+        Some(())
+    );
+    let mut successor = old.clone();
+    successor.network_handle += 1;
+    assert!(!feed.publish(9, 11, successor.clone()));
+    let mut lost = old.clone();
+    lost.lost = true;
+    assert!(feed.publish(9, 11, lost));
+    assert!(
+        feed.with_ready(11, || panic!("write in agent gap"))
+            .is_none()
+    );
+    assert!(!feed.publish(9, 11, old.clone()));
+
+    let mismatches: [fn(&mut CaptureNetworkObservation); 6] = [
+        |o| o.owner_uid = Some(10182),
+        |o| o.interface_name = "tun8".into(),
+        |o| o.dns_servers.clear(),
+        |o| o.addresses.clear(),
+        |o| o.routes.clear(),
+        |o| o.mtu = Some(1280),
+    ];
+    for mutate in mismatches {
+        let mut invalid = successor.clone();
+        mutate(&mut invalid);
+        assert!(!feed.publish(9, 11, invalid));
+        assert!(matches!(
+            *rx.borrow(),
+            CaptureNetworkState::Rebinding {
+                candidate: None,
+                ..
+            }
+        ));
+    }
+    assert!(!feed.publish(9, 10, successor.clone()));
+    assert!(feed.publish(9, 11, successor.clone()));
+    let CaptureNetworkState::Rebinding {
+        candidate: Some(stale),
+        ..
+    } = rx.borrow().clone()
+    else {
+        panic!("missing candidate");
+    };
+    let mut stale_lost = successor.clone();
+    stale_lost.lost = true;
+    assert!(feed.publish(9, 11, stale_lost));
+    assert!(!feed.confirm_rebind(11, &stale, index));
+    successor.network_handle += 1;
+    assert!(feed.publish(9, 11, successor.clone()));
+    let CaptureNetworkState::Rebinding {
+        candidate: Some(candidate),
+        ..
+    } = rx.borrow().clone()
+    else {
+        panic!("missing successor candidate");
+    };
+    assert!(!feed.confirm_rebind(11, &candidate, NonZeroU32::new(25).unwrap()));
+    assert!(
+        feed.with_ready(11, || panic!("same name, different kernel interface"))
+            .is_none()
+    );
+    assert!(feed.confirm_rebind(11, &candidate, index));
+    assert!(!feed.publish(9, 11, old));
+    assert_eq!(
+        feed.with_ready(11, || "retained descriptor"),
+        Some("retained descriptor")
+    );
+    assert_eq!(
+        *rx.borrow(),
+        CaptureNetworkState::Ready(Arc::new(successor))
+    );
+    assert_eq!(revocations.load(Ordering::SeqCst), 0);
+    feed.invalidate(11);
+    assert_eq!(revocations.load(Ordering::SeqCst), 1);
+    assert!(!feed.confirm_rebind(11, &candidate, index));
+}
+
+#[test]
 fn route_subset_readiness_tolerates_incidental_link_properties() {
     for api in [28, 29, 30, 33] {
         let feed = CaptureNetworkFeed::new(9);

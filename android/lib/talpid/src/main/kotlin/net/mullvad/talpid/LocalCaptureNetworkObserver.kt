@@ -56,7 +56,7 @@ internal class LocalCaptureNetworkObserver(
         synchronized(lock) {
             if (closed || expectedInterface != null || interfaceName.isEmpty()) return false
             expectedInterface = interfaceName
-            entries.values.toList().forEach(::observe)
+            offerCandidate()
             true
         }
 
@@ -66,7 +66,7 @@ internal class LocalCaptureNetworkObserver(
             if (!closed) {
                 closed = true
                 entries.clear()
-                latest?.let { emit(it.copy(fresh = false, lost = true)) }
+                latest?.let { emit(it.copy(networkHandle = 0, fresh = false, lost = true)) }
             }
         }
 
@@ -84,34 +84,40 @@ internal class LocalCaptureNetworkObserver(
             callback = null
         }
 
-    private fun entry(network: Network): Entry? {
-        val handle = network.networkHandle
-        return when {
-            closed || (pinnedHandle != null && pinnedHandle != handle) -> null
-            entries.containsKey(handle) -> entries[handle]
-            entries.size == MAX_NETWORKS -> {
-                fail()
-                null
+    private fun owns(entry: Entry) =
+        entry.vpn &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || entry.ownerUid == Process.myUid())
+
+    private fun offerCandidate() {
+        if (pinnedHandle != null || expectedInterface == null) return
+        val candidate =
+            entries.values.singleOrNull {
+                it.capabilitiesSeen && owns(it) && it.links?.interfaceName == expectedInterface
             }
-            else -> Entry().also { entries[handle] = it }
+        candidate?.links?.let { links ->
+            pinnedHandle = links.networkHandle
+            emit(links.copy(ownerUid = candidate.ownerUid, fresh = true))
         }
     }
 
     private fun observe(entry: Entry) {
-        val expected = expectedInterface
-        val owned =
-            entry.vpn &&
-                (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || entry.ownerUid == Process.myUid())
-        val links = entry.links
-        if (expected == null || !entry.capabilitiesSeen || links == null) return
-        val handle = links.networkHandle
-        if (pinnedHandle == null && owned && links.interfaceName == expected) {
-            pinnedHandle = handle
-            entries.keys.retainAll(setOf(handle))
+        val links = entry.links ?: return
+        if (!entry.capabilitiesSeen) return
+        if (pinnedHandle == links.networkHandle) {
+            emit(links.copy(ownerUid = entry.ownerUid, fresh = owns(entry)))
+        } else {
+            offerCandidate()
         }
+    }
+
+    private fun retireAgent(handle: Long) {
+        if (closed) return
+        entries.remove(handle)
         if (pinnedHandle == handle) {
-            emit(links.copy(ownerUid = entry.ownerUid, fresh = owned))
+            pinnedHandle = null
+            latest?.let { emit(it.copy(fresh = false, lost = true)) }
         }
+        offerCandidate()
     }
 
     private fun emit(observation: CaptureNetworkObservation) {
@@ -141,12 +147,20 @@ internal class LocalCaptureNetworkObserver(
     }
 
     private inner class CaptureCallback : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network): Unit =
+            synchronized(lock) {
+                if (!closed && network.networkHandle !in entries) {
+                    if (entries.size == MAX_NETWORKS) fail()
+                    else entries[network.networkHandle] = Entry()
+                }
+            }
+
         override fun onCapabilitiesChanged(
             network: Network,
             capabilities: NetworkCapabilities,
         ): Unit =
             synchronized(lock) {
-                entry(network)?.let {
+                entries[network.networkHandle]?.let {
                     it.capabilitiesSeen = true
                     it.vpn = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                     it.ownerUid =
@@ -158,7 +172,7 @@ internal class LocalCaptureNetworkObserver(
 
         override fun onLinkPropertiesChanged(network: Network, links: LinkProperties): Unit =
             synchronized(lock) {
-                entry(network)?.let {
+                entries[network.networkHandle]?.let {
                     it.links =
                         CaptureNetworkObservation(
                             networkHandle = network.networkHandle,
@@ -185,15 +199,7 @@ internal class LocalCaptureNetworkObserver(
             }
 
         override fun onLost(network: Network): Unit =
-            synchronized(lock) {
-                if (closed) return
-                entries.remove(network.networkHandle)
-                if (pinnedHandle == network.networkHandle) {
-                    closed = true
-                    entries.clear()
-                    latest?.let { emit(it.copy(fresh = false, lost = true)) }
-                }
-            }
+            synchronized(lock) { retireAgent(network.networkHandle) }
     }
 
     companion object {

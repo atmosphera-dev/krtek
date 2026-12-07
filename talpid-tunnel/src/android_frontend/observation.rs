@@ -1,4 +1,4 @@
-use super::{CaptureConfig, CaptureFormat, FrontendPlatform};
+use super::{CaptureConfig, CaptureFormat, FrontendPlatform, fd_name};
 use crate::packet_attachment::{CaptureEpochChange, CaptureLease};
 use std::{
     io,
@@ -11,6 +11,8 @@ use talpid_types::{
     relay_flow::{RelaySink, RelaySources},
 };
 use tokio::sync::{oneshot, watch};
+
+const OBSERVATION_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) fn failure(error: impl std::error::Error + Send + Sync + 'static) -> io::Error {
     io::Error::other(error)
@@ -125,7 +127,11 @@ impl Observation {
                     .addresses
                     .iter()
                     .any(|p| !self.sources.contains(p.address))
-                || !feed.bind(self.generation, expected.clone())
+                || !feed.bind_descriptor(
+                    self.generation,
+                    expected.clone(),
+                    fd_name::interface_index(fd, &self.interface),
+                )
                 || !platform
                     .bind(self.generation, &self.interface)
                     .map_err(observation_failure)?
@@ -166,7 +172,7 @@ impl Observation {
                     None | Some(CaptureNetworkState::Ready(_)) => {
                         return self.acknowledge(config, change);
                     }
-                    Some(CaptureNetworkState::Lost) => {
+                    Some(CaptureNetworkState::Lost | CaptureNetworkState::Rebinding { .. }) => {
                         return Err(io::Error::other(
                             crate::tun_provider::ConfigurationError::ObservationUnavailable,
                         ));
@@ -181,8 +187,52 @@ impl Observation {
         };
         tokio::select! {
             _ = stop => Err(io::ErrorKind::Interrupted.into()),
-            result = tokio::time::timeout(Duration::from_secs(2), wait) => result.map_err(|_| io::Error::new(io::ErrorKind::TimedOut, crate::tun_provider::ConfigurationError::RoutesTimedOut))?,
+            result = tokio::time::timeout(OBSERVATION_TIMEOUT, wait) => result.map_err(|_| io::Error::new(io::ErrorKind::TimedOut, crate::tun_provider::ConfigurationError::RoutesTimedOut))?,
         }
+    }
+
+    /// Retain the sole reader and its carrier, but do no capture I/O while
+    /// Android has no verified agent. The deadline does not reset on new samples.
+    pub async fn wait_for_agent(&self, fd: BorrowedFd<'_>) -> bool {
+        let (Some(feed), Some(mut updates)) = (&self.feed, self.updates.clone()) else {
+            return false;
+        };
+        let wait = async {
+            loop {
+                let state = updates.borrow_and_update().clone();
+                match state {
+                    CaptureNetworkState::Ready(_) => return self.current(),
+                    CaptureNetworkState::Rebinding { candidate, .. } => {
+                        if let Some(candidate) = candidate {
+                            let Some(index) = fd_name::interface_index(fd, &self.interface) else {
+                                return false;
+                            };
+                            if feed.confirm_rebind(self.generation, &candidate, index) {
+                                log::info!(
+                                    "capture-agent-rebound generation={} handle={} interface={} ifindex={index}",
+                                    self.generation,
+                                    candidate.network_handle,
+                                    self.interface
+                                );
+                                *self.lifecycle.lock().expect("capture lifecycle") = Some((
+                                    candidate.network_handle,
+                                    candidate.network.clone(),
+                                    self.interface.clone(),
+                                ));
+                                return self.current();
+                            }
+                        }
+                    }
+                    _ => return false,
+                }
+                if updates.changed().await.is_err() {
+                    return false;
+                }
+            }
+        };
+        tokio::time::timeout(OBSERVATION_TIMEOUT, wait)
+            .await
+            .unwrap_or(false)
     }
 
     fn acknowledge(
