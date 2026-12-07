@@ -172,32 +172,32 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
     private val target = instrumentation.targetContext
 
     fun open() {
-        tap(appControl("top_bar_settings_button_test_tag"))
-        tap(appControl("vpn_settings_cell_test_tag", scroll = true))
-        tap(appControl("local_network_sharing_entry", scroll = true))
+        activate(appControl("top_bar_settings_button_test_tag"))
+        activate(appControl("vpn_settings_cell_test_tag", scroll = true))
+        activate(appControl("local_network_sharing_entry", scroll = true))
     }
 
     fun denyFirstScan() {
         // The import sheet must already be in the active app window before permission is requested.
         val scan = method("Scan QR code")
         check(!cameraGranted())
-        tap(scan)
-        tap(permissionButton("permission_deny_button"))
-        appControl("home_tunnel_add")
+        activate(scan)
+        activate(permissionButton("permission_deny_button"))
+        appControl("home_tunnel_add", scroll = true)
         check(!cameraGranted()) { "Camera permission was granted after denial" }
     }
 
     fun scan(requestGrant: Boolean) {
         val scan = method("Scan QR code")
         check(cameraGranted() != requestGrant)
-        tap(scan)
-        if (requestGrant) tap(permissionButton("permission_allow_foreground_only_button"))
+        activate(scan)
+        if (requestGrant) activate(permissionButton("permission_allow_foreground_only_button"))
         appText("Point the camera at a WireGuard configuration QR code.")
         check(cameraGranted())
     }
 
     fun paste(config: String) {
-        tap(method("Paste configuration"))
+        activate(method("Paste configuration"))
         val field = editorField("WireGuard configuration")
         tap(field)
         val clipboard = checkNotNull(target.getSystemService(ClipboardManager::class.java))
@@ -221,7 +221,7 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
     }
 
     fun manual(fields: Map<String, String>) {
-        tap(method("Enter manually"))
+        activate(method("Enter manually"))
         for ((label, value) in fields) {
             val node = editorField(label)
             val input =
@@ -245,8 +245,8 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
     }
 
     fun document() {
-        tap(method("Choose .conf file"))
-        tap(
+        activate(method("Choose .conf file"))
+        activate(
             find("staged WireGuard document", DOCUMENT_PICKERS, scroll = true) {
                 it.text?.toString() == "krtek-import.conf"
             }
@@ -280,18 +280,18 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
             AccessibilityNodeInfoCompat.wrap(route).checked !=
                 AccessibilityNodeInfoCompat.CHECKED_STATE_TRUE
         ) {
-            tap(route)
+            activate(route)
         }
     }
 
     fun cancel() {
-        tap(appControl("home_tunnel_cancel"))
+        activate(appControl("home_tunnel_cancel"))
         appControl("home_tunnel_add", scroll = true)
     }
 
-    fun save() = tap(appControl("home_tunnel_save"))
+    fun save() = activate(appControl("home_tunnel_save"))
 
-    fun enable() = tap(appControl("home_tunnel_enabled", scroll = true))
+    fun enable() = activate(appControl("home_tunnel_enabled", scroll = true))
 
     fun status(config: HomeImportConfigTest, connected: Boolean) {
         find(
@@ -314,25 +314,26 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
 
     private fun reviewInput() {
         appText("Review configuration")
-        tap(appControl("home_tunnel_save"))
+        save()
     }
 
     private fun method(label: String): AccessibilityNodeInfo {
-        clickAddHomeTunnel()
+        activate(appControl("home_tunnel_add", scroll = true))
         return appText(label)
     }
 
-    private fun clickAddHomeTunnel() {
-        val button = appControl("home_tunnel_add", scroll = true)
-        check(
-            button.refresh() && button.isVisibleToUser && button.isEnabled && button.isClickable
-        ) {
-            "Add home tunnel is no longer an actionable control"
+    private fun activate(node: AccessibilityNodeInfo) {
+        check(node.refresh() && node.isVisibleToUser && node.isEnabled) {
+            "Control is no longer visible and enabled: ${node.viewIdResourceName}"
         }
-        // The scroll action can move this node after it first becomes visible.
-        // Deliver its click to the node, rather than tapping a moving coordinate.
-        check(button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            "Add home tunnel rejected its accessibility click"
+        val owner = node.packageName?.toString()
+        val action = AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK
+        val clickable =
+            generateSequence(node) { it.parent }
+                .takeWhile { it.windowId == node.windowId && it.packageName?.toString() == owner }
+                .firstOrNull { it.isVisibleToUser && it.isEnabled && action in it.actionList }
+        check(clickable?.performAction(action.id) == true) {
+            "Control rejected its accessibility click: ${node.viewIdResourceName}"
         }
     }
 
