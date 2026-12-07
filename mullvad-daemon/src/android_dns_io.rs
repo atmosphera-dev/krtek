@@ -24,7 +24,10 @@ fn unavailable() -> io::Error {
 
 #[derive(Clone, Copy)]
 enum Route {
-    Upstream,
+    Upstream {
+        epoch: i64,
+        network: i64,
+    },
     Idle(i64),
     Physical {
         epoch: i64,
@@ -33,19 +36,46 @@ enum Route {
     },
 }
 
-/// Read-only projection of the daemon's existing target-state owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DnsPhase {
+    Disconnected,
+    Transition,
+    Connected,
+}
+
+/// Intent can withdraw a route. Only a matching observed phase can admit one.
 #[derive(Clone)]
-pub(crate) struct DnsTarget(Arc<RwLock<(TargetState, u64)>>);
+pub(crate) struct DnsTarget(Arc<RwLock<DnsState>>);
+
+struct DnsState {
+    intent: TargetState,
+    phase: DnsPhase,
+    epoch: u64,
+}
 
 impl DnsTarget {
     pub(crate) fn new(target: TargetState) -> Self {
-        Self(Arc::new(RwLock::new((target, 0))))
+        Self(Arc::new(RwLock::new(DnsState {
+            intent: target,
+            phase: DnsPhase::Disconnected,
+            epoch: 0,
+        })))
     }
 
     pub(crate) fn publish(&self, target: TargetState) {
         let mut state = self.0.write().unwrap();
-        if state.0 != target {
-            *state = (target, state.1 + 1);
+        if state.intent != target {
+            state.intent = target;
+            state.phase = DnsPhase::Transition;
+            state.epoch += 1;
+        }
+    }
+
+    pub(crate) fn observe(&self, phase: DnsPhase) {
+        let mut state = self.0.write().unwrap();
+        if state.phase != phase {
+            state.phase = phase;
+            state.epoch += 1;
         }
     }
 }
@@ -59,6 +89,7 @@ pub(super) struct PhysicalDns {
 pub(super) trait DnsPlatform: Clone + Send + Sync + Unpin + 'static {
     fn capture_broker(&self) -> &AttachmentBroker;
     fn with_service_capture<T>(&self, action: impl FnOnce(i64) -> io::Result<T>) -> io::Result<T>;
+    fn vpn_default(&self) -> io::Result<i64>;
     fn physical_dns(&self) -> io::Result<Option<PhysicalDns>>;
     fn own_socket(&self, epoch: i64, token: i64, fd: Option<BorrowedFd<'_>>) -> io::Result<bool>;
 }
@@ -98,28 +129,10 @@ impl<P: DnsPlatform> DnsRuntime<P> {
         target: DnsTarget,
         default_servers: impl FnOnce() -> io::Result<Vec<IpAddr>>,
     ) -> io::Result<(Self, Vec<IpAddr>)> {
-        let (state, target_epoch) = *target.0.read().unwrap();
-        let (route, servers) = if state == TargetState::Secured {
-            (Route::Upstream, default_servers()?)
-        } else {
-            with_capture(&platform, |epoch| match epoch {
-                1.. => Ok((Route::Idle(epoch), default_servers()?)),
-                ..0 => {
-                    let physical = platform
-                        .physical_dns()?
-                        .filter(|snapshot| !snapshot.servers.is_empty())
-                        .ok_or_else(unavailable)?;
-                    Ok((
-                        Route::Physical {
-                            epoch,
-                            token: physical.token,
-                            interface: physical.interface,
-                        },
-                        physical.servers,
-                    ))
-                }
-                0 => Err(unavailable()),
-            })?
+        let (route, servers, target_epoch) = {
+            let state = target.0.read().unwrap();
+            let (route, servers) = Self::select_route(&platform, &state, default_servers)?;
+            (route, servers, state.epoch)
         };
         Ok((
             Self {
@@ -133,13 +146,60 @@ impl<P: DnsPlatform> DnsRuntime<P> {
         ))
     }
 
+    fn select_route(
+        platform: &P,
+        state: &DnsState,
+        default_servers: impl FnOnce() -> io::Result<Vec<IpAddr>>,
+    ) -> io::Result<(Route, Vec<IpAddr>)> {
+        match (state.intent, state.phase) {
+            (TargetState::Secured, DnsPhase::Connected) => with_capture(platform, |epoch| {
+                let network = platform.vpn_default()?;
+                if epoch >= 0 || network <= 0 {
+                    return Err(unavailable());
+                }
+                let servers = default_servers()?;
+                if platform.vpn_default()? != network {
+                    return Err(unavailable());
+                }
+                Ok((Route::Upstream { epoch, network }, servers))
+            }),
+            (TargetState::Unsecured, DnsPhase::Disconnected) => {
+                with_capture(platform, |epoch| match epoch {
+                    1.. => Ok((Route::Idle(epoch), default_servers()?)),
+                    ..0 => {
+                        let physical = platform
+                            .physical_dns()?
+                            .filter(|snapshot| !snapshot.servers.is_empty())
+                            .ok_or_else(unavailable)?;
+                        Ok((
+                            Route::Physical {
+                                epoch,
+                                token: physical.token,
+                                interface: physical.interface,
+                            },
+                            physical.servers,
+                        ))
+                    }
+                    0 => Err(unavailable()),
+                })
+            }
+            _ => Err(unavailable()),
+        }
+    }
+
     pub fn run<T>(&self, action: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
         let target = self.target.0.read().unwrap();
-        if target.1 != self.target_epoch {
+        if target.epoch != self.target_epoch {
             return Err(unavailable());
         }
         match self.route {
-            Route::Upstream => action(),
+            Route::Upstream { epoch, network } => with_capture(&self.platform, |actual| {
+                if actual == epoch && self.platform.vpn_default()? == network {
+                    action()
+                } else {
+                    Err(unavailable())
+                }
+            }),
             Route::Idle(expected) => with_capture(&self.platform, |epoch| {
                 if epoch == expected {
                     action()
@@ -169,10 +229,8 @@ impl<P: DnsPlatform> DnsRuntime<P> {
         match self.run(|| Ok(action(live))) {
             Ok(poll) => poll,
             Err(err) => {
-                if matches!(self.route, Route::Physical { .. }) {
-                    // No later poll can revive a socket after authority rejected it.
-                    *socket = None;
-                }
+                // No later poll can revive a socket after authority rejected it.
+                *socket = None;
                 Poll::Ready(Err(err))
             }
         }
@@ -201,6 +259,15 @@ impl<P: DnsPlatform> DnsRuntime<P> {
     {
         let mut future = std::pin::pin!(future);
         poll_fn(|cx| self.run(|| Ok(future.as_mut().poll(cx)))?).await
+    }
+}
+
+impl<P: DnsPlatform> mullvad_api::ConnectionRoute for DnsRuntime<P> {
+    fn with_io(&self, poll: &mut dyn FnMut()) -> io::Result<()> {
+        self.run(|| {
+            poll();
+            Ok(())
+        })
     }
 }
 
@@ -359,11 +426,13 @@ impl<P: DnsPlatform> AsyncWrite for DnsTcp<P> {
             .poll_socket(&mut this.socket, |socket| Pin::new(socket).poll_flush(cx))
     }
 
-    fn poll_close(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.socket.as_mut() {
-            Some(socket) => Pin::new(socket).poll_close(cx),
-            None => Poll::Ready(Ok(())),
+    fn poll_close(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        if this.socket.is_none() {
+            return Poll::Ready(Ok(()));
         }
+        this.runtime
+            .poll_socket(&mut this.socket, |socket| Pin::new(socket).poll_close(cx))
     }
 }
 

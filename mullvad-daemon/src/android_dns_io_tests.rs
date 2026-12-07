@@ -29,6 +29,7 @@ struct Platform(
 
 struct State {
     epoch: i64,
+    vpn_default: i64,
     token: Option<i64>,
     deny_prepare: bool,
     prepared: usize,
@@ -43,6 +44,7 @@ impl Platform {
         Self(
             Arc::new(Mutex::new(State {
                 epoch,
+                vpn_default: 0,
                 token,
                 deny_prepare: false,
                 prepared: 0,
@@ -73,6 +75,11 @@ impl DnsPlatform for Platform {
             interface: 12,
             servers: vec![PHYSICAL],
         }))
+    }
+
+    fn vpn_default(&self) -> io::Result<i64> {
+        assert!(self.2.try_lock().is_err());
+        Ok(self.0.lock().unwrap().vpn_default)
     }
 
     fn own_socket(&self, epoch: i64, token: i64, fd: Option<BorrowedFd<'_>>) -> io::Result<bool> {
@@ -250,12 +257,15 @@ async fn off_unavailable_stale_or_denied_never_falls_back() {
 #[tokio::test]
 async fn mullvad_on_keeps_upstream_servers_and_sockets() {
     let target = DnsTarget::new(TargetState::Secured);
+    target.observe(DnsPhase::Connected);
     let platform = Platform::new(-1, Some(11));
-    let mut physical = platform.0.lock().unwrap();
-    physical.deny_prepare = true;
-    // A secured lookup must not consult the capture monitor or physical authority.
+    {
+        let mut physical = platform.0.lock().unwrap();
+        physical.deny_prepare = true;
+        physical.vpn_default = 7;
+    }
+    // A secured lookup validates the VPN default but never prepares a bypass.
     let adapter = select(&platform, &target, DEFAULT);
-    drop(physical);
     round_trip(&adapter, 0).await;
     target.publish(TargetState::Unsecured);
     target.publish(TargetState::Secured);
@@ -263,6 +273,69 @@ async fn mullvad_on_keeps_upstream_servers_and_sockets() {
         matches!(adapter.run::<()>(|| panic!("retired upstream grant")), Err(e) if e.kind() == io::ErrorKind::NotConnected)
     );
     assert_eq!(platform.0.lock().unwrap().prepared, 0);
+}
+
+#[test]
+fn home_admission_does_not_treat_target_intent_as_dns_route() {
+    let target = DnsTarget::new(TargetState::Unsecured);
+    let platform = Platform::new(1, None);
+    let idle = select(&platform, &target, DEFAULT);
+    target.publish(TargetState::Secured);
+
+    assert_eq!(
+        idle.run(|| Ok(())).unwrap_err().kind(),
+        io::ErrorKind::NotConnected
+    );
+    let defaults = AtomicUsize::new(0);
+    let pending = DnsRuntime::select(platform, target, || {
+        defaults.fetch_add(1, Ordering::Relaxed);
+        Ok(vec![DEFAULT])
+    });
+    assert!(matches!(pending, Err(e) if e.kind() == io::ErrorKind::NotConnected));
+    assert_eq!(defaults.into_inner(), 0);
+}
+
+#[test]
+fn home_admission_dns_connection_retains_its_exact_default_route() {
+    use mullvad_api::ConnectionRoute;
+
+    let target = DnsTarget::new(TargetState::Secured);
+    let platform = Platform::new(1, None);
+    target.observe(DnsPhase::Connected);
+    let denied = || {
+        assert!(matches!(
+            DnsRuntime::select(platform.clone(), target.clone(), || panic!("no proved VPN default")),
+            Err(e) if e.kind() == io::ErrorKind::NotConnected
+        ));
+    };
+    denied();
+    platform.0.lock().unwrap().epoch = -2;
+    denied();
+    platform.0.lock().unwrap().vpn_default = 7;
+    let previous = select(&platform, &target, DEFAULT);
+    let mut polls = 0;
+    previous.with_io(&mut || polls += 1).unwrap();
+    assert_eq!(polls, 1);
+    platform.0.lock().unwrap().vpn_default = 8;
+    let deny_io = |route: &DnsRuntime<Platform>| {
+        assert_eq!(
+            route
+                .with_io(&mut || panic!("stale HTTPS poll"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::NotConnected
+        );
+    };
+    deny_io(&previous);
+    let successor = select(&platform, &target, DEFAULT);
+    target.observe(DnsPhase::Transition);
+    target.observe(DnsPhase::Connected);
+    deny_io(&successor);
+    target.publish(TargetState::Unsecured);
+    denied();
+    target.observe(DnsPhase::Disconnected);
+    platform.0.lock().unwrap().epoch = 3;
+    select(&platform, &target, DEFAULT);
 }
 
 #[tokio::test]

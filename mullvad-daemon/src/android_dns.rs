@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use hickory_resolver::Resolver;
 use hickory_resolver::config::*;
-use mullvad_api::DnsResolver;
+use mullvad_api::{DnsResolver, ResolvedDns};
 use std::{
     io,
     net::SocketAddr,
@@ -14,13 +14,14 @@ use talpid_core::connectivity_listener::ConnectivityListener;
 use talpid_tunnel::packet_attachment::AttachmentBroker;
 use talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform;
 
-pub(crate) use crate::android_dns_io::DnsTarget;
+pub(crate) use crate::android_dns_io::{DnsPhase, DnsTarget};
 use crate::android_dns_io::{DnsPlatform, DnsRuntime, PhysicalDns};
 
 #[derive(Clone)]
 struct AndroidDnsPlatform {
     service: LocalNetworkPlatform,
     broker: AttachmentBroker,
+    connectivity_listener: ConnectivityListener,
 }
 
 impl DnsPlatform for AndroidDnsPlatform {
@@ -46,6 +47,12 @@ impl DnsPlatform for AndroidDnsPlatform {
             }))
     }
 
+    fn vpn_default(&self) -> io::Result<i64> {
+        self.connectivity_listener
+            .current_vpn_dns_handle()
+            .map_err(io::Error::other)
+    }
+
     fn own_socket(&self, epoch: i64, token: i64, fd: Option<BorrowedFd<'_>>) -> io::Result<bool> {
         self.service
             .own_dns_socket(epoch, token, fd.map(|fd| fd.as_raw_fd()))
@@ -58,7 +65,6 @@ impl DnsPlatform for AndroidDnsPlatform {
 /// particularly bad on Android, so we use a non-blocking resolver instead.
 #[derive(Clone)]
 pub struct AndroidDnsResolver {
-    connectivity_listener: ConnectivityListener,
     platform: AndroidDnsPlatform,
     target: DnsTarget,
 }
@@ -71,14 +77,18 @@ impl AndroidDnsResolver {
         target: DnsTarget,
     ) -> Self {
         Self {
-            connectivity_listener,
-            platform: AndroidDnsPlatform { service, broker },
+            platform: AndroidDnsPlatform {
+                service,
+                broker,
+                connectivity_listener,
+            },
             target,
         }
     }
 
     fn upstream_servers(&self) -> io::Result<Vec<std::net::IpAddr>> {
-        self.connectivity_listener
+        self.platform
+            .connectivity_listener
             .current_dns_servers()
             .map_err(|err| io::Error::other(format!("Failed to retrieve current servers: {err}")))
     }
@@ -87,6 +97,10 @@ impl AndroidDnsResolver {
 #[async_trait]
 impl DnsResolver for AndroidDnsResolver {
     async fn resolve(&self, host: String) -> io::Result<Vec<SocketAddr>> {
+        Ok(self.resolve_for_connection(host).await?.addresses)
+    }
+
+    async fn resolve_for_connection(&self, host: String) -> io::Result<ResolvedDns> {
         let (runtime, ips) =
             DnsRuntime::select(self.platform.clone(), self.target.clone(), || {
                 self.upstream_servers()
@@ -108,6 +122,10 @@ impl DnsResolver for AndroidDnsResolver {
             .await
             .map_err(|err| io::Error::other(format!("lookup_ip failed: {err}")))?;
 
-        runtime.run(|| Ok(lookup.iter().map(|ip| (ip, 0).into()).collect()))
+        let addresses = runtime.run(|| Ok(lookup.iter().map(|ip| (ip, 0).into()).collect()))?;
+        Ok(ResolvedDns {
+            addresses,
+            route: Some(Box::new(runtime)),
+        })
     }
 }

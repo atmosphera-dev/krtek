@@ -2,6 +2,7 @@ package net.mullvad.talpid
 
 import android.net.ConnectivityManager
 import android.net.LinkProperties
+import android.net.NetworkCapabilities
 import java.net.InetAddress
 import kotlin.collections.ArrayList
 import kotlinx.coroutines.CoroutineDispatcher
@@ -49,6 +50,17 @@ class ConnectivityListener(
     // Used by JNI
     val currentDnsServers: ArrayList<InetAddress>
         get() = _mutableNetworkState.value?.dnsServers ?: ArrayList()
+
+    // Used by JNI under the service's capture monitor.
+    @Suppress("Unused")
+    fun currentVpnDnsHandle(): Long {
+        val network = connectivityManager.activeNetwork ?: return 0L
+        return matchingVpnDnsHandle(
+            currentDefaultNetworkState?.networkHandle,
+            network.networkHandle,
+            connectivityManager.getNetworkCapabilities(network),
+        )
+    }
 
     @OptIn(FlowPreview::class)
     fun register(scope: CoroutineScope) {
@@ -106,3 +118,12 @@ class ConnectivityListener(
 
     private external fun notifyDefaultNetworkChange(networkState: NetworkState?)
 }
+
+internal fun matchingVpnDnsHandle(
+    cached: Long?,
+    current: Long,
+    capabilities: NetworkCapabilities?,
+): Long =
+    if (cached == current && capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
+        current
+    else 0L

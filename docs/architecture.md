@@ -404,8 +404,12 @@ handover only while that token is still current and the service allows physical
 DNS. The service monitor covers validation and each nonblocking poll; rejected
 I/O closes the prepared socket without fallback. A stock TCP operation already
 submitted to Android is not cancelled when capture appears; new I/O does not
-use the retired grant. Mullvad on uses the upstream default-network resolver
-and socket provider. A daemon target epoch fences results from older attempts.
+use the retired grant. Secured intent withdraws direct authority; it does not
+admit upstream I/O until the tunnel is Connected and the resolver cache matches
+Android's live VPN default. The secured grant retains that network and service
+epoch. A resolution carries its grant into HTTPS connection setup and the HTTP
+connection task, so neither retries nor a cached connection can use a retired
+route. Stable Secured uses the upstream default-network sockets without bypass.
 
 Managed selection and current Local routes are initialized before tunnel startup.
 Normal Connect/Reconnect commands go directly to the upstream tunnel state machine;
