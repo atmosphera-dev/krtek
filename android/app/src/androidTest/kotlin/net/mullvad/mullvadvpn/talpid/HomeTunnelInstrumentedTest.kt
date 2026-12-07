@@ -126,13 +126,17 @@ class HomeTunnelInstrumentedTest {
     @Test
     fun homeLockdownDriver() {
         val token = challenge()
+        val fixture = HomeMatrixFixtureTest(target.filesDir, token, harness::report)
         withResumedMainActivity {
             val lockdown = PartialLockdownSettingsTest(harness::shell)
             check(!lockdown.read()) { "Stage lockdown OFF before this test" }
+            fixture.control("lockdown-arm-relay-witness")
             var failure: Throwable? = null
             try {
                 lockdown.set(true)
                 harness.report("home_lockdown_framework_on", token)
+                // With always-on, enabling lockdown starts the upstream Mullvad tunnel.
+                fixture.control("lockdown-witness-connected")
             } catch (error: Throwable) {
                 failure = error
                 throw error
