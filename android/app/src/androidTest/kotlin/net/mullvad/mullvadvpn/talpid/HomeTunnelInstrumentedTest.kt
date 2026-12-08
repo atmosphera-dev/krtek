@@ -4,13 +4,35 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
-import android.graphics.Rect
-import android.os.Bundle
 import android.os.PersistableBundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsConfiguration
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.v2.runEmptyComposeUiTest
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.runBlocking
@@ -88,21 +110,32 @@ class HomeTunnelInstrumentedTest {
 
     private fun withImportScenario(token: String, block: (HomeImportScenarioTest) -> Unit) {
         val fixture = HomeMatrixFixtureTest(target.filesDir, token, harness::report)
-        withResumedMainActivity {
+        withHomeImportUi { ui ->
             val repository =
                 (target.applicationContext as MullvadApplication)
                     .getKoin()
                     .get<SettingsRepository>()
-            val ui = HomeImportUiTest(harness::shell)
             val audit = HomeImportAuditTest(target, token)
             block(HomeImportScenarioTest(ui, repository, fixture, audit))
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun withHomeImportUi(block: (HomeImportUiTest) -> Unit) = runEmptyComposeUiTest {
+        withResumedMainActivity {
+            try {
+                block(HomeImportUiTest(this))
+            } catch (failure: ComposeTimeoutException) {
+                // Compose failures can include the input tree. Do not retain it.
+                throw AssertionError("Home import did not reach Compose idle")
+            }
         }
     }
 
     @Test
     fun scanPermissionOnlyAfterScan() {
         val token = challenge()
-        withResumedMainActivity {
+        withHomeImportUi { ui ->
             val repository =
                 (target.applicationContext as MullvadApplication)
                     .getKoin()
@@ -113,7 +146,6 @@ class HomeTunnelInstrumentedTest {
                 }
             }
             check(before.homeTunnels.isEmpty()) { "Stage an empty Home profile before this test" }
-            val ui = HomeImportUiTest(harness::shell)
             ui.open()
             ui.denyFirstScan()
             check(repository.settingsUpdates.value?.localNetworkAccess == before) {
@@ -166,40 +198,42 @@ class HomeTunnelInstrumentedTest {
     }
 }
 
-/** Bounded accessibility interactions with the real activity, not Espresso/Compose idling. */
-internal class HomeImportUiTest(private val shell: (String) -> String) {
+/** Compose owns app interactions; UiAutomation is reserved for Android-owned windows. */
+@OptIn(ExperimentalTestApi::class)
+internal class HomeImportUiTest(private val compose: ComposeUiTest) {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target = instrumentation.targetContext
 
     fun open() {
-        activate(appControl("top_bar_settings_button_test_tag"))
-        activate(appControl("vpn_settings_cell_test_tag", scroll = true))
-        activate(appControl("local_network_sharing_entry", scroll = true))
+        clickTag("top_bar_settings_button_test_tag")
+        clickTag("vpn_settings_cell_test_tag", scroll = true)
+        clickTag("local_network_sharing_entry", scroll = true)
     }
 
     fun denyFirstScan() {
         // The import sheet must already be in the active app window before permission is requested.
-        val scan = method("Scan QR code")
+        openMethods()
         check(!cameraGranted())
-        activate(scan)
-        activate(permissionButton("permission_deny_button"))
-        appControl("home_tunnel_add", scroll = true)
+        clickMethod("Scan QR code", opensSystemWindow = true)
+        choosePermission("permission_deny_button")
+        requireAppTag("home_tunnel_add", scroll = true)
         check(!cameraGranted()) { "Camera permission was granted after denial" }
     }
 
     fun scan(requestGrant: Boolean) {
-        val scan = method("Scan QR code")
+        openMethods()
         check(cameraGranted() != requestGrant)
-        activate(scan)
-        if (requestGrant) activate(permissionButton("permission_allow_foreground_only_button"))
-        appText("Point the camera at a WireGuard configuration QR code.")
+        clickMethod("Scan QR code", opensSystemWindow = requestGrant)
+        if (requestGrant) choosePermission("permission_allow_foreground_only_button")
+        requireAppText("Point the camera at a WireGuard configuration QR code.")
         check(cameraGranted())
     }
 
     fun paste(config: String) {
-        activate(method("Paste configuration"))
+        openMethods()
+        clickMethod("Paste configuration")
         val field = editorField("WireGuard configuration")
-        tap(field)
+        appStep("focus paste field") { activateApp(field) }
         val clipboard = checkNotNull(target.getSystemService(ClipboardManager::class.java))
         val clip = ClipData.newPlainText("WireGuard configuration", config)
         clip.description.extras =
@@ -208,12 +242,17 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
             }
         clipboard.setPrimaryClip(clip)
         try {
-            val paste = AccessibilityNodeInfo.AccessibilityAction.ACTION_PASTE
-            val focused =
-                find("focused import field", setOf(target.packageName)) {
-                    it.isEditable && it.isFocused && paste in it.actionList
+            appStep("clipboard paste") {
+                check(
+                    field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
+                ) {
+                    "Paste field did not receive focus"
                 }
-            check(focused.performAction(paste.id)) { "Clipboard paste was not accepted" }
+                field.performSemanticsAction(SemanticsActions.PasteText) { action ->
+                    check(action()) { "Clipboard paste was not accepted" }
+                }
+                completeAppAction()
+            }
         } finally {
             clipboard.clearPrimaryClip()
         }
@@ -221,23 +260,24 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
     }
 
     fun manual(fields: Map<String, String>) {
-        activate(method("Enter manually"))
+        openMethods()
+        clickMethod("Enter manually")
         for ((label, value) in fields) {
-            val node = editorField(label)
-            val input =
-                Bundle().apply {
-                    putCharSequence(
-                        AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                        value,
-                    )
+            appStep("manual text entry: $label") {
+                val field = editorField(label)
+                field.performSemanticsAction(SemanticsActions.SetText) { action ->
+                    check(action(AnnotatedString(value))) { "Manual text entry failed: $label" }
                 }
-            check(node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, input)) {
-                "Manual text entry failed: $label"
-            }
-            if (label == "Private key" || label == "Preshared key (optional)") {
-                val refreshed = checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)
-                check(nodes(refreshed).none { it.text?.contains(value) == true }) {
-                    "Manual secret field lost its masking"
+                completeAppAction()
+                if (label == "Private key" || label == "Preshared key (optional)") {
+                    check(
+                        field.fetchSemanticsNode().config.contains(SemanticsProperties.Password)
+                    ) {
+                        "Manual secret field lost its password semantics"
+                    }
+                    auditAppText { text ->
+                        check(!text.contains(value)) { "Manual secret field lost its masking" }
+                    }
                 }
             }
         }
@@ -245,88 +285,198 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
     }
 
     fun document() {
-        activate(method("Choose .conf file"))
-        activate(
-            find("staged WireGuard document", DOCUMENT_PICKERS, scroll = true) {
+        openMethods()
+        clickMethod("Choose .conf file", opensSystemWindow = true)
+        activateSystemControl(
+            findSystemControl("staged WireGuard document", DOCUMENT_PICKERS, scroll = true) {
                 it.text?.toString() == "krtek-import.conf"
-            }
+            },
+            DOCUMENT_PICKERS,
         )
     }
 
     fun preview(config: HomeImportConfigTest) {
         // Do not inspect the outgoing input screen: paste intentionally contains the source text.
-        appText("Review home tunnel")
-        appText(config.endpoint, audit = config::checkUiText)
-        appText(config.address, audit = config::checkUiText)
-        appText("Keys are hidden.", audit = config::checkUiText)
-        appText(config.dns, audit = config::checkUiText)
-        appControl("home_tunnel_route_${config.route}", scroll = true, audit = config::checkUiText)
-        appText(
+        requireAppText("Review home tunnel")
+        requireAppText(config.endpoint, audit = config::checkUiText)
+        requireAppText(config.address, audit = config::checkUiText)
+        requireAppText("Keys are hidden.", audit = config::checkUiText)
+        requireAppText(config.dns, audit = config::checkUiText)
+        requireAppTag(
+            "home_tunnel_route_${config.route}",
+            scroll = true,
+            audit = config::checkUiText,
+        )
+        requireAppText(
             "The home tunnel stays off until you turn it on.",
             scroll = true,
             audit = config::checkUiText,
         )
     }
 
-    fun selectRoute(config: HomeImportConfigTest) {
-        val route =
-            appControl(
-                "home_tunnel_route_${config.route}",
+    fun selectRoute(config: HomeImportConfigTest) =
+        appStep("Home route choice") {
+            val route =
+                findApp(
+                    hasTestTag("home_tunnel_route_${config.route}"),
+                    scroll = true,
+                    audit = config::checkUiText,
+                )
+            val semantics = route.fetchSemanticsNode().config
+            val state = semantics.getOrNull(SemanticsProperties.ToggleableState)
+            check(state != null && semantics.getOrNull(SemanticsProperties.Role) == Role.Checkbox) {
+                "Home route choice was not a checkbox"
+            }
+            if (state != ToggleableState.On) activateApp(route)
+        }
+
+    fun cancel() {
+        clickTag("home_tunnel_cancel")
+        requireAppTag("home_tunnel_add", scroll = true)
+    }
+
+    fun save() = clickTag("home_tunnel_save")
+
+    fun enable() = clickTag("home_tunnel_enabled", scroll = true)
+
+    fun status(config: HomeImportConfigTest, connected: Boolean) =
+        appStep("Home connection status") {
+            val statusText =
+                SemanticsMatcher("expected Home status") { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                        if (connected) it.text.startsWith("Connected. Last handshake ")
+                        else it.text == "Off"
+                    }
+                }
+            findApp(
+                hasTestTag("home_tunnel_status") and statusText,
                 scroll = true,
                 audit = config::checkUiText,
             )
-        check(route.isCheckable) { "Home route choice was not a checkbox" }
-        if (
-            AccessibilityNodeInfoCompat.wrap(route).checked !=
-                AccessibilityNodeInfoCompat.CHECKED_STATE_TRUE
-        ) {
-            activate(route)
+            Unit
         }
-    }
 
-    fun cancel() {
-        activate(appControl("home_tunnel_cancel"))
-        appControl("home_tunnel_add", scroll = true)
-    }
-
-    fun save() = activate(appControl("home_tunnel_save"))
-
-    fun enable() = activate(appControl("home_tunnel_enabled", scroll = true))
-
-    fun status(config: HomeImportConfigTest, connected: Boolean) {
-        find(
-            "Home connection status",
-            setOf(target.packageName),
-            scroll = true,
-            audit = config::checkUiText,
-        ) {
-            it.viewIdResourceName == "home_tunnel_status" &&
-                if (connected) it.text?.startsWith("Connected. Last handshake ") == true
-                else it.text?.toString() == "Off"
+    private fun editorField(label: String): SemanticsNodeInteraction =
+        appStep("editable field: $label") {
+            val text = hasText(label)
+            findApp(hasSetTextAction() and (text or hasAnyDescendant(text)), scroll = true)
         }
-    }
-
-    private fun editorField(label: String): AccessibilityNodeInfo {
-        val node = appText(label, scroll = true)
-        return generateSequence(node) { it.parent }.firstOrNull { it.isEditable }
-            ?: error("Editable control did not render: $label")
-    }
 
     private fun reviewInput() {
-        appText("Review configuration")
+        requireAppText("Review configuration")
         save()
     }
 
-    private fun method(label: String): AccessibilityNodeInfo {
-        activate(appControl("home_tunnel_add", scroll = true))
-        return appText(label)
+    private fun openMethods() = clickTag("home_tunnel_add", scroll = true)
+
+    private fun clickMethod(label: String, opensSystemWindow: Boolean = false) =
+        appStep(label) { activateApp(findApp(hasText(label)), settle = !opensSystemWindow) }
+
+    private fun clickTag(tag: String, scroll: Boolean = false) =
+        appStep(tag) { activateApp(findApp(hasTestTag(tag), scroll = scroll)) }
+
+    private fun requireAppTag(
+        tag: String,
+        scroll: Boolean = false,
+        audit: ((CharSequence) -> Unit)? = null,
+    ) {
+        appStep(tag) { findApp(hasTestTag(tag), scroll, audit) }
     }
 
-    private fun activate(node: AccessibilityNodeInfo) {
+    private fun requireAppText(
+        text: String,
+        scroll: Boolean = false,
+        audit: ((CharSequence) -> Unit)? = null,
+    ) {
+        appStep("rendered Home text") { findApp(hasText(text), scroll, audit) }
+    }
+
+    private fun findApp(
+        matcher: SemanticsMatcher,
+        scroll: Boolean = false,
+        audit: ((CharSequence) -> Unit)? = null,
+    ): SemanticsNodeInteraction {
+        val matches = compose.onAllNodes(matcher, useUnmergedTree = true)
+        if (scroll && matches.fetchSemanticsNodes().isEmpty()) {
+            val lists = compose.onAllNodes(hasScrollToIndexAction())
+            if (lists.fetchSemanticsNodes().size == 1) lists[0].performScrollToNode(matcher)
+        }
+        compose.waitUntil(timeoutMillis = 15_000) {
+            audit?.let(::auditAppText)
+            matches.fetchSemanticsNodes().isNotEmpty()
+        }
+        check(matches.fetchSemanticsNodes().size == 1) { "Ambiguous Home control" }
+        val node = compose.onNode(matcher, useUnmergedTree = true)
+        if (
+            scroll &&
+                generateSequence(node.fetchSemanticsNode().parent) { it.parent }
+                    .any {
+                        it.config.contains(SemanticsActions.ScrollBy)
+                    }
+        ) {
+            node.performScrollTo()
+        }
+        audit?.let(::auditAppText)
+        return node.assertIsDisplayed().assertIsEnabled()
+    }
+
+    private fun activateApp(control: SemanticsNodeInteraction, settle: Boolean = true) {
+        val owner =
+            TaggedActionResolver.resolve(
+                control.fetchSemanticsNode(),
+                SemanticsNode::children,
+                SemanticsNode::parent,
+                { it.config.getOrNull(SemanticsActions.OnClick)?.action != null },
+                { it.config.contains(SemanticsProperties.ToggleableState) },
+                { "id=${it.id}" },
+            )
+        val node =
+            compose.onNode(
+                SemanticsMatcher("Home action owner") { it.id == owner.id },
+                useUnmergedTree = true,
+            )
+        check(
+            node.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action != null
+        ) {
+            "Home action owner has no live OnClick"
+        }
+        // Android performClick injects a tap, so a moving modal can still miss the resolved owner.
+        node.assertIsDisplayed().assertIsEnabled().performSemanticsAction(
+            SemanticsActions.OnClick
+        ) { click ->
+            check(click()) { "Home action owner rejected OnClick" }
+        }
+        if (settle) completeAppAction()
+    }
+
+    private fun completeAppAction() =
+        ExternalUiActionCompletion.settle(instrumentation::waitForIdleSync, compose::waitForIdle)
+
+    private fun auditAppText(audit: (CharSequence) -> Unit) {
+        val any = SemanticsMatcher("all Home semantics") { true }
+        compose.onAllNodes(any, useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
+            renderedHomeText(node.config).forEach(audit)
+        }
+    }
+
+    private fun <T> appStep(label: String, block: () -> T): T =
+        try {
+            block()
+        } catch (failure: AssertionError) {
+            // A Compose assertion can dump raw input from the tree. Keep the step name only.
+            throw AssertionError(
+                "Home Compose step failed: $label (${failure.javaClass.simpleName})"
+            )
+        } catch (failure: ComposeTimeoutException) {
+            throw AssertionError("Home Compose step timed out: $label")
+        }
+
+    private fun activateSystemControl(node: AccessibilityNodeInfo, packages: Set<String>) {
         check(node.refresh() && node.isVisibleToUser && node.isEnabled) {
-            "Control is no longer visible and enabled: ${node.viewIdResourceName}"
+            "Android control is no longer visible and enabled"
         }
         val owner = node.packageName?.toString()
+        check(owner in packages) { "Android control changed package" }
         val action = AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK
         val clickable =
             generateSequence(node) { it.parent }
@@ -337,63 +487,58 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
         }
     }
 
-    private fun permissionButton(resource: String) =
-        find(resource, PERMISSION_CONTROLLERS) {
-            it.viewIdResourceName?.endsWith(":id/$resource") == true
+    private fun choosePermission(resource: String) {
+        val node =
+            findSystemControl(resource, PERMISSION_CONTROLLERS) {
+                it.viewIdResourceName?.endsWith(":id/$resource") == true
+            }
+        activateSystemControl(node, PERMISSION_CONTROLLERS)
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (
+                instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() ==
+                    target.packageName
+            )
+                return
+            SystemClock.sleep(50)
         }
+        error("Android permission dialog did not return control to the app")
+    }
 
     private fun cameraGranted() =
         target.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
-    private fun appControl(
-        tag: String,
-        scroll: Boolean = false,
-        audit: (CharSequence?) -> Unit = {},
-    ): AccessibilityNodeInfo =
-        find(tag, setOf(target.packageName), scroll, audit) { it.viewIdResourceName == tag }
-
-    private fun appText(
-        text: String,
-        scroll: Boolean = false,
-        audit: (CharSequence?) -> Unit = {},
-    ): AccessibilityNodeInfo =
-        find("app text", setOf(target.packageName), scroll, audit) {
-            it.text?.toString() == text || it.hintText?.toString() == text
-        }
-
-    private fun find(
+    private fun findSystemControl(
         label: String,
         owners: Set<String>,
         scroll: Boolean = false,
-        audit: (CharSequence?) -> Unit = {},
         predicate: (AccessibilityNodeInfo) -> Boolean,
     ): AccessibilityNodeInfo {
-        val deadline = SystemClock.elapsedRealtime() + 15_000
         var nextScroll = 0L
-        while (SystemClock.elapsedRealtime() < deadline) {
-            val root = instrumentation.uiAutomation.rootInActiveWindow
-            if (root != null && root.packageName?.toString() in owners) {
-                val nodes = nodes(root)
-                nodes.forEach {
-                    audit(it.text)
-                    audit(it.contentDescription)
-                    audit(it.hintText)
-                }
-                nodes
-                    .firstOrNull { it.isVisibleToUser && it.isEnabled && predicate(it) }
-                    ?.let {
-                        return it
+        var match: AccessibilityNodeInfo? = null
+        try {
+            // The document request launches from a LaunchedEffect in the next composition.
+            // Drive Compose's clock while waiting for the real Android-owned window.
+            compose.waitUntil(timeoutMillis = 15_000) {
+                val root = instrumentation.uiAutomation.rootInActiveWindow
+                if (root != null && root.packageName?.toString() in owners) {
+                    val nodes = nodes(root)
+                    match = nodes.firstOrNull {
+                        it.isVisibleToUser && it.isEnabled && predicate(it)
                     }
-                if (scroll && SystemClock.elapsedRealtime() >= nextScroll) {
-                    nodes
-                        .firstOrNull { it.isScrollable }
-                        ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-                    nextScroll = SystemClock.elapsedRealtime() + 350
+                    if (match == null && scroll && SystemClock.elapsedRealtime() >= nextScroll) {
+                        nodes
+                            .firstOrNull { it.isScrollable }
+                            ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                        nextScroll = SystemClock.elapsedRealtime() + 350
+                    }
                 }
+                match != null
             }
-            SystemClock.sleep(50)
+        } catch (_: ComposeTimeoutException) {
+            error("Expected control did not render: $label")
         }
-        error("Expected control did not render: $label")
+        return checkNotNull(match)
     }
 
     private fun nodes(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> = buildList {
@@ -406,16 +551,33 @@ internal class HomeImportUiTest(private val shell: (String) -> String) {
         }
     }
 
-    private fun tap(node: AccessibilityNodeInfo) {
-        check(node.refresh()) { "Control left the active window" }
-        val bounds = Rect().also(node::getBoundsInScreen)
-        check(!bounds.isEmpty) { "Control has no visible bounds" }
-        shell("input tap ${bounds.centerX()} ${bounds.centerY()}")
-    }
-
     private companion object {
         val PERMISSION_CONTROLLERS =
             setOf("com.android.permissioncontroller", "com.google.android.permissioncontroller")
         val DOCUMENT_PICKERS = setOf("com.android.documentsui", "com.google.android.documentsui")
+    }
+}
+
+/** EditableText is visually transformed; InputText is the raw backing value, not UI. */
+private fun renderedHomeText(semantics: SemanticsConfiguration): List<CharSequence> = buildList {
+    addAll(semantics.getOrNull(SemanticsProperties.Text).orEmpty())
+    semantics.getOrNull(SemanticsProperties.EditableText)?.let(::add)
+    addAll(semantics.getOrNull(SemanticsProperties.ContentDescription).orEmpty())
+}
+
+class HomeImportRenderedSemanticsTest {
+    @Test
+    fun auditsTransformedTextAndDescriptionsWithoutReadingTheRawEditorValue() {
+        val semantics =
+            SemanticsConfiguration().apply {
+                this[SemanticsProperties.Text] = listOf(AnnotatedString("Private key"))
+                this[SemanticsProperties.ContentDescription] = listOf("Field description")
+                this[SemanticsProperties.EditableText] = AnnotatedString("***")
+                this[SemanticsProperties.InputText] = AnnotatedString("raw test canary")
+            }
+        assertEquals(
+            listOf("Private key", "***", "Field description"),
+            renderedHomeText(semantics).map(CharSequence::toString),
+        )
     }
 }
