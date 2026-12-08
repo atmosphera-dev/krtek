@@ -8,8 +8,11 @@ use mullvad_types::account::{AccountData, AccountNumber, VoucherSubmission};
 use mullvad_types::account::{PlayExternalObfuscatedAccountId, PlayPurchase};
 use proxy::{ApiConnectionMode, ConnectionModeSource};
 use std::sync::LazyLock;
-use std::{collections::BTreeMap, future::Future, io, net::SocketAddr, path::Path, sync::Arc};
+use std::{
+    collections::BTreeMap, future::Future, io, net::SocketAddr, path::Path, pin::Pin, sync::Arc,
+};
 use talpid_error::ErrorExt;
+use tokio::net::TcpSocket;
 use tracing::{Instrument, Level, instrument, trace_span};
 
 pub mod availability;
@@ -356,10 +359,22 @@ pub struct ResolvedDns {
     pub route: Option<Box<dyn ConnectionRoute>>,
 }
 
-/// Authorizes one nonblocking poll before any I/O is submitted. No await may
-/// hold a grant across polls.
+/// The exact route granted by DNS for a REST connection.
 pub trait ConnectionRoute: Send + Sync {
+    /// Authorize one nonblocking poll before any I/O is submitted. No lock or
+    /// guard may be held across polls.
     fn with_io(&self, poll: &mut dyn FnMut()) -> io::Result<()>;
+
+    /// Prepare the unconnected socket for this route and its actual first hop.
+    ///
+    /// The connector calls this only inside the same route's `with_io` guard,
+    /// before submitting `connect`. Implementations must not reacquire locks
+    /// already held by `with_io`. An error drops the socket without connecting.
+    fn prepare_tcp_socket(&self, socket: &TcpSocket, peer: SocketAddr) -> io::Result<()>;
+
+    /// Wake pending I/O when this grant is revoked. This is polled outside
+    /// `with_io` and must also resolve for waiters that start after revocation.
+    fn revoked(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
 }
 
 /// DNS resolver that relies on `ToSocketAddrs` (`getaddrinfo`).

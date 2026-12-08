@@ -419,7 +419,13 @@ admit upstream I/O until the tunnel is Connected and the resolver cache matches
 Android's live VPN default. The secured grant retains that network and service
 epoch. A resolution carries its grant into HTTPS connection setup and the HTTP
 connection task, so neither retries nor a cached connection can use a retired
-route. Stable Secured uses the upstream default-network sockets without bypass.
+route. GeoIP prepares the unconnected TCP descriptor on that grant's exact
+kernel interface before connect; netd VPN network selection alone can still
+fall through. Managed Disconnected uses the authorized protected physical
+network. Stable Secured selects the observed VPN interface without bypass.
+Revoking target or route authority retires pending and cached connections even
+if the socket is not ready. The interface pin also constrains autonomous TCP
+retries while cancellation propagates. A failed pin never retries unbound.
 
 Managed selection and current Local routes are initialized before tunnel startup.
 Normal Connect/Reconnect commands go directly to the upstream tunnel state machine;

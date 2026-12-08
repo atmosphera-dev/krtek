@@ -17,6 +17,7 @@ use std::{
 };
 use talpid_tunnel::packet_attachment::AttachmentBroker;
 use tokio::net::{TcpSocket, TcpStream, UdpSocket};
+use tokio::sync::watch;
 
 fn unavailable() -> io::Error {
     io::Error::new(io::ErrorKind::NotConnected, "Android DNS route unavailable")
@@ -45,7 +46,7 @@ pub(crate) enum DnsPhase {
 
 /// Intent can withdraw a route. Only a matching observed phase can admit one.
 #[derive(Clone)]
-pub(crate) struct DnsTarget(Arc<RwLock<DnsState>>);
+pub(crate) struct DnsTarget(Arc<RwLock<DnsState>>, watch::Sender<u64>);
 
 struct DnsState {
     intent: TargetState,
@@ -55,11 +56,14 @@ struct DnsState {
 
 impl DnsTarget {
     pub(crate) fn new(target: TargetState) -> Self {
-        Self(Arc::new(RwLock::new(DnsState {
-            intent: target,
-            phase: DnsPhase::Disconnected,
-            epoch: 0,
-        })))
+        Self(
+            Arc::new(RwLock::new(DnsState {
+                intent: target,
+                phase: DnsPhase::Disconnected,
+                epoch: 0,
+            })),
+            watch::channel(0).0,
+        )
     }
 
     pub(crate) fn publish(&self, target: TargetState) {
@@ -68,6 +72,7 @@ impl DnsTarget {
             state.intent = target;
             state.phase = DnsPhase::Transition;
             state.epoch += 1;
+            self.1.send_replace(state.epoch);
         }
     }
 
@@ -76,6 +81,7 @@ impl DnsTarget {
         if state.phase != phase {
             state.phase = phase;
             state.epoch += 1;
+            self.1.send_replace(state.epoch);
         }
     }
 }
@@ -92,6 +98,8 @@ pub(super) trait DnsPlatform: Clone + Send + Sync + Unpin + 'static {
     fn vpn_default(&self) -> io::Result<i64>;
     fn physical_dns(&self) -> io::Result<Option<PhysicalDns>>;
     fn own_socket(&self, epoch: i64, token: i64, fd: Option<BorrowedFd<'_>>) -> io::Result<bool>;
+    fn geoip_default(&self, vpn: bool) -> io::Result<Option<(i64, u32)>>;
+    fn bind_geoip_interface(&self, fd: BorrowedFd<'_>, interface: u32) -> io::Result<()>;
 }
 
 fn with_capture<P: DnsPlatform, T>(
@@ -121,6 +129,7 @@ pub(super) struct DnsRuntime<P> {
     target: DnsTarget,
     target_epoch: u64,
     route: Route,
+    geoip_default: Option<(i64, u32)>,
 }
 
 impl<P: DnsPlatform> DnsRuntime<P> {
@@ -129,10 +138,21 @@ impl<P: DnsPlatform> DnsRuntime<P> {
         target: DnsTarget,
         default_servers: impl FnOnce() -> io::Result<Vec<IpAddr>>,
     ) -> io::Result<(Self, Vec<IpAddr>)> {
-        let (route, servers, target_epoch) = {
+        let (route, servers, target_epoch, geoip_default) = {
             let state = target.0.read().unwrap();
             let (route, servers) = Self::select_route(&platform, &state, default_servers)?;
-            (route, servers, state.epoch)
+            // Failure to attest an HTTPS interface does not change which DNS
+            // queries were eligible. It prevents use of their result for TCP.
+            let default = match route {
+                Route::Idle(_) => platform.geoip_default(false).ok().flatten(),
+                Route::Upstream { network, .. } => platform
+                    .geoip_default(true)
+                    .ok()
+                    .flatten()
+                    .filter(|(actual, _)| *actual == network),
+                Route::Physical { .. } => None,
+            };
+            (route, servers, state.epoch, default)
         };
         Ok((
             Self {
@@ -141,6 +161,7 @@ impl<P: DnsPlatform> DnsRuntime<P> {
                 target,
                 target_epoch,
                 route,
+                geoip_default,
             },
             servers,
         ))
@@ -260,14 +281,73 @@ impl<P: DnsPlatform> DnsRuntime<P> {
         let mut future = std::pin::pin!(future);
         poll_fn(|cx| self.run(|| Ok(future.as_mut().poll(cx)))?).await
     }
+
+    fn geoip_interface(&self) -> io::Result<u32> {
+        match self.route {
+            Route::Physical { interface, .. } if interface != 0 => Ok(interface),
+            Route::Idle(_) | Route::Upstream { .. } => {
+                let expected = self.geoip_default.ok_or_else(unavailable)?;
+                let vpn = matches!(self.route, Route::Upstream { .. });
+                if expected.1 != 0 && self.platform.geoip_default(vpn)? == Some(expected) {
+                    Ok(expected.1)
+                } else {
+                    Err(unavailable())
+                }
+            }
+            Route::Physical { .. } => Err(unavailable()),
+        }
+    }
+
+    fn prepare_geoip(&self, socket: &TcpSocket) -> io::Result<()> {
+        // Called from the connector under `run`; do not take the target or
+        // broker lock a second time. No traffic is submitted until this returns.
+        let interface = self.geoip_interface()?;
+        self.platform
+            .bind_geoip_interface(socket.as_fd(), interface)?;
+        if let Route::Physical { epoch, token, .. } = self.route {
+            self.check_socket(epoch, token, Some(socket.as_fd()))?;
+        }
+        if self.geoip_interface()? != interface {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
+
+    async fn wait_geoip_revoked(&self) {
+        let mut target = self.target.1.subscribe();
+        let mut capture = self.platform.capture_broker().changes();
+        loop {
+            if self.run(|| self.geoip_interface()).is_err() {
+                return;
+            }
+            // Target edits and native capture changes wake immediately. The
+            // service/ConnectivityManager lookups have no common async event
+            // on this side of JNI; recheck them even if the FD never wakes.
+            // The kernel interface pin, not this check, fences autonomous I/O.
+            tokio::select! {
+                result = target.changed() => if result.is_err() { return },
+                result = capture.changed() => if result.is_err() { return },
+                _ = tokio::time::sleep(Duration::from_millis(250)) => {},
+            }
+        }
+    }
 }
 
 impl<P: DnsPlatform> mullvad_api::ConnectionRoute for DnsRuntime<P> {
     fn with_io(&self, poll: &mut dyn FnMut()) -> io::Result<()> {
         self.run(|| {
+            self.geoip_interface()?;
             poll();
             Ok(())
         })
+    }
+
+    fn prepare_tcp_socket(&self, socket: &TcpSocket, _peer: SocketAddr) -> io::Result<()> {
+        self.prepare_geoip(socket)
+    }
+
+    fn revoked(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.wait_geoip_revoked())
     }
 }
 
