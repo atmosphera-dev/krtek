@@ -1,11 +1,14 @@
 //! One Android-facing DNS alias without upstream or physical authority.
 
 use super::AndroidTunConfig;
-use ipnetwork::IpNetwork;
+use ipnetwork::{IpNetwork, Ipv4Network};
 use std::net::{IpAddr, Ipv4Addr};
 
+const MANAGED_HOME_DNS_V4: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 53);
 /// This endpoint is routed to the capture, not assigned as a TUN source.
-pub const MANAGED_HOME_DNS: IpAddr = IpAddr::V4(Ipv4Addr::new(198, 18, 0, 53));
+pub const MANAGED_HOME_DNS: IpAddr = IpAddr::V4(MANAGED_HOME_DNS_V4);
+pub(crate) const MANAGED_HOME_DNS_ROUTE: IpNetwork =
+    IpNetwork::V4(Ipv4Network::new_checked(MANAGED_HOME_DNS_V4, 32).unwrap());
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[error("the fixed Home DNS endpoint is unavailable in this capture")]
@@ -35,9 +38,14 @@ impl ManagedHomeDnsProjection {
             return Err(ManagedHomeDnsUnavailable);
         }
         let original_dns = std::mem::replace(&mut capture.dns_servers, vec![MANAGED_HOME_DNS]);
-        capture.routes.push(MANAGED_HOME_DNS.into());
+        let mut capture = capture.normalized();
+        // Coverage normalization may drop redundant routes, but Android must
+        // receive the alias host route explicitly even under a covering route.
+        if let Err(index) = capture.routes.binary_search(&MANAGED_HOME_DNS_ROUTE) {
+            capture.routes.insert(index, MANAGED_HOME_DNS_ROUTE);
+        }
         Ok(Self {
-            capture: capture.normalized(),
+            capture,
             original_dns,
         })
     }

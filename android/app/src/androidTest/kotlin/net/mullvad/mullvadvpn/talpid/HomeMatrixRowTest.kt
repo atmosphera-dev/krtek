@@ -120,9 +120,11 @@ internal class HomeMatrixRowTest(
         dnsPair("listed-restored", suffix, "home")
         unlistedDnsPair("unlisted", ordinaryAllowed)
         mullvad.withLockdownInverted(row.lockdown) {
+            if (row.witnessInvertedOff) fixture.control("lockdown-off-open")
             fixture.mark("lockdown-inverted")
             dnsPair("listed-lockdown-inverted", suffix, "home")
             unlistedDnsPair("unlisted-lockdown-inverted", row.mullvad || row.lockdown)
+            if (row.witnessInvertedOff) fixture.control("lockdown-off-close")
         }
         fixture.mark("lockdown-restored")
     }

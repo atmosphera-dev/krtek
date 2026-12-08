@@ -544,20 +544,19 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                     .secured_config()
                     .zip(config.secured_config())
                     && observed.same_android_config(intended)
-                {
-                    let result = epoch
-                        .observation
-                        .checked(|| {
-                            config.request().map_or(Ok(()), |request| {
-                                lease
-                                    .acknowledge_router_request(request, Some((observed, intended)))
+                    && let Some(result) =
+                        epoch
+                            .observation
+                            .reuse(config.required_managed_route(), || {
+                                config.request().map_or(Ok(()), |request| {
+                                    lease.acknowledge_router_request(
+                                        request,
+                                        Some((observed, intended)),
+                                    )
+                                })
                             })
-                        })
-                        .unwrap_or(Err(
-                            crate::packet_attachment::AttachmentError::CaptureUnready,
-                        ))
-                        .map_err(failure);
-                    let result = configuration_result(&broker, &config, result);
+                {
+                    let result = configuration_result(&broker, &config, result.map_err(failure));
                     if result.is_ok() {
                         epoch.config = config;
                         epoch.applied = None;

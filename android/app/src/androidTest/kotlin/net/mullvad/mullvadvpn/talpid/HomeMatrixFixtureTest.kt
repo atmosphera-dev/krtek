@@ -106,6 +106,11 @@ internal class HomeMatrixFixtureTest(
 internal class HomeMatrixInputsTest(private val args: Bundle) {
     val mullvad = switch("mullvad")
     val lockdown = switch("lockdown")
+    val witnessInvertedOff =
+        args.getString("home_witness_inverted_off")?.let {
+            require(it == "on" && !mullvad && lockdown)
+            true
+        } ?: false
     val family = required("family").toInt().also { require(it == 4 || it == 6) }
     val familyBytes = if (family == 4) 4 else 16
     val endpoints = mapOf(4 to address("home_peer4", 4), 6 to address("home_peer6", 6))

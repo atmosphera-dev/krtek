@@ -110,6 +110,12 @@ remain necessary; DNS does not rewrite URLs, SNI or service identity.
   opportunistic plaintext query, as in stock mode. Strict is unchanged.
   The settings button opens Android's network settings, where Private DNS is
   found; Android has no public direct link.
+- Temporary managed-Home limitation: the VPN explicitly routes
+  `198.18.0.53/32` in every managed-Home profile. When Android replaces its VPN
+  during a lockdown toggle, Android's own Automatic Private DNS validator can
+  still send a payload-free TCP SYN to `198.18.0.53:853` on the physical
+  network. This is not Krtek forwarding or permission for a DNS query, TLS
+  data, or any other traffic outside the VPN.
 - Android 9 pauses split DNS while Mullvad is off; see Implementation status.
 - Apps outside Krtek's captured UID range or using hardcoded resolvers are not
   universally confined by this feature.

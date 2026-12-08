@@ -255,6 +255,7 @@ mod tests {
         let before = partial.android_config().unwrap();
         let mut after = before.clone();
         after.dns_servers = vec!["10.64.0.1".parse().unwrap()];
+        after.routes.extend([IpNetwork::from(MANAGED_HOME_DNS); 2]);
         let off = ManagedHomeDnsProjection::new(before.clone(), &[]).unwrap();
         let connecting = ManagedHomeDnsProjection::new(after.clone(), &[]).unwrap();
         assert_eq!(off.original_dns, before.dns_servers);
@@ -262,6 +263,8 @@ mod tests {
         assert_eq!(off.capture, connecting.capture);
         let mut expected = before;
         expected.dns_servers = vec![MANAGED_HOME_DNS];
+        expected.routes.push(MANAGED_HOME_DNS.into());
+        expected.routes.sort();
         assert_eq!(off.capture, expected);
 
         after.mtu += 1;

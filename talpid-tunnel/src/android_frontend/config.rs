@@ -2,7 +2,10 @@ use crate::{
     packet_attachment::{AttachmentBroker, PendingCaptureRequest},
     tun_provider::{
         AndroidTunConfig, TunConfig,
-        managed_home_dns::{MANAGED_HOME_DNS, ManagedHomeDnsProjection, ManagedHomeDnsUnavailable},
+        managed_home_dns::{
+            MANAGED_HOME_DNS, MANAGED_HOME_DNS_ROUTE, ManagedHomeDnsProjection,
+            ManagedHomeDnsUnavailable,
+        },
     },
 };
 use ipnetwork::IpNetwork;
@@ -92,6 +95,10 @@ impl CaptureConfig {
             Self::ManagedHome(managed) => managed.intent.is_partial(),
             _ => false,
         }
+    }
+
+    pub(super) fn required_managed_route(&self) -> Option<IpNetwork> {
+        matches!(self, Self::ManagedHome(_)).then_some(MANAGED_HOME_DNS_ROUTE)
     }
 
     pub(super) fn managed_home_resolvers(&self, advertised: &[IpAddr]) -> Option<&[IpAddr]> {
