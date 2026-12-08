@@ -102,8 +102,14 @@ remain necessary; DNS does not rewrite URLs, SNI or service identity.
   (DNS over HTTPS, for example Chrome's Secure DNS) do not use the plain DNS
   endpoint, so they skip split DNS. Turn them off to rely on split DNS; Krtek
   must not change them silently. Strict or Automatic Private DNS observations
-  are not a compatibility promise. The settings button opens Android's network
-  settings, where Private DNS is found; Android has no public direct link.
+  are not a compatibility promise. With managed Home, the VPN advertises one
+  fixed address instead of the real resolver list. Android Automatic Private
+  DNS can no longer select DNS over HTTPS by the real resolver's IP. Krtek
+  relays TCP/853 unchanged to an eligible original resolver, without doing
+  TLS itself or falling back to plaintext. Android can still send its own
+  opportunistic plaintext query, as in stock mode. Strict is unchanged.
+  The settings button opens Android's network settings, where Private DNS is
+  found; Android has no public direct link.
 - Android 9 pauses split DNS while Mullvad is off; see Implementation status.
 - Apps outside Krtek's captured UID range or using hardcoded resolvers are not
   universally confined by this feature.

@@ -1,6 +1,7 @@
 //! Capture-owned DNS attachment. Profile projection belongs to its capture owner.
 use super::home_path::HomeDnsPath;
 use super::{
+    managed::ManagedResolvers,
     udp::{self, UdpDecision},
     udp_work::HomeUdpWork,
 };
@@ -11,6 +12,8 @@ use talpid_lan_forwarder::{
     packet_receiver::{CompletedDatagram, PacketReceiver, dns_endpoints},
 };
 use talpid_tunnel::android_frontend::{DnsFuture, DnsReceiver};
+use talpid_tunnel::packet_attachment::AttachmentBroker;
+use talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
 use talpid_types::relay_flow::{
     RelayBufferAllocator, RelayCapture, RelayIngressOriginal, RelaySink,
 };
@@ -25,6 +28,9 @@ pub(crate) struct CaptureDns {
     tcp: Option<super::tcp::TcpWork>,
     tcp_next: bool,
     system: Option<Arc<super::system::SystemIo>>,
+    broker: Option<AttachmentBroker>,
+    managed: Option<Arc<ManagedResolvers>>,
+    partial: bool,
 }
 
 impl CaptureDns {
@@ -43,6 +49,9 @@ impl CaptureDns {
             tcp: None,
             tcp_next: false,
             system: None,
+            broker: None,
+            managed: None,
+            partial: false,
         }
     }
     pub(crate) fn with_system(
@@ -55,6 +64,24 @@ impl CaptureDns {
         )));
         self
     }
+
+    pub(crate) fn with_broker(mut self, broker: AttachmentBroker) -> Self {
+        self.broker = Some(broker);
+        self
+    }
+
+    fn replace_managed(&mut self, next: Option<Arc<ManagedResolvers>>) {
+        if let Some(old) = std::mem::replace(&mut self.managed, next) {
+            old.retire();
+        }
+        if let Some(tcp) = &mut self.tcp {
+            tcp.set_managed(self.managed.clone());
+        }
+        if let Some(work) = &mut self.work {
+            work.retire_alias();
+        }
+        self.reset_inputs();
+    }
 }
 
 impl DnsReceiver for CaptureDns {
@@ -64,13 +91,30 @@ impl DnsReceiver for CaptureDns {
                 .partial
                 .store(partial, std::sync::atomic::Ordering::Release);
         }
+        if std::mem::replace(&mut self.partial, partial) != partial
+            && let Some(managed) = &self.managed
+        {
+            self.replace_managed(Some(Arc::new(ManagedResolvers::new(&managed.addresses))));
+        }
         self.revalidate();
+    }
+    fn set_managed_home_resolvers(&mut self, resolvers: Option<&[IpAddr]>) {
+        if self.managed.as_ref().map(|state| state.addresses.as_ref()) != resolvers {
+            self.replace_managed(resolvers.map(|ips| Arc::new(ManagedResolvers::new(ips))));
+        }
     }
     fn candidate(&self, bytes: &[u8], advertised: &[IpAddr]) -> bool {
         if let Ok(packet) = talpid_lan_forwarder::packet::parse(bytes)
             && let Some(current) = self.tcp.as_ref().and_then(|tcp| tcp.egress(packet.flow))
         {
             return !current;
+        }
+        if self.managed.is_some()
+            && talpid_netstack::raw_packet::inspect(bytes)
+                .is_ok_and(|ip| ip.destination() == Some(MANAGED_HOME_DNS))
+        {
+            // The synthetic destination is never routed to any real network.
+            return true;
         }
         if !self.authority.dns_enabled()
             || !talpid_netstack::raw_packet::inspect(bytes).is_ok_and(|ip| {
@@ -109,10 +153,18 @@ impl DnsReceiver for CaptureDns {
         let Ok(Some((source, destination))) = dns_endpoints(bytes) else {
             return true;
         };
-        let Ok(context) = self
-            .authority
-            .dns_input(source, destination, &*self.buffers)
-        else {
+        let alias = self
+            .managed
+            .as_ref()
+            .filter(|_| destination == MANAGED_HOME_DNS);
+        let context = if alias.is_some() {
+            self.authority
+                .managed_home_dns_input(source, destination, &*self.buffers)
+        } else {
+            self.authority
+                .dns_input(source, destination, &*self.buffers)
+        };
+        let Ok(context) = context else {
             return true;
         };
         if self.receiver.is_none() {
@@ -138,7 +190,13 @@ impl DnsReceiver for CaptureDns {
                 if egress == Some(false) {
                     return true;
                 }
-                if packet.flow.destination.port() != 53 || egress == Some(true) {
+                if packet.flow.destination.port() != 53
+                    && !(alias.is_some() && packet.flow.destination.port() == 853)
+                {
+                    if alias.is_none() {
+                        self.original = Some(input);
+                    }
+                } else if egress == Some(true) {
                     self.original = Some(input);
                 } else {
                     if self.tcp.is_none() {
@@ -151,6 +209,9 @@ impl DnsReceiver for CaptureDns {
                             self.system.clone(),
                         )
                         .ok();
+                        if let Some(tcp) = &mut self.tcp {
+                            tcp.set_managed(self.managed.clone());
+                        }
                     }
                     if let (Some(tcp), Ok(normalized)) =
                         (&mut self.tcp, input.tcp_packet(&*self.buffers))
@@ -158,6 +219,9 @@ impl DnsReceiver for CaptureDns {
                         tcp.ingest(&normalized);
                     }
                 }
+                return true;
+            }
+            if alias.is_some() && packet.flow.destination.port() != 53 {
                 return true;
             }
             match udp::inspect(
@@ -169,7 +233,25 @@ impl DnsReceiver for CaptureDns {
             ) {
                 UdpDecision::PassThrough(original) => {
                     debug_assert_eq!(original, packet.payload);
-                    if let Some(system) = &self.system
+                    if let Some(managed) = alias {
+                        let work = self.work.as_mut().expect("DNS work owner");
+                        if self.partial {
+                            if let Some(system) = &self.system
+                                && context.system_allowed()
+                            {
+                                let _ = work.submit_managed(
+                                    system,
+                                    managed.clone(),
+                                    input,
+                                    context.scope().clone(),
+                                );
+                            }
+                        } else if let Some(broker) = &self.broker
+                            && context.mullvad_allowed()
+                        {
+                            let _ = work.submit_mullvad(broker, managed.clone(), input, &context);
+                        }
+                    } else if let Some(system) = &self.system
                         && packet.flow.destination.port() == 53
                         && system.is_partial()
                     {

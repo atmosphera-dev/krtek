@@ -1,9 +1,11 @@
 //! Per-message TCP DNS service. The capture reactor polls all sessions; there
 //! is no listener, extra packet reader or independent route classifier.
 use super::{
+    dot,
     home_path::{HomeDeadline, HomeDnsPath, HomeDnsQuery},
+    managed::{DotAttempt, ManagedResolvers},
     response::failure,
-    tcp_egress::{OwnedTcp, Registry, Upstream},
+    tcp_egress::{MullvadDns, OwnedTcp, Registry, Upstream},
     tcp_io::CodecIo,
     transport::{ExchangeError, Protocol, decode_message},
 };
@@ -40,6 +42,8 @@ enum Guard {
     Home(Arc<dyn HomeDnsQuery>),
     Ordinary(Arc<OwnedTcp>),
     System(Arc<super::system::SystemQuery>),
+    ManagedSystem(Arc<super::system::ManagedSystem>),
+    ManagedMullvad(Arc<MullvadDns>),
 }
 impl Guard {
     fn current(&self) -> bool {
@@ -47,6 +51,18 @@ impl Guard {
             Self::Home(home) => home.current(),
             Self::Ordinary(socket) => socket.current(),
             Self::System(query) => query.current(),
+            Self::ManagedSystem(query) => query.current(),
+            Self::ManagedMullvad(query) => query.current(),
+        }
+    }
+
+    fn output_fence(
+        &self,
+    ) -> Option<(&talpid_types::relay_flow::RelaySocketContext, &ReceiveScope)> {
+        match self {
+            Self::Home(lease) => lease.output_fence(),
+            Self::ManagedMullvad(lease) => Some(lease.output_fence()),
+            _ => None,
         }
     }
 }
@@ -67,6 +83,8 @@ struct Session {
     sink: RelaySink,
     system: Option<Arc<super::system::SystemIo>>,
     partial: bool,
+    managed: Option<Arc<ManagedResolvers>>,
+    dot_guard: Option<Guard>,
     replies: Mutex<Replies>,
     _storage: Arc<dyn RelayBufferReservation>,
 }
@@ -80,10 +98,17 @@ impl Session {
             return Ok(None);
         }
         let replies = self.replies.lock().unwrap();
-        let fence = replies.pending.iter().find_map(|reply| match &reply.guard {
-            Some(Guard::Home(lease)) => lease.output_fence(),
-            _ => None,
-        });
+        let fence = self
+            .dot_guard
+            .as_ref()
+            .and_then(Guard::output_fence)
+            .or_else(|| {
+                replies
+                    .pending
+                    .iter()
+                    .filter_map(|reply| reply.guard.as_ref())
+                    .find_map(Guard::output_fence)
+            });
         // Outstanding tunnel frames in a session can only belong to one live
         // attempt: installing a successor irrevocably retires the predecessor.
         // Hold the original lease and the committed input fence until syscall
@@ -115,6 +140,8 @@ impl Session {
                 .as_ref()
                 .is_none_or(|system| system.is_partial() == self.partial)
             && self.input.scope().current()
+            && self.managed.as_ref().is_none_or(|state| state.current())
+            && self.dot_guard.as_ref().is_none_or(Guard::current)
             && self.capture.current()
             && self
                 .capture
@@ -229,7 +256,22 @@ struct Owner {
     buffers: Arc<dyn RelayBufferAllocator>,
     sessions: Mutex<HashMap<Flow, Weak<Session>>>,
     pending: Mutex<LinkedList<Pending>>,
+    managed: Mutex<Option<Arc<ManagedResolvers>>>,
 }
+
+impl Owner {
+    fn input(&self, source: IpAddr, destination: IpAddr) -> Result<DnsInput, Refused> {
+        if destination == talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS
+            && self.managed.lock().unwrap().is_some()
+        {
+            self.delivery
+                .managed_home_dns_input(source, destination, &*self.buffers)
+        } else {
+            self.delivery.dns_input(source, destination, &*self.buffers)
+        }
+    }
+}
+
 impl LocalAuthority for Owner {
     type Grant = Arc<Session>;
     fn disposition(&self, _: IpAddr) -> Disposition {
@@ -239,31 +281,71 @@ impl LocalAuthority for Owner {
         &self,
         source: IpAddr,
         destination: IpAddr,
-        buffers: &dyn RelayBufferAllocator,
+        _buffers: &dyn RelayBufferAllocator,
     ) -> Result<ReceiveScope, Refused> {
-        self.delivery
-            .dns_input(source, destination, buffers)
+        self.input(source, destination)
             .map(|input| input.scope().clone())
     }
     fn authorize_received(&self, flow: Flow, scope: &ReceiveScope) -> Result<Self::Grant, Refused> {
+        let managed = self
+            .managed
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|_| {
+                flow.destination.ip()
+                    == talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS
+            })
+            .cloned();
+        let dot = managed.is_some() && flow.destination.port() == 853;
         if flow.transport != talpid_lan_forwarder::Transport::Tcp
-            || flow.destination.port() != 53
+            || !(flow.destination.port() == 53 || dot)
             || !scope.current()
         {
             return Err(Refused::Denied);
         }
-        let input =
-            self.delivery
-                .dns_input(flow.source.ip(), flow.destination.ip(), &*self.buffers)?;
+        let input = self.input(flow.source.ip(), flow.destination.ip())?;
         if input.scope().id() != scope.id() {
             return Err(Refused::Stale);
         }
         let sink = self.capture.sink().ok_or(Refused::Stale)?;
+        let dot_guard = if dot {
+            let resolvers = managed.as_ref().expect("DoT requires alias");
+            Some(
+                if let Some(system) = self.system.as_ref().filter(|system| system.is_partial()) {
+                    if !input.system_allowed() {
+                        return Err(Refused::Denied);
+                    }
+                    Guard::ManagedSystem(Arc::new(
+                        system
+                            .pin_managed_home(
+                                flow.destination,
+                                true,
+                                scope.clone(),
+                                self.capture.clone(),
+                                resolvers.clone(),
+                            )
+                            .map_err(|_| Refused::Denied)?,
+                    ))
+                } else {
+                    Guard::ManagedMullvad(
+                        MullvadDns::pin(&input, &self.capture, resolvers.clone())
+                            .map_err(|_| Refused::Denied)?,
+                    )
+                },
+            )
+        } else {
+            None
+        };
         // One framing/message/exchange peak per serial session, not per packet
         // and not an unbounded future/response queue. Ring credit is separate.
         let storage = self
             .buffers
-            .try_reserve(6 * (usize::from(u16::MAX) + 1) + 16 * 1024)
+            .try_reserve(if dot {
+                2 * dot::COPY_BYTES + 16 * 1024
+            } else {
+                6 * (usize::from(u16::MAX) + 1) + 16 * 1024
+            })
             .map_err(|_| Refused::Full)?;
         let session = Arc::new(Session {
             live: AtomicBool::new(true),
@@ -276,6 +358,8 @@ impl LocalAuthority for Owner {
                 .system
                 .as_ref()
                 .is_some_and(|system| system.is_partial()),
+            managed,
+            dot_guard,
             replies: Mutex::new(Replies {
                 end: 0,
                 pending: LinkedList::new(),
@@ -317,16 +401,25 @@ impl TcpService for Owner {
         // Same ring size as the shared endpoint. This is backpressure, not a
         // message-length limit; Hickory accumulates complete protocol frames.
         let (application, codec) = ServiceStream::pair(buffers, 4096)?;
-        let work = serve(
-            session.clone(),
-            codec,
-            self.path.clone(),
-            self.registry.clone(),
-            self.buffers.clone(),
-        );
+        let work: Work = if session.dot_guard.is_some() {
+            Box::pin(serve_dot(
+                session.clone(),
+                codec,
+                self.registry.clone(),
+                self.buffers.clone(),
+            ))
+        } else {
+            Box::pin(serve(
+                session.clone(),
+                codec,
+                self.path.clone(),
+                self.registry.clone(),
+                self.buffers.clone(),
+            ))
+        };
         self.pending.lock().unwrap().push_back(Pending {
             session: session.clone(),
-            work: Box::pin(work),
+            work,
             done: false,
         });
         Ok(Box::new(Application {
@@ -335,6 +428,69 @@ impl TcpService for Owner {
             read: 0,
         }))
     }
+}
+
+async fn serve_dot(
+    session: Arc<Session>,
+    stream: ServiceStream,
+    registry: Arc<Registry>,
+    buffers: Arc<dyn RelayBufferAllocator>,
+) -> Result<(), ExchangeError> {
+    let guard = session.dot_guard.as_ref().ok_or(ExchangeError::Closed)?;
+    match guard {
+        Guard::ManagedSystem(system) => {
+            let (index, query) = system.dot_resolver()?;
+            relay_dot(
+                &session,
+                stream,
+                &system.resolvers,
+                index,
+                query.peer(),
+                system.connect_dot(&query),
+            )
+            .await
+        }
+        Guard::ManagedMullvad(mullvad) => {
+            let (index, peer) = mullvad.dot_resolver().ok_or(ExchangeError::Closed)?;
+            relay_dot(&session, stream, &mullvad.resolvers, index, peer, async {
+                mullvad
+                    .connect(&registry, peer, &*buffers)
+                    .await
+                    .map(|socket| CodecIo(Upstream(socket)))
+            })
+            .await
+        }
+        _ => Err(ExchangeError::Closed),
+    }
+}
+
+async fn relay_dot<S: futures::io::AsyncRead + futures::io::AsyncWrite + Unpin>(
+    session: &Session,
+    stream: ServiceStream,
+    resolvers: &ManagedResolvers,
+    index: DotAttempt,
+    peer: SocketAddr,
+    connect: impl Future<Output = io::Result<S>>,
+) -> Result<(), ExchangeError> {
+    let flow = dot::FlowLog::new(peer);
+    let upstream = match connect.await {
+        Ok(upstream) => upstream,
+        Err(error) => {
+            flow.outcome("connect-failed");
+            if session.current() && super::managed::retryable_io(&error) {
+                resolvers.dot_failed(index);
+            }
+            return Err(error.into());
+        }
+    };
+    let result = dot::relay(CodecIo(stream), upstream, || session.current(), &flow).await;
+    flow.outcome(if result.is_ok() { "eof" } else { "io-failed" });
+    if !flow.received() && session.current() {
+        // The next distinct stream can use another eligible resolver. Never
+        // reconnect this stream or replay its opaque bytes.
+        resolvers.dot_failed(index);
+    }
+    result.map_err(Into::into)
 }
 
 async fn serve(
@@ -387,7 +543,21 @@ async fn serve(
                 }
             }
             Ok(DnsLane::Ordinary) => {
-                if session.partial {
+                if let Some(resolvers) = &session.managed {
+                    if session.partial {
+                        if !session.input.system_allowed() {
+                            continue;
+                        }
+                        let Some(system) = &session.system else { continue; };
+                        let Ok(query) = system.pin_managed_home(session.flow.destination, true, session.input.scope().clone(), session.capture.clone(), resolvers.clone()) else { continue; };
+                        let Ok(reply) = query.exchange(bytes, &request).await else { continue; };
+                        (reply, Some(Guard::ManagedSystem(Arc::new(query))))
+                    } else {
+                        let Ok(query) = MullvadDns::pin(&session.input, &session.capture, resolvers.clone()) else { continue; };
+                        let Ok(reply) = query.exchange(&registry, bytes, &request, &*buffers).await else { continue; };
+                        (reply, Some(Guard::ManagedMullvad(query)))
+                    }
+                } else if session.partial {
                     let system = session.system.as_ref().ok_or(ExchangeError::Closed)?;
                     // Lockdown denies this message, not Home on the same stream.
                     let Ok(query) = system.authorize(session.flow.destination, true, session.input.scope().clone(), session.capture.clone()) else { continue; };
@@ -437,7 +607,7 @@ async fn ordinary(
     check(&reply, request)?;
     Ok((bytes, socket))
 }
-fn check(reply: &Message, request: &Message) -> Result<(), ExchangeError> {
+pub(super) fn check(reply: &Message, request: &Message) -> Result<(), ExchangeError> {
     if reply.metadata.message_type != MessageType::Response
         || reply.metadata.id != request.metadata.id
         || reply.metadata.op_code != request.metadata.op_code
@@ -469,10 +639,15 @@ impl TcpWork {
             buffers: buffers.clone(),
             sessions: Mutex::default(),
             pending: Mutex::default(),
+            managed: Mutex::default(),
         });
         let forwarder = Forwarder::with_mtu(owner.clone(), buffers, mtu.into())?
             .with_tcp_service(owner.clone());
         Ok(Self { forwarder, owner })
+    }
+    pub(super) fn set_managed(&mut self, state: Option<Arc<ManagedResolvers>>) {
+        *self.owner.managed.lock().unwrap() = state;
+        self.revalidate();
     }
     pub(super) fn owns(&self, flow: Flow) -> bool {
         self.owner.registry.owns(flow)

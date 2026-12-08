@@ -8,6 +8,8 @@ use super::*;
 pub(crate) struct DnsInput {
     matcher: Arc<SuffixMatcher>,
     scope: ReceiveScope,
+    mullvad: bool,
+    system: bool,
     #[cfg(target_os = "android")]
     tunnel: Option<(
         mullvad_types::settings::local_network_access::split_dns::TunnelDnsAssociation,
@@ -34,11 +36,21 @@ impl DnsInput {
         &self.scope
     }
 
+    pub(crate) fn mullvad_allowed(&self) -> bool {
+        self.mullvad && self.scope.current()
+    }
+
+    pub(crate) fn system_allowed(&self) -> bool {
+        self.system && self.scope.current()
+    }
+
     #[cfg(test)]
     pub(crate) fn for_test(matcher: SuffixMatcher, scope: ReceiveScope) -> Self {
         Self {
             matcher: Arc::new(matcher),
             scope,
+            mullvad: false,
+            system: false,
             #[cfg(target_os = "android")]
             tunnel: None,
         }
@@ -93,17 +105,39 @@ impl DeliveryAuthority {
         resolver: IpAddr,
         buffers: &dyn RelayBufferAllocator,
     ) -> Result<DnsInput, Refused> {
+        self.admit_dns_input(source, resolver, buffers, false)
+    }
+
+    pub(crate) fn managed_home_dns_input(
+        &self,
+        source: IpAddr,
+        resolver: IpAddr,
+        buffers: &dyn RelayBufferAllocator,
+    ) -> Result<DnsInput, Refused> {
+        if resolver != talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS {
+            return Err(Refused::Denied);
+        }
+        self.admit_dns_input(source, resolver, buffers, true)
+    }
+
+    fn admit_dns_input(
+        &self,
+        source: IpAddr,
+        resolver: IpAddr,
+        buffers: &dyn RelayBufferAllocator,
+        managed: bool,
+    ) -> Result<DnsInput, Refused> {
         let mut inputs = self.inputs.write().unwrap();
         inputs.reclaim_dns_inputs();
         // The broker advances independently of the authority lock. Reuse and
         // replacement must both use the same generation read for admission.
-        let identity = inputs.dns_capture().and_then(|(capture, identity)| {
-            capture
-                .sources
-                .contains(&source)
-                .then_some(identity)
-                .ok_or(Refused::Denied)
-        });
+        let identity = inputs
+            .dns_capture(resolver)
+            .and_then(|(capture, identity)| {
+                (capture.sources.contains(&source) && (!managed || capture.managed_home_dns))
+                    .then_some(identity)
+                    .ok_or(Refused::Denied)
+            });
         let key = (source, resolver);
         let current = inputs
             .dns_inputs
@@ -113,7 +147,17 @@ impl DeliveryAuthority {
             inputs.dns_inputs.remove(&key);
         }
         let identity = identity?;
-        let matcher = inputs.dns_matcher.clone().ok_or(Refused::Denied)?;
+        let matcher = match &inputs.dns_matcher {
+            Some(matcher) => matcher.clone(),
+            None if managed => {
+                static ORDINARY: std::sync::LazyLock<Arc<SuffixMatcher>> =
+                    std::sync::LazyLock::new(|| {
+                        Arc::new(SuffixMatcher::compile([]).expect("empty matcher"))
+                    });
+                ORDINARY.clone()
+            }
+            None => return Err(Refused::Denied),
+        };
         #[cfg(target_os = "android")]
         let tunnel = inputs
             .policy
@@ -124,6 +168,8 @@ impl DeliveryAuthority {
             return Ok(DnsInput {
                 matcher,
                 scope,
+                mullvad: inputs.dns_mullvad,
+                system: inputs.dns_system,
                 #[cfg(target_os = "android")]
                 tunnel,
             });
@@ -148,6 +194,8 @@ impl DeliveryAuthority {
         Ok(DnsInput {
             matcher,
             scope,
+            mullvad: inputs.dns_mullvad,
+            system: inputs.dns_system,
             #[cfg(target_os = "android")]
             tunnel,
         })

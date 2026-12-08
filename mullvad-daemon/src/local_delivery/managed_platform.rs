@@ -22,6 +22,9 @@ impl FrontendFactory for PlatformFactory {
     fn supported(&self) -> bool {
         true
     }
+    fn supports_managed_home_dns(&self) -> bool {
+        self.0.supports_managed_home_dns()
+    }
     fn set_capture_service_lifetime(&self, wanted: bool) -> io::Result<()> {
         self.0.set_capture_service_lifetime(wanted)
     }
@@ -53,7 +56,8 @@ impl FrontendFactory for PlatformFactory {
             self.1.clone(),
         );
         let dns = CaptureDns::new(authority.clone(), buffers.clone(), home.clone())
-            .with_system(self.0.clone());
+            .with_system(self.0.clone())
+            .with_broker(broker.clone());
         let forwarder = LocalReceiver::new(move |mtu| {
             log::debug!("local-receiver-start capture_mtu={mtu}");
             Forwarder::with_mtu(receiver_authority.clone(), buffers.clone(), mtu)
@@ -61,7 +65,7 @@ impl FrontendFactory for PlatformFactory {
         .with_dns(dns);
         let owner = FrontendOwner::start(
             self.0.clone(),
-            config.into_frontend(classifier),
+            config.into_frontend(classifier)?,
             forwarder,
             updates,
             broker,
@@ -79,7 +83,7 @@ impl FrontendFactory for PlatformFactory {
 impl DeliveryOwner for PlatformOwner {
     fn handover(&mut self, config: DeliveryConfig) -> io::Result<()> {
         self.owner
-            .handover(config.into_frontend(self.authority.clone()))
+            .handover(config.into_frontend(self.authority.clone())?)
     }
     fn retry_handover_release(&mut self) -> io::Result<()> {
         self.owner.retry_handover_release()

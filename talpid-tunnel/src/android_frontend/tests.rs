@@ -99,11 +99,9 @@ impl FrontendPlatform for Platform {
         self.generation.store(generation as u64, SeqCst);
         let routes = match config {
             CaptureConfig::Partial(config, _) => config.routes.clone(),
-            CaptureConfig::Router { config, .. } => {
-                config.routes.iter().map(ToString::to_string).collect()
-            }
-            CaptureConfig::Secured { request, .. } => request
-                .config()
+            full => full
+                .secured_config()
+                .expect("full capture profile")
                 .routes
                 .iter()
                 .map(ToString::to_string)

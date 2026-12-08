@@ -241,6 +241,55 @@ impl DnsCaptureProjection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tun_provider::managed_home_dns::{MANAGED_HOME_DNS, ManagedHomeDnsProjection};
+
+    #[test]
+    fn home_admission_stable_dns_projection_separates_builder_and_upstream() {
+        use crate::tun_provider::PartialConfig;
+
+        let partial = PartialConfig {
+            routes: vec!["0.0.0.0/0".into(), "::/0".into()],
+            excluded_packages: vec!["example.excluded".into()],
+            dns_servers: vec!["fd00::53".parse().unwrap(), "10.0.0.53".parse().unwrap()],
+        };
+        let before = partial.android_config().unwrap();
+        let mut after = before.clone();
+        after.dns_servers = vec!["10.64.0.1".parse().unwrap()];
+        let off = ManagedHomeDnsProjection::new(before.clone(), &[]).unwrap();
+        let connecting = ManagedHomeDnsProjection::new(after.clone(), &[]).unwrap();
+        assert_eq!(off.original_dns, before.dns_servers);
+        assert_eq!(connecting.original_dns, after.dns_servers);
+        assert_eq!(off.capture, connecting.capture);
+        let mut expected = before;
+        expected.dns_servers = vec![MANAGED_HOME_DNS];
+        assert_eq!(off.capture, expected);
+
+        after.mtu += 1;
+        assert_ne!(
+            off.capture,
+            ManagedHomeDnsProjection::new(after, &[]).unwrap().capture
+        );
+    }
+
+    #[test]
+    fn home_admission_stable_dns_projection_does_not_override_an_existing_destination() {
+        let mut capture = capture_v4();
+        let projected = ManagedHomeDnsProjection::new(capture.clone(), &[]).unwrap();
+        assert_eq!(projected.capture.addresses, capture.addresses);
+        assert!(
+            projected
+                .capture
+                .routes
+                .iter()
+                .any(|route| route.contains(MANAGED_HOME_DNS))
+        );
+        assert!(
+            ManagedHomeDnsProjection::new(capture.clone(), &["198.18.0.0/24".parse().unwrap()])
+                .is_err()
+        );
+        capture.dns_servers = vec![MANAGED_HOME_DNS];
+        assert!(ManagedHomeDnsProjection::new(capture, &[]).is_err());
+    }
 
     #[test]
     fn split_dns_slots_keep_order_duplicates_family_and_original_destination() {

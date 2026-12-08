@@ -72,6 +72,7 @@ pub(super) trait Receiver<A: LocalAuthority>: Send {
     }
     fn set_dns_servers(&mut self, _advertised: &[std::net::IpAddr]) {}
     fn set_dns_partial(&mut self, _partial: bool) {}
+    fn set_managed_home_resolvers(&mut self, _resolvers: Option<&[std::net::IpAddr]>) {}
     fn write_output(
         &mut self,
         session: Option<(&RelayCapture, &RelaySink)>,
@@ -192,6 +193,11 @@ impl<A: LocalAuthority> Receiver<A> for LocalReceiver<A> {
     fn set_dns_partial(&mut self, partial: bool) {
         if let Some(dns) = &mut self.dns {
             dns.set_partial(partial);
+        }
+    }
+    fn set_managed_home_resolvers(&mut self, resolvers: Option<&[std::net::IpAddr]>) {
+        if let Some(dns) = &mut self.dns {
+            dns.set_managed_home_resolvers(resolvers);
         }
     }
     fn revalidate(&mut self) {

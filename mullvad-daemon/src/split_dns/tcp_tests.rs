@@ -330,6 +330,8 @@ fn session(
     let session = Arc::new(Session {
         system: None,
         partial: false,
+        managed: None,
+        dot_guard: None,
         live: AtomicBool::new(true),
         flow: Flow {
             source,

@@ -87,8 +87,8 @@ impl Observation {
         })
     }
 
-    // Joined blocking work on the borrowed sole fd. Partial performs only native
-    // queries and never asks for SDK, owner UID, routes or a managed observer.
+    // Joined blocking work on the borrowed sole fd. Stock Partial performs
+    // only native queries; an aliased Home profile is explicitly observed.
     pub fn bind(
         &mut self,
         platform: &dyn FrontendPlatform,
@@ -253,10 +253,7 @@ impl Observation {
                 ),
             }
             .map_err(failure)?;
-            if let CaptureConfig::Secured {
-                broker, request, ..
-            } = config
-            {
+            if let Some((broker, request)) = config.operation() {
                 broker
                     .complete_capture_request(request, &receipt, self.cause.clone())
                     .map_err(failure)?;

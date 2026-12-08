@@ -258,6 +258,70 @@ async fn home_admission_mullvad_phase_and_lockdown_matrix() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn home_admission_lockdown_connecting_retains_live_home() {
+    let mut policy = home_only_policy();
+    policy.split_dns = SplitDnsPolicy {
+        enabled: true,
+        suffixes: vec!["home.".into()],
+        home_resolver: Some("10.0.3.53".parse().unwrap()),
+        local_rule_id: None,
+        home_tunnel: Some(TunnelDnsAssociation {
+            profile_id: Some(policy.home_tunnels[0].id),
+        }),
+    };
+    let mut h = Handover::new(policy);
+    h.platform.managed_home_dns.store(true, SeqCst);
+    h.target = TargetState::Unsecured;
+    h.platform.feed.publish_lockdown(43, true);
+    h.advance().await.unwrap();
+    h.settle_capture().await;
+    let mut home = attach_home(&h);
+    blocked_ordinary_control(&h, &mut home, true, 48025).await;
+
+    use talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
+    let authority = h.platform.authority.lock().unwrap().clone().unwrap();
+    let buffers = talpid_netstack::buffer_budget::BufferBudget::new(65536);
+    let input = authority
+        .managed_home_dns_input(ROUTER_IPV4.into(), MANAGED_HOME_DNS, &buffers)
+        .unwrap();
+    assert!(input.system_allowed()); // The socket still needs the live lockdown gate.
+    assert!(!input.mullvad_allowed());
+    assert!(
+        authority
+            .managed_home_dns_input(ROUTER_IPV4.into(), ROUTER_IPV4.into(), &buffers)
+            .is_err()
+    );
+
+    h.target = TargetState::Secured;
+    h.continuation.connect();
+    assert_eq!(h.advance().await.unwrap(), Some("Connect"));
+    h.observe(TunnelPhase::Connecting);
+    let broker = h.runtime.broker();
+    let mut target = assigned_config();
+    target.mtu = 1280;
+    target.dns_servers = Some(vec!["10.64.0.1".parse().unwrap()]);
+    let projection =
+        talpid_tunnel::tun_provider::transport::router_config(&target, broker.local_routes());
+    let mut request = broker.request_target_capture(target, projection).unwrap();
+    h.runtime.update(&h.policy, h.target, h.phase).await;
+    let receipt = h.wait_for_capture_configuration(&mut request).await;
+    assert!(receipt.current());
+    h.request = Some(request);
+    assert!(!input.scope().current());
+    let successor = authority
+        .managed_home_dns_input(ROUTER_IPV4.into(), MANAGED_HOME_DNS, &buffers)
+        .unwrap();
+    assert!(!successor.system_allowed());
+    assert!(!successor.mullvad_allowed());
+
+    // Unlike pre-parameter Connecting, this boundary has completed a real
+    // Mullvad configuration request, but the Mullvad carrier is not ready.
+    assert!(home.control.current(), "Mullvad Connecting retired Home");
+    blocked_ordinary_control(&h, &mut home, true, 48026).await;
+    h.close().await;
+}
+
 async fn blocked_ordinary_control(
     h: &Handover,
     home: &mut TransportPair,

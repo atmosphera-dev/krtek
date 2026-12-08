@@ -141,7 +141,7 @@ pub(super) async fn exchange_bytes<P: RuntimeProvider>(
     .await?
 }
 
-async fn exchange_wire<P: RuntimeProvider>(
+pub(super) async fn exchange_wire<P: RuntimeProvider>(
     provider: P,
     resolver: SocketAddr,
     protocol: Protocol,

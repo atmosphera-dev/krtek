@@ -795,9 +795,21 @@ impl RelayAttempt {
     /// No await, lifecycle/broker reentry or retention of borrowed bytes inside
     /// the callback. Lock order is capture then attempt, never the reverse.
     pub fn with_current<T>(&self, operation: impl FnOnce() -> T) -> Result<T, RelayFlowError> {
+        self.with_revision(None, operation)
+    }
+
+    fn with_revision<T>(
+        &self,
+        revision: Option<u64>,
+        operation: impl FnOnce() -> T,
+    ) -> Result<T, RelayFlowError> {
         let capture = self.0.capture.state.lock().expect("capture state");
         let phase = self.0.phase.lock().expect("attempt state");
-        if !capture.live || capture.sink.is_none() || *phase != AttemptPhase::Active {
+        if !capture.live
+            || capture.sink.is_none()
+            || *phase != AttemptPhase::Active
+            || revision.is_some_and(|expected| expected != capture.sink_revision)
+        {
             return Err(RelayFlowError::Stale);
         }
         Ok(operation())
@@ -845,6 +857,24 @@ impl RelaySocketContext {
 
     pub fn current(&self) -> bool {
         self.with_current(|| ()).is_ok()
+    }
+
+    pub fn matches_attempt(&self, attempt: &RelayAttempt) -> bool {
+        self.attempt.same_attempt(attempt)
+    }
+
+    /// Keep the receive admission and this irreversible sink revision through
+    /// carrier translation and final handoff.
+    pub fn ingress(&self, original: RelayIngressOriginal) -> Result<RelayPacket, RelayFlowError> {
+        self.with_current(|| {
+            with_relay_ingress_admission(Some(original.admission.as_ref()), || RelayPacket {
+                storage: Arc::new(original.bytes),
+                attempt: self.attempt.clone(),
+                admission: Some(original.admission.clone()),
+                sink_revision: Some(self.revision),
+                consumed: false,
+            })
+        })?
     }
 
     /// Same capture -> attempt lock order as packet admission. No await,
@@ -966,7 +996,7 @@ impl RelayPacket {
         if self.consumed {
             return Err(RelayFlowError::Closed);
         }
-        self.attempt.with_current(|| {
+        self.attempt.with_revision(self.sink_revision, || {
             with_relay_ingress_admission(self.admission.as_deref(), || {
                 let buffer = match Arc::try_unwrap(self.storage) {
                     Ok(buffer) => buffer,
@@ -988,14 +1018,15 @@ impl RelayPacket {
         buffers: &dyn RelayBufferAllocator,
         operation: impl FnOnce(&mut [u8]) -> Result<(), E>,
     ) -> Result<Self, E> {
-        if self.consumed || !self.attempt.same_attempt(expected) || !self.attempt.current() {
+        if self.consumed || !self.attempt.same_attempt(expected) {
             return Err(RelayFlowError::Stale.into());
         }
+        self.attempt.with_revision(self.sink_revision, || ())?;
         if Arc::get_mut(&mut self.storage).is_none() {
             self.storage = Arc::new(RelayBuffer::copy_from(&self.storage, buffers)?);
         }
         operation(Arc::get_mut(&mut self.storage).expect("unique rewrite backing"))?;
-        self.attempt.with_current(|| ())?;
+        self.attempt.with_revision(self.sink_revision, || ())?;
         Ok(self)
     }
 
@@ -1089,7 +1120,7 @@ impl RelayPacket {
         if self.consumed {
             return Err(RelayFlowError::Closed);
         }
-        self.attempt.with_current(|| {
+        self.attempt.with_revision(self.sink_revision, || {
             with_relay_ingress_admission(self.admission.as_deref(), || operation(&self.storage))
         })?
     }

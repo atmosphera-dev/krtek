@@ -685,6 +685,71 @@ async fn observed_router_epoch_lends_equal_projection_to_rotating_targets_withou
     assert_eq!(platform.released.lock().unwrap().len(), 1);
 }
 
+#[tokio::test]
+async fn home_admission_observed_partial_alias_lends_only_an_equal_builder_profile() {
+    use crate::tun_provider::{PartialConfig, managed_home_dns::MANAGED_HOME_DNS};
+
+    let (platform, mut peers) = EpochPlatform::new();
+    let broker = managed::broker();
+    broker.set_mode(AttachmentMode::ManagedRequired).unwrap();
+    let partial = CaptureConfig::local_only(PartialConfig {
+        routes: vec!["0.0.0.0/0".into(), "::/0".into()],
+        dns_servers: vec!["10.77.10.1".parse().unwrap()],
+        excluded_packages: vec![],
+    })
+    .with_managed_home_dns(&[])
+    .unwrap();
+    assert!(partial.is_partial());
+    assert_eq!(partial.managed_home_resolvers(&[]), None);
+    assert_eq!(
+        partial.managed_home_resolvers(&[MANAGED_HOME_DNS]),
+        Some(["10.77.10.1".parse().unwrap()].as_slice()),
+    );
+    assert!(
+        !partial.ordinary_resolver_destination(&[MANAGED_HOME_DNS], "10.77.10.1".parse().unwrap(),)
+    );
+    let (_, updates) = watch::channel(0);
+    let mut owner = FrontendOwner::start(
+        platform.clone(),
+        partial,
+        test_forwarder(Arc::new(Authority::default())),
+        updates,
+        broker.clone(),
+    )
+    .unwrap();
+    let _peer = bounded(peers.recv()).await.unwrap();
+    bounded(owner.ready()).await.unwrap();
+    let generation = broker.snapshot().capture_generation.unwrap();
+    assert!(platform.observed(generation as i64).is_some());
+
+    for mtu in [1280, 1380] {
+        let mut profile = fixed_config("10.64.0.1");
+        profile.mtu = mtu;
+        let (mut operation, config) = secured(&broker, profile);
+        let config = config.with_managed_home_dns(&[]).unwrap();
+        assert!(
+            config
+                .ordinary_resolver_destination(&[MANAGED_HOME_DNS], "10.64.0.1".parse().unwrap(),)
+        );
+        assert!(
+            !config
+                .ordinary_resolver_destination(&[MANAGED_HOME_DNS], "10.77.10.1".parse().unwrap(),)
+        );
+        owner.handover(config).unwrap();
+        bounded(owner.ready()).await.unwrap();
+        let receipt = bounded(operation.configured()).await.unwrap();
+        assert!(receipt.current());
+        assert_eq!(receipt.generation() == generation, mtu == 1280);
+        assert_eq!(
+            platform.format_calls.load(SeqCst),
+            if mtu == 1280 { 1 } else { 2 }
+        );
+        assert!(!broker.snapshot().ordinary_ready);
+        operation.transport_joined();
+    }
+    bounded(owner.stop()).await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn same_local_tcp_and_udp_engine_crosses_partial_blocking_secured_partial_fd_epochs() {
     let (platform, mut peers) = EpochPlatform::new();

@@ -116,6 +116,34 @@ pub struct DatagramReply {
     output: Option<DatagramOutput>,
 }
 
+/// Fragments of one internally originated datagram. The encoder supplies
+/// bytes and receive provenance only. The caller still needs the exact
+/// carrier and sink to admit every fragment.
+pub struct UdpIngressBatch {
+    batch: Option<PacketBatch>,
+    scope: ReceiveScope,
+}
+
+impl UdpIngressBatch {
+    pub fn take_packet(
+        &mut self,
+        buffers: &dyn RelayBufferAllocator,
+    ) -> Result<Option<RelayIngressOriginal>, IpError> {
+        if !self.scope.current() {
+            self.batch.take();
+            return Err(IpError::Stale);
+        }
+        let Some(batch) = &mut self.batch else {
+            return Ok(None);
+        };
+        let bytes = RelayBuffer::copy_from(batch.packet(), buffers).map_err(|_| IpError::Full)?;
+        if !batch.advance() {
+            self.batch.take();
+        }
+        Ok(Some(self.scope.original(bytes)))
+    }
+}
+
 struct DatagramOutput {
     input: CompletedDatagram,
     batch: PacketBatch,
@@ -241,6 +269,44 @@ impl PacketReceiver {
         self.engine.set_mtu(mtu)?;
         self.live.mtu.store(mtu, Ordering::Release);
         Ok(())
+    }
+
+    /// Encode on the existing native datagram engine. The original app scope
+    /// is retained as a lifetime fence, not permission to use the selected
+    /// wire tuple. The caller supplies the exact carrier's MTU independently
+    /// of the client-facing reply MTU.
+    pub fn udp_ingress(
+        &self,
+        scope: ReceiveScope,
+        flow: crate::Flow,
+        mtu: u16,
+        payload: &[u8],
+    ) -> Result<UdpIngressBatch, IpError> {
+        if !scope.current() {
+            return Err(IpError::Stale);
+        }
+        let tuple = ReplyTuple::from_flow(
+            ReceiveScopeId(scope.id()),
+            crate::Flow {
+                source: flow.destination,
+                destination: flow.source,
+                transport: flow.transport,
+            },
+        )?;
+        let mut engine = Engine::open(self.buffers.clone(), mtu)?;
+        let batch = PacketBatch::reserve_preserving(
+            self.buffers.as_ref(),
+            usize::from(mtu),
+            crate::forwarder::UDP_REPLY_HEADROOM,
+        )?
+        .generate(&mut engine, tuple, payload)?;
+        if !scope.current() {
+            return Err(IpError::Stale);
+        }
+        Ok(UdpIngressBatch {
+            batch: Some(batch),
+            scope,
+        })
     }
 
     /// Generate with the existing pristine-native batch encoder. No physical

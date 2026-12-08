@@ -7,6 +7,39 @@ use talpid_types::{
     relay_flow::{RelayBufferAllocator, RelayCaptureGeneration, RelayCaptureOwner, RelaySources},
 };
 
+#[test]
+fn home_admission_managed_partial_dot_uses_only_ordered_eligible_real_resolvers_and_retires_on_change()
+ {
+    let (system, platform, capture, original_input) = fixture();
+    let buffers = BufferBudget::new(4096);
+    let scope = ReceiveScope::new(original_input.source(), MANAGED_HOME_DNS, &buffers).unwrap();
+    let resolvers = Arc::new(ManagedResolvers::new(&[
+        "192.0.2.54".parse().unwrap(), // Not in the current physical resolver list.
+        "fe80::54".parse().unwrap(),
+        "10.77.10.54".parse().unwrap(),
+    ]));
+    let lease = Arc::new(system)
+        .pin_managed_home(
+            SocketAddr::new(MANAGED_HOME_DNS, 853),
+            true,
+            scope,
+            capture.capability(),
+            resolvers.clone(),
+        )
+        .unwrap();
+    let (first, v6) = lease.dot_resolver().unwrap();
+    assert_eq!(v6.peer(), "[fe80::54%17]:853".parse().unwrap());
+    resolvers.dot_failed(first);
+    let (_, v4) = lease.dot_resolver().unwrap();
+    assert_eq!(v4.peer(), "10.77.10.54:853".parse().unwrap());
+    assert!(v6.current());
+    platform.token.fetch_add(1, Ordering::AcqRel);
+    assert!(!lease.current());
+    assert!(!v6.current());
+    assert!(lease.dot_resolver().is_err());
+    assert_eq!(platform.prepares.load(Ordering::Acquire), 0);
+}
+
 pub(crate) struct Platform {
     token: AtomicI64,
     pub(crate) lockdown: AtomicBool,
@@ -212,6 +245,118 @@ fn split_dns_partial_queries_read_lockdown_and_never_revive_denied_work() {
     }
     assert!(platform.checks.load(Ordering::Acquire) >= 6);
     assert_eq!(platform.prepares.load(Ordering::Acquire), 0);
+}
+
+#[tokio::test]
+async fn home_admission_alias_dot_preserves_resolver_and_fails_closed() {
+    let (system, platform, capture, original_scope) = fixture();
+    let buffers = BufferBudget::new(4096);
+    let scope = ReceiveScope::new(original_scope.source(), MANAGED_HOME_DNS, &buffers).unwrap();
+    let endpoint = SocketAddr::new(MANAGED_HOME_DNS, 853);
+    let resolver = "fe80::54".parse().unwrap();
+    let query = system
+        .authorize_managed_home(
+            endpoint,
+            resolver,
+            true,
+            scope.clone(),
+            capture.capability(),
+        )
+        .unwrap();
+    let SocketAddr::V6(destination) = query.destination else {
+        panic!("the real resolver remains IPv6");
+    };
+    assert_eq!((destination.scope_id(), destination.port()), (17, 853));
+    assert!(query.permits(true));
+    assert!(!query.permits(false));
+    assert!(matches!(
+        query.exchange(&system.io, vec![]).await,
+        Err(ExchangeError::Closed)
+    ));
+
+    assert!(
+        system
+            .authorize_managed_home(
+                endpoint,
+                resolver,
+                false,
+                scope.clone(),
+                capture.capability()
+            )
+            .is_err()
+    );
+    assert!(
+        system
+            .authorize_managed_home(
+                endpoint,
+                resolver,
+                true,
+                original_scope,
+                capture.capability()
+            )
+            .is_err()
+    );
+    assert!(
+        system
+            .authorize_managed_home(
+                endpoint,
+                "10.77.10.53".parse().unwrap(),
+                true,
+                scope.clone(),
+                capture.capability()
+            )
+            .is_err()
+    );
+    assert!(managed_home_destination(SocketAddr::new(resolver, 853), resolver, true).is_err());
+    assert!(managed_home_destination(endpoint, MANAGED_HOME_DNS, true).is_err());
+
+    platform.lockdown.store(true, Ordering::Release);
+    assert!(!query.current());
+    assert!(
+        system
+            .authorize_managed_home(
+                endpoint,
+                resolver,
+                true,
+                scope.clone(),
+                capture.capability()
+            )
+            .is_err()
+    );
+    platform.lockdown.store(false, Ordering::Release);
+    assert!(!query.current());
+    platform.ambiguous.store(true, Ordering::Release);
+    assert!(
+        system
+            .authorize_managed_home(endpoint, resolver, true, scope, capture.capability())
+            .is_err()
+    );
+    assert_eq!(platform.prepares.load(Ordering::Acquire), 0);
+}
+
+#[test]
+fn home_admission_alias_plain_dns_can_use_either_existing_address_family() {
+    let (system, _, capture, original_scope) = fixture();
+    let buffers = BufferBudget::new(4096);
+    let scope = ReceiveScope::new(original_scope.source(), MANAGED_HOME_DNS, &buffers).unwrap();
+    for resolver in ["10.77.10.54", "fe80::54"] {
+        let real = resolver.parse().unwrap();
+        for tcp in [false, true] {
+            let query = system
+                .authorize_managed_home(
+                    SocketAddr::new(MANAGED_HOME_DNS, 53),
+                    real,
+                    tcp,
+                    scope.clone(),
+                    capture.capability(),
+                )
+                .unwrap();
+            assert_eq!(query.destination().ip(), real);
+            assert_eq!(query.destination().port(), 53);
+            assert!(query.permits(tcp));
+            assert!(!query.permits(!tcp));
+        }
+    }
 }
 #[test]
 fn split_dns_partial_network_incarnation_and_capture_mode_fence_queries() {

@@ -91,6 +91,15 @@ struct Epoch {
     observation: Observation,
     fd: Option<OwnedFd>,
 }
+
+impl Epoch {
+    fn install_dns<A: LocalAuthority>(&self, forwarder: &mut LocalReceiver<A>) {
+        let advertised = &self.observation.dns_servers;
+        forwarder.set_dns_servers(advertised);
+        forwarder.set_dns_partial(self.config.is_partial());
+        forwarder.set_managed_home_resolvers(self.config.managed_home_resolvers(advertised));
+    }
+}
 struct Retained {
     change: CaptureEpochChange,
     old: Option<Epoch>,
@@ -156,9 +165,12 @@ fn validate(config: &CaptureConfig, broker: &AttachmentBroker) -> io::Result<()>
         CaptureConfig::Partial(config, _) if config.routes.is_empty() => {
             Err(io::ErrorKind::InvalidInput.into())
         }
-        CaptureConfig::Secured {
-            broker: selected, ..
-        } if !broker.same_broker(selected) => Err(io::ErrorKind::InvalidInput.into()),
+        _ if config
+            .operation()
+            .is_some_and(|(selected, _)| !broker.same_broker(selected)) =>
+        {
+            Err(io::ErrorKind::InvalidInput.into())
+        }
         _ => Ok(()),
     }
 }
@@ -371,8 +383,7 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                     }
                 };
                 if result.is_ok() {
-                    forwarder.set_dns_servers(&epoch.observation.dns_servers);
-                    forwarder.set_dns_partial(matches!(epoch.config, CaptureConfig::Partial(..)));
+                    epoch.install_dns(&mut forwarder);
                     result = forwarder
                         .set_mtu(usize::from(
                             epoch.applied.as_ref().unwrap_or(&epoch.config).mtu(),
@@ -524,34 +535,22 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                 }
                 // Target assignment rotation belongs to the target mapper.
                 // An equal app-side projection reuses the exact observed sink.
-                if config.secured_config().is_some()
-                    && config.request().is_none_or(|request| {
-                        request.purpose()
-                            != crate::tun_provider::ConfigurationPurpose::ForcedRefresh
-                    })
-                    && config
-                        .secured_config()
-                        .zip(
-                            epoch
-                                .applied
-                                .as_ref()
-                                .unwrap_or(&epoch.config)
-                                .secured_config(),
-                        )
-                        .is_some_and(|(a, b)| a.same_android_config(b))
+                if config.request().is_none_or(|request| {
+                    request.purpose() != crate::tun_provider::ConfigurationPurpose::ForcedRefresh
+                }) && let Some((observed, intended)) = epoch
+                    .applied
+                    .as_ref()
+                    .unwrap_or(&epoch.config)
+                    .secured_config()
+                    .zip(config.secured_config())
+                    && observed.same_android_config(intended)
                 {
                     let result = epoch
                         .observation
                         .checked(|| {
                             config.request().map_or(Ok(()), |request| {
-                                lease.acknowledge_router_request(
-                                    request,
-                                    epoch
-                                        .applied
-                                        .as_ref()
-                                        .unwrap_or(&epoch.config)
-                                        .secured_config(),
-                                )
+                                lease
+                                    .acknowledge_router_request(request, Some((observed, intended)))
                             })
                         })
                         .unwrap_or(Err(
@@ -562,6 +561,7 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                     if result.is_ok() {
                         epoch.config = config;
                         epoch.applied = None;
+                        epoch.install_dns(&mut forwarder);
                     }
                     let _ = ack.send(result);
                     continue;

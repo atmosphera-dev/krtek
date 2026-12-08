@@ -23,13 +23,13 @@ tokio = { workspace = true, features = ["fs", "process", "rt-multi-thread", "net
 talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
 talpid-netstack = { path = "../talpid-netstack" }
 nix = { workspace = true, features = ["fs"] }
-
-[target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
-nix = { workspace = true, features = ["socket"] }
 socket2 = { workspace = true }
 smoltcp = { version = "0.13", default-features = false, features = [
   "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "std",
 ] }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
+nix = { workspace = true, features = ["socket"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 tun = { workspace = true }

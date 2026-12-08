@@ -392,6 +392,16 @@ not acquire Home authority. Connected UDP passthrough and unprotected TCP
 upstreams are unchanged. The system authority uses the same joined-preparation
 mechanism and credited message/reply storage, and closes with the capture owner.
 
+For enabled managed Home on Android 10+, the capture owner projects one fixed
+DNS endpoint separately from the ordered original resolvers. The original
+list remains scoped to the DNS phase and the current observed capture; the
+endpoint itself has no routing or physical authority. Managed Partial uses
+the same observation gate as full capture, but retains Partial traffic rules.
+An exact observed profile can acknowledge a new target request without
+replacing the descriptor or the independent Home data admission. Phase edges
+retire old DNS scopes even when the descriptor is unchanged. Real changes to
+MTU, routes, address families or exclusions still require a new observed epoch.
+
 The daemon's Android DNS adapter has a separate grant from app forwarding. With
 Mullvad off, stock default-network I/O requires both an idle service epoch and
 no native capture reservation. The service monitor and broker guard hold that

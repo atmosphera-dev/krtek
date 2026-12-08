@@ -47,6 +47,9 @@ pub trait FrontendPlatform: Send + Sync + 'static {
     fn set_capture_service_lifetime(&self, _wanted: bool) -> io::Result<()> {
         Ok(())
     }
+    fn supports_managed_home_dns(&self) -> bool {
+        false
+    }
     fn system_dns(&self) -> Option<SystemDnsSnapshot> {
         None
     }
@@ -488,15 +491,24 @@ fn dispatch<A: LocalAuthority>(
         return None;
     };
     let destination = ip.destination()?;
+    // A managed alias is a capture-owned service endpoint, not an IP path.
+    // A declined or unsupported packet must not reach either carrier or Local.
+    if destination == crate::tun_provider::managed_home_dns::MANAGED_HOME_DNS
+        && config
+            .managed_home_resolvers(&observation.dns_servers)
+            .is_some()
+    {
+        return None;
+    }
     // Split DNS releases a checked Ordinary original, not a new route lookup.
     let selected = if matches!(ingress, Ingress::Original(_))
-        || observation.dns_servers.contains(&destination)
+        || config.ordinary_resolver_destination(&observation.dns_servers, destination)
     {
         CaptureDisposition::Tunnel(RelayTargetId::MULLVAD)
     } else {
         config.disposition(source, destination)
     };
-    let partial = matches!(config, CaptureConfig::Partial(..));
+    let partial = config.is_partial();
     let selected = if partial && selected == CaptureDisposition::Tunnel(RelayTargetId::MULLVAD) {
         CaptureDisposition::Drop(CaptureDropReason::NoTarget)
     } else {

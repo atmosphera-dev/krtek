@@ -110,6 +110,8 @@ struct Inputs {
     endpoint: bool,
     receive: BTreeMap<ReceiveKey, ReceiveRecord>,
     dns_revision: u64,
+    dns_mullvad: bool,
+    dns_system: bool,
     dns_matcher: Option<Arc<SuffixMatcher>>,
     dns_inputs: BTreeMap<DnsInputKey, DnsInputScope>,
     retired_dns_inputs: Arc<Mutex<Vec<RetiredDnsInput>>>,
@@ -244,11 +246,15 @@ impl Inputs {
             .map(Arc::new)
     }
 
-    fn dns_capture(&self) -> Result<(&CaptureAuthority, DnsInputIdentity), Refused> {
-        if !self.endpoint || self.dns_matcher.is_none() {
+    fn dns_capture(
+        &self,
+        resolver: IpAddr,
+    ) -> Result<(&CaptureAuthority, DnsInputIdentity), Refused> {
+        let capture = self.capture.as_ref().ok_or(Refused::Denied)?;
+        let alias = resolver == talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
+        if !self.endpoint || (self.dns_matcher.is_none() && !(alias && capture.managed_home_dns)) {
             return Err(Refused::Denied);
         }
-        let capture = self.capture.as_ref().ok_or(Refused::Denied)?;
         let identity = DnsInputIdentity {
             revision: self.dns_revision,
             capture: capture.identity,
@@ -336,9 +342,10 @@ impl Inputs {
     ) {
         let mut dns_inputs = std::mem::take(&mut self.dns_inputs);
         if !dns_inputs.is_empty() {
-            let capture = self.dns_capture().ok();
-            dns_inputs.retain(|(source, _), record| {
-                let identity = capture
+            dns_inputs.retain(|(source, resolver), record| {
+                let identity = self
+                    .dns_capture(*resolver)
+                    .ok()
                     .filter(|(capture, _)| capture.sources.contains(source))
                     .map(|(_, identity)| identity);
                 record.revalidate(identity).is_some()
@@ -390,6 +397,7 @@ struct CaptureAuthority {
     sources: Vec<IpAddr>,
     broker: Option<AttachmentBroker>,
     reserved: Vec<ipnetwork::IpNetwork>,
+    managed_home_dns: bool,
 }
 
 impl CaptureAuthority {
@@ -408,6 +416,7 @@ impl CaptureAuthority {
             sources,
             broker,
             reserved,
+            managed_home_dns: false,
         }
     }
 
@@ -522,6 +531,8 @@ impl DeliveryAuthority {
                 endpoint: true,
                 receive: BTreeMap::new(),
                 dns_revision: 1,
+                dns_mullvad: false,
+                dns_system: false,
                 dns_matcher: Inputs::compile_dns(policy),
                 dns_inputs: BTreeMap::new(),
                 retired_dns_inputs: Arc::default(),
@@ -569,6 +580,25 @@ impl DeliveryAuthority {
             drop(inputs);
             self.wake();
         }
+    }
+
+    /// Revoke admitted DNS work on a Mullvad phase edge, even when the observed
+    /// descriptor and Home data route are retained.
+    pub(crate) fn set_dns_phase(&self, system: bool, mullvad: bool) {
+        let mut inputs = self.inputs.write().unwrap();
+        if (inputs.dns_system, inputs.dns_mullvad) == (system, mullvad) {
+            return;
+        }
+        inputs.dns_system = system;
+        inputs.dns_mullvad = mullvad;
+        inputs.dns_revision = inputs
+            .dns_revision
+            .checked_add(1)
+            .expect("DNS phase revision");
+        inputs.revalidate_receive(None, None);
+        self.reclaim_receive(&mut inputs);
+        drop(inputs);
+        self.wake();
     }
 
     /// Runs synchronously at the producer boundary. No platform call, new grant
@@ -645,6 +675,12 @@ impl DeliveryAuthority {
                 }
             } else {
                 current.reserved = capture.reserved;
+            }
+            if current.managed_home_dns != capture.managed_home_dns {
+                current.managed_home_dns = capture.managed_home_dns;
+                for record in inputs.dns_inputs.values() {
+                    let _ = record.revalidate(None);
+                }
             }
         }
         inputs.revalidate_receive(None, None);
@@ -983,6 +1019,9 @@ pub trait FrontendFactory: Send + Sync {
     fn partial_lockdown(&self) -> bool {
         true
     }
+    fn supports_managed_home_dns(&self) -> bool {
+        false
+    }
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         None
     }
@@ -1003,9 +1042,32 @@ pub enum DeliveryConfig {
         broker: AttachmentBroker,
         request: PendingCaptureRequest,
     },
+    ManagedHome {
+        base: Box<DeliveryConfig>,
+        reserved: Vec<ipnetwork::IpNetwork>,
+    },
 }
 
 impl DeliveryConfig {
+    pub(super) fn without_managed_home_dns(self) -> Self {
+        match self {
+            Self::ManagedHome { base, .. } => *base,
+            other => other,
+        }
+    }
+
+    fn operation(&self) -> Option<(&AttachmentBroker, &PendingCaptureRequest)> {
+        match self {
+            Self::Secured { broker, request } => Some((broker, request)),
+            Self::ManagedHome { base, .. } => base.operation(),
+            _ => None,
+        }
+    }
+
+    fn request(&self) -> Option<&PendingCaptureRequest> {
+        self.operation().map(|(_, request)| request)
+    }
+
     fn same_capture(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Partial(a), Self::Partial(b)) => a.same_android_config(b),
@@ -1013,6 +1075,16 @@ impl DeliveryConfig {
             (Self::Secured { request: a, .. }, Self::Secured { request: b, .. }) => {
                 a.id() == b.id()
             }
+            (
+                Self::ManagedHome {
+                    base: a,
+                    reserved: ar,
+                },
+                Self::ManagedHome {
+                    base: b,
+                    reserved: br,
+                },
+            ) => ar == br && a.same_capture(b),
             _ => false,
         }
     }
@@ -1038,6 +1110,11 @@ impl DeliveryConfig {
                     reserved,
                 )
             }
+            Self::ManagedHome { base, .. } => {
+                let mut authority = base.authority(broker);
+                authority.managed_home_dns = true;
+                authority
+            }
         }
     }
 
@@ -1047,11 +1124,10 @@ impl DeliveryConfig {
             sources.sort();
             sources
         };
-        let own_broker = |config: &Self| match config {
-            Self::Partial(_) | Self::Router(_) => true,
-            Self::Secured {
-                broker: selected, ..
-            } => broker.same_broker(selected),
+        let own_broker = |config: &Self| {
+            config
+                .operation()
+                .is_none_or(|(selected, _)| broker.same_broker(selected))
         };
         own_broker(self) && own_broker(other) && sources(self) == sources(other)
     }
@@ -1069,6 +1145,7 @@ impl DeliveryConfig {
             Self::Partial(_) => None,
             Self::Router(config) => Some(config),
             Self::Secured { request, .. } => Some(request.config()),
+            Self::ManagedHome { base, .. } => base.router_config(),
         }
     }
 
@@ -1076,12 +1153,18 @@ impl DeliveryConfig {
     fn into_frontend(
         self,
         classifier: Arc<DeliveryAuthority>,
-    ) -> talpid_tunnel::android_frontend::CaptureConfig {
+    ) -> io::Result<talpid_tunnel::android_frontend::CaptureConfig> {
         use talpid_tunnel::android_frontend::CaptureConfig;
+        if let Self::ManagedHome { base, reserved } = self {
+            return base
+                .into_frontend(classifier)?
+                .with_managed_home_dns(&reserved)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error));
+        }
         let disposition = Arc::new(move |source, destination| {
             classifier.capture_destination(source, destination)
         });
-        match self {
+        Ok(match self {
             Self::Partial(routes) => CaptureConfig::Partial(routes, disposition),
             Self::Router(config) => CaptureConfig::Router {
                 config,
@@ -1092,7 +1175,8 @@ impl DeliveryConfig {
                 request,
                 disposition,
             },
-        }
+            Self::ManagedHome { .. } => unreachable!(),
+        })
     }
 }
 
@@ -1131,6 +1215,9 @@ enum Readiness {
 }
 
 impl<F: FrontendFactory> Delivery<F> {
+    pub fn supports_managed_home_dns(&self) -> bool {
+        self.factory.supports_managed_home_dns()
+    }
     pub fn partial_dns(&self) -> Vec<IpAddr> {
         self.factory.partial_dns()
     }
@@ -1178,10 +1265,11 @@ impl<F: FrontendFactory> Delivery<F> {
     }
 
     fn retain_release(&mut self, config: &DeliveryConfig) -> io::Result<()> {
-        let applied = match &self.applied {
-            Some(DeliveryConfig::Secured { request, .. }) => Some(request.id()),
-            _ => None,
-        };
+        let applied = self
+            .applied
+            .as_ref()
+            .and_then(DeliveryConfig::request)
+            .map(PendingCaptureRequest::id);
         // A joined predecessor no longer needs a future TSM acknowledgement.
         // Keep the applied request even when no target has acquired it yet.
         for slot in &mut self.releases {
@@ -1192,7 +1280,7 @@ impl<F: FrontendFactory> Delivery<F> {
                 *slot = None;
             }
         }
-        if let DeliveryConfig::Secured { request, .. } = config {
+        if let Some(request) = config.request() {
             if self
                 .releases
                 .iter()
@@ -1369,10 +1457,11 @@ impl<F: FrontendFactory> Delivery<F> {
 
     async fn maintain_config_inner(&mut self, wanted: Option<DeliveryConfig>, external: bool) {
         use futures::FutureExt;
-        if wanted.as_ref().is_some_and(|config| {
-            matches!(config,
-            DeliveryConfig::Secured { broker, .. } if !self.broker.same_broker(broker))
-        }) {
+        if wanted
+            .as_ref()
+            .and_then(DeliveryConfig::operation)
+            .is_some_and(|(broker, _)| !self.broker.same_broker(broker))
+        {
             self.handover_failed = true;
             return;
         }
@@ -1381,8 +1470,15 @@ impl<F: FrontendFactory> Delivery<F> {
             self.retry_requested |= external;
             return;
         }
-        let new_operation = matches!(wanted.as_ref(), Some(DeliveryConfig::Secured { request, .. })
-            if self.failed_establishment.as_ref().is_none_or(|failed| !matches!(failed, DeliveryConfig::Secured { request: old, .. } if old.id() == request.id())));
+        let new_operation = wanted
+            .as_ref()
+            .and_then(DeliveryConfig::request)
+            .is_some_and(|request| {
+                self.failed_establishment
+                    .as_ref()
+                    .and_then(DeliveryConfig::request)
+                    .is_none_or(|old| old.id() != request.id())
+            });
         let external_retry = std::mem::take(&mut self.retry_requested) || external || new_operation;
         if !self.retry_permitted(wanted.as_ref(), external_retry) {
             return;
@@ -1430,7 +1526,7 @@ impl<F: FrontendFactory> Delivery<F> {
                         .reconcile_capture(config.authority(&self.broker), true);
                     if let Err(error) = self.owner.as_mut().unwrap().handover(config.clone()) {
                         if error.kind() != io::ErrorKind::WouldBlock {
-                            if let DeliveryConfig::Secured { request, .. } = config {
+                            if let Some(request) = config.request() {
                                 request.fail(
                                     &self.broker,
                                     talpid_tunnel::tun_provider::ConfigurationError::from(error),
@@ -1507,7 +1603,7 @@ impl<F: FrontendFactory> Delivery<F> {
                     }
                 }
                 Err(error) => {
-                    if let DeliveryConfig::Secured { request, .. } = &config {
+                    if let Some(request) = config.request() {
                         request.fail(
                             &self.broker,
                             talpid_tunnel::tun_provider::ConfigurationError::from(error),
@@ -1596,8 +1692,8 @@ impl<F: FrontendFactory> Delivery<F> {
     /// repeat a failed operation. A release still belongs to the retained owner
     /// even if the desired configuration changes; only external intent retries it.
     fn retry_permitted(&self, wanted: Option<&DeliveryConfig>, external: bool) -> bool {
-        if matches!((self.failed_establishment.as_ref(), wanted),
-            (Some(DeliveryConfig::Secured { request: failed, .. }), Some(DeliveryConfig::Secured { request: wanted, .. }))
+        if matches!((self.failed_establishment.as_ref().and_then(DeliveryConfig::request), wanted.and_then(DeliveryConfig::request)),
+            (Some(failed), Some(wanted))
                 if failed.id() == wanted.id()
                     && self.broker.pending_request().is_none_or(|pending| pending.id() != wanted.id()))
         {
