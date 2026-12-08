@@ -55,8 +55,14 @@ internal class HomeMatrixProbesTest(
         echo("pmtu-retry", address, "home", advertised - headers)
     }
 
-    fun dns(phase: String, suffix: String, path: String, tcp: Boolean = false) {
-        dns(phase, HomeMatrixQueryTest(suffix), path, tcp)
+    fun dns(
+        phase: String,
+        suffix: String,
+        path: String,
+        tcp: Boolean = false,
+        managedHome: Boolean = true,
+    ) {
+        dns(phase, HomeMatrixQueryTest(suffix), path, tcp, managedHome)
     }
 
     fun mullvadDns(phase: String, tcp: Boolean) {
@@ -69,18 +75,31 @@ internal class HomeMatrixProbesTest(
         dns("dns-truncated-udp", query, "home-udp-tcp", tcp = false)
     }
 
-    private fun dns(phase: String, query: HomeMatrixQueryTest, path: String, tcp: Boolean) {
-        // Full capture advertises Mullvad's DNS, not the physical network's DNS.
-        // Partial capture advertises the fixture's underlying addresses instead.
+    private fun dns(
+        phase: String,
+        query: HomeMatrixQueryTest,
+        path: String,
+        tcp: Boolean,
+        managedHome: Boolean = true,
+    ) {
+        // The Android-facing endpoint is always IPv4 with managed Home. The
+        // row family still selects the real Home/Local peer and its wire proof.
+        val alias = InetAddresses.parseNumericAddress("198.18.0.53")
+        val addresses = checkNotNull(activeVpnDnsServers())
         val resolver =
-            checkNotNull(
-                activeVpnDnsServers()?.firstOrNull { it.address.size == row.familyBytes }
-            ) {
-                "No active VPN resolver for IPv${row.family} at $phase"
+            if (managedHome) {
+                check(addresses == listOf(alias)) {
+                    "Unexpected managed Home DNS endpoint at $phase"
+                }
+                alias
+            } else {
+                check(alias !in addresses) { "Managed endpoint survived disabled Home at $phase" }
+                checkNotNull(addresses.firstOrNull { it.address.size == row.familyBytes }).also {
+                    check(
+                        row.mullvad || it == InetAddresses.parseNumericAddress(row.systemResolver)
+                    )
+                }
             }
-        check(row.mullvad || resolver == InetAddresses.parseNumericAddress(row.systemResolver)) {
-            "Unexpected Partial resolver at $phase"
-        }
         val result =
             probe(
                 phase,

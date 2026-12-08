@@ -82,7 +82,7 @@ internal class HomeMatrixRowTest(
         policy.awaitHomeStatus {
             it.revision > before.revision && it.state == HomeTunnelState.Inactive
         }
-        unavailableProbes("disabled")
+        unavailableProbes("disabled", managedHome = false)
         policy.setHomeEnabled(true)
         val reenabled = policy.awaitConnectedAfter(before)
         probes.home("reenabled-fresh")
@@ -91,10 +91,10 @@ internal class HomeMatrixRowTest(
         probes.home("peer-restarted-fresh")
     }
 
-    private fun unavailableProbes(phase: String) {
+    private fun unavailableProbes(phase: String, managedHome: Boolean = true) {
         probes.home("$phase-data", path = "blocked")
-        probes.dns("$phase-dns-udp", suffix, "servfail")
-        probes.dns("$phase-dns-tcp", suffix, "servfail", tcp = true)
+        probes.dns("$phase-dns-udp", suffix, "servfail", managedHome = managedHome)
+        probes.dns("$phase-dns-tcp", suffix, "servfail", tcp = true, managedHome = managedHome)
         probes.ordinary("$phase-ordinary", ordinaryAllowed)
     }
 
