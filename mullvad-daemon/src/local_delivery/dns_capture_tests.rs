@@ -1,4 +1,6 @@
 //! Real sole-fd reactor and managed carrier consumer, not a direct work-owner call.
+#[path = "dns_deadline_tests.rs"]
+mod deadline;
 #[path = "dns_partial_capture_tests.rs"]
 mod partial;
 use super::*;

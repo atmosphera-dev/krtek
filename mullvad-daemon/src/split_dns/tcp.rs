@@ -34,6 +34,7 @@ use talpid_lan_forwarder::{
 use talpid_types::relay_flow::{
     RelayBufferAllocator, RelayBufferReservation, RelayCapture, RelaySink,
 };
+use tokio::time::{Instant, Sleep};
 
 const DEADLINE: Duration = Duration::from_secs(5);
 type Work = Pin<Box<dyn Future<Output = Result<(), ExchangeError>> + Send>>;
@@ -85,10 +86,29 @@ struct Session {
     partial: bool,
     managed: Option<Arc<ManagedResolvers>>,
     dot_guard: Option<Guard>,
+    deadline: Mutex<Option<Instant>>,
     replies: Mutex<Replies>,
     _storage: Arc<dyn RelayBufferReservation>,
 }
 impl Session {
+    async fn run_until<T>(&self, at: Instant, work: impl Future<Output = T>) -> Option<T> {
+        *self.deadline.lock().unwrap() = Some(at);
+        let mut work = std::pin::pin!(work);
+        let result = std::future::poll_fn(|cx| {
+            if Instant::now() >= at {
+                Poll::Ready(None)
+            } else {
+                match work.as_mut().poll(cx) {
+                    Poll::Ready(result) => Poll::Ready((Instant::now() < at).then_some(result)),
+                    Poll::Pending => Poll::Pending,
+                }
+            }
+        })
+        .await;
+        self.deadline.lock().unwrap().take();
+        result
+    }
+
     fn write_output(
         &self,
         sink: &RelaySink,
@@ -360,6 +380,7 @@ impl LocalAuthority for Owner {
                 .is_some_and(|system| system.is_partial()),
             managed,
             dot_guard,
+            deadline: Mutex::default(),
             replies: Mutex::new(Replies {
                 end: 0,
                 pending: LinkedList::new(),
@@ -523,12 +544,13 @@ async fn serve(
                     Err(_) => (failure(&request, ResponseCode::ServFail)?, None),
                     Ok(lease) => {
                         let lease: Arc<dyn HomeDnsQuery> = lease.into();
-                        let deadline = HomeDeadline::new();
-                        let result = tokio::select! {
-                            biased;
-                            _ = lease.retired() => Err(ExchangeError::Closed),
-                            result = deadline.run(lease.exchange(request.clone())) => result,
-                        };
+                        let result = session.run_until(HomeDeadline::new().instant(), async {
+                            tokio::select! {
+                                biased;
+                                _ = lease.retired() => Err(ExchangeError::Closed),
+                                result = lease.exchange(request.clone()) => result,
+                            }
+                        }).await.unwrap_or_else(|| Err(io::Error::from(io::ErrorKind::TimedOut).into()));
                         if lease.current() {
                             let reply = match result { Ok(reply) => { check(&reply, &request)?; reply.as_buffer().to_vec() }, Err(_) => failure(&request, ResponseCode::ServFail)? };
                             (reply, Some(Guard::Home(lease)))
@@ -566,8 +588,8 @@ async fn serve(
                 } else {
                 // This branch receives original bytes, not request.to_vec().
                 // It never uses Home preparation or a protected retry.
-                match tokio::time::timeout(DEADLINE, ordinary(&session, &registry, bytes, &request, &*buffers)).await {
-                    Ok(Ok((reply, socket))) => (reply, Some(Guard::Ordinary(socket))),
+                match session.run_until(Instant::now() + DEADLINE, ordinary(&session, &registry, bytes, &request, &*buffers)).await {
+                    Some(Ok((reply, socket))) => (reply, Some(Guard::Ordinary(socket))),
                     _ => (failure(&request, ResponseCode::ServFail)?, None),
                 }
                 }
@@ -620,7 +642,30 @@ pub(super) fn check(reply: &Message, request: &Message) -> Result<(), ExchangeEr
 pub(super) struct TcpWork {
     forwarder: Forwarder<Owner>,
     owner: Arc<Owner>,
+    alarm: WorkerAlarm,
 }
+
+/// This alarm belongs to the sole-fd reactor, not a nested network future.
+/// It survives cancellation of `wait` by packet, policy and other work events.
+#[derive(Default)]
+struct WorkerAlarm(Option<Pin<Box<Sleep>>>);
+
+impl WorkerAlarm {
+    fn poll(&mut self, earliest: Option<Instant>, cx: &mut Context<'_>) -> Poll<()> {
+        let Some(earliest) = earliest else {
+            self.0 = None;
+            return Poll::Pending;
+        };
+        let timer = self
+            .0
+            .get_or_insert_with(|| Box::pin(tokio::time::sleep_until(earliest)));
+        if timer.deadline() != earliest {
+            timer.as_mut().reset(earliest);
+        }
+        timer.as_mut().poll(cx)
+    }
+}
+
 impl TcpWork {
     pub(super) fn new(
         delivery: Arc<DeliveryAuthority>,
@@ -643,7 +688,11 @@ impl TcpWork {
         });
         let forwarder = Forwarder::with_mtu(owner.clone(), buffers, mtu.into())?
             .with_tcp_service(owner.clone());
-        Ok(Self { forwarder, owner })
+        Ok(Self {
+            forwarder,
+            owner,
+            alarm: WorkerAlarm::default(),
+        })
     }
     pub(super) fn set_managed(&mut self, state: Option<Arc<ManagedResolvers>>) {
         *self.owner.managed.lock().unwrap() = state;
@@ -683,14 +732,21 @@ impl TcpWork {
         // Split borrows: the service futures and transport endpoint are separate
         // poll owners, but both run in the same sole capture reactor.
         let owner = self.owner.clone();
+        let alarm = &mut self.alarm;
         tokio::select! {
             _ = self.forwarder.wait() => {},
             _ = std::future::poll_fn(|cx| {
                 let mut ready = false;
+                let mut earliest = None;
                 for work in owner.pending.lock().unwrap().iter_mut() {
-                    if !work.session.current() || work.work.as_mut().poll(cx).is_ready() { work.done = true; ready = true; }
+                    if !work.session.current() || work.work.as_mut().poll(cx).is_ready() {
+                        work.done = true;
+                        ready = true;
+                    } else if let Some(at) = *work.session.deadline.lock().unwrap() {
+                        earliest = Some(earliest.map_or(at, |other: Instant| other.min(at)));
+                    }
                 }
-                if ready { Poll::Ready(()) } else { Poll::Pending }
+                if ready { Poll::Ready(()) } else { alarm.poll(earliest, cx) }
             }) => {},
         }
         self.process();

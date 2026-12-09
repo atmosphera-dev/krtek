@@ -26,6 +26,10 @@ impl HomeDeadline {
         Self(Instant::now() + Duration::from_secs(2))
     }
 
+    pub(super) fn instant(&self) -> Instant {
+        self.0
+    }
+
     pub(super) async fn run<T>(
         &self,
         exchange: impl Future<Output = Result<T, ExchangeError>>,

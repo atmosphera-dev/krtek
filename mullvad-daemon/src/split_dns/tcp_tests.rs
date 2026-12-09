@@ -10,6 +10,72 @@ use talpid_netstack::buffer_budget::BufferBudget;
 use talpid_types::relay_flow::{RelayCaptureGeneration, RelayCaptureOwner, RelaySources};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+// Codec tests drive one worker directly but keep the same independent alarm
+// as the sole-fd reactor; a worker is not a standalone scheduled task.
+async fn serve(
+    session: Arc<Session>,
+    codec: ServiceStream,
+    path: Arc<dyn HomeDnsPath>,
+    registry: Arc<Registry>,
+    buffers: Arc<dyn RelayBufferAllocator>,
+) -> Result<(), ExchangeError> {
+    let mut worker = std::pin::pin!(super::serve(
+        session.clone(),
+        codec,
+        path,
+        registry,
+        buffers
+    ));
+    let mut alarm = WorkerAlarm::default();
+    std::future::poll_fn(|cx| {
+        if let Poll::Ready(result) = worker.as_mut().poll(cx) {
+            return Poll::Ready(result);
+        }
+        let deadline = *session.deadline.lock().unwrap();
+        if alarm.poll(deadline, cx).is_ready() {
+            cx.waker().wake_by_ref();
+        }
+        Poll::Pending
+    })
+    .await
+}
+
+#[tokio::test(start_paused = true)]
+async fn home_dns_tcp_reactor_alarm_wakes_without_a_worker_waker() {
+    let buffers = BufferBudget::new(32 * 1024 * 1024);
+    let (_capture, session) = session("127.0.0.1:53".parse().unwrap(), &buffers);
+    let at = HomeDeadline::new().instant();
+    let mut worker = std::pin::pin!(session.run_until(at, std::future::pending::<()>()));
+    // Emulate the nested worker losing its prior wake registration. The
+    // independently polled reactor alarm must still wake the real task.
+    let dead = futures::task::noop_waker();
+    assert!(
+        worker
+            .as_mut()
+            .poll(&mut Context::from_waker(&dead))
+            .is_pending()
+    );
+    let mut alarm = WorkerAlarm::default();
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        std::future::poll_fn(|cx| alarm.poll(*session.deadline.lock().unwrap(), cx)),
+    )
+    .await
+    .expect("a pending worker needs an independent reactor alarm");
+    assert_eq!(
+        worker.as_mut().poll(&mut Context::from_waker(&dead)),
+        Poll::Ready(None)
+    );
+    assert!(session.deadline.lock().unwrap().is_none());
+    assert_eq!(
+        session
+            .run_until(HomeDeadline::new().instant(), async { 42 })
+            .await,
+        Some(42)
+    );
+    assert!(session.deadline.lock().unwrap().is_none());
+}
+
 struct Home {
     calls: Arc<AtomicUsize>,
     live: Arc<AtomicBool>,
@@ -332,6 +398,7 @@ fn session(
         partial: false,
         managed: None,
         dot_guard: None,
+        deadline: Mutex::default(),
         live: AtomicBool::new(true),
         flow: Flow {
             source,

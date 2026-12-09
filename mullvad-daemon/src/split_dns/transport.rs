@@ -80,7 +80,7 @@ pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Res
 }
 
 #[cfg(any(target_os = "android", test))]
-pub(super) async fn exchange_home_tcp<S>(
+pub(crate) async fn exchange_home_tcp<S>(
     message: Message,
     resolver: SocketAddr,
     connect: impl std::future::Future<Output = io::Result<S>>,

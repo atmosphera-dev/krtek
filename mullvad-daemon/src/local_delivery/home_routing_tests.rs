@@ -91,7 +91,7 @@ async fn ordinary_control(h: &mut Handover, peer: &std::os::unix::net::UnixDatag
     delivered(h.transport.as_mut().unwrap(), &control).await;
 }
 
-fn home_only_policy() -> LocalNetworkAccess {
+pub(super) fn home_only_policy() -> LocalNetworkAccess {
     let mut policy = home_policy();
     policy.rules.clear();
     assert!(policy.announced_routes().is_empty());
