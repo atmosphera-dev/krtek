@@ -134,6 +134,66 @@ fn query(name: &str, id: u16) -> Vec<u8> {
     message.to_vec().unwrap()
 }
 
+#[tokio::test]
+async fn home_dns_tcp_worker_gets_polled_after_a_sibling_exhausts_budget() {
+    let buffers = Arc::new(BufferBudget::new(32 * 1024 * 1024));
+    let (_busy_capture, busy) = session("127.0.0.1:53".parse().unwrap(), &*buffers);
+    let (capture, target) = session("198.18.0.53:53".parse().unwrap(), &*buffers);
+    let attempt = attach_home(&capture, &*buffers);
+    let path = Arc::new(PinnedHome {
+        context: Mutex::new(attempt.capability().socket_context()),
+        calls: AtomicUsize::new(0),
+        on_exchange: None,
+    });
+    let (mut app, codec) = ServiceStream::pair(&*buffers, 4096).unwrap();
+    let bytes = query("healthy.home.", 52);
+    assert_eq!(
+        app.try_write(&(bytes.len() as u16).to_be_bytes()).unwrap(),
+        2
+    );
+    assert_eq!(app.try_write(&bytes).unwrap(), bytes.len());
+
+    let busy = Pending {
+        session: busy,
+        work: Box::pin(std::future::poll_fn(|cx| {
+            while let Poll::Ready(credit) = tokio::task::coop::poll_proceed(cx) {
+                credit.made_progress();
+            }
+            Poll::Pending
+        })),
+        done: false,
+    };
+    let target = Pending {
+        session: target.clone(),
+        work: Box::pin(super::serve(
+            target,
+            codec,
+            path.clone(),
+            Arc::default(),
+            buffers,
+        )),
+        done: false,
+    };
+    let mut pending = LinkedList::from([busy, target]);
+    let mut alarm = WorkerAlarm::default();
+    let mut response = [0; 1024];
+    let count = std::future::poll_fn(|cx| {
+        let _ = poll_workers(&mut pending, &mut alarm, cx);
+        match app.try_read(&mut response) {
+            Ok(count) => Poll::Ready(count),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Poll::Pending,
+            Err(error) => panic!("{error}"),
+        }
+    });
+    let n = tokio::time::timeout(Duration::from_secs(5), count)
+        .await
+        .expect("also service the next worker after the exhausted turn");
+    let reply = decode_message(&response[2..n]).unwrap();
+    assert_eq!(reply.metadata.id, 52);
+    assert_eq!(reply.metadata.response_code, ResponseCode::NoError);
+    assert_eq!(path.calls.load(SeqCst), 1);
+}
+
 struct PinnedHome {
     context: Mutex<Option<talpid_types::relay_flow::RelaySocketContext>>,
     calls: AtomicUsize,

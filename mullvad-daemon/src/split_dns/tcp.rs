@@ -666,6 +666,44 @@ impl WorkerAlarm {
     }
 }
 
+fn poll_workers(
+    pending: &mut LinkedList<Pending>,
+    alarm: &mut WorkerAlarm,
+    cx: &mut Context<'_>,
+) -> Poll<()> {
+    let mut ready = false;
+    let mut visited = 0;
+    for work in pending.iter_mut() {
+        if !tokio::task::coop::has_budget_remaining() {
+            // Register the scheduler's deferred wake, even if the worker that
+            // used the last credit returned without asking for another one.
+            let _ = tokio::task::coop::poll_proceed(cx);
+            break;
+        }
+        visited += 1;
+        if work.done || !work.session.current() || work.work.as_mut().poll(cx).is_ready() {
+            work.done = true;
+            ready = true;
+        }
+    }
+    // Keep the first unpolled worker at the front across wakes, including
+    // when an outer select cancels this wait. A busy stream cannot spend
+    // the whole turn ahead of the same siblings again.
+    if visited != 0 && visited < pending.len() {
+        let mut unpolled = pending.split_off(visited);
+        unpolled.append(pending);
+        *pending = unpolled;
+    }
+    if ready {
+        return Poll::Ready(());
+    }
+    let earliest = pending
+        .iter()
+        .filter_map(|work| *work.session.deadline.lock().unwrap())
+        .min();
+    alarm.poll(earliest, cx)
+}
+
 impl TcpWork {
     pub(super) fn new(
         delivery: Arc<DeliveryAuthority>,
@@ -736,17 +774,7 @@ impl TcpWork {
         tokio::select! {
             _ = self.forwarder.wait() => {},
             _ = std::future::poll_fn(|cx| {
-                let mut ready = false;
-                let mut earliest = None;
-                for work in owner.pending.lock().unwrap().iter_mut() {
-                    if !work.session.current() || work.work.as_mut().poll(cx).is_ready() {
-                        work.done = true;
-                        ready = true;
-                    } else if let Some(at) = *work.session.deadline.lock().unwrap() {
-                        earliest = Some(earliest.map_or(at, |other: Instant| other.min(at)));
-                    }
-                }
-                if ready { Poll::Ready(()) } else { alarm.poll(earliest, cx) }
+                poll_workers(&mut owner.pending.lock().unwrap(), alarm, cx)
             }) => {},
         }
         self.process();
