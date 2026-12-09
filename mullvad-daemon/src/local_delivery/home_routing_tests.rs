@@ -99,6 +99,52 @@ pub(super) fn home_only_policy() -> LocalNetworkAccess {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn home_dns_target_after_error_partial_publication_gets_its_receipt() {
+    let mut h = Handover::unstarted(home_only_policy());
+    h.platform.managed_home_dns.store(true, SeqCst);
+    h.platform.feed.publish_lockdown(43, true);
+    h.observe(TunnelPhase::Disconnected);
+    h.continuation.connect();
+    assert_eq!(h.admit().await, Some("Connect"));
+    h.observe(TunnelPhase::Connecting);
+    h.enter_blocking_error().await;
+    h.settle_capture().await;
+    let broker = h.runtime.broker();
+    let error = broker.snapshot();
+    assert!(error.capture_ready && !error.ordinary_ready);
+
+    h.user_disconnect();
+    h.acknowledge_transport_close();
+    h.advance().await.unwrap();
+    // Observe the native Partial publication without draining daemon-side
+    // readiness. The final target may arrive in this window.
+    bounded(async {
+        let mut updates = broker.changes();
+        loop {
+            let now = broker.snapshot();
+            if now.capture_ready && now.capture_generation != error.capture_generation {
+                break;
+            }
+            updates.changed().await.unwrap();
+        }
+    })
+    .await;
+    assert!(!broker.snapshot().ordinary_ready);
+
+    h.target = TargetState::Secured;
+    h.continuation.connect();
+    assert_eq!(h.advance().await.unwrap(), Some("Connect"));
+    h.observe(TunnelPhase::Connecting);
+    h.connect_endpoint().await;
+    assert!(broker.snapshot().ordinary_ready);
+    assert_eq!(
+        broker.snapshot().session_generation,
+        error.session_generation
+    );
+    h.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn home_dns_connected_policy_edit_reuses_capture_without_replaying_target_request() {
     let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let mut h = Handover::unstarted_with_physical(

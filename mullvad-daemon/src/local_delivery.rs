@@ -1288,13 +1288,15 @@ impl<F: FrontendFactory> Delivery<F> {
             .as_ref()
             .and_then(DeliveryConfig::request)
             .map(PendingCaptureRequest::id);
-        // A joined predecessor no longer needs a future TSM acknowledgement.
-        // Keep the applied request even when no target has acquired it yet.
+        // Only joined, unbound records are reclaimable. A reused sink can
+        // still defer its exact request even after applying a request-free
+        // projection. Keep the applied request before native binding as well.
         for slot in &mut self.releases {
-            if slot
-                .as_ref()
-                .is_some_and(|request| Some(request.id()) != applied && request.release_ready())
-            {
+            if slot.as_ref().is_some_and(|request| {
+                Some(request.id()) != applied
+                    && !self.broker.capture_holds_request(request)
+                    && request.release_ready()
+            }) {
                 *slot = None;
             }
         }

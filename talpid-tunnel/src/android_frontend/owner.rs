@@ -1,6 +1,6 @@
 //! One actor owns the logical lease, Local engine and at most two fd epochs.
 use super::*;
-use crate::packet_attachment::{CaptureEpochChange, CaptureLease};
+use crate::packet_attachment::{CaptureEpochChange, CaptureLease, PendingCaptureRequest};
 use observation::failure;
 
 pub(super) enum Command {
@@ -264,8 +264,9 @@ async fn finish_epoch(
     platform: Arc<dyn FrontendPlatform>,
     releases: Arc<Releases>,
     epoch: Epoch,
+    bound_request: Option<PendingCaptureRequest>,
 ) -> io::Result<()> {
-    if let Some(request) = epoch.config.request() {
+    if let Some(request) = bound_request.as_ref().or_else(|| epoch.config.request()) {
         request.wait_epoch_release().await;
     }
     let generation = epoch.observation.generation;
@@ -417,6 +418,9 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                         platform.clone(),
                         releases.clone(),
                         old,
+                        retained
+                            .as_ref()
+                            .and_then(|old| old.change.predecessor_request()),
                     )));
                 }
             }
@@ -510,10 +514,9 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                     continue;
                 }
                 for request in &mut requests {
-                    if request
-                        .as_ref()
-                        .is_some_and(|request| request.release_ready())
-                    {
+                    if request.as_ref().is_some_and(|request| {
+                        request.release_ready() && !broker.capture_holds_request(request)
+                    }) {
                         *request = None;
                     }
                 }
@@ -619,7 +622,8 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                     && change.rollback().is_ok()
                 {
                     let result = configuration_result(&broker, &next.config, result);
-                    let released = finish_epoch(platform.clone(), releases.clone(), next).await;
+                    let released =
+                        finish_epoch(platform.clone(), releases.clone(), next, None).await;
                     let _ = ack.send(result.and(released));
                     continue;
                 }
@@ -677,12 +681,15 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
         }
     }
     if let Some(old) = retained.as_mut().and_then(|old| old.old.take()) {
-        let released = finish_epoch(platform.clone(), releases.clone(), old).await;
+        let request = retained
+            .as_ref()
+            .and_then(|old| old.change.predecessor_request());
+        let released = finish_epoch(platform.clone(), releases.clone(), old, request).await;
         if released.is_err() {
             result = released;
         }
     }
-    let released = finish_epoch(platform, releases.clone(), epoch).await;
+    let released = finish_epoch(platform, releases.clone(), epoch, None).await;
     if released.is_err() {
         result = released;
     }

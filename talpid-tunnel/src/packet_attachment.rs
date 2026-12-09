@@ -1231,6 +1231,19 @@ impl AttachmentBroker {
         self.inner.replies.notify_one();
     }
 
+    /// A reused sink can still hold an exact request even when its current
+    /// platform profile is request-independent. Teardown can defer its release.
+    pub fn capture_holds_request(&self, request: &PendingCaptureRequest) -> bool {
+        self.inner
+            .state
+            .lock()
+            .expect("attachment state")
+            .capture
+            .as_ref()
+            .and_then(|capture| capture.config.as_ref())
+            .is_some_and(|bound| Arc::ptr_eq(bound, &request.0))
+    }
+
     /// Release an explicit admission stop for a new Connect. The TSM owns old
     /// target cleanup; this does not revive any retired attempt or await capture.
     pub fn resume_transport(&self) -> Result<(), AttachmentError> {
@@ -1915,6 +1928,9 @@ fn epoch_revoker(
 }
 
 impl CaptureEpochChange {
+    pub(crate) fn predecessor_request(&self) -> Option<PendingCaptureRequest> {
+        self.previous_config.clone().map(PendingCaptureRequest)
+    }
     pub fn generation(&self) -> u64 {
         self.generation
     }
