@@ -1068,6 +1068,24 @@ impl DeliveryConfig {
         self.operation().map(|(_, request)| request)
     }
 
+    /// The applied request still belongs to release bookkeeping, not to a
+    /// later policy handover. Send only its projection to the capture owner.
+    fn for_retained_handover(self, applied_request: Option<&PendingCaptureRequest>) -> Self {
+        match self {
+            Self::Secured { ref request, .. }
+                if applied_request.is_some_and(|applied| applied.id() == request.id())
+                    && request.was_acknowledged() =>
+            {
+                Self::Router(request.config().clone())
+            }
+            Self::ManagedHome { base, reserved } => Self::ManagedHome {
+                base: Box::new(base.for_retained_handover(applied_request)),
+                reserved,
+            },
+            other => other,
+        }
+    }
+
     fn same_capture(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Partial(a), Self::Partial(b)) => a.same_android_config(b),
@@ -1518,15 +1536,19 @@ impl<F: FrontendFactory> Delivery<F> {
                     }
                 } else if !same {
                     let config = wanted.as_ref().unwrap();
+                    let owner_config = config.clone().for_retained_handover(
+                        self.applied.as_ref().and_then(DeliveryConfig::request),
+                    );
                     let predecessor = self.broker.snapshot().capture_generation;
                     // The owner can run on another runtime thread immediately
                     // after dispatch. Publish restrictive policy first, without
                     // retaining the authority lock over the command boundary.
                     self.authority
                         .reconcile_capture(config.authority(&self.broker), true);
-                    if let Err(error) = self.owner.as_mut().unwrap().handover(config.clone()) {
+                    if let Err(error) = self.owner.as_mut().unwrap().handover(owner_config.clone())
+                    {
                         if error.kind() != io::ErrorKind::WouldBlock {
-                            if let Some(request) = config.request() {
+                            if let Some(request) = owner_config.request() {
                                 request.fail(
                                     &self.broker,
                                     talpid_tunnel::tun_provider::ConfigurationError::from(error),

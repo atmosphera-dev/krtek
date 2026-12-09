@@ -1294,6 +1294,12 @@ impl CaptureReceipt {
 }
 
 impl PendingCaptureRequest {
+    /// True only after this exact request received a successful capture receipt.
+    /// The receipt may since have become stale; this does not grant sink authority.
+    pub fn was_acknowledged(&self) -> bool {
+        matches!(&*self.0.status.borrow(), RequestStatus::Ready(outcome) if outcome.cause.is_none())
+    }
+
     pub fn purpose(&self) -> ConfigurationPurpose {
         self.0.purpose
     }

@@ -2457,7 +2457,14 @@ impl Handover {
         assert!(broker.acquire(&receipt).is_err());
         let actual = operation.configured_result().await.unwrap().applied;
         assert_eq!(actual.mtu, 1380);
-        assert_eq!(actual.dns_servers, Some(vec!["192.0.2.1".parse().unwrap()]));
+        let expected_dns = if PacketFactory(self.platform.clone()).supports_managed_home_dns()
+            && self.policy.home_tunnels.iter().any(|home| home.enabled)
+        {
+            talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS
+        } else {
+            "192.0.2.1".parse().unwrap()
+        };
+        assert_eq!(actual.dns_servers, Some(vec![expected_dns]));
         self.request = Some(operation);
         self.observe(TunnelPhase::Error);
     }

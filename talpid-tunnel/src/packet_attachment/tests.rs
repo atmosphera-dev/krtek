@@ -914,6 +914,29 @@ async fn capacity_waits_cancel_without_crossing_attempt_or_sink() {
 }
 
 #[tokio::test]
+async fn capture_request_acknowledgement_distinguishes_pending_failure_and_success() {
+    let f = Fixture::new();
+    let (_failed, pending) = f.request();
+    assert!(!pending.was_acknowledged());
+    pending.fail(
+        &f.broker,
+        ConfigurationError::from(io::Error::other("refused")),
+    );
+    assert!(!pending.was_acknowledged());
+
+    let (mut request, pending) = f.request();
+    let lease = f.broker.open_capture(Some(&pending)).unwrap();
+    let receipt = lease
+        .bind_observed_identity("tun7", 99, sources(), 1420)
+        .unwrap();
+    assert!(!pending.was_acknowledged());
+    f.broker.acknowledge(&pending, &receipt).unwrap();
+    request.configured().await.unwrap();
+    assert!(pending.was_acknowledged());
+    assert!(f.broker.pending_request().is_none());
+}
+
+#[tokio::test]
 async fn exact_request_acknowledgement_is_required_before_ordinary_activation() {
     let f = Fixture::new();
     let (mut request, pending) = f.request();
