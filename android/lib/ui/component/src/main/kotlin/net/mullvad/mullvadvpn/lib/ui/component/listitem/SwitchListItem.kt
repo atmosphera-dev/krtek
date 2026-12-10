@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.lib.ui.component.listitem
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
@@ -15,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import net.mullvad.mullvadvpn.lib.ui.component.R
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
@@ -53,6 +53,7 @@ fun SwitchListItem(
     backgroundAlpha: Float = 1f,
     onCellClicked: (Boolean) -> Unit,
     onInfoClicked: (() -> Unit)? = null,
+    subtitle: (@Composable () -> Unit)? = null,
 ) {
     MullvadListItem(
         modifier = modifier.applyIfNotNull(onInfoClicked) { focusProperties { canFocus = false } },
@@ -63,11 +64,10 @@ fun SwitchListItem(
         backgroundAlpha = backgroundAlpha,
         onClick = { onCellClicked(!isToggled) },
         content = {
-            Text(
-                text = title,
-                maxLines = if (singeLine) 1 else Int.MAX_VALUE,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.padding(end = Dimens.smallPadding)) {
+                if (singeLine) FittingListItemTitle(title) else Text(title)
+                subtitle?.invoke()
+            }
         },
         trailingContent = {
             Row(

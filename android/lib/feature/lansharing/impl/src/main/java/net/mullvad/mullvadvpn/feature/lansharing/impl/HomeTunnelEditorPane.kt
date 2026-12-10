@@ -6,26 +6,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
+import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
-import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaInactive
 
 @Composable
 internal fun HomeTunnelEditorPane(
@@ -45,7 +44,7 @@ internal fun HomeTunnelEditorPane(
                 } else {
                     HomeEditorLayout(
                         modifier = modifier,
-                        title = R.string.home_tunnel_review,
+                        title = null,
                         save = R.string.home_tunnel_save,
                         error = editor.failure?.message() ?: error,
                         canSave = editor.canConfirm && !saving,
@@ -54,11 +53,15 @@ internal fun HomeTunnelEditorPane(
                         onCancel = onClose,
                     ) {
                         HomeReviewDetails(preview)
-                        HomeRouteChoices(
+                        HomeRangeEditor(
                             preview.peer.allowedIps,
                             editor.routedPrefixes,
-                            saving,
-                            onAction,
+                            enabled = !saving,
+                            onUpdate = { onAction(HomeTunnelAction.UpdateRoutes(it)) },
+                            suggestion =
+                                initialHomeRanges(preview).firstOrNull().takeIf {
+                                    preview.routedPrefixes.isEmpty()
+                                },
                         )
                         if (preview.ignored.isNotEmpty()) {
                             HomeDetails(
@@ -74,19 +77,19 @@ internal fun HomeTunnelEditorPane(
         is HomeTunnelEditor.Routes -> {
             HomeEditorLayout(
                 modifier = modifier,
-                title = R.string.home_tunnel_edit_ranges,
-                save = R.string.local_access_save,
+                title = null,
+                save = R.string.home_tunnel_range_save,
                 error = error,
                 canSave = !saving,
                 canCancel = !saving,
                 onSave = { onAction(HomeTunnelAction.SaveRoutes) },
                 onCancel = onClose,
             ) {
-                HomeRouteChoices(
+                HomeRangeEditor(
                     editor.installed.peer.allowedIps,
                     editor.routedPrefixes,
-                    saving,
-                    onAction,
+                    enabled = !saving,
+                    onUpdate = { onAction(HomeTunnelAction.UpdateRoutes(it)) },
                 )
             }
             if (editor.confirmDiscard) {
@@ -105,7 +108,7 @@ internal fun HomeTunnelEditorPane(
 @Composable
 internal fun HomeEditorLayout(
     modifier: Modifier,
-    title: Int,
+    title: Int?,
     save: Int,
     error: Int?,
     canSave: Boolean,
@@ -123,7 +126,7 @@ internal fun HomeEditorLayout(
                     .padding(vertical = Dimens.smallPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
         ) {
-            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            title?.let { Text(stringResource(it), style = MaterialTheme.typography.titleMedium) }
             content()
         }
         Column(
@@ -131,11 +134,12 @@ internal fun HomeEditorLayout(
             verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            HorizontalDivider()
+            if (title != null) HorizontalDivider()
             error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             PrimaryButton(
                 modifier = Modifier.testTag("home_tunnel_save"),
                 text = stringResource(save),
+                colors = policyButtonColors(),
                 isEnabled = canSave,
                 onClick = onSave,
             )
@@ -156,70 +160,63 @@ private fun HomeReviewDetails(preview: HomeImportPreview) {
         if (':' in peer.endpointHost && !peer.endpointHost.startsWith('[')) {
             "[${peer.endpointHost}]"
         } else peer.endpointHost
-    HomeDetails(R.string.home_tunnel_endpoint, listOf("$host:${peer.endpointPort}"))
-    HomeDetails(R.string.home_tunnel_addresses, preview.network.addresses)
-    HomeBodyText(R.string.home_tunnel_keys_hidden)
-    HomeDetails(
-        R.string.home_tunnel_imported_dns,
-        preview.network.dnsServers + preview.network.dnsSearch,
-    )
-    HomeBodyText(R.string.home_tunnel_imported_dns_help)
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+        ListGroup {
+            HomeDetails(R.string.home_tunnel_endpoint, listOf("$host:${peer.endpointPort}"))
+            HomeDetails(R.string.home_tunnel_addresses, preview.network.addresses)
+        }
+        HomeBodyText(
+            R.string.home_tunnel_keys_hidden,
+            Modifier.padding(horizontal = Dimens.mediumPadding),
+        )
+    }
+    Column(
+        Modifier.padding(top = Dimens.smallPadding, bottom = Dimens.mediumPadding),
+        verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+    ) {
+        ListGroup {
+            HomeDetails(
+                R.string.home_tunnel_imported_dns,
+                preview.network.dnsServers + preview.network.dnsSearch,
+            )
+        }
+        HomeBodyText(
+            R.string.home_tunnel_imported_dns_help,
+            Modifier.padding(horizontal = Dimens.mediumPadding),
+        )
+    }
 }
 
 @Composable
-private fun HomeRouteChoices(
-    allowedIps: List<String>,
-    selected: List<String>,
-    saving: Boolean,
-    onAction: (HomeTunnelAction) -> Unit,
-) {
-    Text(
-        stringResource(R.string.home_tunnel_route_choices),
-        style = MaterialTheme.typography.titleSmall,
+internal fun policyButtonColors() =
+    ButtonDefaults.buttonColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     )
-    Column {
-        allowedIps.forEach { prefix ->
-            val available = !prefix.endsWith("/0")
-            HomeRouteChoice(prefix, available && prefix in selected, available && !saving) { checked
-                ->
-                val next = if (checked) selected + prefix else selected - prefix
-                onAction(HomeTunnelAction.UpdateRoutes(next))
+
+@Composable
+internal fun HomeDetails(label: Int, values: List<String>) {
+    MullvadListItem(position = Position.Middle) {
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(
+                    end = Dimens.mediumPadding,
+                    top = Dimens.smallPadding,
+                    bottom = Dimens.smallPadding,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(label),
+                Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                val displayed = values.ifEmpty { listOf(stringResource(R.string.home_tunnel_none)) }
+                displayed.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
         }
-    }
-    if (allowedIps.any { it.endsWith("/0") }) HomeBodyText(R.string.home_tunnel_default_routes)
-}
-
-@Composable
-private fun HomeRouteChoice(
-    prefix: String,
-    checked: Boolean,
-    enabled: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .testTag("home_tunnel_route_$prefix")
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Checkbox,
-                onValueChange = onChange,
-            ),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = checked, enabled = enabled, onCheckedChange = null)
-        Text(
-            prefix,
-            style = MaterialTheme.typography.bodyMedium,
-            color =
-                MaterialTheme.colorScheme.onSurface.let {
-                    if (enabled) it else it.copy(alpha = AlphaInactive)
-                },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

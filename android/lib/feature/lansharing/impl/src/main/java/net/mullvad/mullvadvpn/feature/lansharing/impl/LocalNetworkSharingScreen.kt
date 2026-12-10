@@ -75,7 +75,7 @@ private fun PreviewLocalNetworkSharingScreen(
 enum class PolicySettingsPage(val title: Int) {
     Local(R.string.local_network_sharing),
     WireGuard(R.string.wireguard_settings_title),
-    SplitDns(R.string.settings_split_dns),
+    SplitDns(R.string.split_dns_title),
 }
 
 @Composable
@@ -163,7 +163,7 @@ fun LocalNetworkSharingScreen(
     val onBack = { if (editing) closeEditor() else onBackClick() }
     BackHandler(enabled = editing, onBack = closeEditor)
     ScaffoldWithSmallTopBar(
-        appBarTitle = stringResource(page.title),
+        appBarTitle = stringResource(homeEditor.titleFor(page)),
         modifier = modifier,
         navigationIcon = {
             if (state.isModal()) {
@@ -326,6 +326,14 @@ private fun TunnelPolicyContent(
 private fun Loading() {
     MullvadCircularProgressIndicatorLarge()
 }
+
+private fun HomeTunnelEditor?.titleFor(page: PolicySettingsPage): Int =
+    when (this) {
+        is HomeTunnelEditor.Import ->
+            if (preview != null) R.string.home_tunnel_review else page.title
+        is HomeTunnelEditor.Routes -> R.string.home_tunnel_edit_ranges
+        null -> page.title
+    }
 
 private fun Lc<Boolean, LocalNetworkSharingUiState>.isModal() =
     when (this) {

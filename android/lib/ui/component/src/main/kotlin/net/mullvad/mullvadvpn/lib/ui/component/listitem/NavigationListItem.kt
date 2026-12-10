@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -110,10 +114,13 @@ fun NavigationListItem(
         content = {
             NavigationRowContent(title, subtitle, trailingValue, singeLine, subTitleTextDirection)
         },
+        trailingContentMinWidth = 0.dp,
         trailingContent = {
             Row(
                 modifier =
-                    Modifier.applyIf(showNotificationDot) {
+                    Modifier.padding(horizontal = Dimens.smallPadding).applyIf(
+                        showNotificationDot
+                    ) {
                         padding(end = Dimens.notificationDotSize)
                     }
             ) {
@@ -144,7 +151,9 @@ private fun NavigationRowContent(
     singleLine: Boolean,
     subtitleDirection: TextDirection,
 ) {
-    if (trailingValue == null) {
+    if (trailingValue == null && subtitle == null && singleLine) {
+        FittingListItemTitle(title)
+    } else if (trailingValue == null) {
         TitleAndSubtitle(title, subtitle, singleLine, subTitleTextDirection = subtitleDirection)
     } else {
         Row(
@@ -170,4 +179,20 @@ private fun NavigationRowContent(
             )
         }
     }
+}
+
+@Composable
+internal fun FittingListItemTitle(title: String) {
+    val style = LocalTextStyle.current
+    BasicText(
+        text = title,
+        style = style.copy(color = LocalContentColor.current),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        autoSize =
+            TextAutoSize.StepBased(
+                minFontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                maxFontSize = style.fontSize,
+            ),
+    )
 }

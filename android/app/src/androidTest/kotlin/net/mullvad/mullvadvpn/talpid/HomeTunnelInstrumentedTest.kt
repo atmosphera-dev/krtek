@@ -7,13 +7,11 @@ import android.content.pm.PackageManager
 import android.os.PersistableBundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -296,7 +294,7 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
 
     fun preview(config: HomeImportConfigTest) {
         // Do not inspect the outgoing input screen: paste intentionally contains the source text.
-        requireAppText("Review home tunnel")
+        requireAppText("Review WireGuard tunnel")
         requireAppText(config.endpoint, audit = config::checkUiText)
         requireAppText(config.address, audit = config::checkUiText)
         requireAppText("Keys are hidden.", audit = config::checkUiText)
@@ -307,26 +305,25 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
             audit = config::checkUiText,
         )
         requireAppText(
-            "The home tunnel stays off until you turn it on.",
+            "The WireGuard tunnel stays off until you turn it on.",
             scroll = true,
             audit = config::checkUiText,
         )
     }
 
     fun selectRoute(config: HomeImportConfigTest) =
-        appStep("Home route choice") {
+        appStep("WireGuard route entry") {
             val route =
                 findApp(
-                    hasTestTag("home_tunnel_route_${config.route}"),
+                    hasTestTag("home_tunnel_range_input_0") and hasSetTextAction(),
                     scroll = true,
                     audit = config::checkUiText,
                 )
-            val semantics = route.fetchSemanticsNode().config
-            val state = semantics.getOrNull(SemanticsProperties.ToggleableState)
-            check(state != null && semantics.getOrNull(SemanticsProperties.Role) == Role.Checkbox) {
-                "Home route choice was not a checkbox"
+            route.performSemanticsAction(SemanticsActions.SetText) { setText ->
+                check(setText(AnnotatedString(config.route))) {
+                    "WireGuard route edit was rejected"
+                }
             }
-            if (state != ToggleableState.On) activateApp(route)
         }
 
     fun cancel() {

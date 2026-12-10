@@ -272,8 +272,7 @@ class HomeTunnelSettingsViewModelTest {
             )
         coEvery { repository.previewHomeImport(manual) } returnsMany
             listOf(HomeImportError.InvalidInput.left(), preview.right())
-        coEvery { repository.confirmHomeImport(any()) } returnsMany
-            listOf(HomeImportError.InvalidInput.left(), Unit.right())
+        coEvery { repository.confirmHomeImport(any()) } returns Unit.right()
         viewModel.uiState.test {
             awaitItem()
             val request = begin(HomeImportMode.Manual)
@@ -289,7 +288,8 @@ class HomeTunnelSettingsViewModelTest {
             action(HomeTunnelAction.UpdateRoutes(listOf("invalid")))
             action(HomeTunnelAction.ConfirmImport(request))
             runCurrent()
-            assertEquals(HomeImportError.InvalidInput, importEditor().failure)
+            assertEquals(R.string.home_tunnel_range_invalid, state().error)
+            coVerify(exactly = 0) { repository.confirmHomeImport(any()) }
             assertEquals(listOf("invalid"), importEditor().routedPrefixes)
             action(HomeTunnelAction.UpdateRoutes(routes))
             action(HomeTunnelAction.ConfirmImport(request))
@@ -301,6 +301,36 @@ class HomeTunnelSettingsViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun `should save only the proposed range edited by the user for a default route profile`() =
+        runTest {
+            val defaultOnly =
+                preview.copy(
+                    routedPrefixes = emptyList(),
+                    peer = preview.peer.copy(allowedIps = listOf("0.0.0.0/0")),
+                )
+            val edited = listOf("10.0.1.0/24", "2001:db8::/64")
+            coEvery { repository.previewHomeImport("synthetic config") } returns defaultOnly.right()
+            coEvery {
+                repository.confirmHomeImport(HomeImportConfirmation(defaultOnly.draft, edited))
+            } returns Unit.right()
+            viewModel.uiState.test {
+                awaitItem()
+                val request = begin(HomeImportMode.Paste)
+                action(HomeTunnelAction.PreviewText(request, "synthetic config"))
+                runCurrent()
+                assertEquals(listOf("10.0.0.0/24"), importEditor().routedPrefixes)
+                action(HomeTunnelAction.UpdateRoutes(edited))
+                action(HomeTunnelAction.ConfirmImport(request))
+                runCurrent()
+                assertNull(state().homeEditor)
+                coVerify(exactly = 1) {
+                    repository.confirmHomeImport(HomeImportConfirmation(defaultOnly.draft, edited))
+                }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
 
     @Test
     fun `should release a dismissed late preview before accepting another writer`() = runTest {

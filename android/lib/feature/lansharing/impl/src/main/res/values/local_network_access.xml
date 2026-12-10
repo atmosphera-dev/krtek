@@ -19,7 +19,7 @@
     <string name="local_access_enable">Local network rules</string>
     <string name="local_access_excluded_apps_skip">Excluded apps skip local rules</string>
     <string name="local_access_excluded_apps_description">On: Excluded apps skip local rules and
-    the home tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or
+    the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or
     the Mullvad connection can close open connections.</string>
     <string name="local_access_enable_title">Enable local network rules?</string>
     <string name="local_access_confirmation">You can add rules now. Local forwarding is not
