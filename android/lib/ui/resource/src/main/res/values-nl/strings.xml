@@ -58,7 +58,6 @@
     <string name="auth_failed">Kan account niet verifiëren. Stuur een probleemrapport.</string>
     <string name="authentication">Authenticatie</string>
     <string name="auto_connect_and_lockdown_mode">Automatisch verbinden en lockdownmodus</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Zorg dat het apparaat altijd de VPN-tunnel gebruikt.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Klik, nadat u op de knop \"Naar VPN-instellingen\" hebt geklikt, op het tandwiel naast de naam \"Krtek\".</string>
     <string name="auto_connect_carousel_first_slide_top_text">De instellingen Automatisch verbinden en Lockdownmodus zijn te vinden in de Android-systeeminstellingen, volg deze gids om een of beide in te schakelen.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Klik om Automatisch verbinden in te schakelen op de schakelaar naast \"Altijd-aan VPN\".</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Kan patch niet parsen</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Onbekende of verboden sleutel \"%1$s\"</string>
     <string name="settings_patch_success">Importeren geslaagd, overschrijvingen actief</string>
-    <string name="settings_vpn">VPN-instellingen</string>
     <string name="share">Delen…</string>
     <string name="show_account_number">Accountnummer weergeven</string>
     <string name="show_system_apps">Systeemapps weergeven</string>

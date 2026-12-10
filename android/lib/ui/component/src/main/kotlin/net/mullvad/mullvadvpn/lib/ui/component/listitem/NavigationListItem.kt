@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -17,10 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.lib.ui.component.R
 import net.mullvad.mullvadvpn.lib.ui.component.preview.PreviewColumn
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
@@ -28,10 +31,11 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 import net.mullvad.mullvadvpn.lib.ui.theme.color.warning
 import net.mullvad.mullvadvpn.lib.ui.util.applyIf
 
-private const val TRAILING_VALUE_WEIGHT = 0.7f
+private val TrailingValueMaxWidth = 128.dp
 
 @Preview
 @Composable
@@ -77,6 +81,7 @@ fun NavigationListItem(
     onClick: () -> Unit,
     testTag: String? = null,
     trailingValue: String? = null,
+    leadingIcon: ImageVector? = null,
 ) {
     MullvadListItem(
         modifier = modifier,
@@ -92,6 +97,13 @@ fun NavigationListItem(
                     modifier = Modifier.padding(end = Dimens.smallPadding),
                     contentDescription = stringResource(R.string.warning),
                     tint = MaterialTheme.colorScheme.error,
+                )
+            } else if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    modifier = Modifier.padding(end = Dimens.smallPadding),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.positive,
                 )
             }
         },
@@ -150,7 +162,7 @@ private fun NavigationRowContent(
             }
             Text(
                 text = trailingValue,
-                modifier = Modifier.weight(TRAILING_VALUE_WEIGHT, fill = false),
+                modifier = Modifier.widthIn(max = TrailingValueMaxWidth),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

@@ -58,7 +58,6 @@
     <string name="auth_failed">Не удается произвести аутентификацию учетной записи. Отправьте сообщение о проблеме.</string>
     <string name="authentication">Аутентификация</string>
     <string name="auto_connect_and_lockdown_mode">Автоподключение и режим блокировки</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Обеспечивает постоянное подключение устройства к туннелю VPN.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. После нажатия кнопки «Перейти к настройкам VPN» ниже нажмите на шестеренку рядом с пунктом Krtek.</string>
     <string name="auto_connect_carousel_first_slide_top_text">Настройки автоподключения и режима блокировки можно найти в системных настройках Android. Чтобы включить их, следуйте этой инструкции.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Чтобы включить автоподключение, нажмите на переключатель возле пункта «Постоянная VPN».</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Не удалось проанализировать патч</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Неизвестный или запрещенный ключ «%1$s»</string>
     <string name="settings_patch_success">Импортировано, переопределения активны</string>
-    <string name="settings_vpn">Настройки VPN</string>
     <string name="share">Поделиться…</string>
     <string name="show_account_number">Показать номер учетной записи</string>
     <string name="show_system_apps">Показывать системные приложения</string>

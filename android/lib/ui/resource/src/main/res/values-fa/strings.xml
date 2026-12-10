@@ -57,7 +57,6 @@
     <string name="auth_failed">نمی‌توان حساب را احراز هویت کرد. لطفاً یک گزارش مشکل ارسال کنید.</string>
     <string name="authentication">احراز هویت</string>
     <string name="auto_connect_and_lockdown_mode">اتصال خودکار و حالت قفل</string>
-    <string name="auto_connect_and_lockdown_mode_footer">اطمینان می‌دهد که دستگاه همیشه به تونل VPN متصل باشد.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. پس از کلیک روی دکمهٔ «رفتن به تنظیمات VPN» در پایین، روی آیکون چرخ‌دندهٔ کنار نام «Krtek» کلیک کنید.</string>
     <string name="auto_connect_carousel_first_slide_top_text">تنظیمات اتصال خودکار و حالت قفل در تنظیمات سیستمی اندروید قرار دارند. برای فعال‌کردن یکی یا هر دو، این راهنما را دنبال کنید.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. برای فعال کردن «اتصال خودکار»، روی دکمهٔ تغییر وضعیت کنار «VPN همیشه‌فعال» کلیک کنید.</string>
@@ -442,7 +441,6 @@
     <string name="settings_patch_error_unable_to_parse">نمی‌توان متنِ تغییرات را پردازش کرد</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">کلید نامعتبر یا غیرمجاز «%1$s»</string>
     <string name="settings_patch_success">وارد کردن موفقیت‌آمیز بود، تنظیمات جایگزین فعال شدند</string>
-    <string name="settings_vpn">تنظیمات VPN</string>
     <string name="share">اشتراک‌گذاری…</string>
     <string name="show_account_number">نمایش شمارهٔ حساب</string>
     <string name="show_system_apps">نمایش اپلیکیشن‌های سیستمی</string>

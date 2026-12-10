@@ -9,15 +9,8 @@ sealed interface VpnSettingItem {
 
     data object DnsHeader : VpnSettingItem
 
-    // Not available on TV devices
-    data object AutoConnectAndLockdownMode : VpnSettingItem
-
-    data object AutoConnectAndLockdownModeInfo : VpnSettingItem
-
     // Only used on TV devices
     data class ConnectDeviceOnStartUpSetting(val enabled: Boolean) : VpnSettingItem
-
-    data class LocalNetworkSharingSetting(val enabled: Boolean) : VpnSettingItem
 
     data class EnableIpv6Setting(val enabled: Boolean) : VpnSettingItem
 

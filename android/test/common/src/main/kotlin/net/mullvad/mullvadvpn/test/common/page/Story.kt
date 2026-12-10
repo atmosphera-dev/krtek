@@ -63,10 +63,9 @@ fun ConnectPage.enableMultihopStory() {
 
 fun ConnectPage.enableLocalNetworkSharingStory() {
     clickSettings()
-    on<SettingsPage> { clickVpnSettings() }
-    on<VpnSettingsPage> { clickLocalNetworkSharing() }
+    on<SettingsPage> { clickLocalNetworkSharing() }
     on<LocalNetworkSharingPage> { toggleSwitch() }
-    repeat(3) { uiDevice.pressBack() }
+    uiDevice.pressBackTwice()
 }
 
 fun ConnectPage.toggleInTunnelIpv6Story() {

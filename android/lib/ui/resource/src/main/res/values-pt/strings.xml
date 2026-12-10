@@ -58,7 +58,6 @@
     <string name="auth_failed">Não foi possível autenticar a conta. Envie um relatório do problema.</string>
     <string name="authentication">Autenticação</string>
     <string name="auto_connect_and_lockdown_mode">Ligação automática e modo de bloqueio</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Assegura que o dispositivo está sempre no túnel VPN.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Após clicar no botão \"Ir para as definições de VPN\" abaixo, clique na roda dentada junto ao nome \"Krtek\".</string>
     <string name="auto_connect_carousel_first_slide_top_text">As definições da ligação automática e do modo de bloqueio podem ser encontradas nas definições do sistema Android. Siga este guia para ativar uma ou ambas as funcionalidades.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Para ativar a ligação automática, clique no botão de alternar junto a \"VPN sempre ligada\".</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Não foi possível analisar a correção</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Chave \"%1$s\" desconhecida ou proibida</string>
     <string name="settings_patch_success">Importação bem-sucedida: substituições ativas</string>
-    <string name="settings_vpn">Definições de VPN</string>
     <string name="share">Partilhar…</string>
     <string name="show_account_number">Mostrar número de conta</string>
     <string name="show_system_apps">Mostrar aplicações do sistema</string>

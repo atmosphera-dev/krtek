@@ -58,7 +58,6 @@
     <string name="auth_failed">Tilin todentaminen ei onnistu. Lähetä ongelmaraportti.</string>
     <string name="authentication">Todennus</string>
     <string name="auto_connect_and_lockdown_mode">Automaattinen yhdistäminen ja lukitustila</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Varmistaa, että laite on aina yhteydessä VPN-tunnelin kautta.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Napsautettuasi alla olevaa \"Siirry VPN-asetuksiin\" -painiketta napsauta Krtek-sovelluksen nimen vierestä löytyvää hammaspyöräkuvaketta.</string>
     <string name="auto_connect_carousel_first_slide_top_text">Automaattisen yhdistämisen ja lukitustilan asetukset löytyvät Androidin järjestelmäasetuksista. Voit ottaa jommankumman tai molemmat käyttöön tämän oppaan ohjeilla.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Ota automaattinen yhteyden muodostus käyttöön napsauttamalla \"Aina päällä oleva VPN\" -kohdan vieressä olevaa valintapainiketta.</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Muutostiedoston jäsentäminen ei onnistu</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Tuntematon tai kielletty avain \"%1$s\"</string>
     <string name="settings_patch_success">Tuonti onnistui ja ohituksia on käytössä</string>
-    <string name="settings_vpn">VPN-asetukset</string>
     <string name="share">Jaa…</string>
     <string name="show_account_number">Näytä tilin numero</string>
     <string name="show_system_apps">Näytä järjestelmäsovellukset</string>

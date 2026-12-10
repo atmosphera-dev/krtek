@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -71,11 +72,18 @@ private fun PreviewLocalNetworkSharingScreen(
     }
 }
 
+enum class PolicySettingsPage(val title: Int) {
+    Local(R.string.local_network_sharing),
+    WireGuard(R.string.wireguard_settings_title),
+    SplitDns(R.string.settings_split_dns),
+}
+
 @Composable
-fun SharedTransitionScope.LocalNetworkSharing(
+internal fun SharedTransitionScope.LocalNetworkSharing(
     navigator: Navigator,
     isModal: Boolean,
     animatedVisibilityScope: AnimatedVisibilityScope,
+    page: PolicySettingsPage = PolicySettingsPage.Local,
 ) {
     val viewModel = koinViewModel<LocalNetworkSharingViewModel> { parametersOf(isModal) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -115,14 +123,17 @@ fun SharedTransitionScope.LocalNetworkSharing(
     LocalNetworkSharingScreen(
         state = state,
         modifier =
-            Modifier.testTag(LOCAL_NETWORK_SHARING_SCREEN_TEST_TAG)
-                .sharedBounds(
-                    rememberSharedContentState(key = FeatureIndicator.LAN_SHARING),
-                    animatedVisibilityScope = animatedVisibilityScope,
-                ),
+            if (page == PolicySettingsPage.Local) {
+                Modifier.testTag(LOCAL_NETWORK_SHARING_SCREEN_TEST_TAG)
+                    .sharedBounds(
+                        rememberSharedContentState(key = FeatureIndicator.LAN_SHARING),
+                        animatedVisibilityScope = animatedVisibilityScope,
+                    )
+            } else Modifier,
         onLocalNetworkSharingEnable = viewModel::setLocalNetworkSharingEnabled,
         onBackClick = dropUnlessResumed { navigator.goBack() },
         policyActions = actions,
+        page = page,
     )
 }
 
@@ -134,6 +145,7 @@ fun LocalNetworkSharingScreen(
     modifier: Modifier = Modifier,
     policyActions: LocalPolicyActions = LocalPolicyActions(),
     sdkInt: Int = Build.VERSION.SDK_INT,
+    page: PolicySettingsPage = PolicySettingsPage.Local,
 ) {
     val content = (state as? Lc.Content)?.value
     val editing = content?.editing == true
@@ -151,7 +163,7 @@ fun LocalNetworkSharingScreen(
     val onBack = { if (editing) closeEditor() else onBackClick() }
     BackHandler(enabled = editing, onBack = closeEditor)
     ScaffoldWithSmallTopBar(
-        appBarTitle = stringResource(id = R.string.local_network_sharing),
+        appBarTitle = stringResource(page.title),
         modifier = modifier,
         navigationIcon = {
             if (state.isModal()) {
@@ -190,12 +202,15 @@ fun LocalNetworkSharingScreen(
                         Loading()
                     }
                     is Lc.Content -> {
-                        LocalNetworkSharingContent(
-                            state = state.value,
-                            onLanSharingEnabled = onLocalNetworkSharingEnable,
-                            policyActions = policyActions,
-                            sdkInt = sdkInt,
-                        )
+                        if (page == PolicySettingsPage.Local) {
+                            LocalNetworkSharingContent(
+                                state.value,
+                                onLocalNetworkSharingEnable,
+                                policyActions,
+                            )
+                        } else {
+                            TunnelPolicyContent(page, state.value, policyActions, sdkInt)
+                        }
                     }
                 }
             }
@@ -211,7 +226,6 @@ private fun LocalNetworkSharingContent(
     state: LocalNetworkSharingUiState,
     onLanSharingEnabled: (enable: Boolean) -> Unit,
     policyActions: LocalPolicyActions,
-    sdkInt: Int,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.sideMarginNew)) {
         Image(
@@ -271,8 +285,41 @@ private fun LocalNetworkSharingContent(
             onCellClicked = onLanSharingEnabled,
         )
         HorizontalDivider(modifier = Modifier.padding(bottom = Dimens.mediumPadding))
-        LocalPolicyControls(state, policyActions, sdkInt)
+        LocalPolicyControls(state, policyActions)
     }
+}
+
+@Composable
+private fun TunnelPolicyContent(
+    page: PolicySettingsPage,
+    state: LocalNetworkSharingUiState,
+    actions: LocalPolicyActions,
+    sdkInt: Int,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Dimens.sideMarginNew),
+        verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+    ) {
+        when {
+            state.saving -> Text(stringResource(R.string.local_access_saving))
+            page == PolicySettingsPage.WireGuard -> {
+                PolicyStatusMessage(state)
+                if (state.policyEditable || state.splitDnsRepairable)
+                    HomeTunnelSection(state, actions.home)
+            }
+            page == PolicySettingsPage.SplitDns -> {
+                val draft = state.splitDnsEditor.draft
+                if (draft != null) {
+                    SplitDnsEditorControls(draft, state.policy, true, actions.splitDns.onUpdate)
+                } else {
+                    PolicyStatusMessage(state)
+                    if (state.policyEditable || state.splitDnsRepairable)
+                        SplitDnsSection(state, actions.splitDns, sdkInt)
+                }
+            }
+        }
+    }
+    if (page == PolicySettingsPage.SplitDns) SplitDnsDiscardConfirmation(state, actions.splitDns)
 }
 
 @Composable

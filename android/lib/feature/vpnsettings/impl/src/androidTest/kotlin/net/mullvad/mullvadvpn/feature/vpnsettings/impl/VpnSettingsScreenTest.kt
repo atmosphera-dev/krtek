@@ -42,7 +42,6 @@ class VpnSettingsScreenTest {
 
     private fun createDefaultUiState(
         mtu: Mtu? = null,
-        isLocalNetworkSharingEnabled: Boolean = false,
         obfuscationMode: ObfuscationMode = ObfuscationMode.Auto,
         quantumResistant: QuantumResistantState = QuantumResistantState.On,
         systemVpnSettingsAvailable: Boolean = true,
@@ -53,7 +52,6 @@ class VpnSettingsScreenTest {
     ) =
         VpnSettingsUiState.from(
             mtu = mtu,
-            isLocalNetworkSharingEnabled = isLocalNetworkSharingEnabled,
             obfuscationMode = obfuscationMode,
             quantumResistant = quantumResistant,
             systemVpnSettingsAvailable = systemVpnSettingsAvailable,
@@ -65,9 +63,7 @@ class VpnSettingsScreenTest {
 
     private fun ComposeContext.initScreen(
         state: Lc<Boolean, VpnSettingsUiState> = createDefaultUiState().toLc(),
-        navigateToAutoConnectScreen: () -> Unit = {},
         navigateToQuantumResistanceInfo: () -> Unit = {},
-        navigateToLocalNetworkSharing: () -> Unit = {},
         navigateToServerIpOverrides: () -> Unit = {},
         navigateToMtuDialog: (mtu: Mtu?) -> Unit = {},
         navigateToDns: () -> Unit = {},
@@ -84,7 +80,6 @@ class VpnSettingsScreenTest {
         setContentWithTheme {
             VpnSettingsScreen(
                 state = state,
-                navigateToAutoConnectScreen = navigateToAutoConnectScreen,
                 navigateToQuantumResistanceInfo = navigateToQuantumResistanceInfo,
                 navigateToServerIpOverrides = navigateToServerIpOverrides,
                 navigateToMtuDialog = navigateToMtuDialog,
@@ -98,7 +93,6 @@ class VpnSettingsScreenTest {
                 navigateToDeviceIpInfo = navigateToDeviceIpInfo,
                 navigateToConnectOnDeviceOnStartUpInfo = navigateToConnectOnDeviceOnStartUpInfo,
                 navigateToAntiCensorship = navigateToAntiCensorship,
-                navigateToLocalNetworkSharing = navigateToLocalNetworkSharing,
                 initialScrollToFeature = null,
             )
         }

@@ -16,7 +16,6 @@ data class VpnSettingsUiState(
         @Suppress("LongParameterList", "CyclomaticComplexMethod", "LongMethod")
         fun from(
             mtu: Mtu?,
-            isLocalNetworkSharingEnabled: Boolean,
             obfuscationMode: ObfuscationMode,
             quantumResistant: QuantumResistantState,
             systemVpnSettingsAvailable: Boolean,
@@ -27,17 +26,10 @@ data class VpnSettingsUiState(
         ) =
             VpnSettingsUiState(
                 buildList {
-                    if (systemVpnSettingsAvailable) {
-                        add(VpnSettingItem.AutoConnectAndLockdownMode)
-                        add(VpnSettingItem.AutoConnectAndLockdownModeInfo)
-                    } else {
+                    if (!systemVpnSettingsAvailable) {
                         add(VpnSettingItem.ConnectDeviceOnStartUpSetting(autoStartAndConnectOnBoot))
                         add(VpnSettingItem.Spacer)
                     }
-
-                    // Local network sharing
-                    add(VpnSettingItem.LocalNetworkSharingSetting(isLocalNetworkSharingEnabled))
-                    add(VpnSettingItem.Spacer)
 
                     // Dns Settings item
                     add(VpnSettingItem.DnsHeader)

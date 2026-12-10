@@ -58,7 +58,6 @@
     <string name="auth_failed">Nie można uwierzytelnić konta. Wyślij zgłoszenie problemu.</string>
     <string name="authentication">Uwierzytelnianie</string>
     <string name="auto_connect_and_lockdown_mode">Automatyczne łączenie i tryb Lockdown</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Zapewnia, że urządzenie zawsze działa za pośrednictwem tunelu VPN.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Po kliknięciu poniższego przycisku Przejdź do ustawień VPN, kliknij ikonę koła zębatego obok nazwy Krtek.</string>
     <string name="auto_connect_carousel_first_slide_top_text">Ustawienia trybu automatycznego łączenia i trybu Lockdown można znaleźć w ustawieniach systemu Android. Aby włączyć jeden lub oba tryby, postępuj zgodnie z niniejszym poradnikiem.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Aby włączyć automatyczne łączenie, kliknij przełącznik obok opcji Zawsze włączony VPN.</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Nie można przetworzyć poprawki</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Nieznany lub zabroniony klucz „%1$s”</string>
     <string name="settings_patch_success">Import zakończony powodzeniem, zastąpienia są aktywne</string>
-    <string name="settings_vpn">Ustawienia VPN</string>
     <string name="share">Udostępnij…</string>
     <string name="show_account_number">Pokaż numer konta</string>
     <string name="show_system_apps">Pokaż aplikacje systemowe</string>

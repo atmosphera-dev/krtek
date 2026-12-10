@@ -58,7 +58,6 @@
     <string name="auth_failed">Не вдалося виконати автентифікацію облікового запису. Надішліть звіт про проблему.</string>
     <string name="authentication">Автентифікація</string>
     <string name="auto_connect_and_lockdown_mode">Автопідключення і режим блокування</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Підтримує постійне підключення пристрою до VPN-тунелю.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Після натискання кнопки «До налаштувань VPN» нижче натисніть значок шестерні поруч із пунктом Krtek.</string>
     <string name="auto_connect_carousel_first_slide_top_text">Налаштування автопідключення та режиму блокування можна знайти в системних налаштуваннях Android. Скористайтеся цією інструкцією, щоб увімкнути один або обидва параметри.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Щоб увімкнути автопідключення, натисніть перемикач поруч із пунктом «Завжди увімкнений VPN».</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Не вдалося проаналізувати патч</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Невідомий або заборонений ключ «%1$s»</string>
     <string name="settings_patch_success">Імпорт виконано, перевизначення активні</string>
-    <string name="settings_vpn">Налаштування VPN</string>
     <string name="share">Поділитися…</string>
     <string name="show_account_number">Показати номер облікового запису</string>
     <string name="show_system_apps">Показувати системні застосунки</string>

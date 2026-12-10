@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isPopup
+import net.mullvad.mullvadvpn.lib.ui.tag.APP_INFO_LIST_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.LAZY_LIST_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.LAZY_LIST_VPN_SETTINGS_TEST_TAG
 
@@ -20,6 +21,7 @@ internal typealias SupportUiListOwner = SupportUiContract.ListOwner
 internal object SupportUiContract {
     enum class ListOwner(val tag: String) {
         Settings(LAZY_LIST_TEST_TAG),
+        AppInfo(APP_INFO_LIST_TEST_TAG),
         Vpn(LAZY_LIST_VPN_SETTINGS_TEST_TAG),
     }
 

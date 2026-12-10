@@ -58,7 +58,6 @@
     <string name="auth_failed">無法驗證帳戶。請傳送問題回報。</string>
     <string name="authentication">驗證</string>
     <string name="auto_connect_and_lockdown_mode">自動連線和鎖定模式</string>
-    <string name="auto_connect_and_lockdown_mode_footer">請確認裝置始終位於 VPN 通道上。</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. 按一下下方「前往 VPN 設定」按鈕後，再按一下「Krtek」名稱旁邊的齒輪。</string>
     <string name="auto_connect_carousel_first_slide_top_text">自動連線和鎖定模式設定皆可在 Android 系統設定中找到，請按照本指南的指示，啟用其中一項或兩項設定。</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. 若要啟用自動連線，請按一下「一律啟用 VPN」旁邊的開關。</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">無法剖析修補檔</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">未知或遭到禁用的金鑰「%1$s」</string>
     <string name="settings_patch_success">匯入成功，覆寫設定已啟用</string>
-    <string name="settings_vpn">VPN 設定</string>
     <string name="share">共享…</string>
     <string name="show_account_number">顯示帳號</string>
     <string name="show_system_apps">顯示系統應用程式</string>
