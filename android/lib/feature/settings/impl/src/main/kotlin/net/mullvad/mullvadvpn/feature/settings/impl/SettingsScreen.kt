@@ -39,7 +39,6 @@ import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.assureHasDetailPane
 import net.mullvad.mullvadvpn.lib.common.compose.createUriHook
 import net.mullvad.mullvadvpn.lib.common.compose.isTv
-import net.mullvad.mullvadvpn.lib.common.compose.itemWithDivider
 import net.mullvad.mullvadvpn.lib.common.compose.navigateReplaceIfDetailPane
 import net.mullvad.mullvadvpn.lib.common.util.appendHideNavOnPlayBuild
 import net.mullvad.mullvadvpn.lib.model.MultihopMode
@@ -48,6 +47,7 @@ import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateCloseIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.ExternalLinkListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.resource.R
@@ -192,26 +192,24 @@ private fun LazyListScope.content(
     onAppObfuscationClick: () -> Unit = {},
 ) {
     if (state.isLoggedIn) {
-        itemWithDivider {
-            DaitaListItem(isDaitaEnabled = state.isDaitaEnabled, onDaitaClick = onDaitaClick)
+        item {
+            ListGroup {
+                DaitaListItem(isDaitaEnabled = state.isDaitaEnabled, onDaitaClick = onDaitaClick)
+                MultihopCell(multihopMode = state.multihopMode, onMultihopClick = onMultihopClick)
+                NavigationListItem(
+                    title = stringResource(id = R.string.settings_vpn),
+                    onClick = onVpnSettingCellClick,
+                    testTag = VPN_SETTINGS_CELL_TEST_TAG,
+                    position = Position.Middle,
+                )
+            }
         }
-        itemWithDivider {
-            MultihopCell(multihopMode = state.multihopMode, onMultihopClick = onMultihopClick)
-        }
-        itemWithDivider {
-            NavigationListItem(
-                title = stringResource(id = R.string.settings_vpn),
-                onClick = onVpnSettingCellClick,
-                testTag = VPN_SETTINGS_CELL_TEST_TAG,
-                position = Position.Bottom,
-            )
-        }
-        item { Spacer(modifier = Modifier.height(Dimens.cellVerticalSpacing)) }
+        groupGap()
     }
 
     if (state.isLoggedIn || state.splitTunnelingIsActive) {
         item { SplitTunneling(onSplitTunnelingCellClick) }
-        item { Spacer(modifier = Modifier.height(Dimens.cellVerticalSpacing)) }
+        groupGap()
     }
 
     item {
@@ -221,37 +219,35 @@ private fun LazyListScope.content(
         )
     }
 
-    item { Spacer(modifier = Modifier.height(Dimens.cellVerticalSpacing)) }
-
-    itemWithDivider {
-        NavigationListItem(
-            title = stringResource(id = R.string.appearance),
-            onClick = onAppObfuscationClick,
-            position = Position.Top,
-        )
+    groupGap()
+    item {
+        ListGroup {
+            NavigationListItem(
+                title = stringResource(id = R.string.appearance),
+                onClick = onAppObfuscationClick,
+                position = Position.Middle,
+            )
+            NavigationListItem(
+                title = stringResource(id = R.string.settings_notifications),
+                onClick = onNotificationSettingsCellClick,
+                position = Position.Middle,
+            )
+            AppInfo(onAppInfoClick, state)
+        }
     }
-
-    itemWithDivider {
-        NavigationListItem(
-            title = stringResource(id = R.string.settings_notifications),
-            onClick = onNotificationSettingsCellClick,
-            position = Position.Middle,
-        )
+    groupGap()
+    item {
+        ListGroup {
+            ReportProblem(onReportProblemCellClick)
+            if (!state.isPlayBuild) FaqAndGuides()
+            PrivacyPolicy(state)
+        }
     }
+    groupGap()
+}
 
-    item { AppInfo(onAppInfoClick, state) }
-
-    item { Spacer(modifier = Modifier.height(Dimens.cellVerticalSpacing)) }
-
-    itemWithDivider { ReportProblem(onReportProblemCellClick) }
-
-    if (!state.isPlayBuild) {
-        itemWithDivider { FaqAndGuides() }
-    }
-
-    itemWithDivider { PrivacyPolicy(state) }
-
-    item { Spacer(modifier = Modifier.height(Dimens.cellVerticalSpacing)) }
+private fun LazyListScope.groupGap() {
+    item { Spacer(modifier = Modifier.height(Dimens.groupSpacing)) }
 }
 
 @Composable
@@ -269,7 +265,7 @@ private fun AppInfo(navigateToAppInfo: () -> Unit, state: SettingsUiState) {
         subtitle = state.appVersion,
         subTitleTextDirection = TextDirection.Ltr,
         showWarning = !state.isSupportedVersion,
-        position = Position.Bottom,
+        position = Position.Middle,
         onClick = navigateToAppInfo,
         showNotificationDot = state.showMigrationGuideNotificationDot,
     )
@@ -280,7 +276,7 @@ private fun ReportProblem(onReportProblemCellClick: () -> Unit) {
     NavigationListItem(
         title = stringResource(id = R.string.report_a_problem),
         onClick = { onReportProblemCellClick() },
-        position = Position.Top,
+        position = Position.Middle,
     )
 }
 
@@ -309,7 +305,7 @@ private fun PrivacyPolicy(state: SettingsUiState) {
     ExternalLinkListItem(
         title = privacyPolicyLabel,
         onClick = openPrivacyPolicy,
-        position = Position.Bottom,
+        position = Position.Middle,
     )
 }
 
@@ -318,7 +314,7 @@ private fun DaitaListItem(isDaitaEnabled: Boolean, onDaitaClick: () -> Unit) {
     val title = stringResource(id = R.string.daita)
     NavigationListItem(
         title = title,
-        subtitle =
+        trailingValue =
             stringResource(
                 if (isDaitaEnabled) {
                     R.string.on
@@ -327,7 +323,7 @@ private fun DaitaListItem(isDaitaEnabled: Boolean, onDaitaClick: () -> Unit) {
                 }
             ),
         onClick = onDaitaClick,
-        position = Position.Top,
+        position = Position.Middle,
         testTag = DAITA_CELL_TEST_TAG,
     )
 }
@@ -337,7 +333,7 @@ private fun MultihopCell(multihopMode: MultihopMode, onMultihopClick: () -> Unit
     val title = stringResource(id = R.string.multihop)
     NavigationListItem(
         title = title,
-        subtitle =
+        trailingValue =
             stringResource(
                 when (multihopMode) {
                     MultihopMode.WHEN_NEEDED -> R.string.when_needed

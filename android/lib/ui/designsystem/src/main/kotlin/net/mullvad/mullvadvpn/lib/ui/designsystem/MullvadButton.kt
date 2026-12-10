@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
@@ -92,7 +93,7 @@ fun NegativeButton(
         ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError,
-            disabledContentColor = MaterialTheme.colorScheme.onError.copy(alpha = Alpha20),
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = Alpha20),
             disabledContainerColor = MaterialTheme.colorScheme.errorDisabled,
         ),
     isEnabled: Boolean = true,
@@ -120,8 +121,8 @@ fun VariantButton(
     colors: ButtonColors =
         ButtonDefaults.buttonColors(
             containerColor = background,
-            contentColor = MaterialTheme.colorScheme.onTertiary,
-            disabledContentColor = MaterialTheme.colorScheme.onTertiary.copy(alpha = Alpha20),
+            contentColor = MaterialTheme.colorScheme.background,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = Alpha20),
             disabledContainerColor = MaterialTheme.colorScheme.tertiaryDisabled,
         ),
     isEnabled: Boolean = true,
@@ -206,8 +207,8 @@ fun PrimaryTextButton(
     modifier: Modifier = Modifier,
     colors: ButtonColors =
         ButtonDefaults.textButtonColors(
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = Alpha20),
+            contentColor = MaterialTheme.colorScheme.positive,
+            disabledContentColor = MaterialTheme.colorScheme.positive.copy(alpha = Alpha20),
         ),
     textDecoration: TextDecoration = TextDecoration.None,
     isEnabled: Boolean = true,
@@ -215,18 +216,13 @@ fun PrimaryTextButton(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
-    val hasIcon = leadingIcon != null || trailingIcon != null
     TextButton(
         onClick = onClick,
         modifier = modifier.wrapContentHeight().width(IntrinsicSize.Max),
         colors = colors,
         enabled = isEnabled,
-        contentPadding =
-            if (hasIcon) {
-                PaddingValues(vertical = Dimens.buttonSpacing)
-            } else {
-                ButtonDefaults.TextButtonContentPadding
-            },
+        shape = CircleShape,
+        contentPadding = ButtonDefaults.TextButtonContentPadding,
     ) {
         BaseButtonContent(
             text = AnnotatedString(text),
@@ -302,6 +298,7 @@ fun ColoredOutlinedButton(
     val hasIcon = leadingIcon != null || trailingIcon != null
     OutlinedButton(
         onClick = onClick,
+        shape = CircleShape,
         modifier = modifier.wrapContentHeight().width(IntrinsicSize.Max),
         colors =
             ButtonDefaults.outlinedButtonColors(
@@ -343,6 +340,7 @@ private fun BaseButton(
     val hasIcon = leadingIcon != null || trailingIcon != null
     Button(
         onClick = onClick,
+        shape = CircleShape,
         colors = colors,
         enabled = isEnabled,
         contentPadding =
@@ -376,7 +374,9 @@ fun SmallPrimaryButton(
             disabledContainerColor = MaterialTheme.colorScheme.primaryDisabled,
         ),
 ) {
-    Button(onClick = onClick, modifier = modifier, colors = colors) { Text(text = text) }
+    Button(onClick = onClick, modifier = modifier, colors = colors, shape = CircleShape) {
+        Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

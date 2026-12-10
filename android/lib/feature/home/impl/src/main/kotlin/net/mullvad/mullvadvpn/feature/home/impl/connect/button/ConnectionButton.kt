@@ -42,14 +42,14 @@ fun ConnectionButton(
         if (state is TunnelState.Disconnected) {
             MaterialTheme.colorScheme.positive
         } else {
-            MaterialTheme.colorScheme.error
+            MaterialTheme.colorScheme.primary
         }
 
     val contentColor =
         if (state is TunnelState.Disconnected) {
-            MaterialTheme.colorScheme.onTertiary
+            MaterialTheme.colorScheme.background
         } else {
-            MaterialTheme.colorScheme.onError
+            MaterialTheme.colorScheme.onPrimary
         }
 
     val buttonText =

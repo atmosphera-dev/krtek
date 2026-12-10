@@ -5,6 +5,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -40,6 +42,7 @@ import net.mullvad.mullvadvpn.lib.ui.tag.NOTIFICATION_BANNER_TEXT_ACTION_TEST_TA
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 import net.mullvad.mullvadvpn.lib.ui.theme.color.warning
+import net.mullvad.mullvadvpn.lib.ui.theme.shape.GroupShape
 
 @Composable
 fun AnimatedNotificationBanner(
@@ -106,7 +109,14 @@ private fun Notification(modifier: Modifier = Modifier, notificationBannerData: 
     ConstraintLayout(
         modifier =
             modifier
+                .padding(horizontal = Dimens.sideMarginNew)
+                .clip(GroupShape)
                 .background(color = MaterialTheme.colorScheme.secondaryContainer)
+                .border(
+                    Dimens.thinBorderWidth,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    GroupShape,
+                )
                 .padding(
                     start = Dimens.notificationBannerStartPadding,
                     end = Dimens.notificationBannerEndPadding,

@@ -52,7 +52,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -435,8 +434,8 @@ fun ConnectScreen(
         LaunchedEffect(Unit) { contentFocusRequester.requestFocus() }
     } else {
         ScaffoldWithTopBarAndDeviceName(
-            topBarColor = state.tunnelState.topBarColor(),
-            iconTintColor = state.tunnelState.iconTintColor(),
+            topBarColor = MaterialTheme.colorScheme.background,
+            iconTintColor = MaterialTheme.colorScheme.onBackground,
             onSettingsClicked = onSettingsClick,
             onAccountClicked = onAccountClick,
             deviceName = state.deviceName,
@@ -680,7 +679,7 @@ private fun ConnectionCardHeader(
         Text(
             modifier = Modifier.fillMaxWidth().padding(top = Dimens.tinyPadding),
             text = location.asString(),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -885,18 +884,6 @@ fun TunnelState.toMarker(location: GeoIpLocation?): Marker? {
         is TunnelState.Error -> null
     }
 }
-
-@Composable
-fun TunnelState.topBarColor(): Color =
-    if (isSecured()) MaterialTheme.colorScheme.positive else MaterialTheme.colorScheme.error
-
-@Composable
-fun TunnelState.iconTintColor(): Color =
-    if (isSecured()) {
-        MaterialTheme.colorScheme.onTertiary
-    } else {
-        MaterialTheme.colorScheme.onError
-    }
 
 fun GeoIpLocation.toLatLong() =
     LatLong(Latitude(latitude.toFloat()), Longitude(longitude.toFloat()))

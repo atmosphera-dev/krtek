@@ -27,6 +27,8 @@ data class Dimensions(
     val featureIndicatorIconSize: Dp = 20.dp,
     val formVerticalSpacingGroups: Dp = 32.dp,
     val formVerticalSpacingInsideGroups: Dp = 16.dp,
+    val groupSpacing: Dp = 16.dp,
+    val groupTextSpacing: Dp = 8.dp,
     val hopIconSize: Dp = 24.dp,
     val hopIconVerticalInternalPadding: Dp = 2.dp,
     val hopRadius: Dp = 12.dp,
@@ -65,6 +67,7 @@ data class Dimensions(
     val searchIconSize: Dp = 24.dp,
     val selectableCellTextMargin: Dp = 8.dp,
     val settingsDetailsImageMaxWidth: Dp = 480.dp,
+    val sectionSpacing: Dp = 24.dp,
     // These two should be consolidated into one value when OK'd with design.
     val sideMargin: Dp = 24.dp,
     val sideMarginNew: Dp = 16.dp,
