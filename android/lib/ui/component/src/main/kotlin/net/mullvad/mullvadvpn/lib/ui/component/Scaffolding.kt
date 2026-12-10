@@ -29,6 +29,7 @@ fun ScaffoldWithTopBar(
     isIconAndLogoVisible: Boolean = true,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     enabled: Boolean = true,
+    title: (@Composable () -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
@@ -41,6 +42,7 @@ fun ScaffoldWithTopBar(
                 onAccountClicked = onAccountClicked,
                 isIconAndLogoVisible = isIconAndLogoVisible,
                 enabled = enabled,
+                title = title,
             )
         },
         snackbarHost = {

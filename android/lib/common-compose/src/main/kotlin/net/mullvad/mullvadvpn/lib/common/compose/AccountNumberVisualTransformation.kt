@@ -34,7 +34,7 @@ fun accountNumberVisualTransformation(showAccount: Boolean = true, showLastX: In
                     offset + (offset - 1) / ACCOUNT_NUMBER_CHUNK_SIZE
 
                 override fun transformedToOriginal(offset: Int): Int =
-                    offset - (offset - 1) / (ACCOUNT_NUMBER_CHUNK_SIZE + 1)
+                    offset - offset / (ACCOUNT_NUMBER_CHUNK_SIZE + 1)
             },
         )
     }

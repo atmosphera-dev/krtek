@@ -9,6 +9,7 @@
     <string name="connecting_to_daemon">Connecting to Krtek system service...</string>
     <string name="log_in">Log in</string>
     <string name="login_description">Enter your account number</string>
+    <string name="forget_account_number">Forget saved account number</string>
     <string name="logging_in_title">Logging in...</string>
     <string name="logged_in_title">Logged in</string>
     <string name="login_fail_title">Login failed</string>

@@ -131,31 +131,34 @@ fun MullvadTopBar(
     iconTintColor: Color,
     isIconAndLogoVisible: Boolean = true,
     showSettingsNotificationDot: Boolean = false,
+    title: (@Composable () -> Unit)? = null,
 ) {
     TopAppBar(
         modifier = modifier.testTag(TOP_BAR_TEST_TAG),
-        title = {
-            if (isIconAndLogoVisible) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.logo_icon),
-                        contentDescription = null, // No meaningful user info or action.
-                        modifier = Modifier.size(40.dp),
-                        tint = Color.Unspecified, // Logo should not be tinted
-                    )
-                    Text(
-                        text = stringResource(id = R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = iconTintColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        },
+        title =
+            title
+                ?: {
+                    if (isIconAndLogoVisible) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.logo_icon),
+                                contentDescription = null, // No meaningful user info or action.
+                                modifier = Modifier.size(40.dp),
+                                tint = Color.Unspecified, // Logo should not be tinted
+                            )
+                            Text(
+                                text = stringResource(id = R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = iconTintColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
         actions = {
             if (onAccountClicked != null) {
                 IconButton(
