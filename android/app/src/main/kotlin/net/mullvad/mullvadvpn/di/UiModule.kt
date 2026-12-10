@@ -343,6 +343,7 @@ val uiModule = module {
             connectionPath = get(),
             multihopGuideMigrationHintUseCase = get(),
             hasShownNotificationPromptRepository = get(),
+            settingsRepository = get(),
         )
     }
     viewModel { params -> DeviceListViewModel(accountNumber = params.get(), get()) }

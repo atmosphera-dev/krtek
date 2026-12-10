@@ -2,7 +2,10 @@ package net.mullvad.talpid
 
 import android.content.ContentResolver
 import android.database.ContentObserver
+import android.net.VpnService
+import android.os.Build
 import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import co.touchlab.kermit.Logger
 
@@ -10,8 +13,9 @@ import co.touchlab.kermit.Logger
 internal class VpnLockdownObserver(
     private val resolver: ContentResolver,
     handler: Handler,
-    private val read: () -> Boolean,
+    private val read: () -> Boolean?,
     private val publish: (Boolean) -> Unit,
+    private val publishObserved: (Boolean?) -> Unit = {},
 ) : ContentObserver(handler) {
     private var closed = false
     private var registered = false
@@ -43,12 +47,44 @@ internal class VpnLockdownObserver(
     /** Settings and successful capture establishment both change the usable OS view. */
     @Synchronized
     fun refresh() {
-        if (!closed) publish(!registered || runCatching(read).getOrDefault(true))
+        if (closed) return
+        val observed = if (registered) runCatching(read).getOrNull() else null
+        publish(observed ?: true)
+        publishObserved(observed)
     }
 
     @Synchronized
     fun close() {
         closed = true
         resolver.unregisterContentObserver(this)
+        publishObserved(null)
     }
 }
+
+internal fun startVpnLockdownObserver(
+    service: VpnService,
+    registration: Long,
+    publishObserved: (Boolean?) -> Unit,
+): VpnLockdownObserver =
+    VpnLockdownObserver(
+            service.contentResolver,
+            Handler(Looper.getMainLooper()),
+            { service.readVpnLockdownSetting() },
+            { locked ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    LocalCaptureNetworkBridge.lockdownChanged(registration, locked)
+                }
+            },
+            publishObserved,
+        )
+        .also { it.start() }
+
+private fun VpnService.readVpnLockdownSetting(): Boolean? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        isLockdownEnabled
+    } else {
+        // Android 9 stores app Always-on settings here, but has no public VpnService getter.
+        val owner = Settings.Secure.getString(contentResolver, "always_on_vpn_app")
+        val value = Settings.Secure.getInt(contentResolver, "always_on_vpn_lockdown", 0)
+        if (owner == packageName) value != 0 else if (value == 0) false else null
+    }

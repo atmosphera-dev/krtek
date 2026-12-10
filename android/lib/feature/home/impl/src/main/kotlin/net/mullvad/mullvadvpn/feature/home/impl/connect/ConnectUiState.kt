@@ -2,8 +2,10 @@ package net.mullvad.mullvadvpn.feature.home.impl.connect
 
 import net.mullvad.mullvadvpn.lib.model.ConnectionPath
 import net.mullvad.mullvadvpn.lib.model.GeoIpLocation
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.InAppNotification
 import net.mullvad.mullvadvpn.lib.model.LatLong
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 
 data class ConnectUiState(
@@ -17,6 +19,7 @@ data class ConnectUiState(
     val daysLeftUntilExpiry: Long?,
     val isPlayBuild: Boolean,
     val showMigrationGuideNotificationDot: Boolean,
+    val wireGuard: MainWireGuardState = MainWireGuardState(),
 ) {
 
     val showLoading =
@@ -38,3 +41,10 @@ data class ConnectUiState(
             )
     }
 }
+
+data class MainWireGuardState(
+    val policy: LocalNetworkAccess? = null,
+    val carrier: HomeTunnelState? = null,
+    val saving: Boolean = false,
+    val lockdown: Boolean? = null,
+)

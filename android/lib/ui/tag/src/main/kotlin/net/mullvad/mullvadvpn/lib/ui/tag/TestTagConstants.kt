@@ -65,6 +65,7 @@ const val SELECT_LOCATION_MENU_BUTTON_TEST_TAG = "select_location_screen_test_ta
 const val SELECT_LOCATION_LIST_TEST_TAG = "select_location_list_test_tag"
 const val SELECT_LOCATION_SEARCH_BUTTON_TEST_TAG = "select_location_search_button_test_tag"
 const val CIRCULAR_PROGRESS_INDICATOR_TEST_TAG = "circular_progress_indicator_test_tag"
+const val MAIN_STATUS_TEST_TAG = "main_connection_status"
 const val EXPAND_BUTTON_TEST_TAG = "expand_button_test_tag"
 const val LOCATION_CELL_TEST_TAG = "location_cell_test_tag"
 const val RECENT_CELL_TEST_TAG = "recent_cell_test_tag"

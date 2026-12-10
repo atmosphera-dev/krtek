@@ -41,6 +41,17 @@
     <string name="settings_split_dns">Split DNS</string>
     <string name="settings_mullvad_section" translatable="false">Mullvad</string>
     <string name="settings_wireguard_section" translatable="false">WireGuard</string>
+    <string name="main_wordmark" translatable="false">Krtek</string>
+    <string name="main_mullvad_and_wireguard" translatable="false">Mullvad + WireGuard</string>
+    <string name="main_wireguard_direct">Other traffic goes out directly.</string>
+    <string name="main_wireguard_lockdown">Other traffic is blocked: Block connections without VPN is on.</string>
+    <string name="main_blocked_while_connecting">Internet blocked while connecting</string>
+    <string name="main_blocked_while_connecting_detail">Internet traffic waits until Mullvad is up.</string>
+    <string name="main_location">Location</string>
+    <string name="main_out_address">Out %1$s</string>
+    <string name="main_days_left">%1$s left</string>
+    <string name="home_tunnel_add">Add WireGuard tunnel</string>
+    <string name="home_tunnel_routed_ranges">Routed ranges</string>
     <string name="settings_vpn_section" translatable="false">VPN</string>
     <string name="settings_application_section">Application</string>
     <string name="krtek_privacy_policy_body">Krtek doesn\'t collect, store or send any personal data or usage analytics. Your Mullvad account number is stored only on this device. When you connect to Mullvad, Mullvad\'s own privacy policy applies to that connection. A WireGuard tunnel connects directly to the server you configured; Krtek sends nothing about it to anyone else. Krtek is open source: you can check this in its code on GitHub.</string>

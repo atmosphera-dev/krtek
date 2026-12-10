@@ -44,6 +44,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
+import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
@@ -79,7 +80,7 @@ private fun HomeTunnelControls(
         subtitle = { HomeStatusLine(profile, state.homeTunnelStatus?.state) },
     )
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
-        ListGroup { HomeDetails(R.string.home_tunnel_routed_ranges, profile.routedPrefixes) }
+        ListGroup { HomeDetails(CommonR.string.home_tunnel_routed_ranges, profile.routedPrefixes) }
         HomeBodyText(
             R.string.home_tunnel_scope,
             Modifier.padding(horizontal = Dimens.mediumPadding),
@@ -137,7 +138,7 @@ private fun AddHomeTunnel(onSelect: (HomeImportMode) -> Unit) {
         }
     PrimaryButton(
         modifier = Modifier.testTag("home_tunnel_add"),
-        text = stringResource(R.string.home_tunnel_add),
+        text = stringResource(CommonR.string.home_tunnel_add),
         colors = policyButtonColors(),
         onClick = { showMethods = true },
     )
@@ -148,7 +149,7 @@ private fun AddHomeTunnel(onSelect: (HomeImportMode) -> Unit) {
             onDismissRequest = { showMethods = false },
         ) {
             Text(
-                stringResource(R.string.home_tunnel_add),
+                stringResource(CommonR.string.home_tunnel_add),
                 style = MaterialTheme.typography.titleLarge,
                 modifier =
                     Modifier.padding(

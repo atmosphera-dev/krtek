@@ -161,7 +161,7 @@ private fun NavigationRowContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f).padding(end = Dimens.smallPadding)) {
+            Box(Modifier.padding(end = Dimens.smallPadding)) {
                 TitleAndSubtitle(
                     title,
                     subtitle,

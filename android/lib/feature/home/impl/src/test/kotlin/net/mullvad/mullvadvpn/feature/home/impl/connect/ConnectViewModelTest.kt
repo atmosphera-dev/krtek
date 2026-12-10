@@ -38,6 +38,7 @@ import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.DeviceRepository
 import net.mullvad.mullvadvpn.lib.repository.PaymentLogic
 import net.mullvad.mullvadvpn.lib.repository.RelayListRepository
+import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import net.mullvad.mullvadvpn.lib.repository.UserPreferencesRepository
 import net.mullvad.mullvadvpn.lib.usecase.ConnectionPathUseCase
 import net.mullvad.mullvadvpn.lib.usecase.LastKnownLocationUseCase
@@ -99,6 +100,7 @@ class ConnectViewModelTest {
     private val mockConnectionPathUseCase: ConnectionPathUseCase = mockk()
 
     private val mockUserPreferencesRepository: UserPreferencesRepository = mockk()
+    private val mockSettingsRepository: SettingsRepository = mockk()
 
     private val mockMultihopGuideMigrationHintUseCase: MultihopGuideMigrationHintUseCase = mockk()
 
@@ -127,6 +129,9 @@ class ConnectViewModelTest {
         every { outOfTimeUseCase.isOutOfTime } returns outOfTimeViewFlow
 
         every { mockMultihopGuideMigrationHintUseCase() } returns flowOf(false)
+        every { mockSettingsRepository.settingsUpdates } returns MutableStateFlow(null)
+        every { mockSettingsRepository.homeTunnelStatus } returns MutableStateFlow(null)
+        every { mockSettingsRepository.vpnLockdown } returns MutableStateFlow(null)
         viewModel =
             ConnectViewModel(
                 accountRepository = mockAccountRepository,
@@ -147,6 +152,7 @@ class ConnectViewModelTest {
                 connectionPath = mockConnectionPathUseCase,
                 multihopGuideMigrationHintUseCase = mockMultihopGuideMigrationHintUseCase,
                 hasShownNotificationPromptRepository = mockk(relaxed = true),
+                settingsRepository = mockSettingsRepository,
             )
     }
 

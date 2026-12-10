@@ -1,6 +1,8 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -28,6 +30,7 @@ import net.mullvad.mullvadvpn.lib.model.VersionInfo
 import net.mullvad.mullvadvpn.lib.ui.tag.CIRCULAR_PROGRESS_INDICATOR_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_CARD_HEADER_TEST_TAG
+import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_STATUS_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.NOTIFICATION_BANNER_ACTION_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.NOTIFICATION_BANNER_TEXT_ACTION_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.RECONNECT_BUTTON_TEST_TAG
@@ -111,8 +114,8 @@ class ConnectScreenTest {
             initScreen()
 
             // Assert
-            onNodeWithText("DISCONNECTED").assertExists()
-            onNodeWithText("Connect").assertExists()
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Disconnected")
+            onNodeWithContentDescription("Connect").assertExists()
         }
     }
 
@@ -138,10 +141,10 @@ class ConnectScreenTest {
 
             // Assert
             onNodeWithTag(CIRCULAR_PROGRESS_INDICATOR_TEST_TAG).assertExists()
-            onNodeWithText("CONNECTING...").assertExists()
-            onNodeWithText("Switch location").assertExists()
-            onNodeWithText("Cancel").assertExists()
-            onNodeWithText("BLOCKING INTERNET").assertExists()
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Connecting...")
+            onNodeWithTag(SELECT_LOCATION_BUTTON_TEST_TAG).assertExists()
+            onNodeWithContentDescription("Cancel").assertExists()
+            onNodeWithText("Internet blocked while connecting").assertExists()
         }
     }
 
@@ -167,9 +170,9 @@ class ConnectScreenTest {
             )
 
             // Assert
-            onNodeWithText("CONNECTED").assertExists()
-            onNodeWithText("Switch location").assertExists()
-            onNodeWithText("Disconnect").assertExists()
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Connected")
+            onNodeWithTag(SELECT_LOCATION_BUTTON_TEST_TAG).assertExists()
+            onNodeWithContentDescription("Disconnect").assertExists()
         }
     }
 
@@ -194,9 +197,9 @@ class ConnectScreenTest {
             )
 
             // Assert
-            onNodeWithText("DISCONNECTING...").assertExists()
-            onNodeWithText("Switch location").assertExists()
-            onNodeWithText("Disconnect").assertExists()
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Disconnecting...")
+            onNodeWithTag(SELECT_LOCATION_BUTTON_TEST_TAG).assertExists()
+            onNodeWithContentDescription("Disconnect").assertExists()
         }
     }
 
@@ -222,9 +225,9 @@ class ConnectScreenTest {
             )
 
             // Assert
-            onNodeWithText("DISCONNECTED").assertExists()
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Disconnected")
             onNodeWithText(mockSelectedRelayTitle).assertExists()
-            onNodeWithText("Connect").assertExists()
+            onNodeWithContentDescription("Connect").assertExists()
         }
     }
 
@@ -253,9 +256,9 @@ class ConnectScreenTest {
             )
 
             // Assert
-            onNodeWithText("BLOCKED CONNECTION").assertExists()
-            onNodeWithText("Switch location").assertExists()
-            onNodeWithText("Disconnect").assertExists()
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("BLOCKED CONNECTION")
+            onNodeWithTag(SELECT_LOCATION_BUTTON_TEST_TAG).assertExists()
+            onNodeWithContentDescription("Disconnect").assertExists()
             onNodeWithText("BLOCKING INTERNET").assertExists()
         }
     }
@@ -285,9 +288,9 @@ class ConnectScreenTest {
             )
 
             // Assert
-            onNodeWithText("FAILED TO CONNECT").assertExists()
-            onNodeWithText("Switch location").assertExists()
-            onNodeWithText("Dismiss").assertExists()
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("FAILED TO CONNECT")
+            onNodeWithTag(SELECT_LOCATION_BUTTON_TEST_TAG).assertExists()
+            onNodeWithContentDescription("Dismiss").assertExists()
             onNodeWithText(text = "Critical error (your attention is required)", ignoreCase = true)
                 .assertExists()
         }
@@ -315,10 +318,10 @@ class ConnectScreenTest {
 
             // Assert
             onNodeWithTag(CIRCULAR_PROGRESS_INDICATOR_TEST_TAG).assertExists()
-            onNodeWithText("CONNECTING...").assertExists()
-            onNodeWithText("Switch location").assertExists()
-            onNodeWithText("Disconnect").assertExists()
-            onNodeWithText("BLOCKING INTERNET").assertExists()
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Connecting...")
+            onNodeWithTag(SELECT_LOCATION_BUTTON_TEST_TAG).assertExists()
+            onNodeWithContentDescription("Cancel").assertExists()
+            onNodeWithText("Internet blocked while connecting").assertExists()
         }
     }
 
@@ -343,9 +346,9 @@ class ConnectScreenTest {
             )
 
             // Assert
-            onNodeWithText("BLOCKING...").assertExists()
-            onNodeWithText("Switch location").assertExists()
-            onNodeWithText("Disconnect").assertExists()
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Blocking...")
+            onNodeWithTag(SELECT_LOCATION_BUTTON_TEST_TAG).assertExists()
+            onNodeWithContentDescription("Disconnect").assertExists()
             onNodeWithText("BLOCKING INTERNET").assertExists()
         }
     }
@@ -893,6 +896,7 @@ class ConnectScreenTest {
             )
 
             // Act
+            onNodeWithText("Active features").performClick()
             onNodeWithText("Multihop").performClick()
 
             // Assert

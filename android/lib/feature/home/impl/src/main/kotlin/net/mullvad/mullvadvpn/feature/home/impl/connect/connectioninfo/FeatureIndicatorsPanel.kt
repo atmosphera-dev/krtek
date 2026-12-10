@@ -120,7 +120,7 @@ fun FeatureIndicators(
 
 @Suppress("CyclomaticComplexMethod")
 @Composable
-private fun FeatureIndicator.text(): String {
+internal fun FeatureIndicator.text(): String {
     val resource =
         when (this) {
             FeatureIndicator.QUANTUM_RESISTANCE -> R.string.feature_quantum_resistant

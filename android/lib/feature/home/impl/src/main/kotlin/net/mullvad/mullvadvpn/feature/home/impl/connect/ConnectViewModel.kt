@@ -6,9 +6,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
@@ -27,6 +29,7 @@ import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
 import net.mullvad.mullvadvpn.lib.model.ConnectError
 import net.mullvad.mullvadvpn.lib.model.DeviceState
 import net.mullvad.mullvadvpn.lib.model.DisconnectReason
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.PrepareError
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.model.WebsiteAuthToken
@@ -38,6 +41,7 @@ import net.mullvad.mullvadvpn.lib.repository.DeviceRepository
 import net.mullvad.mullvadvpn.lib.repository.NewDeviceRepository
 import net.mullvad.mullvadvpn.lib.repository.PaymentLogic
 import net.mullvad.mullvadvpn.lib.repository.RelayListRepository
+import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import net.mullvad.mullvadvpn.lib.repository.UserPreferencesRepository
 import net.mullvad.mullvadvpn.lib.usecase.ConnectionPathUseCase
 import net.mullvad.mullvadvpn.lib.usecase.LastKnownLocationUseCase
@@ -66,8 +70,19 @@ class ConnectViewModel(
     private val resolveAppListing: ResolveAppListingUseCase,
     multihopGuideMigrationHintUseCase: MultihopGuideMigrationHintUseCase,
     private val hasShownNotificationPromptRepository: HasShowNotificationPromptRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
     private val _uiSideEffect = Channel<UiSideEffect>()
+    private val wireGuardSaving = MutableStateFlow(false)
+    private val wireGuardState =
+        combine(
+            settingsRepository.settingsUpdates,
+            settingsRepository.homeTunnelStatus,
+            wireGuardSaving,
+            settingsRepository.vpnLockdown,
+        ) { settings, status, saving, lockdown ->
+            MainWireGuardState(settings?.localNetworkAccess, status?.state, saving, lockdown)
+        }
 
     val uiSideEffect =
         merge(
@@ -135,6 +150,11 @@ class ConnectViewModel(
                     showMigrationGuideNotificationDot = showMigrationGuideNotificationDot,
                 )
             }
+            .let { base ->
+                combine(base, wireGuardState) { state, wireGuard ->
+                    state.copy(wireGuard = wireGuard)
+                }
+            }
             .onStart {
                 viewModelScope.launch {
                     accountRepository.refreshAccountData(ignoreTimeout = false)
@@ -159,6 +179,23 @@ class ConnectViewModel(
         viewModelScope.launch {
             connectionProxy.disconnect(DisconnectReason.USER_INITIATED_DISCONNECT_BUTTON).onLeft {
                 _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
+            }
+        }
+    }
+
+    fun onWireGuardChanged(expected: LocalNetworkAccess, enabled: Boolean) {
+        val replacement =
+            expected
+                .takeIf { it == settingsRepository.settingsUpdates.value?.localNetworkAccess }
+                ?.withWireGuardEnabled(enabled) ?: return
+        if (!wireGuardSaving.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            try {
+                settingsRepository.setLocalNetworkAccess(replacement, expected).onLeft {
+                    _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
+                }
+            } finally {
+                wireGuardSaving.value = false
             }
         }
     }

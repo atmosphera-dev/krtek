@@ -4,8 +4,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.ParcelFileDescriptor
 import androidx.annotation.CallSuper
 import androidx.core.content.getSystemService
@@ -181,17 +179,9 @@ open class TalpidVpnService : LifecycleVpnService() {
             if (captureLifetime.retired || registration <= 0 || captureRegistration != 0L)
                 return false
             captureRegistration = registration
-            if (
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ::systemDnsAuthority.isInitialized
-            ) {
+            if (::systemDnsAuthority.isInitialized) {
                 lockdownObserver =
-                    VpnLockdownObserver(
-                            contentResolver,
-                            Handler(Looper.getMainLooper()),
-                            { isLockdownEnabled },
-                            { LocalCaptureNetworkBridge.lockdownChanged(registration, it) },
-                        )
-                        .also { it.start() }
+                    startVpnLockdownObserver(this, registration, ::onVpnLockdownObserved)
             }
             if (::systemDnsAuthority.isInitialized) {
                 systemDnsAuthority.homeSelectionObserver = { token, available ->
@@ -200,6 +190,8 @@ open class TalpidVpnService : LifecycleVpnService() {
             }
             true
         }
+
+    protected open fun onVpnLockdownObserved(enabled: Boolean?) = Unit
 
     @Suppress("Unused")
     fun detachCaptureNetwork(registration: Long): Boolean =

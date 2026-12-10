@@ -47,6 +47,13 @@ class SettingsRepository(
     val homeTunnelStatus
         get() = managementService.homeTunnelStatus
 
+    private val lockdown = MutableStateFlow<Boolean?>(null)
+    val vpnLockdown = lockdown.asStateFlow()
+
+    fun updateVpnLockdown(enabled: Boolean?) {
+        lockdown.value = enabled
+    }
+
     private val localEditorLock = Any()
     private var localEditors = 0
     private val editorRequests = MutableStateFlow(LocalNetworkEditorRequest(0L, false))
