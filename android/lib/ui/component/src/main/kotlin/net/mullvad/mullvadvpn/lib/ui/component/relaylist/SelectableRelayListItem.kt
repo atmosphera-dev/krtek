@@ -74,11 +74,13 @@ fun SelectableRelayListItem(
     onLongClick: (() -> Unit)? = null,
     onToggleExpand: ((Boolean) -> Unit),
     showMultihopWhenNeededIcon: Boolean = false,
+    branchControl: (@Composable () -> Unit)? = null,
+    subtitle: String? = null,
 ) {
     val active = relayListItem.item.active
     val selected = relayListItem.isSelected
 
-    val colors = ListItemDefaults.colors()
+    val colors = relayListRowColors(relayListItem)
 
     MullvadListItem(
         modifier = modifier,
@@ -97,36 +99,29 @@ fun SelectableRelayListItem(
                 is RelayListItem.RecentListItem -> RECENT_ITEM_TAG
             },
         mainClickArea =
-            if (relayListItem.canExpand) ListItemClickArea.LeadingAndMain
+            if (relayListItem.canExpand && branchControl == null) ListItemClickArea.LeadingAndMain
             else ListItemClickArea.All,
         leadingContent = {
-            LeadingContentAnimatedVisibility(
-                modifier = Modifier.align(Alignment.Center),
-                visible = selected || !active,
-            ) {
-                if (selected) {
-                    Icon(
-                        modifier = Modifier.padding(end = Dimens.smallPadding),
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint =
-                            if (!active) MaterialTheme.colorScheme.error
-                            else LocalContentColor.current,
-                    )
-                } else if (!active) {
-                    InactiveRelayIndicator(
-                        modifier = Modifier.padding(end = Dimens.smallPadding),
-                        tint = MaterialTheme.colorScheme.error,
+            if (branchControl != null) branchControl()
+            else RelaySelectionIndicator(active, selected, Modifier.align(Alignment.Center))
+        },
+        content = {
+            Column(Modifier.padding(end = Dimens.smallPadding)) {
+                Name(
+                    name = annotatedTitle ?: relayListItem.item.name.toAnnotatedString(),
+                    state = relayListItem.state,
+                    colors.headlineColor(enabled = active, selected = selected),
+                )
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        },
-        content = {
-            Name(
-                name = annotatedTitle ?: relayListItem.item.name.toAnnotatedString(),
-                state = relayListItem.state,
-                colors.headlineColor(enabled = active, selected = selected),
-            )
         },
         trailingContent =
             when {
@@ -142,7 +137,7 @@ fun SelectableRelayListItem(
                         )
                     }
                 }
-                relayListItem.canExpand -> {
+                relayListItem.canExpand && branchControl == null -> {
                     {
                         ExpandChevronDivider(
                             isExpanded = relayListItem.expanded,
@@ -154,6 +149,37 @@ fun SelectableRelayListItem(
                 else -> null
             },
     )
+}
+
+@Composable
+private fun relayListRowColors(item: RelayListItem.SelectableItem) =
+    if (item is RelayListItem.GeoLocationItem && item.treeRow != null) {
+        val panel = MaterialTheme.colorScheme.surfaceContainer
+        ListItemDefaults.colors(
+            containerColorParent = panel,
+            containerColorChild1 = panel,
+            containerColorChild2 = panel,
+            containerColorChild3 = panel,
+        )
+    } else {
+        ListItemDefaults.colors()
+    }
+
+@Composable
+private fun RelaySelectionIndicator(active: Boolean, selected: Boolean, modifier: Modifier) {
+    LeadingContentAnimatedVisibility(modifier = modifier, visible = selected || !active) {
+        val iconModifier = Modifier.padding(end = Dimens.smallPadding)
+        if (selected) {
+            Icon(
+                modifier = iconModifier,
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = if (active) LocalContentColor.current else MaterialTheme.colorScheme.error,
+            )
+        } else if (!active) {
+            InactiveRelayIndicator(iconModifier, MaterialTheme.colorScheme.error)
+        }
+    }
 }
 
 @Composable

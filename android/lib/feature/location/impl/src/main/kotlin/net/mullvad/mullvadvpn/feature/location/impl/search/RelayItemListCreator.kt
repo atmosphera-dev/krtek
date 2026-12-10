@@ -2,6 +2,8 @@
 
 package net.mullvad.mullvadvpn.feature.location.impl.search
 
+import net.mullvad.mullvadvpn.feature.location.impl.browseRows
+import net.mullvad.mullvadvpn.feature.location.impl.groupRowPosition
 import net.mullvad.mullvadvpn.lib.common.util.relaylist.RelayMetadataMap
 import net.mullvad.mullvadvpn.lib.model.CustomListId
 import net.mullvad.mullvadvpn.lib.model.GeoLocationId
@@ -154,7 +156,16 @@ private fun createRecentsSection(
             .distinct()
             .take(RECENTS_MAX_VISIBLE)
 
-    addAll(shown)
+    addAll(
+        shown.mapIndexed { index, item ->
+            val position = groupRowPosition(index, shown.lastIndex)
+            when (item) {
+                is RelayListItem.RecentListItem -> item.copy(itemPosition = position)
+                is RelayListItem.AutomaticEntryItem.Recent -> item.copy(itemPosition = position)
+                else -> item
+            }
+        }
+    )
     if (shown.isEmpty()) {
         add(RelayListItem.RecentsListFooter)
     } else {
@@ -310,16 +321,8 @@ private fun createLocationSection(
     isExpanded: (String) -> Boolean,
 ): List<RelayListItem> = buildList {
     add(RelayListItem.LocationHeader)
-    if (relayListType.isMultihopEntry) {
-        add(
-            RelayListItem.AutomaticEntryItem.RelayList(
-                isSelected = selectedItem.isEntryLocationAutomatic()
-            )
-        )
-    }
-    addAll(
-        countries.flatMap { country ->
-            createGeoLocationEntry(
+    val rows = countries.flatMap { country ->
+        createGeoLocationEntry(
                 item = country,
                 selectedByThisEntryExitList = selectedByThisEntryExitList,
                 relayListType = relayListType,
@@ -328,6 +331,21 @@ private fun createLocationSection(
                 isExpanded = isExpanded,
                 isLast = true,
             )
+            .flatMap { it.browseRows() }
+    }
+    val hasAutomatic = relayListType.isMultihopEntry
+    if (hasAutomatic) {
+        add(
+            RelayListItem.AutomaticEntryItem.RelayList(
+                isSelected = selectedItem.isEntryLocationAutomatic(),
+                itemPosition = groupRowPosition(0, rows.size),
+            )
+        )
+    }
+    val first = if (hasAutomatic) 1 else 0
+    addAll(
+        rows.mapIndexed { index, row ->
+            row.copy(itemPosition = groupRowPosition(first + index, first + rows.lastIndex))
         }
     )
 }

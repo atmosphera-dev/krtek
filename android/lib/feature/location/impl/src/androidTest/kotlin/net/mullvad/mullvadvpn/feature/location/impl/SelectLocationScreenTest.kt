@@ -238,7 +238,7 @@ class SelectLocationScreenTest {
         )
 
         // Act
-        onNodeWithText(recent.name).performClick()
+        onNodeWithText("Any, ${recent.name}").performClick()
 
         // Assert
         verify { mockedOnSelectHop(recent) }

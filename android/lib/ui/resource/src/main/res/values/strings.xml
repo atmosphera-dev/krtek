@@ -50,6 +50,8 @@
     <string name="main_location">Location</string>
     <string name="main_out_address">Out %1$s</string>
     <string name="main_days_left">%1$s left</string>
+    <string name="any_location">Any location</string>
+    <string name="any_comma_location">Any, %1$s</string>
     <string name="home_tunnel_add">Add WireGuard tunnel</string>
     <string name="home_tunnel_routed_ranges">Routed ranges</string>
     <string name="settings_vpn_section" translatable="false">VPN</string>

@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,7 +39,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +54,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -118,6 +115,7 @@ import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.Singlehop
 import net.mullvad.mullvadvpn.lib.ui.component.button.SearchButton
 import net.mullvad.mullvadvpn.lib.ui.component.relaylist.RelayListItemPreviewData
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.icon.DeleteHistory
 import net.mullvad.mullvadvpn.lib.ui.icon.MultihopWhenNeeded
@@ -423,13 +421,6 @@ fun SelectLocationScreen(
     relayListContent: @Composable (RelayListType, bottomMargin: Dp) -> Unit,
 ) {
     val backgroundColor = MaterialTheme.colorScheme.surface
-    var fabHeight by remember { mutableIntStateOf(0) }
-    val bottomMarginList =
-        if (isTv()) {
-            0.dp
-        } else {
-            with(LocalDensity.current) { fabHeight.toDp() + Dimens.fabSpacing }
-        }
 
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(id = R.string.select_location),
@@ -444,24 +435,6 @@ fun SelectLocationScreen(
         },
         modifier = Modifier.testTag(SELECT_LOCATION_SCREEN_TEST_TAG),
         snackbarHostState = snackbarHostState,
-        floatingActionButton = {
-            if (!isTv() && state is Lc.Content && state.value.isSearchButtonEnabled) {
-                FloatingActionButton(
-                    modifier =
-                        Modifier.testTag(SELECT_LOCATION_SEARCH_BUTTON_TEST_TAG)
-                            .onGloballyPositioned { fabHeight = it.size.height },
-                    onClick = { onSearchClick(state.value.relayListType) },
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = stringResource(id = R.string.search),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        },
         actions = {
             if (isTv()) {
                 val isSearchButtonEnabled = state.contentOrNull()?.isSearchButtonEnabled == true
@@ -469,6 +442,13 @@ fun SelectLocationScreen(
                     enabled = isSearchButtonEnabled,
                     onClick = { state.contentOrNull()?.let { onSearchClick(it.relayListType) } },
                 )
+            } else if (state is Lc.Content && state.value.isSearchButtonEnabled) {
+                IconButton(
+                    modifier = Modifier.testTag(SELECT_LOCATION_SEARCH_BUTTON_TEST_TAG),
+                    onClick = { onSearchClick(state.value.relayListType) },
+                ) {
+                    Icon(Icons.Rounded.Search, stringResource(R.string.search))
+                }
             }
             val recentsCurrentlyEnabled = state.contentOrNull()?.isRecentsEnabled == true
             val activeMultihopMode =
@@ -563,7 +543,7 @@ fun SelectLocationScreen(
                         onFilterChipNavigate = onFilterChipNavigate,
                     )
 
-                    relayListContent(state.value.relayListType, bottomMarginList)
+                    relayListContent(state.value.relayListType, 0.dp)
                 }
             }
         }
@@ -848,21 +828,23 @@ private fun SelectionContainer(
         ) { selection ->
             when (selection) {
                 is HopSelection.Single ->
-                    Singlehop(
-                        userLocation = userLocation,
-                        exitLocation = selection.relay.toDisplayName(),
-                        errorText = error.errorText(RelayListType.Single),
-                        expandProgress = progress,
-                        filterState =
-                            if (hasAnyExitFilter) FilterState.ActiveAndFiltersSelected
-                            else FilterState.Active,
-                        onFilterClick = { onFilterClick(RelayHopType.EXIT) },
-                        onSelect = {
-                            selection.relay?.getOrNull()?.let {
-                                scrollToRelayItem(RelayListType.Single, it)
-                            }
-                        },
-                    )
+                    ListGroup {
+                        Singlehop(
+                            userLocation = userLocation,
+                            exitLocation = selection.relay.toDisplayName(),
+                            errorText = error.errorText(RelayListType.Single),
+                            expandProgress = progress,
+                            filterState =
+                                if (hasAnyExitFilter) FilterState.ActiveAndFiltersSelected
+                                else FilterState.Active,
+                            onFilterClick = { onFilterClick(RelayHopType.EXIT) },
+                            onSelect = {
+                                selection.relay?.getOrNull()?.let {
+                                    scrollToRelayItem(RelayListType.Single, it)
+                                }
+                            },
+                        )
+                    }
 
                 is HopSelection.Multi ->
                     MultihopSelector(
