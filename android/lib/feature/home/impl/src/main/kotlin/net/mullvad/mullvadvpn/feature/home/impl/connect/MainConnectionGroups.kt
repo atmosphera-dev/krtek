@@ -1,14 +1,10 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -124,12 +120,7 @@ private fun MainActiveFeatures(
         title = stringResource(R.string.connect_panel_active_features),
         icon = Icons.Rounded.AutoAwesome,
         onClick = if (features.isEmpty()) null else ({ expanded = !expanded }),
-        trailing = {
-            MainRowValue(
-                value.ifEmpty { stringResource(R.string.none) },
-                Modifier.widthIn(max = 128.dp),
-            )
-        },
+        value = { MainRowValue(value.ifEmpty { stringResource(R.string.none) }) },
     )
     if (expanded && features.isNotEmpty()) {
         FeatureIndicatorsPanel(features, true, { expanded = false }, onNavigate)
@@ -169,7 +160,7 @@ private fun MainDetailRow(title: String, value: String?, tag: String) {
     if (value != null) {
         MainInfoRow(
             title = title,
-            trailing = {
+            value = {
                 SelectionContainer { MainRowValue(value, Modifier.testTag(tag)) }
             },
         )
@@ -277,6 +268,7 @@ private fun MainInfoRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     tag: String? = null,
+    value: (@Composable () -> Unit)? = null,
 ) {
     MullvadListItem(
         position = Position.Middle,
@@ -289,11 +281,10 @@ private fun MainInfoRow(
                 { Box(Modifier.padding(end = Dimens.mediumPadding)) { content() } }
             },
         content = {
-            Row(
-                Modifier.fillMaxWidth().padding(end = Dimens.smallPadding),
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                MainRowTitle(title)
+            if (value == null) {
+                MainRowTitle(title, Modifier.padding(end = Dimens.smallPadding))
+            } else {
+                MainRowValueLayout(title = { MainRowTitle(title) }, value = value)
             }
         },
     )
@@ -310,9 +301,10 @@ private fun MainRowIcon(icon: ImageVector, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MainRowTitle(title: String) {
+private fun MainRowTitle(title: String, modifier: Modifier = Modifier) {
     Text(
         title,
+        modifier = modifier,
         style = MaterialTheme.typography.titleMedium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -326,8 +318,6 @@ private fun MainRowValue(value: String, modifier: Modifier = Modifier) {
         modifier = modifier,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
     )
 }
 

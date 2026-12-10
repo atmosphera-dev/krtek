@@ -60,7 +60,7 @@ internal fun MainConnectionTopBar(
         Row(
             Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.tinyPadding),
         ) {
             Text(
                 stringResource(R.string.main_wordmark),
@@ -71,10 +71,13 @@ internal fun MainConnectionTopBar(
             )
             state.deviceName?.takeIf(String::isNotBlank)?.let { name ->
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                Icon(Icons.Rounded.Smartphone, null, Modifier.size(14.dp), tint = muted)
+                Icon(Icons.Rounded.Smartphone, null, Modifier.size(12.dp), tint = muted)
                 Text(
                     name,
-                    modifier = Modifier.alignByBaseline().padding(end = Dimens.tinyPadding),
+                    modifier =
+                        Modifier.weight(1f, fill = false)
+                            .alignByBaseline()
+                            .padding(end = Dimens.tinyPadding),
                     style = MaterialTheme.typography.bodyMedium,
                     color = muted,
                     maxLines = 1,
@@ -113,13 +116,13 @@ private fun MainAccountPill(days: Long?, onClick: () -> Unit) {
         Row(
             Modifier.heightIn(min = 36.dp).padding(horizontal = Dimens.smallPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.tinyPadding),
         ) {
-            Icon(Icons.Rounded.AccountCircle, null, Modifier.size(20.dp))
+            Icon(Icons.Rounded.AccountCircle, null, Modifier.size(16.dp))
             if (text != null) {
                 Text(
                     text,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

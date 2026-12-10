@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -119,15 +119,7 @@ private fun MainConnectionHero(
             Modifier.fillMaxWidth().height(if (compact) 148.dp else 206.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Image(
-                painterResource(colouring.drawable),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-            )
-            if (status == R.string.connecting) {
-                OrbitingStarsPlaceholder(Modifier.align(Alignment.TopCenter))
-            }
+            MainMascot(colouring, status == R.string.connecting)
         }
         Text(
             stringResource(status),
@@ -161,6 +153,18 @@ private fun MainConnectionHero(
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
+        }
+    }
+}
+
+@Composable
+private fun MainMascot(colouring: MainMascotColouring, connecting: Boolean) {
+    val mascot = painterResource(colouring.drawable)
+    val size = mascot.intrinsicSize
+    Box(Modifier.aspectRatio(size.width / size.height, matchHeightConstraintsFirst = true)) {
+        Image(mascot, contentDescription = null, modifier = Modifier.matchParentSize())
+        if (connecting) {
+            OrbitingStarsPlaceholder(Modifier.matchParentSize())
         }
     }
 }
