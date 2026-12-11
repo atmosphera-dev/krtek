@@ -390,6 +390,7 @@ val uiModule = module {
             multihopGuideMigrationHintUseCase = get(),
             connectionProxy = get(),
             isPlayBuild = IS_PLAY_BUILD,
+            systemVpnSettingsAvailableUseCase = get(),
         )
     }
     viewModel { SplashViewModel(get(), get(), get()) }

@@ -27,6 +27,7 @@ import net.mullvad.mullvadvpn.lib.repository.DeviceRepository
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import net.mullvad.mullvadvpn.lib.repository.WireguardConstraintsRepository
 import net.mullvad.mullvadvpn.lib.usecase.MultihopGuideMigrationHintUseCase
+import net.mullvad.mullvadvpn.lib.usecase.SystemVpnSettingsAvailableUseCase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -41,6 +42,8 @@ class SettingsViewModelTest {
     private val mockSettingsRepository: SettingsRepository = mockk()
     private val mockConnectionProxy: ConnectionProxy = mockk()
     private val mockMultihopGuideMigrationHintUseCase: MultihopGuideMigrationHintUseCase = mockk()
+    private val mockSystemVpnSettingsAvailableUseCase: SystemVpnSettingsAvailableUseCase = mockk()
+    private val deviceState = MutableStateFlow<DeviceState>(DeviceState.LoggedOut)
 
     private val versionInfo =
         MutableStateFlow(VersionInfo(currentVersion = "", isSupported = false))
@@ -52,8 +55,6 @@ class SettingsViewModelTest {
 
     @BeforeEach
     fun setup() {
-        val deviceState = MutableStateFlow<DeviceState>(DeviceState.LoggedOut)
-
         every { mockDeviceRepository.deviceState } returns deviceState
         every { mockAppVersionInfoRepository.versionInfo } returns versionInfo
         every { mockWireguardConstraintsRepository.wireguardConstraints } returns
@@ -61,6 +62,7 @@ class SettingsViewModelTest {
         every { mockSettingsRepository.settingsUpdates } returns settings
         every { mockConnectionProxy.tunnelState } returns tunnelState
         every { mockMultihopGuideMigrationHintUseCase() } returns MutableStateFlow(false)
+        every { mockSystemVpnSettingsAvailableUseCase() } returns false
 
         viewModel =
             SettingsViewModel(
@@ -71,6 +73,7 @@ class SettingsViewModelTest {
                 connectionProxy = mockConnectionProxy,
                 multihopGuideMigrationHintUseCase = mockMultihopGuideMigrationHintUseCase,
                 isPlayBuild = false,
+                systemVpnSettingsAvailableUseCase = mockSystemVpnSettingsAvailableUseCase,
             )
     }
 
@@ -87,6 +90,18 @@ class SettingsViewModelTest {
             val item = awaitItem()
             assertIs<Lc.Content<SettingsUiState>>(item)
             assertFalse(item.value.isLoggedIn)
+        }
+    }
+
+    @Test
+    fun `when system VPN settings are available Settings should show the lockdown row`() = runTest {
+        deviceState.value = mockk<DeviceState.LoggedIn>()
+        every { mockSystemVpnSettingsAvailableUseCase() } returns true
+
+        viewModel.uiState.test {
+            val item = assertIs<Lc.Content<SettingsUiState>>(awaitItem())
+            assertTrue(item.value.systemVpnSettingsAvailable)
+            assertTrue(settingsGroups(item.value).any { SettingsRow.AutoConnect in it.rows })
         }
     }
 

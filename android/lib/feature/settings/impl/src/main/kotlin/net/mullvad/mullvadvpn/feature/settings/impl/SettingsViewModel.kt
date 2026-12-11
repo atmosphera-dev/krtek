@@ -18,6 +18,7 @@ import net.mullvad.mullvadvpn.lib.repository.DeviceRepository
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import net.mullvad.mullvadvpn.lib.repository.WireguardConstraintsRepository
 import net.mullvad.mullvadvpn.lib.usecase.MultihopGuideMigrationHintUseCase
+import net.mullvad.mullvadvpn.lib.usecase.SystemVpnSettingsAvailableUseCase
 
 @Suppress("LongParameterList")
 class SettingsViewModel(
@@ -28,6 +29,7 @@ class SettingsViewModel(
     connectionProxy: ConnectionProxy,
     isPlayBuild: Boolean,
     multihopGuideMigrationHintUseCase: MultihopGuideMigrationHintUseCase,
+    systemVpnSettingsAvailableUseCase: SystemVpnSettingsAvailableUseCase,
 ) : ViewModel() {
 
     val uiState: StateFlow<Lc<Unit, SettingsUiState>> =
@@ -56,6 +58,7 @@ class SettingsViewModel(
                                 tunnelState.isSecured(),
                         showMigrationGuideNotificationDot = showMigrationGuideNotificationDot,
                         isPlayBuild = isPlayBuild,
+                        systemVpnSettingsAvailable = systemVpnSettingsAvailableUseCase(),
                         isWireGuardEnabled =
                             settings?.localNetworkAccess?.homeTunnels?.any { it.enabled },
                         isSplitDnsEnabled = settings?.localNetworkAccess?.splitDns?.enabled,

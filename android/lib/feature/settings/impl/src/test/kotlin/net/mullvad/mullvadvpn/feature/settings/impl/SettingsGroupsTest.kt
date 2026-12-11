@@ -18,11 +18,12 @@ class SettingsGroupsTest {
             isPlayBuild = false,
             multihopMode = MultihopMode.WHEN_NEEDED,
             showMigrationGuideNotificationDot = false,
+            systemVpnSettingsAvailable = true,
         )
 
     @Test
     fun `logged in users should see the ordered groups and rows`() {
-        val groups = settingsGroups(state, showAutoConnect = true)
+        val groups = settingsGroups(state)
         assertEquals(
             listOf(
                 R.string.settings_mullvad_section,
@@ -58,7 +59,7 @@ class SettingsGroupsTest {
     @Test
     fun `logging out should hide account settings but not active split tunneling`() {
         val loggedOut = state.copy(isLoggedIn = false)
-        val rows = settingsGroups(loggedOut, showAutoConnect = true).flatMap { it.rows }
+        val rows = settingsGroups(loggedOut).flatMap { it.rows }
         assertEquals(
             listOf(
                 SettingsRow.ApiAccess,
@@ -71,7 +72,7 @@ class SettingsGroupsTest {
             ),
             rows,
         )
-        val active = settingsGroups(loggedOut.copy(splitTunnelingIsActive = true), true)
+        val active = settingsGroups(loggedOut.copy(splitTunnelingIsActive = true))
         assertEquals(
             listOf(SettingsRow.SplitTunneling),
             active.single { it.heading == R.string.settings_vpn_section }.rows,
@@ -80,8 +81,14 @@ class SettingsGroupsTest {
 
     @Test
     fun `devices without system VPN settings should omit the lockdown row`() {
-        val groups = settingsGroups(state, showAutoConnect = false)
+        val groups = settingsGroups(state.copy(systemVpnSettingsAvailable = false))
         assertFalse(groups.any { SettingsRow.AutoConnect in it.rows })
+    }
+
+    @Test
+    fun `the Play build should omit the FAQs and guides link`() {
+        val groups = settingsGroups(state.copy(isPlayBuild = true))
+        assertFalse(groups.any { SettingsRow.Faq in it.rows })
     }
 
     @Test
