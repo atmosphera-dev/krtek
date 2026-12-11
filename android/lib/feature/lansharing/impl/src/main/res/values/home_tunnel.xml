@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_tunnel_delete_title">Delete WireGuard tunnel?</string>
-    <string name="home_tunnel_delete_description">This removes the WireGuard tunnel configuration and
-    its keys.</string>
-    <string name="home_tunnel_delete_conflict">The WireGuard tunnel or local settings changed. Review
-    your settings and try again.</string>
-    <string name="home_tunnel_delete_split_dns">Split DNS uses the WireGuard tunnel. Change the Home DNS
-    path or turn off split DNS before deleting the tunnel.</string>
+    <string name="home_tunnel_delete_description">This removes the WireGuard tunnel configuration
+    and its keys.</string>
+    <string name="home_tunnel_delete_conflict">The WireGuard tunnel or local settings changed.
+    Review your settings and try again.</string>
+    <string name="home_tunnel_delete_split_dns">Split DNS uses the WireGuard tunnel. Change the
+    Home DNS path or turn off split DNS before deleting the tunnel.</string>
     <string name="home_tunnel_delete_error">The app could not finish deleting the WireGuard
     tunnel.</string>
-    <string name="home_tunnel_empty">No WireGuard tunnel yet. Add one from a configuration file, a QR code, or by hand.</string>
+    <string name="home_tunnel_empty">No WireGuard tunnel yet. Add one from a configuration file, a
+    QR code, or by hand.</string>
     <string name="home_tunnel_enable">Use WireGuard tunnel</string>
     <string name="home_tunnel_scope">Works without Mullvad. If the WireGuard tunnel is off or
     unavailable, its traffic is blocked.</string>
@@ -51,18 +52,22 @@
     <string name="home_tunnel_route_choices">Ranges to route</string>
     <string name="home_tunnel_default_routes">Default routes can\'t be selected. Choose specific
     ranges.</string>
-    <string name="home_tunnel_profile_default_route">From the profile. Default routes can\'t be selected.</string>
+    <string name="home_tunnel_profile_default_route">From the profile. Default routes can\'t be
+    selected.</string>
     <string name="home_tunnel_range_suggestion">Suggested from your tunnel address</string>
     <string name="home_tunnel_range_input">Routed range %1$d</string>
     <string name="home_tunnel_range_remove">Remove range %1$d</string>
     <string name="home_tunnel_range_add">Add range</string>
     <string name="home_tunnel_range_save">Save ranges</string>
-    <string name="home_tunnel_range_invalid">Enter a network address and prefix length, such as 10.0.0.0/24.</string>
+    <string name="home_tunnel_range_invalid">Enter a network address and prefix length, such as
+    10.0.0.0/24.</string>
     <string name="home_tunnel_range_duplicate">Remove the duplicate routed range.</string>
-    <string name="home_tunnel_range_local_collision">A routed range is already used by a local network rule.</string>
+    <string name="home_tunnel_range_local_collision">A routed range is already used by a local
+    network rule.</string>
     <string name="home_tunnel_unsupported">Unsupported settings</string>
     <string name="home_tunnel_ignored">These settings are ignored.</string>
-    <string name="home_tunnel_saved_off">The WireGuard tunnel stays off until you turn it on.</string>
+    <string name="home_tunnel_saved_off">The WireGuard tunnel stays off until you turn it
+    on.</string>
     <string name="home_tunnel_save">Save WireGuard tunnel</string>
     <string name="home_tunnel_invalid_config">Check your WireGuard configuration and try
     again.</string>

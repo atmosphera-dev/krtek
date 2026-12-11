@@ -23,14 +23,17 @@
     <string name="all_applications">جميع التطبيقات</string>
     <string name="all_locations">جميع المواقع</string>
     <string name="all_providers">جميع موفري الخدمة</string>
-    <string name="always_on_vpn_error_notification_content">يتعذَّر بدء اتصال النفق. يُرجى إيقاف \"تشغيل VPN دائمًا\" لـ <b>%1$s</b> قبل استخدام Krtek.</string>
+    <string name="always_on_vpn_error_notification_content">يتعذَّر بدء اتصال النفق. يُرجى إيقاف \"تشغيل VPN دائمًا\" لـ
+    <b>%1$s</b>قبل استخدام Krtek.</string>
     <string name="always_on_vpn_error_notification_title">تم تعيين \"تشغيل VPN دائمًا\" إلى %1$s</string>
     <string name="android_16_upgrade_warning_dialog_first_message">بعد تحديث تطبيق VPN على نظام التشغيل Android 16، قد تصل الأجهزة إلى حالة تفقد فيها تطبيقات VPN قدرتها على الوصول إلى الإنترنت.</string>
     <string name="android_16_upgrade_warning_message">هناك مشكلة معروفة في نظام Android 16. يُرجى إعادة تشغيل جهازك وإعادة المحاولة. لمعرفة المزيد،</string>
     <string name="android_16_upgrade_warning_title">هل يتعذَّر الاتصال؟</string>
     <string name="anti_censorship">مكافحة الرقابة</string>
     <string name="anti_censorship_info_first_paragraph">قد تكون هذه الطرق مفيدة في حال تم حظر وصولك إلى Mullvad. عند اختيار \"تلقائي\"، سيحاول التطبيق استخدام جميع الطرق حتى تنجح إحداها.</string>
-    <string name="anti_censorship_info_second_paragraph"><b>يُرجى ملاحظة أن هذه الطرق لا تعمل على تحسين الأداء، وقد تؤدي إلى زيادة استخدام النظام واستنزاف البطارية.</b></string>
+    <string name="anti_censorship_info_second_paragraph">
+        <b>يُرجى ملاحظة أن هذه الطرق لا تعمل على تحسين الأداء، وقد تؤدي إلى زيادة استخدام النظام واستنزاف البطارية.</b>
+    </string>
     <string name="any">أي نوع</string>
     <string name="api_access_description">إدارة طرق مُخصَّصة للوصول إلى Mullvad API وإضافتها.</string>
     <string name="api_access_method_info_first_line">يحتاج التطبيق إلى التواصل مع خادم Mullvad API لتسجيل دخولك، وجلب قوائم الخوادم، وغيرها من العمليات المهمة.</string>
@@ -49,7 +52,8 @@
     <string name="app_name_weather">الطقس</string>
     <string name="appearance">المظهر</string>
     <string name="appearance_description">تغيير عنوان ورمز تطبيق VPN على جهاز Android لديك. لن يؤدي ذلك إلى تغيير الرمز لأي إشعارات متعلقة بـ Krtek.</string>
-    <string name="appearance_description_warning"><b>تنبيه:</b> سيتم إيقاف التطبيق تلقائيًا ويلزم فتحه يدويًا مرة أخرى بعد اختيار أيقونة وعنوان جديدين. لن يؤثر ذلك على اتصال VPN لديك.</string>
+    <string name="appearance_description_warning">
+    <b>تنبيه:</b>سيتم إيقاف التطبيق تلقائيًا ويلزم فتحه يدويًا مرة أخرى بعد اختيار أيقونة وعنوان جديدين. لن يؤثر ذلك على اتصال VPN لديك.</string>
     <string name="appearance_description_warning_restart">إذا لم تتغير الأيقونة والعنوان بعد إغلاق التطبيق، فالرجاء محاولة إعادة تشغيل الجهاز.</string>
     <string name="apply">تطبيق</string>
     <string name="applying_changes">يجري تطبيق التغييرات...</string>
@@ -61,7 +65,10 @@
     <string name="auto_connect_carousel_first_slide_top_text">يمكن العثور على إعدادات \"الاتصال التلقائي\" و\"وضع التأمين\" في إعدادات نظام Android. اتَّبع هذا الدليل لتفعيل أحدهما أو كليهما.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. لتفعيل الاتصال التلقائي، انقر على زر التبديل بجوار \"تشغيل VPN دائمًا\".</string>
     <string name="auto_connect_carousel_second_slide_top_text">يُطلق على الاتصال التلقائي اسم \"تشغيل VPN دائمًا\" في إعدادات نظام Android، ويتأكد من اتصالك الدائم بنفق VPN ويتصل تلقائيًا بعد إعادة التشغيل.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. لتفعيل وضع التأمين، انقر على زر التبديل بجوار \"حظر الاتصالات دون VPN\". <br /><br /><b>تحذير: يحظر هذا الإعداد التطبيقات المستثناة وتجاوز VPN القديم للشبكة المحلية أثناء الاتصال. قواعد الشبكة المحلية للتطبيقات المشمولة مستقلة عن ذلك.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. لتفعيل وضع التأمين، انقر على زر التبديل بجوار \"حظر الاتصالات دون VPN\".
+    <br />
+    <br />
+    <b>تحذير: يحظر هذا الإعداد التطبيقات المستثناة وتجاوز VPN القديم للشبكة المحلية أثناء الاتصال. قواعد الشبكة المحلية للتطبيقات المشمولة مستقلة عن ذلك.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">يُسمَّى \"وضع التأمين\" باسم \"حظر الاتصالات دون VPN\" في إعدادات نظام Android. يساعد هذا الوضع في تقليل التسريبات، لكن لديه بعض القيود المعروفة التي يمكنك قراءة المزيد عنها</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">هنا</string>
     <string name="automatic">تلقائي</string>
@@ -136,7 +143,8 @@
     <string name="custom_port_dialog_valid_ranges">النطاقات الصالحة: %1$s</string>
     <string name="custom_port_input_error_blank">الرجاء إدخال منفذ</string>
     <string name="custom_port_input_error_out_of_range">المنفذ خارج النطاق</string>
-    <string name="custom_port_recommended_range_first"><b>تنبيه:</b> تدعم بعض الخوادم فقط نطاق المنفذ الكامل.</string>
+    <string name="custom_port_recommended_range_first">
+    <b>تنبيه:</b>تدعم بعض الخوادم فقط نطاق المنفذ الكامل.</string>
     <string name="custom_port_recommended_range_second">النطاق الصالح لجميع الخوادم: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">يتعذَّر حل مشكلة مضيف النفق المُخصَّص. جرِّب تغيير إعداداتك.</string>
     <string name="daita_description_slide_1_first_paragraph">تنبيه: يزيد ذلك من حركة بيانات الشبكة، ويؤثر سلبًا على السرعة وزمن الوصول واستهلاك البطارية. يُرجى توخي الحذر عند استخدام الباقات المحدودة.</string>
@@ -149,9 +157,15 @@
     <string name="delete">حذف</string>
     <string name="delete_account">حذف الحساب</string>
     <string name="delete_account_cant_be_undone">لا يمكن التراجع عن حذف حسابك.</string>
-    <string name="delete_account_confirm_first_item"><b>لا يمكن التراجع عن هذا الإجراء.</b></string>
-    <string name="delete_account_confirm_second_item"><b>سوف تفقد صلاحية الوصول إلى هذا الحساب على جميع الأجهزة.</b></string>
-    <string name="delete_account_confirm_third_item"><b>لن يكون من الممكن استرداد الحساب.</b></string>
+    <string name="delete_account_confirm_first_item">
+        <b>لا يمكن التراجع عن هذا الإجراء.</b>
+    </string>
+    <string name="delete_account_confirm_second_item">
+        <b>سوف تفقد صلاحية الوصول إلى هذا الحساب على جميع الأجهزة.</b>
+    </string>
+    <string name="delete_account_confirm_third_item">
+        <b>لن يكون من الممكن استرداد الحساب.</b>
+    </string>
     <string name="delete_account_confirmation_check">باختيار هذه الخانة، أوافق على تحمل المخاطر المتعلقة بحذف حسابي</string>
     <string name="delete_account_confirmation_enter_account_number">لحذف حسابك على Mullvad VPN، يرجى إدخال رقم الحساب أدناه.</string>
     <string name="delete_account_error">فشل حذف الحساب، يرجى الاتصال بالدعم</string>
@@ -165,7 +179,9 @@
     <string name="delete_account_second_item">سيتم إلغاء أي وقت متبقٍ ولن يعتد به.</string>
     <string name="delete_account_third_item">لن يكون من الممكن استرداد الأموال.</string>
     <string name="delete_account_unable_to_verify">تعذر التحقق من رقم الحساب، يرجى الاتصال بالدعم</string>
-    <string name="delete_account_warning"><b>تحذير:</b></string>
+    <string name="delete_account_warning">
+        <b>تحذير:</b>
+    </string>
     <string name="delete_custom_list_confirmation_description">هل تريد حذف \"%1$s\"؟</string>
     <string name="delete_custom_list_message">تم حذف \"%1$s\"</string>
     <string name="delete_list">حذف القائمة</string>
@@ -198,10 +214,14 @@
     <string name="dns_settings">إعدادات DNS</string>
     <string name="dns_settings_description_first_item">تمنع الجهاز من الاتصال بمجالات أو مواقع إلكترونية مُعيَّنة معروفة بتوزيع الإعلانات والبرامج الضارة وأدوات التتبُّع وغيرها.</string>
     <string name="dns_settings_description_second_item">يمكنك استخدام أدوات حظر المحتوى المدمجة لدينا أو استخدام خادم DNS مخصص. قد يتسبب ذلك في حدوث مشكلات في بعض المواقع الإلكترونية والخدمات والتطبيقات.</string>
-    <string name="dns_settings_description_title"><b>أدوات حظر محتوى DNS</b></string>
-    <string name="dns_settings_description_warning"><b>تنبيه: قد لا يتم تطبيق إعدادات DNS على الفور.</b></string>
+    <string name="dns_settings_description_title">
+        <b>أدوات حظر محتوى DNS</b>
+    </string>
+    <string name="dns_settings_description_warning">
+        <b>تنبيه: قد لا يتم تطبيق إعدادات DNS على الفور.</b>
+    </string>
     <string name="dns_settings_issues_first_paragraph">قد لا يتم تطبيق إعدادات DNS على الفور.</string>
-    <string name="dns_settings_issues_second_paragraph">يُرجى إيقاف تشغيل نظام أسماء النطاقات الخاص (DNS) في %1$s لمنع أي تعارض مع إعدادات DNS الخاصة بـ Mullvad.   </string>
+    <string name="dns_settings_issues_second_paragraph">يُرجى إيقاف تشغيل نظام أسماء النطاقات الخاص (DNS) في %1$s لمنع أي تعارض مع إعدادات DNS الخاصة بـ Mullvad.</string>
     <string name="duplicate_address_warning">لقد تم إدخال هذا العنوان بالفعل.</string>
     <string name="edit_custom_lists">تعديل القوائم المُخصَّصة</string>
     <string name="edit_list">تعديل القائمة</string>
@@ -283,10 +303,14 @@
     <string name="loading_verifying">جارٍ التحقُّق من عملية الشراء...</string>
     <string name="local_network_sharing">مشاركة الشبكة المحلية</string>
     <string name="local_network_sharing_info">قم بتمكين هذا الإعداد مع خدمات مثل مشاركة الملفات والطباعة وبث الوسائط واكتشاف الأجهزة لكي تعمل أثناء الاتصال بـ VPN.</string>
-    <string name="local_network_sharing_info2"><b>قد يؤثر ذلك على إخفاء هويتك.</b> تجنب تمكين هذا الإعداد على الشبكات العامة أو غير الموثوق بها، نظرًا لأن جهازك قد يكون مرئيًا للآخرين.</string>
+    <string name="local_network_sharing_info2">
+    <b>قد يؤثر ذلك على إخفاء هويتك.</b>تجنب تمكين هذا الإعداد على الشبكات العامة أو غير الموثوق بها، نظرًا لأن جهازك قد يكون مرئيًا للآخرين.</string>
     <string name="local_network_sharing_info3">يسمح التطبيق بحركة بيانات الشبكة المحلية للإرسال المتعدد والبث، بالإضافة إلى حركة البيانات إلى نطاقات IP الخاصة ومنها، لتجاوز قناة VPN.</string>
-    <string name="local_network_sharing_info4"><b>نطاقات عناوين IP الخاصة</b></string>
-    <string name="local_network_sharing_info_block_connections_warning"><b>تنبيه:</b> تجاوز VPN القديم للشبكة المحلية أثناء الاتصال غير متوافق مع \"حظر الاتصالات من دون VPN\". قواعد الشبكة المحلية مستقلة عن ذلك.</string>
+    <string name="local_network_sharing_info4">
+        <b>نطاقات عناوين IP الخاصة</b>
+    </string>
+    <string name="local_network_sharing_info_block_connections_warning">
+    <b>تنبيه:</b>تجاوز VPN القديم للشبكة المحلية أثناء الاتصال غير متوافق مع \"حظر الاتصالات من دون VPN\". قواعد الشبكة المحلية مستقلة عن ذلك.</string>
     <string name="location_added">%1$s (تمت إضافته)</string>
     <string name="location_was_added_to_list">تمت إضافة %1$s إلى \"%2$s\"</string>
     <string name="location_was_removed_from_list">تمت إزالة %1$s من \"%2$s\"</string>
@@ -307,7 +331,8 @@
     <string name="manage_devices_confirm_removal_description_line1">هل تريد إزالة %1$s؟</string>
     <string name="manage_devices_confirm_removal_description_line2">ستتم إزالة الجهاز من القائمة وتسجيل الخروج.</string>
     <string name="manage_devices_description">يمكنك عرض جميع أجهزتك المُسجَّلة وإدارتها. يمكنك ربط ما يصل إلى 5 أجهزة بحسابٍ واحد في الوقت نفسه. يحصل كل جهاز على اسم عند تسجيل الدخول ليسهُل عليك تمييزه.</string>
-    <string name="max_devices_confirm_removal_description">هل تريد بالتأكيد تسجيل خروج <b>%1$s</b>؟</string>
+    <string name="max_devices_confirm_removal_description">هل تريد بالتأكيد تسجيل خروج
+    <b>%1$s</b>؟</string>
     <string name="max_devices_resolved_description">يمكنك الآن متابعة تسجيل الدخول على هذا الجهاز.</string>
     <string name="max_devices_resolved_title">رائع!</string>
     <string name="max_devices_warning_description">يُرجى تسجيل الخروج من جهاز واحد على الأقل عن طريق إزالته من القائمة أدناه. يمكنك العثور على اسم الجهاز المقابل في إعدادات الحساب على ذلك الجهاز.</string>
@@ -332,7 +357,8 @@
     <string name="navigate">تنقل</string>
     <string name="new_changelog_notification_message">انقر هنا للاطلاع على آخر المستجدات.</string>
     <string name="new_changelog_notification_title">تم تثبيت إصدار جديد</string>
-    <string name="new_device_notification_message">مرحبًا، يُسمَّى هذا الجهاز الآن <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">مرحبًا، يُسمَّى هذا الجهاز الآن
+    <b>%1$s</b>.</string>
     <string name="new_device_notification_title">تم إنشاء جهاز جديد</string>
     <string name="new_list">قائمة جديدة</string>
     <string name="new_multihop_modes_off_to_always">تم تبديل إعداد القفزات المتعددة لديك من \"إيقاف التشغيل\" إلى \"دائمًا\"</string>

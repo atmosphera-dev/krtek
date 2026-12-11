@@ -24,14 +24,17 @@
     <string name="all_locations">Todas las ubicaciones</string>
     <string name="all_providers">Todos los proveedores</string>
     <string name="always">Siempre</string>
-    <string name="always_on_vpn_error_notification_content">No se puede iniciar la conexión de túnel. Deshabilite la VPN siempre activa en <b>%1$s</b> antes de utilizar la aplicación Krtek.</string>
+    <string name="always_on_vpn_error_notification_content">No se puede iniciar la conexión de túnel. Deshabilite la VPN siempre activa en
+    <b>%1$s</b>antes de utilizar la aplicación Krtek.</string>
     <string name="always_on_vpn_error_notification_title">La VPN siempre activa se ha asignado a %1$s</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Tras actualizar una aplicación VPN en Android 16, los dispositivos podrían terminar en un estado en el que las aplicaciones VPN ya no puedan conectarse a Internet.</string>
     <string name="android_16_upgrade_warning_message">Android 16 tiene un problema conocido. Reinicie su dispositivo e inténtelo de nuevo. Para obtener más información,</string>
     <string name="android_16_upgrade_warning_title">¿No se puede conectar?</string>
     <string name="anti_censorship">Anticensura</string>
     <string name="anti_censorship_info_first_paragraph">Estos métodos podrían utilizarse en situaciones en las que tiene bloqueado el acceso a Mullvad. Cuando se selecciona «Automático», la aplicación intentará todos los métodos hasta que funcione alguno.</string>
-    <string name="anti_censorship_info_second_paragraph"><b>Tenga en cuenta que estos métodos no mejoran el rendimiento, y podrían aumentar el uso del sistema y el consumo de batería.</b></string>
+    <string name="anti_censorship_info_second_paragraph">
+        <b>Tenga en cuenta que estos métodos no mejoran el rendimiento, y podrían aumentar el uso del sistema y el consumo de batería.</b>
+    </string>
     <string name="any">Cualquiera</string>
     <string name="api_access_description">Gestione y añada métodos personalizados para acceder a la API de Mullvad.</string>
     <string name="api_access_method_info_first_line">La aplicación necesita comunicarse con un servidor API de Mullvad para iniciar su sesión, obtener las listas de servidores y otras operaciones críticas.</string>
@@ -50,7 +53,8 @@
     <string name="app_name_weather">Tiempo</string>
     <string name="appearance">Aspecto</string>
     <string name="appearance_description">Cambie el título y el icono de la aplicación Krtek en su dispositivo Android. Esto no cambiará el icono en ninguna notificación relacionada con Krtek.</string>
-    <string name="appearance_description_warning"><b>Atención:</b> La aplicación se cerrará automáticamente y deberá abrirse de nuevo manualmente tras seleccionar un nuevo icono y un nuevo título. Esto no afectará a su conexión VPN.</string>
+    <string name="appearance_description_warning">
+    <b>Atención:</b>La aplicación se cerrará automáticamente y deberá abrirse de nuevo manualmente tras seleccionar un nuevo icono y un nuevo título. Esto no afectará a su conexión VPN.</string>
     <string name="appearance_description_warning_restart">Si el icono y el título siguen sin cambiarse una vez cerrada la aplicación, pruebe a reiniciar el dispositivo.</string>
     <string name="apply">Aplicar</string>
     <string name="applying_changes">Aplicando cambios...</string>
@@ -62,7 +66,10 @@
     <string name="auto_connect_carousel_first_slide_top_text">La configuración del modo de bloqueo y de la conexión automática puede encontrarse en la configuración del sistema Android, siga esta guía para habilitar uno o ambos.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Para activar la conexión automática, haga clic en el botón situado junto a «VPN siempre activa».</string>
     <string name="auto_connect_carousel_second_slide_top_text">La conexión automática se llama VPN siempre activa en la configuración del sistema Android y asegura estar conectado constantemente al túnel de la VPN y conectarse automáticamente después de cada reinicio.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Para habilitar el modo de bloqueo, haga clic en el botón situado junto a «Bloquear conexiones sin VPN».<br /><br /><b>Advertencia: Este ajuste bloquea las aplicaciones excluidas y la omisión de la VPN para la red local mientras está conectado. Las reglas locales para las aplicaciones incluidas son independientes.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Para habilitar el modo de bloqueo, haga clic en el botón situado junto a «Bloquear conexiones sin VPN».
+    <br />
+    <br />
+    <b>Advertencia: Este ajuste bloquea las aplicaciones excluidas y la omisión de la VPN para la red local mientras está conectado. Las reglas locales para las aplicaciones incluidas son independientes.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">El modo de bloqueo se llama «Bloquear conexiones sin VPN» en la configuración del sistema Android. Ayuda a minimizar las filtraciones, sin embargo, posee algunas limitaciones conocidas sobre las que puede leer más información</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">aquí</string>
     <string name="automatic">Automático</string>
@@ -138,7 +145,8 @@
     <string name="custom_port_dialog_valid_ranges">Intervalos válidos: %1$s</string>
     <string name="custom_port_input_error_blank">Introduzca un puerto</string>
     <string name="custom_port_input_error_out_of_range">Puerto fuera de rango</string>
-    <string name="custom_port_recommended_range_first"><b>Atención:</b> Solo algunos servidores admiten el rango completo de puertos.</string>
+    <string name="custom_port_recommended_range_first">
+    <b>Atención:</b>Solo algunos servidores admiten el rango completo de puertos.</string>
     <string name="custom_port_recommended_range_second">Rango válido para todos los servidores: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">No se puede resolver el host del túnel personalizado. Pruebe a cambiar la configuración.</string>
     <string name="daita_description_slide_1_first_paragraph">Atención: Esto aumenta el tráfico de la red y también afectará negativamente a la velocidad, la latencia y el uso de la batería. Úselo con precaución en planes limitados.</string>
@@ -151,9 +159,15 @@
     <string name="delete">Eliminar</string>
     <string name="delete_account">Eliminar cuenta</string>
     <string name="delete_account_cant_be_undone">La eliminación de la cuenta no se puede deshacer.</string>
-    <string name="delete_account_confirm_first_item"><b>Esta acción no se puede deshacer.</b></string>
-    <string name="delete_account_confirm_second_item"><b>Perderá el acceso a esta cuenta en todos los dispositivos.</b></string>
-    <string name="delete_account_confirm_third_item"><b>No será posible recuperar la cuenta.</b></string>
+    <string name="delete_account_confirm_first_item">
+        <b>Esta acción no se puede deshacer.</b>
+    </string>
+    <string name="delete_account_confirm_second_item">
+        <b>Perderá el acceso a esta cuenta en todos los dispositivos.</b>
+    </string>
+    <string name="delete_account_confirm_third_item">
+        <b>No será posible recuperar la cuenta.</b>
+    </string>
     <string name="delete_account_confirmation_check">Al seleccionar esta casilla, acepto los riesgos que implica eliminar mi cuenta</string>
     <string name="delete_account_confirmation_enter_account_number">Para eliminar su cuenta de Mullvad VPN, introduzca abajo su número de cuenta.</string>
     <string name="delete_account_error">Error al eliminar la cuenta. Póngase en contacto con el servicio de asistencia.</string>
@@ -167,7 +181,9 @@
     <string name="delete_account_second_item">Cualquier tiempo restante será nulo y sin efecto.</string>
     <string name="delete_account_third_item">No podrán hacerse reembolsos.</string>
     <string name="delete_account_unable_to_verify">No se puede verificar el número de cuenta, póngase en contacto con el servicio de asistencia</string>
-    <string name="delete_account_warning"><b>Advertencia:</b></string>
+    <string name="delete_account_warning">
+        <b>Advertencia:</b>
+    </string>
     <string name="delete_custom_list_confirmation_description">¿Eliminar «%1$s»?</string>
     <string name="delete_custom_list_message">Se ha eliminado «%1$s»</string>
     <string name="delete_list">Eliminar lista</string>
@@ -203,8 +219,12 @@
     <string name="dns_settings">Configuración de DNS</string>
     <string name="dns_settings_description_first_item">Evita que el dispositivo contacte con determinados dominios o sitios web que se sabe que distribuyen anuncios, malware, rastreadores y más.</string>
     <string name="dns_settings_description_second_item">Puede utilizar nuestros bloqueadores de contenido integrados o un servidor DNS personalizado. Esto podría causar problemas en determinados sitios web, servicios y aplicaciones.</string>
-    <string name="dns_settings_description_title"><b>Bloqueadores de contenido DNS</b></string>
-    <string name="dns_settings_description_warning"><b>Atención: La configuración de DNS podría no surtir efecto inmediatamente.</b></string>
+    <string name="dns_settings_description_title">
+        <b>Bloqueadores de contenido DNS</b>
+    </string>
+    <string name="dns_settings_description_warning">
+        <b>Atención: La configuración de DNS podría no surtir efecto inmediatamente.</b>
+    </string>
     <string name="dns_settings_issues_first_paragraph">La configuración de DNS podría no surtir efecto inmediatamente.</string>
     <string name="dns_settings_issues_second_paragraph">Desactive el DNS privado en %1$s, ya que podría interferir con la configuración DNS de Mullvad.</string>
     <string name="duplicate_address_warning">Esta dirección ya se ha introducido.</string>
@@ -293,10 +313,14 @@
     <string name="loading_verifying">Verificando la compra…</string>
     <string name="local_network_sharing">Uso compartido de la red local</string>
     <string name="local_network_sharing_info">Active esta opción para que servicios como el uso compartido de archivos, la impresión, la transmisión multimedia y la detección de dispositivos funcionen mientras esté conectado a la red VPN.</string>
-    <string name="local_network_sharing_info2"><b>Esto puede afectar a su anonimato.</b> Evite activar esta opción en redes públicas o que no sean de confianza, ya que otros usuarios podrían ver su dispositivo.</string>
+    <string name="local_network_sharing_info2">
+    <b>Esto puede afectar a su anonimato.</b>Evite activar esta opción en redes públicas o que no sean de confianza, ya que otros usuarios podrían ver su dispositivo.</string>
     <string name="local_network_sharing_info3">La aplicación permite que el tráfico de red local de difusión y multidifusión, así como el tráfico desde y hacia intervalos de IP privadas, sortee el túnel VPN.</string>
-    <string name="local_network_sharing_info4"><b>Intervalos de IP privadas</b></string>
-    <string name="local_network_sharing_info_block_connections_warning"><b>Atención:</b> La omisión de la VPN para la red local mientras está conectado no es compatible con «Bloquear conexiones sin VPN». Las reglas locales son independientes.</string>
+    <string name="local_network_sharing_info4">
+        <b>Intervalos de IP privadas</b>
+    </string>
+    <string name="local_network_sharing_info_block_connections_warning">
+    <b>Atención:</b>La omisión de la VPN para la red local mientras está conectado no es compatible con «Bloquear conexiones sin VPN». Las reglas locales son independientes.</string>
     <string name="location_added">%1$s (añadido)</string>
     <string name="location_was_added_to_list">%1$s se ha añadido a «%2$s»</string>
     <string name="location_was_removed_from_list">%1$s se ha eliminado de «%2$s»</string>
@@ -317,7 +341,8 @@
     <string name="manage_devices_confirm_removal_description_line1">¿Quitar %1$s?</string>
     <string name="manage_devices_confirm_removal_description_line2">El dispositivo se quitará de la lista y se cerrará la sesión en él.</string>
     <string name="manage_devices_description">Vea y gestione todos los dispositivos con sesión iniciada. Puede tener hasta 5 dispositivos en una cuenta a la vez. Cada dispositivo recibe un nombre al iniciar sesión para ayudarle a distinguirlo fácilmente.</string>
-    <string name="max_devices_confirm_removal_description">¿Seguro que quiere cerrar la sesión de <b>%1$s</b>?</string>
+    <string name="max_devices_confirm_removal_description">¿Seguro que quiere cerrar la sesión de
+    <b>%1$s</b>?</string>
     <string name="max_devices_resolved_description">Ya puede iniciar sesión en este dispositivo.</string>
     <string name="max_devices_resolved_title">¡Genial!</string>
     <string name="max_devices_warning_description">Cierre la sesión como mínimo en un dispositivo (para hacerlo, quítelo de la lista siguiente). Consulte el nombre del dispositivo en la configuración de la cuenta del dispositivo.</string>
@@ -348,7 +373,8 @@
     <string name="never">Nunca</string>
     <string name="new_changelog_notification_message">Haga clic aquí para ver las novedades.</string>
     <string name="new_changelog_notification_title">NUEVA VERSIÓN INSTALADA</string>
-    <string name="new_device_notification_message">¡Le damos la bienvenida! Este dispositivo ahora se llama <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">¡Le damos la bienvenida! Este dispositivo ahora se llama
+    <b>%1$s</b>.</string>
     <string name="new_device_notification_title">NUEVO DISPOSITIVO CREADO</string>
     <string name="new_list">Nueva lista</string>
     <string name="new_multihop_modes_off_to_always">Su configuración de salto múltiple se ha migrado de «Desactivada» a «Siempre»</string>

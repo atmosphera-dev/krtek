@@ -24,14 +24,17 @@
     <string name="all_locations">Tutti i luoghi</string>
     <string name="all_providers">Tutti i fornitori</string>
     <string name="always">Sempre</string>
-    <string name="always_on_vpn_error_notification_content">Impossibile avviare la connessione tunnel. Disabilita VPN sempre attiva per <b>%1$s</b> prima di utilizzare Krtek.</string>
+    <string name="always_on_vpn_error_notification_content">Impossibile avviare la connessione tunnel. Disabilita VPN sempre attiva per
+    <b>%1$s</b>prima di utilizzare Krtek.</string>
     <string name="always_on_vpn_error_notification_title">VPN sempre attiva assegnata a %1$s</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Dopo aver aggiornato un\'app VPN su Android 16, i dispositivi potrebbero trovarsi in uno stato in cui le app VPN non sono più in grado di accedere a Internet.</string>
     <string name="android_16_upgrade_warning_message">Android 16 presenta un problema noto. Riavvia il dispositivo e riprova. Per saperne di più,</string>
     <string name="android_16_upgrade_warning_title">Non riesci a connetterti?</string>
     <string name="anti_censorship">Anticensura</string>
     <string name="anti_censorship_info_first_paragraph">Questi metodi potrebbero essere utili in situazioni in cui non riesci a raggiungere Mullvad. Selezionando \"Automatico\", l\'app tenterà tutti i metodi finché uno non funziona.</string>
-    <string name="anti_censorship_info_second_paragraph"><b>Tieni presente che questi metodi non migliorano le prestazioni e potrebbero aumentare l\'utilizzo di risorse del sistema e il consumo della batteria.</b></string>
+    <string name="anti_censorship_info_second_paragraph">
+        <b>Tieni presente che questi metodi non migliorano le prestazioni e potrebbero aumentare l\'utilizzo di risorse del sistema e il consumo della batteria.</b>
+    </string>
     <string name="any">Qualsiasi</string>
     <string name="api_access_description">Gestisci e aggiungi metodi personalizzati per accedere all\'API Mullvad.</string>
     <string name="api_access_method_info_first_line">L\'app deve comunicare con un server API Mullvad per accedere, recuperare elenchi di server e altre operazioni critiche.</string>
@@ -50,7 +53,8 @@
     <string name="app_name_weather">Meteo</string>
     <string name="appearance">Aspetto</string>
     <string name="appearance_description">Cambia il titolo e l\'icona dell\'app Krtek sul tuo dispositivo Android. Questa operazione non modificherà l\'icona delle notifiche relative a Krtek.</string>
-    <string name="appearance_description_warning"><b>Attenzione:</b> l\'app si chiuderà automaticamente e dovrà essere riaperta manualmente dopo aver selezionato una nuova icona e un nuovo titolo. Ciò non influirà sulla connessione VPN.</string>
+    <string name="appearance_description_warning">
+    <b>Attenzione:</b>l\'app si chiuderà automaticamente e dovrà essere riaperta manualmente dopo aver selezionato una nuova icona e un nuovo titolo. Ciò non influirà sulla connessione VPN.</string>
     <string name="appearance_description_warning_restart">Se l\'icona e il titolo non cambiano dopo aver chiuso l\'app, prova a riavviare il dispositivo.</string>
     <string name="apply">Applica</string>
     <string name="applying_changes">Applicazione modifiche...</string>
@@ -62,7 +66,10 @@
     <string name="auto_connect_carousel_first_slide_top_text">Le impostazioni della modalità di Connessione automatica e di Blocco si trovano nelle impostazioni del sistema Android. Segui questa guida per abilitare una o entrambe.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Per abilitare la connessione automatica, clicca sull\'interruttore accanto a \"VPN sempre attiva\".</string>
     <string name="auto_connect_carousel_second_slide_top_text">La connessione automatica è denominata VPN sempre attiva nelle impostazioni del sistema Android e garantisce di essere costantemente connessi al tunnel VPN e di connettersi automaticamente dopo il riavvio.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Per abilitare la Modalità Blocco, clicca sull\'interruttore accanto a \"Blocca connessioni senza VPN\".<br /><br /><b>Avviso: questa impostazione blocca le app escluse e il bypass locale precedente durante la connessione VPN. Le regole locali per le app incluse sono indipendenti.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Per abilitare la Modalità Blocco, clicca sull\'interruttore accanto a \"Blocca connessioni senza VPN\".
+    <br />
+    <br />
+    <b>Avviso: questa impostazione blocca le app escluse e il bypass locale precedente durante la connessione VPN. Le regole locali per le app incluse sono indipendenti.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">La Modalità Blocco si chiama \"Blocca connessioni senza VPN\" nelle impostazioni del sistema Android. Aiuta a ridurre al minimo le perdite, tuttavia presenta alcune limitazioni su cui consigliamo di approfondire</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">qui</string>
     <string name="automatic">Automatico</string>
@@ -138,7 +145,8 @@
     <string name="custom_port_dialog_valid_ranges">Intervalli validi: %1$s</string>
     <string name="custom_port_input_error_blank">Inserisci una porta</string>
     <string name="custom_port_input_error_out_of_range">Porta fuori dall\'intervallo</string>
-    <string name="custom_port_recommended_range_first"><b>Attenzione:</b> solo alcuni server supportano l\'intervallo di porte completo.</string>
+    <string name="custom_port_recommended_range_first">
+    <b>Attenzione:</b>solo alcuni server supportano l\'intervallo di porte completo.</string>
     <string name="custom_port_recommended_range_second">Intervallo valido per tutti i server: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">Impossibile risolvere l\'host del tunnel personalizzato. Prova a modificare le impostazioni.</string>
     <string name="daita_description_slide_1_first_paragraph">Attenzione: questo aumenta il traffico di rete e avrà anche effetti negativi su velocità, latenza e consumo della batteria. Da usare con cautela su un piano dati limitato.</string>
@@ -151,9 +159,15 @@
     <string name="delete">Elimina</string>
     <string name="delete_account">Elimina account</string>
     <string name="delete_account_cant_be_undone">L\'eliminazione dell\'account è irreversibile.</string>
-    <string name="delete_account_confirm_first_item"><b>Questa azione è irreversibile.</b></string>
-    <string name="delete_account_confirm_second_item"><b>Perderai l\'accesso a questo account su tutti i dispositivi.</b></string>
-    <string name="delete_account_confirm_third_item"><b>Non sarà possibile recuperare l\'account.</b></string>
+    <string name="delete_account_confirm_first_item">
+        <b>Questa azione è irreversibile.</b>
+    </string>
+    <string name="delete_account_confirm_second_item">
+        <b>Perderai l\'accesso a questo account su tutti i dispositivi.</b>
+    </string>
+    <string name="delete_account_confirm_third_item">
+        <b>Non sarà possibile recuperare l\'account.</b>
+    </string>
     <string name="delete_account_confirmation_check">Selezionando questa casella, accetto i rischi connessi all\'eliminazione del mio account</string>
     <string name="delete_account_confirmation_enter_account_number">Per eliminare il tuo account Mullvad VPN, inserisci il tuo numero di account qui sotto.</string>
     <string name="delete_account_error">Impossibile eliminare l\'account, contatta l\'assistenza</string>
@@ -167,7 +181,9 @@
     <string name="delete_account_second_item">Il tempo rimanente sarà invalidato e annullato.</string>
     <string name="delete_account_third_item">Non sarà possibile ottenere rimborsi.</string>
     <string name="delete_account_unable_to_verify">Impossibile verificare il numero di account, contatta l\'assistenza</string>
-    <string name="delete_account_warning"><b>Attenzione:</b></string>
+    <string name="delete_account_warning">
+        <b>Attenzione:</b>
+    </string>
     <string name="delete_custom_list_confirmation_description">Eliminare \"%1$s\"?</string>
     <string name="delete_custom_list_message">\"%1$s\" eliminato</string>
     <string name="delete_list">Elimina elenco</string>
@@ -203,8 +219,12 @@
     <string name="dns_settings">Impostazioni DNS</string>
     <string name="dns_settings_description_first_item">Impedisce al dispositivo di contattare determinati domini o siti web noti per la distribuzione di annunci, malware, tracker e altro.</string>
     <string name="dns_settings_description_second_item">Puoi utilizzare i nostri blocchi dei contenuti integrati oppure un server DNS personalizzato. Quest\'ultima opzione potrebbe causare problemi su alcuni siti web, servizi e app.</string>
-    <string name="dns_settings_description_title"><b>Blocchi dei contenuti DNS</b></string>
-    <string name="dns_settings_description_warning"><b>Attenzione: le impostazioni DNS potrebbero non avere effetto immediato.</b></string>
+    <string name="dns_settings_description_title">
+        <b>Blocchi dei contenuti DNS</b>
+    </string>
+    <string name="dns_settings_description_warning">
+        <b>Attenzione: le impostazioni DNS potrebbero non avere effetto immediato.</b>
+    </string>
     <string name="dns_settings_issues_first_paragraph">Le impostazioni DNS potrebbero non avere effetto immediato.</string>
     <string name="dns_settings_issues_second_paragraph">Disattiva il DNS privato in %1$s, perché potrebbe interferire con le impostazioni DNS di Mullvad.</string>
     <string name="duplicate_address_warning">Questo indirizzo è già stato inserito.</string>
@@ -293,10 +313,14 @@
     <string name="loading_verifying">Verifica dell\'acquisto...</string>
     <string name="local_network_sharing">Condivisione rete locale</string>
     <string name="local_network_sharing_info">Abilita questa opzione per consentire il funzionamento di servizi come la condivisione di file, la stampa, lo streaming multimediale e il rilevamento dei dispositivi mentre sei connesso alla VPN.</string>
-    <string name="local_network_sharing_info2"><b>Questa impostazione può compromettere il tuo anonimato.</b> Evita di abilitarla su reti pubbliche o non attendibili, poiché il tuo dispositivo potrebbe diventare visibile ad altri.</string>
+    <string name="local_network_sharing_info2">
+    <b>Questa impostazione può compromettere il tuo anonimato.</b>Evita di abilitarla su reti pubbliche o non attendibili, poiché il tuo dispositivo potrebbe diventare visibile ad altri.</string>
     <string name="local_network_sharing_info3">L\'app consente al traffico di rete multicast e broadcast locale, nonché al traffico da e verso gli intervalli di IP privati, di bypassare il tunnel VPN.</string>
-    <string name="local_network_sharing_info4"><b>Intervalli di IP privati</b></string>
-    <string name="local_network_sharing_info_block_connections_warning"><b>Attenzione:</b> il bypass locale precedente durante la connessione VPN non è compatibile con \"Blocca le connessioni senza VPN\". Le regole locali sono indipendenti.</string>
+    <string name="local_network_sharing_info4">
+        <b>Intervalli di IP privati</b>
+    </string>
+    <string name="local_network_sharing_info_block_connections_warning">
+    <b>Attenzione:</b>il bypass locale precedente durante la connessione VPN non è compatibile con \"Blocca le connessioni senza VPN\". Le regole locali sono indipendenti.</string>
     <string name="location_added">%1$s (aggiunto)</string>
     <string name="location_was_added_to_list">Aggiunta di %1$s a \"%2$s\"</string>
     <string name="location_was_removed_from_list">Rimozione di %1$s da \"%2$s\"</string>
@@ -317,7 +341,8 @@
     <string name="manage_devices_confirm_removal_description_line1">Rimuovere %1$s?</string>
     <string name="manage_devices_confirm_removal_description_line2">Il dispositivo verrà rimosso dall\'elenco e disconnesso.</string>
     <string name="manage_devices_description">Visualizza e gestisci tutti i dispositivi da cui effettui l\'accesso. Puoi avere contemporaneamente fino a 5 dispositivi su un account. Ogni dispositivo riceve un nome quando si effettua l\'accesso per aiutarti a distinguerli facilmente.</string>
-    <string name="max_devices_confirm_removal_description">Vuoi davvero disconnettere <b>%1$s</b>?</string>
+    <string name="max_devices_confirm_removal_description">Vuoi davvero disconnettere
+    <b>%1$s</b>?</string>
     <string name="max_devices_resolved_description">Ora puoi continuare ad accedere su questo dispositivo.</string>
     <string name="max_devices_resolved_title">Fantastico!</string>
     <string name="max_devices_warning_description">Disconnettiti da almeno un dispositivo rimuovendolo dall\'elenco seguente. Puoi trovare il nome del dispositivo corrispondente nelle impostazioni dell\'account del dispositivo.</string>
@@ -348,7 +373,8 @@
     <string name="never">Mai</string>
     <string name="new_changelog_notification_message">Clicca qui per vedere le novità.</string>
     <string name="new_changelog_notification_title">NUOVA VERSIONE INSTALLATA</string>
-    <string name="new_device_notification_message">Ti diamo il benvenuto, questo dispositivo ora si chiama <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">Ti diamo il benvenuto, questo dispositivo ora si chiama
+    <b>%1$s</b>.</string>
     <string name="new_device_notification_title">NUOVO DISPOSITIVO CREATO</string>
     <string name="new_list">Nuovo elenco</string>
     <string name="new_multihop_modes_off_to_always">L\'impostazione multihop è stata migrata da \"Disattivato\" a \"Sempre\"</string>

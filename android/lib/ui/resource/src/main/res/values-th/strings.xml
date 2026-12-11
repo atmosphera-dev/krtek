@@ -24,14 +24,17 @@
     <string name="all_locations">ตำแหน่งที่ตั้งทั้งหมด</string>
     <string name="all_providers">ผู้ให้บริการทั้งหมด</string>
     <string name="always">ตลอดเวลา</string>
-    <string name="always_on_vpn_error_notification_content">ไม่สามารถเริ่มการเชื่อมต่ออุโมงค์ได้ โปรดปิดใช้งาน Always-on VPN เป็นเวลา <b>%1$s</b> ก่อนที่จะใช้งาน Krtek</string>
+    <string name="always_on_vpn_error_notification_content">ไม่สามารถเริ่มการเชื่อมต่ออุโมงค์ได้ โปรดปิดใช้งาน Always-on VPN เป็นเวลา
+    <b>%1$s</b>ก่อนที่จะใช้งาน Krtek</string>
     <string name="always_on_vpn_error_notification_title">VPN เปิดอยู่เสมอ ได้รับการมอบหมายไปยัง %1$s แล้ว</string>
     <string name="android_16_upgrade_warning_dialog_first_message">หลังจากอัปเดตแอป VPN บน Android 16 อุปกรณ์อาจอยู่ในสถานะที่แอป VPN ไม่สามารถเข้าถึงอินเทอร์เน็ตได้อีกต่อไป</string>
     <string name="android_16_upgrade_warning_message">Android 16 มีปัญหาที่ทราบแล้ว โปรดรีสตาร์ทอุปกรณ์ของคุณแล้วลองอีกครั้ง หากต้องการเรียนรู้เพิ่มเติม</string>
     <string name="android_16_upgrade_warning_title">เชื่อมต่อไม่ได้ใช่ไหม</string>
     <string name="anti_censorship">การป้องกันการเซ็นเซอร์</string>
     <string name="anti_censorship_info_first_paragraph">วิธีการเหล่านี้อาจมีประโยชน์ในสถานการณ์ที่คุณถูกบล็อกไม่ให้เข้าถึง Mullvad เมื่อเลือก \"อัตโนมัติ\" แอปจะพยายามใช้ทุกวิธีจนกว่าจะมีวิธีใดวิธีหนึ่งที่ใช้งานได้</string>
-    <string name="anti_censorship_info_second_paragraph"><b>โปรดทราบว่าวิธีการเหล่านี้ไม่ได้ช่วยปรับปรุงประสิทธิภาพ แต่อาจเพิ่มการใช้งานระบบและการใช้แบตเตอรี่</b></string>
+    <string name="anti_censorship_info_second_paragraph">
+        <b>โปรดทราบว่าวิธีการเหล่านี้ไม่ได้ช่วยปรับปรุงประสิทธิภาพ แต่อาจเพิ่มการใช้งานระบบและการใช้แบตเตอรี่</b>
+    </string>
     <string name="any">อะไรก็ได้</string>
     <string name="api_access_description">จัดการและเพิ่มวิธีแบบกำหนดเอง เพื่อเข้าถึง Mullvad API</string>
     <string name="api_access_method_info_first_line">แอปจำเป็นต้องสื่อสารกับเซิร์ฟเวอร์ Mullvad API เพื่อนำคุณเข้าสู่ระบบ ดึงข้อมูลรายการเซิร์ฟเวอร์ และการดำเนินการที่สำคัญอื่นๆ</string>
@@ -50,7 +53,8 @@
     <string name="app_name_weather">สภาพอากาศ</string>
     <string name="appearance">รูปลักษณ์</string>
     <string name="appearance_description">เปลี่ยนชื่อและไอคอนของแอป Krtek บนอุปกรณ์ Android ของคุณ การดำเนินการนี้จะไม่เปลี่ยนไอคอนสำหรับการแจ้งเตือนที่เกี่ยวข้องกับ Krtek</string>
-    <string name="appearance_description_warning"><b>ข้อควรระวัง:</b> แอปจะปิดโดยอัตโนมัติและต้องเปิดใหม่ด้วยตนเองหลังจากเลือกไอคอนและชื่อใหม่ การดำเนินการนี้จะไม่ส่งผลต่อการเชื่อมต่อ VPN ของคุณ</string>
+    <string name="appearance_description_warning">
+    <b>ข้อควรระวัง:</b>แอปจะปิดโดยอัตโนมัติและต้องเปิดใหม่ด้วยตนเองหลังจากเลือกไอคอนและชื่อใหม่ การดำเนินการนี้จะไม่ส่งผลต่อการเชื่อมต่อ VPN ของคุณ</string>
     <string name="appearance_description_warning_restart">หากไอคอนและชื่อยังไม่เปลี่ยนหลังจากปิดแอปแล้ว โปรดลองรีสตาร์ทอุปกรณ์</string>
     <string name="apply">ใช้</string>
     <string name="applying_changes">กำลังปรับใช้การเปลี่ยนแปลง...</string>
@@ -62,7 +66,10 @@
     <string name="auto_connect_carousel_first_slide_top_text">การตั้งค่าการเชื่อมต่ออัตโนมัติและโหมดล็อกดาวน์ อยู่ในการตั้งค่าระบบ Android โปรดทำตามคำแนะนำนี้ เพื่อเปิดใช้งานโหมดใดโหมดหนึ่ง หรือทั้งสองโหมด</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. ในการเปิดใช้การเชื่อมต่ออัตโนมัติ ให้คลิกปุ่มเปิด/ปิดที่อยู่ถัดจาก \"VPN เปิดอยู่เสมอ\"</string>
     <string name="auto_connect_carousel_second_slide_top_text">การเชื่อมต่ออัตโนมัติเรียกว่า Always-on VPN ในการตั้งค่าระบบ Android ซึ่งจะช่วยให้คุณมั่นใจได้ว่า คุณเชื่อมต่อกับช่องทาง VPN อย่างต่อเนื่อง และมีการเชื่อมต่ออัตโนมัติหลังจากรีสตาร์ต</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. ในการเปิดโหมดล็อกดาวน์ ให้คลิกปุ่มเปิด/ปิดที่อยู่ถัดจาก \"ปิดกั้นการเชื่อมต่อที่ไม่ใช้ VPN\"<br /><br /><b>คำเตือน: การตั้งค่านี้จะบล็อกแอปที่ยกเว้นและการข้าม VPN สำหรับเครือข่ายท้องถิ่นแบบเดิมขณะเชื่อมต่อ กฎท้องถิ่นสำหรับแอปที่รวมอยู่ทำงานแยกกัน</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. ในการเปิดโหมดล็อกดาวน์ ให้คลิกปุ่มเปิด/ปิดที่อยู่ถัดจาก \"ปิดกั้นการเชื่อมต่อที่ไม่ใช้ VPN\"
+    <br />
+    <br />
+    <b>คำเตือน: การตั้งค่านี้จะบล็อกแอปที่ยกเว้นและการข้าม VPN สำหรับเครือข่ายท้องถิ่นแบบเดิมขณะเชื่อมต่อ กฎท้องถิ่นสำหรับแอปที่รวมอยู่ทำงานแยกกัน</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">โหมดล็อกดาวน์ถูกเรียกว่า \"ปิดกั้นการเชื่อมต่อที่ไม่ใช้ VPN\" ในการตั้งค่าระบบ Android ซึ่งจะช่วยลดการรั่วไหล แต่ก็มีข้อจำกัดบางประการ ซึ่งคุณสามารถอ่านข้อมูลเพิ่มเติมเกี่ยวกับเรื่องดังกล่าวได้</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">ที่นี่</string>
     <string name="automatic">อัตโนมัติ</string>
@@ -138,7 +145,8 @@
     <string name="custom_port_dialog_valid_ranges">ช่วงที่ใช้ได้: %1$s</string>
     <string name="custom_port_input_error_blank">โปรดป้อนหมายเลขพอร์ต</string>
     <string name="custom_port_input_error_out_of_range">พอร์ตอยู่นอกระยะ</string>
-    <string name="custom_port_recommended_range_first"><b>ข้อควรระวัง:</b> มีเพียงบางเซิร์ฟเวอร์เท่านั้นที่รองรับช่วงพอร์ตได้ทั้งหมด</string>
+    <string name="custom_port_recommended_range_first">
+    <b>ข้อควรระวัง:</b>มีเพียงบางเซิร์ฟเวอร์เท่านั้นที่รองรับช่วงพอร์ตได้ทั้งหมด</string>
     <string name="custom_port_recommended_range_second">ช่วงที่ใช้ได้สำหรับทุกเซิร์ฟเวอร์: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">ไม่พบโฮสต์ของช่องทางแบบกำหนดเอง กรุณาลองเปลี่ยนการตั้งค่าของคุณ</string>
     <string name="daita_description_slide_1_first_paragraph">โปรดทราบ: การดำเนินการนี้จะเพิ่มการรับส่งข้อมูลทางเครือข่าย และส่งผลเสียต่อความเร็ว ความหน่วงแฝง และการใช้งานแบตเตอรี่ โปรดใช้ด้วยความระมัดระวังในขณะที่ใช้แผนบริการแบบจำกัด</string>
@@ -151,9 +159,15 @@
     <string name="delete">ลบ</string>
     <string name="delete_account">ลบบัญชี</string>
     <string name="delete_account_cant_be_undone">การลบบัญชีไม่สามารถย้อนกลับได้</string>
-    <string name="delete_account_confirm_first_item"><b>การดำเนินการนี้ไม่สามารถย้อนกลับได้</b></string>
-    <string name="delete_account_confirm_second_item"><b>คุณจะสูญเสียการเข้าถึงบัญชีนี้บนทุกอุปกรณ์</b></string>
-    <string name="delete_account_confirm_third_item"><b>ไม่สามารถกู้คืนบัญชีได้</b></string>
+    <string name="delete_account_confirm_first_item">
+        <b>การดำเนินการนี้ไม่สามารถย้อนกลับได้</b>
+    </string>
+    <string name="delete_account_confirm_second_item">
+        <b>คุณจะสูญเสียการเข้าถึงบัญชีนี้บนทุกอุปกรณ์</b>
+    </string>
+    <string name="delete_account_confirm_third_item">
+        <b>ไม่สามารถกู้คืนบัญชีได้</b>
+    </string>
     <string name="delete_account_confirmation_check">การทำเครื่องหมายในช่องนี้ถือว่าฉันยอมรับความเสี่ยงที่เกี่ยวข้องกับการลบบัญชี</string>
     <string name="delete_account_confirmation_enter_account_number">หากต้องการลบบัญชี Mullvad VPN โปรดกรอกหมายเลขบัญชีของคุณด้านล่าง</string>
     <string name="delete_account_error">ลบบัญชีไม่สำเร็จ โปรดติดต่อฝ่ายสนับสนุน</string>
@@ -167,7 +181,9 @@
     <string name="delete_account_second_item">เวลาการใช้งานที่เหลืออยู่ทั้งหมดจะถือเป็นโมฆะ</string>
     <string name="delete_account_third_item">ไม่สามารถขอคืนเงินได้</string>
     <string name="delete_account_unable_to_verify">ไม่สามารถยืนยันหมายเลขบัญชีได้ โปรดติดต่อฝ่ายสนับสนุน</string>
-    <string name="delete_account_warning"><b>คำเตือน:</b></string>
+    <string name="delete_account_warning">
+        <b>คำเตือน:</b>
+    </string>
     <string name="delete_custom_list_confirmation_description">ลบ \"%1$s\" หรือไม่</string>
     <string name="delete_custom_list_message">\"%1$s\" ถูกลบแล้ว</string>
     <string name="delete_list">ลบรายการ</string>
@@ -203,8 +219,12 @@
     <string name="dns_settings">การตั้งค่า DNS</string>
     <string name="dns_settings_description_first_item">ป้องกันไม่ให้อุปกรณ์ติดต่อกับโดเมนหรือเว็บไซต์บางแห่งที่ขึ้นชื่อเรื่องการเผยแพร่โฆษณา มัลแวร์ ตัวติดตาม และอื่นๆ</string>
     <string name="dns_settings_description_second_item">คุณสามารถใช้ตัวบล็อกเนื้อหาในตัวของเรา หรือใช้เซิร์ฟเวอร์ DNS แบบกำหนดเองก็ได้ ซึ่งอาจทำให้เกิดปัญหาในเว็บไซต์ บริการ และแอปพลิเคชันบางรายการ</string>
-    <string name="dns_settings_description_title"><b>ตัวบล็อกเนื้อหา DNS</b></string>
-    <string name="dns_settings_description_warning"><b>โปรดทราบ: การตั้งค่า DNS อาจไม่ได้มีผลทันที</b></string>
+    <string name="dns_settings_description_title">
+        <b>ตัวบล็อกเนื้อหา DNS</b>
+    </string>
+    <string name="dns_settings_description_warning">
+        <b>โปรดทราบ: การตั้งค่า DNS อาจไม่ได้มีผลทันที</b>
+    </string>
     <string name="dns_settings_issues_first_paragraph">การตั้งค่า DNS อาจไม่มีผลทันที</string>
     <string name="dns_settings_issues_second_paragraph">ปิดDNS ส่วนตัวใน %1$s เนื่องจากอาจไปรบกวนการตั้งค่า DNS ของ Mullvad ได้</string>
     <string name="duplicate_address_warning">ที่อยู่นี้ได้รับการป้อนไปแล้ว</string>
@@ -293,10 +313,14 @@
     <string name="loading_verifying">กำลังตรวจสอบยืนยันการซื้อ...</string>
     <string name="local_network_sharing">การแชร์ในเครือข่ายท้องถิ่น</string>
     <string name="local_network_sharing_info">เปิดใช้งานรายการนี้เพื่อให้ส่วนบริการต่างๆ เช่น การแชร์ไฟล์ การพิมพ์ การสตรีมสื่อ และการตรวจหาอุปกรณ์ สามารถทำงานได้ในขณะที่เชื่อมต่อกับ VPN</string>
-    <string name="local_network_sharing_info2"><b>รายการนี้อาจส่งผลกระทบต่อการไม่ระบุตัวตนของคุณ</b> หลีกเลี่ยงการเปิดใช้งานรายการบนเครือข่ายสาธารณะหรือไม่น่าเชื่อถือ เนื่องจากอุปกรณ์ของคุณอาจปรากฏให้ผู้อื่นเห็นได้</string>
+    <string name="local_network_sharing_info2">
+    <b>รายการนี้อาจส่งผลกระทบต่อการไม่ระบุตัวตนของคุณ</b>หลีกเลี่ยงการเปิดใช้งานรายการบนเครือข่ายสาธารณะหรือไม่น่าเชื่อถือ เนื่องจากอุปกรณ์ของคุณอาจปรากฏให้ผู้อื่นเห็นได้</string>
     <string name="local_network_sharing_info3">แอปอนุญาตให้การรับส่งข้อมูลทางเครือข่ายมัลติคาสต์และช่วงการเผยแพร่ในท้องถิ่น รวมถึงการรับส่งข้อมูลเข้าและออกจากช่วง IP ส่วนตัว สามารถบายพาสอุโมงค์ VPN ได้</string>
-    <string name="local_network_sharing_info4"><b>ช่วง IP ส่วนตัว</b></string>
-    <string name="local_network_sharing_info_block_connections_warning"><b>ข้อควรระวัง:</b> การข้าม VPN สำหรับเครือข่ายท้องถิ่นแบบเดิมขณะเชื่อมต่อใช้ร่วมกับ \"ปิดกั้นการเชื่อมต่อที่ไม่ใช้ VPN\" ไม่ได้ กฎท้องถิ่นทำงานแยกกัน</string>
+    <string name="local_network_sharing_info4">
+        <b>ช่วง IP ส่วนตัว</b>
+    </string>
+    <string name="local_network_sharing_info_block_connections_warning">
+    <b>ข้อควรระวัง:</b>การข้าม VPN สำหรับเครือข่ายท้องถิ่นแบบเดิมขณะเชื่อมต่อใช้ร่วมกับ \"ปิดกั้นการเชื่อมต่อที่ไม่ใช้ VPN\" ไม่ได้ กฎท้องถิ่นทำงานแยกกัน</string>
     <string name="location_added">%1$s (เพิ่มแล้ว)</string>
     <string name="location_was_added_to_list">เพิ่ม %1$s ลงใน \"%2$s\" แล้ว</string>
     <string name="location_was_removed_from_list">%1$s ถูกลบออกจาก \"%2$s” แล้ว</string>
@@ -317,7 +341,8 @@
     <string name="manage_devices_confirm_removal_description_line1">ลบ %1$s หรือไม่</string>
     <string name="manage_devices_confirm_removal_description_line2">อุปกรณ์จะถูกลบออกจากรายการและออกจากระบบ</string>
     <string name="manage_devices_description">ดูและจัดการอุปกรณ์ทั้งหมดที่คุณลงชื่อเข้าใช้ คุณสามารถมีอุปกรณ์ได้สูงสุด 5 เครื่องในหนึ่งบัญชีในเวลาเดียวกัน แต่ละอุปกรณ์จะได้รับชื่อในขณะที่ลงชื่อเข้าใช้ เพื่อช่วยให้คุณแยกแยะอุปกรณ์แต่ละเครื่องได้อย่างง่ายดาย</string>
-    <string name="max_devices_confirm_removal_description">คุณแน่ใจหรือไม่ว่าต้องการออกจากระบบ <b>%1$s</b></string>
+    <string name="max_devices_confirm_removal_description">คุณแน่ใจหรือไม่ว่าต้องการออกจากระบบ
+    <b>%1$s</b></string>
     <string name="max_devices_resolved_description">คุณสามารถดำเนินการเข้าสู่ระบบต่อบนอุปกรณ์เครื่องนี้ได้แล้ว</string>
     <string name="max_devices_resolved_title">เยี่ยมยอด!</string>
     <string name="max_devices_warning_description">โปรดลงชื่อออกจากระบบบนอุปกรณ์อย่างน้อยหนึ่งเครื่อง เพื่อนำอุปกรณ์ออกจากรายการด้านล่าง คุณสามารถดูชื่ออุปกรณ์ที่เกี่ยวข้องได้ ภายใต้การตั้งค่าบัญชีของอุปกรณ์</string>
@@ -348,7 +373,8 @@
     <string name="never">ไม่เลย</string>
     <string name="new_changelog_notification_message">คลิกที่นี่ เพื่อดูว่ามีอะไรใหม่</string>
     <string name="new_changelog_notification_title">ติดตั้งเวอร์ชันใหม่แล้ว</string>
-    <string name="new_device_notification_message">ยินดีต้อนรับ อุปกรณ์นี้มีชื่อว่า <b>%1$s</b> แล้ว</string>
+    <string name="new_device_notification_message">ยินดีต้อนรับ อุปกรณ์นี้มีชื่อว่า
+    <b>%1$s</b>แล้ว</string>
     <string name="new_device_notification_title">สร้างอุปกรณ์ใหม่แล้ว</string>
     <string name="new_list">รายการใหม่</string>
     <string name="new_multihop_modes_off_to_always">การตั้งค่ามัลติฮอปของคุณถูกเปลี่ยนจาก “ปิด” เป็น “ตลอดเวลา”</string>
@@ -387,7 +413,7 @@
     <string name="password_optional">รหัสผ่าน (ไม่บังคับ)</string>
     <string name="patch_not_matching_specification">แพตช์ไม่ตรงกับข้อมูลจำเพาะ</string>
     <string name="pay_to_start_using">คุณจำเป็นต้องเพิ่มเวลาไปยังบัญชีของคุณก่อน เพื่อที่จะเริ่มใช้งานแอป</string>
-    <string name="payment_billing_error_dialog_message">เราไม่สามารถเริ่มกระบวนการชำระเงินได้ โปรดตรวจสอบให้แน่ใจว่า คุณมี Google Play เวอร์ชันล่าสุด </string>
+    <string name="payment_billing_error_dialog_message">เราไม่สามารถเริ่มกระบวนการชำระเงินได้ โปรดตรวจสอบให้แน่ใจว่า คุณมี Google Play เวอร์ชันล่าสุด</string>
     <string name="payment_billing_error_dialog_title">Google Play ไม่พร้อมใช้งาน</string>
     <string name="payment_obfuscation_id_error_dialog_message">เราไม่สามารถเริ่มกระบวนการชำระเงินได้ โปรดลองอีกครั้งในภายหลัง</string>
     <string name="payment_obfuscation_id_error_dialog_title">บริการ Mullavad ไม่พร้อมใช้งาน</string>

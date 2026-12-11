@@ -25,8 +25,8 @@
     <string name="split_dns_route_help">DNS answers do not add local network rules. Use full names,
     like nas.home; bare names are not expanded.</string>
     <string name="split_dns_private_dns">Android\'s Private DNS and apps with their own secure DNS
-    (for example Chrome) skip split DNS. Turn them off to use it. While the WireGuard tunnel is active,
-    Automatic Private DNS can use DNS over TLS instead of automatically choosing DNS over
+    (for example Chrome) skip split DNS. Turn them off to use it. While the WireGuard tunnel is
+    active, Automatic Private DNS can use DNS over TLS instead of automatically choosing DNS over
     HTTPS.</string>
     <string name="split_dns_open_private_dns">Open Private DNS settings</string>
     <string name="split_dns_policy_invalid">The saved split DNS settings are invalid. Edit them to
