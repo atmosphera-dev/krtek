@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,22 +63,16 @@ internal fun MainConnectionTopBar(
         ) {
             Text(
                 stringResource(R.string.main_wordmark),
-                modifier = Modifier.alignByBaseline(),
                 color = MaterialTheme.colorScheme.positive,
                 style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp),
                 maxLines = 1,
             )
             state.deviceName?.takeIf(String::isNotBlank)?.let { name ->
-                val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                Icon(Icons.Rounded.Smartphone, null, Modifier.size(12.dp), tint = muted)
                 Text(
                     name,
-                    modifier =
-                        Modifier.weight(1f, fill = false)
-                            .alignByBaseline()
-                            .padding(end = Dimens.tinyPadding),
+                    modifier = Modifier.weight(1f, fill = false).padding(end = Dimens.tinyPadding),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = muted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -2,10 +2,12 @@ package net.mullvad.mullvadvpn.feature.home.impl.connect
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import de.mannodermaus.junit5.compose.ComposeContext
 import io.mockk.MockKAnnotations
 import io.mockk.every
@@ -15,6 +17,7 @@ import io.mockk.verify
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
+import kotlin.math.abs
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
 import net.mullvad.mullvadvpn.lib.model.ConnectionPath
 import net.mullvad.mullvadvpn.lib.model.ErrorState
@@ -36,9 +39,11 @@ import net.mullvad.mullvadvpn.lib.ui.tag.NOTIFICATION_BANNER_TEXT_ACTION_TEST_TA
 import net.mullvad.mullvadvpn.lib.ui.tag.RECONNECT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
+import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.defaultDimensions
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -116,6 +121,41 @@ class ConnectScreenTest {
             // Assert
             onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Disconnected")
             onNodeWithContentDescription("Connect").assertExists()
+        }
+    }
+
+    @Test
+    fun testTopBarSharesCenterLineWithoutDeviceIcon() {
+        composeExtension.use {
+            initScreen(
+                state =
+                    ConnectUiState.INITIAL.copy(
+                        deviceName = "Bright Fly",
+                        daysLeftUntilExpiry = 298,
+                    )
+            )
+
+            val wordmark = onNodeWithText("Krtek").getUnclippedBoundsInRoot()
+            val deviceName = onNodeWithText("Bright Fly").getUnclippedBoundsInRoot()
+            val accountPill =
+                onNodeWithTag(TOP_BAR_ACCOUNT_BUTTON_TEST_TAG)
+                    .assertTextEquals("298 days left")
+                    .getUnclippedBoundsInRoot()
+            val settings =
+                onNodeWithContentDescription("Settings", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+
+            val centers =
+                listOf(wordmark, deviceName, accountPill, settings).map {
+                    (it.top + it.bottom) / 2f
+                }
+            // The decorative icon has no semantics; its slot would add width to this gap.
+            val nameGap = deviceName.left - wordmark.right
+            assertTrue(
+                centers.max() - centers.min() <= 1.dp &&
+                    abs((nameGap - defaultDimensions.tinyPadding).value) <= 1f,
+                "Expected a shared center line and no device icon slot: centers=$centers, gap=$nameGap",
+            )
         }
     }
 
