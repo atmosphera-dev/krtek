@@ -172,6 +172,50 @@ impl ConnectivityListener {
                 Error::InvalidMethodResult("ConnectivityListener", name, err.to_string())
             })
     }
+
+    /// Return the current attested GeoIP default network and its kernel interface.
+    pub fn current_geoip_interface(&self, vpn: bool) -> Result<Option<(i64, u32)>, Error> {
+        let env = self
+            .jvm
+            .attach_current_thread_as_daemon()
+            .map_err(Error::AttachJvmToThread)?;
+        let name = "currentGeoIpInterface";
+        let invalid = |cause: jni::errors::Error| {
+            Error::InvalidMethodResult("ConnectivityListener", name, cause.to_string())
+        };
+        let array = env.auto_local(
+            env.call_method(
+                self.android_listener.as_obj(),
+                name,
+                "(Z)[J",
+                &[JValue::Bool(vpn.into())],
+            )
+            .and_then(|value| value.l())
+            .map_err(invalid)?,
+        );
+        let array = array.as_obj().into_inner();
+        match env.get_array_length(array).map_err(invalid)? {
+            0 => Ok(None),
+            2 => {
+                let mut values = [0; 2];
+                env.get_long_array_region(array, 0, &mut values)
+                    .map_err(invalid)?;
+                match u32::try_from(values[1]) {
+                    Ok(index) if values[0] > 0 && index != 0 => Ok(Some((values[0], index))),
+                    _ => Err(Error::InvalidMethodResult(
+                        "ConnectivityListener",
+                        name,
+                        "invalid route".into(),
+                    )),
+                }
+            }
+            _ => Err(Error::InvalidMethodResult(
+                "ConnectivityListener",
+                name,
+                "invalid route size".into(),
+            )),
+        }
+    }
 }
 
 /// Entry point for Android Java code to notify the connectivity status.

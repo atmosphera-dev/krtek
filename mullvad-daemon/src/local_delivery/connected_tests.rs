@@ -23,6 +23,7 @@ use tokio::net::UnixDatagram;
 
 struct PacketPlatform {
     feed: Arc<CaptureNetworkFeed>,
+    managed_home_dns: AtomicBool,
     expected: Mutex<Option<CaptureExpectation>>,
     opened: Mutex<Vec<talpid_tunnel::tun_provider::TunConfig>>,
     partial: Mutex<Option<PartialConfig>>,
@@ -244,6 +245,9 @@ impl FrontendFactory for PacketFactory {
     fn partial_lockdown(&self) -> bool {
         self.0.feed.lockdown()
     }
+    fn supports_managed_home_dns(&self) -> bool {
+        self.0.managed_home_dns.load(SeqCst)
+    }
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         Some(self.0.feed.lockdown_changes())
     }
@@ -257,7 +261,7 @@ impl FrontendFactory for PacketFactory {
         let updates = authority.subscribe();
         *self.0.authority.lock().unwrap() = Some(authority.clone());
         let mtu = config.mtu();
-        let frontend = config.into_frontend(authority.clone());
+        let frontend = config.into_frontend(authority.clone())?;
         let forward_authority = Arc::new(LoopbackAuthority {
             authority: authority.clone(),
             peer: Some(self.0.physical),
@@ -276,7 +280,7 @@ impl FrontendFactory for PacketFactory {
 impl DeliveryOwner for PacketOwner {
     fn handover(&mut self, config: DeliveryConfig) -> io::Result<()> {
         self.owner
-            .handover(config.into_frontend(self.authority.clone()))
+            .handover(config.into_frontend(self.authority.clone())?)
     }
     fn retry_handover_release(&mut self) -> io::Result<()> {
         self.owner.retry_handover_release()
@@ -382,6 +386,7 @@ async fn daemon_route_handover_retains_the_partial_grant_and_same_physical_tcp_s
     });
     let platform = Arc::new(PacketPlatform {
         feed: CaptureNetworkFeed::new(43),
+        managed_home_dns: AtomicBool::new(false),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
         partial: Mutex::new(None),
@@ -601,6 +606,7 @@ async fn managed_capture_delivers_local_nonces_and_never_relays_denied_local() {
     });
     let platform = Arc::new(PacketPlatform {
         feed: CaptureNetworkFeed::new(41),
+        managed_home_dns: AtomicBool::new(false),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
         partial: Mutex::new(None),
@@ -791,6 +797,7 @@ async fn managed_capture_delivers_local_nonces_and_never_relays_denied_local() {
 async fn assigned_config_handover_retains_local_sources_and_joined_shutdown() {
     let platform = Arc::new(PacketPlatform {
         feed: CaptureNetworkFeed::new(42),
+        managed_home_dns: AtomicBool::new(false),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
         partial: Mutex::new(None),
@@ -979,6 +986,7 @@ fn release_fixture() -> (
 ) {
     let platform = Arc::new(PacketPlatform {
         feed: CaptureNetworkFeed::new(44),
+        managed_home_dns: AtomicBool::new(false),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
         partial: Mutex::new(None),
@@ -2449,7 +2457,14 @@ impl Handover {
         assert!(broker.acquire(&receipt).is_err());
         let actual = operation.configured_result().await.unwrap().applied;
         assert_eq!(actual.mtu, 1380);
-        assert_eq!(actual.dns_servers, Some(vec!["192.0.2.1".parse().unwrap()]));
+        let expected_dns = if PacketFactory(self.platform.clone()).supports_managed_home_dns()
+            && self.policy.home_tunnels.iter().any(|home| home.enabled)
+        {
+            talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS
+        } else {
+            "192.0.2.1".parse().unwrap()
+        };
+        assert_eq!(actual.dns_servers, Some(vec![expected_dns]));
         self.request = Some(operation);
         self.observe(TunnelPhase::Error);
     }
@@ -2476,6 +2491,7 @@ impl Handover {
     ) -> Self {
         let platform = Arc::new(PacketPlatform {
             feed: CaptureNetworkFeed::new(43),
+            managed_home_dns: AtomicBool::new(false),
             expected: Mutex::new(None),
             opened: Mutex::new(Vec::new()),
             partial: Mutex::new(None),

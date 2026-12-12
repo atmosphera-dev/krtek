@@ -1,5 +1,5 @@
 //! Capture-owned UDP work. No task or TUN descriptor is created here. Home and
-//! Partial Ordinary retain separate capabilities through their checked writes.
+//! Ordinary retain separate capabilities through their checked writes.
 
 use std::{
     collections::LinkedList,
@@ -11,12 +11,17 @@ use std::{
 };
 
 use talpid_lan_forwarder::packet_receiver::{CompletedDatagram, IpError, PacketReceiver};
+use talpid_tunnel::packet_attachment::AttachmentBroker;
 use talpid_types::relay_flow::{
     BUFFER_OVERHEAD, RelayBufferAllocator, RelayBufferReservation, RelayCapture, RelaySink,
 };
 
+use crate::local_delivery::home_dns::DnsInput;
+
 use super::{
     home_path::{HomeDeadline, HomeDnsPath},
+    managed::ManagedResolvers,
+    tcp_egress::MullvadDns,
     transport::ExchangeError,
     udp::{HomeUdpOutput, HomeUdpReply, UdpQuery},
 };
@@ -28,6 +33,7 @@ struct Pending {
     answer: Answer,
     result: Option<Result<HomeUdpReply, ExchangeError>>,
     charge: Arc<dyn RelayBufferReservation>,
+    mullvad: Option<Arc<MullvadDns>>,
 }
 
 struct Output {
@@ -46,6 +52,93 @@ pub(super) struct HomeUdpWork {
 }
 
 impl HomeUdpWork {
+    /// A profile change may reuse the exact capture. Retire the old alias's
+    /// fragments, exchange work and replies without touching stock DNS items.
+    pub(super) fn retire_alias(&mut self, alias: std::net::IpAddr) {
+        for _ in 0..self.pending.len() {
+            let work = self.pending.pop_front().expect("owned pending work");
+            if work
+                .input
+                .packet()
+                .is_ok_and(|packet| packet.flow.destination.ip() != alias)
+            {
+                self.pending.push_back(work);
+            }
+        }
+        for _ in 0..self.output.len() {
+            let work = self.output.pop_front().expect("owned output work");
+            if !work.reply.has_reply_from(alias) {
+                self.output.push_back(work);
+            }
+        }
+    }
+
+    pub(super) fn submit_managed(
+        &mut self,
+        system: &Arc<super::system::SystemIo>,
+        resolvers: Arc<ManagedResolvers>,
+        input: CompletedDatagram,
+        scope: talpid_lan_forwarder::ReceiveScope,
+    ) -> Result<(), IpError> {
+        self.revalidate();
+        if self.closed || !self.capture.current() {
+            return Err(IpError::Stale);
+        }
+        let packet = input.packet()?;
+        let flow = packet.flow;
+        let query = system
+            .pin_managed_home(
+                flow.destination,
+                false,
+                scope,
+                self.capture.clone(),
+                resolvers,
+            )
+            .map_err(|_| IpError::Stale)?;
+        let storage = self
+            .buffers
+            .try_reserve(5 * (usize::from(u16::MAX) + 1) + 4096)
+            .map_err(|_| IpError::Full)?;
+        let bytes = packet.payload.to_vec();
+        self.enqueue(input, None, async move {
+            UdpQuery::managed_answer(flow, bytes, query, storage).await
+        })
+    }
+
+    pub(super) fn submit_mullvad(
+        &mut self,
+        broker: &AttachmentBroker,
+        resolvers: Arc<ManagedResolvers>,
+        input: CompletedDatagram,
+        context: &DnsInput,
+    ) -> Result<(), IpError> {
+        self.revalidate();
+        if self.closed
+            || !context.mullvad_allowed()
+            || input.parent_scope_id() != context.scope().id()
+        {
+            return Err(IpError::Stale);
+        }
+        let packet = input.packet()?;
+        let flow = packet.flow;
+        if flow.transport != talpid_lan_forwarder::Transport::Udp
+            || flow.destination != std::net::SocketAddr::new(resolvers.alias, 53)
+        {
+            return Err(IpError::Malformed);
+        }
+        let query =
+            MullvadDns::pin(context, &self.capture, resolvers).map_err(|_| IpError::Stale)?;
+        let storage = self
+            .buffers
+            .try_reserve(5 * (usize::from(u16::MAX) + 1) + 4096)
+            .map_err(|_| IpError::Full)?;
+        let bytes = packet.payload.to_vec();
+        let broker = broker.clone();
+        self.enqueue(input, Some(query.clone()), async move {
+            UdpQuery::mullvad_answer(flow, bytes, query, &broker, storage).await
+        })
+    }
+
     pub(super) fn submit_system(
         &mut self,
         system: Arc<super::system::SystemIo>,
@@ -67,22 +160,7 @@ impl HomeUdpWork {
         let answer = async move {
             UdpQuery::system_answer(flow, bytes, scope, &system, capture, storage).await
         };
-        let charge = self
-            .buffers
-            .try_reserve(
-                std::mem::size_of_val(&answer)
-                    + std::mem::size_of::<Pending>()
-                    + std::mem::size_of::<Output>()
-                    + 2 * BUFFER_OVERHEAD,
-            )
-            .map_err(|_| IpError::Full)?;
-        self.pending.push_back(Pending {
-            input,
-            answer: Box::pin(answer),
-            result: None,
-            charge,
-        });
-        Ok(())
+        self.enqueue(input, None, answer)
     }
     /// `replies` is the SAME arena used by Local output, not a new root budget.
     /// Inputs must retain their original immutable capture/policy receive scope.
@@ -136,6 +214,15 @@ impl HomeUdpWork {
         };
         // Fund the retained future, queue nodes and result metadata before any
         // poll. Input/wire/native output have their own existing reservations.
+        self.enqueue(input, None, answer)
+    }
+
+    fn enqueue(
+        &mut self,
+        input: CompletedDatagram,
+        mullvad: Option<Arc<MullvadDns>>,
+        answer: impl Future<Output = Result<HomeUdpReply, ExchangeError>> + Send + 'static,
+    ) -> Result<(), IpError> {
         let charge = self
             .buffers
             .try_reserve(
@@ -150,6 +237,7 @@ impl HomeUdpWork {
             answer: Box::pin(answer),
             result: None,
             charge,
+            mullvad,
         });
         Ok(())
     }
@@ -163,7 +251,8 @@ impl HomeUdpWork {
             // a growable queue retaining peak capacity after jobs are retired.
             for _ in 0..self.pending.len() {
                 let work = self.pending.pop_front().expect("owned pending work");
-                if work.input.current() {
+                if work.input.current() && work.mullvad.as_ref().is_none_or(|query| query.current())
+                {
                     self.pending.push_back(work);
                 }
             }

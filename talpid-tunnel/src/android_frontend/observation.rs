@@ -1,5 +1,6 @@
 use super::{CaptureConfig, CaptureFormat, FrontendPlatform, fd_name};
-use crate::packet_attachment::{CaptureEpochChange, CaptureLease};
+use crate::packet_attachment::{AttachmentError, CaptureEpochChange, CaptureLease};
+use ipnetwork::IpNetwork;
 use std::{
     io,
     os::fd::BorrowedFd,
@@ -87,8 +88,8 @@ impl Observation {
         })
     }
 
-    // Joined blocking work on the borrowed sole fd. Partial performs only native
-    // queries and never asks for SDK, owner UID, routes or a managed observer.
+    // Joined blocking work on the borrowed sole fd. Stock Partial performs
+    // only native queries; an aliased Home profile is explicitly observed.
     pub fn bind(
         &mut self,
         platform: &dyn FrontendPlatform,
@@ -253,10 +254,7 @@ impl Observation {
                 ),
             }
             .map_err(failure)?;
-            if let CaptureConfig::Secured {
-                broker, request, ..
-            } = config
-            {
+            if let Some((broker, request)) = config.operation() {
                 broker
                     .complete_capture_request(request, &receipt, self.cause.clone())
                     .map_err(failure)?;
@@ -311,6 +309,40 @@ impl Observation {
             None => Some(operation()),
         }
     }
+
+    /// A missing explicit route requires the normal handover, not a reuse
+    /// acknowledgement based on coverage alone. Check the current observation
+    /// under the same feed lock as acknowledgement.
+    pub fn reuse(
+        &self,
+        required_route: Option<IpNetwork>,
+        acknowledge: impl FnOnce() -> Result<(), AttachmentError>,
+    ) -> Option<Result<(), AttachmentError>> {
+        self.checked(|| {
+            if required_route.is_some_and(|route| !self.observes_explicit_route(route)) {
+                return None;
+            }
+            Some(acknowledge())
+        })
+        .unwrap_or(Some(Err(AttachmentError::CaptureUnready)))
+    }
+
+    // Called only under `checked`, which serializes this epoch's Ready sample
+    // with publication and prevents a successor from satisfying the check.
+    fn observes_explicit_route(&self, route: IpNetwork) -> bool {
+        let expected = self.requested_routes.iter().find(|expected| {
+            expected.destination.address == route.network()
+                && expected.destination.prefix_length == i16::from(route.prefix())
+        });
+        let Some((expected, updates)) = expected.zip(self.updates.as_ref()) else {
+            return false;
+        };
+        match &*updates.borrow() {
+            CaptureNetworkState::Ready(observed) => observed.routes.contains(expected),
+            _ => false,
+        }
+    }
+
     pub fn sink(&self) -> Option<RelaySink> {
         self.sink.lock().expect("capture sink").clone()
     }

@@ -28,6 +28,7 @@ use talpid_types::relay_flow::{
 use super::{
     home_path::{HomeDeadline, HomeDnsPath, HomeDnsQuery},
     response::failure,
+    tcp_egress::MullvadDns,
     transport::{ExchangeError, Protocol, decode_message},
 };
 
@@ -102,15 +103,17 @@ pub(super) struct UdpReply {
     pub bytes: Vec<u8>,
 }
 
-/// Owns Home authority until the last client-facing fragment or retry is gone.
+/// Owns upstream authority until the last client-facing fragment or retry is gone.
 /// No raw reply extraction: a native output job retains this guard and invokes
 /// `with_current` for every packet, inside its existing capture/sink check.
-/// This guard checks Home lifetime only; it does not grant capture authority.
+/// The upstream guard itself does not grant capture authority.
 pub(super) struct HomeUdpReply {
     reply: UdpReply,
     request: Message,
     leases: [Option<Arc<dyn HomeDnsQuery>>; 2],
     system: Option<Arc<super::system::SystemQuery>>,
+    managed: Option<super::system::ManagedSystem>,
+    mullvad: Option<Arc<MullvadDns>>,
     _storage: Arc<dyn RelayBufferReservation>,
 }
 
@@ -149,6 +152,8 @@ impl HomeUdpReply {
     ) -> Result<T, ExchangeError> {
         if !self.leases.iter().flatten().all(|lease| lease.current())
             || self.system.as_ref().is_some_and(|query| !query.current())
+            || self.managed.as_ref().is_some_and(|query| !query.current())
+            || self.mullvad.as_ref().is_some_and(|query| !query.current())
         {
             return Err(ExchangeError::Closed);
         }
@@ -168,6 +173,12 @@ pub(super) struct HomeUdpOutput {
 }
 
 impl HomeUdpOutput {
+    pub(super) fn has_reply_from(&self, alias: IpAddr) -> bool {
+        self.output
+            .as_ref()
+            .is_some_and(|(authority, _)| authority.reply.source.ip() == alias)
+    }
+
     pub(super) fn current(&self) -> bool {
         self.capture.current()
             && self.output.as_ref().is_some_and(|(authority, output)| {
@@ -198,10 +209,11 @@ impl HomeUdpOutput {
         let mut stale = false;
         let result = authority.with_current(|_, _, _| {
             output.write_output(sink.identity().mtu, |bytes| {
-                if let Some((context, scope)) = authority.leases[0]
+                let fence = authority.leases[0]
                     .as_ref()
                     .and_then(|lease| lease.output_fence())
-                {
+                    .or_else(|| authority.mullvad.as_ref().map(|query| query.output_fence()));
+                if let Some((context, scope)) = fence {
                     if sink.same_sink(context.sink())
                         && let Ok(Some(result)) =
                             context.with_current(|| scope.with_current(|| write(bytes)))
@@ -209,7 +221,7 @@ impl HomeUdpOutput {
                         return result;
                     }
                     stale = true;
-                    Err(std::io::Error::other("Home DNS authority retired"))
+                    Err(std::io::Error::other("DNS carrier authority retired"))
                 } else {
                     self.capture
                         .with_sink(sink, || write(bytes))
@@ -258,9 +270,59 @@ impl UdpQuery {
             request,
             leases: [None, None],
             system: Some(query),
+            managed: None,
+            mullvad: None,
             _storage: storage,
         })
     }
+
+    pub(super) async fn managed_answer(
+        flow: talpid_lan_forwarder::Flow,
+        bytes: Vec<u8>,
+        query: super::system::ManagedSystem,
+        storage: Arc<dyn RelayBufferReservation>,
+    ) -> Result<HomeUdpReply, ExchangeError> {
+        let request = decode_message(&bytes)?;
+        let bytes = query.exchange(bytes, &request).await?;
+        Ok(HomeUdpReply {
+            reply: UdpReply {
+                source: flow.destination,
+                destination: flow.source,
+                bytes,
+            },
+            request,
+            leases: [None, None],
+            system: None,
+            managed: Some(query),
+            mullvad: None,
+            _storage: storage,
+        })
+    }
+
+    pub(super) async fn mullvad_answer(
+        flow: talpid_lan_forwarder::Flow,
+        bytes: Vec<u8>,
+        query: Arc<MullvadDns>,
+        broker: &talpid_tunnel::packet_attachment::AttachmentBroker,
+        storage: Arc<dyn RelayBufferReservation>,
+    ) -> Result<HomeUdpReply, ExchangeError> {
+        let request = decode_message(&bytes)?;
+        let bytes = query.exchange_udp(broker, bytes, &request).await?;
+        Ok(HomeUdpReply {
+            reply: UdpReply {
+                source: flow.destination,
+                destination: flow.source,
+                bytes,
+            },
+            request,
+            leases: [None, None],
+            system: None,
+            managed: None,
+            mullvad: Some(query),
+            _storage: storage,
+        })
+    }
+
     pub(super) fn check_input(&self, input: &CompletedDatagram) -> Result<(), IpError> {
         if input.parent_scope_id() != self.context.scope().id() {
             return Err(IpError::Stale);
@@ -384,6 +446,8 @@ impl UdpQuery {
             request: self.request,
             leases,
             system: None,
+            managed: None,
+            mullvad: None,
             _storage: storage,
         };
         reply.with_current(|_, _, _| ())?;

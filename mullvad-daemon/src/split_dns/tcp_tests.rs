@@ -1,4 +1,4 @@
-use super::super::home_path::PathFuture;
+use super::super::{home_path::PathFuture, managed::SYSTEM_DEADLINE};
 use super::*;
 use hickory_proto::{
     op::{DnsResponse, Edns, Query},
@@ -9,6 +9,176 @@ use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use talpid_netstack::buffer_budget::BufferBudget;
 use talpid_types::relay_flow::{RelayCaptureGeneration, RelayCaptureOwner, RelaySources};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+// Codec tests drive one worker directly but keep the same independent alarm
+// as the sole-fd reactor; a worker is not a standalone scheduled task.
+async fn serve(
+    session: Arc<Session>,
+    codec: ServiceStream,
+    path: Arc<dyn HomeDnsPath>,
+    registry: Arc<Registry>,
+    buffers: Arc<dyn RelayBufferAllocator>,
+) -> Result<(), ExchangeError> {
+    let mut worker = std::pin::pin!(super::serve(
+        session.clone(),
+        codec,
+        path,
+        registry,
+        buffers
+    ));
+    let mut alarm = WorkerAlarm::default();
+    std::future::poll_fn(|cx| {
+        if let Poll::Ready(result) = worker.as_mut().poll(cx) {
+            return Poll::Ready(result);
+        }
+        let deadline = *session.deadline.lock().unwrap();
+        if alarm.poll(deadline, cx).is_ready() {
+            cx.waker().wake_by_ref();
+        }
+        Poll::Pending
+    })
+    .await
+}
+
+#[tokio::test(start_paused = true)]
+async fn home_dns_tcp_reactor_alarm_wakes_without_a_worker_waker() {
+    let buffers = BufferBudget::new(32 * 1024 * 1024);
+    let (_capture, session) = session("127.0.0.1:53".parse().unwrap(), &buffers);
+    let at = HomeDeadline::new().instant();
+    let mut worker = std::pin::pin!(session.run_until(at, std::future::pending::<()>()));
+    // Emulate the nested worker losing its prior wake registration. The
+    // independently polled reactor alarm must still wake the real task.
+    let dead = futures::task::noop_waker();
+    assert!(
+        worker
+            .as_mut()
+            .poll(&mut Context::from_waker(&dead))
+            .is_pending()
+    );
+    let mut alarm = WorkerAlarm::default();
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        std::future::poll_fn(|cx| alarm.poll(*session.deadline.lock().unwrap(), cx)),
+    )
+    .await
+    .expect("a pending worker needs an independent reactor alarm");
+    assert_eq!(
+        worker.as_mut().poll(&mut Context::from_waker(&dead)),
+        Poll::Ready(None)
+    );
+    assert!(session.deadline.lock().unwrap().is_none());
+    assert_eq!(
+        session
+            .run_until(HomeDeadline::new().instant(), async { 42 })
+            .await,
+        Some(42)
+    );
+    assert!(session.deadline.lock().unwrap().is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn home_admission_managed_dot_blackholed_connect_times_out_for_next_stream() {
+    let buffers = BufferBudget::new(32 * 1024 * 1024);
+    let alias: SocketAddr = "198.18.0.53:853".parse().unwrap();
+    let first = "192.0.2.53".parse().unwrap();
+    let second = "192.0.2.54".parse().unwrap();
+    let resolvers = ManagedResolvers::new(alias.ip(), &[first, second]);
+    let (_capture, session) = session(alias, &buffers);
+    assert!(session.current());
+    let (attempt, peer) = resolvers.dot_order().next().unwrap();
+    assert_eq!(peer, first);
+    let (mut app, stream) = ServiceStream::pair(&buffers, 32).unwrap();
+    let (upstream, mut resolver) = ServiceStream::pair(&buffers, 32).unwrap();
+    assert_eq!(app.try_write(b"opaque input").unwrap(), 12);
+
+    let deadline = Instant::now() + SYSTEM_DEADLINE;
+    let mut worker = std::pin::pin!(relay_dot(
+        &session,
+        stream,
+        &resolvers,
+        attempt,
+        SocketAddr::new(peer, 853),
+        async move {
+            std::future::pending::<()>().await;
+            Ok(CodecIo(upstream))
+        },
+    ));
+    // The connect does not register a waker; only the reactor alarm may wake
+    // this test before the watchdog expires.
+    let dead = futures::task::noop_waker();
+    assert!(
+        worker
+            .as_mut()
+            .poll(&mut Context::from_waker(&dead))
+            .is_pending()
+    );
+    assert_eq!(resolvers.dot_order().next().unwrap().1, first);
+    assert_eq!(
+        resolver.try_read(&mut [0]).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+    let mut alarm = WorkerAlarm::default();
+    tokio::time::timeout(
+        SYSTEM_DEADLINE * 2,
+        std::future::poll_fn(|cx| alarm.poll(*session.deadline.lock().unwrap(), cx)),
+    )
+    .await
+    .expect("blackholed DoT connect never armed the reactor alarm");
+    assert_eq!(*session.deadline.lock().unwrap(), Some(deadline));
+    assert!(matches!(
+        worker.as_mut().poll(&mut Context::from_waker(&dead)),
+        Poll::Ready(Err(ExchangeError::Io(error))) if error.kind() == io::ErrorKind::TimedOut
+    ));
+    assert_eq!(*session.deadline.lock().unwrap(), None);
+    // EOF while the relay future is still pinned proves it dropped the pending
+    // connect (whose future owned the upstream end) without sending app bytes.
+    assert_eq!(resolver.try_read(&mut [0]).unwrap(), 0);
+    assert_eq!(app.try_read(&mut [0]).unwrap(), 0);
+    assert_eq!(resolvers.dot_order().next().unwrap().1, second);
+}
+
+#[tokio::test(start_paused = true)]
+async fn home_admission_managed_dot_established_stream_outlives_setup_deadline() {
+    let buffers = BufferBudget::new(32 * 1024 * 1024);
+    let alias: SocketAddr = "198.18.0.53:853".parse().unwrap();
+    let peer = "192.0.2.53".parse().unwrap();
+    let resolvers = ManagedResolvers::new(alias.ip(), &[peer]);
+    let (_capture, session) = session(alias, &buffers);
+    let (attempt, _) = resolvers.dot_order().next().unwrap();
+    let (mut app, stream) = ServiceStream::pair(&buffers, 32).unwrap();
+    let (upstream, mut resolver) = ServiceStream::pair(&buffers, 32).unwrap();
+    let mut worker = std::pin::pin!(relay_dot(
+        &session,
+        stream,
+        &resolvers,
+        attempt,
+        SocketAddr::new(peer, 853),
+        async { Ok(CodecIo(upstream)) },
+    ));
+    let mut bytes = [0; 32];
+    assert_eq!(app.try_write(b"before").unwrap(), 6);
+    assert!(futures::poll!(worker.as_mut()).is_pending());
+    let count = resolver.try_read(&mut bytes).unwrap();
+    assert_eq!(&bytes[..count], b"before");
+
+    tokio::time::advance(SYSTEM_DEADLINE * 2).await;
+    assert_eq!(app.try_write(b"after").unwrap(), 5);
+    assert_eq!(resolver.try_write(b"reply").unwrap(), 5);
+    assert!(futures::poll!(worker.as_mut()).is_pending());
+    let count = resolver.try_read(&mut bytes).unwrap();
+    assert_eq!(&bytes[..count], b"after");
+    let count = app.try_read(&mut bytes).unwrap();
+    assert_eq!(&bytes[..count], b"reply");
+    assert_eq!(*session.deadline.lock().unwrap(), None);
+
+    app.shutdown().unwrap();
+    resolver.shutdown().unwrap();
+    assert!(matches!(
+        futures::poll!(worker.as_mut()),
+        Poll::Ready(Ok(()))
+    ));
+    assert_eq!(resolvers.dot_order().next().unwrap().0, attempt);
+}
 
 struct Home {
     calls: Arc<AtomicUsize>,
@@ -66,6 +236,66 @@ fn query(name: &str, id: u16) -> Vec<u8> {
     message.metadata.id = id;
     message.add_query(Query::query(Name::from_ascii(name).unwrap(), RecordType::A));
     message.to_vec().unwrap()
+}
+
+#[tokio::test]
+async fn home_dns_tcp_worker_gets_polled_after_a_sibling_exhausts_budget() {
+    let buffers = Arc::new(BufferBudget::new(32 * 1024 * 1024));
+    let (_busy_capture, busy) = session("127.0.0.1:53".parse().unwrap(), &*buffers);
+    let (capture, target) = session("198.18.0.53:53".parse().unwrap(), &*buffers);
+    let attempt = attach_home(&capture, &*buffers);
+    let path = Arc::new(PinnedHome {
+        context: Mutex::new(attempt.capability().socket_context()),
+        calls: AtomicUsize::new(0),
+        on_exchange: None,
+    });
+    let (mut app, codec) = ServiceStream::pair(&*buffers, 4096).unwrap();
+    let bytes = query("healthy.home.", 52);
+    assert_eq!(
+        app.try_write(&(bytes.len() as u16).to_be_bytes()).unwrap(),
+        2
+    );
+    assert_eq!(app.try_write(&bytes).unwrap(), bytes.len());
+
+    let busy = Pending {
+        session: busy,
+        work: Box::pin(std::future::poll_fn(|cx| {
+            while let Poll::Ready(credit) = tokio::task::coop::poll_proceed(cx) {
+                credit.made_progress();
+            }
+            Poll::Pending
+        })),
+        done: false,
+    };
+    let target = Pending {
+        session: target.clone(),
+        work: Box::pin(super::serve(
+            target,
+            codec,
+            path.clone(),
+            Arc::default(),
+            buffers,
+        )),
+        done: false,
+    };
+    let mut pending = LinkedList::from([busy, target]);
+    let mut alarm = WorkerAlarm::default();
+    let mut response = [0; 1024];
+    let count = std::future::poll_fn(|cx| {
+        let _ = poll_workers(&mut pending, &mut alarm, cx);
+        match app.try_read(&mut response) {
+            Ok(count) => Poll::Ready(count),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Poll::Pending,
+            Err(error) => panic!("{error}"),
+        }
+    });
+    let n = tokio::time::timeout(Duration::from_secs(5), count)
+        .await
+        .expect("also service the next worker after the exhausted turn");
+    let reply = decode_message(&response[2..n]).unwrap();
+    assert_eq!(reply.metadata.id, 52);
+    assert_eq!(reply.metadata.response_code, ResponseCode::NoError);
+    assert_eq!(path.calls.load(SeqCst), 1);
 }
 
 struct PinnedHome {
@@ -330,6 +560,9 @@ fn session(
     let session = Arc::new(Session {
         system: None,
         partial: false,
+        managed: None,
+        dot_guard: None,
+        deadline: Mutex::default(),
         live: AtomicBool::new(true),
         flow: Flow {
             source,

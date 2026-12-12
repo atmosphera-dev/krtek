@@ -3,10 +3,14 @@ use super::{home_io, transport};
 
 #[path = "capture.rs"]
 pub(crate) mod capture;
+#[path = "dot.rs"]
+mod dot;
 #[path = "home_path.rs"]
 pub(crate) mod home_path;
 #[path = "local_path.rs"]
 mod local_path;
+#[path = "managed.rs"]
+mod managed;
 #[path = "response.rs"]
 mod response;
 #[path = "system.rs"]

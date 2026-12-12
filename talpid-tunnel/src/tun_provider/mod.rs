@@ -5,6 +5,7 @@ use ipnetwork::{IpNetwork, Ipv4Network, Ipv6Network};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 mod android_config;
+pub mod managed_home_dns;
 #[cfg(test)]
 pub mod split_dns;
 pub mod transport;
@@ -75,25 +76,29 @@ impl From<Vec<String>> for PartialConfig {
 }
 
 impl PartialConfig {
+    /// The actual Partial Builder fields, comparable to a full capture profile.
+    pub fn android_config(&self) -> Option<AndroidTunConfig> {
+        Some(
+            AndroidTunConfig {
+                addresses: vec![transport::ROUTER_IPV4.into(), transport::ROUTER_IPV6.into()],
+                dns_servers: self.dns_servers.clone(),
+                routes: self
+                    .routes
+                    .iter()
+                    .map(|route| route.parse())
+                    .collect::<Result<_, _>>()
+                    .ok()?,
+                excluded_packages: self.excluded_packages.clone(),
+                mtu: transport::LOCAL_ONLY_MTU,
+            }
+            .normalized(),
+        )
+    }
+
     pub fn same_android_config(&self, other: &Self) -> bool {
-        let fields = |config: &Self| -> Option<AndroidTunConfig> {
-            Some(
-                AndroidTunConfig {
-                    addresses: vec![transport::ROUTER_IPV4.into(), transport::ROUTER_IPV6.into()],
-                    dns_servers: config.dns_servers.clone(),
-                    routes: config
-                        .routes
-                        .iter()
-                        .map(|route| route.parse())
-                        .collect::<Result<_, _>>()
-                        .ok()?,
-                    excluded_packages: config.excluded_packages.clone(),
-                    mtu: transport::LOCAL_ONLY_MTU,
-                }
-                .normalized(),
-            )
-        };
-        fields(self).zip(fields(other)).is_some_and(|(a, b)| a == b)
+        self.android_config()
+            .zip(other.android_config())
+            .is_some_and(|(a, b)| a == b)
     }
 }
 

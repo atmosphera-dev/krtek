@@ -8,6 +8,12 @@ use std::{io, sync::Arc};
 use talpid_types::capture_network::{CaptureExpectation, CaptureNetworkFeed, CapturePrefix};
 
 impl FrontendPlatform for LocalNetworkPlatform {
+    fn supports_managed_home_dns(&self) -> bool {
+        // Android 9 does not attest the capture MTU or expose the live OS
+        // lockdown gate needed by Partial system DNS.
+        self.capture_api_level().is_ok_and(|api| api >= 29)
+    }
+
     fn set_capture_service_lifetime(&self, wanted: bool) -> io::Result<()> {
         self.set_capture_lifetime(wanted)
             .map_err(|error| io::Error::other(ConfigurationError::from(error)))
@@ -37,12 +43,10 @@ impl FrontendPlatform for LocalNetworkPlatform {
     fn open(&self, generation: i64, config: &CaptureConfig) -> io::Result<AppliedTun> {
         match config {
             CaptureConfig::Partial(config, _) => self.open_frontend(generation, config),
-            CaptureConfig::Router { config, .. } => {
-                self.open_secured_frontend(generation, config.clone())
-            }
-            CaptureConfig::Secured { request, .. } => {
-                self.open_secured_frontend(generation, request.config().clone())
-            }
+            full => self.open_secured_frontend(
+                generation,
+                full.secured_config().expect("full capture profile").clone(),
+            ),
         }
         .map_err(|error| io::Error::other(ConfigurationError::from(error)))
     }
@@ -59,10 +63,9 @@ impl FrontendPlatform for LocalNetworkPlatform {
     ) -> CaptureHandover {
         let config = match config {
             CaptureConfig::Partial(config, _) => FrontendHandoverConfig::Partial(config),
-            CaptureConfig::Router { config, .. } => FrontendHandoverConfig::Secured(config.clone()),
-            CaptureConfig::Secured { request, .. } => {
-                FrontendHandoverConfig::Secured(request.config().clone())
-            }
+            full => FrontendHandoverConfig::Secured(
+                full.secured_config().expect("full capture profile").clone(),
+            ),
         };
         let result = self.handover_frontend(predecessor, generation, config);
         CaptureHandover {

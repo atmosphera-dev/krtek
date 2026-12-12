@@ -1,4 +1,6 @@
 //! Real sole-fd reactor and managed carrier consumer, not a direct work-owner call.
+#[path = "dns_deadline_tests.rs"]
+mod deadline;
 #[path = "dns_partial_capture_tests.rs"]
 mod partial;
 use super::*;
@@ -66,6 +68,7 @@ impl HomeDnsQuery for Home {
 fn platform() -> Arc<PacketPlatform> {
     Arc::new(PacketPlatform {
         feed: CaptureNetworkFeed::new(41),
+        managed_home_dns: AtomicBool::new(false),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
         partial: Mutex::new(None),
@@ -148,7 +151,7 @@ async fn full_capture(home: bool, ipv6: bool, malformed: bool, tcp: bool) {
         request: broker.pending_request().unwrap(),
     };
     authority.install(delivery.authority(&broker));
-    let config = delivery.into_frontend(authority.clone());
+    let config = delivery.into_frontend(authority.clone()).unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let input_id = Arc::new(std::sync::atomic::AtomicU64::new(0));
     let path: Arc<dyn HomeDnsPath> = if home {

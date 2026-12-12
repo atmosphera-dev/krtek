@@ -58,6 +58,36 @@ impl DnsPlatform for AndroidDnsPlatform {
             .own_dns_socket(epoch, token, fd.map(|fd| fd.as_raw_fd()))
             .map_err(io::Error::other)
     }
+
+    fn geoip_default(&self, vpn: bool) -> io::Result<Option<(i64, u32)>> {
+        self.connectivity_listener
+            .current_geoip_interface(vpn)
+            .map_err(io::Error::other)
+    }
+
+    fn bind_geoip_interface(&self, fd: BorrowedFd<'_>, interface: u32) -> io::Result<()> {
+        let index = libc::c_int::try_from(interface)
+            .ok()
+            .filter(|&index| index > 0)
+            .ok_or(io::ErrorKind::InvalidInput)?;
+        // Linux UAPI: the socket's output ifindex applies to kernel TCP
+        // retries, even after a VPN policy rule or routing table disappears.
+        // SAFETY: borrowed live FD and a pointer to a correctly sized int.
+        let result = unsafe {
+            libc::setsockopt(
+                fd.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_BINDTOIFINDEX,
+                std::ptr::from_ref(&index).cast(),
+                size_of_val(&index) as libc::socklen_t,
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
 }
 
 /// A non-blocking DNS resolver. The default resolver uses `getaddrinfo`, which often prevents the

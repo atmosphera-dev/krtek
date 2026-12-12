@@ -241,6 +241,114 @@ impl DnsCaptureProjection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tun_provider::managed_home_dns::{MANAGED_HOME_DNS, ManagedHomeDnsProjection};
+
+    #[test]
+    fn home_admission_stable_dns_projection_separates_builder_and_upstream() {
+        use crate::tun_provider::PartialConfig;
+
+        let partial = PartialConfig {
+            routes: vec!["0.0.0.0/0".into(), "::/0".into()],
+            excluded_packages: vec!["example.excluded".into()],
+            dns_servers: vec!["fd00::53".parse().unwrap(), "10.0.0.53".parse().unwrap()],
+        };
+        let before = partial.android_config().unwrap();
+        let mut after = before.clone();
+        after.dns_servers = vec!["10.64.0.1".parse().unwrap()];
+        after.routes.extend([IpNetwork::from(MANAGED_HOME_DNS); 2]);
+        let off = ManagedHomeDnsProjection::new(before.clone(), &[]).unwrap();
+        let connecting = ManagedHomeDnsProjection::new(after.clone(), &[]).unwrap();
+        assert_eq!(off.original_dns, before.dns_servers);
+        assert_eq!(connecting.original_dns, after.dns_servers);
+        assert_eq!(off.capture, connecting.capture);
+        let mut expected = before;
+        expected.dns_servers = vec![MANAGED_HOME_DNS];
+        expected.routes.push(MANAGED_HOME_DNS.into());
+        expected.routes.sort();
+        assert_eq!(off.capture, expected);
+
+        after.mtu += 1;
+        assert_ne!(
+            off.capture,
+            ManagedHomeDnsProjection::new(after, &[]).unwrap().capture
+        );
+    }
+
+    #[test]
+    fn home_admission_stable_dns_projection_does_not_override_an_existing_destination() {
+        let mut capture = capture_v4();
+        let projected = ManagedHomeDnsProjection::new(capture.clone(), &[]).unwrap();
+        assert_eq!(projected.alias, MANAGED_HOME_DNS);
+        assert_eq!(projected.capture.addresses, capture.addresses);
+        assert!(
+            projected
+                .capture
+                .routes
+                .iter()
+                .any(|route| route.contains(MANAGED_HOME_DNS))
+        );
+        let route =
+            ManagedHomeDnsProjection::new(capture.clone(), &["198.18.0.0/24".parse().unwrap()])
+                .unwrap();
+        assert_eq!(
+            route.capture.dns_servers,
+            ["198.18.1.0".parse::<IpAddr>().unwrap()]
+        );
+        assert!(
+            route
+                .capture
+                .routes
+                .contains(&route.capture.dns_servers[0].into())
+        );
+        capture.dns_servers = vec![MANAGED_HOME_DNS];
+        let resolver = ManagedHomeDnsProjection::new(capture, &[]).unwrap();
+        assert_eq!(resolver.original_dns, [MANAGED_HOME_DNS]);
+        assert_eq!(
+            resolver.capture.dns_servers,
+            ["198.18.0.54".parse::<IpAddr>().unwrap()]
+        );
+    }
+
+    #[test]
+    fn home_admission_managed_dns_alias_avoids_assigned_addresses_and_fails_at_exhaustion() {
+        let mut capture = capture_v4();
+        capture.addresses.push(MANAGED_HOME_DNS);
+        let target = ["198.18.0.54/32".parse().unwrap()];
+        let projected = ManagedHomeDnsProjection::new(capture.clone(), &target).unwrap();
+        assert_eq!(
+            projected.capture.dns_servers,
+            ["198.18.0.55".parse::<IpAddr>().unwrap()]
+        );
+        assert_eq!(projected.capture.addresses, capture.addresses);
+        assert!(
+            ManagedHomeDnsProjection::new(capture, &["198.18.0.0/15".parse().unwrap()]).is_err()
+        );
+    }
+
+    #[test]
+    fn home_admission_managed_dns_alias_wraps_once_past_the_pool_end() {
+        let mut capture = capture_v4();
+        capture.dns_servers = vec!["198.18.0.0".parse().unwrap()];
+        let reserved = [
+            "198.18.0.32/27",
+            "198.18.0.64/26",
+            "198.18.0.128/25",
+            "198.18.1.0/24",
+            "198.18.2.0/23",
+            "198.18.4.0/22",
+            "198.18.8.0/21",
+            "198.18.16.0/20",
+            "198.18.32.0/19",
+            "198.18.64.0/18",
+            "198.18.128.0/17",
+            "198.19.0.0/16",
+        ]
+        .map(|prefix| prefix.parse().unwrap());
+        let managed = ManagedHomeDnsProjection::new(capture, &reserved).unwrap();
+        assert_eq!(managed.alias, "198.18.0.1".parse::<IpAddr>().unwrap());
+        assert_eq!(managed.capture.dns_servers, [managed.alias]);
+        assert!(managed.capture.routes.contains(&managed.alias.into()));
+    }
 
     #[test]
     fn split_dns_slots_keep_order_duplicates_family_and_original_destination() {

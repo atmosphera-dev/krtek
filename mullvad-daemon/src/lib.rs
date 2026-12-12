@@ -3934,7 +3934,10 @@ impl Daemon {
             log::debug!("Target state {:?} => {:?}", *self.target_state, new_state);
 
             #[cfg(target_os = "android")]
-            self.dns_target.publish(new_state);
+            {
+                self.dns_target.publish(new_state);
+                self.location_handler.abort_current_request();
+            }
             self.target_state.set(new_state).await;
 
             match *self.target_state {
@@ -3950,7 +3953,7 @@ impl Daemon {
     #[track_caller]
     fn connect_tunnel(&mut self) {
         #[cfg(target_os = "android")]
-        self.dns_target.observe(android_dns::DnsPhase::Transition);
+        self.retire_geoip_route();
         self.local_connect.connect();
         if let Some(command) = self.local_network.continue_connect(&mut self.local_connect) {
             self.send_tunnel_command(command);
@@ -3959,11 +3962,17 @@ impl Daemon {
 
     fn disconnect_tunnel(&mut self) {
         #[cfg(target_os = "android")]
-        self.dns_target.observe(android_dns::DnsPhase::Transition);
+        self.retire_geoip_route();
         let command = self
             .local_network
             .request_disconnect(&mut self.local_connect);
         self.send_tunnel_command(command);
+    }
+
+    #[cfg(target_os = "android")]
+    fn retire_geoip_route(&mut self) {
+        self.dns_target.observe(android_dns::DnsPhase::Transition);
+        self.location_handler.abort_current_request();
     }
 
     fn reconnect_tunnel(&mut self) {

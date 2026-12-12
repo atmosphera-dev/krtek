@@ -368,6 +368,100 @@ fn secured(broker: &AttachmentBroker, config: TunConfig) -> (ConfigurationReques
     )
 }
 
+#[test]
+fn home_admission_managed_alias_is_an_explicit_android_builder_route() {
+    use crate::tun_provider::{
+        AndroidTunConfig, PartialConfig, managed_home_dns::MANAGED_HOME_DNS,
+    };
+
+    let alias = ipnetwork::IpNetwork::from(MANAGED_HOME_DNS);
+    let resolvers = vec!["fd00::53".parse().unwrap(), "10.77.10.1".parse().unwrap()];
+    let hosts = ["10.77.10.1/32", "192.168.55.2/32", "fd00::53/128"];
+    let defaults = ["0.0.0.0/0", "::/0", "fd00::53/128"];
+    let exclusions = vec!["example.excluded".into()];
+    let mut missing = Vec::new();
+    let mut check = |phase, stock: CaptureConfig, mut expected: AndroidTunConfig| {
+        assert!(!expected.routes.contains(&alias), "stock {phase}");
+        let managed = stock.clone().with_managed_home_dns(&[]).unwrap();
+        // VpnServiceConfig::new uses this same projection before transferring
+        // each route verbatim to Kotlin's Builder.addRoute loop.
+        let builder = AndroidTunConfig::new(managed.secured_config().unwrap());
+        assert_eq!(builder.dns_servers, [MANAGED_HOME_DNS], "{phase}");
+        assert_eq!(
+            managed.managed_home_resolvers(&builder.dns_servers),
+            Some(resolvers.as_slice()),
+            "{phase}"
+        );
+        assert_eq!(managed.is_partial(), stock.is_partial(), "{phase}");
+        for destination in ["127.0.0.1", "10.77.10.1"] {
+            let source = builder.addresses[0];
+            let destination = destination.parse().unwrap();
+            assert_eq!(
+                managed.disposition(source, destination),
+                stock.disposition(source, destination),
+                "{phase}"
+            );
+        }
+        let mut without_alias = builder.clone();
+        without_alias.routes.retain(|route| *route != alias);
+        expected.dns_servers = vec![MANAGED_HOME_DNS];
+        assert_eq!(without_alias, expected, "non-alias Builder fields: {phase}");
+        if builder
+            .routes
+            .iter()
+            .filter(|route| **route == alias)
+            .count()
+            != 1
+        {
+            missing.push(phase);
+        }
+    };
+
+    for (phase, routes) in [("Partial OFF", hosts), ("Partial ON", defaults)] {
+        let partial = PartialConfig {
+            routes: routes.map(str::to_owned).into(),
+            dns_servers: resolvers.clone(),
+            excluded_packages: exclusions.clone(),
+        };
+        let expected = partial.android_config().unwrap();
+        check(phase, CaptureConfig::local_only(partial), expected);
+    }
+
+    let full = |routes: [&str; 3]| {
+        let mut config = fixed_config("10.77.10.1");
+        config.ipv6_gateway = Some("fd00::1".parse().unwrap());
+        config.routes = routes.map(|route| route.parse().unwrap()).into();
+        config.dns_servers = Some(resolvers.clone());
+        config.excluded_packages = exclusions.clone();
+        config
+    };
+    for (phase, routes) in [("Router host-only", hosts), ("Router default", defaults)] {
+        let mut config = full(routes);
+        config.mtu = 1380;
+        let expected = AndroidTunConfig::new(&config).normalized();
+        check(
+            phase,
+            CaptureConfig::Router {
+                config,
+                disposition: Arc::new(|_, _| CaptureDisposition::Drop(CaptureDropReason::Policy)),
+            },
+            expected,
+        );
+    }
+    let broker = managed::broker();
+    broker.set_mode(AttachmentMode::ManagedRequired).unwrap();
+    let mut config = full(defaults);
+    config.allow_lan = true;
+    let expected = AndroidTunConfig::new(&config).normalized();
+    let (_operation, stock) = secured(&broker, config);
+    check("Secured full with LAN subtraction", stock, expected);
+
+    assert!(
+        missing.is_empty(),
+        "missing or duplicate alias /32 in {missing:?}"
+    );
+}
+
 #[tokio::test]
 async fn effective_android_config_reuses_equal_routes_but_rebuilds_real_changes() {
     let (platform, mut peers) = EpochPlatform::new();
@@ -683,6 +777,147 @@ async fn observed_router_epoch_lends_equal_projection_to_rotating_targets_withou
     bounded(owner.stop()).await.unwrap();
     echo.abort();
     assert_eq!(platform.released.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn home_admission_observed_partial_alias_lends_only_an_equal_builder_profile() {
+    use crate::tun_provider::{PartialConfig, managed_home_dns::MANAGED_HOME_DNS};
+
+    let (platform, mut peers) = EpochPlatform::new();
+    let broker = managed::broker();
+    broker.set_mode(AttachmentMode::ManagedRequired).unwrap();
+    let partial = CaptureConfig::local_only(PartialConfig {
+        routes: vec!["0.0.0.0/0".into(), "::/0".into()],
+        dns_servers: vec!["10.77.10.1".parse().unwrap()],
+        excluded_packages: vec![],
+    })
+    .with_managed_home_dns(&[])
+    .unwrap();
+    assert!(partial.is_partial());
+    assert_eq!(partial.managed_home_resolvers(&[]), None);
+    assert_eq!(
+        partial.managed_home_resolvers(&[MANAGED_HOME_DNS]),
+        Some(["10.77.10.1".parse().unwrap()].as_slice()),
+    );
+    assert!(
+        !partial.ordinary_resolver_destination(&[MANAGED_HOME_DNS], "10.77.10.1".parse().unwrap(),)
+    );
+    let (_, updates) = watch::channel(0);
+    let mut owner = FrontendOwner::start(
+        platform.clone(),
+        partial,
+        test_forwarder(Arc::new(Authority::default())),
+        updates,
+        broker.clone(),
+    )
+    .unwrap();
+    let _peer = bounded(peers.recv()).await.unwrap();
+    bounded(owner.ready()).await.unwrap();
+    let generation = broker.snapshot().capture_generation.unwrap();
+    assert!(platform.observed(generation as i64).is_some());
+
+    for mtu in [1280, 1380] {
+        let mut profile = fixed_config("10.64.0.1");
+        profile.mtu = mtu;
+        let (mut operation, config) = secured(&broker, profile);
+        let config = config.with_managed_home_dns(&[]).unwrap();
+        assert!(
+            config
+                .ordinary_resolver_destination(&[MANAGED_HOME_DNS], "10.64.0.1".parse().unwrap(),)
+        );
+        assert!(
+            !config
+                .ordinary_resolver_destination(&[MANAGED_HOME_DNS], "10.77.10.1".parse().unwrap(),)
+        );
+        owner.handover(config).unwrap();
+        bounded(owner.ready()).await.unwrap();
+        let receipt = bounded(operation.configured()).await.unwrap();
+        assert!(receipt.current());
+        assert_eq!(receipt.generation() == generation, mtu == 1280);
+        assert_eq!(
+            platform.format_calls.load(SeqCst),
+            if mtu == 1280 { 1 } else { 2 }
+        );
+        assert!(!broker.snapshot().ordinary_ready);
+        operation.transport_joined();
+    }
+    bounded(owner.stop()).await.unwrap();
+}
+
+#[tokio::test]
+async fn home_admission_managed_alias_reuse_requires_the_exact_observed_route() {
+    use crate::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
+
+    let alias = CapturePrefix {
+        address: MANAGED_HOME_DNS,
+        prefix_length: 32,
+    };
+    for case in ["equal", "missing alias", "host-only", "changed exclusions"] {
+        let (platform, mut peers) = EpochPlatform::new();
+        let broker = managed::broker();
+        broker.set_mode(AttachmentMode::ManagedRequired).unwrap();
+        let profile = fixed_config("10.64.0.1");
+        let router = |config| {
+            CaptureConfig::Router {
+                config,
+                disposition: Arc::new(|_, _| CaptureDisposition::Drop(CaptureDropReason::Policy)),
+            }
+            .with_managed_home_dns(&[])
+            .unwrap()
+        };
+        let (_, updates) = watch::channel(0);
+        let mut owner = FrontendOwner::start(
+            platform.clone(),
+            router(profile.clone()),
+            test_forwarder(Arc::new(Authority::default())),
+            updates,
+            broker.clone(),
+        )
+        .unwrap();
+        let _peer = bounded(peers.recv()).await.unwrap();
+        bounded(owner.ready()).await.unwrap();
+        let generation = broker.snapshot().capture_generation.unwrap();
+
+        let mut next = profile;
+        match case {
+            "equal" => {}
+            "missing alias" => {
+                // After initial readiness, a same-agent sample no longer
+                // reports the /32. The requested profile has not changed.
+                let mut sample = platform.observed(generation as i64).unwrap();
+                let count = sample.routes.len();
+                sample.routes.retain(|route| route.destination != alias);
+                assert_eq!(sample.routes.len(), count - 1);
+                assert!(platform.feed.publish(117, generation as i64, sample));
+            }
+            "host-only" => {
+                next.routes = vec![
+                    "10.77.10.1/32".parse().unwrap(),
+                    "fd00::53/128".parse().unwrap(),
+                ];
+            }
+            "changed exclusions" => next.excluded_packages = vec!["example.excluded".into()],
+            _ => unreachable!(),
+        }
+        owner.handover(router(next)).unwrap();
+        bounded(owner.ready()).await.unwrap();
+        let current = broker.snapshot().capture_generation.unwrap();
+        assert_eq!(current == generation, case == "equal", "{case}");
+        assert_eq!(
+            platform.format_calls.load(SeqCst),
+            if case == "equal" { 1 } else { 2 },
+            "{case}"
+        );
+        let observed = platform.observed(current as i64).unwrap();
+        assert!(
+            observed
+                .routes
+                .iter()
+                .any(|route| route.destination == alias)
+        );
+        assert!(!broker.snapshot().ordinary_ready);
+        bounded(owner.stop()).await.unwrap();
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

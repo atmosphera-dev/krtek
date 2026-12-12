@@ -4,11 +4,29 @@ import android.net.NetworkCapabilities
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class OwnDnsCaptureTest {
+    @Test
+    fun `should reject a stale or wrong type default for a GeoIP socket`() {
+        val capabilities = mockk<NetworkCapabilities>()
+        every { capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } returns true
+        every { capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) } returns
+            false
+        assertTrue(matchingGeoIpDefault(7L, 7L, capabilities, vpn = true))
+        assertFalse(matchingGeoIpDefault(6L, 7L, capabilities, vpn = true))
+        assertFalse(matchingGeoIpDefault(7L, 7L, capabilities, vpn = false))
+        assertFalse(matchingGeoIpDefault(7L, 7L, null, vpn = true))
+        every { capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } returns false
+        every { capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) } returns
+            true
+        assertTrue(matchingGeoIpDefault(7L, 7L, capabilities, vpn = false))
+        assertFalse(matchingGeoIpDefault(7L, 7L, capabilities, vpn = true))
+    }
+
     @Test
     fun `should trust only the live VPN identified by the resolver cache`() {
         val capabilities = mockk<NetworkCapabilities>()

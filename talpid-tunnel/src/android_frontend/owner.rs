@@ -1,6 +1,6 @@
 //! One actor owns the logical lease, Local engine and at most two fd epochs.
 use super::*;
-use crate::packet_attachment::{CaptureEpochChange, CaptureLease};
+use crate::packet_attachment::{CaptureEpochChange, CaptureLease, PendingCaptureRequest};
 use observation::failure;
 
 pub(super) enum Command {
@@ -91,6 +91,15 @@ struct Epoch {
     observation: Observation,
     fd: Option<OwnedFd>,
 }
+
+impl Epoch {
+    fn install_dns<A: LocalAuthority>(&self, forwarder: &mut LocalReceiver<A>) {
+        let advertised = &self.observation.dns_servers;
+        forwarder.set_dns_servers(advertised);
+        forwarder.set_dns_partial(self.config.is_partial());
+        forwarder.set_managed_home_dns(self.config.managed_home_dns(advertised));
+    }
+}
 struct Retained {
     change: CaptureEpochChange,
     old: Option<Epoch>,
@@ -156,9 +165,12 @@ fn validate(config: &CaptureConfig, broker: &AttachmentBroker) -> io::Result<()>
         CaptureConfig::Partial(config, _) if config.routes.is_empty() => {
             Err(io::ErrorKind::InvalidInput.into())
         }
-        CaptureConfig::Secured {
-            broker: selected, ..
-        } if !broker.same_broker(selected) => Err(io::ErrorKind::InvalidInput.into()),
+        _ if config
+            .operation()
+            .is_some_and(|(selected, _)| !broker.same_broker(selected)) =>
+        {
+            Err(io::ErrorKind::InvalidInput.into())
+        }
         _ => Ok(()),
     }
 }
@@ -252,8 +264,9 @@ async fn finish_epoch(
     platform: Arc<dyn FrontendPlatform>,
     releases: Arc<Releases>,
     epoch: Epoch,
+    bound_request: Option<PendingCaptureRequest>,
 ) -> io::Result<()> {
-    if let Some(request) = epoch.config.request() {
+    if let Some(request) = bound_request.as_ref().or_else(|| epoch.config.request()) {
         request.wait_epoch_release().await;
     }
     let generation = epoch.observation.generation;
@@ -371,8 +384,7 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                     }
                 };
                 if result.is_ok() {
-                    forwarder.set_dns_servers(&epoch.observation.dns_servers);
-                    forwarder.set_dns_partial(matches!(epoch.config, CaptureConfig::Partial(..)));
+                    epoch.install_dns(&mut forwarder);
                     result = forwarder
                         .set_mtu(usize::from(
                             epoch.applied.as_ref().unwrap_or(&epoch.config).mtu(),
@@ -406,6 +418,9 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                         platform.clone(),
                         releases.clone(),
                         old,
+                        retained
+                            .as_ref()
+                            .and_then(|old| old.change.predecessor_request()),
                     )));
                 }
             }
@@ -499,10 +514,9 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                     continue;
                 }
                 for request in &mut requests {
-                    if request
-                        .as_ref()
-                        .is_some_and(|request| request.release_ready())
-                    {
+                    if request.as_ref().is_some_and(|request| {
+                        request.release_ready() && !broker.capture_holds_request(request)
+                    }) {
                         *request = None;
                     }
                 }
@@ -524,44 +538,32 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                 }
                 // Target assignment rotation belongs to the target mapper.
                 // An equal app-side projection reuses the exact observed sink.
-                if config.secured_config().is_some()
-                    && config.request().is_none_or(|request| {
-                        request.purpose()
-                            != crate::tun_provider::ConfigurationPurpose::ForcedRefresh
-                    })
-                    && config
-                        .secured_config()
-                        .zip(
-                            epoch
-                                .applied
-                                .as_ref()
-                                .unwrap_or(&epoch.config)
-                                .secured_config(),
-                        )
-                        .is_some_and(|(a, b)| a.same_android_config(b))
-                {
-                    let result = epoch
-                        .observation
-                        .checked(|| {
-                            config.request().map_or(Ok(()), |request| {
-                                lease.acknowledge_router_request(
-                                    request,
-                                    epoch
-                                        .applied
-                                        .as_ref()
-                                        .unwrap_or(&epoch.config)
-                                        .secured_config(),
-                                )
+                if config.request().is_none_or(|request| {
+                    request.purpose() != crate::tun_provider::ConfigurationPurpose::ForcedRefresh
+                }) && let Some((observed, intended)) = epoch
+                    .applied
+                    .as_ref()
+                    .unwrap_or(&epoch.config)
+                    .secured_config()
+                    .zip(config.secured_config())
+                    && observed.same_android_config(intended)
+                    && let Some(result) =
+                        epoch
+                            .observation
+                            .reuse(config.required_managed_route(), || {
+                                config.request().map_or(Ok(()), |request| {
+                                    lease.acknowledge_router_request(
+                                        request,
+                                        Some((observed, intended)),
+                                    )
+                                })
                             })
-                        })
-                        .unwrap_or(Err(
-                            crate::packet_attachment::AttachmentError::CaptureUnready,
-                        ))
-                        .map_err(failure);
-                    let result = configuration_result(&broker, &config, result);
+                {
+                    let result = configuration_result(&broker, &config, result.map_err(failure));
                     if result.is_ok() {
                         epoch.config = config;
                         epoch.applied = None;
+                        epoch.install_dns(&mut forwarder);
                     }
                     let _ = ack.send(result);
                     continue;
@@ -620,7 +622,8 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                     && change.rollback().is_ok()
                 {
                     let result = configuration_result(&broker, &next.config, result);
-                    let released = finish_epoch(platform.clone(), releases.clone(), next).await;
+                    let released =
+                        finish_epoch(platform.clone(), releases.clone(), next, None).await;
                     let _ = ack.send(result.and(released));
                     continue;
                 }
@@ -678,12 +681,15 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
         }
     }
     if let Some(old) = retained.as_mut().and_then(|old| old.old.take()) {
-        let released = finish_epoch(platform.clone(), releases.clone(), old).await;
+        let request = retained
+            .as_ref()
+            .and_then(|old| old.change.predecessor_request());
+        let released = finish_epoch(platform.clone(), releases.clone(), old, request).await;
         if released.is_err() {
             result = released;
         }
     }
-    let released = finish_epoch(platform, releases.clone(), epoch).await;
+    let released = finish_epoch(platform, releases.clone(), epoch, None).await;
     if released.is_err() {
         result = released;
     }

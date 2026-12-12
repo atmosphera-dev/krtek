@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import java.net.InetAddress
+import java.net.NetworkInterface
 import kotlin.collections.ArrayList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -60,6 +61,27 @@ class ConnectivityListener(
             network.networkHandle,
             connectivityManager.getNetworkCapabilities(network),
         )
+    }
+
+    // Only the current default whose resolver observation matches may authorize a GeoIP FD.
+    @Suppress("Unused")
+    fun currentGeoIpInterface(vpn: Boolean): LongArray = geoIpInterface(vpn) ?: longArrayOf()
+
+    private fun geoIpInterface(vpn: Boolean): LongArray? {
+        val default = connectivityManager.activeNetwork
+        val observed = currentDefaultNetworkState
+        val name = default?.let { connectivityManager.getLinkProperties(it)?.interfaceName }
+        if (default == null || observed == null || name == null) return null
+        val capabilities = connectivityManager.getNetworkCapabilities(default)
+        val index = runCatching { NetworkInterface.getByName(name)?.index }.getOrNull() ?: 0
+        val matching =
+            matchingGeoIpDefault(observed.networkHandle, default.networkHandle, capabilities, vpn)
+        val current =
+            connectivityManager.activeNetwork == default && currentDefaultNetworkState === observed
+        val sameInterface = connectivityManager.getLinkProperties(default)?.interfaceName == name
+        return if (index > 0 && matching && current && sameInterface) {
+            longArrayOf(default.networkHandle, index.toLong())
+        } else null
     }
 
     @OptIn(FlowPreview::class)
@@ -127,3 +149,14 @@ internal fun matchingVpnDnsHandle(
     if (cached == current && capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
         current
     else 0L
+
+internal fun matchingGeoIpDefault(
+    cached: Long,
+    current: Long,
+    capabilities: NetworkCapabilities?,
+    vpn: Boolean,
+): Boolean =
+    cached == current &&
+        current > 0L &&
+        if (vpn) capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        else capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true

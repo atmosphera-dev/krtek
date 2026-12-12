@@ -394,6 +394,10 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         phase: TunnelPhase,
         external: bool,
     ) {
+        self.delivery.authority.set_dns_phase(
+            target == TargetState::Unsecured && phase == TunnelPhase::Disconnected,
+            target == TargetState::Secured && phase == TunnelPhase::Connected,
+        );
         self.observation = self.observation();
         if self.feed.as_ref().is_some_and(|feed| feed.latest().closed) {
             // Witness conversion failure closes Rust authority synchronously,
@@ -424,9 +428,11 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         if target == TargetState::Unsecured && phase == TunnelPhase::Disconnected {
             self.blocking_config = None;
         }
+        let managed_home_dns = self.delivery.supports_managed_home_dns()
+            && policy.home_tunnels.iter().any(|home| home.enabled);
         let partial = || {
             let mut routes = routes.iter().map(ToString::to_string).collect::<Vec<_>>();
-            let dns_servers = if policy.split_dns.enabled {
+            let dns_servers = if policy.split_dns.enabled || managed_home_dns {
                 self.delivery.partial_dns()
             } else {
                 vec![]
@@ -438,7 +444,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             );
             // Partial already exposes both fixed interface families. Route coverage
             // for Android's platform lookup is separate from Local permission.
-            if !dns_servers.is_empty() && self.delivery.partial_lockdown() {
+            if (!dns_servers.is_empty() || managed_home_dns) && self.delivery.partial_lockdown() {
                 routes = vec!["0.0.0.0/0".into(), "::/0".into()];
             }
             (!routes.is_empty()).then_some(DeliveryConfig::Partial(
@@ -496,9 +502,11 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 let mut config = match &self.target_config {
                     Some(target) => talpid_tunnel::tun_provider::transport::router_config(
                         target.target_config(),
-                        routes,
+                        routes.clone(),
                     ),
-                    None => talpid_tunnel::tun_provider::transport::router_blocking_config(routes),
+                    None => talpid_tunnel::tun_provider::transport::router_blocking_config(
+                        routes.clone(),
+                    ),
                 };
                 // A live target request owns full-capture app coverage. Its TSM
                 // update can precede the settings acknowledgement; projecting
@@ -525,6 +533,90 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         } else {
             None
         };
+        let config = config.map(|config| {
+            let was_managed = matches!(config, DeliveryConfig::ManagedHome { .. });
+            let mut base = config.without_managed_home_dns();
+            // A completed request is historical when a policy-only DNS
+            // change needs a new epoch. It cannot be acknowledged again.
+            if was_managed != managed_home_dns
+                && self.broker.pending_request().is_none()
+                && let DeliveryConfig::Secured { request, .. } = &base
+            {
+                base = DeliveryConfig::Router(request.config().clone());
+            }
+            if managed_home_dns {
+                let mut reserved = routes;
+                if let Some(router) = base.router_config() {
+                    reserved.extend(
+                        router
+                            .gateways()
+                            .into_iter()
+                            .map(ipnetwork::IpNetwork::from),
+                    );
+                }
+                reserved.push(talpid_tunnel::tun_provider::SOCKS_PROXIES);
+                if policy.split_dns.enabled {
+                    reserved.extend(
+                        policy
+                            .split_dns
+                            .home_resolver
+                            .map(ipnetwork::IpNetwork::from),
+                    );
+                }
+                for home in &policy.home_tunnels {
+                    reserved.extend(
+                        home.addresses
+                            .iter()
+                            .map(|network| ipnetwork::IpNetwork::from(network.ip())),
+                    );
+                    reserved.extend(
+                        home.dns_servers
+                            .iter()
+                            .copied()
+                            .map(ipnetwork::IpNetwork::from),
+                    );
+                }
+                // The router projection substitutes fixed interface addresses
+                // and coalesces routes. Reserve ownership from the actual target
+                // only when this is a target-backed, rather than safe, capture.
+                let target = match &base {
+                    DeliveryConfig::Secured { request, .. }
+                        if request.purpose()
+                            == talpid_tunnel::tun_provider::ConfigurationPurpose::Target =>
+                    {
+                        Some(request)
+                    }
+                    DeliveryConfig::Router(_)
+                        if self.blocking_config.is_none() && phase != TunnelPhase::Error =>
+                    {
+                        self.target_config.as_ref()
+                    }
+                    _ => None,
+                };
+                if let Some(target) = target.map(|request| request.target_config()) {
+                    reserved.extend(
+                        target
+                            .addresses
+                            .iter()
+                            .copied()
+                            .map(ipnetwork::IpNetwork::from),
+                    );
+                    reserved.extend(
+                        target
+                            .routes
+                            .iter()
+                            .copied()
+                            .filter(|route| route.prefix() != 0),
+                    );
+                }
+                DeliveryConfig::ManagedHome {
+                    base: Box::new(base),
+                    reserved,
+                }
+            } else {
+                base
+            }
+        });
         let successor = self.broker.pending_request().is_some() && self.delivery.release_ready();
         if !self.shutting_down && (external || !self.delivery.failed() || successor) {
             if external {

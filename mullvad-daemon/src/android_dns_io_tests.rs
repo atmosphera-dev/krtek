@@ -33,6 +33,8 @@ struct State {
     token: Option<i64>,
     deny_prepare: bool,
     prepared: usize,
+    geoip_interface: u32,
+    geoip_bound: Vec<u32>,
 }
 
 impl Platform {
@@ -48,6 +50,8 @@ impl Platform {
                 token,
                 deny_prepare: false,
                 prepared: 0,
+                geoip_interface: 10,
+                geoip_bound: Vec::new(),
             })),
             token.map(|_| 11),
             Arc::new(Mutex::new(())),
@@ -99,6 +103,78 @@ impl DnsPlatform for Platform {
         }
         Ok(true)
     }
+
+    fn geoip_default(&self, vpn: bool) -> io::Result<Option<(i64, u32)>> {
+        let state = self.0.lock().unwrap();
+        let network = if vpn { state.vpn_default } else { 2 };
+        Ok((network > 0 && state.geoip_interface != 0).then_some((network, state.geoip_interface)))
+    }
+
+    fn bind_geoip_interface(&self, fd: BorrowedFd<'_>, interface: u32) -> io::Result<()> {
+        assert!(self.2.try_lock().is_err());
+        let socket = socket2::SockRef::from(&fd);
+        assert_eq!(socket.local_addr()?.as_socket().unwrap().port(), 0);
+        let mut state = self.0.lock().unwrap();
+        if state.deny_prepare {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        state.geoip_bound.push(interface);
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn geoip_prepares_exact_route_before_connect_and_fails_closed() {
+    for (epoch, token, secured, expected_index) in [
+        (1, None, false, 10),
+        (-1, Some(11), false, 12),
+        (-1, None, true, 10),
+    ] {
+        let platform = Platform::new(epoch, token);
+        let state = if secured {
+            TargetState::Secured
+        } else {
+            TargetState::Unsecured
+        };
+        let target = DnsTarget::new(state);
+        if secured {
+            platform.0.lock().unwrap().vpn_default = 5;
+            target.observe(DnsPhase::Connected);
+        }
+        let runtime = select(
+            &platform,
+            &target,
+            if token.is_some() { PHYSICAL } else { DEFAULT },
+        );
+        let socket = TcpSocket::new_v4().unwrap();
+        runtime.run(|| runtime.prepare_geoip(&socket)).unwrap();
+        {
+            let mut state = platform.0.lock().unwrap();
+            assert_eq!(state.geoip_bound, [expected_index]);
+            assert_eq!(state.prepared, usize::from(token.is_some()));
+            state.deny_prepare = true;
+        }
+        assert!(runtime.run(|| runtime.prepare_geoip(&socket)).is_err());
+    }
+}
+
+#[tokio::test]
+async fn geoip_revocation_wakes_a_pending_route_and_never_revives_on_return() {
+    let platform = Platform::new(-1, Some(11));
+    let target = DnsTarget::new(TargetState::Unsecured);
+    let runtime = select(&platform, &target, PHYSICAL);
+    let revoked = runtime.wait_geoip_revoked();
+    let mut revoked = std::pin::pin!(revoked);
+    assert!(futures::poll!(&mut revoked).is_pending());
+    target.publish(TargetState::Secured);
+    target.publish(TargetState::Unsecured);
+    target.observe(DnsPhase::Disconnected);
+    assert!(futures::poll!(&mut revoked).is_ready());
+    assert!(
+        runtime
+            .run::<()>(|| panic!("revoked GeoIP route returned"))
+            .is_err()
+    );
 }
 
 fn select(platform: &Platform, target: &DnsTarget, expected: IpAddr) -> DnsRuntime<Platform> {

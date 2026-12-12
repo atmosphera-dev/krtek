@@ -1,4 +1,5 @@
 use crate::{
+    ConnectionRoute,
     proxy::{ApiConnection, ApiConnectionMode, ProxyConfig},
     tls_stream::TlsStream,
 };
@@ -21,10 +22,11 @@ use shadowsocks::{
 #[cfg(target_os = "android")]
 use std::os::unix::io::{AsRawFd, RawFd};
 use std::{
-    future::Future,
+    future::{Future, poll_fn},
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     str,
+    task::Poll,
     time::Duration,
 };
 use tokio::{
@@ -100,14 +102,26 @@ impl HttpsConnector {
     /// Establish a TLS [`ApiConnection`] to `addr`, with HTTP host `host`.
     ///
     /// The connection will use the [`ApiConnectionMode`] specified in [`Self::new`] or
-    /// [`Self::set_connection_mode`].
+    /// [`Self::set_connection_mode`]. A DNS route grant, if present, prepares the
+    /// first-hop socket and guards the entire connection setup.
     pub async fn connect(
         &mut self,
         addr: SocketAddr,
         host: &str,
+        route: Option<&dyn ConnectionRoute>,
+    ) -> io::Result<TokioIo<ApiConnection>> {
+        on_route(route, self.connect_inner(addr, host, route)).await?
+    }
+
+    async fn connect_inner(
+        &mut self,
+        addr: SocketAddr,
+        host: &str,
+        route: Option<&dyn ConnectionRoute>,
     ) -> io::Result<TokioIo<ApiConnection>> {
         struct Proxyer<'a> {
             host: &'a str,
+            route: Option<&'a dyn ConnectionRoute>,
             #[cfg(target_os = "android")]
             socket_bypass_tx: Option<mpsc::Sender<SocketBypassRequest>>,
             #[cfg(any(feature = "api-override", test))]
@@ -132,6 +146,7 @@ impl HttpsConnector {
             {
                 let Proxyer {
                     host,
+                    route,
                     #[cfg(target_os = "android")]
                     socket_bypass_tx,
                     #[cfg(any(feature = "api-override", test))]
@@ -140,6 +155,7 @@ impl HttpsConnector {
 
                 let socket = open_socket(
                     first_hop,
+                    route,
                     #[cfg(target_os = "android")]
                     socket_bypass_tx,
                 )
@@ -159,6 +175,7 @@ impl HttpsConnector {
 
         let proxyer = Proxyer {
             host,
+            route,
             #[cfg(target_os = "android")]
             socket_bypass_tx: self.socket_bypass_tx.clone(),
             #[cfg(any(feature = "api-override", test))]
@@ -248,6 +265,7 @@ impl HttpsConnector {
                 let connect_tls = async || {
                     let tcp_stream = open_socket(
                         config.addr,
+                        route,
                         #[cfg(target_os = "android")]
                         self.socket_bypass_tx.clone(),
                     )
@@ -289,9 +307,10 @@ impl HttpsConnector {
 }
 
 /// Establishes a TCP connection with a peer at the specified socket address.
-#[instrument(level = Level::TRACE, skip(socket_bypass_tx), ret)]
+#[instrument(level = Level::TRACE, skip(route, socket_bypass_tx), ret)]
 async fn open_socket(
     addr: SocketAddr,
+    route: Option<&dyn ConnectionRoute>,
     #[cfg(target_os = "android")] socket_bypass_tx: Option<mpsc::Sender<SocketBypassRequest>>,
 ) -> std::io::Result<TcpStream> {
     let socket = match addr {
@@ -299,8 +318,16 @@ async fn open_socket(
         SocketAddr::V6(_) => TcpSocket::new_v6()?,
     };
 
+    if let Some(route) = route {
+        // The connector polls us inside `with_io`. Prepare and submit connect
+        // in the same guarded poll, without the stock socket bypass path.
+        route.prepare_tcp_socket(&socket, addr)?;
+    }
+
     #[cfg(target_os = "android")]
-    if let Some(mut tx) = socket_bypass_tx {
+    if route.is_none()
+        && let Some(mut tx) = socket_bypass_tx
+    {
         let (done_tx, done_rx) = oneshot::channel();
         let _ = tx.send((socket.as_raw_fd(), done_tx)).await;
         if done_rx.await.is_err() {
@@ -309,4 +336,31 @@ async fn open_socket(
     }
 
     socket.connect(addr).await
+}
+
+/// Drive connection setup or HTTP I/O only on the route that authorized the
+/// lookup. Unscoped resolvers retain the stock path.
+pub(crate) async fn on_route<F: Future>(
+    route: Option<&dyn ConnectionRoute>,
+    future: F,
+) -> io::Result<F::Output> {
+    let Some(route) = route else {
+        return Ok(future.await);
+    };
+    let mut revoked = route.revoked();
+    let mut future = std::pin::pin!(future);
+    poll_fn(|cx| {
+        if revoked.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "DNS connection route revoked",
+            )));
+        }
+        // This check remains authoritative if the grant changes after we poll
+        // the notification, or before its signal is delivered.
+        let mut result = Poll::Pending;
+        route.with_io(&mut || result = future.as_mut().poll(cx))?;
+        result.map(Ok)
+    })
+    .await
 }

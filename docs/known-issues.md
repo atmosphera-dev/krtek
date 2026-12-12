@@ -44,6 +44,7 @@ Each issue in this document should provide, at least, the following:
 
 ### Krtek: local network rules on Android
 
+* On Android kernels before Linux 5.1 that cannot pin the GeoIP socket, the location/IP line is unavailable; the lookup is skipped without a fallback.
 * When connecting, disconnecting, or entering or leaving an error state changes
   the VPN interface configuration, Android rebuilds the interface. If the
   configuration stays the same, the interface is reused. During a rebuild there

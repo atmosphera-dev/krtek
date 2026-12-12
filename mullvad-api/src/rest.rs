@@ -4,7 +4,7 @@ use crate::{
     ConnectionRoute, DnsResolver, SigsumPublicKey,
     access::AccessTokenStore,
     availability::ApiAvailability,
-    https_client::HttpsConnector,
+    https_client::{HttpsConnector, on_route},
     proxy::{ApiConnectionMode, ConnectionModeSource},
 };
 use duplicate::duplicate_item;
@@ -24,13 +24,12 @@ use mullvad_types::account::AccountNumber;
 use std::{
     convert::Infallible,
     error::Error as StdError,
-    future::{Future, pending, poll_fn},
+    future::{Future, pending},
     io,
     net::SocketAddr,
     ops::{Deref, DerefMut},
     pin::Pin,
     sync::Arc,
-    task::Poll,
     time::Duration,
 };
 use tokio::{
@@ -50,24 +49,6 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Deadline to establish a TLS connection to the remote.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-
-/// Drive a connect, handshake, or connection task only on the route that
-/// authorized the lookup. Unscoped resolvers retain the stock path.
-async fn on_route<F: Future>(
-    route: Option<&dyn ConnectionRoute>,
-    future: F,
-) -> io::Result<F::Output> {
-    let Some(route) = route else {
-        return Ok(future.await);
-    };
-    let mut future = std::pin::pin!(future);
-    poll_fn(|cx| {
-        let mut result = Poll::Pending;
-        route.with_io(&mut || result = future.as_mut().poll(cx))?;
-        result.map(Ok)
-    })
-    .await
-}
 
 /// Describes all the ways a REST request can fail
 #[derive(thiserror::Error, Debug, Clone)]
@@ -361,9 +342,10 @@ impl RequestService {
         let (addr, route) = self.resolve().await?;
         tracing::trace!("connecting to {addr} ({:?})", self.host);
         let idle_timeout = self.connector.idle_timeout();
-        let connection = on_route(route.as_deref(), self.connector.connect(addr, &self.host))
+        let connection = self
+            .connector
+            .connect(addr, &self.host, route.as_deref())
             .await
-            .and_then(|result| result)
             .map_err(Arc::new)
             .map_err(Error::Connect)?;
         let (send_request, connection) = on_route(route.as_deref(), http1::handshake(connection))
@@ -929,32 +911,213 @@ impl_into_arc_err!(http::uri::InvalidUri);
 mod test {
     use http::header::AUTHORIZATION;
     use mockito::Matcher;
+    use std::{
+        cell::Cell,
+        future::poll_fn,
+        net::Ipv4Addr,
+        sync::{
+            Mutex, TryLockError,
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+        },
+        task::{Context, Poll, Wake, Waker},
+    };
+    use tokio::net::{TcpListener, TcpSocket};
 
     use super::*;
-    use crate::proxy::ApiConnectionMode;
+    use crate::proxy::ProxyConfig;
 
     const ACCOUNT: &str = "1111222233334444";
     const AUTH_TOKEN: &str = "supersecret";
 
-    #[tokio::test]
-    async fn revoked_resolution_route_stops_connection_polls() {
-        use std::cell::Cell;
-        use std::sync::atomic::{AtomicBool, Ordering};
+    struct TestRoute<P> {
+        prepare: P,
+        io_guard: Mutex<()>,
+        with_io_calls: AtomicUsize,
+        retired: AtomicBool,
+        notify: Notify,
+    }
 
-        struct Route(AtomicBool);
-        impl ConnectionRoute for Route {
-            fn with_io(&self, poll: &mut dyn FnMut()) -> io::Result<()> {
-                if !self.0.load(Ordering::Relaxed) {
-                    return Err(io::ErrorKind::NotConnected.into());
+    impl<P> TestRoute<P> {
+        fn new(prepare: P) -> Self {
+            Self {
+                prepare,
+                io_guard: Mutex::new(()),
+                with_io_calls: AtomicUsize::new(0),
+                retired: AtomicBool::new(false),
+                notify: Notify::new(),
+            }
+        }
+    }
+
+    impl<P> ConnectionRoute for TestRoute<P>
+    where
+        P: Fn(&TcpSocket, SocketAddr) -> io::Result<()> + Send + Sync,
+    {
+        fn with_io(&self, poll: &mut dyn FnMut()) -> io::Result<()> {
+            self.with_io_calls.fetch_add(1, Ordering::Relaxed);
+            let _guard = self.io_guard.lock().unwrap();
+            if self.retired.load(Ordering::Relaxed) {
+                return Err(io::ErrorKind::NotConnected.into());
+            }
+            poll();
+            Ok(())
+        }
+
+        fn prepare_tcp_socket(&self, socket: &TcpSocket, peer: SocketAddr) -> io::Result<()> {
+            assert!(matches!(
+                self.io_guard.try_lock(),
+                Err(TryLockError::WouldBlock)
+            ));
+            (self.prepare)(socket, peer)
+        }
+
+        fn revoked(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+            Box::pin(async {
+                let notified = self.notify.notified();
+                if !self.retired.load(Ordering::Relaxed) {
+                    notified.await;
                 }
-                poll();
-                Ok(())
+            })
+        }
+    }
+
+    fn test_connector(mode: ApiConnectionMode) -> HttpsConnector {
+        HttpsConnector::new(
+            mode,
+            #[cfg(target_os = "android")]
+            None,
+            true, // disable_tls
+        )
+    }
+
+    #[tokio::test]
+    async fn scoped_connector_prepares_unconnected_socket_inside_route_guard() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let bound_addr = Mutex::new(None);
+        let route = TestRoute::new(|socket: &TcpSocket, peer| {
+            assert_eq!(peer, addr);
+            // Binding cannot succeed after connect has assigned the source port.
+            socket.bind((Ipv4Addr::LOCALHOST, 0).into())?;
+            let previous = bound_addr.lock().unwrap().replace(socket.local_addr()?);
+            assert!(previous.is_none());
+            Ok(())
+        });
+        let mut connector = test_connector(ApiConnectionMode::Direct);
+        let _connection = timeout(
+            CONNECT_TIMEOUT,
+            connector.connect(addr, "test.invalid", Some(&route)),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let (_, peer) = timeout(CONNECT_TIMEOUT, listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(*bound_addr.lock().unwrap(), Some(peer));
+    }
+
+    #[tokio::test]
+    async fn denied_scoped_connector_does_not_dial_direct_or_proxy_first_hop() {
+        use talpid_types::net::proxy::Socks5Remote;
+
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let first_hop = listener.local_addr().unwrap();
+        let target = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        target.set_nonblocking(true).unwrap();
+        let prepare_calls = AtomicUsize::new(0);
+        let route = TestRoute::new(|_: &TcpSocket, peer| {
+            assert_eq!(peer, first_hop);
+            prepare_calls.fetch_add(1, Ordering::Relaxed);
+            Err(io::ErrorKind::PermissionDenied.into())
+        });
+        let socks = ApiConnectionMode::Proxied(ProxyConfig::Socks5Remote(Socks5Remote {
+            endpoint: first_hop,
+            auth: None,
+        }));
+        let front = serde_json::from_value(serde_json::json!({
+            "addr": first_hop,
+            "front": "https://front.invalid",
+            "proxy_host": "proxy.invalid",
+            "session_key": "X-Test-Session",
+        }))
+        .unwrap();
+        let domain_fronting = ApiConnectionMode::Proxied(ProxyConfig::DomainFronting(front));
+        let target_addr = target.local_addr().unwrap();
+        for (mode, addr) in [
+            (ApiConnectionMode::Direct, first_hop),
+            (socks, target_addr),
+            (domain_fronting, target_addr),
+        ] {
+            let mut connector = test_connector(mode);
+            let result = timeout(
+                CONNECT_TIMEOUT,
+                connector.connect(addr, "test.invalid", Some(&route)),
+            )
+            .await
+            .unwrap();
+            let Err(error) = result else {
+                panic!("connector ignored preparation denial");
+            };
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+            assert_eq!(
+                listener.accept().unwrap_err().kind(),
+                io::ErrorKind::WouldBlock
+            );
+            assert_eq!(
+                target.accept().unwrap_err().kind(),
+                io::ErrorKind::WouldBlock
+            );
+        }
+        assert_eq!(prepare_calls.load(Ordering::Relaxed), 3);
+    }
+
+    #[test]
+    fn revoked_resolution_route_wakes_pending_connection_without_polling_it() {
+        struct RecordedWake(AtomicBool);
+        impl Wake for RecordedWake {
+            fn wake(self: Arc<Self>) {
+                self.0.store(true, Ordering::Relaxed);
             }
         }
 
-        let route = Route(AtomicBool::new(true));
+        let route = TestRoute::new(|_: &TcpSocket, _| unreachable!());
         let polls = Cell::new(0);
-        let mut guarded = Box::pin(on_route(
+        let mut guarded = std::pin::pin!(on_route(
+            Some(&route),
+            poll_fn(|_| {
+                polls.set(polls.get() + 1);
+                Poll::<()>::Pending
+            }),
+        ));
+        let woke = Arc::new(RecordedWake(AtomicBool::new(false)));
+        let waker = Waker::from(woke.clone());
+        let cx = &mut Context::from_waker(&waker);
+        assert!(guarded.as_mut().poll(cx).is_pending());
+        assert_eq!(polls.get(), 1);
+        assert!(!woke.0.load(Ordering::Relaxed));
+
+        route.retired.store(true, Ordering::Relaxed);
+        route.notify.notify_waiters();
+        assert!(
+            woke.0.load(Ordering::Relaxed),
+            "revocation did not wake the pending task"
+        );
+        let Poll::Ready(result) = guarded.as_mut().poll(cx) else {
+            panic!("revocation did not cancel pending I/O");
+        };
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::NotConnected);
+        assert_eq!(polls.get(), 1);
+        assert_eq!(route.with_io_calls.load(Ordering::Relaxed), 1);
+    }
+
+    #[tokio::test]
+    async fn revoked_resolution_route_stops_connection_polls() {
+        let route = TestRoute::new(|_: &TcpSocket, _| unreachable!());
+        let polls = Cell::new(0);
+        let mut guarded = std::pin::pin!(on_route(
             Some(&route),
             poll_fn(|_| {
                 polls.set(polls.get() + 1);
@@ -963,12 +1126,14 @@ mod test {
         ));
         assert!(futures::poll!(&mut guarded).is_pending());
         assert_eq!(polls.get(), 1);
-        route.0.store(false, Ordering::Relaxed);
+        // Per-poll validation is still required if notification has not arrived yet.
+        route.retired.store(true, Ordering::Relaxed);
         assert_eq!(
             guarded.await.unwrap_err().kind(),
             io::ErrorKind::NotConnected
         );
         assert_eq!(polls.get(), 1);
+        assert_eq!(route.with_io_calls.load(Ordering::Relaxed), 2);
     }
 
     /// Resolve every host to a fixed address.

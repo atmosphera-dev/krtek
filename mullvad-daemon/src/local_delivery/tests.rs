@@ -501,7 +501,7 @@ fn local_route_union_preserves_upstream_exceptions_and_family_scope() {
         "Local-only acquired DNS/default routes"
     );
     let talpid_tunnel::android_frontend::CaptureConfig::Partial(config, _) =
-        partial.into_frontend(authority())
+        partial.into_frontend(authority()).unwrap()
     else {
         panic!("Local-only")
     };
@@ -1130,6 +1130,7 @@ impl FrontendFactory for FakeFactory {
                 .iter()
                 .map(ToString::to_string)
                 .collect(),
+            DeliveryConfig::ManagedHome { .. } => panic!("managed DNS requires an observed owner"),
         };
         self.0.routes.lock().unwrap().push(routes);
         let partial = if !matches!(config, DeliveryConfig::Secured { .. }) {
@@ -1243,6 +1244,7 @@ impl DeliveryOwner for FakeOwner {
                 .iter()
                 .map(ToString::to_string)
                 .collect(),
+            DeliveryConfig::ManagedHome { .. } => panic!("managed DNS requires an observed owner"),
         };
         self.control.routes.lock().unwrap().push(routes);
         self.control.history.lock().unwrap().push("handover".into());

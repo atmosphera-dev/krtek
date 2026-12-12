@@ -452,6 +452,306 @@ async fn ordinary_ingress_retains_the_dns_admission_scope_through_handoff() {
 }
 
 #[tokio::test]
+async fn home_admission_pinned_ingress_cannot_cross_scope_or_sink_revision() {
+    use talpid_lan_forwarder::{
+        Flow, ReceiveScope, Transport, packet, packet_receiver::PacketReceiver,
+    };
+
+    let f = Fixture::new();
+    let (_request, lease, mut pair) = f.active().await;
+    let mut receiver =
+        PacketReceiver::new(Arc::new(BufferBudget::new(32 * 1024 * 1024)), 1420).unwrap();
+    let app: std::net::SocketAddr = "172.27.1.1:49152".parse().unwrap();
+    let resolver: std::net::SocketAddr = "192.0.2.53:53".parse().unwrap();
+    let wire = packet::udp_reply(
+        Flow {
+            source: resolver,
+            destination: app,
+            transport: Transport::Udp,
+        },
+        b"one exact resolver datagram",
+    )
+    .unwrap();
+    for cut in ["none", "scope", "sink"] {
+        let context = pair.control.capability().socket_context().unwrap();
+        let scope = ReceiveScope::new(app.ip(), resolver.ip(), &f.capture).unwrap();
+        let original = receiver
+            .ingest(&scope, &wire)
+            .unwrap()
+            .unwrap()
+            .pop_original()
+            .unwrap()
+            .unwrap();
+        lease
+            .ingress_pinned(&context, original)
+            .unwrap()
+            .try_send()
+            .unwrap();
+        if cut == "scope" {
+            scope.revoke();
+        }
+        let queued = pair.receive.recv().await.unwrap();
+        if cut == "sink" {
+            let mut replacement = lease.begin_handover(None, sources(), 1420).unwrap();
+            replacement.rollback().unwrap();
+            assert!(!context.current());
+            assert!(pair.control.current());
+        }
+        let result = queued.handoff_owned(&f.application, |bytes| bytes);
+        if cut == "none" {
+            assert_eq!(result.unwrap(), wire);
+        } else {
+            assert_eq!(result, Err(RelayFlowError::Stale));
+        }
+    }
+    lease.try_send(b"carrier still open").unwrap();
+    pair.receive
+        .recv()
+        .await
+        .unwrap()
+        .handoff(|bytes| assert_eq!(bytes, b"carrier still open"))
+        .unwrap();
+}
+
+#[tokio::test]
+async fn home_admission_pinned_dns_fragments_use_real_wire_tuple_and_one_scope() {
+    use talpid_lan_forwarder::{Flow, ReceiveScope, Transport, packet_receiver::PacketReceiver};
+
+    let f = Fixture::new();
+    let (_request, lease, mut pair) = f.active().await;
+    let budget = Arc::new(BufferBudget::new(32 * 1024 * 1024));
+    let mut wire_receiver = PacketReceiver::new(budget.clone(), 1420).unwrap();
+    let context = pair.control.capability().socket_context().unwrap();
+    let source = "172.27.1.1:49152".parse().unwrap();
+    let destination = "192.0.2.53:53".parse().unwrap();
+    let flow = Flow {
+        source,
+        destination,
+        transport: Transport::Udp,
+    };
+    let app_scope =
+        ReceiveScope::new(source.ip(), "198.18.0.53".parse().unwrap(), &f.capture).unwrap();
+    let wire_scope = ReceiveScope::new(source.ip(), destination.ip(), &f.capture).unwrap();
+    let payload = vec![0x5a; 4096];
+    let mut outgoing = wire_receiver
+        .udp_ingress(app_scope.clone(), flow, 1280, &payload)
+        .unwrap();
+    let mut fragments = 0;
+    let mut completed = false;
+    while let Some(packet) = outgoing.take_packet(&f.capture).unwrap() {
+        fragments += 1;
+        lease
+            .ingress_pinned(&context, packet)
+            .unwrap()
+            .try_send()
+            .unwrap();
+        pair.receive
+            .recv()
+            .await
+            .unwrap()
+            .handoff(|bytes| {
+                assert!(bytes.len() <= 1280);
+                if let Some(datagram) = wire_receiver.ingest(&wire_scope, bytes).unwrap() {
+                    let received = datagram.packet().unwrap();
+                    assert_eq!(received.flow, flow);
+                    assert_eq!(received.payload, payload);
+                    assert!(!completed);
+                    completed = true;
+                }
+            })
+            .unwrap();
+    }
+    assert!(fragments > 1 && completed);
+
+    let mut outgoing = wire_receiver
+        .udp_ingress(app_scope.clone(), flow, 1280, &payload)
+        .unwrap();
+    let stale = outgoing.take_packet(&f.capture).unwrap().unwrap();
+    let mut queued = lease.ingress_pinned(&context, stale).unwrap();
+    queued.try_send().unwrap();
+    app_scope.revoke();
+    assert!(matches!(
+        outgoing.take_packet(&f.capture),
+        Err(talpid_lan_forwarder::packet_receiver::IpError::Stale)
+    ));
+    let packet = pair.receive.recv().await.unwrap();
+    assert_eq!(
+        packet.handoff(|_| panic!("retired fragment reached carrier")),
+        Err(RelayFlowError::Stale)
+    );
+}
+
+#[tokio::test]
+async fn home_admission_managed_udp_returns_credit_on_pre_send_setup_failure() {
+    use talpid_lan_forwarder::ReceiveScope;
+
+    let f = Fixture::new();
+    let (_request, _lease, pair) = f.active().await;
+    let context = pair.control.capability().socket_context().unwrap();
+    let source = "172.27.1.1".parse().unwrap();
+    let peer = "192.0.2.53:53".parse().unwrap();
+    let scope = ReceiveScope::new(source, "198.18.0.53".parse().unwrap(), &f.capture).unwrap();
+    let _pressure = f
+        .application
+        .reserve(f.application.limit() - f.application.used() - 65536)
+        .unwrap();
+    let before = f.application.used();
+    let error = f
+        .broker
+        .exchange_managed_dns_udp(&context, scope, peer, b"query".to_vec())
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::OutOfMemory);
+    assert_eq!(
+        f.application.used(),
+        before,
+        "an unused tuple must refund its credit"
+    );
+}
+
+#[tokio::test]
+async fn home_admission_managed_udp_reaps_expired_credit_before_a_new_admission() {
+    use talpid_lan_forwarder::ReceiveScope;
+
+    let f = Fixture::new();
+    let (_request, _lease, mut pair) = f.active().await;
+    let context = pair.control.capability().socket_context().unwrap();
+    let source = "172.27.1.1".parse().unwrap();
+    let peer = "192.0.2.53:53".parse().unwrap();
+    let scope = ReceiveScope::new(source, "198.18.0.53".parse().unwrap(), &f.capture).unwrap();
+    let baseline = f.application.used();
+    {
+        let mut exchange = pin!(f.broker.exchange_managed_dns_udp(
+            &context,
+            scope.clone(),
+            peer,
+            b"first".to_vec()
+        ));
+        poll_fn(|cx| {
+            assert!(exchange.as_mut().poll(cx).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+        drop(pair.receive.recv().await.unwrap());
+    }
+    assert_eq!(
+        f.application.used(),
+        baseline + 65536,
+        "submitted tuple must be quarantined"
+    );
+    f.broker
+        .inner
+        .managed_udp
+        .lock()
+        .unwrap()
+        .expire_test_quarantine();
+    let _pressure = f
+        .application
+        .reserve(f.application.limit() - f.application.used())
+        .unwrap();
+    let before = f.application.used();
+    let mut next =
+        Box::pin(
+            f.broker
+                .exchange_managed_dns_udp(&context, scope, peer, b"second".to_vec()),
+        );
+    poll_fn(|cx| {
+        let _ = next.as_mut().poll(cx);
+        Poll::Ready(())
+    })
+    .await;
+    drop(next);
+    assert_eq!(
+        f.application.used(),
+        before - 65536,
+        "an idle expired tuple must be reaped on admission"
+    );
+}
+
+#[tokio::test]
+async fn home_admission_connected_udp_owns_fragmented_reply_on_exact_mullvad_attempt() {
+    use talpid_lan_forwarder::{
+        Flow, ReceiveScope, Transport, packet, packet_receiver::PacketReceiver,
+    };
+
+    let f = Fixture::new();
+    let (_request, lease, mut pair) = f.active().await;
+    let context = pair.control.capability().socket_context().unwrap();
+    let peer: std::net::SocketAddr = "192.0.2.53:53".parse().unwrap();
+    let source: std::net::IpAddr = "172.27.1.1".parse().unwrap();
+    let scope = ReceiveScope::new(source, "198.18.0.53".parse().unwrap(), &f.capture).unwrap();
+    let home = f
+        .broker
+        .acquire_home(f.broker.home_admission().unwrap(), sources(), 1280)
+        .unwrap();
+    home.control.activate().unwrap();
+    let exchange =
+        f.broker
+            .exchange_managed_dns_udp(&context, scope.clone(), peer, b"udp query".to_vec());
+    let carrier = async {
+        let request = pair.receive.recv().await.unwrap();
+        let local = request
+            .handoff(|bytes| {
+                let packet = packet::parse(bytes).unwrap();
+                assert_eq!(packet.flow.destination, peer);
+                assert_eq!(packet.payload, b"udp query");
+                packet.flow.source
+            })
+            .unwrap();
+        let flow = Flow {
+            source: peer,
+            destination: local,
+            transport: Transport::Udp,
+        };
+        let forged = packet::udp_reply(
+            Flow {
+                source: local,
+                destination: peer,
+                transport: Transport::Udp,
+            },
+            b"different carrier",
+        )
+        .unwrap();
+        let forged = home
+            .control
+            .capability()
+            .packet(RelayBuffer::copy_from(&forged, &f.application).unwrap())
+            .unwrap();
+        home.send.send_packet(forged).await.unwrap();
+        let encoder =
+            PacketReceiver::new(Arc::new(BufferBudget::new(32 * 1024 * 1024)), 1280).unwrap();
+        let answer = vec![0xf1; 4096];
+        let wire_scope = ReceiveScope::new(peer.ip(), local.ip(), &f.capture).unwrap();
+        let mut batch = encoder
+            .udp_ingress(wire_scope, flow, 1280, &answer)
+            .unwrap();
+        let mut replies = Vec::new();
+        while let Some(reply) = batch.take_packet(&f.application).unwrap() {
+            replies.push(pair.control.capability().original_packet(reply).unwrap());
+        }
+        assert!(replies.len() > 1);
+        for reply in replies.into_iter().rev() {
+            pair.send.send_packet(reply).await.unwrap();
+        }
+        answer
+    };
+    let (actual, expected) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(exchange, carrier)
+    })
+    .await
+    .unwrap();
+    assert_eq!(actual.unwrap(), expected);
+    let mut ordinary = lease.reply().await.unwrap();
+    assert!(matches!(
+        ordinary.write(|bytes| {
+            assert_eq!(packet::parse(bytes).unwrap().payload, b"different carrier");
+            Ok(bytes.len())
+        }),
+        RelayWriteOutcome::Written
+    ));
+}
+
+#[tokio::test]
 async fn capacity_waits_cancel_without_crossing_attempt_or_sink() {
     use futures::FutureExt;
     for close in [false, true] {
@@ -698,6 +998,29 @@ async fn capacity_waits_cancel_without_crossing_attempt_or_sink() {
         "failed handover retained stale predecessor data"
     );
     drop((successor, next, old, pending, lease));
+}
+
+#[tokio::test]
+async fn capture_request_acknowledgement_distinguishes_pending_failure_and_success() {
+    let f = Fixture::new();
+    let (_failed, pending) = f.request();
+    assert!(!pending.was_acknowledged());
+    pending.fail(
+        &f.broker,
+        ConfigurationError::from(io::Error::other("refused")),
+    );
+    assert!(!pending.was_acknowledged());
+
+    let (mut request, pending) = f.request();
+    let lease = f.broker.open_capture(Some(&pending)).unwrap();
+    let receipt = lease
+        .bind_observed_identity("tun7", 99, sources(), 1420)
+        .unwrap();
+    assert!(!pending.was_acknowledged());
+    f.broker.acknowledge(&pending, &receipt).unwrap();
+    request.configured().await.unwrap();
+    assert!(pending.was_acknowledged());
+    assert!(f.broker.pending_request().is_none());
 }
 
 #[tokio::test]

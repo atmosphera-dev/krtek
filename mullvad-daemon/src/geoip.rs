@@ -57,6 +57,8 @@ pub(crate) struct GeoIpHandler {
     rest_service_ipv4: RequestServiceHandle,
     rest_service_ipv6: RequestServiceHandle,
     location_sender: DaemonEventSender<LocationEventData>,
+    #[cfg(target_os = "android")]
+    request_task: Option<tokio::task::AbortHandle>,
 }
 
 impl GeoIpHandler {
@@ -88,6 +90,8 @@ impl GeoIpHandler {
             rest_service_ipv4,
             rest_service_ipv6,
             location_sender,
+            #[cfg(target_os = "android")]
+            request_task: None,
         }
     }
 
@@ -95,16 +99,18 @@ impl GeoIpHandler {
     /// [`LocationEventData`], which triggers an update of the current
     /// tunnel state with the `ipv4` and/or `ipv6` fields filled in.
     pub fn send_geo_location_request(&mut self, use_ipv6: bool) {
-        // Increment request ID
-        self.request_id = self.request_id.wrapping_add(1);
-
         self.abort_current_request();
+        // Increment request ID
+        #[cfg(not(target_os = "android"))]
+        {
+            self.request_id = self.request_id.wrapping_add(1);
+        }
 
         let request_id = self.request_id;
         let rest_service_ipv4 = self.rest_service_ipv4.clone();
         let rest_service_ipv6 = use_ipv6.then(|| self.rest_service_ipv6.clone());
         let location_sender = self.location_sender.clone();
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
             if let Ok(location) =
                 get_geo_location_with_retry(rest_service_ipv4, rest_service_ipv6).await
             {
@@ -114,12 +120,33 @@ impl GeoIpHandler {
                 });
             }
         });
+        #[cfg(target_os = "android")]
+        {
+            self.request_task = Some(task.abort_handle());
+        }
+        drop(task);
     }
 
     /// Abort any ongoing call to am.i.mullvad.net
     pub fn abort_current_request(&mut self) {
+        #[cfg(target_os = "android")]
+        {
+            // Retire the retry owner as well as the two REST connections. A
+            // response already queued to the daemon must not revive the request.
+            self.request_id = self.request_id.wrapping_add(1);
+            if let Some(task) = self.request_task.take() {
+                task.abort();
+            }
+        }
         self.rest_service_ipv4.reset();
         self.rest_service_ipv6.reset();
+    }
+}
+
+#[cfg(target_os = "android")]
+impl Drop for GeoIpHandler {
+    fn drop(&mut self) {
+        self.abort_current_request();
     }
 }
 

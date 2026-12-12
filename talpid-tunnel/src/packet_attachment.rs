@@ -13,10 +13,12 @@ use std::{
 use talpid_types::relay_flow::{
     MAX_TARGETS, RelayAttempt, RelayAttemptOwner, RelayBuffer, RelayBufferAllocator,
     RelayBufferReservation, RelayCapture, RelayCaptureGeneration, RelayCaptureOwner,
-    RelayFlowError, RelayIngressOriginal, RelayPacket, RelaySink, RelaySources, RelayTargetId,
-    RelayWriteOutcome,
+    RelayFlowError, RelayIngressOriginal, RelayPacket, RelaySink, RelaySocketContext, RelaySources,
+    RelayTargetId, RelayWriteOutcome,
 };
 use tokio::sync::{Notify, watch};
+
+mod managed_udp;
 
 pub const PACKET_CAPACITY: usize = 256;
 // Both queue allocations, their insertion peaks, notifications, watch state and
@@ -158,6 +160,7 @@ struct Capture {
 enum OutboundPacket {
     Ordinary(RelayBuffer),
     Original(RelayIngressOriginal),
+    Pinned(RelayPacket),
 }
 
 impl OutboundPacket {
@@ -165,6 +168,9 @@ impl OutboundPacket {
         match self {
             Self::Ordinary(bytes) => bytes,
             Self::Original(original) => original.bytes(),
+            // Pinned items are admitted only to Mullvad, so the Home PMTU
+            // feedback path cannot ask for their bytes.
+            Self::Pinned(_) => unreachable!("Mullvad ingress never uses Home feedback"),
         }
     }
 
@@ -186,6 +192,7 @@ impl OutboundPacket {
         let packet = match self {
             Self::Ordinary(_) => attempt.packet(reply),
             Self::Original(original) => attempt.original_packet(original.with_bytes(reply)),
+            Self::Pinned(_) => return Err(AttachmentError::Invalid),
         }?;
         Ok(Some(packet.pin_writer_to_sink(sink)?))
     }
@@ -391,6 +398,7 @@ struct Inner {
     capture: Arc<dyn RelayBufferAllocator>,
     control: Arc<dyn RelayBufferAllocator>,
     admission_refusals: AtomicU64,
+    managed_udp: Mutex<managed_udp::Replies>,
     _storage: Arc<dyn RelayBufferReservation>,
 }
 
@@ -568,6 +576,7 @@ impl AttachmentBroker {
                 capture,
                 control,
                 admission_refusals: AtomicU64::new(0),
+                managed_udp: Mutex::default(),
                 _storage: storage,
             }),
         })
@@ -920,9 +929,9 @@ impl AttachmentBroker {
         &self,
         request: &PendingCaptureRequest,
         receipt: &CaptureReceipt,
-        observed_projection: Option<&TunConfig>,
+        projections: Option<(&TunConfig, &TunConfig)>,
     ) -> Result<(), AttachmentError> {
-        self.acknowledge_projection_inner(request, receipt, observed_projection, false)
+        self.acknowledge_projection_inner(request, receipt, projections, false)
             .map(|_| ())
     }
 
@@ -930,12 +939,12 @@ impl AttachmentBroker {
         &self,
         request: &PendingCaptureRequest,
         receipt: &CaptureReceipt,
-        observed_projection: Option<&TunConfig>,
+        projections: Option<(&TunConfig, &TunConfig)>,
         allow_superseded: bool,
     ) -> Result<bool, AttachmentError> {
         let mut state = self.inner.state.lock().expect("attachment state");
         if !receipt.matches_capture(&self.inner, &state)
-            || (observed_projection.is_none() && !receipt.matches(&self.inner, &state))
+            || (projections.is_none() && !receipt.matches(&self.inner, &state))
         {
             return Err(AttachmentError::CaptureUnready);
         }
@@ -950,14 +959,32 @@ impl AttachmentBroker {
                 Err(AttachmentError::Stale)
             };
         }
-        if !state
-            .capture
-            .as_ref()
-            .and_then(|c| c.config.as_ref())
-            .is_some_and(|r| r.config.same_android_config(&request.0.config))
-            && !observed_projection
-                .is_some_and(|config| config.same_android_config(&request.0.config))
-        {
+        let capture = state.capture.as_ref().expect("matching receipt");
+        let matches = match projections {
+            Some((observed, intended)) => {
+                capture
+                    .owner
+                    .as_ref()
+                    .and_then(|owner| owner.capability().sink())
+                    .is_some_and(|sink| sink.identity().network_handle.is_some())
+                    && capture
+                        .profile
+                        .as_ref()
+                        .is_some_and(|profile| profile.same_android_config(observed))
+                    && observed.same_android_config(intended)
+            }
+            None => {
+                capture
+                    .config
+                    .as_ref()
+                    .is_some_and(|r| r.config.same_android_config(&request.0.config))
+                    && capture
+                        .profile
+                        .as_ref()
+                        .is_none_or(|profile| profile.same_android_config(&request.0.config))
+            }
+        };
+        if !matches {
             return Err(AttachmentError::Stale);
         }
         let receipt = CaptureReceipt {
@@ -965,11 +992,9 @@ impl AttachmentBroker {
             generation: receipt.generation,
             configuration: Arc::downgrade(&request.0),
         };
-        let applied = state
-            .capture
-            .as_ref()
-            .and_then(|capture| capture.profile.clone())
-            .or_else(|| observed_projection.cloned())
+        let applied = capture
+            .profile
+            .clone()
             .unwrap_or_else(|| request.0.config.clone());
         request
             .0
@@ -1206,6 +1231,19 @@ impl AttachmentBroker {
         self.inner.replies.notify_one();
     }
 
+    /// A reused sink can still hold an exact request even when its current
+    /// platform profile is request-independent. Teardown can defer its release.
+    pub fn capture_holds_request(&self, request: &PendingCaptureRequest) -> bool {
+        self.inner
+            .state
+            .lock()
+            .expect("attachment state")
+            .capture
+            .as_ref()
+            .and_then(|capture| capture.config.as_ref())
+            .is_some_and(|bound| Arc::ptr_eq(bound, &request.0))
+    }
+
     /// Release an explicit admission stop for a new Connect. The TSM owns old
     /// target cleanup; this does not revive any retired attempt or await capture.
     pub fn resume_transport(&self) -> Result<(), AttachmentError> {
@@ -1269,6 +1307,12 @@ impl CaptureReceipt {
 }
 
 impl PendingCaptureRequest {
+    /// True only after this exact request received a successful capture receipt.
+    /// The receipt may since have become stale; this does not grant sink authority.
+    pub fn was_acknowledged(&self) -> bool {
+        matches!(&*self.0.status.borrow(), RequestStatus::Ready(outcome) if outcome.cause.is_none())
+    }
+
     pub fn purpose(&self) -> ConfigurationPurpose {
         self.0.purpose
     }
@@ -1548,7 +1592,7 @@ impl CaptureLease {
     pub(crate) fn acknowledge_router_request(
         &self,
         request: &PendingCaptureRequest,
-        observed_projection: Option<&TunConfig>,
+        projections: Option<(&TunConfig, &TunConfig)>,
     ) -> Result<(), AttachmentError> {
         let receipt = CaptureReceipt {
             inner: Arc::downgrade(&self.inner),
@@ -1567,7 +1611,7 @@ impl CaptureLease {
         AttachmentBroker {
             inner: self.inner.clone(),
         }
-        .acknowledge_projection(request, &receipt, observed_projection)
+        .acknowledge_projection(request, &receipt, projections)
     }
     /// A feed retains this weak revoker, never the capture owner itself.
     pub fn revoker(&self) -> impl Fn() + Send + Sync + 'static {
@@ -1648,7 +1692,7 @@ impl CaptureLease {
         target: RelayTargetId,
         bytes: &[u8],
     ) -> Result<PendingIngress, AttachmentError> {
-        self.pending_ingress(target, None, |buffers| {
+        self.pending_ingress(target, None, None, |buffers| {
             RelayBuffer::copy_from(bytes, buffers).map(OutboundPacket::Ordinary)
         })
     }
@@ -1659,7 +1703,7 @@ impl CaptureLease {
         source: std::net::IpAddr,
         bytes: &[u8],
     ) -> Result<PendingIngress, AttachmentError> {
-        self.pending_ingress(target, Some(source), |buffers| {
+        self.pending_ingress(target, Some(source), None, |buffers| {
             RelayBuffer::copy_from(bytes, buffers).map(OutboundPacket::Ordinary)
         })
     }
@@ -1669,90 +1713,144 @@ impl CaptureLease {
         source: std::net::IpAddr,
         original: RelayIngressOriginal,
     ) -> Result<PendingIngress, AttachmentError> {
-        self.pending_ingress(RelayTargetId::MULLVAD, Some(source), |buffers| {
+        self.pending_ingress(RelayTargetId::MULLVAD, Some(source), None, |buffers| {
             original.copy_to(buffers).map(OutboundPacket::Original)
         })
+    }
+
+    /// Queue internally originated traffic on its exact already-active attempt.
+    /// Unlike ordinary capture ingress, this may not borrow a pending target.
+    pub fn ingress_pinned(
+        &self,
+        context: &RelaySocketContext,
+        original: RelayIngressOriginal,
+    ) -> Result<PendingIngress, AttachmentError> {
+        pinned_ingress(&self.inner, self.generation, context, original)
     }
 
     fn pending_ingress(
         &self,
         target: RelayTargetId,
         source: Option<std::net::IpAddr>,
+        pinned: Option<&RelaySocketContext>,
         copy: impl FnOnce(&dyn RelayBufferAllocator) -> Result<OutboundPacket, RelayFlowError>,
     ) -> Result<PendingIngress, AttachmentError> {
-        let state = self.inner.state.lock().expect("attachment state");
-        if !state
-            .capture
+        select_pending_ingress(&self.inner, self.generation, target, source, pinned, copy)
+    }
+}
+
+fn pinned_ingress(
+    inner: &Arc<Inner>,
+    generation: u64,
+    context: &RelaySocketContext,
+    original: RelayIngressOriginal,
+) -> Result<PendingIngress, AttachmentError> {
+    let source = talpid_netstack::raw_packet::inspect(original.bytes())
+        .ok()
+        .and_then(|packet| packet.source())
+        .filter(|source| context.sink().identity().sources.contains(*source))
+        .ok_or(AttachmentError::Invalid)?;
+    select_pending_ingress(
+        inner,
+        generation,
+        RelayTargetId::MULLVAD,
+        Some(source),
+        Some(context),
+        |buffers| {
+            context
+                .ingress(original.copy_to(buffers)?)
+                .map(OutboundPacket::Pinned)
+        },
+    )
+}
+
+fn select_pending_ingress(
+    inner: &Arc<Inner>,
+    generation: u64,
+    target: RelayTargetId,
+    source: Option<std::net::IpAddr>,
+    pinned: Option<&RelaySocketContext>,
+    copy: impl FnOnce(&dyn RelayBufferAllocator) -> Result<OutboundPacket, RelayFlowError>,
+) -> Result<PendingIngress, AttachmentError> {
+    let state = inner.state.lock().expect("attachment state");
+    if !state
+        .capture
+        .as_ref()
+        .is_some_and(|c| c.generation == generation)
+    {
+        return Err(AttachmentError::Stale);
+    }
+    let capture = state.capture.as_ref().expect("checked capture");
+    let sink = capture
+        .owner
+        .as_ref()
+        .and_then(|owner| owner.capability().sink())
+        .ok_or(AttachmentError::OrdinaryUnready)?;
+    let attempt = state.attempt(target);
+    if pinned.is_some_and(|context| {
+        !sink.same_sink(context.sink())
+            || !attempt.is_some_and(|attempt| context.matches_attempt(&attempt.owner.capability()))
+    }) {
+        return Err(AttachmentError::Stale);
+    }
+    let (request, bridge) = if let Some(attempt) = attempt {
+        (None, &attempt.bridge)
+    } else if target == RelayTargetId::MULLVAD && !state.paused {
+        let request = capture
+            .config
             .as_ref()
-            .is_some_and(|c| c.generation == self.generation)
-        {
-            return Err(AttachmentError::Stale);
-        }
-        let capture = state.capture.as_ref().expect("checked capture");
-        let sink = capture
-            .owner
-            .as_ref()
-            .and_then(|owner| owner.capability().sink())
             .ok_or(AttachmentError::OrdinaryUnready)?;
-        let attempt = state.attempt(target);
-        let (request, bridge) = if let Some(attempt) = attempt {
-            (None, &attempt.bridge)
-        } else if target == RelayTargetId::MULLVAD && !state.paused {
-            let request = capture
-                .config
-                .as_ref()
-                .ok_or(AttachmentError::OrdinaryUnready)?;
-            (Some(request), &request.bridge)
-        } else {
-            return Err(AttachmentError::OrdinaryUnready);
-        };
-        if request.is_some_and(|request| {
+        (Some(request), &request.bridge)
+    } else {
+        return Err(AttachmentError::OrdinaryUnready);
+    };
+    if request.is_some_and(|request| {
             request.purpose != ConfigurationPurpose::Target
                 || !matches!(&*request.status.borrow(), RequestStatus::Ready(outcome) if outcome.cause.is_none())
         })
         {
             return Err(AttachmentError::OrdinaryUnready);
         }
-        // The fixed capture addresses may include a family added solely for
-        // private routing. Check the exact Ordinary request before queueing.
-        if target == RelayTargetId::MULLVAD
-            && source.is_some_and(|source| {
-                !attempt
-                    .and_then(|attempt| attempt.configuration.as_ref())
-                    .or(request)
-                    .is_some_and(|configuration| {
-                        configuration
-                            .target_config
-                            .addresses
-                            .iter()
-                            .any(|assigned| assigned.is_ipv4() == source.is_ipv4())
-                    })
-            })
-        {
-            return Err(AttachmentError::Invalid);
-        }
-        let queues = bridge.queues.lock().expect("attachment queues");
-        if queues.retired {
-            return Err(AttachmentError::Stale);
-        }
-        let packet = copy(self.inner.application.as_ref()).map_err(|error| {
-            if error == RelayFlowError::Full {
-                self.inner
-                    .admission_refusals
-                    .fetch_add(1, Ordering::Relaxed);
-            }
-            AttachmentError::from(error)
-        })?;
-        Ok(PendingIngress {
-            inner: Arc::downgrade(&self.inner),
-            request: request.cloned(),
-            target,
-            bridge: bridge.clone(),
-            generation: queues.generation,
-            sink,
-            packet: Some(packet),
+    // The fixed capture addresses may include a family added solely for
+    // private routing. Check the exact Ordinary request before queueing.
+    if target == RelayTargetId::MULLVAD
+        && source.is_some_and(|source| {
+            !attempt
+                .and_then(|attempt| attempt.configuration.as_ref())
+                .or(request)
+                .is_some_and(|configuration| {
+                    configuration
+                        .target_config
+                        .addresses
+                        .iter()
+                        .any(|assigned| assigned.is_ipv4() == source.is_ipv4())
+                })
         })
+    {
+        return Err(AttachmentError::Invalid);
     }
+    let queues = bridge.queues.lock().expect("attachment queues");
+    if queues.retired {
+        return Err(AttachmentError::Stale);
+    }
+    let packet = copy(inner.application.as_ref()).map_err(|error| {
+        if error == RelayFlowError::Full {
+            inner.admission_refusals.fetch_add(1, Ordering::Relaxed);
+        }
+        AttachmentError::from(error)
+    })?;
+    Ok(PendingIngress {
+        inner: Arc::downgrade(inner),
+        request: request.cloned(),
+        target,
+        bridge: bridge.clone(),
+        generation: queues.generation,
+        sink,
+        packet: Some(packet),
+    })
+}
+
+impl CaptureLease {
     /// Checked Local sink authority, independent of every target's readiness.
     pub fn capability(&self) -> Option<RelayCapture> {
         let state = self.inner.state.lock().expect("attachment state");
@@ -1830,6 +1928,9 @@ fn epoch_revoker(
 }
 
 impl CaptureEpochChange {
+    pub(crate) fn predecessor_request(&self) -> Option<PendingCaptureRequest> {
+        self.previous_config.clone().map(PendingCaptureRequest)
+    }
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -2229,6 +2330,7 @@ impl TransportReceive {
                         return match packet {
                             OutboundPacket::Ordinary(bytes) => attempt.packet(bytes),
                             OutboundPacket::Original(original) => attempt.original_packet(original),
+                            OutboundPacket::Pinned(packet) => Ok(packet),
                         }
                         .map_err(Into::into);
                     }
@@ -2248,6 +2350,16 @@ impl TransportSend {
     /// Already-owned return bytes wait for capacity or exact retirement. A watch
     /// subscription precedes the locked recheck, so dequeue/close cannot be lost.
     pub async fn send_packet(&self, packet: RelayPacket) -> Result<(), AttachmentError> {
+        // Only a private tuple registered before its first wire fragment can
+        // take this carrier's return packet away from the ordinary descriptor.
+        let mut output = self.managed_dns_return(packet)?;
+        while let Some(packet) = output.pop_front() {
+            self.send_ordinary_packet(packet).await?;
+        }
+        Ok(())
+    }
+
+    async fn send_ordinary_packet(&self, packet: RelayPacket) -> Result<(), AttachmentError> {
         let mut changed = self.control.attempt.bridge.changed.subscribe();
         let mut packet = Some(packet);
         loop {

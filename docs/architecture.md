@@ -392,6 +392,16 @@ not acquire Home authority. Connected UDP passthrough and unprotected TCP
 upstreams are unchanged. The system authority uses the same joined-preparation
 mechanism and credited message/reply storage, and closes with the capture owner.
 
+For enabled managed Home on Android 10+, the capture owner projects one fixed
+DNS endpoint separately from the ordered original resolvers. The original
+list remains scoped to the DNS phase and the current observed capture; the
+endpoint itself has no routing or physical authority. Managed Partial uses
+the same observation gate as full capture, but retains Partial traffic rules.
+An exact observed profile can acknowledge a new target request without
+replacing the descriptor or the independent Home data admission. Phase edges
+retire old DNS scopes even when the descriptor is unchanged. Real changes to
+MTU, routes, address families or exclusions still require a new observed epoch.
+
 The daemon's Android DNS adapter has a separate grant from app forwarding. With
 Mullvad off, stock default-network I/O requires both an idle service epoch and
 no native capture reservation. The service monitor and broker guard hold that
@@ -409,7 +419,13 @@ admit upstream I/O until the tunnel is Connected and the resolver cache matches
 Android's live VPN default. The secured grant retains that network and service
 epoch. A resolution carries its grant into HTTPS connection setup and the HTTP
 connection task, so neither retries nor a cached connection can use a retired
-route. Stable Secured uses the upstream default-network sockets without bypass.
+route. GeoIP prepares the unconnected TCP descriptor on that grant's exact
+kernel interface before connect; netd VPN network selection alone can still
+fall through. Managed Disconnected uses the authorized protected physical
+network. Stable Secured selects the observed VPN interface without bypass.
+Revoking target or route authority retires pending and cached connections even
+if the socket is not ready. The interface pin also constrains autonomous TCP
+retries while cancellation propagates. A failed pin never retries unbound.
 
 Managed selection and current Local routes are initialized before tunnel startup.
 Normal Connect/Reconnect commands go directly to the upstream tunnel state machine;

@@ -106,7 +106,13 @@ internal class HomeMatrixFixtureTest(
 internal class HomeMatrixInputsTest(private val args: Bundle) {
     val mullvad = switch("mullvad")
     val lockdown = switch("lockdown")
+    val witnessInvertedOff =
+        args.getString("home_witness_inverted_off")?.let {
+            require(it == "on" && !mullvad && lockdown)
+            true
+        } ?: false
     val family = required("family").toInt().also { require(it == 4 || it == 6) }
+    val managedDnsAlias: String = managedDnsAlias(args.getString("home_colliding_resolver"))
     val familyBytes = if (family == 4) 4 else 16
     val endpoints = mapOf(4 to address("home_peer4", 4), 6 to address("home_peer6", 6))
     val ordinary = address("home_ordinary$family", family)
@@ -130,6 +136,14 @@ internal class HomeMatrixInputsTest(private val args: Bundle) {
             "off" -> false
             else -> error("Invalid matrix switch: $key")
         }
+
+    private fun managedDnsAlias(collision: String?): String {
+        if (collision == null) return "198.18.0.53"
+        require(
+            collision == "198.18.0.53" && !mullvad && lockdown && witnessInvertedOff && family == 4
+        )
+        return "198.18.0.54"
+    }
 
     private fun required(key: String): String =
         checkNotNull(args.getString(key)) {

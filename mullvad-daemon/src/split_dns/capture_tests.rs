@@ -9,6 +9,7 @@ use crate::{
 use std::net::SocketAddr;
 use talpid_lan_forwarder::{Flow, packet};
 use talpid_netstack::buffer_budget::BufferBudget;
+use talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
 
 struct FailingHome;
 
@@ -110,4 +111,39 @@ async fn split_dns_capture_review_close_releases_all_owners_on_home_error() {
         "packet receiver retained after Home close error"
     );
     assert!(futures::poll!(Box::pin(system.io.closed())).is_ready());
+}
+
+#[test]
+fn home_admission_managed_alias_candidate_is_explicit_and_never_claims_a_different_destination() {
+    let mut dns = CaptureDns::new(
+        partial_dns_authority(),
+        Arc::new(BufferBudget::new(1024 * 1024)),
+        Arc::new(FailingHome),
+    );
+    let outside = "192.0.2.53".parse().unwrap();
+    let alternative = "198.18.0.54".parse().unwrap();
+    let packet = |peer| {
+        packet::udp_reply(
+            Flow {
+                source: SocketAddr::new(peer, 53),
+                destination: "172.27.1.1:49699".parse().unwrap(),
+                transport: Transport::Udp,
+            },
+            b"not framed here",
+        )
+        .unwrap()
+    };
+    let alias = packet(MANAGED_HOME_DNS);
+    let other = packet(outside);
+    assert!(!dns.candidate(&alias, &[]));
+    dns.set_managed_home_dns(Some((MANAGED_HOME_DNS, &[outside])));
+    assert!(dns.candidate(&alias, &[]));
+    assert!(!dns.candidate(&other, &[MANAGED_HOME_DNS]));
+    let retired = dns.managed.as_ref().unwrap().clone();
+    dns.set_managed_home_dns(Some((alternative, &[outside])));
+    assert!(!retired.current());
+    assert!(dns.candidate(&packet(alternative), &[]));
+    assert!(!dns.candidate(&alias, &[]));
+    dns.set_managed_home_dns(None);
+    assert!(!dns.candidate(&packet(alternative), &[]));
 }
