@@ -137,16 +137,6 @@ impl CaptureExpectation {
             && observation.interface_name == self.interface_name
     }
 
-    fn matches_successor(
-        &self,
-        previous: &CaptureNetworkObservation,
-        candidate: &CaptureNetworkObservation,
-    ) -> bool {
-        self.matches_configuration(candidate)
-            && candidate.routes == previous.routes
-            && candidate.addresses == previous.addresses
-    }
-
     fn matches_configuration(&self, observation: &CaptureNetworkObservation) -> bool {
         self.matches(observation)
             && observation.addresses.len() == self.addresses.len()
@@ -514,7 +504,7 @@ impl CaptureNetworkFeed {
             return false;
         }
         let candidate = expected
-            .matches_successor(&previous, &observation)
+            .matches_configuration(&observation)
             .then(|| Arc::new(observation));
         Self::set_state(
             generation,
