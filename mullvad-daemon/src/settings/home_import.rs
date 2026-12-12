@@ -2,7 +2,7 @@
 
 use super::{
     SettingsPersister,
-    home_tunnel::{Credentials, Vault},
+    home_tunnel::{Credentials, Vault, validate_import_candidate},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ipnetwork::IpNetwork;
@@ -420,9 +420,8 @@ impl Imports {
         draft: Draft,
         expected: &LocalNetworkAccess,
     ) -> Result<Preview, ImportError> {
-        let mut next = expected.clone();
-        next.home_tunnels = vec![draft.profile.clone()];
-        next.validate().map_err(|_| ImportError::Policy)?;
+        validate_import_candidate(expected, draft.profile.clone())
+            .map_err(|_| ImportError::Policy)?;
         let id = Uuid::new_v4();
         self.0 = Some(Pending {
             id,

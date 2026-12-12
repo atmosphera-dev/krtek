@@ -103,6 +103,20 @@ pub trait Vault: Send + Sync {
     fn discard(&self, reference: CredentialRef);
 }
 
+pub(super) fn validate_import_candidate(
+    current: &LocalNetworkAccess,
+    mut profile: HomeTunnel,
+) -> Result<LocalNetworkAccess, LocalPolicyError> {
+    // Replacing the one profile must not orphan policy references to its ID.
+    if let Some(existing) = current.home_tunnels.first() {
+        profile.id = existing.id;
+    }
+    let mut next = current.clone();
+    next.home_tunnels = vec![profile];
+    next.validate()?;
+    Ok(next)
+}
+
 impl SettingsPersister {
     /// Commit metadata only after an immutable, authenticated secret has been
     /// staged. Keep the old reference through disk persistence and publication.
@@ -117,14 +131,11 @@ impl SettingsPersister {
         if expected != current {
             return Err(Error::UpdateFailed(Box::new(LocalPolicyError::Conflict)));
         }
-        let previous = current.home_tunnels.first().map(CredentialRef::from);
-        profile.id = previous.map_or_else(Uuid::new_v4, |reference| reference.profile);
+        profile.id = Uuid::new_v4();
         profile.secret_ref = Uuid::new_v4();
-        let reference = CredentialRef::from(&profile);
-        let mut next = current.clone();
-        next.home_tunnels = vec![profile];
-        next.validate()
+        let next = validate_import_candidate(current, profile)
             .map_err(|err| Error::UpdateFailed(Box::new(err)))?;
+        let reference = CredentialRef::from(&next.home_tunnels[0]);
         vault
             .stage(reference, &credentials)
             .map_err(|err| Error::UpdateFailed(Box::new(err)))?;
