@@ -813,7 +813,10 @@ mod tests {
     #[test]
     fn home_admission_saved_home_expands_an_ipv4_only_capture_without_mutating_target() {
         use talpid_tunnel::tun_provider::{blocking_config, transport};
-        let mut target = blocking_config();
+        let mut target = blocking_config(
+            #[cfg(target_os = "windows")]
+            std::path::PathBuf::new(),
+        );
         target.addresses = vec!["10.64.1.2".parse().unwrap()];
         target.ipv6_gateway = None;
         target.routes = vec!["0.0.0.0/0".parse().unwrap()];
