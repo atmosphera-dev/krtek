@@ -60,6 +60,8 @@ impl HomePolicy {
         platform: LocalNetworkPlatform,
     ) -> JoinHandle<io::Result<()>> {
         let policy = self.clone();
+        // Restart also needs the currently committed intent, which can be unchanged.
+        self.changed.notify_one();
         tokio::spawn(async move {
             let mut processed = None;
             loop {
