@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="main_mascot_both_placeholder"
-          type="drawable">@drawable/settings_mascot_placeholder</item>
+          type="drawable">@drawable/krtek_mascot</item>
     <item name="main_mascot_mullvad_placeholder"
-          type="drawable">@drawable/settings_mascot_placeholder</item>
+          type="drawable">@drawable/krtek_mascot</item>
     <item name="main_mascot_wireguard_placeholder"
-          type="drawable">@drawable/settings_mascot_placeholder</item>
+          type="drawable">@drawable/krtek_mascot</item>
 </resources>

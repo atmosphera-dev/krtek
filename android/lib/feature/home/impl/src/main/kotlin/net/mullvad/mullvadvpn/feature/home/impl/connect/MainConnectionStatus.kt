@@ -39,7 +39,7 @@ internal enum class MainConnectionStatus(@StringRes val label: Int) {
 }
 
 internal enum class MainMascotColouring(@DrawableRes val drawable: Int) {
-    Dark(R.drawable.main_mascot_dark_placeholder),
+    Sketch(R.drawable.main_mascot_sketch),
     Mullvad(R.drawable.main_mascot_mullvad_placeholder),
     WireGuard(R.drawable.main_mascot_wireguard_placeholder),
     Both(R.drawable.main_mascot_both_placeholder),
@@ -106,7 +106,7 @@ internal fun mascotColouring(
             MainMascotColouring.Both
         mullvad == MainConnectionStatus.Connected -> MainMascotColouring.Mullvad
         wireGuard == MainConnectionStatus.Connected -> MainMascotColouring.WireGuard
-        else -> MainMascotColouring.Dark
+        else -> MainMascotColouring.Sketch
     }
 
 @StringRes

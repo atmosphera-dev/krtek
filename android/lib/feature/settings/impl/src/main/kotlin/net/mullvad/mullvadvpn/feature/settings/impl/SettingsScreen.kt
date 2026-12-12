@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -284,18 +283,11 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsMascot() {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(
-            painterResource(R.drawable.settings_mascot_placeholder),
-            contentDescription = null,
-            modifier = Modifier.fillMaxWidth().height(SettingsMascotHeight),
-        )
-        Text(
-            stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.positive,
-        )
-    }
+    Image(
+        painterResource(R.drawable.settings_mascot_blueprint),
+        contentDescription = null,
+        modifier = Modifier.fillMaxWidth().height(SettingsMascotHeight),
+    )
 }
 
 @Composable
