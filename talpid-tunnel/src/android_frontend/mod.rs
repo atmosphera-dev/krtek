@@ -490,7 +490,7 @@ fn dispatch<A: LocalAuthority>(
     let destination = ip.destination()?;
     // Split DNS releases a checked Ordinary original, not a new route lookup.
     let selected = if matches!(ingress, Ingress::Original(_))
-        || observation.dns_servers.contains(&destination)
+        || route_to_ordinary_resolver(observation.dns_servers.contains(&destination), bytes)
     {
         CaptureDisposition::Tunnel(RelayTargetId::MULLVAD)
     } else {
@@ -531,6 +531,23 @@ fn dispatch<A: LocalAuthority>(
         CaptureDisposition::Drop(_) => {}
     }
     None
+}
+
+fn route_to_ordinary_resolver(advertised_resolver: bool, bytes: &[u8]) -> bool {
+    use talpid_lan_forwarder::{Transport, packet, packet_receiver::dns_endpoints};
+
+    if !advertised_resolver {
+        return false;
+    }
+    if let Ok(packet) = packet::parse(bytes) {
+        return matches!(
+            (packet.flow.transport, packet.flow.destination.port()),
+            (_, 53) | (Transport::Tcp, 853)
+        );
+    }
+    // Preserve the Ordinary path when the port can't be proven, including for
+    // all fragments of a possible DNS packet. Don't split a datagram by path.
+    !matches!(dns_endpoints(bytes), Ok(None))
 }
 
 fn drain_reply(
