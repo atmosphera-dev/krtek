@@ -58,7 +58,6 @@
     <string name="auth_failed">Konto konnte nicht authentifiziert werden. Bitte senden Sie einen Problembericht.</string>
     <string name="authentication">Authentifizierung</string>
     <string name="auto_connect_and_lockdown_mode">Automatische Verbindung &amp; Sperrmodus</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Gewährleistet, dass sich das Gerät immer im VPN-Tunnel befindet.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Nachdem Sie unten auf „VPN-Einstellungen öffnen“ geklickt haben, klicken Sie auf das Zahnrad neben „Krtek“.</string>
     <string name="auto_connect_carousel_first_slide_top_text">Die Einstellungen für die automatische Verbindung und den Sperrmodus finden Sie in den Android-Systemeinstellungen. Folgen Sie dieser Anleitung, um eine oder beide Einstellungen zu aktivieren.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Um die automatische Verbindung zu aktivieren, klicken Sie auf den Kippschalter neben „Always-on VPN“.</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Patch konnte nicht geparst werden</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Unbekannter oder verbotener Schlüssel „%1$s“</string>
     <string name="settings_patch_success">Import erfolgreich, Überschreibungen aktiv</string>
-    <string name="settings_vpn">VPN-Einstellungen</string>
     <string name="share">Teilen …</string>
     <string name="show_account_number">Kontonummer anzeigen</string>
     <string name="show_system_apps">System-Apps anzeigen</string>

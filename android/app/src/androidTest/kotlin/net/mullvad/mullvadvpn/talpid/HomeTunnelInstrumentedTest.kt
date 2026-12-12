@@ -206,8 +206,7 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
 
     fun open() {
         clickTag("top_bar_settings_button_test_tag")
-        clickTag("vpn_settings_cell_test_tag", scroll = true)
-        clickTag("local_network_sharing_entry", scroll = true)
+        clickTag("wireguard_settings_entry", scroll = true)
     }
 
     fun denyFirstScan() {

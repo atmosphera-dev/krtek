@@ -2,33 +2,16 @@ package net.mullvad.mullvadvpn.lib.ui.theme.color
 
 import androidx.compose.ui.graphics.Color
 
-internal object PaletteTokens {
-
-    // Brand
-    // Basic
-    val Blue = Color(0xFF294D73)
-    val DarkBlue = Color(0xFF192E45)
-    val Red = Color(0xFFE34039)
-    val Green = Color(0xFF44AD4D)
-
-    // Mole
-    val Nose = Color(0xFFFFCD86)
-    val Fur = Color(0xFFD2943B)
-    val Yellow = Color(0xFFFFD524)
-
-    // DarkerBlue - mainly used as alternative contrast colors such as card background
-    val DarkerBlue10 = Color(0xFF101823)
-    val DarkerBlue50 = Color(0xFF192638)
-
-    // White
-    val MullvadWhite = Color(0xFFF8F7F1)
-    val White = Color(0xFFFFFFFF)
-
-    // Black
+object PaletteTokens {
     val Black = Color(0xFF000000)
-
-    // Disabled container colors
-    val DisabledContainerPrimary = Color(0xFF1F3A57)
-    val DisabledContainerTertiary = Color(0xFF2A6148)
-    val DisabledContainerDestructive = Color(0xFF6A3540)
+    val Panel = Color(0xFF14120F)
+    val Edge = Color(0xFF221F1B)
+    val HatYellow = Color(0xFFF3C12E)
+    val NosePink = Color(0xFFF2A79A)
+    val Ink = Color(0xFFF5EFE6)
+    val Value = Color(0xFFA59B8F)
+    val Chevron = Color(0xFF6E655B)
+    val ControlOutline = Color(0xFF544C40)
+    val RaisedPanel = Color(0xFF2E2A24)
+    val MapLand = Color(0xFF24201B)
 }

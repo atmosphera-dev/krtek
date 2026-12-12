@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import net.mullvad.mullvadvpn.lib.map.internal.toFloatArray
+import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
 
 @Immutable
 data class GlobeColors(
@@ -22,7 +23,7 @@ object GlobeDefaults {
     @Composable
     fun colors() =
         GlobeColors(
-            landColor = MaterialTheme.colorScheme.primary,
+            landColor = PaletteTokens.MapLand,
             oceanColor = MaterialTheme.colorScheme.surface,
             backgroundColor = MaterialTheme.colorScheme.tertiary,
         )

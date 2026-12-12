@@ -58,7 +58,6 @@
     <string name="auth_failed">Impossibile autenticare l\'account. Invia una segnalazione del problema.</string>
     <string name="authentication">Autenticazione</string>
     <string name="auto_connect_and_lockdown_mode">Modalità di connessione automatica e blocco</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Assicurati che il dispositivo sia sempre collegato al tunnel VPN.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Dopo aver cliccato sul pulsante \"Vai alle impostazioni VPN\" in basso, clicca sulla rotella accanto al nome \"Krtek\".</string>
     <string name="auto_connect_carousel_first_slide_top_text">Le impostazioni della modalità di Connessione automatica e di Blocco si trovano nelle impostazioni del sistema Android. Segui questa guida per abilitare una o entrambe.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Per abilitare la connessione automatica, clicca sull\'interruttore accanto a \"VPN sempre attiva\".</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Impossibile analizzare la patch</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Chiave \"%1$s\" sconosciuta o vietata</string>
     <string name="settings_patch_success">Importazione riuscita, sovrascritture attiva</string>
-    <string name="settings_vpn">Impostazioni VPN</string>
     <string name="share">Condividi…</string>
     <string name="show_account_number">Mostra numero di account</string>
     <string name="show_system_apps">Mostra app di sistema</string>

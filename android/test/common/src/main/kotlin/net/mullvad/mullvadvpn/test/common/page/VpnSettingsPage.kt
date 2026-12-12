@@ -15,7 +15,6 @@ import net.mullvad.mullvadvpn.test.common.extension.findObjectWithTimeout
 
 class VpnSettingsPage internal constructor() : Page() {
     private val vpnSettingsSelector = By.res(LAZY_LIST_VPN_SETTINGS_TEST_TAG)
-    private val localNetworkSharingSelector = By.text("Local network sharing")
     private val inTunnelIpv6Selector = By.text("In-tunnel IPv6")
 
     override fun assertIsDisplayed() {
@@ -28,13 +27,6 @@ class VpnSettingsPage internal constructor() : Page() {
         val postQuantumSwitch = postQuantumCell.findObjectWithTimeout(By.res(SWITCH_TEST_TAG))
 
         assert(postQuantumSwitch.isChecked == enabled)
-    }
-
-    fun clickLocalNetworkSharing() {
-        val localNetworkSharingCell =
-            uiDevice.findObjectWithTimeout(localNetworkSharingSelector).parent
-
-        localNetworkSharingCell.click()
     }
 
     fun clickInTunnelIpv6Switch() {

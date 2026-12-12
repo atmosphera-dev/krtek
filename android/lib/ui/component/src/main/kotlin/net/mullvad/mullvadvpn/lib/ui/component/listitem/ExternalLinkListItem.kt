@@ -9,6 +9,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
@@ -21,6 +22,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
 
 @Preview
 @Composable
@@ -51,6 +53,7 @@ fun ExternalLinkListItem(
     isRowEnabled: Boolean = true,
     onClick: () -> Unit,
     testTag: String? = null,
+    leadingIconTint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     MullvadListItem(
         modifier = modifier,
@@ -74,6 +77,7 @@ fun ExternalLinkListItem(
                         imageVector = leadingIcon,
                         modifier = Modifier.padding(end = Dimens.smallPadding),
                         contentDescription = null,
+                        tint = leadingIconTint,
                     )
             }
         },
@@ -89,6 +93,7 @@ fun ExternalLinkListItem(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                 contentDescription = stringResource(R.string.external_link),
+                tint = PaletteTokens.Chevron,
             )
         },
     )

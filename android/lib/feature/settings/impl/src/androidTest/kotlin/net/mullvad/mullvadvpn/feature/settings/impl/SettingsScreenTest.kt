@@ -1,16 +1,22 @@
 package net.mullvad.mullvadvpn.feature.settings.impl
 
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import de.mannodermaus.junit5.compose.ComposeContext
-import io.mockk.MockKAnnotations
-import net.mullvad.mullvadvpn.lib.common.Lc
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import net.mullvad.mullvadvpn.core.NavKey2
+import net.mullvad.mullvadvpn.feature.settings.api.PrivacyPolicyNavKey
 import net.mullvad.mullvadvpn.lib.common.toLc
 import net.mullvad.mullvadvpn.lib.model.MultihopMode
+import net.mullvad.mullvadvpn.lib.ui.tag.LAZY_LIST_TEST_TAG
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
-import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 
@@ -18,111 +24,77 @@ import org.junit.jupiter.api.extension.RegisterExtension
 class SettingsScreenTest {
     @JvmField @RegisterExtension val composeExtension = createEdgeToEdgeComposeExtension()
 
-    @BeforeEach
-    fun setup() {
-        MockKAnnotations.init(this)
-    }
-
-    private fun ComposeContext.initScreen(
-        state: Lc<Unit, SettingsUiState>,
-        onVpnSettingCellClick: () -> Unit = {},
-        onSplitTunnelingCellClick: () -> Unit = {},
-        onAppInfoClick: () -> Unit = {},
-        onReportProblemCellClick: () -> Unit = {},
-        onApiAccessClick: () -> Unit = {},
-        onMultihopClick: () -> Unit = {},
-        onDaitaClick: () -> Unit = {},
-        onBackClick: () -> Unit = {},
-        onNotificationSettingsCellClick: () -> Unit = {},
-    ) {
+    @Test
+    fun settingsRowsOpenTheirOwnDestinationsAndBareExternalUrls() = composeExtension.use {
+        val destinations = mutableListOf<NavKey2>()
+        val uriHandler = RecordingUriHandler()
         setContentWithTheme {
-            SettingsScreen(
-                state = state,
-                onVpnSettingCellClick = onVpnSettingCellClick,
-                onSplitTunnelingCellClick = onSplitTunnelingCellClick,
-                onAppInfoClick = onAppInfoClick,
-                onReportProblemCellClick = onReportProblemCellClick,
-                onApiAccessClick = onApiAccessClick,
-                onMultihopClick = onMultihopClick,
-                onDaitaClick = onDaitaClick,
-                onBackClick = onBackClick,
-                onNotificationSettingsCellClick = onNotificationSettingsCellClick,
-            )
+            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                SettingsScreen(
+                    loggedInState().toLc(),
+                    onNavigate = { destinations.add(it) },
+                    onBack = {},
+                )
+            }
         }
+        val labels =
+            listOf(
+                "WireGuard settings",
+                "Split DNS",
+                "Privacy policy",
+                "Report a problem",
+                "FAQs & Guides",
+            )
+        labels.forEach { label ->
+            onNodeWithTag(LAZY_LIST_TEST_TAG).performScrollToNode(hasText(label))
+            onNodeWithText(label).performClick()
+        }
+        assertEquals(
+            listOf(
+                "net.mullvad.mullvadvpn.feature.lansharing.api.WireGuardSettingsNavKey",
+                "net.mullvad.mullvadvpn.feature.lansharing.api.SplitDnsNavKey",
+            ),
+            destinations.dropLast(1).map { it.javaClass.name },
+        )
+        assertEquals(PrivacyPolicyNavKey(false), destinations.last())
+        assertEquals(
+            listOf(
+                "https://github.com/atmosphera-dev/krtek/issues/new",
+                "https://github.com/atmosphera-dev/krtek/wiki",
+            ),
+            uriHandler.opened,
+        )
     }
 
     @Test
-    @OptIn(ExperimentalMaterial3Api::class)
-    fun testLoggedInState() = composeExtension.use {
-        // Arrange
-        initScreen(
-            state =
-                SettingsUiState(
-                        appVersion = "",
-                        isLoggedIn = true,
-                        isSupportedVersion = true,
-                        isPlayBuild = false,
-                        isDaitaEnabled = false,
-                        splitTunnelingIsActive = true,
-                        multihopMode = MultihopMode.NEVER,
-                        showMigrationGuideNotificationDot = false,
-                    )
-                    .toLc()
-        )
-        // Assert
-        onNodeWithText("VPN settings").assertExists()
-        onNodeWithText("Split tunneling").assertExists()
-        onNodeWithText("App info").assertExists()
-        onNodeWithText("API access").assertExists()
+    fun privacyPolicyOpensCurrentMullvadPolicy() = composeExtension.use {
+        val uriHandler = RecordingUriHandler()
+        setContentWithTheme {
+            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                PrivacyPolicyScreen(isPlayBuild = false, onBack = {})
+            }
+        }
+        onNodeWithText("Mullvad's privacy policy").performClick()
+        assertEquals(listOf("https://mullvad.net/help/privacy-policy/"), uriHandler.opened)
     }
 
-    @Test
-    @OptIn(ExperimentalMaterial3Api::class)
-    fun testLoggedOutState() = composeExtension.use {
-        // Arrange
-        initScreen(
-            state =
-                SettingsUiState(
-                        appVersion = "",
-                        isLoggedIn = false,
-                        isSupportedVersion = true,
-                        isPlayBuild = false,
-                        multihopMode = MultihopMode.NEVER,
-                        isDaitaEnabled = false,
-                        splitTunnelingIsActive = false,
-                        showMigrationGuideNotificationDot = false,
-                    )
-                    .toLc()
+    private fun loggedInState() =
+        SettingsUiState(
+            appVersion = "2026.12",
+            isLoggedIn = true,
+            splitTunnelingIsActive = false,
+            isSupportedVersion = false,
+            isDaitaEnabled = false,
+            isPlayBuild = false,
+            multihopMode = MultihopMode.WHEN_NEEDED,
+            showMigrationGuideNotificationDot = false,
         )
-        // Assert
-        onNodeWithText("VPN settings").assertDoesNotExist()
-        onNodeWithText("Split tunneling").assertDoesNotExist()
-        onNodeWithText("App info").assertExists()
-        onNodeWithText("API access").assertExists()
-    }
 
-    @Test
-    @OptIn(ExperimentalMaterial3Api::class)
-    fun testLoggedOutAndSplitTunnelingActiveState() = composeExtension.use {
-        // Arrange
-        initScreen(
-            state =
-                SettingsUiState(
-                        appVersion = "",
-                        isLoggedIn = false,
-                        isSupportedVersion = true,
-                        isPlayBuild = false,
-                        multihopMode = MultihopMode.NEVER,
-                        isDaitaEnabled = false,
-                        splitTunnelingIsActive = true,
-                        showMigrationGuideNotificationDot = false,
-                    )
-                    .toLc()
-        )
-        // Assert
-        onNodeWithText("VPN settings").assertDoesNotExist()
-        onNodeWithText("Split tunneling").assertExists()
-        onNodeWithText("App info").assertExists()
-        onNodeWithText("API access").assertExists()
+    private class RecordingUriHandler : UriHandler {
+        val opened = mutableListOf<String>()
+
+        override fun openUri(uri: String) {
+            opened.add(uri)
+        }
     }
 }

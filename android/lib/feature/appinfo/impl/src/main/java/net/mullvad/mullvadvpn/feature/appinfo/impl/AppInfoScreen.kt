@@ -1,24 +1,20 @@
 package net.mullvad.mullvadvpn.feature.appinfo.impl
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,22 +22,22 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.appinfo.api.ChangelogNavKey
 import net.mullvad.mullvadvpn.feature.multihopmigration.api.MultihopMigrationNavKey
+import net.mullvad.mullvadvpn.feature.problemreport.api.ProblemReportNavKey
 import net.mullvad.mullvadvpn.lib.common.Lc
-import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
 import net.mullvad.mullvadvpn.lib.common.compose.dropUnlessResumed
-import net.mullvad.mullvadvpn.lib.common.compose.safeOpenUri
-import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
 import net.mullvad.mullvadvpn.lib.model.MultihopMigrationData
 import net.mullvad.mullvadvpn.lib.model.SplitFilterMigration
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
-import net.mullvad.mullvadvpn.lib.ui.component.listitem.ExternalLinkListItem
+import net.mullvad.mullvadvpn.lib.ui.component.listitem.InfoListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.resource.R
+import net.mullvad.mullvadvpn.lib.ui.tag.APP_INFO_LIST_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
@@ -56,10 +52,9 @@ private fun PreviewAppInfoScreen(
     AppTheme {
         AppInfo(
             state = state,
-            snackbarHostState = SnackbarHostState(),
             onBackClick = {},
             navigateToChangelog = {},
-            openAppListing = {},
+            navigateToReport = {},
             navigateToMultihopMigrationGuide = {},
         )
     }
@@ -71,25 +66,11 @@ fun AppInfo(navigator: Navigator) {
     val vm = koinViewModel<AppInfoViewModel>()
     val state by vm.uiState.collectAsStateWithLifecycle()
 
-    val uriHandler = LocalUriHandler.current
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    CollectSideEffectWithLifecycle(vm.uiSideEffect) { sideEffect ->
-        when (sideEffect) {
-            is AppInfoSideEffect.OpenUri -> {
-                uriHandler.safeOpenUri(sideEffect.uri.toString()).onLeft {
-                    snackbarHostState.showSnackbarImmediately(message = sideEffect.errorMessage)
-                }
-            }
-        }
-    }
-
     AppInfo(
         state = state,
-        snackbarHostState = snackbarHostState,
         onBackClick = dropUnlessResumed { navigator.goBack() },
         navigateToChangelog = dropUnlessResumed { navigator.navigate(ChangelogNavKey()) },
-        openAppListing = dropUnlessResumed { vm.openAppListing() },
+        navigateToReport = dropUnlessResumed { navigator.navigate(ProblemReportNavKey) },
         navigateToMultihopMigrationGuide =
             dropUnlessResumed { splitFilterMigration ->
                 navigator.navigate(
@@ -109,10 +90,9 @@ fun AppInfo(navigator: Navigator) {
 @Composable
 fun AppInfo(
     state: Lc<Unit, AppInfoUiState>,
-    snackbarHostState: SnackbarHostState,
     onBackClick: () -> Unit,
     navigateToChangelog: () -> Unit,
-    openAppListing: () -> Unit,
+    navigateToReport: () -> Unit,
     navigateToMultihopMigrationGuide: (SplitFilterMigration) -> Unit,
 ) {
     ScaffoldWithSmallTopBar(
@@ -120,10 +100,10 @@ fun AppInfo(
         navigationIcon = {
             unlessIsDetail { NavigateBackIconButton(onNavigateBack = onBackClick) }
         },
-        snackbarHostState = snackbarHostState,
     ) { modifier ->
-        val scrollState = rememberScrollState()
-        Column(
+        val scrollState = rememberLazyListState()
+        LazyColumn(
+            state = scrollState,
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier =
                 modifier
@@ -131,19 +111,20 @@ fun AppInfo(
                         state = scrollState,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
                     )
-                    .verticalScroll(state = scrollState)
-                    .animateContentSize()
+                    .testTag(APP_INFO_LIST_TEST_TAG)
                     .padding(horizontal = Dimens.sideMarginNew),
         ) {
             when (state) {
-                is Lc.Loading -> Loading()
+                is Lc.Loading -> item { Loading() }
                 is Lc.Content ->
-                    AppInfoContent(
-                        state = state.value,
-                        navigateToChangelog = navigateToChangelog,
-                        openAppListing = openAppListing,
-                        navigateToMultihopMigrationGuide = navigateToMultihopMigrationGuide,
-                    )
+                    item {
+                        AppInfoContent(
+                            state = state.value,
+                            navigateToChangelog = navigateToChangelog,
+                            navigateToReport = navigateToReport,
+                            navigateToMultihopMigrationGuide = navigateToMultihopMigrationGuide,
+                        )
+                    }
             }
         }
     }
@@ -153,51 +134,48 @@ fun AppInfo(
 private fun AppInfoContent(
     state: AppInfoUiState,
     navigateToChangelog: () -> Unit,
-    openAppListing: () -> Unit,
+    navigateToReport: () -> Unit,
     navigateToMultihopMigrationGuide: (SplitFilterMigration) -> Unit,
 ) {
-    Column(modifier = Modifier.padding(bottom = Dimens.smallPadding).animateContentSize()) {
+    ListGroup(modifier = Modifier.padding(bottom = Dimens.smallPadding)) {
         ChangelogRow(navigateToChangelog)
         if (state.splitFilterMigration != null) {
-            HorizontalDivider()
             MultihopMigrationRow(
                 showMigrationGuideNotificationDot = state.showMigrationGuideNotificationDot,
                 onClick = { navigateToMultihopMigrationGuide(state.splitFilterMigration) },
             )
         }
-        HorizontalDivider()
-        AppVersionRow(state, openAppListing)
+        AppVersionRow(state)
+        NavigationListItem(
+            title = stringResource(R.string.report_a_problem),
+            onClick = navigateToReport,
+            position = Position.Middle,
+        )
     }
 }
 
 @Composable
-private fun AppVersionRow(state: AppInfoUiState, openAppListing: () -> Unit) {
-    Column {
-        ExternalLinkListItem(
-            title = stringResource(id = R.string.version),
-            subtitle = state.version.currentVersion,
-            subTitleTextDirection = TextDirection.Ltr,
-            showWarning = !state.version.isSupported,
-            position = Position.Bottom,
-            onClick = openAppListing,
-        )
-
-        if (!state.version.isSupported) {
-            Text(
-                text = stringResource(id = R.string.unsupported_version_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .padding(
-                            start = Dimens.cellStartPadding,
-                            end = Dimens.cellStartPadding,
-                            top = Dimens.smallPadding,
-                            bottom = Dimens.mediumPadding,
-                        ),
-            )
-        }
-    }
+private fun AppVersionRow(state: AppInfoUiState) {
+    InfoListItem(
+        position = Position.Middle,
+        content = {
+            Column {
+                Text(
+                    stringResource(R.string.version),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    state.version.currentVersion,
+                    style =
+                        MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -205,7 +183,7 @@ private fun ChangelogRow(navigateToChangelog: () -> Unit) {
     NavigationListItem(
         title = stringResource(R.string.changelog_title),
         onClick = navigateToChangelog,
-        position = Position.Top,
+        position = Position.Middle,
     )
 }
 

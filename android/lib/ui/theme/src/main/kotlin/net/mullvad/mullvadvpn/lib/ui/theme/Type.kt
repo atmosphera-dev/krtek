@@ -1,26 +1,35 @@
 package net.mullvad.mullvadvpn.lib.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import net.mullvad.mullvadvpn.lib.ui.theme.typeface.Atkinson
+import net.mullvad.mullvadvpn.lib.ui.theme.typeface.Fraunces
 
-/*
-The app currently uses the following text styles directly in the code:
-headlineLarge (32sp 700 weight) -> Used for title in Welcome and Login
-headlineSmall (24sp 600 weight) -> Used for title in OutOfTime, DeviceRevoked, ReportAProblem etc.
-titleLarge (22sp 600 weight) -> Used for Connection status and location
-titleMedium (16sp 600 weight) -> Used for cell header text and button text
-bodyLarge (16sp 400 weight) -> Used for title in two row cells and some other non-standard cells
-bodyMedium (14sp 400 weight) -> Used for descriptions in screens and descriptions for cells
-bodySmall (12sp 400 weight) -> Disclaimer texts and error texts under inputs
-labelLarge (14sp 500 weight) -> Cell that are not header cells, Dialog texts, device name and expiry
- */
-
-internal val MullvadMaterial3Typography =
+internal val LamplightTypography =
     with(Typography()) {
-        this.copy(
-            headlineLarge = headlineLarge.merge(fontWeight = FontWeight.Bold),
-            headlineSmall = headlineSmall.merge(fontWeight = FontWeight.SemiBold),
-            titleLarge = titleLarge.merge(fontWeight = FontWeight.SemiBold),
-            titleMedium = titleMedium.merge(fontWeight = FontWeight.SemiBold),
+        copy(
+            displayLarge = displayLarge.heading(),
+            displayMedium = displayMedium.heading(),
+            displaySmall = displaySmall.heading(),
+            headlineLarge = headlineLarge.heading(),
+            headlineMedium = headlineMedium.heading(),
+            headlineSmall = headlineSmall.heading(),
+            titleLarge = titleLarge.heading().copy(fontSize = 23.sp),
+            titleMedium = titleMedium.body(FontWeight.SemiBold),
+            titleSmall = titleSmall.heading().copy(fontSize = 17.sp),
+            bodyLarge = bodyLarge.body(),
+            bodyMedium = bodyMedium.body(),
+            bodySmall = bodySmall.body(),
+            labelLarge = labelLarge.body(),
+            labelMedium = labelMedium.body(),
+            labelSmall = labelSmall.body(),
         )
     }
+
+private fun TextStyle.heading() =
+    copy(fontFamily = Fraunces, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+
+private fun TextStyle.body(weight: FontWeight = FontWeight.Normal) =
+    copy(fontFamily = Atkinson, fontWeight = weight, letterSpacing = 0.sp)

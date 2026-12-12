@@ -1,6 +1,5 @@
 package net.mullvad.mullvadvpn.lib.ui.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
@@ -12,10 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.lib.ui.theme.color.ColorDarkTokens
 import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.Dimensions
 import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.defaultDimensions
+import net.mullvad.mullvadvpn.lib.ui.theme.shape.FieldShape
+import net.mullvad.mullvadvpn.lib.ui.theme.shape.GroupShape
 
 private val darkColorScheme =
     darkColorScheme(
@@ -59,10 +59,10 @@ private val darkColorScheme =
 
 val Shapes =
     Shapes(
-        small = RoundedCornerShape(4.dp),
-        medium = RoundedCornerShape(4.dp),
-        large = RoundedCornerShape(12.dp),
-        extraLarge = RoundedCornerShape(11.dp),
+        small = FieldShape,
+        medium = FieldShape,
+        large = GroupShape,
+        extraLarge = GroupShape,
     )
 
 val Dimens: Dimensions
@@ -94,7 +94,7 @@ private val LocalAppDimens = staticCompositionLocalOf { defaultDimensions }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    val typography = MullvadMaterial3Typography
+    val typography = LamplightTypography
     // Set dimensions and type scale based on configurations here
     val dimensions = defaultDimensions
 

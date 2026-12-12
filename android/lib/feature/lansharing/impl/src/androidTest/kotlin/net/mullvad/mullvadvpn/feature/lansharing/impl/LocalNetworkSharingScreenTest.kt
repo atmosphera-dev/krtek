@@ -9,7 +9,6 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -19,7 +18,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -78,6 +76,7 @@ class LocalNetworkSharingScreenTest {
         onBackClick: () -> Unit = {},
         policyActions: LocalPolicyActions = LocalPolicyActions(),
         sdkInt: Int = Build.VERSION.SDK_INT,
+        page: PolicySettingsPage = PolicySettingsPage.Local,
     ) {
         setContentWithTheme {
             LocalNetworkSharingScreen(
@@ -86,6 +85,7 @@ class LocalNetworkSharingScreenTest {
                 onLocalNetworkSharingEnable = onLocalNetworkSharingEnable,
                 policyActions = policyActions,
                 sdkInt = sdkInt,
+                page = page,
             )
         }
     }
@@ -97,6 +97,8 @@ class LocalNetworkSharingScreenTest {
 
         // Assert
         onNodeWithText("Local network sharing").assertExists()
+        onNodeWithTag("home_tunnel_add").assertDoesNotExist()
+        onNodeWithTag("split_dns_enabled").assertDoesNotExist()
     }
 
     @Test
@@ -134,6 +136,7 @@ class LocalNetworkSharingScreenTest {
         initScreen(
             state = createDefaultUiState().copy(homeEditor = editor).toLc(),
             policyActions = LocalPolicyActions(home = { actions.add(it) }),
+            page = PolicySettingsPage.WireGuard,
         )
         onNodeWithTag("home_tunnel_route_0.0.0.0/0").assertIsOff().assertIsNotEnabled()
         onNodeWithTag("home_tunnel_route_::/0").assertIsOff().assertIsNotEnabled()
@@ -151,7 +154,10 @@ class LocalNetworkSharingScreenTest {
     @Test
     fun homeImportSheetDispatchesTheChosenMethod() = composeExtension.use {
         val actions = mutableListOf<HomeTunnelAction>()
-        initScreen(policyActions = LocalPolicyActions(home = { actions.add(it) }))
+        initScreen(
+            policyActions = LocalPolicyActions(home = { actions.add(it) }),
+            page = PolicySettingsPage.WireGuard,
+        )
         onNodeWithTag("home_tunnel_delete").assertDoesNotExist()
         onNodeWithTag("home_tunnel_add").performScrollTo().performClick()
         onNodeWithText(copy(R.string.home_tunnel_paste)).performClick()
@@ -170,6 +176,7 @@ class LocalNetworkSharingScreenTest {
                     state = state.value.toLc(),
                     onBackClick = {},
                     onLocalNetworkSharingEnable = {},
+                    page = PolicySettingsPage.WireGuard,
                     policyActions =
                         LocalPolicyActions(
                             home = { action ->
@@ -257,6 +264,7 @@ class LocalNetworkSharingScreenTest {
         initScreen(
             state = createDefaultUiState().copy(policy = policy).toLc(),
             policyActions = LocalPolicyActions(home = { actions.add(it) }),
+            page = PolicySettingsPage.WireGuard,
         )
         val delete = onNodeWithTag("home_tunnel_delete")
         delete.performScrollTo().performClick()
@@ -398,6 +406,7 @@ class LocalNetworkSharingScreenTest {
         var edits = 0
         var privateDns = 0
         initScreen(
+            page = PolicySettingsPage.SplitDns,
             state =
                 createDefaultUiState()
                     .copy(
@@ -415,9 +424,8 @@ class LocalNetworkSharingScreenTest {
                 ),
         )
         onNodeWithTag("split_dns_enabled").performScrollTo()
-        val addRule = onNodeWithTag("local_access_add_rule").fetchSemanticsNode().boundsInRoot
-        val dns = onNodeWithTag("split_dns_enabled").fetchSemanticsNode().boundsInRoot
-        assertTrue(dns.top >= addRule.bottom)
+        onNodeWithTag("local_access_add_rule").assertDoesNotExist()
+        onNodeWithTag("home_tunnel_add").assertDoesNotExist()
         onNodeWithText(copy(R.string.split_dns_enable)).assertExists()
         onNodeWithText(copy(R.string.split_dns_used_on_any_network)).assertExists()
         onNodeWithText("home").assertExists()
@@ -460,10 +468,8 @@ class LocalNetworkSharingScreenTest {
                             rules = listOf(LocalRuleStatus(homeRule.id, LocalRuleState.Forwarding)),
                         ),
                 )
-        initScreen(state = state.toLc(), sdkInt = sdkInt)
-        // The Local rule keeps its status; the Split DNS summary must not repeat it.
-        onAllNodesWithText(copy(R.string.local_access_forwarding)).assertCountEquals(1)
-        onNodeWithText(copy(R.string.local_access_forwarding)).performScrollTo().assertIsDisplayed()
+        initScreen(state = state.toLc(), sdkInt = sdkInt, page = PolicySettingsPage.SplitDns)
+        onNodeWithText(copy(R.string.local_access_forwarding)).assertDoesNotExist()
         onNodeWithText(copy(R.string.split_dns_used_on_any_network)).assertExists()
         val note = onNodeWithText(copy(R.string.split_dns_android_9_pause))
         if (sdkInt == 28) note.performScrollTo().assertIsDisplayed() else note.assertDoesNotExist()
@@ -477,6 +483,7 @@ class LocalNetworkSharingScreenTest {
         val draft =
             SplitDnsDraft.from(splitDns).copy(domains = listOf(SplitDnsDomainDraft("a", "HOME.")))
         initScreen(
+            page = PolicySettingsPage.SplitDns,
             state =
                 createDefaultUiState()
                     .copy(
@@ -510,6 +517,7 @@ class LocalNetworkSharingScreenTest {
     fun invalidSavedSplitDnsCanOnlyBeRepairedInItsEditor() = composeExtension.use {
         var edits = 0
         initScreen(
+            page = PolicySettingsPage.SplitDns,
             state =
                 createDefaultUiState()
                     .copy(

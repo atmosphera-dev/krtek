@@ -141,23 +141,22 @@ class VpnSettingsViewModelTest {
         }
 
     @Test
-    fun `when useCase systemVpnSettingsAvailable is true then uiState should be systemVpnSettingsAvailable=true`() =
-        runTest {
-            val systemVpnSettingsAvailable = true
+    fun `should hide TV startup control when system VPN settings exist`() = runTest {
+        val systemVpnSettingsAvailable = true
 
-            every { mockSystemVpnSettingsUseCase() } returns systemVpnSettingsAvailable
+        every { mockSystemVpnSettingsUseCase() } returns systemVpnSettingsAvailable
 
-            viewModel.uiState.test {
-                assertInstanceOf<Lc.Loading<Boolean>>(awaitItem())
-                mockSettingsUpdate.value = dummySettings
+        viewModel.uiState.test {
+            assertInstanceOf<Lc.Loading<Boolean>>(awaitItem())
+            mockSettingsUpdate.value = dummySettings
 
-                val content = awaitItem()
-                assertInstanceOf<Lc.Content<VpnSettingsUiState>>(content)
-                assertTrue(
-                    content.value.settings.any { it is VpnSettingItem.AutoConnectAndLockdownMode }
-                )
-            }
+            val content = awaitItem()
+            assertInstanceOf<Lc.Content<VpnSettingsUiState>>(content)
+            assertTrue(
+                content.value.settings.none { it is VpnSettingItem.ConnectDeviceOnStartUpSetting }
+            )
         }
+    }
 
     @Test
     fun `when autoStartAndConnectOnBoot is true then uiState should be autoStart=true`() = runTest {

@@ -319,7 +319,6 @@ val uiModule = module {
         AppInfoViewModel(
             appVersionInfoRepository = get(),
             isPlayBuild = IS_PLAY_BUILD,
-            resolveAppListing = get(),
             multihopMigrationRepository = get(),
             multihopGuideMigrationHintUseCase = get(),
         )

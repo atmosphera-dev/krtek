@@ -23,21 +23,21 @@ const val Alpha80 = 0.8f
 // Special colors
 // Static defined positive/success/selected color
 val ColorScheme.positive: Color
-    @Composable get() = PaletteTokens.Green
+    @Composable get() = PaletteTokens.HatYellow
 
 // Static defined warning color
 val ColorScheme.warning: Color
-    @Composable get() = PaletteTokens.Yellow
+    @Composable get() = error
 
 // Disabled colors for buttons
 val ColorScheme.tertiaryDisabled: Color
-    @Composable get() = PaletteTokens.DisabledContainerTertiary
+    @Composable get() = PaletteTokens.RaisedPanel
 
 val ColorScheme.primaryDisabled: Color
-    @Composable get() = PaletteTokens.DisabledContainerPrimary
+    @Composable get() = PaletteTokens.Panel
 
 val ColorScheme.errorDisabled: Color
-    @Composable get() = PaletteTokens.DisabledContainerDestructive
+    @Composable get() = PaletteTokens.RaisedPanel
 
 val ColorScheme.highlight: Color
     @Composable get() = PaletteTokens.Black.copy(alpha = Alpha40)

@@ -51,7 +51,6 @@ class VpnSettingsViewModel(
             ) { settings, autoStartAndConnectOnBoot ->
                 VpnSettingsUiState.from(
                         mtu = settings.tunnelOptions.mtu,
-                        isLocalNetworkSharingEnabled = settings.allowLan,
                         obfuscationMode = settings.selectedObfuscationMode(),
                         quantumResistant = settings.quantumResistant(),
                         systemVpnSettingsAvailable = systemVpnSettingsUseCase(),

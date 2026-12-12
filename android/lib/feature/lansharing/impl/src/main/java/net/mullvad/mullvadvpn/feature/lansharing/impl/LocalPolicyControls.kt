@@ -31,29 +31,21 @@ import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 internal fun LocalPolicyControls(
     state: LocalNetworkSharingUiState,
     actions: LocalPolicyActions,
-    sdkInt: Int,
 ) {
     var confirmEnable by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(bottom = Dimens.screenBottomMarginNew),
         verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
     ) {
-        if (!state.policyEditable) {
-            Text(
-                stringResource(
-                    if (state.policyReadable) R.string.local_access_policy_invalid
-                    else R.string.local_access_policy_unreadable
-                ),
-                color = MaterialTheme.colorScheme.error,
-            )
-            if (state.splitDnsRepairable) LocalPolicyBody(state, actions, sdkInt)
-        } else {
+        if (state.policyEditable) {
             LocalPolicyHeader(
                 state,
                 onEnabled = { if (it) confirmEnable = true else actions.onEnabled(false) },
                 onExcludedAppsSkipLocalRules = actions.onExcludedAppsSkipLocalRules,
             )
-            LocalPolicyBody(state, actions, sdkInt)
+            LocalPolicyBody(state, actions)
+        } else {
+            PolicyStatusMessage(state)
         }
     }
     if (confirmEnable && state.policyEditable) {
@@ -72,26 +64,30 @@ internal fun LocalPolicyControls(
     LocalPolicyEditConfirmations(state, actions)
 }
 
-/** Exactly one of: saving notice, rule list with Split DNS summary, rule editor, DNS editor. */
 @Composable
 private fun LocalPolicyBody(
     state: LocalNetworkSharingUiState,
     actions: LocalPolicyActions,
-    sdkInt: Int,
 ) {
-    val dnsDraft = state.splitDnsEditor.draft
     when {
         state.saving -> Text(stringResource(R.string.local_access_saving))
         state.editor.draft != null -> LocalRuleEditorControls(state, actions)
-        dnsDraft != null ->
-            SplitDnsEditorControls(dnsDraft, state.policy, true, actions.splitDns.onUpdate)
         else -> {
-            state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            if (state.policyEditable) LocalRuleList(state, actions)
-            HomeTunnelSection(state, actions.home)
-            SplitDnsSection(state, actions.splitDns, sdkInt)
+            PolicyStatusMessage(state)
+            LocalRuleList(state, actions)
         }
     }
+}
+
+@Composable
+internal fun PolicyStatusMessage(state: LocalNetworkSharingUiState) {
+    val message =
+        when {
+            !state.policyReadable -> R.string.local_access_policy_unreadable
+            !state.policyEditable -> R.string.local_access_policy_invalid
+            else -> state.error
+        }
+    message?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
 }
 
 @Composable
@@ -145,13 +141,20 @@ private fun LocalPolicyEditConfirmations(
             onCancel = actions.onKeep,
         )
     }
+}
+
+@Composable
+internal fun SplitDnsDiscardConfirmation(
+    state: LocalNetworkSharingUiState,
+    actions: SplitDnsActions,
+) {
     if (state.splitDnsEditor.confirmDiscard) {
         LocalPolicyConfirmation(
             title = R.string.local_access_discard_title,
             confirm = R.string.local_access_discard,
             cancel = R.string.local_access_keep_editing,
-            onConfirm = actions.splitDns.onDiscard,
-            onCancel = actions.splitDns.onKeep,
+            onConfirm = actions.onDiscard,
+            onCancel = actions.onKeep,
         )
     }
 }

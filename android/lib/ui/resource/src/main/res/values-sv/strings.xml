@@ -58,7 +58,6 @@
     <string name="auth_failed">Det går inte att autentisera kontot. Skicka en problemrapport.</string>
     <string name="authentication">Autentisering</string>
     <string name="auto_connect_and_lockdown_mode">Anslut automatiskt och Låsningsläge</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Ser till att enheten alltid är i VPN-tunneln.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Efter att du har klickat på \"Gå till VPN-inställningar\" nedan klickar du på kugghjulet bredvid namnet \"Krtek\".</string>
     <string name="auto_connect_carousel_first_slide_top_text">Inställningar för Anslut automatiskt och Låsningsläge finns i Androids systeminställningar. Följ guiden för att aktivera en av dem eller båda.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Om du vill aktivera Anslut automatiskt klickar du på växlingsknappen bredvid \"Alltid på-VPN\".</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Det går inte att parsa korrigering</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Okänd eller förbjuden nyckel \"%1$s\"</string>
     <string name="settings_patch_success">Har importerats, åsidosättningar aktiva</string>
-    <string name="settings_vpn">VPN-inställningar</string>
     <string name="share">Dela …</string>
     <string name="show_account_number">Visa kontonummer</string>
     <string name="show_system_apps">Visa systemappar</string>

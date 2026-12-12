@@ -1,0 +1,106 @@
+package net.mullvad.mullvadvpn.feature.settings.impl
+
+import net.mullvad.mullvadvpn.lib.model.MultihopMode
+import net.mullvad.mullvadvpn.lib.ui.resource.R
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class SettingsGroupsTest {
+    private val state =
+        SettingsUiState(
+            appVersion = "2026.12",
+            isLoggedIn = true,
+            splitTunnelingIsActive = false,
+            isSupportedVersion = false,
+            isDaitaEnabled = false,
+            isPlayBuild = false,
+            multihopMode = MultihopMode.WHEN_NEEDED,
+            showMigrationGuideNotificationDot = false,
+        )
+
+    @Test
+    fun `logged in users should see the ordered groups and rows`() {
+        val groups = settingsGroups(state, showAutoConnect = true)
+        assertEquals(
+            listOf(
+                R.string.settings_mullvad_section,
+                R.string.settings_wireguard_section,
+                R.string.settings_vpn_section,
+                R.string.settings_application_section,
+                null,
+            ),
+            groups.map { it.heading },
+        )
+        assertEquals(
+            listOf(
+                SettingsRow.Mullvad,
+                SettingsRow.Daita,
+                SettingsRow.Multihop,
+                SettingsRow.ApiAccess,
+                SettingsRow.WireGuard,
+                SettingsRow.SplitDns,
+                SettingsRow.SplitTunneling,
+                SettingsRow.LocalNetwork,
+                SettingsRow.AutoConnect,
+                SettingsRow.Appearance,
+                SettingsRow.Notifications,
+                SettingsRow.AppInfo,
+                SettingsRow.Report,
+                SettingsRow.Faq,
+                SettingsRow.Privacy,
+            ),
+            groups.flatMap { it.rows },
+        )
+    }
+
+    @Test
+    fun `logging out should hide account settings but not active split tunneling`() {
+        val loggedOut = state.copy(isLoggedIn = false)
+        val rows = settingsGroups(loggedOut, showAutoConnect = true).flatMap { it.rows }
+        assertEquals(
+            listOf(
+                SettingsRow.ApiAccess,
+                SettingsRow.Appearance,
+                SettingsRow.Notifications,
+                SettingsRow.AppInfo,
+                SettingsRow.Report,
+                SettingsRow.Faq,
+                SettingsRow.Privacy,
+            ),
+            rows,
+        )
+        val active = settingsGroups(loggedOut.copy(splitTunnelingIsActive = true), true)
+        assertEquals(
+            listOf(SettingsRow.SplitTunneling),
+            active.single { it.heading == R.string.settings_vpn_section }.rows,
+        )
+    }
+
+    @Test
+    fun `devices without system VPN settings should omit the lockdown row`() {
+        val groups = settingsGroups(state, showAutoConnect = false)
+        assertFalse(groups.any { SettingsRow.AutoConnect in it.rows })
+    }
+
+    @Test
+    fun `row values should reflect configured state and omit unavailable values`() {
+        val configured =
+            state.copy(
+                isWireGuardEnabled = true,
+                isSplitDnsEnabled = false,
+                isSplitTunnelingEnabled = true,
+                isLocalNetworkEnabled = false,
+            )
+        assertEquals(R.string.off, configured.rowValue(SettingsRow.Daita))
+        assertEquals(R.string.when_needed, configured.rowValue(SettingsRow.Multihop))
+        assertEquals(R.string.on, configured.rowValue(SettingsRow.WireGuard))
+        assertEquals(R.string.off, configured.rowValue(SettingsRow.SplitDns))
+        assertEquals(R.string.on, configured.rowValue(SettingsRow.SplitTunneling))
+        assertEquals(R.string.off, configured.rowValue(SettingsRow.LocalNetwork))
+        assertNull(state.rowValue(SettingsRow.WireGuard))
+        assertNull(state.rowValue(SettingsRow.SplitDns))
+        assertNull(state.rowValue(SettingsRow.AppInfo))
+    }
+}

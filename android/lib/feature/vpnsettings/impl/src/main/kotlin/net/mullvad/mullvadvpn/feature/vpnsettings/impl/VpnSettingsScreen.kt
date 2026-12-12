@@ -41,9 +41,7 @@ import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.core.LocalResultStore
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.anticensorship.api.AntiCensorshipNavKey
-import net.mullvad.mullvadvpn.feature.autoconnect.api.AutoConnectNavKey
 import net.mullvad.mullvadvpn.feature.dns.api.DnsSettingsNavKey
-import net.mullvad.mullvadvpn.feature.lansharing.api.LocalNetworkSharingNavKey
 import net.mullvad.mullvadvpn.feature.serveripoverride.api.ServerIpOverrideNavKey
 import net.mullvad.mullvadvpn.feature.vpnsettings.api.ConnectOnStartupInfoNavKey
 import net.mullvad.mullvadvpn.feature.vpnsettings.api.DeviceIpInfoNavKey
@@ -75,7 +73,6 @@ import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SelectableListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.toTitle
-import net.mullvad.mullvadvpn.lib.ui.component.text.ListItemInfo
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadSnackbar
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
@@ -112,9 +109,7 @@ private fun PreviewVpnSettings(
             onBackClick = {},
             onSelectQuantumResistanceSetting = {},
             onToggleAutoStartAndConnectOnBoot = { _ -> },
-            navigateToAutoConnectScreen = {},
             navigateToQuantumResistanceInfo = {},
-            navigateToLocalNetworkSharing = {},
             navigateToServerIpOverrides = {},
             onSelectDeviceIpVersion = {},
             onToggleIpv6 = {},
@@ -141,7 +136,7 @@ fun SharedTransitionScope.VpnSettings(
         navigator.goBackUntil(VpnSettingsNavKey(), inclusive = true)
     }
 
-    navigator.assureHasDetailPane<VpnSettingsNavKey>(AutoConnectNavKey)
+    navigator.assureHasDetailPane<VpnSettingsNavKey>(AntiCensorshipNavKey())
 
     resultStore.consumeResult<MtuNavResult> { result ->
         if (!result.complete) {
@@ -173,12 +168,8 @@ fun SharedTransitionScope.VpnSettings(
                 )
             } else Modifier,
         snackbarHostState = snackbarHostState,
-        navigateToAutoConnectScreen =
-            dropUnlessResumed { navigator.navigateReplaceIfDetailPane(AutoConnectNavKey) },
         navigateToQuantumResistanceInfo =
             dropUnlessResumed { navigator.navigate(QuantumResistanceInfoNavKey) },
-        navigateToLocalNetworkSharing =
-            dropUnlessResumed { navigator.navigate(LocalNetworkSharingNavKey()) },
         navigateToServerIpOverrides =
             dropUnlessResumed { navigator.navigateReplaceIfDetailPane(ServerIpOverrideNavKey()) },
         navigateToMtuDialog = dropUnlessResumed { mtu: Mtu? -> navigator.navigate(MtuNavKey(mtu)) },
@@ -205,10 +196,8 @@ fun VpnSettingsScreen(
     initialScrollToFeature: FeatureIndicator?,
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    navigateToAutoConnectScreen: () -> Unit,
     navigateToAntiCensorship: () -> Unit,
     navigateToQuantumResistanceInfo: () -> Unit,
-    navigateToLocalNetworkSharing: () -> Unit,
     navigateToServerIpOverrides: () -> Unit,
     navigateToMtuDialog: (mtu: Mtu?) -> Unit,
     navigateToDns: () -> Unit,
@@ -225,7 +214,7 @@ fun VpnSettingsScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             MullvadSmallTopBar(
-                title = stringResource(id = R.string.settings_vpn),
+                title = stringResource(id = R.string.mullvad_settings),
                 navigationIcon = {
                     if (state.isModal()) {
                         NavigateCloseIconButton(onNavigateClose = onBackClick)
@@ -250,9 +239,7 @@ fun VpnSettingsScreen(
                         VpnSettingsContent(
                             state = state.value,
                             initialScrollToFeature = initialScrollToFeature,
-                            navigateToAutoConnectScreen = navigateToAutoConnectScreen,
                             navigateToQuantumResistanceInfo = navigateToQuantumResistanceInfo,
-                            navigateToLocalNetworkSharing = navigateToLocalNetworkSharing,
                             navigateToServerIpOverrides = navigateToServerIpOverrides,
                             navigateToAntiCensorship = navigateToAntiCensorship,
                             navigateToMtuDialog = navigateToMtuDialog,
@@ -277,9 +264,7 @@ fun VpnSettingsScreen(
 fun VpnSettingsContent(
     state: VpnSettingsUiState,
     initialScrollToFeature: FeatureIndicator?,
-    navigateToAutoConnectScreen: () -> Unit,
     navigateToQuantumResistanceInfo: () -> Unit,
-    navigateToLocalNetworkSharing: () -> Unit,
     navigateToServerIpOverrides: () -> Unit,
     navigateToAntiCensorship: () -> Unit,
     navigateToMtuDialog: (mtu: Mtu?) -> Unit,
@@ -339,24 +324,6 @@ fun VpnSettingsContent(
     ) {
         state.settings.forEach {
             when (it) {
-                VpnSettingItem.AutoConnectAndLockdownMode ->
-                    item(key = it::class.simpleName) {
-                        NavigationListItem(
-                            modifier = Modifier.animateItem(),
-                            title = stringResource(id = R.string.auto_connect_and_lockdown_mode),
-                            onClick = { navigateToAutoConnectScreen() },
-                        )
-                    }
-
-                VpnSettingItem.AutoConnectAndLockdownModeInfo ->
-                    item(key = it::class.simpleName) {
-                        ListItemInfo(
-                            modifier = Modifier.padding(bottom = Dimens.largeSpacer).animateItem(),
-                            text =
-                                stringResource(id = R.string.auto_connect_and_lockdown_mode_footer),
-                        )
-                    }
-
                 is VpnSettingItem.ConnectDeviceOnStartUpSetting ->
                     item(key = it::class.simpleName) {
                         SwitchListItem(
@@ -436,16 +403,6 @@ fun VpnSettingsContent(
                         )
                     }
 
-                is VpnSettingItem.LocalNetworkSharingSetting ->
-                    item(key = it::class.simpleName) {
-                        NavigationListItem(
-                            modifier =
-                                Modifier.animateItem().testTag("local_network_sharing_entry"),
-                            title = stringResource(id = R.string.local_network_sharing),
-                            onClick = navigateToLocalNetworkSharing,
-                        )
-                    }
-
                 is VpnSettingItem.Mtu ->
                     item(key = it::class.simpleName) {
                         MtuListItem(
@@ -495,7 +452,7 @@ fun VpnSettingsContent(
                                 Modifier.testTag(LAZY_LIST_ANTI_CENSORSHIP_SETTINGS_TEST_TAG)
                                     .animateItem(),
                             title = stringResource(id = R.string.anti_censorship),
-                            subtitle = state.obfuscationMode.toTitle(),
+                            trailingValue = state.obfuscationMode.toTitle(),
                             onClick = navigateToAntiCensorship,
                         )
                     }

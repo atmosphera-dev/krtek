@@ -58,7 +58,6 @@
     <string name="auth_failed">Hesap doğrulanamıyor. Lütfen bir hata raporu gönderin.</string>
     <string name="authentication">Yetkilendirme</string>
     <string name="auto_connect_and_lockdown_mode">Otomatik bağlantı ve Kilitleme modu</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Cihazın her zaman VPN tünelinde olduğundan emin olun.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Aşağıdaki \"VPN ayarlarına git\" düğmesine tıkladıktan sonra \"Krtek\" adının yanındaki dişli çarka tıklayın.</string>
     <string name="auto_connect_carousel_first_slide_top_text">Otomatik Bağlantı ve Kilitleme modu ayarları Android sistem ayarlarında yer alır. Bu ayarlardan birini veya her ikisini de etkinleştirmek için bu kılavuza göz atın.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Otomatik bağlantıyı etkinleştirmek için \"VPN her zaman açık\" seçeneğinin yanındaki düğmeye tıklayın.</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Yama ayrıştırılamıyor</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Bilinmeyen veya yasaklanmış \"%1$s\" anahtarı</string>
     <string name="settings_patch_success">İçe aktarma başarılı, geçersiz kılmalar etkin</string>
-    <string name="settings_vpn">VPN ayarları</string>
     <string name="share">Paylaş…</string>
     <string name="show_account_number">Hesap numarasını göster</string>
     <string name="show_system_apps">Sistem uygulamalarını göster</string>

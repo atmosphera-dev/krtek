@@ -56,6 +56,11 @@ class SettingsViewModel(
                                 tunnelState.isSecured(),
                         showMigrationGuideNotificationDot = showMigrationGuideNotificationDot,
                         isPlayBuild = isPlayBuild,
+                        isWireGuardEnabled =
+                            settings?.localNetworkAccess?.homeTunnels?.any { it.enabled },
+                        isSplitDnsEnabled = settings?.localNetworkAccess?.splitDns?.enabled,
+                        isSplitTunnelingEnabled = settings?.splitTunnelSettings?.enabled,
+                        isLocalNetworkEnabled = settings?.allowLan,
                     )
                     .toLc<Unit, SettingsUiState>()
             }

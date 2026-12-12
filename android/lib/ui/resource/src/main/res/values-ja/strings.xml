@@ -58,7 +58,6 @@
     <string name="auth_failed">アカウントを認証できません。問題の報告を送信してください。</string>
     <string name="authentication">認証</string>
     <string name="auto_connect_and_lockdown_mode">自動接続とロックダウンモード</string>
-    <string name="auto_connect_and_lockdown_mode_footer">デバイスが必ずVPNトンネルを使用するようにします。</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. 下の [VPN設定に移動] ボタンをクリックし、[Krtek] 名の横にある歯車をクリックします。</string>
     <string name="auto_connect_carousel_first_slide_top_text">自動接続とロックダウンモードの設定はAndroidシステム設定にあります。どちらか、または両方をこのガイドに従って有効にしてください。</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. 自動接続を有効にするには、[Always-on VPN] の横のトグルボタンをクリックします。</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">パッチを解析できません</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">キー「%1$s」は不明であるか、禁止されています</string>
     <string name="settings_patch_success">インポートが正常に完了しました。オーバーライドは有効です</string>
-    <string name="settings_vpn">VPN設定</string>
     <string name="share">共有…</string>
     <string name="show_account_number">アカウント番号の表示</string>
     <string name="show_system_apps">システムアプリの表示</string>

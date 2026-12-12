@@ -58,7 +58,6 @@
     <string name="auth_failed">Kan ikke godkende konto. Indsend en problemrapport.</string>
     <string name="authentication">Godkendelse</string>
     <string name="auto_connect_and_lockdown_mode">Auto-tilslutning og Lockdown-tilstand</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Sørger for, at enheden altid er på VPN-tunnelen.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. Når du har klikket på knappen \"Gå til VPN-indstillinger \"nedenfor, skal du klikke på tandhjulet ved siden af navnet \"Krtek\".</string>
     <string name="auto_connect_carousel_first_slide_top_text">Indstillingerne for automatisk forbindelse og Lockdown-tilstand kan findes i Android- systemindstillingerne. Følg denne vejledning for at aktivere en eller begge.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. For at aktivere automatisk forbindelse skal du klikke på knappen ved siden af \"Altid-til VPN\".</string>
@@ -464,7 +463,6 @@
     <string name="settings_patch_error_unable_to_parse">Kan ikke fortolke patch</string>
     <string name="settings_patch_error_unknown_or_prohibited_key">Ukendt eller ikke-tilladt nøgle \"%1$s\"</string>
     <string name="settings_patch_success">Importen lykkedes, tilsidesættelser aktive</string>
-    <string name="settings_vpn">VPN-indstillinger</string>
     <string name="share">Del…</string>
     <string name="show_account_number">Vis kontonummer</string>
     <string name="show_system_apps">Vis systemapps</string>

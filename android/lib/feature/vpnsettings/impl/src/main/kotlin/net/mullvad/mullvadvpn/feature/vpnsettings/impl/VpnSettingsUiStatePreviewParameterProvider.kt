@@ -17,7 +17,6 @@ class VpnSettingsUiStatePreviewParameterProvider :
             Lc.Loading(true),
             VpnSettingsUiState.from(
                     mtu = Mtu(MTU),
-                    isLocalNetworkSharingEnabled = true,
                     quantumResistant = QuantumResistantState.On,
                     systemVpnSettingsAvailable = true,
                     autoStartAndConnectOnBoot = true,

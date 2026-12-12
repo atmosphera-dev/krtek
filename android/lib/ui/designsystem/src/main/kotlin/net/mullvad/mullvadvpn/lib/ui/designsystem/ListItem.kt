@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.lib.ui.designsystem
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -48,8 +49,10 @@ import androidx.compose.ui.tooling.preview.PreviewFontScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
+import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaInactive
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
+import net.mullvad.mullvadvpn.lib.ui.theme.shape.GroupCornerRadius
 import net.mullvad.mullvadvpn.lib.ui.util.applyIfNotNull
 
 enum class Hierarchy {
@@ -74,15 +77,14 @@ enum class ListItemClickArea {
 data class CornerSize(val topStart: Dp, val topEnd: Dp, val bottomStart: Dp, val bottomEnd: Dp)
 
 val Position.cornerSize: CornerSize
-    get() =
-        ListTokens.listItemRoundedCornerSize.let { size ->
-            when (this) {
-                Position.Single -> CornerSize(size, size, size, size)
-                Position.Top -> CornerSize(size, size, 0.dp, 0.dp)
-                Position.Bottom -> CornerSize(0.dp, 0.dp, size, size)
-                Position.Middle -> CornerSize(0.dp, 0.dp, 0.dp, 0.dp)
-            }
+    get() = GroupCornerRadius.let { size ->
+        when (this) {
+            Position.Single -> CornerSize(size, size, size, size)
+            Position.Top -> CornerSize(size, size, 0.dp, 0.dp)
+            Position.Bottom -> CornerSize(0.dp, 0.dp, size, size)
+            Position.Middle -> CornerSize(0.dp, 0.dp, 0.dp, 0.dp)
         }
+    }
 
 val Hierarchy.paddingStart: Dp
     get() =
@@ -144,6 +146,12 @@ fun MullvadListItem(
             modifier
                 .defaultMinSize(minHeight = ListTokens.listItemMinHeight)
                 .height(IntrinsicSize.Min),
+        border =
+            if (position == Position.Single) {
+                BorderStroke(Dimens.thinBorderWidth, MaterialTheme.colorScheme.outlineVariant)
+            } else {
+                null
+            },
         shape =
             RoundedCornerShape(
                 topStart = cornerTopStart.value,
@@ -290,7 +298,6 @@ object ListTokens {
     val listItemMinHeight = 56.dp
     val listItemButtonWidth = 56.dp
     val listItemPaddingStart = 16.dp
-    val listItemRoundedCornerSize = 16.dp
 }
 
 @Preview

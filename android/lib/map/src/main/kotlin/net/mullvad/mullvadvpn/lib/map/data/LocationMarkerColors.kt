@@ -4,6 +4,7 @@ import androidx.compose.animation.core.EaseInCirc
 import androidx.compose.animation.core.EaseOutQuad
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
 
 @Immutable
 data class LocationMarkerColors(
@@ -19,7 +20,7 @@ data class LocationMarkerColors(
         fun default(alpha: Float = 1f) =
             LocationMarkerColors(
                 perimeterColors = null,
-                centerColor = Color(0xFF192E45.toInt()).copy(alpha = EaseOutQuad.transform(alpha)),
+                centerColor = PaletteTokens.Panel.copy(alpha = EaseOutQuad.transform(alpha)),
                 ringBorderColor =
                     Color(0xFFFFFFFF.toInt()).copy(alpha = EaseInCirc.transform(alpha)),
                 shadowColor = Color.Black.copy(DEFAULT_SHADOW_ALPHA * EaseInCirc.transform(alpha)),
@@ -28,7 +29,7 @@ data class LocationMarkerColors(
         fun hop(alpha: Float = 1f) =
             LocationMarkerColors(
                 perimeterColors = Color.Transparent,
-                centerColor = Color(0xFF44AD4D.toInt()).copy(alpha = EaseOutQuad.transform(alpha)),
+                centerColor = PaletteTokens.HatYellow.copy(alpha = EaseOutQuad.transform(alpha)),
                 ringBorderColor =
                     Color(0xFFFFFFFF.toInt()).copy(alpha = EaseInCirc.transform(alpha)),
                 shadowColor = Color.Black.copy(DEFAULT_SHADOW_ALPHA * EaseInCirc.transform(alpha)),

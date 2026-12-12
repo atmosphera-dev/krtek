@@ -347,10 +347,6 @@ class LocalNetworkEditorInstrumentedTest {
                     copy(CommonR.string.settings),
                 )
                 clickTag(
-                    "vpn_settings_cell_test_tag",
-                    target.getString(net.mullvad.mullvadvpn.lib.ui.resource.R.string.settings_vpn),
-                )
-                clickTag(
                     "local_network_sharing_entry",
                     target.getString(
                         net.mullvad.mullvadvpn.lib.ui.resource.R.string.local_network_sharing
@@ -480,7 +476,7 @@ class LocalNetworkEditorInstrumentedTest {
         }
         val ui = SupportUiDriver.Actions(compose, instrumentation::waitForIdleSync, ::supportStep)
         val settingsTitle = copy(CommonR.string.settings)
-        val vpnTitle = copy(CommonR.string.settings_vpn)
+        val appInfoTitle = copy(CommonR.string.app_info)
         val reportTitle = copy(CommonR.string.report_a_problem)
         val backLabel = copy(CommonR.string.back)
         val disclosure =
@@ -539,13 +535,12 @@ class LocalNetworkEditorInstrumentedTest {
             return text
         }
         try {
-            // Local screen -> VPN settings -> Settings. No settings are changed.
+            // Local screen -> Settings -> App info. No settings are changed.
             ui.localPage("initial-local")
             ui.toolbarBack(backLabel, "local-back")
-            ui.listPage(SupportUiListOwner.Vpn, vpnTitle, "initial-vpn")
-            ui.toolbarBack(backLabel, "vpn-back")
             ui.listPage(SupportUiListOwner.Settings, settingsTitle, "initial-settings")
-            ui.listAction(SupportUiListOwner.Settings, settingsTitle, reportTitle, "open-report")
+            ui.listAction(SupportUiListOwner.Settings, settingsTitle, appInfoTitle, "open-app-info")
+            ui.listAction(SupportUiListOwner.AppInfo, appInfoTitle, reportTitle, "open-report")
             ui.reportPage(disclosure, "initial-report")
             ui.noText(copy(CommonR.string.open_github_issue), "initial-unreviewed")
             ui.replaceMessage(" \n\t ", "blank-message")
@@ -642,10 +637,10 @@ class LocalNetworkEditorInstrumentedTest {
                 )
                 // Leave and recreate the screen; the repository still owns the full original.
                 ui.toolbarBack(backLabel, "$caseId-leave-report")
-                ui.listPage(SupportUiListOwner.Settings, settingsTitle, "$caseId-settings-returned")
+                ui.listPage(SupportUiListOwner.AppInfo, appInfoTitle, "$caseId-app-info-returned")
                 ui.listAction(
-                    SupportUiListOwner.Settings,
-                    settingsTitle,
+                    SupportUiListOwner.AppInfo,
+                    appInfoTitle,
                     reportTitle,
                     "$caseId-reenter-report",
                 )
@@ -654,21 +649,21 @@ class LocalNetworkEditorInstrumentedTest {
                 ui.noText(copy(CommonR.string.open_github_issue), "$caseId-review-invalidated")
             }
             ui.toolbarBack(backLabel, "final-report-back")
+            ui.listPage(SupportUiListOwner.AppInfo, appInfoTitle, "guide-app-info")
+            ui.toolbarBack(backLabel, "app-info-back")
             ui.listPage(SupportUiListOwner.Settings, settingsTitle, "guide-settings")
-            ui.listAction(SupportUiListOwner.Settings, settingsTitle, vpnTitle, "guide-vpn-entry")
-            ui.listPage(SupportUiListOwner.Vpn, vpnTitle, "guide-vpn-page")
             val guideTitle = copy(CommonR.string.auto_connect_and_lockdown_mode)
-            ui.listAction(SupportUiListOwner.Vpn, vpnTitle, guideTitle, "guide-entry")
+            ui.listAction(SupportUiListOwner.Settings, settingsTitle, guideTitle, "guide-entry")
             ui.guideWarning(
                 guideTitle,
                 copy(CommonR.string.auto_connect_carousel_third_slide_bottom_text),
                 "guide-warning",
             )
             ui.toolbarBack(backLabel, "guide-back")
-            ui.listPage(SupportUiListOwner.Vpn, vpnTitle, "guide-vpn-returned")
+            ui.listPage(SupportUiListOwner.Settings, settingsTitle, "guide-settings-returned")
             ui.listAction(
-                SupportUiListOwner.Vpn,
-                vpnTitle,
+                SupportUiListOwner.Settings,
+                settingsTitle,
                 copy(CommonR.string.local_network_sharing),
                 "guide-local-entry",
             )
@@ -759,12 +754,6 @@ class LocalNetworkEditorInstrumentedTest {
                             "top_bar_settings_button_test_tag",
                             target.getString(
                                 net.mullvad.mullvadvpn.lib.ui.resource.R.string.settings
-                            ),
-                        )
-                        clickTag(
-                            "vpn_settings_cell_test_tag",
-                            target.getString(
-                                net.mullvad.mullvadvpn.lib.ui.resource.R.string.settings_vpn
                             ),
                         )
                         clickTag(

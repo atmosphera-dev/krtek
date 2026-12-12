@@ -36,7 +36,15 @@
     <string name="account_credit_has_expired">You have no more VPN time left on this account.</string>
     <string name="out_of_time">Out of time</string>
     <string name="add_time_to_account">Either buy credit on our website or redeem a voucher.</string>
-    <string name="settings_vpn">VPN settings</string>
+    <string name="mullvad_settings">Mullvad settings</string>
+    <string name="wireguard_settings_title">WireGuard settings</string>
+    <string name="settings_split_dns">Split DNS</string>
+    <string name="settings_mullvad_section" translatable="false">Mullvad</string>
+    <string name="settings_wireguard_section" translatable="false">WireGuard</string>
+    <string name="settings_vpn_section" translatable="false">VPN</string>
+    <string name="settings_application_section">Application</string>
+    <string name="krtek_privacy_policy_body">Krtek doesn\'t collect, store or send any personal data or usage analytics. Your Mullvad account number is stored only on this device. When you connect to Mullvad, Mullvad\'s own privacy policy applies to that connection. A WireGuard tunnel connects directly to the server you configured; Krtek sends nothing about it to anyone else. Krtek is open source: you can check this in its code on GitHub.</string>
+    <string name="mullvad_privacy_policy_link">Mullvad\'s privacy policy</string>
     <string name="report_a_problem">Report a problem</string>
     <string name="faqs_and_guides">FAQs &amp; Guides</string>
     <string name="privacy_policy_label">Privacy policy</string>
@@ -60,7 +68,6 @@
     <string name="log_out">Log out</string>
     <string name="local_network_sharing">Local network sharing</string>
     <string name="auto_connect_and_lockdown_mode">Auto-connect &amp; Lockdown mode</string>
-    <string name="auto_connect_and_lockdown_mode_footer">Makes sure the device is always on the VPN tunnel.</string>
     <string name="go_to_vpn_settings">Go to VPN settings</string>
     <string name="auto_connect_carousel_first_slide_top_text">The Auto-connect and Lockdown mode settings can be found in the Android system settings, follow this guide to enable one or both.</string>
     <string name="auto_connect_carousel_first_slide_bottom_text">1. After clicking on the \"Go to VPN settings\" button below, click on the cogwheel next to the \"Krtek\" name.</string>
