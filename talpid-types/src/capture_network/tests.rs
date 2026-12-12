@@ -209,6 +209,136 @@ fn rebind_uses_configured_baseline_after_incomplete_diagnostics() {
 }
 
 #[test]
+fn rebind_accepts_successor_with_unchanged_reported_routes() {
+    rebind_with_connected_route(false);
+}
+
+#[test]
+fn rebind_accepts_successor_with_platform_added_connected_route() {
+    rebind_with_connected_route(true);
+}
+
+fn rebind_with_connected_route(add_connected_route: bool) {
+    let expected = CaptureExpectation::requested(
+        "tun7".into(),
+        10181,
+        33,
+        &["10.64.0.2".parse().unwrap()],
+        &[CapturePrefix {
+            address: "0.0.0.0".parse().unwrap(),
+            prefix_length: 0,
+        }],
+        &["10.64.0.1".parse().unwrap(), "10.64.0.3".parse().unwrap()],
+        1380,
+    )
+    .unwrap();
+    let mut previous = observed();
+    previous.routes = expected.routes.clone();
+    previous.addresses = expected.addresses.clone();
+    previous.dns_servers = expected.dns_servers.clone();
+    assert!(expected.matches_configuration(&previous));
+
+    let feed = CaptureNetworkFeed::new(9);
+    let rx = feed.begin(11).unwrap();
+    let index = NonZeroU32::new(24).unwrap();
+    assert!(feed.bind_descriptor(11, expected.clone(), Some(index)));
+    assert!(feed.publish(9, 11, previous.clone()));
+    assert_eq!(
+        feed.acknowledge(11, Arc::new(|| {}), |o| o.network_handle),
+        Some(previous.network_handle)
+    );
+    let mut lost = previous.clone();
+    lost.lost = true;
+    assert!(feed.publish(9, 11, lost));
+    let gap = CaptureNetworkState::Rebinding {
+        previous: Arc::new(previous.clone()),
+        candidate: None,
+    };
+    assert_eq!(*rx.borrow(), gap);
+    assert_eq!(feed.with_ready(11, || "ready"), None);
+
+    let mut successor = previous;
+    successor.network_handle += 1;
+    successor.network = "258".into();
+    if add_connected_route {
+        // LinkProperties can report a directly connected route for the local
+        // address independently of the configured default capture route.
+        successor.routes.push(CaptureRoute {
+            destination: successor.addresses[0].clone(),
+            gateway: None,
+            interface_name: successor.interface_name.clone(),
+            route_type: Some(1),
+        });
+    }
+    assert!(expected.matches_configuration(&successor));
+    let published = feed.publish(9, 11, successor.clone());
+    let state = rx.borrow().clone();
+    let ready = feed.with_ready(11, || "ready");
+    assert!(
+        matches!(
+            state,
+            CaptureNetworkState::Rebinding {
+                candidate: Some(_),
+                ..
+            }
+        ),
+        "configuration-matching successor must become a rebind candidate; \
+         connected_route={add_connected_route}, publish={published}, with_ready={ready:?}, \
+         state={state:?}"
+    );
+    let CaptureNetworkState::Rebinding {
+        candidate: Some(candidate),
+        ..
+    } = state
+    else {
+        unreachable!("candidate asserted above");
+    };
+    assert!(published);
+    assert_eq!(ready, None);
+    assert_eq!(*candidate, successor);
+    assert!(feed.confirm_rebind(11, &candidate, index));
+    assert_eq!(*rx.borrow(), CaptureNetworkState::Ready(candidate));
+    assert_eq!(feed.with_ready(11, || "ready"), Some("ready"));
+}
+
+#[test]
+fn rebind_accepts_successor_with_platform_route_removed() {
+    let feed = CaptureNetworkFeed::new(9);
+    let rx = feed.begin(11).unwrap();
+    let index = NonZeroU32::new(24).unwrap();
+    assert!(feed.bind_descriptor(11, expected(), Some(index)));
+    let mut previous = observed();
+    previous.routes.push(CaptureRoute {
+        destination: CapturePrefix {
+            address: "203.0.113.0".parse().unwrap(),
+            prefix_length: 24,
+        },
+        ..previous.routes[0].clone()
+    });
+    assert!(feed.publish(9, 11, previous.clone()));
+    assert_eq!(feed.acknowledge(11, Arc::new(|| {}), |_| ()), Some(()));
+    let mut lost = previous.clone();
+    lost.lost = true;
+    assert!(feed.publish(9, 11, lost));
+
+    let mut successor = observed();
+    successor.network_handle += 1;
+    successor.network = "258".into();
+    assert!(feed.publish(9, 11, successor.clone()));
+    let CaptureNetworkState::Rebinding {
+        previous: baseline,
+        candidate: Some(candidate),
+    } = rx.borrow().clone()
+    else {
+        panic!("removing a platform route must not reject the candidate");
+    };
+    assert_eq!(*baseline, previous);
+    assert_eq!(*candidate, successor);
+    assert!(feed.confirm_rebind(11, &candidate, index));
+    assert_eq!(*rx.borrow(), CaptureNetworkState::Ready(candidate));
+}
+
+#[test]
 fn route_subset_readiness_tolerates_incidental_link_properties() {
     for api in [28, 29, 30, 33] {
         let feed = CaptureNetworkFeed::new(9);
