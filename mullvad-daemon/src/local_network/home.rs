@@ -141,6 +141,8 @@ impl HomePolicy {
             HomeUdpPorts::new(&*broker.control_buffers()).expect("fixed Home UDP ledger storage");
         let tcp =
             HomeTcpPorts::new(&*broker.control_buffers()).expect("fixed Home TCP ledger storage");
+        // Restart also needs the currently committed intent, which can be unchanged.
+        self.changed.notify_one();
         tokio::spawn(async move {
             let mut processed = None;
             loop {
