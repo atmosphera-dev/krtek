@@ -99,6 +99,7 @@ class LocalCaptureNetworkObserverTest {
             observer = newObserver(if (linksFirst) 12 else 11)
             observer.start()
             val network = network(HANDLE)
+            callback.captured.onAvailable(network)
             if (linksFirst) callback.captured.onLinkPropertiesChanged(network, links())
             else callback.captured.onCapabilitiesChanged(network, capabilities())
             assertTrue(output.isEmpty())
@@ -141,12 +142,14 @@ class LocalCaptureNetworkObserverTest {
         observer.bind("tun7")
         val oldCallback = callback.captured
         val network = network(HANDLE)
+        oldCallback.onAvailable(network)
         oldCallback.onLinkPropertiesChanged(network, links())
         oldCallback.onCapabilitiesChanged(network, capabilities(UID + 1))
         assertTrue(output.isEmpty())
         oldCallback.onCapabilitiesChanged(network, capabilities())
         assertEquals(1, output.size)
         val other = network(HANDLE + 1)
+        oldCallback.onAvailable(other)
         oldCallback.onCapabilitiesChanged(other, capabilities())
         oldCallback.onLinkPropertiesChanged(other, links())
         oldCallback.onLost(other)
@@ -162,6 +165,7 @@ class LocalCaptureNetworkObserverTest {
         observer.bind("tun7")
         oldCallback.onLinkPropertiesChanged(network, links())
         assertEquals(closedCount, output.size)
+        callback.captured.onAvailable(network)
         callback.captured.onCapabilitiesChanged(network, capabilities())
         callback.captured.onLinkPropertiesChanged(network, links())
         assertEquals(12L, output.last().second)
@@ -174,6 +178,7 @@ class LocalCaptureNetworkObserverTest {
         observer.start()
         observer.bind("tun7")
         val network = network(HANDLE)
+        callback.captured.onAvailable(network)
         callback.captured.onCapabilitiesChanged(network, capabilities())
         callback.captured.onLinkPropertiesChanged(network, links("tun0"))
         assertTrue(output.isEmpty())
@@ -190,6 +195,34 @@ class LocalCaptureNetworkObserverTest {
         val count = output.size
         callback.captured.onLinkPropertiesChanged(network, links())
         assertEquals(count, output.size)
+    }
+
+    @Test
+    fun `should emit loss then the buffered successor in either agent callback order`() {
+        for (successorFirst in listOf(false, true)) {
+            observer = newObserver(11)
+            observer.start()
+            observer.bind("tun7")
+            val old = network(HANDLE)
+            val successor = network(HANDLE + 1)
+            val events = callback.captured
+            events.onAvailable(old)
+            events.onCapabilitiesChanged(old, capabilities())
+            events.onLinkPropertiesChanged(old, links())
+            if (!successorFirst) events.onLost(old)
+            events.onAvailable(successor)
+            events.onLinkPropertiesChanged(successor, links())
+            events.onCapabilitiesChanged(successor, capabilities())
+            if (successorFirst) events.onLost(old)
+
+            assertEquals(listOf(HANDLE, HANDLE, HANDLE + 1), output.map { it.third.networkHandle })
+            assertEquals(listOf(false, true, false), output.map { it.third.lost })
+            events.onLinkPropertiesChanged(old, links())
+            events.onCapabilitiesChanged(old, capabilities())
+            assertEquals(3, output.size)
+            observer.close()
+            output.clear()
+        }
     }
 
     @Test

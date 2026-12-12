@@ -205,6 +205,10 @@ public final class LocalNetworkConsumerService extends Service {
     if ("split-dns-tcp".equals(transport)) {
       return withProbeResources(ownedResources, resources -> splitDnsTcp(command, resources));
     }
+    if ("home-matrix-udp".equals(transport) || "home-matrix-dns-tcp".equals(transport)) {
+      return withProbeResources(ownedResources, resources ->
+          HomeMatrixSocketProbe.run(command, resources::icmpSocket, resources::tcpSocket));
+    }
     if ("gateway-echo".equals(transport)) {
       int family = command.getInt("family");
       int size = command.getInt("payload_size");
@@ -239,10 +243,18 @@ public final class LocalNetworkConsumerService extends Service {
       return withProbeResources(ownedResources,
           resources -> FragmentedUdpProbe.run(getFilesDir(), family, resources::icmpSocket));
     }
+    if ("home-matrix-exit-check".equals(transport)) {
+      int family = command.getInt("family");
+      if (command.size() != 3 || !command.containsKey("request_id")
+          || !(family == 4 || family == 6)) return outcome("invalid");
+      String host = family == 4 ? "ipv4.am.i.mullvad.net" : "ipv6.am.i.mullvad.net";
+      return withProbeResources(ownedResources, resources -> exitCheck(resources, host));
+    }
     if ("exit-check".equals(transport) || "icmp-check".equals(transport)) {
       if (command.size() != 2 || !command.containsKey("request_id")) return outcome("invalid");
       return withProbeResources(ownedResources,
-          resources -> "exit-check".equals(transport) ? exitCheck(resources) : icmpCheck(resources));
+          resources -> "exit-check".equals(transport)
+              ? exitCheck(resources, "am.i.mullvad.net") : icmpCheck(resources));
     }
     String destination = command.getString("destination");
     String nonce = command.getString("nonce");
@@ -792,12 +804,12 @@ public final class LocalNetworkConsumerService extends Service {
     return output.toByteArray();
   }
 
-  private static Bundle exitCheck(ProbeResources resources) {
+  private static Bundle exitCheck(ProbeResources resources, String host) {
     long start = SystemClock.elapsedRealtime();
     HttpsURLConnection connection = null;
     try {
       // Platform DNS, proxy selection and TLS trust, exactly as for another app.
-      connection = (HttpsURLConnection) new URL("https://am.i.mullvad.net/json").openConnection();
+      connection = (HttpsURLConnection) new URL("https://" + host + "/json").openConnection();
       resources.connection(connection);
       connection.setConnectTimeout(5000);
       connection.setReadTimeout(5000);

@@ -1570,6 +1570,12 @@ impl Daemon {
         &mut self,
         tunnel_state_transition: TunnelStateTransition,
     ) {
+        #[cfg(target_os = "android")]
+        self.dns_target.observe(match &tunnel_state_transition {
+            TunnelStateTransition::Disconnected {} => android_dns::DnsPhase::Disconnected,
+            TunnelStateTransition::Connected(_) => android_dns::DnsPhase::Connected,
+            _ => android_dns::DnsPhase::Transition,
+        });
         self.leak_checker
             .on_tunnel_state_transition(tunnel_state_transition.clone());
 
@@ -3943,6 +3949,8 @@ impl Daemon {
 
     #[track_caller]
     fn connect_tunnel(&mut self) {
+        #[cfg(target_os = "android")]
+        self.dns_target.observe(android_dns::DnsPhase::Transition);
         self.local_connect.connect();
         if let Some(command) = self.local_network.continue_connect(&mut self.local_connect) {
             self.send_tunnel_command(command);
@@ -3950,6 +3958,8 @@ impl Daemon {
     }
 
     fn disconnect_tunnel(&mut self) {
+        #[cfg(target_os = "android")]
+        self.dns_target.observe(android_dns::DnsPhase::Transition);
         let command = self
             .local_network
             .request_disconnect(&mut self.local_connect);

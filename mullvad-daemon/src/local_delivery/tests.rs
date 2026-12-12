@@ -978,6 +978,7 @@ struct Control {
     routes: Mutex<Vec<Vec<String>>>,
     exclusions: Mutex<Vec<Vec<String>>>,
     starts: AtomicUsize,
+    service_lifetime: Mutex<Vec<bool>>,
     active: AtomicBool,
     fail_start: AtomicBool,
     fail_ready: AtomicBool,
@@ -1000,6 +1001,7 @@ impl Default for Control {
             routes: Mutex::new(vec![]),
             exclusions: Mutex::new(vec![]),
             starts: AtomicUsize::new(0),
+            service_lifetime: Mutex::new(vec![]),
             active: AtomicBool::new(false),
             fail_start: AtomicBool::new(false),
             fail_ready: AtomicBool::new(false),
@@ -1081,6 +1083,10 @@ impl LocalAuthority for LoopbackAuthority {
 
 impl FrontendFactory for FakeFactory {
     type Owner = FakeOwner;
+    fn set_capture_service_lifetime(&self, wanted: bool) -> io::Result<()> {
+        self.0.service_lifetime.lock().unwrap().push(wanted);
+        Ok(())
+    }
     fn partial_dns(&self) -> Vec<IpAddr> {
         self.0.dns.lock().unwrap().clone()
     }
@@ -1436,6 +1442,39 @@ async fn partial_dns_lockdown_change_wakes_runtime_and_reconciles_coverage_not_a
         "same owner performs normal profile handovers"
     );
     runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn home_dns_partial_lockdown_reconciles_once_on_one_service_owner() {
+    let control = Arc::new(Control::default());
+    *control.dns.lock().unwrap() = vec!["10.77.10.54".parse().unwrap()];
+    let mut runtime = make_runtime(None, control.clone());
+    let mut configured = policy();
+    configured.split_dns.enabled = true;
+    configured.split_dns.suffixes = vec!["home.".into()];
+    configured.split_dns.home_resolver = Some("10.0.2.2".parse().unwrap());
+    configured.split_dns.local_rule_id = Some(configured.rules[0].id);
+    runtime
+        .update(&configured, TargetState::Unsecured, true)
+        .await;
+    for locked in [true, false].into_iter().cycle().take(128) {
+        let prior = control.routes.lock().unwrap().len();
+        control.lockdown.send_replace(locked);
+        for _ in 0..3 {
+            runtime
+                .internal_update(
+                    &configured,
+                    TargetState::Unsecured,
+                    crate::local_network::TunnelPhase::Disconnected,
+                )
+                .await;
+        }
+        assert_eq!(control.routes.lock().unwrap().len(), prior + 1);
+    }
+    assert_eq!(control.starts.load(SeqCst), 1);
+    assert_eq!(*control.service_lifetime.lock().unwrap(), [true]);
+    runtime.shutdown().await.unwrap();
+    assert_eq!(*control.service_lifetime.lock().unwrap(), [true, false]);
 }
 
 #[tokio::test]

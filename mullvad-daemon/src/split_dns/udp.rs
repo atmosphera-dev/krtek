@@ -10,7 +10,6 @@ use std::{
     future::Future,
     net::{IpAddr, SocketAddr},
     sync::Arc,
-    time::Duration,
 };
 
 use crate::local_delivery::home_dns::DnsInput;
@@ -27,7 +26,7 @@ use talpid_types::relay_flow::{
 };
 
 use super::{
-    home_path::{HomeDnsPath, HomeDnsQuery},
+    home_path::{HomeDeadline, HomeDnsPath, HomeDnsQuery},
     response::failure,
     transport::{ExchangeError, Protocol, decode_message},
 };
@@ -296,20 +295,26 @@ impl UdpQuery {
     pub(super) async fn answer(
         self,
         path: Option<&dyn HomeDnsPath>,
-        timeout: Duration,
         tcp_retry: bool,
         injection_limit: u16,
         buffers: &dyn RelayBufferAllocator,
     ) -> Result<HomeUdpReply, ExchangeError> {
-        self.answer_admitted(path, None, timeout, tcp_retry, injection_limit, buffers)
-            .await
+        self.answer_admitted(
+            path,
+            None,
+            HomeDeadline::new(),
+            tcp_retry,
+            injection_limit,
+            buffers,
+        )
+        .await
     }
 
     pub(super) async fn answer_admitted(
         self,
         path: Option<&dyn HomeDnsPath>,
         mut pinned: PinnedUdp,
-        timeout: Duration,
+        deadline: HomeDeadline,
         tcp_retry: bool,
         injection_limit: u16,
         buffers: &dyn RelayBufferAllocator,
@@ -348,6 +353,7 @@ impl UdpQuery {
                         };
                         leases[index] = Some(query.clone());
                     }
+                    let deadline = &deadline;
                     async move {
                         let query = query?;
                         tokio::select! {
@@ -359,13 +365,13 @@ impl UdpQuery {
                                 }
                             } => Err(ExchangeError::Closed),
                             _ = query.retired() => Err(ExchangeError::Closed),
-                             result = async {
+                             result = deadline.run(async {
                                  if retry_pinned {
-                                     query.retry_tcp(timeout, message).await
+                                     query.retry_tcp(message).await
                                  } else {
-                                     query.exchange(timeout, message).await
+                                     query.exchange(message).await
                                  }
-                             } => result,
+                             }) => result,
                         }
                     }
                 },

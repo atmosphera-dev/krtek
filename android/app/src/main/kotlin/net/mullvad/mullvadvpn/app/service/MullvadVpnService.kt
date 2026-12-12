@@ -210,6 +210,7 @@ abstract class MullvadVpnServiceLifecycle : TalpidVpnService() {
     }
 
     override fun onBind(intent: Intent?): IBinder {
+        if (isCaptureLifetimeBinding(intent)) return emptyBinder()
         val count = bindCount.incrementAndGet()
         Logger.i("onBind: $intent, bindCount: $count")
 
@@ -225,6 +226,7 @@ abstract class MullvadVpnServiceLifecycle : TalpidVpnService() {
     }
 
     override fun onRebind(intent: Intent?) {
+        if (isCaptureLifetimeBinding(intent)) return
         super.onRebind(intent)
         val count = bindCount.incrementAndGet()
         Logger.i("onRebind: $intent, bindCount: $count")
@@ -253,6 +255,7 @@ abstract class MullvadVpnServiceLifecycle : TalpidVpnService() {
     }
 
     override fun onUnbind(intent: Intent): Boolean {
+        if (isCaptureLifetimeBinding(intent)) return false
         val count = bindCount.decrementAndGet()
         Logger.i("onUnbind: $intent, bindCount: $count")
 

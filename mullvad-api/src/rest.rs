@@ -1,7 +1,7 @@
 #[cfg(target_os = "android")]
 pub use crate::https_client::SocketBypassRequest;
 use crate::{
-    DnsResolver, SigsumPublicKey,
+    ConnectionRoute, DnsResolver, SigsumPublicKey,
     access::AccessTokenStore,
     availability::ApiAvailability,
     https_client::HttpsConnector,
@@ -24,12 +24,13 @@ use mullvad_types::account::AccountNumber;
 use std::{
     convert::Infallible,
     error::Error as StdError,
-    future::pending,
+    future::{Future, pending, poll_fn},
     io,
     net::SocketAddr,
     ops::{Deref, DerefMut},
     pin::Pin,
     sync::Arc,
+    task::Poll,
     time::Duration,
 };
 use tokio::{
@@ -49,6 +50,24 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Deadline to establish a TLS connection to the remote.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Drive a connect, handshake, or connection task only on the route that
+/// authorized the lookup. Unscoped resolvers retain the stock path.
+async fn on_route<F: Future>(
+    route: Option<&dyn ConnectionRoute>,
+    future: F,
+) -> io::Result<F::Output> {
+    let Some(route) = route else {
+        return Ok(future.await);
+    };
+    let mut future = std::pin::pin!(future);
+    poll_fn(|cx| {
+        let mut result = Poll::Pending;
+        route.with_io(&mut || result = future.as_mut().poll(cx))?;
+        result.map(Ok)
+    })
+    .await
+}
 
 /// Describes all the ways a REST request can fail
 #[derive(thiserror::Error, Debug, Clone)]
@@ -316,42 +335,49 @@ impl RequestService {
     }
 
     /// Resolve `self.host` an IP and port. This uses the internal [`DnsResolver`].
-    #[instrument(level = Level::TRACE, skip(self), ret)]
-    async fn resolve(&self) -> Result<SocketAddr> {
+    #[instrument(level = Level::TRACE, skip(self))]
+    async fn resolve(&self) -> Result<(SocketAddr, Option<Box<dyn ConnectionRoute>>)> {
         const DEFAULT_PORT: u16 = 443;
 
         tracing::trace!("resolving {:?}", self.host);
         self.dns_resolver
-            .resolve(self.host.to_string())
+            .resolve_for_connection(self.host.to_string())
             .await
-            .map(|addrs| addrs.first().copied())
-            .and_then(|addr| addr.ok_or_else(|| io::Error::other("Empty DNS response")))
-            .map(|mut addr| {
+            .and_then(|resolved| {
+                let mut addr = *resolved
+                    .addresses
+                    .first()
+                    .ok_or_else(|| io::Error::other("Empty DNS response"))?;
                 if addr.port() == 0 {
                     addr.set_port(DEFAULT_PORT);
                 }
-                addr
+                Ok((addr, resolved.route))
             })
             .map_err(Arc::new)
             .map_err(Error::Dns)
     }
 
     async fn connect(&mut self) -> Result<Connection> {
-        let addr = self.resolve().await?;
+        let (addr, route) = self.resolve().await?;
         tracing::trace!("connecting to {addr} ({:?})", self.host);
         let idle_timeout = self.connector.idle_timeout();
-        let connection = self
-            .connector
-            .connect(addr, &self.host)
+        let connection = on_route(route.as_deref(), self.connector.connect(addr, &self.host))
             .await
+            .and_then(|result| result)
             .map_err(Arc::new)
             .map_err(Error::Connect)?;
-        let (send_request, connection) = http1::handshake(connection).await?;
+        let (send_request, connection) = on_route(route.as_deref(), http1::handshake(connection))
+            .await
+            .map_err(Arc::new)
+            .map_err(Error::Connect)??;
 
         Ok(Connection {
             send_request,
             idle_timeout,
-            connection_task: tokio::spawn(connection).abort_handle(),
+            connection_task: tokio::spawn(async move {
+                let _ = on_route(route.as_deref(), connection).await;
+            })
+            .abort_handle(),
         })
     }
 
@@ -909,6 +935,41 @@ mod test {
 
     const ACCOUNT: &str = "1111222233334444";
     const AUTH_TOKEN: &str = "supersecret";
+
+    #[tokio::test]
+    async fn revoked_resolution_route_stops_connection_polls() {
+        use std::cell::Cell;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        struct Route(AtomicBool);
+        impl ConnectionRoute for Route {
+            fn with_io(&self, poll: &mut dyn FnMut()) -> io::Result<()> {
+                if !self.0.load(Ordering::Relaxed) {
+                    return Err(io::ErrorKind::NotConnected.into());
+                }
+                poll();
+                Ok(())
+            }
+        }
+
+        let route = Route(AtomicBool::new(true));
+        let polls = Cell::new(0);
+        let mut guarded = Box::pin(on_route(
+            Some(&route),
+            poll_fn(|_| {
+                polls.set(polls.get() + 1);
+                Poll::<()>::Pending
+            }),
+        ));
+        assert!(futures::poll!(&mut guarded).is_pending());
+        assert_eq!(polls.get(), 1);
+        route.0.store(false, Ordering::Relaxed);
+        assert_eq!(
+            guarded.await.unwrap_err().kind(),
+            io::ErrorKind::NotConnected
+        );
+        assert_eq!(polls.get(), 1);
+    }
 
     /// Resolve every host to a fixed address.
     struct MockResolver(SocketAddr);

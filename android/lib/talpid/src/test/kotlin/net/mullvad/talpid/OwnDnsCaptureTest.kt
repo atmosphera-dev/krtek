@@ -1,11 +1,26 @@
 package net.mullvad.talpid
 
+import android.net.NetworkCapabilities
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class OwnDnsCaptureTest {
+    @Test
+    fun `should trust only the live VPN identified by the resolver cache`() {
+        val capabilities = mockk<NetworkCapabilities>()
+        every { capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } returns true
+        assertEquals(7L, matchingVpnDnsHandle(7L, 7L, capabilities))
+        assertEquals(0L, matchingVpnDnsHandle(6L, 7L, capabilities))
+        assertEquals(0L, matchingVpnDnsHandle(null, 7L, capabilities))
+        assertEquals(0L, matchingVpnDnsHandle(7L, 7L, null))
+        every { capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } returns false
+        assertEquals(0L, matchingVpnDnsHandle(7L, 7L, capabilities))
+    }
+
     @Test
     fun `should require an exact idle incarnation for stock DNS`() {
         val owner = LocalFrontendOwnership()

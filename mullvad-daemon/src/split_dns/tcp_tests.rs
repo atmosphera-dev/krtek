@@ -46,11 +46,7 @@ impl HomeDnsQuery for Home {
     fn retired(&self) -> PathFuture<'_, ()> {
         Box::pin(std::future::pending())
     }
-    fn exchange(
-        &self,
-        _: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async move {
             if let Some(on_exchange) = &self.on_exchange {
                 on_exchange();
@@ -134,14 +130,13 @@ impl HomeDnsQuery for PinnedFrame {
     fn retired(&self) -> PathFuture<'_, ()> {
         Box::pin(std::future::pending())
     }
-    fn exchange(
-        &self,
-        _: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async move {
             if let Some(retire) = &self.on_exchange {
                 retire();
+            }
+            if message.queries[0].name().to_ascii() == "slow.home." {
+                tokio::time::sleep(Duration::from_secs(4)).await;
             }
             DnsResponse::from_buffer(message.into_response().to_vec().unwrap())
                 .map_err(|_| ExchangeError::Malformed)
@@ -255,6 +250,56 @@ async fn home_dns_tcp_stale_completion_never_reaches_client() {
     );
     assert!(matches!(worker.await.unwrap(), Err(ExchangeError::Closed)));
     assert_eq!(path.calls.load(SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn home_dns_tcp_slow_live_attempt_servfails_each_frame() {
+    let buffers = Arc::new(BufferBudget::new(32 * 1024 * 1024));
+    let resolver = "127.0.0.1:53".parse().unwrap();
+    let (capture, session) = session(resolver, &*buffers);
+    let attempt = attach_home(&capture, &*buffers);
+    let path = Arc::new(PinnedHome {
+        context: Mutex::new(attempt.capability().socket_context()),
+        calls: AtomicUsize::new(0),
+        on_exchange: None,
+    });
+    let (client, codec) = ServiceStream::pair(&*buffers, 7).unwrap();
+    let worker = tokio::spawn(serve(session, codec, path.clone(), Arc::default(), buffers));
+    let (mut client, mut sender) = TcpStream::from_stream(CodecIo(client), resolver);
+    for (id, name, code) in [
+        (24, "slow.home.", ResponseCode::ServFail),
+        (25, "slow.home.", ResponseCode::ServFail),
+        (26, "fast.home.", ResponseCode::NoError),
+    ] {
+        sender
+            .send(SerialMessage::new(query(name, id), resolver))
+            .unwrap();
+        let reply = tokio::time::timeout(Duration::from_millis(2500), client.next())
+            .await
+            .expect("no DNS reply within client budget")
+            .unwrap()
+            .unwrap();
+        let reply = decode_message(&reply.into_parts().0).unwrap();
+        assert_eq!(
+            (reply.metadata.id, reply.metadata.response_code),
+            (id, code)
+        );
+        assert_eq!(reply.queries[0].name().to_ascii(), name);
+        assert!(reply.answers.is_empty());
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_secs(5), client.next())
+            .await
+            .is_err()
+    );
+    assert_eq!(path.calls.load(SeqCst), 3);
+    drop(client);
+    drop(sender);
+    tokio::time::timeout(Duration::from_secs(1), worker)
+        .await
+        .unwrap()
+        .unwrap()
+        .ok();
 }
 fn session(
     resolver: SocketAddr,

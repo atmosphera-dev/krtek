@@ -1,6 +1,6 @@
 //! Run 11's Home path: existing eligible Local delivery, never an Ordinary exit.
 
-use std::{io, net::SocketAddr, sync::Arc, time::Duration};
+use std::{io, net::SocketAddr, sync::Arc};
 
 use hickory_proto::op::{DnsResponse, Message};
 use talpid_lan_forwarder::Transport;
@@ -176,40 +176,26 @@ impl HomeDnsQuery for TunnelQuery {
         })
     }
 
-    fn exchange(
-        &self,
-        timeout: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         match self.protocol {
             Protocol::Udp => Box::pin(super::transport::exchange_home_udp(
-                timeout,
                 message,
                 self.lease.udp_payload_limit(),
                 |bytes| self.lease.exchange(bytes, &*self.buffers),
             )),
-            Protocol::Tcp => self.tcp(timeout, message),
+            Protocol::Tcp => self.tcp(message),
         }
     }
 
-    fn retry_tcp(
-        &self,
-        timeout: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
-        self.tcp(timeout, message)
+    fn retry_tcp(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+        self.tcp(message)
     }
 }
 
 #[cfg(target_os = "android")]
 impl TunnelQuery {
-    fn tcp(
-        &self,
-        timeout: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn tcp(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(super::transport::exchange_home_tcp(
-            timeout,
             message,
             self.lease.peer(),
             self.lease.connect_tcp(&*self.buffers),
@@ -239,21 +225,13 @@ impl HomeDnsQuery for LocalQuery {
         })
     }
 
-    fn exchange(
-        &self,
-        timeout: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(async move {
             let protocol = match self.grant.transport() {
                 Transport::Udp => Protocol::Udp,
                 Transport::Tcp => Protocol::Tcp,
             };
-            tokio::select! {
-                biased;
-                _ = self.retired() => Err(io::Error::new(io::ErrorKind::PermissionDenied, "Home path retired").into()),
-                result = self.runtime.exchange(protocol, timeout, message) => result,
-            }
+            self.runtime.exchange(protocol, message).await
         })
     }
 }

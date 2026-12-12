@@ -10,11 +10,37 @@ use std::{future::Future, io, net::SocketAddr, pin::Pin, time::Duration};
 use hickory_proto::op::{DnsResponse, Message};
 use talpid_lan_forwarder::ReceiveScope;
 use talpid_types::relay_flow::{RelayCapture, RelaySocketContext};
+use tokio::time::{Instant, sleep_until};
 
 use super::transport::{ExchangeError, Protocol};
 use crate::local_delivery::home_dns::DnsInput;
 
 pub(crate) type PathFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// One upstream budget per captured Home DNS message, including any UDP-to-TCP
+/// retry. Leave time for SERVFAIL to reach clients that wait only a few seconds.
+pub(super) struct HomeDeadline(Instant);
+
+impl HomeDeadline {
+    pub(super) fn new() -> Self {
+        Self(Instant::now() + Duration::from_secs(2))
+    }
+
+    pub(super) async fn run<T>(
+        &self,
+        exchange: impl Future<Output = Result<T, ExchangeError>>,
+    ) -> Result<T, ExchangeError> {
+        let expired = || Err(io::Error::from(io::ErrorKind::TimedOut).into());
+        if Instant::now() >= self.0 {
+            return expired();
+        }
+        tokio::select! {
+            biased;
+            _ = sleep_until(self.0) => expired(),
+            result = exchange => if Instant::now() < self.0 { result } else { expired() },
+        }
+    }
+}
 
 pub(crate) trait HomeDnsPath: Send + Sync {
     /// Only paths needing an exact carrier pin override this. `Some(Err)` is
@@ -58,18 +84,10 @@ pub(crate) trait HomeDnsQuery: Send + Sync {
     }
     fn current(&self) -> bool;
     fn retired(&self) -> PathFuture<'_, ()>;
-    fn exchange(
-        &self,
-        timeout: Duration,
-        message: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>>;
+    fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>>;
 
     /// Only a pinned UDP lease can start TCP recovery without a new admission.
-    fn retry_tcp(
-        &self,
-        _: Duration,
-        _: Message,
-    ) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
+    fn retry_tcp(&self, _: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(std::future::ready(Err(ExchangeError::Closed)))
     }
 }

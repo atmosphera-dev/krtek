@@ -41,7 +41,7 @@ internal fun HomeImportInput(
         HomeImportMode.Paste -> HomePasteInput(editor, onAction, onClose, modifier)
         HomeImportMode.Manual -> HomeManualInput(editor, onAction, onClose, modifier)
         HomeImportMode.Document -> HomeDocumentInput(editor, onAction, onClose, modifier)
-        HomeImportMode.Scan -> Unit // Not reachable until the QR slice adds the Scan action.
+        HomeImportMode.Scan -> HomeScanInput(editor, onAction, onClose, modifier)
     }
 }
 

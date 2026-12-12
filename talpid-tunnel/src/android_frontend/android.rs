@@ -8,6 +8,11 @@ use std::{io, sync::Arc};
 use talpid_types::capture_network::{CaptureExpectation, CaptureNetworkFeed, CapturePrefix};
 
 impl FrontendPlatform for LocalNetworkPlatform {
+    fn set_capture_service_lifetime(&self, wanted: bool) -> io::Result<()> {
+        self.set_capture_lifetime(wanted)
+            .map_err(|error| io::Error::other(ConfigurationError::from(error)))
+    }
+
     fn system_dns(&self) -> Option<super::SystemDnsSnapshot> {
         match self.system_dns_snapshot() {
             Ok(snapshot) => snapshot,

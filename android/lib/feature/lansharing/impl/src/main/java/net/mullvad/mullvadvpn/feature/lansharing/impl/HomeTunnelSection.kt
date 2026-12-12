@@ -1,10 +1,14 @@
 package net.mullvad.mullvadvpn.feature.lansharing.impl
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -101,6 +105,10 @@ private fun HomeDeleteButton(
 @Composable
 private fun AddHomeTunnel(onSelect: (HomeImportMode) -> Unit) {
     var showMethods by remember { mutableStateOf(false) }
+    val requestCamera =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) onSelect(HomeImportMode.Scan)
+        }
     PrimaryButton(
         modifier = Modifier.testTag("home_tunnel_add"),
         text = stringResource(R.string.home_tunnel_add),
@@ -124,6 +132,10 @@ private fun AddHomeTunnel(onSelect: (HomeImportMode) -> Unit) {
             HomeImportMethod(R.string.home_tunnel_document, Icons.Rounded.Description) {
                 showMethods = false
                 onSelect(HomeImportMode.Document)
+            }
+            HomeImportMethod(R.string.home_tunnel_scan, Icons.Rounded.QrCodeScanner) {
+                showMethods = false
+                requestCamera.launch(Manifest.permission.CAMERA)
             }
             HomeImportMethod(R.string.home_tunnel_manual, Icons.Rounded.Edit) {
                 showMethods = false

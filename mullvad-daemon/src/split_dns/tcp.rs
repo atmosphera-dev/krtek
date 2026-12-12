@@ -1,7 +1,7 @@
 //! Per-message TCP DNS service. The capture reactor polls all sessions; there
 //! is no listener, extra packet reader or independent route classifier.
 use super::{
-    home_path::{HomeDnsPath, HomeDnsQuery},
+    home_path::{HomeDeadline, HomeDnsPath, HomeDnsQuery},
     response::failure,
     tcp_egress::{OwnedTcp, Registry, Upstream},
     tcp_io::CodecIo,
@@ -367,7 +367,12 @@ async fn serve(
                     Err(_) => (failure(&request, ResponseCode::ServFail)?, None),
                     Ok(lease) => {
                         let lease: Arc<dyn HomeDnsQuery> = lease.into();
-                        let result = tokio::select! { biased; _ = lease.retired() => Err(ExchangeError::Closed), result = lease.exchange(DEADLINE, request.clone()) => result };
+                        let deadline = HomeDeadline::new();
+                        let result = tokio::select! {
+                            biased;
+                            _ = lease.retired() => Err(ExchangeError::Closed),
+                            result = deadline.run(lease.exchange(request.clone())) => result,
+                        };
                         if lease.current() {
                             let reply = match result { Ok(reply) => { check(&reply, &request)?; reply.as_buffer().to_vec() }, Err(_) => failure(&request, ResponseCode::ServFail)? };
                             (reply, Some(Guard::Home(lease)))

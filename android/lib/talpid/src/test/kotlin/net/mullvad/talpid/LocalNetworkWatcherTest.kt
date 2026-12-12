@@ -10,6 +10,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.mullvad.talpid.model.InetNetwork
@@ -160,6 +161,33 @@ class LocalNetworkWatcherTest {
         assertTrue(pushes.last().observerRunning)
         watcher.stop()
     }
+
+    @Test
+    fun `should publish Local state when a startup member disappears without callbacks`() =
+        runTest {
+            val source = FakeSource().apply { current = setOf(9) }
+            val pushes = mutableListOf<LocalNetworkSnapshot>()
+            val watcher =
+                LocalNetworkWatcher(
+                    source,
+                    backgroundScope,
+                    StandardTestDispatcher(testScheduler),
+                ) { _, value ->
+                    pushes += value
+                }
+            watcher.start()
+            assertTrue(watcher.attach(1))
+            runCurrent()
+            assertTrue(pushes.none { it.observerRunning })
+
+            source.current = emptySet()
+            advanceTimeBy(STARTUP_NETWORK_GRACE_MS)
+            runCurrent()
+
+            assertTrue(pushes.last().observerRunning)
+            assertTrue(pushes.last().networks.isEmpty())
+            watcher.stop()
+        }
 
     @Test
     fun `should revoke the old record and wait again after an access change`() = runTest {

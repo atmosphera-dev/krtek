@@ -59,17 +59,15 @@ pub(super) async fn exchange<P: RuntimeProvider>(
     provider: P,
     resolver: SocketAddr,
     protocol: Protocol,
-    timeout: Duration,
     message: Message,
 ) -> Result<DnsResponse, ExchangeError> {
-    let (_, client_id, bytes) = home_request(message)?;
-    let reply = exchange_bytes(provider, resolver, protocol, timeout, bytes).await?;
+    let (request, client_id, bytes) = home_request(message)?;
+    let reply = exchange_wire(provider, resolver, protocol, None, bytes, &request).await?;
     restore_client_id(reply, client_id)
 }
 
 #[cfg(any(target_os = "android", test))]
 pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Result<R>>>(
-    timeout: Duration,
     mut message: Message,
     udp_payload_limit: u16,
     send: impl FnOnce(Vec<u8>) -> F,
@@ -80,9 +78,7 @@ pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Res
         edns.set_max_payload(edns.max_payload().min(udp_payload_limit).max(512));
     }
     let (request, client_id, bytes) = home_request(message)?;
-    let reply = tokio::time::timeout(timeout, send(bytes))
-        .await
-        .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    let reply = send(bytes).await?;
     restore_client_id(
         validate_reply(reply.as_ref().to_vec(), &request)?,
         client_id,
@@ -91,7 +87,6 @@ pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Res
 
 #[cfg(any(target_os = "android", test))]
 pub(super) async fn exchange_home_tcp<S>(
-    timeout: Duration,
     message: Message,
     resolver: SocketAddr,
     connect: impl std::future::Future<Output = io::Result<S>>,
@@ -101,16 +96,11 @@ where
 {
     use hickory_net::runtime::iocompat::AsyncIoTokioAsStd;
     let (request, client_id, bytes) = home_request(message)?;
-    let reply = tokio::time::timeout(timeout, async {
-        let (mut stream, mut sender) =
-            TcpStream::from_stream(AsyncIoTokioAsStd(connect.await?), resolver);
-        sender.send(SerialMessage::new(bytes, resolver))?;
-        let reply = stream.next().await.ok_or(ExchangeError::Closed)??;
-        Ok::<_, ExchangeError>(reply.into_parts().0)
-    })
-    .await
-    .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
-    restore_client_id(validate_reply(reply, &request)?, client_id)
+    let (mut stream, mut sender) =
+        TcpStream::from_stream(AsyncIoTokioAsStd(connect.await?), resolver);
+    sender.send(SerialMessage::new(bytes, resolver))?;
+    let reply = stream.next().await.ok_or(ExchangeError::Closed)??;
+    restore_client_id(validate_reply(reply.into_parts().0, &request)?, client_id)
 }
 
 fn home_request(message: Message) -> Result<(Message, u16, Vec<u8>), ExchangeError> {
@@ -152,43 +142,56 @@ pub(super) async fn exchange_bytes<P: RuntimeProvider>(
 ) -> Result<DnsResponse, ExchangeError> {
     let request = decode_message(&bytes)?;
     P::Timer::timeout(timeout, async move {
-        match protocol {
-            Protocol::Udp => {
-                let ip = if resolver.is_ipv4() {
-                    IpAddr::V4(Ipv4Addr::UNSPECIFIED)
-                } else {
-                    IpAddr::V6(Ipv6Addr::UNSPECIFIED)
-                };
-                // The injected binding performs Home protect/bind or exact
-                // carrier preparation. The production adapter must not replace
-                // it with an unscoped Tokio/OS socket.
-                let socket = provider.bind_udp(SocketAddr::new(ip, 0), resolver).await?;
-                if socket.send_to(&bytes, resolver).await? != bytes.len() {
-                    return Err(ExchangeError::Io(io::Error::new(
-                        io::ErrorKind::WriteZero,
-                        "incomplete DNS datagram send",
-                    )));
-                }
-                let mut buffer = vec![0; MAX_MESSAGE_BYTES];
-                let (len, peer) = socket.recv_from(&mut buffer).await?;
-                if peer.ip().to_canonical() != resolver.ip().to_canonical()
-                    || peer.port() != resolver.port()
-                {
-                    return Err(ExchangeError::Identity);
-                }
-                buffer.truncate(len);
-                validate_reply(buffer, &request)
-            }
-            Protocol::Tcp => {
-                let socket = provider.connect_tcp(resolver, None, Some(timeout)).await?;
-                let (mut stream, mut sender) = TcpStream::from_stream(socket, resolver);
-                sender.send(SerialMessage::new(bytes, resolver))?;
-                let reply = stream.next().await.ok_or(ExchangeError::Closed)??;
-                validate_reply(reply.into_parts().0, &request)
-            }
-        }
+        exchange_wire(provider, resolver, protocol, Some(timeout), bytes, &request).await
     })
     .await?
+}
+
+async fn exchange_wire<P: RuntimeProvider>(
+    provider: P,
+    resolver: SocketAddr,
+    protocol: Protocol,
+    connect_timeout: Option<Duration>,
+    bytes: Vec<u8>,
+    request: &Message,
+) -> Result<DnsResponse, ExchangeError> {
+    match protocol {
+        Protocol::Udp => {
+            let ip = if resolver.is_ipv4() {
+                IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+            } else {
+                IpAddr::V6(Ipv6Addr::UNSPECIFIED)
+            };
+            // The injected binding performs Home protect/bind or exact
+            // carrier preparation. The production adapter must not replace
+            // it with an unscoped Tokio/OS socket.
+            let socket = provider.bind_udp(SocketAddr::new(ip, 0), resolver).await?;
+            if socket.send_to(&bytes, resolver).await? != bytes.len() {
+                return Err(ExchangeError::Io(io::Error::new(
+                    io::ErrorKind::WriteZero,
+                    "incomplete DNS datagram send",
+                )));
+            }
+            let mut buffer = vec![0; MAX_MESSAGE_BYTES];
+            let (len, peer) = socket.recv_from(&mut buffer).await?;
+            if peer.ip().to_canonical() != resolver.ip().to_canonical()
+                || peer.port() != resolver.port()
+            {
+                return Err(ExchangeError::Identity);
+            }
+            buffer.truncate(len);
+            validate_reply(buffer, request)
+        }
+        Protocol::Tcp => {
+            let socket = provider
+                .connect_tcp(resolver, None, connect_timeout)
+                .await?;
+            let (mut stream, mut sender) = TcpStream::from_stream(socket, resolver);
+            sender.send(SerialMessage::new(bytes, resolver))?;
+            let reply = stream.next().await.ok_or(ExchangeError::Closed)??;
+            validate_reply(reply.into_parts().0, request)
+        }
+    }
 }
 
 /// Decode exactly one complete library message; Hickory's convenience

@@ -2,12 +2,27 @@
 //! tun 0.8.14's Android tun_name implementation cannot supply this identity.
 use nix::libc;
 use std::{
+    ffi::CString,
     io,
+    num::NonZeroU32,
     os::fd::{AsRawFd, BorrowedFd},
 };
 
 pub fn interface_name(fd: BorrowedFd<'_>) -> io::Result<String> {
     query(fd, ioctl)
+}
+
+/// The descriptor must still be attached to the named interface on both sides
+/// of the lookup. Name lookup alone could see a new TUN with the same name.
+pub(super) fn interface_index(fd: BorrowedFd<'_>, expected: &str) -> Option<NonZeroU32> {
+    if interface_name(fd).ok()?.as_str() != expected {
+        return None;
+    }
+    let name = CString::new(expected).ok()?;
+    // SAFETY: `name` is a live NUL-terminated interface name. This lookup does
+    // not transmit traffic or change routes.
+    let index = NonZeroU32::new(unsafe { libc::if_nametoindex(name.as_ptr()) })?;
+    (interface_name(fd).ok()?.as_str() == expected).then_some(index)
 }
 
 pub(super) fn flags(fd: BorrowedFd<'_>) -> io::Result<u16> {
@@ -118,6 +133,7 @@ mod tests {
         // A real non-TUN descriptor must fail, and the original descriptor must
         // still deliver afterwards. No second owning wrapper can close it.
         assert!(interface_name(capture.as_fd()).is_err());
+        assert!(interface_index(capture.as_fd(), "lo").is_none());
         capture.send(b"still owned").unwrap();
         let mut buffer = [0; 32];
         let len = consumer.recv(&mut buffer).unwrap();

@@ -333,12 +333,7 @@ async fn split_dns_home_query_hickory_runtime_retains_exact_resolver_and_revocat
         hickory_proto::rr::Name::from_ascii("home.").unwrap(),
         hickory_proto::rr::RecordType::A,
     ));
-    assert!(
-        runtime
-            .exchange(Protocol::Udp, std::time::Duration::from_secs(2), request)
-            .await
-            .is_err()
-    );
+    assert!(runtime.exchange(Protocol::Udp, request).await.is_err());
     assert!(owner.runtime(authority, grant).is_err());
     drop(runtime);
     owner.close().await.unwrap();

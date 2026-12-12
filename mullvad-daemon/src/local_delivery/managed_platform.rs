@@ -22,6 +22,9 @@ impl FrontendFactory for PlatformFactory {
     fn supported(&self) -> bool {
         true
     }
+    fn set_capture_service_lifetime(&self, wanted: bool) -> io::Result<()> {
+        self.0.set_capture_service_lifetime(wanted)
+    }
     fn partial_dns(&self) -> Vec<IpAddr> {
         self.0
             .system_dns()

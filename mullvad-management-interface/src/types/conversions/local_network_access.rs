@@ -543,7 +543,7 @@ mod tests {
     }
 
     #[test]
-    fn home_dns_wire_absence_and_present_empty_keep_legacy_direct() {
+    fn split_dns_wire_absence_and_present_empty_mean_disabled_without_changing_local_fields() {
         let original = policy();
         for split_dns in [None, Some(proto::SplitDnsPolicy::default())] {
             let mut wire = proto::LocalNetworkAccess::from(&original);

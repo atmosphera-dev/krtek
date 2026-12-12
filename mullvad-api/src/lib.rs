@@ -341,6 +341,25 @@ impl ApiEndpoint {
 #[async_trait]
 pub trait DnsResolver: 'static + Send + Sync {
     async fn resolve(&self, host: String) -> io::Result<Vec<SocketAddr>>;
+
+    /// A resolver with revocable routing authority returns the same grant for HTTP I/O.
+    async fn resolve_for_connection(&self, host: String) -> io::Result<ResolvedDns> {
+        Ok(ResolvedDns {
+            addresses: self.resolve(host).await?,
+            route: None,
+        })
+    }
+}
+
+pub struct ResolvedDns {
+    pub addresses: Vec<SocketAddr>,
+    pub route: Option<Box<dyn ConnectionRoute>>,
+}
+
+/// Authorizes one nonblocking poll before any I/O is submitted. No await may
+/// hold a grant across polls.
+pub trait ConnectionRoute: Send + Sync {
+    fn with_io(&self, poll: &mut dyn FnMut()) -> io::Result<()>;
 }
 
 /// DNS resolver that relies on `ToSocketAddrs` (`getaddrinfo`).

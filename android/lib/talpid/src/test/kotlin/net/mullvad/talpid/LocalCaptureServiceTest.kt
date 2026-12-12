@@ -1,5 +1,7 @@
 package net.mullvad.talpid
 
+import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkAddress
@@ -138,6 +140,71 @@ class LocalCaptureServiceTest {
         setSdk(oldSdk)
     }
 
+    @Test
+    fun `should refuse stale capture opens and handovers once teardown begins`() {
+        assertTrue(service.openLocalFrontend(11, arrayOf("10.0.2.2/32")) is CreateTunResult.Success)
+        service.beginServiceTeardown()
+        assertEquals(
+            CaptureHandoverResult(CreateTunResult.EstablishError, false),
+            service.handoverSecuredFrontend(11, 12, config),
+        )
+        service.finishLocalFrontend(11)
+        assertEquals(CreateTunResult.EstablishError, service.openSecuredFrontend(13, config))
+        assertEquals(CreateTunResult.EstablishError, service.openTun(config))
+        verify(exactly = 1) { anyConstructed<VpnService.Builder>().establish() }
+    }
+
+    @Test
+    fun `should keep one service binding across capture profile changes and empty gaps`() {
+        mockkConstructor(Intent::class)
+        every { anyConstructed<Intent>().setAction(any()) } returns mockk()
+        val hold = slot<ServiceConnection>()
+        every { service.bindService(any<Intent>(), capture(hold), any<Int>()) } returns true
+        every { service.unbindService(any()) } returns Unit
+        var unregistered = 0
+        every {
+            connectivity.unregisterNetworkCallback(any<ConnectivityManager.NetworkCallback>())
+        } answers
+            {
+                assertTrue(firstArg<ConnectivityManager.NetworkCallback>() in callbacks)
+                unregistered++
+            }
+
+        val cycles = 128
+        assertTrue(service.setCaptureServiceLifetime(true))
+        repeat(cycles) { iteration ->
+            val generation = 11L + 2 * iteration
+            assertTrue(service.setCaptureServiceLifetime(true))
+            assertEquals(
+                CreateTunResult.Success(7),
+                service.openSecuredFrontend(generation, config),
+            )
+            assertEquals(
+                CaptureHandoverResult(CreateTunResult.Success(7), false),
+                service.handoverSecuredFrontend(
+                    generation,
+                    generation + 1,
+                    config.copy(mtu = 1280),
+                ),
+            )
+            assertEquals(2, callbacks.size - unregistered)
+            service.finishLocalFrontend(generation)
+            service.finishLocalFrontend(generation + 1)
+            assertEquals(0, callbacks.size - unregistered)
+            assertFalse(service.isLocalFrontendActive())
+        }
+        verify(exactly = 0) { service.unbindService(any()) }
+        verify(exactly = 1) { service.bindService(any<Intent>(), any(), any<Int>()) }
+        verify(exactly = cycles * 2) { anyConstructed<VpnService.Builder>().establish() }
+        assertEquals(cycles * 2, callbacks.toSet().size)
+        for (callback in callbacks) {
+            verify(exactly = 1) { connectivity.unregisterNetworkCallback(callback) }
+        }
+        assertTrue(service.setCaptureServiceLifetime(false))
+        assertTrue(service.setCaptureServiceLifetime(false))
+        verify(exactly = 1) { service.unbindService(hold.captured) }
+    }
+
     private fun setSdk(value: Int) {
         val type = Class.forName("sun.misc.Unsafe")
         val unsafe = type.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
@@ -221,6 +288,7 @@ class LocalCaptureServiceTest {
         assertEquals(CreateTunResult.Success(7), service.openSecuredFrontend(11, config))
         val old = callbacks.single()
         val network = network(HANDLE)
+        old.onAvailable(network)
         old.onLinkPropertiesChanged(network, links("tun7"))
         old.onCapabilitiesChanged(network, capabilities(UID))
         assertTrue(publications.isEmpty())
@@ -240,6 +308,7 @@ class LocalCaptureServiceTest {
         assertEquals(config.mtu, pushed.third.mtu)
         assertTrue(pushed.third.fresh)
         val foreign = network(HANDLE + 1)
+        old.onAvailable(foreign)
         old.onCapabilitiesChanged(foreign, capabilities(UID))
         old.onLinkPropertiesChanged(foreign, links("tun7"))
         assertEquals(1, publications.size)
@@ -254,6 +323,7 @@ class LocalCaptureServiceTest {
         assertFalse(service.bindLocalFrontend(11, "tun7"))
         assertTrue(service.bindLocalFrontend(12, "tun7"))
         val current = callbacks.last()
+        current.onAvailable(foreign)
         current.onCapabilitiesChanged(foreign, capabilities(UID + 1))
         current.onLinkPropertiesChanged(foreign, links("tun7"))
         assertEquals(count, publications.size)
@@ -363,6 +433,7 @@ class LocalCaptureServiceTest {
         val callback = callbacks.single()
         val network = network(HANDLE)
         service.bindLocalFrontend(11, "tun7")
+        callback.onAvailable(network)
         callback.onCapabilitiesChanged(network, capabilities(UID))
         callback.onLinkPropertiesChanged(network, links("tun7"))
         every {
@@ -447,8 +518,7 @@ class LocalCaptureServiceTest {
     fun `should finish and retry only the predecessor while successor observation stays ready`() {
         assertEquals(CreateTunResult.Success(7), service.openSecuredFrontend(11, config))
         val old = callbacks.single()
-        old.onCapabilitiesChanged(network(HANDLE), capabilities(UID))
-        old.onLinkPropertiesChanged(network(HANDLE), links("tun7"))
+        observeNetwork(old, network(HANDLE), capabilities(UID), links("tun7"))
         assertTrue(service.bindLocalFrontend(11, "tun7"))
         assertEquals(
             CaptureHandoverResult(CreateTunResult.Success(7), false),
@@ -456,8 +526,7 @@ class LocalCaptureServiceTest {
         )
         val current = callbacks.last()
         assertTrue(current !== old)
-        current.onCapabilitiesChanged(network(HANDLE + 1), capabilities(UID))
-        current.onLinkPropertiesChanged(network(HANDLE + 1), links("tun8"))
+        observeNetwork(current, network(HANDLE + 1), capabilities(UID), links("tun8"))
         assertTrue(service.bindLocalFrontend(12, "tun8"))
         assertEquals(12L, publications.last().second)
         every { connectivity.unregisterNetworkCallback(old) } throws SecurityException("retry old")
@@ -571,8 +640,7 @@ class LocalCaptureServiceTest {
         assertEquals(CreateTunResult.EstablishError, service.openSecuredFrontend(12, config))
         assertTrue(runCatching { service.finishLocalFrontend(11) }.isFailure)
         val old = callbacks.single()
-        old.onCapabilitiesChanged(network(HANDLE), capabilities(UID))
-        old.onLinkPropertiesChanged(network(HANDLE), links("tun7"))
+        observeNetwork(old, network(HANDLE), capabilities(UID), links("tun7"))
         assertTrue(publications.isEmpty())
         every {
             connectivity.unregisterNetworkCallback(any<ConnectivityManager.NetworkCallback>())
@@ -599,8 +667,7 @@ class LocalCaptureServiceTest {
             connectivity.unregisterNetworkCallback(any<ConnectivityManager.NetworkCallback>())
         }
         val old = callbacks.single()
-        old.onCapabilitiesChanged(network(HANDLE), capabilities(UID))
-        old.onLinkPropertiesChanged(network(HANDLE), links("tun7"))
+        observeNetwork(old, network(HANDLE), capabilities(UID), links("tun7"))
         assertTrue(publications.isEmpty())
         service.finishLocalFrontend(11)
         verify(exactly = 1) {
@@ -659,8 +726,7 @@ class LocalCaptureServiceTest {
             val callback = callbacks.last()
             val caps = capabilities(UID)
             val lp = links("tun7")
-            callback.onCapabilitiesChanged(network(HANDLE), caps)
-            callback.onLinkPropertiesChanged(network(HANDLE), lp)
+            observeNetwork(callback, network(HANDLE), caps, lp)
             assertTrue(service.bindLocalFrontend(api.toLong(), "tun7"))
             val observation = publications.last().third
             assertEquals(api, observation.apiLevel)
@@ -690,8 +756,7 @@ class LocalCaptureServiceTest {
             val callback = callbacks.last()
             val caps = capabilities(UID)
             val lp = links("tun8")
-            callback.onCapabilitiesChanged(network(HANDLE), caps)
-            callback.onLinkPropertiesChanged(network(HANDLE), lp)
+            observeNetwork(callback, network(HANDLE), caps, lp)
             assertTrue(service.bindLocalFrontend(12, "tun8"))
             service.finishLocalFrontend(11)
             assertTrue(service.isLocalFrontendActive())
@@ -775,6 +840,17 @@ class LocalCaptureServiceTest {
         service.finishLocalFrontend(12)
         verify(exactly = 1) { successor.close() }
         assertFalse(service.isLocalFrontendActive())
+    }
+
+    private fun observeNetwork(
+        callback: ConnectivityManager.NetworkCallback,
+        network: Network,
+        capabilities: NetworkCapabilities,
+        links: LinkProperties,
+    ) {
+        callback.onAvailable(network)
+        callback.onCapabilitiesChanged(network, capabilities)
+        callback.onLinkPropertiesChanged(network, links)
     }
 
     private fun network(handle: Long): Network {

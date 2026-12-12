@@ -372,6 +372,10 @@ and SOCKS exceptions remain reserved.
 Partial unlisted DNS uses its own runtime-only system authority, never a Home
 grant or a saved Mullvad target. A passive NOT_VPN + INTERNET observation supplies
 the resolver list independently of the app default, which can be Krtek's VPN.
+Both the system DNS and Local startup inventories match their own passive
+requests, including Android's foreground-network requirement. The inventory is
+only a fence: candidates require callback data. Startup rechecks remove members
+that no longer match; silence alone never authorizes selection or DNS replies.
 Prefer the Local observer's unambiguous physical network; otherwise prefer
 validated networks, then Wi-Fi/Ethernet, refusing tied candidates. Incomplete
 observations do not select a network, and an empty selected resolver list never
@@ -400,8 +404,12 @@ handover only while that token is still current and the service allows physical
 DNS. The service monitor covers validation and each nonblocking poll; rejected
 I/O closes the prepared socket without fallback. A stock TCP operation already
 submitted to Android is not cancelled when capture appears; new I/O does not
-use the retired grant. Mullvad on uses the upstream default-network resolver
-and socket provider. A daemon target epoch fences results from older attempts.
+use the retired grant. Secured intent withdraws direct authority; it does not
+admit upstream I/O until the tunnel is Connected and the resolver cache matches
+Android's live VPN default. The secured grant retains that network and service
+epoch. A resolution carries its grant into HTTPS connection setup and the HTTP
+connection task, so neither retries nor a cached connection can use a retired
+route. Stable Secured uses the upstream default-network sockets without bypass.
 
 Managed selection and current Local routes are initialized before tunnel startup.
 Normal Connect/Reconnect commands go directly to the upstream tunnel state machine;
@@ -413,8 +421,13 @@ Changing Android UID coverage can destroy open sockets, including when the new
 preference changes a live Partial or OFF makes full/Partial coverage differ.
 Local session retention does not override that platform behavior.
 Android system Connect follows the same upstream keyguard and command order even
-while a Partial, full or failed capture is retained. Capture ownership extends
-foreground service lifetime only; it never substitutes for dispatching Connect.
+while a Partial, full or failed capture is retained. Managed capture demand owns
+one Android self-binding before the first Builder operation, until demand ends
+and descriptor and callback cleanup joins. It survives an Android VPN agent
+rebind and gaps between capture generations. This binding neither starts nor
+dispatches Connect; stock service lifetime is unchanged without capture demand.
+Service teardown permanently closes Builder admission before joining the daemon;
+exact descriptor and callback releases remain callable.
 
 Local status is auxiliary to the original management subscription. Its initial
 RPC or a malformed Local event can make Local unavailable without cancelling
@@ -539,6 +552,11 @@ ICMP quotations undo app aliases before app address translation. Fragments
 without enough information to prove ownership must not cross the private/app
 boundary. DNS retains the selected input, attempt and capture sink through final
 output; an unavailable Home path never falls back to Local or Mullvad.
+Every listed UDP query and every listed message on a TCP connection has a
+two-second upstream deadline, even while the Home attempt looks live. A UDP
+retry over TCP shares the query's original deadline. Expiry cancels the exchange
+and returns SERVFAIL if the input and capture are still current; late upstream
+replies cannot replace it. Ordinary DNS deadlines are unchanged.
 
 Translation discovers address and checksum locations once, without validating
 endpoint-owned checksums, flags, ICMP codes or complete TCP options. Native
@@ -615,6 +633,24 @@ These are inherited limitations, not complete RFC corner-case compliance. See
 [known issues](known-issues.md). Dependency updates replace the pristine pin and
 rerun native/ABI, maximum-length, provenance and complete-consumer gates; a larger
 IPv6 ceiling requires a dependency/API decision, not larger pools.
+
+#### Home tunnel settings
+
+The Android Home editor accepts pasted text, a selected WireGuard configuration
+file, manual input, or a QR code. Only selecting Scan requests camera permission;
+denial does not start an import. The scan pane binds CameraX preview and analysis
+to the screen lifecycle. ZXing decodes QR frames on-device, and the pane delivers
+one result to the same request-scoped preview path as paste. Leaving the pane
+unbinds the camera; cancellation or a replacement request invalidates late results.
+The scanner does not save frames or put decoded credentials in saved UI state.
+
+The daemon owns import parsing and the draft. The editor shows redacted preview
+metadata and lets the user select specific routes, never default routes. Confirm
+is explicit and does not enable the tunnel. Switch, route edit and deletion use
+the exact displayed policy for compare-and-set; Android waits for persisted
+readback. Deletion refuses an enabled split DNS policy that selects the tunnel.
+The daemon revokes admission when it publishes the removal and retires the
+profile's sealed credentials through its restart-recoverable deletion journal.
 
 ### iOS
 

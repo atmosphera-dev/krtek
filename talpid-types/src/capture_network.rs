@@ -1,10 +1,11 @@
 //! Capture-owned VPN observations, separate from physical-network eligibility.
-//! A generation is retired synchronously on identity loss, before notifying its
-//! async owner. No platform/JNI work is performed while holding the feed lock.
+//! Agent loss suspends descriptor I/O synchronously; terminal capture loss
+//! retires the generation. No platform/JNI work runs under the feed lock.
 #[cfg(target_os = "android")]
 use jnix::FromJava;
 use std::{
     net::IpAddr,
+    num::NonZeroU32,
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{Arc, Mutex},
 };
@@ -135,18 +136,36 @@ impl CaptureExpectation {
             && observation.owner_uid == self.owner_uid
             && observation.interface_name == self.interface_name
     }
+
+    fn matches_configuration(&self, observation: &CaptureNetworkObservation) -> bool {
+        self.matches(observation)
+            && observation.addresses.len() == self.addresses.len()
+            && self
+                .addresses
+                .iter()
+                .all(|p| observation.addresses.contains(p))
+            && observation.dns_servers == self.dns_servers
+            && observation.mtu == self.mtu
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CaptureNetworkState {
     Pending,
     Ready(Arc<CaptureNetworkObservation>),
+    Rebinding {
+        previous: Arc<CaptureNetworkObservation>,
+        candidate: Option<Arc<CaptureNetworkObservation>>,
+    },
     Lost,
 }
 
 struct Generation {
     id: i64,
     expected: Option<CaptureExpectation>,
+    // Rebinding compares configuration, not the latest diagnostic sample.
+    rebind_baseline: Option<Arc<CaptureNetworkObservation>>,
+    interface_index: Option<NonZeroU32>,
     handle: Option<i64>,
     revoke: Option<Arc<dyn Fn() + Send + Sync>>,
     state: watch::Sender<CaptureNetworkState>,
@@ -246,6 +265,8 @@ impl CaptureNetworkFeed {
         state.generation = Some(Generation {
             id,
             expected: None,
+            rebind_baseline: None,
+            interface_index: None,
             handle: None,
             revoke: None,
             state: sender,
@@ -282,6 +303,8 @@ impl CaptureNetworkFeed {
             state.generation = Some(Generation {
                 id,
                 expected: None,
+                rebind_baseline: None,
+                interface_index: None,
                 handle: None,
                 revoke: None,
                 state: sender,
@@ -322,6 +345,17 @@ impl CaptureNetworkFeed {
     /// After descriptor adoption and the borrowed TUNGETIFF query. Observations
     /// received before binding cannot acknowledge readiness or pin a handle.
     pub fn bind(&self, id: i64, expected: CaptureExpectation) -> bool {
+        self.bind_descriptor(id, expected, None)
+    }
+
+    /// A retained agent replacement must be checked against the kernel index
+    /// sampled from the sole borrowed descriptor at adoption.
+    pub fn bind_descriptor(
+        &self,
+        id: i64,
+        expected: CaptureExpectation,
+        interface_index: Option<NonZeroU32>,
+    ) -> bool {
         let mut state = self.state.lock().expect("capture feed");
         let Some(generation) = state.generation.as_mut().filter(|g| g.id == id) else {
             return false;
@@ -330,6 +364,7 @@ impl CaptureNetworkFeed {
             return false;
         }
         generation.expected = Some(expected);
+        generation.interface_index = interface_index;
         true
     }
 
@@ -353,6 +388,13 @@ impl CaptureNetworkFeed {
         };
         let result = operation(&observation);
         generation.revoke = Some(revoke);
+        if generation
+            .expected
+            .as_ref()
+            .is_some_and(|expected| expected.matches_configuration(&observation))
+        {
+            generation.rebind_baseline = Some(observation);
+        }
         Some(result)
     }
 
@@ -369,8 +411,6 @@ impl CaptureNetworkFeed {
         observation.routes.dedup();
         observation.addresses.sort();
         observation.addresses.dedup();
-        observation.dns_servers.sort();
-        observation.dns_servers.dedup();
         let mut state = self.state.lock().expect("capture feed");
         let generation = if state.generation.as_ref().is_some_and(|g| g.id == id) {
             state.generation.as_mut()
@@ -393,8 +433,31 @@ impl CaptureNetworkFeed {
         let Some(expected) = &generation.expected else {
             return false;
         };
-        if matches!(*generation.state.borrow(), CaptureNetworkState::Lost) {
-            return false;
+        let current = generation.state.borrow().clone();
+        match current {
+            CaptureNetworkState::Lost => return false,
+            CaptureNetworkState::Rebinding { previous, .. } => {
+                return Self::publish_candidate(generation, expected, previous, observation);
+            }
+            CaptureNetworkState::Ready(_)
+                if observation.lost
+                    && generation.handle == Some(observation.network_handle)
+                    && generation.revoke.is_some()
+                    && generation.interface_index.is_some() =>
+            {
+                let Some(previous) = generation.rebind_baseline.clone() else {
+                    Self::revoke(generation);
+                    return Self::set_state(generation, CaptureNetworkState::Lost);
+                };
+                return Self::set_state(
+                    generation,
+                    CaptureNetworkState::Rebinding {
+                        previous,
+                        candidate: None,
+                    },
+                );
+            }
+            _ => {}
         }
         if let Some(handle) = generation.handle {
             if handle != observation.network_handle {
@@ -416,11 +479,65 @@ impl CaptureNetworkFeed {
             Self::revoke(generation);
             CaptureNetworkState::Lost
         } else if generation.revoke.is_some() || expected.matches(&observation) {
-            CaptureNetworkState::Ready(Arc::new(observation))
+            let observation = Arc::new(observation);
+            if generation.revoke.is_some()
+                && generation.rebind_baseline.is_none()
+                && expected.matches_configuration(&observation)
+            {
+                generation.rebind_baseline = Some(observation.clone());
+            }
+            CaptureNetworkState::Ready(observation)
         } else {
             CaptureNetworkState::Pending
         };
         Self::set_state(generation, next)
+    }
+
+    fn publish_candidate(
+        generation: &Generation,
+        expected: &CaptureExpectation,
+        previous: Arc<CaptureNetworkObservation>,
+        observation: CaptureNetworkObservation,
+    ) -> bool {
+        if observation.network_handle == 0 || generation.handle == Some(observation.network_handle)
+        {
+            return false;
+        }
+        let candidate = expected
+            .matches_configuration(&observation)
+            .then(|| Arc::new(observation));
+        Self::set_state(
+            generation,
+            CaptureNetworkState::Rebinding {
+                previous,
+                candidate,
+            },
+        )
+    }
+
+    /// Resume only the exact candidate read before the owner checked the live
+    /// borrowed fd. A new callback can cancel or supersede that proof.
+    pub fn confirm_rebind(
+        &self,
+        id: i64,
+        candidate: &Arc<CaptureNetworkObservation>,
+        interface_index: NonZeroU32,
+    ) -> bool {
+        let mut state = self.state.lock().expect("capture feed");
+        let Some(generation) = state.generation.as_mut().filter(|g| g.id == id) else {
+            return false;
+        };
+        let exact_candidate = matches!(
+            &*generation.state.borrow(),
+            CaptureNetworkState::Rebinding { candidate: Some(current), .. }
+                if Arc::ptr_eq(current, candidate)
+        );
+        if !exact_candidate || generation.interface_index != Some(interface_index) {
+            return false;
+        }
+        generation.handle = Some(candidate.network_handle);
+        generation.rebind_baseline = Some(candidate.clone());
+        Self::set_state(generation, CaptureNetworkState::Ready(candidate.clone()))
     }
 
     fn set_state(generation: &Generation, next: CaptureNetworkState) -> bool {

@@ -1,5 +1,5 @@
 use super::*;
-use crate::split_dns::transport::{Protocol, exchange};
+use crate::split_dns::transport::{Protocol, exchange as exchange_home};
 use futures::{StreamExt, io::AsyncWriteExt};
 use hickory_net::{
     runtime::iocompat::AsyncIoTokioAsStd, tcp::TcpStream as DnsTcp, xfer::DnsStreamHandle,
@@ -14,6 +14,18 @@ use std::{
 };
 use talpid_netstack::buffer_budget::BufferBudget;
 use tokio::net::TcpListener;
+
+async fn exchange(
+    runtime: HomeRuntime,
+    peer: SocketAddr,
+    protocol: Protocol,
+    timeout: Duration,
+    request: Message,
+) -> Result<hickory_proto::op::DnsResponse, ExchangeError> {
+    tokio::time::timeout(timeout, exchange_home(runtime, peer, protocol, request))
+        .await
+        .expect("fixture upstream exchange timed out")
+}
 
 struct FixtureCapability {
     target: SocketAddr,

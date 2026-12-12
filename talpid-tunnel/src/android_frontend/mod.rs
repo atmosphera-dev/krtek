@@ -25,9 +25,12 @@ use crate::packet_attachment::{
 };
 use nix::fcntl::{FcntlArg, OFlag, fcntl};
 use std::{
+    future::{Future, poll_fn},
     io,
     os::fd::{AsFd, BorrowedFd, OwnedFd},
+    pin::pin,
     sync::{Arc, Mutex},
+    task::Poll,
 };
 use talpid_lan_forwarder::{Forwarder, LocalAuthority};
 use talpid_types::capture_network::{CaptureExpectation, CaptureNetworkFeed};
@@ -41,6 +44,9 @@ use tokio::{
 };
 
 pub trait FrontendPlatform: Send + Sync + 'static {
+    fn set_capture_service_lifetime(&self, _wanted: bool) -> io::Result<()> {
+        Ok(())
+    }
     fn system_dns(&self) -> Option<SystemDnsSnapshot> {
         None
     }
@@ -284,16 +290,24 @@ async fn drive_epoch<A: LocalAuthority>(
     let lease = session.map(|(_, o)| o.lease.as_ref());
     let local_capture = lease.and_then(|lease| lease.capability());
     loop {
-        if session.is_some_and(|(_, observation)| !observation.current()) {
-            return owner::Event::Terminal(FrontendState::Failed);
+        if let Some((_, observation)) = session
+            && !observation.current()
+        {
+            tokio::select! {
+                _ = &mut *stop => return owner::Event::Terminal(FrontendState::Stopped),
+                resumed = observation.wait_for_agent(*capture.get_ref()) => {
+                    if !resumed { return owner::Event::Terminal(FrontendState::Failed); }
+                }
+            }
         }
         let wants_write = forwarder.has_output() || reply.is_some();
         tokio::select! {
             _ = &mut *stop => return owner::Event::Terminal(FrontendState::Stopped),
             _ = async {}, if pending.is_none() && forwarder.has_original() => {
-                if let Some(original) = forwarder.original() {
-                    *pending = dispatch(forwarder, Ingress::Original(original), session);
-                }
+                *pending = checked_capture(session, || {
+                    let original = forwarder.original()?;
+                    dispatch(forwarder, Ingress::Original(original), session)
+                }).flatten();
             },
             command = commands.recv() => match command {
                 Some(command) => return owner::Event::Command(command),
@@ -304,7 +318,7 @@ async fn drive_epoch<A: LocalAuthority>(
             },
             _ = async { match &mut observation_updates { Some(updates) => { let _ = updates.changed().await; }, None => std::future::pending().await } } => {},
             _ = async { match &mut broker_updates { Some(updates) => { let _ = updates.changed().await; }, None => std::future::pending().await } } => { forwarder.revalidate(); },
-            _ = async { match pending { Some(packet) => packet.send().await, None => std::future::pending().await } } => { pending.take(); },
+            _ = async { match pending { Some(packet) => send_pending(packet, session).await, None => std::future::pending().await } } => { pending.take(); },
             result = async { match lease { Some(lease) => lease.reply().await, None => std::future::pending().await } }, if reply.is_none() => {
                 match result { Ok(packet) => *reply = Some(packet), Err(_) => return owner::Event::Terminal(FrontendState::Failed) }
             },
@@ -317,10 +331,14 @@ async fn drive_epoch<A: LocalAuthority>(
                 // A continuously readable interface cannot monopolize stop or
                 // authority updates. Readiness is retained when this allowance ends.
                 for _ in 0..64 {
-                    match ready.try_io(|fd| nix::unistd::read(fd.get_ref(), packet).map_err(io::Error::from)) {
+                    let Some(read) = checked_capture(session, || {
+                        ready.try_io(|fd| nix::unistd::read(fd.get_ref(), packet).map_err(io::Error::from))
+                    }) else { break; };
+                    match read {
                         Ok(Ok(0)) => return owner::Event::Terminal(FrontendState::Failed),
                         Ok(Ok(len)) => {
-                            *pending = ingest(forwarder, &packet[..len], session);
+                            let Some(admitted) = checked_capture(session, || ingest(forwarder, &packet[..len], session)) else { break; };
+                            *pending = admitted;
                             if pending.is_some() || forwarder.has_original() { break; }
                         },
                         Ok(Err(error)) if error.kind() == io::ErrorKind::Interrupted => continue,
@@ -335,7 +353,7 @@ async fn drive_epoch<A: LocalAuthority>(
             }
         }
         if session.is_some_and(|(_, observation)| !observation.current()) {
-            return owner::Event::Terminal(FrontendState::Failed);
+            continue;
         }
         forwarder.process();
         // Rotate priority after actual progress. Blocked/spurious wakes cannot
@@ -355,6 +373,24 @@ async fn drive_epoch<A: LocalAuthority>(
             return owner::Event::Terminal(FrontendState::Failed);
         }
     }
+}
+
+fn checked_capture<T>(
+    session: Option<(&CaptureConfig, &Observation)>,
+    operation: impl FnOnce() -> T,
+) -> Option<T> {
+    match session {
+        Some((_, observation)) => observation.checked(operation),
+        None => Some(operation()),
+    }
+}
+
+async fn send_pending(
+    packet: &mut PendingIngress,
+    session: Option<(&CaptureConfig, &Observation)>,
+) -> Result<(), AttachmentError> {
+    let mut send = pin!(packet.send());
+    poll_fn(|cx| checked_capture(session, || send.as_mut().poll(cx)).unwrap_or(Poll::Pending)).await
 }
 
 fn drain_checked_local<A: LocalAuthority>(
@@ -559,13 +595,13 @@ fn drain_fair<A: LocalAuthority>(
         let written = if raw {
             observation
                 .checked(|| drain_reply(capture, &sink, reply))
-                .ok_or_else(|| io::Error::other("Capture lost"))??
+                .unwrap_or(Ok(false))?
         } else {
             match local_capture {
                 None => Ok(false),
                 Some(session) => observation
                     .checked(|| drain_checked_local(capture, forwarder, Some((session, &sink))))
-                    .unwrap_or_else(|| Err(io::Error::other("Capture lost"))),
+                    .unwrap_or(Ok(false)),
             }?
         };
         if written {

@@ -18,6 +18,21 @@ use hickory_proto::{
 };
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 
+async fn exchange<P: RuntimeProvider>(
+    provider: P,
+    resolver: SocketAddr,
+    protocol: Protocol,
+    timeout: Duration,
+    request: Message,
+) -> Result<DnsResponse, ExchangeError> {
+    tokio::time::timeout(
+        timeout,
+        super::exchange(provider, resolver, protocol, request),
+    )
+    .await
+    .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+}
+
 #[test]
 fn section_wire_bound_counts_questions_and_all_record_sections() {
     let counts = HeaderCounts {
@@ -95,7 +110,6 @@ fn question() -> Message {
 
 #[tokio::test]
 async fn home_dns_udp_caps_the_offer_at_the_pinned_limit_with_an_edns_floor() {
-    let timeout = Duration::from_secs(2);
     for (original, limit, expected) in [
         (4096, 1252, 1252),
         (4096, 1232, 1232),
@@ -107,7 +121,7 @@ async fn home_dns_udp_caps_the_offer_at_the_pinned_limit_with_an_edns_floor() {
         let id = message.metadata.id;
         let original_edns = message.edns.clone();
         let queries = message.queries.clone();
-        let reply = exchange_home_udp(timeout, message.clone(), limit, |bytes| async move {
+        let reply = exchange_home_udp(message.clone(), limit, |bytes| async move {
             let request = decode_message(&bytes).unwrap();
             assert_eq!(request.max_payload(), expected);
             assert_eq!(request.queries, queries);
@@ -125,7 +139,7 @@ async fn home_dns_udp_caps_the_offer_at_the_pinned_limit_with_an_edns_floor() {
 
     let mut message = question();
     message.edns = None;
-    exchange_home_udp(timeout, message, 1232, |bytes| async move {
+    exchange_home_udp(message, 1232, |bytes| async move {
         let request = decode_message(&bytes).unwrap();
         assert!(request.edns.is_none());
         Ok(request.into_response().to_vec().unwrap())
@@ -261,13 +275,12 @@ async fn hickory_udp_and_tcp_exchange_preserve_complete_message() {
 async fn home_dns_tcp_hickory_stream_preserves_complete_response() {
     let (peer, server) = tcp_fixture(true).await;
     let request = question();
-    let reply = exchange_home_tcp(
+    let reply = tokio::time::timeout(
         Duration::from_secs(3),
-        request.clone(),
-        peer,
-        TcpStream::connect(peer),
+        exchange_home_tcp(request.clone(), peer, TcpStream::connect(peer)),
     )
     .await
+    .unwrap()
     .unwrap();
     assert_eq!(reply.into_message(), response(request.clone(), true));
     let mut upstream = tokio::time::timeout(Duration::from_secs(3), server)

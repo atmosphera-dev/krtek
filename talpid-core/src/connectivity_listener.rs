@@ -158,6 +158,20 @@ impl ConnectivityListener {
             )),
         }
     }
+
+    /// A live VPN default with a matching resolver cache, or zero when absent.
+    pub fn current_vpn_dns_handle(&self) -> Result<i64, Error> {
+        let env = self
+            .jvm
+            .attach_current_thread_as_daemon()
+            .map_err(Error::AttachJvmToThread)?;
+        let name = "currentVpnDnsHandle";
+        env.call_method(self.android_listener.as_obj(), name, "()J", &[])
+            .and_then(|value| value.j())
+            .map_err(|err| {
+                Error::InvalidMethodResult("ConnectivityListener", name, err.to_string())
+            })
+    }
 }
 
 /// Entry point for Android Java code to notify the connectivity status.

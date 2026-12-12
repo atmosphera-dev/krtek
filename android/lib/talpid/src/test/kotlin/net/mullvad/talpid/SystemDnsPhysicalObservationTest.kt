@@ -25,6 +25,9 @@ class SystemDnsPhysicalObservationTest {
             every { capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED) } returns
                 true
             every {
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND)
+            } returns true
+            every {
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
             } returns true
             every { capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } returns !physical

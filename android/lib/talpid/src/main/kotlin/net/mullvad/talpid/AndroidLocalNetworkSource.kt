@@ -29,6 +29,7 @@ internal class AndroidLocalNetworkSource(private val context: Context) : LocalNe
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private val appOps = context.getSystemService(AppOpsManager::class.java)
     private val accessReader = LocalIdentityAccessReader(context)
+    private val listenRequest by lazy(::request)
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var receiver: BroadcastReceiver? = null
     private var operationsListener: AppOpsManager.OnOpChangedListener? = null
@@ -49,7 +50,7 @@ internal class AndroidLocalNetworkSource(private val context: Context) : LocalNe
             else 0
         val next = callback(flags, onEvent)
         callback = next
-        connectivity.registerNetworkCallback(request(), next)
+        connectivity.registerNetworkCallback(listenRequest, next)
         watchPermissions(onAccessChanged)
     }
 
@@ -57,7 +58,11 @@ internal class AndroidLocalNetworkSource(private val context: Context) : LocalNe
     @Suppress("DEPRECATION")
     override fun currentNetworks(): Set<Long> =
         connectivity.allNetworks
-            .filter { connectivity.getNetworkCapabilities(it)?.let(::requested) == true }
+            .filter { network ->
+                connectivity.getNetworkCapabilities(network)?.let {
+                    requested(it, listenRequest)
+                } == true
+            }
             .map { it.networkHandle }
             .toSet()
 
@@ -203,16 +208,21 @@ internal class AndroidLocalNetworkSource(private val context: Context) : LocalNe
             }
             return builder
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND)
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
                 .build()
         }
 
         /** The same networks [request] selects, for an existing capability record. */
-        private fun requested(capabilities: NetworkCapabilities) =
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-                (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        private fun requested(capabilities: NetworkCapabilities, request: NetworkRequest) =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                request.canBeSatisfiedBy(capabilities)
+            else
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND) &&
+                    (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
 
         private fun capabilitiesEvent(
             network: Network,

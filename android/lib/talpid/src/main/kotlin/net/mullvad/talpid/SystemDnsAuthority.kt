@@ -6,8 +6,10 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import co.touchlab.kermit.Logger
 import java.io.IOException
 import java.net.InetAddress
+import kotlinx.coroutines.CoroutineScope
 import net.mullvad.talpid.model.SystemDnsSnapshot
 
 /** Sole system-DNS socket authority. Never accepts the VPN's resolver list. */
@@ -23,30 +25,43 @@ internal class SystemDnsAuthority(
     private var request: NetworkRequest? = null
     private var closed = false
     private val networks = mutableMapOf<Network, Observation>()
-    private val initial = mutableSetOf<Network>()
+    private val initial = StartupNetworkInventory<Network>()
     private var selected: Binding? = null
     private var ambiguous: Map<Network, Observation> = emptyMap()
     private var homeSelection: ((Long, Boolean) -> Unit)? = null
 
     @Synchronized
-    @Suppress("DEPRECATION") // Complete the passive callback's initial set on every supported API.
-    fun register(manager: ConnectivityManager) {
+    @Suppress("DEPRECATION") // The enumeration is only a fence, never a source of candidates.
+    fun register(manager: ConnectivityManager, scope: CoroutineScope) {
         check(connectivity == null && !closed)
-        if (supported || observeForDaemon) {
-            connectivity = manager
-            val passive =
-                NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .build()
-            request = passive
-            manager.registerNetworkCallback(passive, this)
-            initial +=
-                manager.allNetworks.filter {
-                    manager.getNetworkCapabilities(it)?.let { caps -> eligible(caps, request) } ==
-                        true
+        if (!supported && !observeForDaemon) return
+        connectivity = manager
+        val passive =
+            NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                // Android implicitly requires this for our unprivileged passive listen.
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND)
+                .build()
+        request = passive
+        manager.registerNetworkCallback(passive, this)
+        initial.add(
+            manager.allNetworks.filter {
+                manager.getNetworkCapabilities(it)?.let { caps -> eligible(caps, passive) } == true
+            }
+        )
+        refresh()
+        initial.start(scope) { first ->
+            synchronized(this) {
+                if (initial.pending) {
+                    val stillPossible = manager.startupMatch { eligible(it, passive) }
+                    initial.removeIf { !stillPossible(it) }
+                    refresh()
+                    if (first && initial.pending)
+                        Logger.w("System DNS startup ambiguous: matching networks did not report")
                 }
-            initial.removeAll { networks[it]?.complete == true }
+                initial.pending
+            }
         }
     }
 
@@ -133,12 +148,12 @@ internal class SystemDnsAuthority(
     }
 
     private fun refresh() {
-        initial.removeAll { networks[it]?.complete == true }
+        initial.removeIf { networks[it]?.complete == true }
         val candidates = networks.values.filter { it.eligible && it.complete }
         val ready =
             (supported || observeForDaemon) &&
                 !closed &&
-                initial.isEmpty() &&
+                !initial.pending &&
                 networks.values.all { it.complete }
         val handle =
             if (ready)
@@ -241,7 +256,20 @@ internal class SystemDnsAuthority(
             !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_TRUSTED) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
+    }
+}
+
+@Suppress("DEPRECATION") // Only use the inventory to prove absence or a definite mismatch.
+private fun ConnectivityManager.startupMatch(
+    matches: (NetworkCapabilities) -> Boolean
+): (Network) -> Boolean {
+    val enumerated = runCatching { allNetworks.toSet() }.getOrNull()
+    return { network ->
+        enumerated == null ||
+            network in enumerated &&
+                runCatching { getNetworkCapabilities(network)?.let(matches) }.getOrNull() != false
     }
 }
