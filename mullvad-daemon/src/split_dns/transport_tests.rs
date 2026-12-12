@@ -108,6 +108,46 @@ fn question() -> Message {
     message
 }
 
+#[tokio::test]
+async fn home_dns_udp_caps_the_offer_at_the_pinned_limit_with_an_edns_floor() {
+    for (original, limit, expected) in [
+        (4096, 1252, 1252),
+        (4096, 1232, 1232),
+        (768, 1232, 768),
+        (4096, 480, 512),
+    ] {
+        let mut message = question();
+        message.edns.as_mut().unwrap().set_max_payload(original);
+        let id = message.metadata.id;
+        let original_edns = message.edns.clone();
+        let queries = message.queries.clone();
+        let reply = exchange_home_udp(message.clone(), limit, |bytes| async move {
+            let request = decode_message(&bytes).unwrap();
+            assert_eq!(request.max_payload(), expected);
+            assert_eq!(request.queries, queries);
+            assert!(request.edns.as_ref().unwrap().flags().dnssec_ok);
+            let mut reply = request.into_response();
+            reply.metadata.truncation = true;
+            Ok(reply.to_vec().unwrap())
+        })
+        .await
+        .unwrap();
+        assert!(reply.metadata.truncation);
+        assert_eq!(reply.metadata.id, id);
+        assert_eq!(message.edns, original_edns);
+    }
+
+    let mut message = question();
+    message.edns = None;
+    exchange_home_udp(message, 1232, |bytes| async move {
+        let request = decode_message(&bytes).unwrap();
+        assert!(request.edns.is_none());
+        Ok(request.into_response().to_vec().unwrap())
+    })
+    .await
+    .unwrap();
+}
+
 fn response(request: Message, large: bool) -> Message {
     let mut response = request.into_response();
     response.metadata.authoritative = true;

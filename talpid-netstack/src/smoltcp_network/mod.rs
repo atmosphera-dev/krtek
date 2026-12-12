@@ -22,7 +22,7 @@ use gotatun::{
 use poll_loop::{SocketCmd, poll_loop};
 use std::{
     io,
-    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::Arc,
     time::Duration,
 };
@@ -151,6 +151,7 @@ fn network(
     let handle = SmoltcpHandle {
         cmd_tx,
         notify: notify.clone(),
+        mtu,
         timeout: None,
         log_stats_on_drop: false,
         storage: storage.clone(),
@@ -213,12 +214,18 @@ impl Drop for SmoltcpNetworkGuard {
 pub struct SmoltcpHandle {
     cmd_tx: mpsc::Sender<SocketCmd>,
     notify: Arc<Notify>,
+    mtu: u16,
     timeout: Option<Duration>,
     log_stats_on_drop: bool,
     storage: Storage,
 }
 
 impl SmoltcpHandle {
+    /// Largest UDP payload that fits without IP fragmentation on this stack.
+    pub fn udp_payload_limit(&self, peer: IpAddr) -> u16 {
+        self.mtu.saturating_sub(udp_overhead(peer.is_ipv4()))
+    }
+
     /// Open a TCP connection to the given address through the smoltcp stack.
     ///
     /// The returned stream may be used immediately. Reads will pend until the
@@ -351,6 +358,10 @@ impl SmoltcpHandle {
         socket.storage = self.storage.clone();
         Ok(socket)
     }
+}
+
+fn udp_overhead(ipv4: bool) -> u16 {
+    if ipv4 { 28 } else { 48 }
 }
 
 /// A complete received datagram retaining its backing allocation credit.
