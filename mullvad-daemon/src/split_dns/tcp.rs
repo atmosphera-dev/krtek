@@ -3,7 +3,7 @@
 use super::{
     dot,
     home_path::{HomeDeadline, HomeDnsPath, HomeDnsQuery},
-    managed::{DotAttempt, ManagedResolvers},
+    managed::{DotAttempt, ManagedResolvers, SYSTEM_DEADLINE},
     response::failure,
     tcp_egress::{MullvadDns, OwnedTcp, Registry, Upstream},
     tcp_io::CodecIo,
@@ -495,7 +495,13 @@ async fn relay_dot<S: futures::io::AsyncRead + futures::io::AsyncWrite + Unpin>(
     connect: impl Future<Output = io::Result<S>>,
 ) -> Result<(), ExchangeError> {
     let flow = dot::FlowLog::new(peer);
-    let upstream = match connect.await {
+    // Use the reactor alarm for setup only; Android owns the opaque stream's
+    // TLS and DNS timing once connected.
+    let result = session
+        .run_until(Instant::now() + SYSTEM_DEADLINE, connect)
+        .await
+        .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()));
+    let upstream = match result {
         Ok(upstream) => upstream,
         Err(error) => {
             flow.outcome("connect-failed");
