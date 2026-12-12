@@ -1,13 +1,11 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,14 +109,13 @@ private fun MainConnectionHero(
 ) {
     val status = statusText(mullvad, wireGuard)
     val names = connectionNames(mullvad, wireGuard)
-    val colouring = mascotColouring(mullvad, wireGuard)
     val subtitle = names?.let { stringResource(it) } ?: state.internetLocation.asString()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().height(if (compact) 148.dp else 206.dp),
             contentAlignment = Alignment.Center,
         ) {
-            MainMascot(colouring, status == R.string.connecting)
+            MainMascot(mascotTarget(mullvad, wireGuard))
         }
         Text(
             stringResource(status),
@@ -153,18 +149,6 @@ private fun MainConnectionHero(
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
-        }
-    }
-}
-
-@Composable
-private fun MainMascot(colouring: MainMascotColouring, connecting: Boolean) {
-    val mascot = painterResource(colouring.drawable)
-    val size = mascot.intrinsicSize
-    Box(Modifier.aspectRatio(size.width / size.height, matchHeightConstraintsFirst = true)) {
-        Image(mascot, contentDescription = null, modifier = Modifier.matchParentSize())
-        if (connecting) {
-            OrbitingStarsPlaceholder(Modifier.matchParentSize())
         }
     }
 }
