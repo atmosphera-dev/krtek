@@ -133,6 +133,46 @@ impl Drop for TestSettingsDir {
     }
 }
 
+#[test]
+fn replacement_preview_preserves_enabled_split_dns_association() {
+    use mullvad_types::settings::local_network_access::split_dns::{
+        SplitDnsPolicy, TunnelDnsAssociation,
+    };
+
+    let wire = config();
+    let mut saved = text(wire.as_bytes()).unwrap().profile;
+    let id = Uuid::from_u128(1);
+    saved.id = id;
+    saved.secret_ref = Uuid::from_u128(2);
+    let policy = LocalNetworkAccess {
+        home_tunnels: vec![saved],
+        split_dns: SplitDnsPolicy {
+            enabled: true,
+            suffixes: vec!["home.example".to_owned()],
+            home_resolver: Some("10.0.0.1".parse().unwrap()),
+            home_tunnel: Some(TunnelDnsAssociation {
+                profile_id: Some(id),
+            }),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    policy.validate().unwrap();
+    let mut imports = Imports::default();
+
+    imports
+        .preview(text(wire.as_bytes()).unwrap(), &policy)
+        .expect("an unchanged import must preserve its referenced profile");
+
+    let ipv6_only = wire.replace(ADDRESSES, "fd00::2/64");
+    assert_eq!(
+        imports
+            .preview(text(ipv6_only.as_bytes()).unwrap(), &policy)
+            .err(),
+        Some(ImportError::Policy),
+    );
+}
+
 #[derive(Default)]
 struct TestVault(Mutex<Option<(CredentialRef, Credentials)>>);
 
