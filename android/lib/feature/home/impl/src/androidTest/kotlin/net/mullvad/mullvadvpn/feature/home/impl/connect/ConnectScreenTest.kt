@@ -1,12 +1,19 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import de.mannodermaus.junit5.compose.ComposeContext
 import io.mockk.MockKAnnotations
@@ -17,7 +24,6 @@ import io.mockk.verify
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
-import kotlin.math.abs
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
 import net.mullvad.mullvadvpn.lib.model.ConnectionPath
 import net.mullvad.mullvadvpn.lib.model.ErrorState
@@ -39,10 +45,11 @@ import net.mullvad.mullvadvpn.lib.ui.tag.NOTIFICATION_BANNER_TEXT_ACTION_TEST_TA
 import net.mullvad.mullvadvpn.lib.ui.tag.RECONNECT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
-import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.defaultDimensions
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -125,7 +132,7 @@ class ConnectScreenTest {
     }
 
     @Test
-    fun testTopBarSharesCenterLineWithoutDeviceIcon() {
+    fun testTopBarSharesCenterLineWithDeviceNameInsideAccountPill() {
         composeExtension.use {
             initScreen(
                 state =
@@ -135,28 +142,74 @@ class ConnectScreenTest {
                     )
             )
 
+            val pill = hasTestTag(TOP_BAR_ACCOUNT_BUTTON_TEST_TAG)
+            val name = hasText("Bright Fly")
+            assertTrue(
+                onAllNodes(name and !hasAnyAncestor(pill), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty(),
+                "Device name must not appear outside the account pill",
+            )
             val wordmark = onNodeWithText("Krtek").getUnclippedBoundsInRoot()
-            val deviceName = onNodeWithText("Bright Fly").getUnclippedBoundsInRoot()
+            val deviceName =
+                onNode(name and hasAnyAncestor(pill), useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+            val expiry =
+                onNode(hasText("298 days left") and hasAnyAncestor(pill), useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
             val accountPill =
                 onNodeWithTag(TOP_BAR_ACCOUNT_BUTTON_TEST_TAG)
-                    .assertTextEquals("298 days left")
+                    .assertTextEquals("Bright Fly", "298 days left")
                     .getUnclippedBoundsInRoot()
             val settings =
                 onNodeWithContentDescription("Settings", useUnmergedTree = true)
                     .getUnclippedBoundsInRoot()
 
             val centers =
-                listOf(wordmark, deviceName, accountPill, settings).map {
+                listOf(wordmark, deviceName, expiry, accountPill, settings).map {
                     (it.top + it.bottom) / 2f
                 }
-            // The decorative icon has no semantics; its slot would add width to this gap.
-            val nameGap = deviceName.left - wordmark.right
             assertTrue(
-                centers.max() - centers.min() <= 1.dp &&
-                    abs((nameGap - defaultDimensions.tinyPadding).value) <= 1f,
-                "Expected a shared center line and no device icon slot: centers=$centers, gap=$nameGap",
+                centers.max() - centers.min() <= 1.dp,
+                "Expected a shared center line: centers=$centers",
             )
+            assertTrue(deviceName.left >= accountPill.left && deviceName.right <= expiry.left)
+            assertTrue(expiry.right <= accountPill.right)
         }
+    }
+
+    @Test
+    fun testTopBarTruncatesOnlyTheDeviceName() {
+        composeExtension.use {
+            val longName = "Bright Fly ".repeat(12).trimEnd()
+            initScreen(
+                state =
+                    ConnectUiState.INITIAL.copy(deviceName = longName, daysLeftUntilExpiry = 298)
+            )
+
+            val name = onNodeWithText(longName, useUnmergedTree = true).textLayoutResult()
+            assertTrue(name.isLineEllipsized(0))
+            onNodeWithText("Krtek").assertFullSingleLine("Krtek")
+            onNodeWithText("298 days left", useUnmergedTree = true)
+                .assertFullSingleLine("298 days left")
+        }
+    }
+
+    private fun SemanticsNodeInteraction.assertFullSingleLine(text: String) {
+        val layout = textLayoutResult()
+        assertEquals(1, layout.lineCount, text)
+        assertFalse(layout.isLineEllipsized(0), text)
+        assertEquals(text.length, layout.getLineEnd(0, visibleEnd = true), text)
+        // Line extents are fractional pixels; measured layout width is integral.
+        assertTrue(layout.getLineRight(0) <= layout.size.width + 1, "$text: $layout")
+    }
+
+    private fun SemanticsNodeInteraction.textLayoutResult(): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+            assertTrue(action(results))
+        }
+        return results.single()
     }
 
     @Test
