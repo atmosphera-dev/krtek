@@ -13,7 +13,6 @@ use talpid_lan_forwarder::{
 };
 use talpid_tunnel::android_frontend::{DnsFuture, DnsReceiver};
 use talpid_tunnel::packet_attachment::AttachmentBroker;
-use talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
 use talpid_types::relay_flow::{
     RelayBufferAllocator, RelayCapture, RelayIngressOriginal, RelaySink,
 };
@@ -73,12 +72,12 @@ impl CaptureDns {
     fn replace_managed(&mut self, next: Option<Arc<ManagedResolvers>>) {
         if let Some(old) = std::mem::replace(&mut self.managed, next) {
             old.retire();
+            if let Some(work) = &mut self.work {
+                work.retire_alias(old.alias);
+            }
         }
         if let Some(tcp) = &mut self.tcp {
             tcp.set_managed(self.managed.clone());
-        }
-        if let Some(work) = &mut self.work {
-            work.retire_alias();
         }
         self.reset_inputs();
     }
@@ -94,13 +93,23 @@ impl DnsReceiver for CaptureDns {
         if std::mem::replace(&mut self.partial, partial) != partial
             && let Some(managed) = &self.managed
         {
-            self.replace_managed(Some(Arc::new(ManagedResolvers::new(&managed.addresses))));
+            self.replace_managed(Some(Arc::new(ManagedResolvers::new(
+                managed.alias,
+                &managed.addresses,
+            ))));
         }
         self.revalidate();
     }
-    fn set_managed_home_resolvers(&mut self, resolvers: Option<&[IpAddr]>) {
-        if self.managed.as_ref().map(|state| state.addresses.as_ref()) != resolvers {
-            self.replace_managed(resolvers.map(|ips| Arc::new(ManagedResolvers::new(ips))));
+    fn set_managed_home_dns(&mut self, managed: Option<(IpAddr, &[IpAddr])>) {
+        if self
+            .managed
+            .as_ref()
+            .map(|state| (state.alias, state.addresses.as_ref()))
+            != managed
+        {
+            self.replace_managed(
+                managed.map(|(alias, ips)| Arc::new(ManagedResolvers::new(alias, ips))),
+            );
         }
     }
     fn candidate(&self, bytes: &[u8], advertised: &[IpAddr]) -> bool {
@@ -109,9 +118,9 @@ impl DnsReceiver for CaptureDns {
         {
             return !current;
         }
-        if self.managed.is_some()
+        if let Some(managed) = &self.managed
             && talpid_netstack::raw_packet::inspect(bytes)
-                .is_ok_and(|ip| ip.destination() == Some(MANAGED_HOME_DNS))
+                .is_ok_and(|ip| ip.destination() == Some(managed.alias))
         {
             // The synthetic destination is never routed to any real network.
             return true;
@@ -156,7 +165,7 @@ impl DnsReceiver for CaptureDns {
         let alias = self
             .managed
             .as_ref()
-            .filter(|_| destination == MANAGED_HOME_DNS);
+            .filter(|state| destination == state.alias);
         let context = if alias.is_some() {
             self.authority
                 .managed_home_dns_input(source, destination, &*self.buffers)

@@ -84,7 +84,7 @@ internal class HomeMatrixProbesTest(
     ) {
         // The Android-facing endpoint is always IPv4 with managed Home. The
         // row family still selects the real Home/Local peer and its wire proof.
-        val alias = InetAddresses.parseNumericAddress("198.18.0.53")
+        val alias = InetAddresses.parseNumericAddress(row.managedDnsAlias)
         val addresses = checkNotNull(activeVpnDnsServers())
         val resolver =
             if (managedHome) {

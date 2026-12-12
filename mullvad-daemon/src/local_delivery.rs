@@ -238,7 +238,7 @@ impl Inputs {
     }
 
     fn compile_dns(policy: &LocalNetworkAccess) -> Option<Arc<SuffixMatcher>> {
-        if !policy.split_dns.enabled {
+        if !policy.split_dns.enabled || policy.split_dns.suffixes.is_empty() {
             return None;
         }
         SuffixMatcher::compile(policy.split_dns.suffixes.iter().map(String::as_str))
@@ -251,8 +251,9 @@ impl Inputs {
         resolver: IpAddr,
     ) -> Result<(&CaptureAuthority, DnsInputIdentity), Refused> {
         let capture = self.capture.as_ref().ok_or(Refused::Denied)?;
-        let alias = resolver == talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
-        if !self.endpoint || (self.dns_matcher.is_none() && !(alias && capture.managed_home_dns)) {
+        let managed_without_split =
+            !self.policy.split_dns.enabled && capture.managed_home_alias == Some(resolver);
+        if !self.endpoint || (self.dns_matcher.is_none() && !managed_without_split) {
             return Err(Refused::Denied);
         }
         let identity = DnsInputIdentity {
@@ -397,7 +398,7 @@ struct CaptureAuthority {
     sources: Vec<IpAddr>,
     broker: Option<AttachmentBroker>,
     reserved: Vec<ipnetwork::IpNetwork>,
-    managed_home_dns: bool,
+    managed_home_alias: Option<IpAddr>,
 }
 
 impl CaptureAuthority {
@@ -416,7 +417,7 @@ impl CaptureAuthority {
             sources,
             broker,
             reserved,
-            managed_home_dns: false,
+            managed_home_alias: None,
         }
     }
 
@@ -676,8 +677,8 @@ impl DeliveryAuthority {
             } else {
                 current.reserved = capture.reserved;
             }
-            if current.managed_home_dns != capture.managed_home_dns {
-                current.managed_home_dns = capture.managed_home_dns;
+            if current.managed_home_alias != capture.managed_home_alias {
+                current.managed_home_alias = capture.managed_home_alias;
                 for record in inputs.dns_inputs.values() {
                     let _ = record.revalidate(None);
                 }
@@ -1128,9 +1129,23 @@ impl DeliveryConfig {
                     reserved,
                 )
             }
-            Self::ManagedHome { base, .. } => {
+            Self::ManagedHome { base, reserved } => {
+                use talpid_tunnel::tun_provider::managed_home_dns::ManagedHomeDnsProjection;
+
                 let mut authority = base.authority(broker);
-                authority.managed_home_dns = true;
+                let projection = match &**base {
+                    Self::Partial(partial) => {
+                        ManagedHomeDnsProjection::from_partial(partial, reserved)
+                    }
+                    full => ManagedHomeDnsProjection::from_full(
+                        full.router_config().expect("full capture profile"),
+                        reserved,
+                    ),
+                };
+                if let Ok(projection) = projection {
+                    authority.managed_home_alias = Some(projection.alias);
+                    authority.reserved.push(projection.alias.into());
+                }
                 authority
             }
         }

@@ -37,6 +37,11 @@ internal class LocalNetworkWatcher(
     private var published: LocalNetworkSnapshot? = null
     private var worker: Job? = null
 
+    /** A preference only: system DNS still requires its own complete Internet observation. */
+    @Volatile
+    var physicalNetworkHandle: Long? = null
+        private set
+
     fun registered(value: Long): Boolean = synchronized(lock) { value > 0 && registration == value }
 
     /** The service acknowledges this fence only after applying editor demand. */
@@ -66,6 +71,7 @@ internal class LocalNetworkWatcher(
         val revoked =
             synchronized(lock) {
                 if (!running) return
+                physicalNetworkHandle = null
                 running = false
                 epoch++
                 networks.clear()
@@ -115,6 +121,7 @@ internal class LocalNetworkWatcher(
         }
 
     private fun subscribe() {
+        physicalNetworkHandle = null
         val current = ++epoch
         networks.clear()
         initial.clear()
@@ -123,6 +130,7 @@ internal class LocalNetworkWatcher(
             { event ->
                 synchronized(lock) {
                     if (running && current == epoch) {
+                        physicalNetworkHandle = null
                         event.applyTo(networks)
                         if (event is LocalNetworkEvent.Lost) initial.remove(event.handle)
                         initial.removeIf { networks[it]?.capabilitiesFresh == true }
@@ -146,27 +154,11 @@ internal class LocalNetworkWatcher(
     }
 
     private fun changed() {
+        physicalNetworkHandle = null
         pending = true
         revocations.revalidate(registration, sequence, running, access, networks.values.toList())
         changes.trySend(Unit)
     }
-
-    /** A preference only: system DNS still requires its own complete Internet observation. */
-    val physicalNetworkHandle: Long?
-        get() =
-            synchronized(lock) {
-                if (!running || pending) null
-                else
-                    published
-                        ?.networks
-                        ?.singleOrNull {
-                            !it.blocked &&
-                                it.capabilitiesFresh &&
-                                it.linksFresh &&
-                                (it.transport == WIFI || it.transport == ETHERNET)
-                        }
-                        ?.networkHandle
-            }
 
     /** The decision and the framework protect/bind action share this one lock hold. */
     fun withCurrentNetwork(
@@ -199,6 +191,7 @@ internal class LocalNetworkWatcher(
         }
 
     private fun unavailable() {
+        physicalNetworkHandle = null
         running = false
         epoch++
         networks.clear()
@@ -218,16 +211,21 @@ internal class LocalNetworkWatcher(
     }
 
     private fun deliver() {
-        val delivery =
+        val (owner, snapshot) =
             synchronized(lock) {
                 // Null while the initial networks are still reporting: stay pending (STALE for
                 // sockets) and publish once their callbacks complete the set.
                 val snapshot = (if (running) observation() else inactiveSnapshot()) ?: return
                 published = snapshot
                 pending = false
-                if (registration == 0L) null else registration to snapshot
+                registration to snapshot
             }
-        delivery?.let { publish.published(it.first, it.second) }
+        val preference = snapshot.physicalPreference()
+        if (owner != 0L) publish.published(owner, snapshot)
+        synchronized(lock) {
+            // A callback or stop can invalidate this snapshot during native publication.
+            if (!pending && published === snapshot) physicalNetworkHandle = preference
+        }
     }
 
     private fun inactiveSnapshot() =
@@ -247,6 +245,7 @@ internal class LocalNetworkWatcher(
         try {
             val fresh = source.readAccess()
             if (fresh != access) {
+                physicalNetworkHandle = null
                 access = fresh
                 source.stop()
                 subscribe()
@@ -301,6 +300,19 @@ internal class LocalNetworkWatcher(
         const val ETHERNET = 2
     }
 }
+
+private fun LocalNetworkSnapshot.physicalPreference(): Long? =
+    if (observerRunning)
+        networks
+            .singleOrNull {
+                !it.blocked &&
+                    it.capabilitiesFresh &&
+                    it.linksFresh &&
+                    (it.transport == LocalNetworkWatcher.WIFI ||
+                        it.transport == LocalNetworkWatcher.ETHERNET)
+            }
+            ?.networkHandle
+    else null
 
 /** Serialize the two independent owners; neither can cancel the other's demand. */
 internal class LocalNetworkDemand(private val apply: (Boolean) -> Unit) {

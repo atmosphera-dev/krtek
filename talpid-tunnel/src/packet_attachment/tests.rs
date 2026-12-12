@@ -582,6 +582,93 @@ async fn home_admission_pinned_dns_fragments_use_real_wire_tuple_and_one_scope()
 }
 
 #[tokio::test]
+async fn home_admission_managed_udp_returns_credit_on_pre_send_setup_failure() {
+    use talpid_lan_forwarder::ReceiveScope;
+
+    let f = Fixture::new();
+    let (_request, _lease, pair) = f.active().await;
+    let context = pair.control.capability().socket_context().unwrap();
+    let source = "172.27.1.1".parse().unwrap();
+    let peer = "192.0.2.53:53".parse().unwrap();
+    let scope = ReceiveScope::new(source, "198.18.0.53".parse().unwrap(), &f.capture).unwrap();
+    let _pressure = f
+        .application
+        .reserve(f.application.limit() - f.application.used() - 65536)
+        .unwrap();
+    let before = f.application.used();
+    let error = f
+        .broker
+        .exchange_managed_dns_udp(&context, scope, peer, b"query".to_vec())
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::OutOfMemory);
+    assert_eq!(
+        f.application.used(),
+        before,
+        "an unused tuple must refund its credit"
+    );
+}
+
+#[tokio::test]
+async fn home_admission_managed_udp_reaps_expired_credit_before_a_new_admission() {
+    use talpid_lan_forwarder::ReceiveScope;
+
+    let f = Fixture::new();
+    let (_request, _lease, mut pair) = f.active().await;
+    let context = pair.control.capability().socket_context().unwrap();
+    let source = "172.27.1.1".parse().unwrap();
+    let peer = "192.0.2.53:53".parse().unwrap();
+    let scope = ReceiveScope::new(source, "198.18.0.53".parse().unwrap(), &f.capture).unwrap();
+    let baseline = f.application.used();
+    {
+        let mut exchange = pin!(f.broker.exchange_managed_dns_udp(
+            &context,
+            scope.clone(),
+            peer,
+            b"first".to_vec()
+        ));
+        poll_fn(|cx| {
+            assert!(exchange.as_mut().poll(cx).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+        drop(pair.receive.recv().await.unwrap());
+    }
+    assert_eq!(
+        f.application.used(),
+        baseline + 65536,
+        "submitted tuple must be quarantined"
+    );
+    f.broker
+        .inner
+        .managed_udp
+        .lock()
+        .unwrap()
+        .expire_test_quarantine();
+    let _pressure = f
+        .application
+        .reserve(f.application.limit() - f.application.used())
+        .unwrap();
+    let before = f.application.used();
+    let mut next =
+        Box::pin(
+            f.broker
+                .exchange_managed_dns_udp(&context, scope, peer, b"second".to_vec()),
+        );
+    poll_fn(|cx| {
+        let _ = next.as_mut().poll(cx);
+        Poll::Ready(())
+    })
+    .await;
+    drop(next);
+    assert_eq!(
+        f.application.used(),
+        before - 65536,
+        "an idle expired tuple must be reaped on admission"
+    );
+}
+
+#[tokio::test]
 async fn home_admission_connected_udp_owns_fragmented_reply_on_exact_mullvad_attempt() {
     use talpid_lan_forwarder::{
         Flow, ReceiveScope, Transport, packet, packet_receiver::PacketReceiver,

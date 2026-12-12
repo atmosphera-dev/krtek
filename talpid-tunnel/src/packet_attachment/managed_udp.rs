@@ -99,6 +99,14 @@ fn inspect(bytes: &[u8]) -> Option<Parsed> {
 }
 
 impl Replies {
+    #[cfg(test)]
+    pub(super) fn expire_test_quarantine(&mut self) {
+        assert_eq!(self.tuples.len(), 1);
+        let owner = self.tuples.values_mut().next().unwrap();
+        assert!(owner.release.is_some());
+        owner.release = Some(Instant::now());
+    }
+
     fn reap(&mut self, now: Instant) {
         self.tuples
             .retain(|_, owner| owner.release.is_none_or(|deadline| now < deadline));
@@ -179,11 +187,16 @@ impl Replies {
 struct Registration {
     inner: Arc<Inner>,
     tuple: Tuple,
+    queued: bool,
 }
 
 impl Drop for Registration {
     fn drop(&mut self) {
         let mut replies = self.inner.managed_udp.lock().expect("managed UDP replies");
+        if !self.queued {
+            replies.tuples.remove(&self.tuple);
+            return;
+        }
         if let Some(owner) = replies.tuples.get_mut(&self.tuple) {
             owner.release = Some(Instant::now() + HORIZON);
         }
@@ -255,6 +268,11 @@ impl AttachmentBroker {
             }
             (capture.generation, capability.mtu())
         };
+        self.inner
+            .managed_udp
+            .lock()
+            .expect("managed UDP replies")
+            .reap(Instant::now());
         let charge = self
             .inner
             .application
@@ -282,7 +300,7 @@ impl AttachmentBroker {
         let local = SocketAddr::new(source, port);
         let tuple = ((peer.ip(), source), port);
         let (sender, mut packets) = mpsc::channel(PACKET_CAPACITY);
-        let _registration = {
+        let mut registration = {
             let mut replies = self.inner.managed_udp.lock().expect("managed UDP replies");
             replies.reap(Instant::now());
             let std::collections::hash_map::Entry::Vacant(entry) = replies.tuples.entry(tuple)
@@ -299,6 +317,7 @@ impl AttachmentBroker {
             Registration {
                 inner: self.inner.clone(),
                 tuple,
+                queued: false,
             }
         };
         let mut changes = self.inner.changes.subscribe();
@@ -325,6 +344,9 @@ impl AttachmentBroker {
             let mut pending = super::pinned_ingress(&self.inner, capture, context, packet)
                 .map_err(io::Error::other)?;
             pending.send().await.map_err(io::Error::other)?;
+            // A successful send means the carrier may already have observed
+            // the tuple, even if the rest of the exchange is cancelled.
+            registration.queued = true;
         }
         loop {
             if !scope.current() || !context.current() {

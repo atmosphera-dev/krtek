@@ -206,21 +206,9 @@ internal class SystemDnsAuthority(
         return selected != null && token == expected && (own || supported && !lockdown())
     }
 
-    @Synchronized
-    fun prepare(fd: Int, expected: Long): Int =
-        if (current(expected)) {
-            prepareOwn(fd, expected).let {
-                if (current(expected)) it else LocalSocketPreparation.STALE
-            }
-        } else LocalSocketPreparation.STALE
+    fun prepare(fd: Int, expected: Long): Int = prepareSelected(fd, expected, own = false)
 
-    @Synchronized
-    fun prepareOwn(fd: Int, expected: Long): Int =
-        if (current(expected, own = true))
-            LocalSocketPreparation.prepare(fd, checkNotNull(selected).network, protect).let {
-                if (current(expected, own = true)) it else LocalSocketPreparation.STALE
-            }
-        else LocalSocketPreparation.STALE
+    fun prepareOwn(fd: Int, expected: Long): Int = prepareSelected(fd, expected, own = true)
 
     private data class Binding(
         val network: Network,
@@ -238,6 +226,15 @@ internal class SystemDnsAuthority(
     }
 
     companion object {
+        private fun SystemDnsAuthority.prepareSelected(fd: Int, expected: Long, own: Boolean): Int {
+            val network =
+                synchronized(this) { if (current(expected, own)) selected?.network else null }
+                    ?: return LocalSocketPreparation.STALE
+            // The caller owns the unconnected FD; selection and loss can proceed during setup.
+            val result = LocalSocketPreparation.prepare(fd, network, protect)
+            return if (current(expected, own)) result else LocalSocketPreparation.STALE
+        }
+
         private fun eligible(capabilities: NetworkCapabilities, request: NetworkRequest?): Boolean =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && request != null)
                 requestedModern(capabilities, request)

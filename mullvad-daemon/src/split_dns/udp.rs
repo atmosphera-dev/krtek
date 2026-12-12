@@ -173,11 +173,10 @@ pub(super) struct HomeUdpOutput {
 }
 
 impl HomeUdpOutput {
-    pub(super) fn managed_alias(&self) -> bool {
-        self.output.as_ref().is_some_and(|(authority, _)| {
-            authority.reply.source.ip()
-                == talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS
-        })
+    pub(super) fn has_reply_from(&self, alias: IpAddr) -> bool {
+        self.output
+            .as_ref()
+            .is_some_and(|(authority, _)| authority.reply.source.ip() == alias)
     }
 
     pub(super) fn current(&self) -> bool {

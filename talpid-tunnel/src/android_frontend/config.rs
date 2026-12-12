@@ -1,11 +1,8 @@
 use crate::{
     packet_attachment::{AttachmentBroker, PendingCaptureRequest},
     tun_provider::{
-        AndroidTunConfig, TunConfig,
-        managed_home_dns::{
-            MANAGED_HOME_DNS, MANAGED_HOME_DNS_ROUTE, ManagedHomeDnsProjection,
-            ManagedHomeDnsUnavailable,
-        },
+        TunConfig,
+        managed_home_dns::{ManagedHomeDnsProjection, ManagedHomeDnsUnavailable},
     },
 };
 use ipnetwork::IpNetwork;
@@ -49,6 +46,7 @@ pub enum CaptureConfig {
 pub struct ManagedHomeCapture {
     intent: Box<CaptureConfig>,
     profile: TunConfig,
+    alias: IpAddr,
     resolvers: Vec<IpAddr>,
 }
 
@@ -64,17 +62,21 @@ impl CaptureConfig {
                     #[cfg(target_os = "windows")]
                     std::path::PathBuf::new(),
                 ),
-                partial.android_config().ok_or(ManagedHomeDnsUnavailable)?,
+                ManagedHomeDnsProjection::from_partial(partial, reserved)?,
             ),
             _ => {
                 let base = self.secured_config().expect("full capture profile");
-                (base.clone(), AndroidTunConfig::new(base))
+                (
+                    base.clone(),
+                    ManagedHomeDnsProjection::from_full(base, reserved)?,
+                )
             }
         };
         let ManagedHomeDnsProjection {
             capture,
+            alias,
             original_dns: resolvers,
-        } = ManagedHomeDnsProjection::new(projection, reserved)?;
+        } = projection;
         let mut profile = base;
         profile.addresses = capture.addresses;
         profile.routes = capture.routes;
@@ -85,6 +87,7 @@ impl CaptureConfig {
         Ok(Self::ManagedHome(ManagedHomeCapture {
             intent: Box::new(self),
             profile,
+            alias,
             resolvers,
         }))
     }
@@ -98,16 +101,29 @@ impl CaptureConfig {
     }
 
     pub(super) fn required_managed_route(&self) -> Option<IpNetwork> {
-        matches!(self, Self::ManagedHome(_)).then_some(MANAGED_HOME_DNS_ROUTE)
+        self.managed_home_alias().map(IpNetwork::from)
     }
 
-    pub(super) fn managed_home_resolvers(&self, advertised: &[IpAddr]) -> Option<&[IpAddr]> {
+    pub(super) fn managed_home_alias(&self) -> Option<IpAddr> {
         match self {
-            Self::ManagedHome(managed) if advertised == [MANAGED_HOME_DNS] => {
-                Some(&managed.resolvers)
+            Self::ManagedHome(managed) => Some(managed.alias),
+            _ => None,
+        }
+    }
+
+    pub(super) fn managed_home_dns(&self, advertised: &[IpAddr]) -> Option<(IpAddr, &[IpAddr])> {
+        match self {
+            Self::ManagedHome(managed) if advertised == [managed.alias] => {
+                Some((managed.alias, &managed.resolvers))
             }
             _ => None,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn managed_home_resolvers(&self, advertised: &[IpAddr]) -> Option<&[IpAddr]> {
+        self.managed_home_dns(advertised)
+            .map(|(_, resolvers)| resolvers)
     }
 
     /// Keep the stock resolver-destination route for a real resolver whose
@@ -121,8 +137,8 @@ impl CaptureConfig {
         advertised.contains(&address)
             || (!self.is_partial()
                 && self
-                    .managed_home_resolvers(advertised)
-                    .is_some_and(|real| real.contains(&address)))
+                    .managed_home_dns(advertised)
+                    .is_some_and(|(_, real)| real.contains(&address)))
     }
 
     #[cfg(test)]

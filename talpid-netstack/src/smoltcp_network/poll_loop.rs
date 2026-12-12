@@ -443,7 +443,7 @@ impl SmoltcpStack {
         self.reap_udp();
         let source = to_smoltcp_endpoint(cmd.source);
         let peer = to_smoltcp_endpoint(cmd.peer);
-        let overhead = if cmd.source.is_ipv4() { 28 } else { 48 };
+        let overhead = usize::from(super::udp_overhead(cmd.source.is_ipv4()));
         let refusal = if cmd.source.ip().is_unspecified()
             || cmd.source.is_ipv4() != cmd.peer.is_ipv4()
             || !self.iface.has_ip_addr(source.addr)

@@ -114,9 +114,6 @@ impl DeliveryAuthority {
         resolver: IpAddr,
         buffers: &dyn RelayBufferAllocator,
     ) -> Result<DnsInput, Refused> {
-        if resolver != talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS {
-            return Err(Refused::Denied);
-        }
         self.admit_dns_input(source, resolver, buffers, true)
     }
 
@@ -134,9 +131,10 @@ impl DeliveryAuthority {
         let identity = inputs
             .dns_capture(resolver)
             .and_then(|(capture, identity)| {
-                (capture.sources.contains(&source) && (!managed || capture.managed_home_dns))
-                    .then_some(identity)
-                    .ok_or(Refused::Denied)
+                (capture.sources.contains(&source)
+                    && managed == (capture.managed_home_alias == Some(resolver)))
+                .then_some(identity)
+                .ok_or(Refused::Denied)
             });
         let key = (source, resolver);
         let current = inputs
@@ -149,7 +147,7 @@ impl DeliveryAuthority {
         let identity = identity?;
         let matcher = match &inputs.dns_matcher {
             Some(matcher) => matcher.clone(),
-            None if managed => {
+            None if managed && !inputs.policy.split_dns.enabled => {
                 static ORDINARY: std::sync::LazyLock<Arc<SuffixMatcher>> =
                     std::sync::LazyLock::new(|| {
                         Arc::new(SuffixMatcher::compile([]).expect("empty matcher"))

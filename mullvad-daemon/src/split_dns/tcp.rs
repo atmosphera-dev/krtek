@@ -3,7 +3,7 @@
 use super::{
     dot,
     home_path::{HomeDeadline, HomeDnsPath, HomeDnsQuery},
-    managed::{DotAttempt, ManagedResolvers},
+    managed::{DotAttempt, ManagedResolvers, SYSTEM_DEADLINE},
     response::failure,
     tcp_egress::{MullvadDns, OwnedTcp, Registry, Upstream},
     tcp_io::CodecIo,
@@ -281,8 +281,12 @@ struct Owner {
 
 impl Owner {
     fn input(&self, source: IpAddr, destination: IpAddr) -> Result<DnsInput, Refused> {
-        if destination == talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS
-            && self.managed.lock().unwrap().is_some()
+        if self
+            .managed
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|state| destination == state.alias)
         {
             self.delivery
                 .managed_home_dns_input(source, destination, &*self.buffers)
@@ -312,10 +316,7 @@ impl LocalAuthority for Owner {
             .lock()
             .unwrap()
             .as_ref()
-            .filter(|_| {
-                flow.destination.ip()
-                    == talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS
-            })
+            .filter(|state| flow.destination.ip() == state.alias)
             .cloned();
         let dot = managed.is_some() && flow.destination.port() == 853;
         if flow.transport != talpid_lan_forwarder::Transport::Tcp
@@ -494,7 +495,13 @@ async fn relay_dot<S: futures::io::AsyncRead + futures::io::AsyncWrite + Unpin>(
     connect: impl Future<Output = io::Result<S>>,
 ) -> Result<(), ExchangeError> {
     let flow = dot::FlowLog::new(peer);
-    let upstream = match connect.await {
+    // Use the reactor alarm for setup only; Android owns the opaque stream's
+    // TLS and DNS timing once connected.
+    let result = session
+        .run_until(Instant::now() + SYSTEM_DEADLINE, connect)
+        .await
+        .unwrap_or_else(|| Err(io::ErrorKind::TimedOut.into()));
+    let upstream = match result {
         Ok(upstream) => upstream,
         Err(error) => {
             flow.outcome("connect-failed");

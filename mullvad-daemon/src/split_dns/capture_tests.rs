@@ -9,6 +9,7 @@ use crate::{
 use std::net::SocketAddr;
 use talpid_lan_forwarder::{Flow, packet};
 use talpid_netstack::buffer_budget::BufferBudget;
+use talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
 
 struct FailingHome;
 
@@ -120,6 +121,7 @@ fn home_admission_managed_alias_candidate_is_explicit_and_never_claims_a_differe
         Arc::new(FailingHome),
     );
     let outside = "192.0.2.53".parse().unwrap();
+    let alternative = "198.18.0.54".parse().unwrap();
     let packet = |peer| {
         packet::udp_reply(
             Flow {
@@ -134,9 +136,14 @@ fn home_admission_managed_alias_candidate_is_explicit_and_never_claims_a_differe
     let alias = packet(MANAGED_HOME_DNS);
     let other = packet(outside);
     assert!(!dns.candidate(&alias, &[]));
-    dns.set_managed_home_resolvers(Some(&[outside]));
+    dns.set_managed_home_dns(Some((MANAGED_HOME_DNS, &[outside])));
     assert!(dns.candidate(&alias, &[]));
     assert!(!dns.candidate(&other, &[MANAGED_HOME_DNS]));
-    dns.set_managed_home_resolvers(None);
+    let retired = dns.managed.as_ref().unwrap().clone();
+    dns.set_managed_home_dns(Some((alternative, &[outside])));
+    assert!(!retired.current());
+    assert!(dns.candidate(&packet(alternative), &[]));
     assert!(!dns.candidate(&alias, &[]));
+    dns.set_managed_home_dns(None);
+    assert!(!dns.candidate(&packet(alternative), &[]));
 }

@@ -1,8 +1,12 @@
 package net.mullvad.talpid
 
 import android.net.Network
+import io.mockk.mockk
 import java.lang.reflect.Modifier
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -109,6 +113,62 @@ class LocalNetworkWatcherTest {
         LocalNetworkEvent.Update(handle) {
             it.copy(transport = LocalNetworkWatcher.WIFI, capabilitiesFresh = true)
         }
+
+    @Test
+    fun `should read the settled physical preference while Local protect is parked`() = runTest {
+        val source = FakeSource().apply { physical = mockk() }
+        val watcher =
+            LocalNetworkWatcher(source, backgroundScope, StandardTestDispatcher(testScheduler)) {
+                _,
+                _ ->
+            }
+        watcher.attach(1)
+        watcher.start()
+        source.emit(LocalNetworkEvent.Available(9, false))
+        source.emit(wifi(9))
+        source.emit(LocalNetworkEvent.Update(9) { it.copy(linksFresh = true) })
+        assertNull(watcher.physicalNetworkHandle)
+        runCurrent()
+        val sequence = watcher.minimumUsableSequence
+
+        val parked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val workers = Executors.newScheduledThreadPool(2)
+        try {
+            val completion =
+                workers.submit<Int> {
+                    watcher.withCurrentNetwork(9, sequence, false) { network ->
+                        LocalSocketPreparation.prepare(7, network) {
+                            parked.countDown()
+                            release.await()
+                            false
+                        }
+                    }
+                }
+            assertTrue(parked.await(10, SECONDS), "Local protect never entered the mock")
+            // Rescue the test if a regression needs the watcher lock to read the preference.
+            val watchdog = workers.schedule({ release.countDown() }, 10, SECONDS)
+            assertEquals(9L, watcher.physicalNetworkHandle)
+            assertEquals(
+                1L,
+                release.count,
+                "Preference read must finish before Local protect release",
+            )
+            watchdog.cancel(false)
+            release.countDown()
+            assertEquals(LocalSocketPreparation.PROTECT_FAILED, completion.get(10, SECONDS))
+
+            source.emit(LocalNetworkEvent.Lost(9))
+            assertNull(watcher.physicalNetworkHandle)
+            runCurrent()
+            assertNull(watcher.physicalNetworkHandle)
+        } finally {
+            release.countDown()
+            workers.shutdownNow()
+            workers.awaitTermination(10, SECONDS)
+            watcher.stop()
+        }
+    }
 
     @Test
     fun `should stay pending until the networks present at start have reported`() = runTest {
@@ -546,13 +606,14 @@ class LocalNetworkWatcherTest {
         var identityReads = 0
         var onStop: () -> Unit = {}
         var current = emptySet<Long>()
+        var physical: Network? = null
 
         override fun readAccess(): LocalIdentityAccess {
             accessReads++
             return access
         }
 
-        override fun network(handle: Long): Network? = null
+        override fun network(handle: Long): Network? = physical
 
         override fun start(
             includeLocation: Boolean,

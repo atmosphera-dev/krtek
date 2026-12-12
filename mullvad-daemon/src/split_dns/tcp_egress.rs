@@ -200,6 +200,9 @@ impl MullvadDns {
         capture: &RelayCapture,
         resolvers: Arc<ManagedResolvers>,
     ) -> Result<Arc<Self>, ExchangeError> {
+        if input.scope().destination() != resolvers.alias {
+            return Err(ExchangeError::Closed);
+        }
         let context = capture
             .socket_context(RelayTargetId::MULLVAD)
             .ok_or(ExchangeError::Closed)?;
@@ -223,8 +226,7 @@ impl MullvadDns {
     }
 
     fn source(&self, peer: IpAddr) -> Option<IpAddr> {
-        use talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
-        if peer == MANAGED_HOME_DNS
+        if peer == self.resolvers.alias
             || peer.is_unspecified()
             || peer.is_loopback()
             || peer.is_multicast()
