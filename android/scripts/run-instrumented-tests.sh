@@ -283,9 +283,11 @@ if [[ "$USE_ORCHESTRATOR" == "true" ]]; then
     ${OPTIONAL_TEST_ARGUMENTS:-""} \
     androidx.test.orchestrator/androidx.test.orchestrator.AndroidTestOrchestrator"
 else
+    # Home fixture methods are invoked separately with staged state and a token.
     INSTRUMENTATION_COMMAND="\
     am instrument -w \
     -e runnerBuilder de.mannodermaus.junit5.AndroidJUnit5Builder \
+    -e notClass net.mullvad.mullvadvpn.talpid.HomeTunnelInstrumentedTest \
     $TEST_PACKAGE_NAME/androidx.test.runner.AndroidJUnitRunner"
 fi
 adb shell "$INSTRUMENTATION_COMMAND" | tee "$INSTRUMENTATION_LOG_FILE_PATH"

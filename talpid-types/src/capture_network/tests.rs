@@ -163,6 +163,52 @@ fn acknowledged_descriptor_blocks_agent_gap_and_resumes_only_current_verified_su
 }
 
 #[test]
+fn rebind_uses_configured_baseline_after_incomplete_diagnostics() {
+    let feed = CaptureNetworkFeed::new(9);
+    let rx = feed.begin(11).unwrap();
+    let index = NonZeroU32::new(24).unwrap();
+    assert!(feed.bind_descriptor(11, expected(), Some(index)));
+    let old = observed();
+    assert!(feed.publish(9, 11, old.clone()));
+    assert_eq!(feed.acknowledge(11, Arc::new(|| {}), |_| ()), Some(()));
+
+    let mut diagnostic = old.clone();
+    diagnostic.routes.clear();
+    diagnostic.addresses.clear();
+    assert!(feed.publish(9, 11, diagnostic.clone()));
+    assert_eq!(
+        *rx.borrow(),
+        CaptureNetworkState::Ready(Arc::new(diagnostic))
+    );
+
+    let mut lost = old.clone();
+    lost.lost = true;
+    assert!(feed.publish(9, 11, lost));
+    assert!(
+        feed.with_ready(11, || panic!("write during rebind"))
+            .is_none()
+    );
+    let mut successor = old;
+    successor.network_handle += 1;
+    assert!(
+        feed.publish(9, 11, successor.clone()),
+        "equivalent agent was rejected"
+    );
+    let CaptureNetworkState::Rebinding {
+        candidate: Some(candidate),
+        ..
+    } = rx.borrow().clone()
+    else {
+        panic!("equivalent agent must become a rebind candidate");
+    };
+    assert!(feed.confirm_rebind(11, &candidate, index));
+    assert_eq!(
+        *rx.borrow(),
+        CaptureNetworkState::Ready(Arc::new(successor))
+    );
+}
+
+#[test]
 fn route_subset_readiness_tolerates_incidental_link_properties() {
     for api in [28, 29, 30, 33] {
         let feed = CaptureNetworkFeed::new(9);
