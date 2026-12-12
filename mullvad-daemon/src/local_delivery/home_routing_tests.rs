@@ -481,6 +481,50 @@ async fn home_admission_mullvad_phase_and_lockdown_matrix() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn home_admission_alias_authority_follows_the_capture_and_retires_the_old_scope() {
+    use talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
+
+    let mut h = Handover::new(home_only_policy());
+    h.platform.managed_home_dns.store(true, SeqCst);
+    h.target = TargetState::Unsecured;
+    h.advance().await.unwrap();
+    h.settle_capture().await;
+    let authority = h.platform.authority.lock().unwrap().clone().unwrap();
+    let buffers = talpid_netstack::buffer_budget::BufferBudget::new(65536);
+    let source = ROUTER_IPV4.into();
+    let preferred = authority
+        .managed_home_dns_input(source, MANAGED_HOME_DNS, &buffers)
+        .unwrap();
+
+    h.policy.home_tunnels[0].dns_servers = vec![MANAGED_HOME_DNS];
+    h.advance().await.unwrap();
+    h.settle_capture().await;
+    assert!(!preferred.scope().current());
+    let alias = "198.18.0.54".parse().unwrap();
+    assert!(
+        authority
+            .managed_home_dns_input(source, alias, &buffers)
+            .is_ok()
+    );
+    assert!(authority.dns_input(source, alias, &buffers).is_err());
+    assert!(
+        authority
+            .managed_home_dns_input(source, MANAGED_HOME_DNS, &buffers)
+            .is_err()
+    );
+
+    // An enabled but unclassifiable policy cannot turn into Ordinary DNS.
+    h.policy.split_dns.enabled = true;
+    authority.update_policy(&h.policy);
+    assert!(
+        authority
+            .managed_home_dns_input(source, alias, &buffers)
+            .is_err()
+    );
+    h.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn home_admission_lockdown_connecting_retains_live_home() {
     let mut policy = home_only_policy();
     policy.split_dns = SplitDnsPolicy {

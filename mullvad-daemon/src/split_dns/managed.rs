@@ -13,6 +13,7 @@ use super::transport::ExchangeError;
 pub(super) const SYSTEM_DEADLINE: Duration = Duration::from_secs(5);
 
 pub(super) struct ManagedResolvers {
+    pub(super) alias: IpAddr,
     pub(super) addresses: Box<[IpAddr]>,
     live: AtomicBool,
     dot_first: AtomicUsize,
@@ -25,8 +26,9 @@ pub(super) struct DotAttempt {
 }
 
 impl ManagedResolvers {
-    pub(super) fn new(addresses: &[IpAddr]) -> Self {
+    pub(super) fn new(alias: IpAddr, addresses: &[IpAddr]) -> Self {
         Self {
+            alias,
             addresses: addresses.into(),
             live: AtomicBool::new(true),
             dot_first: AtomicUsize::new(0),

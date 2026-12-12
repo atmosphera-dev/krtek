@@ -281,8 +281,12 @@ struct Owner {
 
 impl Owner {
     fn input(&self, source: IpAddr, destination: IpAddr) -> Result<DnsInput, Refused> {
-        if destination == talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS
-            && self.managed.lock().unwrap().is_some()
+        if self
+            .managed
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|state| destination == state.alias)
         {
             self.delivery
                 .managed_home_dns_input(source, destination, &*self.buffers)
@@ -312,10 +316,7 @@ impl LocalAuthority for Owner {
             .lock()
             .unwrap()
             .as_ref()
-            .filter(|_| {
-                flow.destination.ip()
-                    == talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS
-            })
+            .filter(|state| flow.destination.ip() == state.alias)
             .cloned();
         let dot = managed.is_some() && flow.destination.port() == 853;
         if flow.transport != talpid_lan_forwarder::Transport::Tcp

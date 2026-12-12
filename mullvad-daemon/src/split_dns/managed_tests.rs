@@ -1,6 +1,7 @@
 use super::*;
 use hickory_proto::op::ResponseCode;
 use std::cell::RefCell;
+use talpid_tunnel::tun_provider::managed_home_dns::MANAGED_HOME_DNS;
 
 #[tokio::test(start_paused = true)]
 async fn home_admission_managed_plain_query_tries_the_same_order_after_unreachable_and_deadline() {
@@ -82,7 +83,7 @@ async fn home_admission_managed_plain_query_does_not_retry_an_invalid_reply_or_a
 #[test]
 fn home_admission_managed_dot_rotates_only_new_streams_and_retired_profiles_never_revive() {
     let addresses = ["fd00::53".parse().unwrap(), "192.0.2.53".parse().unwrap()];
-    let state = ManagedResolvers::new(&addresses);
+    let state = ManagedResolvers::new(MANAGED_HOME_DNS, &addresses);
     let pinned = state.dot_order().next().unwrap();
     state.dot_failed(pinned.0);
     assert_eq!(pinned.1, addresses[0]);
@@ -99,7 +100,7 @@ fn home_admission_managed_dot_rotates_only_new_streams_and_retired_profiles_neve
     assert_eq!(&*state.addresses, &addresses);
     state.retire();
     assert!(!state.current());
-    assert!(ManagedResolvers::new(&addresses).current());
+    assert!(ManagedResolvers::new(MANAGED_HOME_DNS, &addresses).current());
 }
 
 #[test]
@@ -109,10 +110,15 @@ fn home_admission_managed_dot_advances_past_a_failed_resolver_when_the_first_is_
         "192.0.2.53".parse().unwrap(),
         "192.0.2.54".parse().unwrap(),
     ];
-    let state = ManagedResolvers::new(&addresses);
+    let state = ManagedResolvers::new(MANAGED_HOME_DNS, &addresses);
     let (attempt, peer) = state.dot_order().find(|(_, peer)| peer.is_ipv4()).unwrap();
     assert_eq!(peer, addresses[1]);
     state.dot_failed(attempt);
     assert_eq!(state.dot_order().next().unwrap().1, addresses[2]);
-    assert!(ManagedResolvers::new(&[]).dot_order().next().is_none());
+    assert!(
+        ManagedResolvers::new(MANAGED_HOME_DNS, &[])
+            .dot_order()
+            .next()
+            .is_none()
+    );
 }

@@ -97,7 +97,7 @@ impl Epoch {
         let advertised = &self.observation.dns_servers;
         forwarder.set_dns_servers(advertised);
         forwarder.set_dns_partial(self.config.is_partial());
-        forwarder.set_managed_home_resolvers(self.config.managed_home_resolvers(advertised));
+        forwarder.set_managed_home_dns(self.config.managed_home_dns(advertised));
     }
 }
 struct Retained {

@@ -493,11 +493,7 @@ fn dispatch<A: LocalAuthority>(
     let destination = ip.destination()?;
     // A managed alias is a capture-owned service endpoint, not an IP path.
     // A declined or unsupported packet must not reach either carrier or Local.
-    if destination == crate::tun_provider::managed_home_dns::MANAGED_HOME_DNS
-        && config
-            .managed_home_resolvers(&observation.dns_servers)
-            .is_some()
-    {
+    if config.managed_home_alias() == Some(destination) {
         return None;
     }
     // Split DNS releases a checked Ordinary original, not a new route lookup.

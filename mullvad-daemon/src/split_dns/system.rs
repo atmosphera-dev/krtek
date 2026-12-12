@@ -18,9 +18,7 @@ use std::{
     },
 };
 use talpid_lan_forwarder::ReceiveScope;
-use talpid_tunnel::{
-    android_frontend::FrontendPlatform, tun_provider::managed_home_dns::MANAGED_HOME_DNS,
-};
+use talpid_tunnel::android_frontend::FrontendPlatform;
 use talpid_types::relay_flow::{RelayCapture, RelaySink};
 
 #[cfg(test)]
@@ -69,12 +67,13 @@ impl SystemIo {
     pub(super) fn authorize_managed_home(
         &self,
         endpoint: SocketAddr,
+        alias: std::net::IpAddr,
         resolver: std::net::IpAddr,
         tcp: bool,
         scope: ReceiveScope,
         capture: RelayCapture,
     ) -> Result<Arc<SystemQuery>, ExchangeError> {
-        let destination = managed_home_destination(endpoint, resolver, tcp)?;
+        let destination = managed_home_destination(endpoint, alias, resolver, tcp)?;
         SystemQuery::admit(
             self.platform.clone(),
             destination,
@@ -94,15 +93,22 @@ impl SystemIo {
         capture: RelayCapture,
         resolvers: Arc<ManagedResolvers>,
     ) -> Result<ManagedSystem, ExchangeError> {
-        if !resolvers.current() || endpoint.ip() != MANAGED_HOME_DNS {
+        if !resolvers.current() || endpoint.ip() != resolvers.alias {
             return Err(ExchangeError::Closed);
         }
         let mut anchor = resolvers
             .addresses
             .iter()
             .find_map(|&resolver| {
-                self.authorize_managed_home(endpoint, resolver, tcp, scope.clone(), capture.clone())
-                    .ok()
+                self.authorize_managed_home(
+                    endpoint,
+                    resolvers.alias,
+                    resolver,
+                    tcp,
+                    scope.clone(),
+                    capture.clone(),
+                )
+                .ok()
             })
             .map(Ok)
             .unwrap_or_else(|| {
@@ -146,6 +152,7 @@ impl ManagedSystem {
             .owner
             .authorize_managed_home(
                 self.endpoint,
+                self.resolvers.alias,
                 resolver,
                 self.anchor.tcp,
                 self.anchor.scope.clone(),
@@ -245,11 +252,12 @@ impl ManagedSystem {
 
 fn managed_home_destination(
     endpoint: SocketAddr,
+    alias: std::net::IpAddr,
     resolver: std::net::IpAddr,
     tcp: bool,
 ) -> Result<SocketAddr, ExchangeError> {
-    if endpoint.ip() != MANAGED_HOME_DNS
-        || resolver == MANAGED_HOME_DNS
+    if endpoint.ip() != alias
+        || resolver == alias
         || !matches!((endpoint.port(), tcp), (53, _) | (853, true))
     {
         return Err(ExchangeError::Closed);

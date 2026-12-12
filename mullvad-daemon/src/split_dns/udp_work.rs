@@ -11,9 +11,7 @@ use std::{
 };
 
 use talpid_lan_forwarder::packet_receiver::{CompletedDatagram, IpError, PacketReceiver};
-use talpid_tunnel::{
-    packet_attachment::AttachmentBroker, tun_provider::managed_home_dns::MANAGED_HOME_DNS,
-};
+use talpid_tunnel::packet_attachment::AttachmentBroker;
 use talpid_types::relay_flow::{
     BUFFER_OVERHEAD, RelayBufferAllocator, RelayBufferReservation, RelayCapture, RelaySink,
 };
@@ -56,20 +54,20 @@ pub(super) struct HomeUdpWork {
 impl HomeUdpWork {
     /// A profile change may reuse the exact capture. Retire the old alias's
     /// fragments, exchange work and replies without touching stock DNS items.
-    pub(super) fn retire_alias(&mut self) {
+    pub(super) fn retire_alias(&mut self, alias: std::net::IpAddr) {
         for _ in 0..self.pending.len() {
             let work = self.pending.pop_front().expect("owned pending work");
             if work
                 .input
                 .packet()
-                .is_ok_and(|packet| packet.flow.destination.ip() != MANAGED_HOME_DNS)
+                .is_ok_and(|packet| packet.flow.destination.ip() != alias)
             {
                 self.pending.push_back(work);
             }
         }
         for _ in 0..self.output.len() {
             let work = self.output.pop_front().expect("owned output work");
-            if !work.reply.managed_alias() {
+            if !work.reply.has_reply_from(alias) {
                 self.output.push_back(work);
             }
         }
@@ -124,7 +122,7 @@ impl HomeUdpWork {
         let packet = input.packet()?;
         let flow = packet.flow;
         if flow.transport != talpid_lan_forwarder::Transport::Udp
-            || flow.destination != std::net::SocketAddr::new(MANAGED_HOME_DNS, 53)
+            || flow.destination != std::net::SocketAddr::new(resolvers.alias, 53)
         {
             return Err(IpError::Malformed);
         }

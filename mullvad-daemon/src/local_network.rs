@@ -555,12 +555,60 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                     );
                 }
                 reserved.push(talpid_tunnel::tun_provider::SOCKS_PROXIES);
-                reserved.extend(
-                    policy
-                        .split_dns
-                        .home_resolver
-                        .map(ipnetwork::IpNetwork::from),
-                );
+                if policy.split_dns.enabled {
+                    reserved.extend(
+                        policy
+                            .split_dns
+                            .home_resolver
+                            .map(ipnetwork::IpNetwork::from),
+                    );
+                }
+                for home in &policy.home_tunnels {
+                    reserved.extend(
+                        home.addresses
+                            .iter()
+                            .map(|network| ipnetwork::IpNetwork::from(network.ip())),
+                    );
+                    reserved.extend(
+                        home.dns_servers
+                            .iter()
+                            .copied()
+                            .map(ipnetwork::IpNetwork::from),
+                    );
+                }
+                // The router projection substitutes fixed interface addresses
+                // and coalesces routes. Reserve ownership from the actual target
+                // only when this is a target-backed, rather than safe, capture.
+                let target = match &base {
+                    DeliveryConfig::Secured { request, .. }
+                        if request.purpose()
+                            == talpid_tunnel::tun_provider::ConfigurationPurpose::Target =>
+                    {
+                        Some(request)
+                    }
+                    DeliveryConfig::Router(_)
+                        if self.blocking_config.is_none() && phase != TunnelPhase::Error =>
+                    {
+                        self.target_config.as_ref()
+                    }
+                    _ => None,
+                };
+                if let Some(target) = target.map(|request| request.target_config()) {
+                    reserved.extend(
+                        target
+                            .addresses
+                            .iter()
+                            .copied()
+                            .map(ipnetwork::IpNetwork::from),
+                    );
+                    reserved.extend(
+                        target
+                            .routes
+                            .iter()
+                            .copied()
+                            .filter(|route| route.prefix() != 0),
+                    );
+                }
                 DeliveryConfig::ManagedHome {
                     base: Box::new(base),
                     reserved,

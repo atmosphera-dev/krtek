@@ -1,7 +1,10 @@
 use super::*;
 use std::sync::atomic::{AtomicI64, AtomicUsize};
 use talpid_netstack::buffer_budget::BufferBudget;
-use talpid_tunnel::android_frontend::{CaptureConfig, CaptureHandover, SystemDnsSnapshot};
+use talpid_tunnel::{
+    android_frontend::{CaptureConfig, CaptureHandover, SystemDnsSnapshot},
+    tun_provider::managed_home_dns::MANAGED_HOME_DNS,
+};
 use talpid_types::{
     capture_network::{CaptureExpectation, CaptureNetworkFeed},
     relay_flow::{RelayBufferAllocator, RelayCaptureGeneration, RelayCaptureOwner, RelaySources},
@@ -13,11 +16,14 @@ fn home_admission_managed_partial_dot_uses_only_ordered_eligible_real_resolvers_
     let (system, platform, capture, original_input) = fixture();
     let buffers = BufferBudget::new(4096);
     let scope = ReceiveScope::new(original_input.source(), MANAGED_HOME_DNS, &buffers).unwrap();
-    let resolvers = Arc::new(ManagedResolvers::new(&[
-        "192.0.2.54".parse().unwrap(), // Not in the current physical resolver list.
-        "fe80::54".parse().unwrap(),
-        "10.77.10.54".parse().unwrap(),
-    ]));
+    let resolvers = Arc::new(ManagedResolvers::new(
+        MANAGED_HOME_DNS,
+        &[
+            "192.0.2.54".parse().unwrap(), // Not in the current physical resolver list.
+            "fe80::54".parse().unwrap(),
+            "10.77.10.54".parse().unwrap(),
+        ],
+    ));
     let lease = Arc::new(system)
         .pin_managed_home(
             SocketAddr::new(MANAGED_HOME_DNS, 853),
@@ -251,12 +257,14 @@ fn split_dns_partial_queries_read_lockdown_and_never_revive_denied_work() {
 async fn home_admission_alias_dot_preserves_resolver_and_fails_closed() {
     let (system, platform, capture, original_scope) = fixture();
     let buffers = BufferBudget::new(4096);
-    let scope = ReceiveScope::new(original_scope.source(), MANAGED_HOME_DNS, &buffers).unwrap();
-    let endpoint = SocketAddr::new(MANAGED_HOME_DNS, 853);
+    let alias = "198.18.0.54".parse().unwrap();
+    let scope = ReceiveScope::new(original_scope.source(), alias, &buffers).unwrap();
+    let endpoint = SocketAddr::new(alias, 853);
     let resolver = "fe80::54".parse().unwrap();
     let query = system
         .authorize_managed_home(
             endpoint,
+            alias,
             resolver,
             true,
             scope.clone(),
@@ -278,6 +286,7 @@ async fn home_admission_alias_dot_preserves_resolver_and_fails_closed() {
         system
             .authorize_managed_home(
                 endpoint,
+                alias,
                 resolver,
                 false,
                 scope.clone(),
@@ -289,6 +298,7 @@ async fn home_admission_alias_dot_preserves_resolver_and_fails_closed() {
         system
             .authorize_managed_home(
                 endpoint,
+                alias,
                 resolver,
                 true,
                 original_scope,
@@ -300,6 +310,7 @@ async fn home_admission_alias_dot_preserves_resolver_and_fails_closed() {
         system
             .authorize_managed_home(
                 endpoint,
+                alias,
                 "10.77.10.53".parse().unwrap(),
                 true,
                 scope.clone(),
@@ -307,8 +318,20 @@ async fn home_admission_alias_dot_preserves_resolver_and_fails_closed() {
             )
             .is_err()
     );
-    assert!(managed_home_destination(SocketAddr::new(resolver, 853), resolver, true).is_err());
-    assert!(managed_home_destination(endpoint, MANAGED_HOME_DNS, true).is_err());
+    assert!(
+        managed_home_destination(
+            SocketAddr::new(MANAGED_HOME_DNS, 853),
+            alias,
+            resolver,
+            true
+        )
+        .is_err()
+    );
+    assert!(managed_home_destination(endpoint, alias, alias, true).is_err());
+    assert_eq!(
+        managed_home_destination(endpoint, alias, MANAGED_HOME_DNS, true).unwrap(),
+        SocketAddr::new(MANAGED_HOME_DNS, 853)
+    );
 
     platform.lockdown.store(true, Ordering::Release);
     assert!(!query.current());
@@ -316,6 +339,7 @@ async fn home_admission_alias_dot_preserves_resolver_and_fails_closed() {
         system
             .authorize_managed_home(
                 endpoint,
+                alias,
                 resolver,
                 true,
                 scope.clone(),
@@ -328,7 +352,7 @@ async fn home_admission_alias_dot_preserves_resolver_and_fails_closed() {
     platform.ambiguous.store(true, Ordering::Release);
     assert!(
         system
-            .authorize_managed_home(endpoint, resolver, true, scope, capture.capability())
+            .authorize_managed_home(endpoint, alias, resolver, true, scope, capture.capability())
             .is_err()
     );
     assert_eq!(platform.prepares.load(Ordering::Acquire), 0);
@@ -345,6 +369,7 @@ fn home_admission_alias_plain_dns_can_use_either_existing_address_family() {
             let query = system
                 .authorize_managed_home(
                     SocketAddr::new(MANAGED_HOME_DNS, 53),
+                    MANAGED_HOME_DNS,
                     real,
                     tcp,
                     scope.clone(),
