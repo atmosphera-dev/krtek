@@ -12,6 +12,41 @@ use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, BrokerS
 use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
 use tokio::sync::watch;
 
+#[cfg(target_os = "android")]
+mod home;
+
+#[cfg(any(target_os = "android", test))]
+fn ensure_home_worker(
+    worker: &mut Option<tokio::task::JoinHandle<std::io::Result<()>>>,
+    start: impl FnOnce() -> tokio::task::JoinHandle<std::io::Result<()>>,
+) {
+    use futures::FutureExt;
+
+    if let Some(running) = worker {
+        let Some(joined) = running.now_or_never() else {
+            return;
+        };
+        if let Err(error) = joined.map_err(std::io::Error::other).flatten() {
+            log::warn!("Home policy worker exited: {error}");
+        }
+    }
+    *worker = Some(start());
+}
+
+/// App-facing coverage for both private paths. A saved Home prefix stays
+/// captured even while its carrier is disabled or unavailable.
+fn private_capture_routes(policy: &LocalNetworkAccess) -> Vec<ipnetwork::IpNetwork> {
+    let mut routes = policy
+        .announced_routes()
+        .into_iter()
+        .map(|cidr| cidr.network())
+        .collect::<Vec<_>>();
+    routes.extend(policy.selected_home_routes());
+    routes.sort_unstable_by_key(|route| (route.network(), route.prefix()));
+    routes.dedup();
+    routes
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TunnelPhase {
     Disconnected,
@@ -97,6 +132,12 @@ pub struct LocalNetworkRuntime<F: FrontendFactory = PlatformFactory> {
     target_config: Option<talpid_tunnel::packet_attachment::PendingCaptureRequest>,
     blocking_config: Option<BlockingConfiguration>,
     excluded_packages: Option<Vec<String>>,
+    #[cfg(target_os = "android")]
+    home_policy: Arc<home::HomePolicy>,
+    #[cfg(target_os = "android")]
+    home_worker: Option<tokio::task::JoinHandle<std::io::Result<()>>>,
+    #[cfg(target_os = "android")]
+    home_platform: Option<Arc<talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform>>,
 }
 
 /// Keep Error's prepared safe base separate from its current Local projection.
@@ -132,11 +173,18 @@ impl LocalNetworkRuntime {
         #[cfg(target_os = "android")]
         let (factory, preparer) = (
             PlatformFactory(platform.clone()),
-            local_delivery::preparer(platform),
+            local_delivery::preparer(platform.clone()),
         );
         #[cfg(not(target_os = "android"))]
         let (factory, preparer) = (PlatformFactory, local_delivery::preparer());
-        Self::with_factory(policy, feed, factory, preparer)
+        let runtime = Self::with_factory(policy, feed, factory, preparer);
+        #[cfg(target_os = "android")]
+        let runtime = {
+            let mut runtime = runtime;
+            runtime.home_platform = Some(platform);
+            runtime
+        };
+        runtime
     }
 }
 
@@ -162,14 +210,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 .set_mode(AttachmentMode::ManagedRequired)
                 .expect("fresh runtime broker");
             broker
-                .set_local_routes(
-                    policy
-                        .announced_routes()
-                        .iter()
-                        .map(|cidr| cidr.network())
-                        .collect(),
-                )
-                .expect("bounded initial Local routes");
+                .set_local_routes(private_capture_routes(policy))
+                .expect("initial private routes");
         }
         let broker_updates = broker.changes();
         let release_updates = broker.capture_release_changes();
@@ -196,6 +238,12 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             target_config: None,
             blocking_config: None,
             excluded_packages: None,
+            #[cfg(target_os = "android")]
+            home_policy: Arc::default(),
+            #[cfg(target_os = "android")]
+            home_worker: None,
+            #[cfg(target_os = "android")]
+            home_platform: None,
         };
         runtime.observation = runtime.observation();
         if let Some(feed) = &runtime.feed {
@@ -245,11 +293,40 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
     /// serializes every committed write/reset, not just the Local policy RPC.
     pub fn observe_settings(&self, settings: &mut crate::settings::SettingsPersister) {
         let authority = Arc::downgrade(&self.delivery.authority);
+        #[cfg(target_os = "android")]
+        let home = Arc::downgrade(&self.home_policy);
         settings.register_change_listener(move |settings| {
-            if let Some(authority) = authority.upgrade() {
-                authority.update_policy(&settings.local_network_access);
+            let publish = || {
+                if let Some(authority) = authority.upgrade() {
+                    authority.update_policy(&settings.local_network_access);
+                }
+            };
+            #[cfg(target_os = "android")]
+            if let Some(home) = home.upgrade() {
+                home.commit(&settings.local_network_access, publish);
+                return;
             }
+            publish();
         });
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn refresh_home(
+        &mut self,
+        policy: &LocalNetworkAccess,
+        vault: &Arc<dyn crate::settings::home_tunnel::Vault>,
+    ) {
+        if !self.shutting_down
+            && let Some(platform) = &self.home_platform
+        {
+            // The committed-policy observer, not coalesced updates here, owns
+            // all subsequent revisions (including OFF followed by ON).
+            ensure_home_worker(&mut self.home_worker, || {
+                self.home_policy.commit(policy, || {});
+                self.home_policy
+                    .start(vault.clone(), self.broker.clone(), (**platform).clone())
+            });
+        }
     }
 
     #[cfg(any(target_os = "android", test))]
@@ -318,23 +395,17 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         if observed != self.observation {
             self.observation = observed;
         }
-        let routes = policy
-            .announced_routes()
-            .iter()
-            .map(|route| route.network())
-            .collect::<Vec<_>>();
-        if routes != self.broker.local_routes() && self.broker.set_local_routes(routes).is_err() {
+        let routes = private_capture_routes(policy);
+        if routes != self.broker.local_routes()
+            && self.broker.set_local_routes(routes.clone()).is_err()
+        {
             self.delivery.fail();
         }
         if target == TargetState::Unsecured && phase == TunnelPhase::Disconnected {
             self.blocking_config = None;
         }
         let partial = || {
-            let mut routes = policy
-                .announced_routes()
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>();
+            let mut routes = routes.iter().map(ToString::to_string).collect::<Vec<_>>();
             let dns_servers = if policy.split_dns.enabled {
                 self.delivery.partial_dns()
             } else {
@@ -385,11 +456,11 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 Some(config)
             } else if self.blocking_config.is_some() || phase == TunnelPhase::Error {
                 // Reproject only Error's current safe base, never cached target
-                // DNS/LAN. Router handover changes Local coverage without issuing
+                // DNS/LAN. Router handover changes private coverage without issuing
                 // another receipt for the original TSM blocking operation. The
                 // operation also owns the interval before public Error arrives.
                 match self.blocking_config.as_mut() {
-                    Some(config) => Some(config.reproject(self.broker.local_routes())),
+                    Some(config) => Some(config.reproject(routes.clone())),
                     None => self.delivery.pending_or_applied_config(),
                 }
             } else if phase != TunnelPhase::Error
@@ -402,11 +473,6 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 // until target parameters create a managed configuration request.
                 partial()
             } else {
-                let routes = policy
-                    .announced_routes()
-                    .iter()
-                    .map(|route| route.network())
-                    .collect();
                 let mut config = match &self.target_config {
                     Some(target) => talpid_tunnel::tun_provider::transport::router_config(
                         target.target_config(),
@@ -609,6 +675,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             return;
         }
         self.shutting_down = true;
+        #[cfg(target_os = "android")]
+        self.home_policy.revoke();
         self.suspended = true;
         self.delivery.defer_release();
         self.delivery.authority.revoke();
@@ -626,6 +694,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
 
     pub async fn shutdown(&mut self) -> std::io::Result<()> {
         self.begin_shutdown();
+        #[cfg(target_os = "android")]
+        self.join_home().await?;
         if !self.delivery.release_ready() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::WouldBlock,
@@ -651,9 +721,33 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
     ) -> std::io::Result<()> {
         self.begin_shutdown();
         self.broker.close();
+        #[cfg(target_os = "android")]
+        {
+            let (transport, home) = tokio::join!(joined, self.join_home());
+            transport?;
+            home?;
+        }
+        #[cfg(not(target_os = "android"))]
         joined.await?;
         self.transport_shutdown_joined();
         self.shutdown().await
+    }
+
+    #[cfg(target_os = "android")]
+    async fn join_home(&mut self) -> std::io::Result<()> {
+        if let Some(worker) = &mut self.home_worker {
+            let result = worker.await;
+            self.home_worker = None;
+            result.map_err(std::io::Error::other)??;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "android")]
+impl<F: FrontendFactory> Drop for LocalNetworkRuntime<F> {
+    fn drop(&mut self) {
+        self.home_policy.revoke();
     }
 }
 
@@ -677,11 +771,34 @@ mod tests {
     };
     use talpid_types::local_network::LocalNetworkSnapshot;
 
+    #[tokio::test]
+    async fn home_admission_replaces_a_finished_worker_but_not_a_live_worker() {
+        let fail = tokio::spawn(async { Err(std::io::Error::other("failed Home worker")) });
+        let original = fail.id();
+        let mut worker = Some(fail);
+        ensure_home_worker(&mut worker, || panic!("a live worker must not be replaced"));
+        assert_eq!(worker.as_ref().unwrap().id(), original);
+        while !worker.as_ref().unwrap().is_finished() {
+            tokio::task::yield_now().await;
+        }
+        let (started, successor) = tokio::sync::oneshot::channel();
+        ensure_home_worker(&mut worker, || {
+            tokio::spawn(async move {
+                started.send(()).unwrap();
+                Ok(())
+            })
+        });
+        assert_ne!(worker.as_ref().unwrap().id(), original);
+        successor.await.unwrap();
+        worker.unwrap().await.unwrap().unwrap();
+    }
+
     fn policy() -> LocalNetworkAccess {
         LocalNetworkAccess {
             enabled: true,
             skip_local_rules_for_excluded_apps: true,
             split_dns: Default::default(),
+            home_tunnels: vec![],
             rules: vec![LocalBypassRule {
                 id: "00000000-0000-0000-0000-000000000000".parse().unwrap(),
                 name: String::new(),
@@ -690,6 +807,54 @@ mod tests {
                 ssid_ids: vec![],
             }],
         }
+    }
+
+    fn home_profile(
+        enabled: bool,
+    ) -> mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
+        mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
+            id: uuid::Uuid::from_u128(1),
+            enabled,
+            routed_prefixes: vec!["fd00:1200::/48".parse().unwrap()],
+            peer_allowed_ips: vec!["fd00::/8".parse().unwrap()],
+            addresses: vec!["fd00:1200::2/128".parse().unwrap()],
+            endpoint_host: "192.0.2.10".into(),
+            endpoint_port: 51820,
+            peer_public_key: [1; 32],
+            persistent_keepalive: None,
+            mtu: None,
+            dns_servers: vec![],
+            secret_ref: uuid::Uuid::from_u128(2),
+        }
+    }
+
+    #[test]
+    fn home_admission_saved_home_expands_an_ipv4_only_capture_without_mutating_target() {
+        use talpid_tunnel::tun_provider::{blocking_config, transport};
+        let mut target = blocking_config(
+            #[cfg(target_os = "windows")]
+            std::path::PathBuf::new(),
+        );
+        target.addresses = vec!["10.64.1.2".parse().unwrap()];
+        target.ipv6_gateway = None;
+        target.routes = vec!["0.0.0.0/0".parse().unwrap()];
+        target.dns_servers = Some(vec!["192.0.2.53".parse().unwrap()]);
+        target.excluded_packages = vec!["test.excluded".into()];
+        target.mtu = 1200;
+        let mut policy = LocalNetworkAccess::default();
+        let baseline = transport::router_config(&target, private_capture_routes(&policy));
+        assert!(!baseline.routes.iter().any(ipnetwork::IpNetwork::is_ipv6));
+        for enabled in [false, true] {
+            policy.home_tunnels = vec![home_profile(enabled)];
+            let capture = transport::router_config(&target, private_capture_routes(&policy));
+            assert!(capture.routes.contains(&"::/0".parse().unwrap()));
+            assert!(capture.addresses.contains(&transport::ROUTER_IPV6.into()));
+            assert_eq!(capture.mtu, 1280);
+            assert_eq!(capture.dns_servers, target.dns_servers);
+            assert_eq!(capture.excluded_packages, target.excluded_packages);
+        }
+        assert_eq!(target.addresses.len(), 1);
+        assert_eq!(target.mtu, 1200);
     }
 
     #[test]

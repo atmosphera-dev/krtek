@@ -269,7 +269,7 @@ async fn explicit_release_retry_joins_outstanding_predecessor_cleanup() {
         let broker = managed::broker();
         let mut owner = FrontendOwner::start(
             platform.clone(),
-            CaptureConfig::Partial(routes().into()),
+            CaptureConfig::local_only(routes().into()),
             test_forwarder(Arc::new(Authority::default())),
             updates,
             broker,
@@ -283,7 +283,7 @@ async fn explicit_release_retry_joins_outstanding_predecessor_cleanup() {
         platform.fail_release.store(generation, SeqCst);
         *platform.close_pause.lock().unwrap() = Some(pause.clone());
         owner
-            .handover(CaptureConfig::Partial(
+            .handover(CaptureConfig::local_only(
                 vec!["127.0.0.0/8".into(), "10.0.0.0/8".into()].into(),
             ))
             .unwrap();
@@ -357,7 +357,7 @@ fn secured(broker: &AttachmentBroker, config: TunConfig) -> (ConfigurationReques
         CaptureConfig::Secured {
             broker: broker.clone(),
             request: broker.pending_request().unwrap(),
-            disposition: Arc::new(|ip| {
+            disposition: Arc::new(|_, ip| {
                 if ip.is_loopback() {
                     CaptureDisposition::Local
                 } else {
@@ -610,7 +610,7 @@ async fn observed_router_epoch_lends_equal_projection_to_rotating_targets_withou
     let broker = managed::broker();
     broker.set_mode(AttachmentMode::ManagedRequired).unwrap();
     let config = fixed_config("10.64.0.1");
-    let disposition = Arc::new(|ip: std::net::IpAddr| {
+    let disposition = Arc::new(|_, ip: std::net::IpAddr| {
         if ip.is_loopback() {
             CaptureDisposition::Local
         } else {
@@ -694,7 +694,7 @@ async fn same_local_tcp_and_udp_engine_crosses_partial_blocking_secured_partial_
     let (_updates, updates) = watch::channel(0);
     let mut owner = FrontendOwner::start(
         platform.clone(),
-        CaptureConfig::Partial(routes().into()),
+        CaptureConfig::local_only(routes().into()),
         test_forwarder(authority.clone()),
         updates,
         broker.clone(),
@@ -743,7 +743,7 @@ async fn same_local_tcp_and_udp_engine_crosses_partial_blocking_secured_partial_
             requests.push(request);
             config
         } else {
-            CaptureConfig::Partial(routes().into())
+            CaptureConfig::local_only(routes().into())
         };
         let pause = Arc::new(Pause::default());
         let _release = Release(pause.clone());
@@ -986,7 +986,7 @@ async fn predecessor_transport_join_and_failed_finish_block_third_epoch_but_not_
     );
     assert!(platform.released.lock().unwrap().is_empty());
     owner
-        .handover(CaptureConfig::Partial(routes().into()))
+        .handover(CaptureConfig::local_only(routes().into()))
         .unwrap();
     assert_eq!(
         bounded(owner.ready()).await.unwrap_err().kind(),
@@ -1011,7 +1011,7 @@ async fn predecessor_transport_join_and_failed_finish_block_third_epoch_but_not_
     assert!(owner.release_failed());
     app.nonce(&next_peer, b"after-failed-old-finish").await;
     owner
-        .handover(CaptureConfig::Partial(routes().into()))
+        .handover(CaptureConfig::local_only(routes().into()))
         .unwrap();
     assert_eq!(
         bounded(owner.ready()).await.unwrap_err().kind(),
@@ -1023,7 +1023,7 @@ async fn predecessor_transport_join_and_failed_finish_block_third_epoch_but_not_
     assert!(!owner.release_failed());
     platform.finished(old).await;
     owner
-        .handover(CaptureConfig::Partial(routes().into()))
+        .handover(CaptureConfig::local_only(routes().into()))
         .unwrap();
     let final_peer = AsyncFd::new(bounded(peers.recv()).await.unwrap()).unwrap();
     bounded(owner.ready()).await.unwrap();
@@ -1042,7 +1042,7 @@ async fn invalid_handover_requests_leave_the_same_local_stream_and_epoch_untouch
     let (_updates, updates) = watch::channel(0);
     let mut owner = FrontendOwner::start(
         platform.clone(),
-        CaptureConfig::Partial(routes().into()),
+        CaptureConfig::local_only(routes().into()),
         test_forwarder(Arc::new(Authority::default())),
         updates,
         broker.clone(),
@@ -1105,7 +1105,7 @@ async fn post_switch_bind_format_and_observation_faults_never_restore_the_old_ep
         let (_updates, updates) = watch::channel(0);
         let mut owner = FrontendOwner::start(
             platform.clone(),
-            CaptureConfig::Partial(routes().into()),
+            CaptureConfig::local_only(routes().into()),
             test_forwarder(Arc::new(Authority::default())),
             updates,
             broker.clone(),
@@ -1153,7 +1153,7 @@ async fn successor_readiness_requires_its_exact_observation_after_reordered_mism
         let (_updates, updates) = watch::channel(0);
         let mut owner = FrontendOwner::start(
             platform.clone(),
-            CaptureConfig::Partial(routes().into()),
+            CaptureConfig::local_only(routes().into()),
             test_forwarder(Arc::new(Authority::default())),
             updates,
             broker.clone(),
@@ -1369,7 +1369,7 @@ async fn delayed_successor_observation_cannot_delay_physical_grant_revocation() 
     let (updates, receiver) = watch::channel(0);
     let mut owner = FrontendOwner::start(
         platform.clone(),
-        CaptureConfig::Partial(routes().into()),
+        CaptureConfig::local_only(routes().into()),
         test_forwarder(authority.clone()),
         receiver,
         broker.clone(),

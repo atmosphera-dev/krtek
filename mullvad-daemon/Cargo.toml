@@ -71,6 +71,7 @@ assets = [
 mullvad-vpn = "*"
 
 [dependencies]
+base64 = "0.22.0"
 anyhow = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
@@ -79,6 +80,8 @@ futures = { workspace = true }
 hickory-net = { workspace = true }
 hickory-proto = { workspace = true }
 ipnetwork = { workspace = true }
+uuid = { version = "1.4.1", features = ["v4"] }
+zeroize = { workspace = true }
 libc = "0.2"
 log = { workspace = true }
 log-panics = "2.0.0"
@@ -137,6 +140,7 @@ async-trait = { workspace = true }
 ctrlc = { workspace = true }
 hickory-resolver = { workspace = true }
 paranoid-android = "0.2.2"
+talpid-wireguard = { path = "../talpid-wireguard" }
 
 [target.'cfg(target_os="linux")'.dependencies]
 ctrlc = { workspace = true, features = ["termination"] }

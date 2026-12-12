@@ -18,6 +18,9 @@ use tokio::{
     io::{self, AsyncWriteExt},
 };
 
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod home_import;
+pub mod home_tunnel;
 pub mod patch;
 
 #[cfg(test)]
@@ -491,6 +494,9 @@ impl SettingsPersister {
                 return Err(PolicyError::Conflict);
             }
             policy.normalize()?;
+            if policy.home_tunnels != settings.local_network_access.home_tunnels {
+                return Err(home_tunnel::PolicyError::CredentialOwnerRequired.into());
+            }
             settings.local_network_access = policy;
             Ok(())
         })
@@ -840,6 +846,7 @@ mod test {
             enabled: false,
             skip_local_rules_for_excluded_apps: false,
             split_dns: Default::default(),
+            home_tunnels: vec![],
             rules: vec![LocalBypassRule {
                 id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
                 name: "x".repeat(65),
@@ -934,6 +941,7 @@ mod test {
                     rules: vec![],
                     skip_local_rules_for_excluded_apps: false,
                     split_dns: Default::default(),
+                    home_tunnels: vec![],
                 },
                 target,
                 phase,
@@ -996,6 +1004,7 @@ mod test {
             enabled: false,
             skip_local_rules_for_excluded_apps: false,
             split_dns: Default::default(),
+            home_tunnels: vec![],
             rules: vec![LocalBypassRule {
                 id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
                 name: "x".repeat(65),

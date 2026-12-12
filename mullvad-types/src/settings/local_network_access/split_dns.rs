@@ -13,7 +13,7 @@ use hickory_proto::{
 
 #[path = "split_dns_policy.rs"]
 mod policy;
-pub use policy::{SplitDnsPolicy, SplitDnsPolicyError};
+pub use policy::{SplitDnsPolicy, SplitDnsPolicyError, TunnelDnsAssociation};
 
 #[cfg(test)]
 #[path = "split_dns_vectors.rs"]

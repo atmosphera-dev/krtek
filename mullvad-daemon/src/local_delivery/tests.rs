@@ -66,6 +66,7 @@ pub(crate) fn policy() -> LocalNetworkAccess {
         enabled: true,
         skip_local_rules_for_excluded_apps: true,
         split_dns: Default::default(),
+        home_tunnels: vec![],
         rules: vec![LocalBypassRule {
             id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
             name: "synthetic".into(),
@@ -499,7 +500,7 @@ fn local_route_union_preserves_upstream_exceptions_and_family_scope() {
         partial.router_config().is_none(),
         "Local-only acquired DNS/default routes"
     );
-    let talpid_tunnel::android_frontend::CaptureConfig::Partial(config) =
+    let talpid_tunnel::android_frontend::CaptureConfig::Partial(config, _) =
         partial.into_frontend(authority())
     else {
         panic!("Local-only")

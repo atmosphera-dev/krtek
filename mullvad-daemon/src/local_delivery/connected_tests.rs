@@ -2,6 +2,8 @@
 //! the production capture actor, with real packet and physical socket consumers.
 #[path = "dns_capture_tests.rs"]
 mod dns_capture_tests;
+#[path = "home_routing_tests.rs"]
+mod home_routing_tests;
 use super::*;
 use crate::local_network::ConnectContinuation;
 use crate::local_network::TunnelPhase;
@@ -117,7 +119,7 @@ impl FrontendPlatform for PacketPlatform {
             .lock()
             .unwrap()
             .push(match config {
-                CaptureConfig::Partial(config) => config.excluded_packages.clone(),
+                CaptureConfig::Partial(config, _) => config.excluded_packages.clone(),
                 _ => config.secured_config().unwrap().excluded_packages.clone(),
             });
         if let Some(config) = config.secured_config() {
@@ -228,6 +230,9 @@ impl FrontendFactory for PacketFactory {
     type Owner = PacketOwner;
     fn supported(&self) -> bool {
         true
+    }
+    fn partial_lockdown(&self) -> bool {
+        self.0.feed.lockdown()
     }
     fn start(
         &self,
@@ -1973,11 +1978,13 @@ async fn continuation_leaves_off_status_for_the_daemon_notification_boundary() {
             rules: vec![],
             skip_local_rules_for_excluded_apps: true,
             split_dns: Default::default(),
+            home_tunnels: vec![],
         },
         LocalNetworkAccess {
             enabled: true,
             skip_local_rules_for_excluded_apps: true,
             split_dns: Default::default(),
+            home_tunnels: vec![],
             rules: policy()
                 .rules
                 .into_iter()
@@ -3056,7 +3063,10 @@ async fn managed_teardown_revokes_now_but_releases_only_after_transport_join() {
         let capture = platform
             .open(
                 1,
-                &CaptureConfig::Partial(vec!["10.0.2.2/32".into()].into()),
+                &CaptureConfig::Partial(
+                    vec!["10.0.2.2/32".into()].into(),
+                    Arc::new(|_, _| talpid_tunnel::android_frontend::CaptureDisposition::Local),
+                ),
             )
             .unwrap();
         let peer = platform.peer.lock().unwrap().take().unwrap();

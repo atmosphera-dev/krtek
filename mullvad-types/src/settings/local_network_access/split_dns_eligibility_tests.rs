@@ -16,6 +16,7 @@ fn home_policy() -> LocalNetworkAccess {
         suffixes: vec!["home.".into()],
         home_resolver: Some("10.0.2.53".parse().unwrap()),
         local_rule_id: Some(home.rules[0].id),
+        home_tunnel: None,
     };
     home
 }

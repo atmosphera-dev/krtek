@@ -31,7 +31,9 @@ use std::{
 };
 use talpid_lan_forwarder::{Forwarder, LocalAuthority};
 use talpid_types::capture_network::{CaptureExpectation, CaptureNetworkFeed};
-use talpid_types::relay_flow::{RelayCapture, RelayIngressOriginal, RelaySink, RelayWriteOutcome};
+use talpid_types::relay_flow::{
+    RelayCapture, RelayIngressOriginal, RelaySink, RelayTargetId, RelayWriteOutcome,
+};
 use tokio::{
     io::{Interest, unix::AsyncFd},
     sync::{mpsc, oneshot, watch},
@@ -441,81 +443,75 @@ fn dispatch<A: LocalAuthority>(
         );
         talpid_lan_forwarder::diagnostics::tcp_packet("capture-tcp-ingress", bytes);
     }
-    if !ip
-        .source()
-        .is_some_and(|ip| observation.sources.contains(ip))
-    {
+    let Some(source) = ip.source().filter(|ip| observation.sources.contains(*ip)) else {
         #[cfg(feature = "r06-diagnostics")]
         talpid_lan_forwarder::diagnostics::observe(
             "capture-source-refused",
             format_args!("epoch={} source={:?}", observation.generation, ip.source()),
         );
         return None;
-    }
-    match config {
-        CaptureConfig::Partial(_) => {
-            #[cfg(feature = "r06-diagnostics")]
-            talpid_lan_forwarder::diagnostics::observe(
-                "capture-select-local-partial",
-                format_args!(
-                    "epoch={} destination={:?}",
-                    observation.generation,
-                    ip.destination()
-                ),
-            );
-            forwarder.ingest(bytes)
-        }
-        CaptureConfig::Secured { disposition, .. } | CaptureConfig::Router { disposition, .. } => {
-            match ip.destination().map(|ip| disposition(ip)) {
-                Some(CaptureDisposition::Local) => {
-                    #[cfg(feature = "r06-diagnostics")]
-                    talpid_lan_forwarder::diagnostics::observe(
-                        "capture-select-local",
-                        format_args!(
-                            "epoch={} destination={:?}",
-                            observation.generation,
-                            ip.destination()
-                        ),
-                    );
-                    forwarder.ingest(bytes)
-                }
-                Some(CaptureDisposition::Tunnel(target)) => {
-                    #[cfg(feature = "r06-diagnostics")]
-                    talpid_lan_forwarder::diagnostics::observe(
-                        "capture-select-tunnel",
-                        format_args!(
-                            "epoch={} destination={:?}",
-                            observation.generation,
-                            ip.destination()
-                        ),
-                    );
-                    let pending = match ingress {
-                        Ingress::New(bytes) => observation.lease.ingress(target, bytes),
-                        Ingress::Original(original) => {
-                            observation.lease.ingress_original(target, original)
-                        }
-                    };
-                    if let Ok(mut packet) = pending
-                        && packet.try_send() == Err(AttachmentError::Full)
-                    {
-                        return Some(packet);
-                    }
-                }
-                _ => {
-                    #[cfg(feature = "r06-diagnostics")]
-                    talpid_lan_forwarder::diagnostics::observe(
-                        "capture-select-drop",
-                        format_args!(
-                            "epoch={} destination={:?}",
-                            observation.generation,
-                            ip.destination()
-                        ),
-                    );
-                }
+    };
+    let destination = ip.destination()?;
+    // Split DNS releases a checked Ordinary original, not a new route lookup.
+    let selected = if matches!(ingress, Ingress::Original(_))
+        || route_to_ordinary_resolver(observation.dns_servers.contains(&destination), bytes)
+    {
+        CaptureDisposition::Tunnel(RelayTargetId::MULLVAD)
+    } else {
+        config.disposition(source, destination)
+    };
+    let partial = matches!(config, CaptureConfig::Partial(..));
+    let selected = if partial && selected == CaptureDisposition::Tunnel(RelayTargetId::MULLVAD) {
+        CaptureDisposition::Drop(CaptureDropReason::NoTarget)
+    } else {
+        selected
+    };
+    #[cfg(feature = "r06-diagnostics")]
+    talpid_lan_forwarder::diagnostics::observe(
+        match selected {
+            CaptureDisposition::Local if partial => "capture-select-local-partial",
+            CaptureDisposition::Local => "capture-select-local",
+            CaptureDisposition::Tunnel(_) => "capture-select-tunnel",
+            CaptureDisposition::Drop(_) => "capture-select-drop",
+        },
+        format_args!("epoch={} destination={destination}", observation.generation),
+    );
+    match selected {
+        CaptureDisposition::Local => forwarder.ingest(bytes),
+        CaptureDisposition::Tunnel(target) => {
+            let pending = match ingress {
+                Ingress::New(bytes) => observation.lease.ingress_packet(target, source, bytes),
+                Ingress::Original(original) => observation.lease.ingress_original(source, original),
+            };
+            if let Ok(mut packet) = pending
+                && packet.try_send() == Err(AttachmentError::Full)
+                && target == RelayTargetId::MULLVAD
+            {
+                // Preserve Ordinary backpressure. A full Home lane must
+                // not stop this reader from admitting unrelated packets.
+                return Some(packet);
             }
         }
+        CaptureDisposition::Drop(_) => {}
     }
     None
+}
+
+fn route_to_ordinary_resolver(advertised_resolver: bool, bytes: &[u8]) -> bool {
+    use talpid_lan_forwarder::{Transport, packet, packet_receiver::dns_endpoints};
+
+    if !advertised_resolver {
+        return false;
+    }
+    if let Ok(packet) = packet::parse(bytes) {
+        return matches!(
+            (packet.flow.transport, packet.flow.destination.port()),
+            (_, 53) | (Transport::Tcp, 853)
+        );
+    }
+    // Preserve the Ordinary path when the port can't be proven, including for
+    // all fragments of a possible DNS packet. Don't split a datagram by path.
+    !matches!(dns_endpoints(bytes), Ok(None))
 }
 
 fn drain_reply(

@@ -14,6 +14,7 @@ fn configured() -> LocalNetworkAccess {
         suffixes: vec!["home.".into()],
         home_resolver: Some("10.0.2.2".parse().unwrap()),
         local_rule_id: Some(on.rules[0].id),
+        home_tunnel: None,
     };
     on
 }

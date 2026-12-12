@@ -148,3 +148,21 @@ pub extern "system" fn Java_net_mullvad_talpid_LocalCaptureNetworkBridge_lockdow
         feed.publish_lockdown(registration, enabled != 0);
     }
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_net_mullvad_talpid_LocalCaptureNetworkBridge_homeNetworkChanged(
+    _: JNIEnv<'_>,
+    _: JClass<'_>,
+    registration: jlong,
+    token: jlong,
+    available: jnix::jni::sys::jboolean,
+) {
+    let feed = ACTIVE
+        .lock()
+        .expect("capture registration")
+        .as_ref()
+        .and_then(Weak::upgrade);
+    if let Some(feed) = feed.filter(|feed| feed.registration() == registration) {
+        feed.home_network().publish(token, available != 0);
+    }
+}

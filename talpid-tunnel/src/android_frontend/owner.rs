@@ -153,7 +153,7 @@ fn validate(config: &CaptureConfig, broker: &AttachmentBroker) -> io::Result<()>
     // Full-profile IPv6 semantics belong to configure-then-establish. Android
     // may return a safe fallback fd; validate that actual profile at bind.
     match config {
-        CaptureConfig::Partial(config) if config.routes.is_empty() => {
+        CaptureConfig::Partial(config, _) if config.routes.is_empty() => {
             Err(io::ErrorKind::InvalidInput.into())
         }
         CaptureConfig::Secured {
@@ -372,7 +372,7 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
                 };
                 if result.is_ok() {
                     forwarder.set_dns_servers(&epoch.observation.dns_servers);
-                    forwarder.set_dns_partial(matches!(epoch.config, CaptureConfig::Partial(_)));
+                    forwarder.set_dns_partial(matches!(epoch.config, CaptureConfig::Partial(..)));
                     result = forwarder
                         .set_mtu(usize::from(
                             epoch.applied.as_ref().unwrap_or(&epoch.config).mtu(),

@@ -15,6 +15,27 @@ pub use proto::*;
 
 mod conversions;
 
+macro_rules! redacted_debug {
+    ($($ty:ty),+ $(,)?) => {
+        $(
+            impl std::fmt::Debug for $ty {
+                fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    f.write_str(concat!(stringify!($ty), "(<redacted>)"))
+                }
+            }
+        )+
+    };
+}
+
+redacted_debug!(
+    HomeImportRequest,
+    home_import_request::Source,
+    HomeImportConfiguration,
+    HomeImportManual,
+    HomeImportDraft,
+    HomeImportRoutes,
+);
+
 pub use prost_types::{Duration, Timestamp};
 
 pub use conversions::*;

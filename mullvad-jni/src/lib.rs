@@ -3,6 +3,7 @@
 mod api;
 mod capture_network;
 mod classes;
+mod home_vault;
 mod initialization;
 mod local_network;
 mod problem_report;
@@ -100,6 +101,7 @@ pub extern "system" fn Java_net_mullvad_mullvadvpn_app_service_MullvadDaemon_ini
     cache_directory: JObject<'_>,
     api_endpoint: JObject<'_>,
     extra_metadata: JObject<'_>,
+    home_vault: JObject<'_>,
 ) {
     let mut ctx = DAEMON_CONTEXT.lock().unwrap();
     let env = JnixEnv::from(env);
@@ -158,6 +160,14 @@ pub extern "system" fn Java_net_mullvad_mullvadvpn_app_service_MullvadDaemon_ini
     let cache_dir = pathbuf_from_java(&env, cache_directory);
 
     let android_context = ok_or_throw!(&env, create_android_context(&env, vpn_service));
+    let home_vault = home_vault::AndroidVault::new(
+        android_context.jvm.clone(),
+        ok_or_throw!(
+            &env,
+            env.new_global_ref(home_vault)
+                .map_err(Error::CreateGlobalReference)
+        ),
+    );
     log::info!("Created Android Context");
     let local_network_registration =
         local_network::LocalNetworkRegistration::attach(&env, &android_context);
@@ -175,7 +185,8 @@ pub extern "system" fn Java_net_mullvad_mullvadvpn_app_service_MullvadDaemon_ini
             files_dir,
             cache_dir,
             api_endpoint,
-            log_handle
+            log_handle,
+            home_vault,
         )
     );
 
@@ -246,6 +257,7 @@ fn start(
     cache_dir: PathBuf,
     api_endpoint: Option<ApiEndpoint>,
     log_handle: LogHandle,
+    home_vault: home_vault::AndroidVault,
 ) -> Result<DaemonContext, Error> {
     #[cfg(not(feature = "api-override"))]
     if api_endpoint.is_some() {
@@ -259,6 +271,7 @@ fn start(
         cache_dir,
         api_endpoint.unwrap_or(ApiEndpoint::from_env_vars()),
         log_handle,
+        home_vault,
     )
 }
 
@@ -269,6 +282,7 @@ fn spawn_daemon(
     cache_dir: PathBuf,
     endpoint: ApiEndpoint,
     log_handle: LogHandle,
+    home_vault: home_vault::AndroidVault,
 ) -> Result<DaemonContext, Error> {
     let daemon_command_channel = DaemonCommandChannel::new();
     let daemon_command_tx = daemon_command_channel.sender();
@@ -282,6 +296,7 @@ fn spawn_daemon(
         settings_dir: files_dir,
         cache_dir,
         android_context,
+        home_vault: Box::new(home_vault),
         endpoint,
         log_handle,
     };

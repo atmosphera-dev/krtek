@@ -176,6 +176,11 @@ open class TalpidVpnService : LifecycleVpnService() {
                         )
                         .also { it.start() }
             }
+            if (::systemDnsAuthority.isInitialized) {
+                systemDnsAuthority.homeSelectionObserver = { token, available ->
+                    LocalCaptureNetworkBridge.homeNetworkChanged(registration, token, available)
+                }
+            }
             true
         }
 
@@ -185,6 +190,7 @@ open class TalpidVpnService : LifecycleVpnService() {
             if (captureRegistration != registration) return false
             lockdownObserver?.close()
             lockdownObserver = null
+            if (::systemDnsAuthority.isInitialized) systemDnsAuthority.homeSelectionObserver = null
             closeCaptureObservation()
             captureRegistration = 0
             true
@@ -459,6 +465,13 @@ open class TalpidVpnService : LifecycleVpnService() {
 
     @Suppress("Unused")
     fun systemDnsCurrent(token: Long): Boolean = systemDnsAuthority.current(token)
+
+    @Suppress("Unused")
+    fun resolveHomeEndpoint(token: Long, host: String): ByteArray? =
+        systemDnsAuthority.resolveHome(token, host)
+
+    @Suppress("Unused")
+    fun prepareHomeSocket(fd: Int, token: Long): Int = systemDnsAuthority.prepareOwn(fd, token)
 
     @Suppress("Unused") fun systemDnsFailureToken(): Long = systemDnsAuthority.failureToken()
 

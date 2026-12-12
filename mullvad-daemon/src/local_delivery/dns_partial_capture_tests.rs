@@ -45,7 +45,7 @@ impl FrontendPlatform for SystemPlatform {
         config: &CaptureConfig,
     ) -> io::Result<talpid_tunnel::tun_provider::AppliedTun> {
         if self.lockdown.load(SeqCst) {
-            let CaptureConfig::Partial(partial) = config else {
+            let CaptureConfig::Partial(partial, _) = config else {
                 panic!("Partial required")
             };
             assert_eq!(partial.routes, ["0.0.0.0/0", "::/0"]);

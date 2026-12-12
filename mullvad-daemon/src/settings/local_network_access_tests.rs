@@ -8,6 +8,7 @@ fn policy() -> LocalNetworkAccess {
         enabled: true,
         skip_local_rules_for_excluded_apps: false,
         split_dns: Default::default(),
+        home_tunnels: vec![],
         rules: vec![LocalBypassRule {
             id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
             name: "private-rule-marker".into(),
@@ -108,6 +109,7 @@ fn dns_policy() -> LocalNetworkAccess {
         suffixes: vec![".HOME.".into(), "home".into(), "nas.home".into()],
         home_resolver: Some("192.168.240.10".parse().unwrap()),
         local_rule_id: Some(policy.rules[0].id),
+        home_tunnel: None,
     };
     policy
 }

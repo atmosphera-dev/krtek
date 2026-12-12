@@ -148,6 +148,7 @@ pub struct PendingCaptureRequest(Arc<Configuration>);
 struct Capture {
     generation: u64,
     epoch: u64,
+    home_epoch: u64,
     predecessor: Option<u64>,
     config: Option<Arc<Configuration>>,
     profile: Option<TunConfig>,
@@ -157,6 +158,37 @@ struct Capture {
 enum OutboundPacket {
     Ordinary(RelayBuffer),
     Original(RelayIngressOriginal),
+}
+
+impl OutboundPacket {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Ordinary(bytes) => bytes,
+            Self::Original(original) => original.bytes(),
+        }
+    }
+
+    fn feedback(
+        self,
+        attempt: &RelayAttempt,
+        sink: &RelaySink,
+        buffers: &dyn RelayBufferAllocator,
+    ) -> Result<Option<RelayPacket>, AttachmentError> {
+        let Some(reply) = talpid_netstack::address_translation::home_tunnel_mtu_feedback(
+            self.bytes(),
+            attempt,
+            sink,
+            buffers,
+        )?
+        else {
+            return Ok(None);
+        };
+        let packet = match self {
+            Self::Ordinary(_) => attempt.packet(reply),
+            Self::Original(original) => attempt.original_packet(original.with_bytes(reply)),
+        }?;
+        Ok(Some(packet.pin_writer_to_sink(sink)?))
+    }
 }
 
 struct Queues {
@@ -217,7 +249,7 @@ impl Bridge {
 struct Attempt {
     id: u64,
     target: RelayTargetId,
-    request: Arc<Configuration>,
+    configuration: Option<Arc<Configuration>>,
     owner: RelayAttemptOwner,
     bridge: Arc<Bridge>,
     cancelled: watch::Sender<bool>,
@@ -250,6 +282,18 @@ struct State {
 }
 
 impl State {
+    fn home_capture(&self) -> Option<&Capture> {
+        if self.closed || self.mode != AttachmentMode::ManagedRequired {
+            return None;
+        }
+        self.capture.as_ref().filter(|capture| {
+            capture
+                .owner
+                .as_ref()
+                .is_some_and(|owner| owner.capability().sink().is_some())
+        })
+    }
+
     fn attempt(&self, target: RelayTargetId) -> Option<&Arc<Attempt>> {
         self.attempts.iter().flatten().find(|a| a.target == target)
     }
@@ -340,6 +384,7 @@ impl State {
 struct Inner {
     state: Mutex<State>,
     changes: watch::Sender<BrokerSnapshot>,
+    home_changes: watch::Sender<Option<HomeCaptureAdmission>>,
     release_changes: watch::Sender<u64>,
     replies: Notify,
     application: Arc<dyn RelayBufferAllocator>,
@@ -350,7 +395,7 @@ struct Inner {
 }
 
 impl Inner {
-    fn publish(&self, state: &State) {
+    fn publish(self: &Arc<Self>, state: &State) {
         // Capacity and selector loss share the same exact bridge wake. Waiters
         // subscribe before rechecking, and never hold these locks while asleep.
         for attempt in state.attempts.iter().flatten() {
@@ -364,6 +409,17 @@ impl Inner {
         {
             config.bridge.wake();
         }
+        let home_epoch = state.home_capture().map(|capture| capture.home_epoch);
+        self.home_changes.send_if_modified(|admission| {
+            if admission.as_ref().map(|a| a.epoch) == home_epoch {
+                return false;
+            }
+            *admission = home_epoch.map(|epoch| HomeCaptureAdmission {
+                inner: Arc::downgrade(self),
+                epoch,
+            });
+            true
+        });
         self.changes.send_if_modified(|snapshot| {
             let next = state.snapshot();
             if *snapshot == next {
@@ -433,6 +489,14 @@ pub struct CaptureReceipt {
     configuration: Weak<Configuration>,
 }
 
+/// One Home attachment opportunity on the currently observed capture. It
+/// carries no Mullvad configuration or Ordinary authority.
+#[derive(Clone)]
+pub struct HomeCaptureAdmission {
+    inner: Weak<Inner>,
+    epoch: u64,
+}
+
 pub struct AttemptControl {
     inner: Weak<Inner>,
     attempt: Arc<Attempt>,
@@ -460,7 +524,8 @@ pub struct AttachmentReply {
 /// descriptor epoch. Waiting for capacity never reselects a successor.
 pub struct PendingIngress {
     inner: Weak<Inner>,
-    request: Arc<Configuration>,
+    request: Option<Arc<Configuration>>,
+    target: RelayTargetId,
     bridge: Arc<Bridge>,
     generation: u64,
     sink: RelaySink,
@@ -496,6 +561,7 @@ impl AttachmentBroker {
             inner: Arc::new(Inner {
                 state: Mutex::new(state),
                 changes,
+                home_changes: watch::channel(None).0,
                 release_changes: watch::channel(0).0,
                 replies: Notify::new(),
                 application,
@@ -545,7 +611,8 @@ impl AttachmentBroker {
 
     /// Latest route input for future target requests. Existing requests stay
     /// immutable; the daemon hands live capture changes to its retained owner.
-    /// Updating Local routes never resumes a paused target.
+    /// Despite the existing name, this is the Local and selected Home union.
+    /// Updating private routes never resumes a paused target.
     pub fn set_local_routes(
         &self,
         routes: Vec<ipnetwork::IpNetwork>,
@@ -566,6 +633,7 @@ impl AttachmentBroker {
         Ok(())
     }
 
+    /// Current private-route union (Local and selected Home).
     pub fn local_routes(&self) -> Vec<ipnetwork::IpNetwork> {
         self.inner
             .state
@@ -708,6 +776,7 @@ impl AttachmentBroker {
         state.capture = Some(Capture {
             generation: generation.get(),
             epoch: generation.get(),
+            home_epoch: generation.get(),
             predecessor: None,
             config: request.map(|r| r.0.clone()),
             profile: request.map(|r| r.0.config.clone()),
@@ -971,6 +1040,73 @@ impl AttachmentBroker {
         if !receipt.matches(&self.inner, &state) {
             return Err(AttachmentError::CaptureUnready);
         }
+        let request = state
+            .capture
+            .as_ref()
+            .and_then(|c| c.config.as_ref())
+            .filter(|r| {
+                receipt
+                    .configuration
+                    .upgrade()
+                    .is_some_and(|expected| Arc::ptr_eq(r, &expected))
+                    && matches!(&*r.status.borrow(), RequestStatus::Ready(outcome) if outcome.cause.is_none())
+            })
+            .cloned()
+            .ok_or(AttachmentError::CaptureUnready)?;
+        self.attach(&mut state, target, sources, mtu, bridge, Some(request))
+    }
+
+    /// Borrow the exact bound sink independently of any configuration request.
+    /// The daemon still owns policy and must select this Home profile before
+    /// acquiring a carrier. An unbound or suspended capture cannot admit one.
+    pub fn home_admission(&self) -> Option<HomeCaptureAdmission> {
+        self.inner.home_changes.borrow().clone()
+    }
+
+    /// Classifier probe only; the packet lease independently checks exact admission.
+    pub fn home_ready(&self) -> bool {
+        self.inner
+            .state
+            .lock()
+            .expect("attachment state")
+            .attempt(RelayTargetId::HOME)
+            .is_some_and(|attempt| attempt.owner.capability().current())
+    }
+
+    /// Watch exact Home sink epochs, not Ordinary readiness. A rollback
+    /// publishes a new admission even when the same descriptor is restored.
+    pub fn home_admission_changes(&self) -> watch::Receiver<Option<HomeCaptureAdmission>> {
+        self.inner.home_changes.subscribe()
+    }
+
+    /// Attach Home without borrowing or delaying any Mullvad request.
+    pub fn acquire_home(
+        &self,
+        admission: HomeCaptureAdmission,
+        sources: RelaySources,
+        mtu: u16,
+    ) -> Result<TransportPair, AttachmentError> {
+        let bridge = Bridge::new(self.inner.capture.as_ref())?;
+        let mut state = self.inner.state.lock().expect("attachment state");
+        if !Weak::ptr_eq(&admission.inner, &Arc::downgrade(&self.inner))
+            || !state
+                .home_capture()
+                .is_some_and(|capture| capture.home_epoch == admission.epoch)
+        {
+            return Err(AttachmentError::CaptureUnready);
+        }
+        self.attach(&mut state, RelayTargetId::HOME, sources, mtu, bridge, None)
+    }
+
+    fn attach(
+        &self,
+        state: &mut State,
+        target: RelayTargetId,
+        sources: RelaySources,
+        mtu: u16,
+        bridge: Arc<Bridge>,
+        configuration: Option<Arc<Configuration>>,
+    ) -> Result<TransportPair, AttachmentError> {
         if state.attempt(target).is_some() {
             return Err(AttachmentError::Busy);
         }
@@ -979,20 +1115,6 @@ impl AttachmentBroker {
             .iter()
             .position(Option::is_none)
             .ok_or(AttachmentError::Full)?;
-        if !state
-            .capture
-            .as_ref()
-            .and_then(|c| c.config.as_ref())
-            .is_some_and(|r| {
-                receipt
-                    .configuration
-                    .upgrade()
-                    .is_some_and(|expected| Arc::ptr_eq(r, &expected))
-                    && matches!(*r.status.borrow(), RequestStatus::Ready(_))
-            })
-        {
-            return Err(AttachmentError::CaptureUnready);
-        }
         let id = state
             .next_attempt
             .checked_add(1)
@@ -1003,19 +1125,13 @@ impl AttachmentBroker {
             .and_then(|c| c.owner.as_ref())
             .ok_or(AttachmentError::CaptureUnready)?
             .open_target(target, sources, mtu, self.inner.capture.as_ref())?;
-        state
-            .capture
-            .as_ref()
-            .and_then(|capture| capture.config.as_ref())
-            .expect("configured capture")
-            .update_release(|release| release.transport_joined = false);
+        if let Some(configuration) = &configuration {
+            configuration.update_release(|release| release.transport_joined = false);
+        }
         let attempt = Arc::new(Attempt {
             id,
             target,
-            request: receipt
-                .configuration
-                .upgrade()
-                .ok_or(AttachmentError::CaptureUnready)?,
+            configuration,
             owner,
             bridge: bridge.clone(),
             cancelled: watch::channel(false).0,
@@ -1034,7 +1150,7 @@ impl AttachmentBroker {
         state.next_attempt = id;
         state.attempts[slot] = Some(attempt);
         log::debug!("router-target attempt={id} target={target:?} sources={sources:?} mtu={mtu}");
-        self.inner.publish(&state);
+        self.inner.publish(state);
         Ok(pair)
     }
 
@@ -1284,7 +1400,8 @@ fn cancel_configuration(inner: &Weak<Inner>, request: &Arc<Configuration>) {
         }
         if state
             .attempt(RelayTargetId::MULLVAD)
-            .is_some_and(|a| Arc::ptr_eq(&a.request, request))
+            .and_then(|attempt| attempt.configuration.as_ref())
+            .is_some_and(|configuration| Arc::ptr_eq(configuration, request))
         {
             state.detach_target(RelayTargetId::MULLVAD);
         }
@@ -1388,6 +1505,9 @@ impl CaptureLease {
         let previous_profile = capture.profile.take();
         capture.predecessor = Some(capture.epoch);
         capture.epoch = generation.get();
+        // Unlike the scheduler's capture epoch, an old Home admission cannot
+        // revive on rollback. Retire its queued traffic before releasing the lock.
+        capture.home_epoch = generation.get();
         capture.config = request.map(|request| request.0.clone());
         capture.profile = request.map(|request| request.0.config.clone());
         let change = CaptureEpochChange {
@@ -1402,6 +1522,12 @@ impl CaptureLease {
             unbound: Mutex::new(Some(generation)),
             completed: false,
         };
+        if state
+            .attempt(RelayTargetId::HOME)
+            .is_some_and(|attempt| attempt.configuration.is_none())
+        {
+            state.detach_target(RelayTargetId::HOME);
+        }
         self.inner.publish(&state);
         self.inner.replies.notify_one();
         Ok(change)
@@ -1522,17 +1648,28 @@ impl CaptureLease {
         target: RelayTargetId,
         bytes: &[u8],
     ) -> Result<PendingIngress, AttachmentError> {
-        self.pending_ingress(target, |buffers| {
+        self.pending_ingress(target, None, |buffers| {
+            RelayBuffer::copy_from(bytes, buffers).map(OutboundPacket::Ordinary)
+        })
+    }
+
+    pub(crate) fn ingress_packet(
+        &self,
+        target: RelayTargetId,
+        source: std::net::IpAddr,
+        bytes: &[u8],
+    ) -> Result<PendingIngress, AttachmentError> {
+        self.pending_ingress(target, Some(source), |buffers| {
             RelayBuffer::copy_from(bytes, buffers).map(OutboundPacket::Ordinary)
         })
     }
 
     pub(crate) fn ingress_original(
         &self,
-        target: RelayTargetId,
+        source: std::net::IpAddr,
         original: RelayIngressOriginal,
     ) -> Result<PendingIngress, AttachmentError> {
-        self.pending_ingress(target, |buffers| {
+        self.pending_ingress(RelayTargetId::MULLVAD, Some(source), |buffers| {
             original.copy_to(buffers).map(OutboundPacket::Original)
         })
     }
@@ -1540,6 +1677,7 @@ impl CaptureLease {
     fn pending_ingress(
         &self,
         target: RelayTargetId,
+        source: Option<std::net::IpAddr>,
         copy: impl FnOnce(&dyn RelayBufferAllocator) -> Result<OutboundPacket, RelayFlowError>,
     ) -> Result<PendingIngress, AttachmentError> {
         let state = self.inner.state.lock().expect("attachment state");
@@ -1556,22 +1694,42 @@ impl CaptureLease {
             .as_ref()
             .and_then(|owner| owner.capability().sink())
             .ok_or(AttachmentError::OrdinaryUnready)?;
-        let (request, bridge, attached) = if let Some(attempt) = state.attempt(target) {
-            (&attempt.request, &attempt.bridge, true)
+        let attempt = state.attempt(target);
+        let (request, bridge) = if let Some(attempt) = attempt {
+            (None, &attempt.bridge)
         } else if target == RelayTargetId::MULLVAD && !state.paused {
             let request = capture
                 .config
                 .as_ref()
                 .ok_or(AttachmentError::OrdinaryUnready)?;
-            (request, &request.bridge, false)
+            (Some(request), &request.bridge)
         } else {
             return Err(AttachmentError::OrdinaryUnready);
         };
-        if !attached
-            && (request.purpose != ConfigurationPurpose::Target
-                || !matches!(&*request.status.borrow(), RequestStatus::Ready(outcome) if outcome.cause.is_none()))
+        if request.is_some_and(|request| {
+            request.purpose != ConfigurationPurpose::Target
+                || !matches!(&*request.status.borrow(), RequestStatus::Ready(outcome) if outcome.cause.is_none())
+        })
         {
             return Err(AttachmentError::OrdinaryUnready);
+        }
+        // The fixed capture addresses may include a family added solely for
+        // private routing. Check the exact Ordinary request before queueing.
+        if target == RelayTargetId::MULLVAD
+            && source.is_some_and(|source| {
+                !attempt
+                    .and_then(|attempt| attempt.configuration.as_ref())
+                    .or(request)
+                    .is_some_and(|configuration| {
+                        configuration
+                            .target_config
+                            .addresses
+                            .iter()
+                            .any(|assigned| assigned.is_ipv4() == source.is_ipv4())
+                    })
+            })
+        {
+            return Err(AttachmentError::Invalid);
         }
         let queues = bridge.queues.lock().expect("attachment queues");
         if queues.retired {
@@ -1587,7 +1745,8 @@ impl CaptureLease {
         })?;
         Ok(PendingIngress {
             inner: Arc::downgrade(&self.inner),
-            request: request.clone(),
+            request: request.cloned(),
+            target,
             bridge: bridge.clone(),
             generation: queues.generation,
             sink,
@@ -1838,16 +1997,16 @@ impl PendingIngress {
             .and_then(|capture| capture.owner.as_ref())
             .and_then(|owner| owner.capability().sink());
         let attached = state
-            .attempts
-            .iter()
-            .flatten()
-            .any(|attempt| Arc::ptr_eq(&attempt.bridge, &self.bridge));
+            .attempt(self.target)
+            .filter(|attempt| Arc::ptr_eq(&attempt.bridge, &self.bridge));
         if !current.is_some_and(|sink| sink.same_sink(&self.sink))
-            || (!attached
-                && matches!(
-                    &*self.request.status.borrow(),
-                    RequestStatus::Cancelled | RequestStatus::Failed(_)
-                ))
+            || (attached.is_none()
+                && self.request.as_ref().is_none_or(|request| {
+                    matches!(
+                        &*request.status.borrow(),
+                        RequestStatus::Cancelled | RequestStatus::Failed(_)
+                    )
+                }))
         {
             return Err(AttachmentError::Stale);
         }
@@ -1855,8 +2014,27 @@ impl PendingIngress {
         if queues.retired || queues.generation != self.generation {
             return Err(AttachmentError::Stale);
         }
-        if self.packet.is_none() {
-            return Err(AttachmentError::Closed);
+        let packet = self.packet.as_ref().ok_or(AttachmentError::Closed)?;
+        if self.target == RelayTargetId::HOME {
+            let attempt = attached.ok_or(AttachmentError::Stale)?.owner.capability();
+            if !attempt.current() {
+                return Err(AttachmentError::OrdinaryUnready);
+            }
+            if packet.bytes().len() > usize::from(attempt.mtu()) {
+                let packet = self.packet.take().expect("owned ingress");
+                // Same attempt's bounded reply lane, never a wait on the sole reader.
+                // Full, unquotable or unfunded feedback still discards the ingress.
+                if queues.inbound.len() == PACKET_CAPACITY {
+                    return Err(AttachmentError::Full);
+                }
+                if let Some(reply) =
+                    packet.feedback(&attempt, &self.sink, inner.application.as_ref())?
+                {
+                    queues.inbound.push_back(reply);
+                    inner.replies.notify_one();
+                }
+                return Ok(());
+            }
         }
         if queues.outbound.len() == PACKET_CAPACITY {
             return Err(AttachmentError::Full);
@@ -1868,6 +2046,9 @@ impl PendingIngress {
         Ok(())
     }
     pub async fn send(&mut self) -> Result<(), AttachmentError> {
+        if self.target == RelayTargetId::HOME {
+            return self.try_send();
+        }
         let mut changed = self.bridge.changed.subscribe();
         loop {
             match self.try_send() {
@@ -1933,6 +2114,17 @@ impl AttemptControl {
     /// Private control may run while ordinary authority is still Pending.
     pub fn live(&self) -> bool {
         !*self.attempt.cancelled.borrow()
+    }
+    /// Hold the exact attempt through one nonblocking control I/O operation.
+    /// This permits pending handshakes but excludes retired attempts. `f` must
+    /// not call the platform, reenter the broker or wait for I/O readiness.
+    pub fn with_live<T>(&self, f: impl FnOnce() -> T) -> Option<T> {
+        let inner = self.inner.upgrade()?;
+        let state = inner.state.lock().expect("attachment state");
+        state
+            .attempt(self.attempt.target)
+            .is_some_and(|attempt| Arc::ptr_eq(attempt, &self.attempt) && self.live())
+            .then(f)
     }
     pub fn capability(&self) -> RelayAttempt {
         self.attempt.owner.capability()
@@ -2048,6 +2240,11 @@ impl TransportReceive {
 }
 
 impl TransportSend {
+    /// Pause return translation while the shared capture has no checked sink.
+    pub async fn ready(&self) -> Result<(), AttachmentError> {
+        self.control.ready().await
+    }
+
     /// Already-owned return bytes wait for capacity or exact retirement. A watch
     /// subscription precedes the locked recheck, so dequeue/close cannot be lost.
     pub async fn send_packet(&self, packet: RelayPacket) -> Result<(), AttachmentError> {

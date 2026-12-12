@@ -37,6 +37,9 @@ use tokio::sync::Mutex as AsyncMutex;
 
 mod gotatun;
 
+#[cfg(any(target_os = "android", test))]
+pub use gotatun::home_tunnel;
+
 /// Default-off private diagnostic ownership and durable observation barriers.
 #[cfg(all(feature = "public-dns-diagnostics", any(target_os = "android", test)))]
 #[path = "gotatun/public_dns_diagnostics.rs"]

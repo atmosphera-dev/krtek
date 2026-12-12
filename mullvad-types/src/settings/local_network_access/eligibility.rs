@@ -588,6 +588,7 @@ mod tests {
             enabled: true,
             skip_local_rules_for_excluded_apps: true,
             split_dns: Default::default(),
+            home_tunnels: vec![],
             rules: vec![LocalBypassRule {
                 id: Uuid::from_u128(1),
                 name: "synthetic-rule".into(),

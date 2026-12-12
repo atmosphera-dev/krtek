@@ -38,6 +38,9 @@ use talpid_error::ErrorExt;
 use tokio::time::timeout;
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
+#[cfg(any(target_os = "android", test))]
+mod home_import;
+
 const RPC_SERVER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(thiserror::Error, Debug)]
@@ -250,6 +253,65 @@ impl ManagementService for ManagementServiceImpl {
         self.wait_for_result(rx)
             .await
             .map(|settings| Response::new(types::Settings::from(&settings)))
+    }
+
+    async fn preview_home_import(
+        &self,
+        request: Request<types::HomeImportRequest>,
+    ) -> ServiceResult<types::HomeImportPreview> {
+        #[cfg(target_os = "android")]
+        {
+            let draft = home_import::parse(request.into_inner())?;
+            let (tx, rx) = oneshot::channel();
+            self.send_command_to_daemon(DaemonCommand::PreviewHomeImport(tx, draft))?;
+            let preview = self.wait_for_result(rx).await??;
+            Ok(Response::new(preview.into()))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = request;
+            Err(Status::unimplemented("Home import requires Android"))
+        }
+    }
+
+    async fn confirm_home_import(
+        &self,
+        request: Request<types::HomeImportConfirm>,
+    ) -> ServiceResult<()> {
+        #[cfg(target_os = "android")]
+        {
+            let request = request.into_inner();
+            let id = home_import::draft_id(request.draft)?;
+            let routes = request.routes.map(|routes| routes.prefixes);
+            let (tx, rx) = oneshot::channel();
+            self.send_command_to_daemon(DaemonCommand::ConfirmHomeImport(tx, id, routes))?;
+            self.wait_for_result(rx).await??;
+            Ok(Response::new(()))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = request;
+            Err(Status::unimplemented("Home import requires Android"))
+        }
+    }
+
+    async fn cancel_home_import(
+        &self,
+        request: Request<types::HomeImportDraft>,
+    ) -> ServiceResult<()> {
+        #[cfg(target_os = "android")]
+        {
+            let id = home_import::draft_id(Some(request.into_inner()))?;
+            let (tx, rx) = oneshot::channel();
+            self.send_command_to_daemon(DaemonCommand::CancelHomeImport(tx, id))?;
+            self.wait_for_result(rx).await?;
+            Ok(Response::new(()))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = request;
+            Err(Status::unimplemented("Home import requires Android"))
+        }
     }
 
     async fn get_local_network_status(

@@ -10,6 +10,7 @@ license.workspace = true
 ignored = ["tonic-prost"]
 
 [dependencies]
+ipnetwork = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
 hyper-util = { workspace = true }

@@ -3469,6 +3469,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "chrono",
  "clap",
  "ctrlc",
@@ -3518,16 +3519,19 @@ dependencies = [
  "talpid-tunnel",
  "talpid-types",
  "talpid-windows",
+ "talpid-wireguard",
  "thiserror 2.0.19",
  "tikv-jemallocator",
  "tokio",
  "tokio-stream",
  "tracing-appender",
  "tracing-subscriber",
+ "uuid",
  "winapi",
  "windows-service",
  "windows-sys 0.61.2",
  "winresource",
+ "zeroize",
 ]
 
 [[package]]
@@ -3636,6 +3640,7 @@ dependencies = [
  "talpid-types",
  "thiserror 2.0.19",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
@@ -3668,6 +3673,7 @@ dependencies = [
  "chrono",
  "futures",
  "hyper-util",
+ "ipnetwork",
  "log",
  "mullvad-paths",
  "mullvad-types",

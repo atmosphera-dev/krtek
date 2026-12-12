@@ -235,7 +235,7 @@ async fn managed_route_timeout_preserves_upstream_recoverable_start_cause() {
         let capture = CaptureConfig::Secured {
             broker: broker.clone(),
             request: broker.pending_request().unwrap(),
-            disposition: Arc::new(|_| {
+            disposition: Arc::new(|_, _| {
                 talpid_tunnel::android_frontend::CaptureDisposition::Drop(
                     talpid_tunnel::android_frontend::CaptureDropReason::NoTarget,
                 )

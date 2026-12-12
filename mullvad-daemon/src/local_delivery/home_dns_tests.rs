@@ -1,6 +1,9 @@
 use super::*;
 use crate::local_delivery::tests::{flow, observation, policy};
-use mullvad_types::settings::local_network_access::{SsidIdentity, split_dns::SplitDnsPolicy};
+use mullvad_types::settings::local_network_access::{
+    SsidIdentity,
+    split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
+};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use talpid_lan_forwarder::Transport;
 
@@ -16,8 +19,33 @@ fn configured() -> LocalNetworkAccess {
         suffixes: vec!["home.".into()],
         home_resolver: Some("10.0.2.2".parse().unwrap()),
         local_rule_id: Some(policy.rules[0].id),
+        home_tunnel: None,
     };
     policy
+}
+
+#[test]
+fn home_dns_tunnel_selection_revokes_and_does_not_authorize_direct_local() {
+    let on = configured();
+    let authority = DeliveryAuthority::new(&on, Arc::new(|_, _| panic!("unexpected socket")));
+    authority.update(&on, Some(observation()));
+    let buffers = BufferBudget::new(65536);
+    let flow = query_flow(Transport::Udp);
+    let old = authority.home_dns_authorize(flow, &buffers).unwrap();
+    assert!(authority.home_dns_current(&old));
+
+    let mut tunnel = on.clone();
+    // Even a malformed stored policy that still has an eligible Local rule ID
+    // must not fall through to that physical path.
+    tunnel.split_dns.home_tunnel = Some(TunnelDnsAssociation {
+        profile_id: tunnel.split_dns.local_rule_id,
+    });
+    authority.update_policy(&tunnel);
+    assert!(!authority.home_dns_current(&old));
+    assert!(authority.home_dns_authorize(flow, &buffers).is_err());
+    authority.update_policy(&on);
+    assert!(!authority.home_dns_current(&old));
+    assert!(authority.home_dns_authorize(flow, &buffers).is_ok());
 }
 
 fn query_flow(transport: Transport) -> Flow {

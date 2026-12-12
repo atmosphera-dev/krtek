@@ -97,6 +97,11 @@ import net.mullvad.mullvadvpn.lib.model.GetDeviceListError
 import net.mullvad.mullvadvpn.lib.model.GetMigrationEventError
 import net.mullvad.mullvadvpn.lib.model.GetShadowsocksCiphersError
 import net.mullvad.mullvadvpn.lib.model.GetVersionInfoError
+import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
+import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
+import net.mullvad.mullvadvpn.lib.model.HomeImportError
+import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
+import net.mullvad.mullvadvpn.lib.model.HomeImportSource
 import net.mullvad.mullvadvpn.lib.model.IpVersion
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
@@ -834,6 +839,24 @@ class ManagementService(
             }
             .onLeft { Logger.e("Set local network policy error") }
             .mapLeft { it.toSetLocalNetworkAccessError() }
+
+    suspend fun previewHomeImport(
+        source: HomeImportSource
+    ): Either<HomeImportError, HomeImportPreview> =
+        Either.catch {
+                grpc.PreviewHomeImport().execute(source.toHomeImportRequest()).toHomeImportPreview()
+            }
+            .mapLeft { it.toHomeImportError() }
+
+    suspend fun confirmHomeImport(
+        confirmation: HomeImportConfirmation
+    ): Either<HomeImportError, Unit> =
+        Either.catch { grpc.ConfirmHomeImport().execute(confirmation.toHomeImportConfirm()) }
+            .mapLeft { it.toHomeImportError() }
+
+    suspend fun cancelHomeImport(draft: HomeImportDraft): Either<HomeImportError, Unit> =
+        Either.catch { grpc.CancelHomeImport().execute(draft.toWireDraft()) }
+            .mapLeft { it.toHomeImportError() }
 
     suspend fun setDaitaEnabled(enabled: Boolean): Either<SetDaitaSettingsError, Unit> =
         Either.catch { grpc.SetEnableDaita().execute(enabled.toBoolValue()) }

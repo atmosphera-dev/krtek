@@ -7,6 +7,7 @@ use std::{collections::HashSet, fmt, net::IpAddr, str::FromStr};
 use uuid::Uuid;
 
 pub mod eligibility;
+pub mod home_tunnel;
 pub mod split_dns;
 pub mod status;
 
@@ -161,6 +162,8 @@ pub struct LocalNetworkAccess {
     #[serde(default = "default_skip_local_rules_for_excluded_apps")]
     pub skip_local_rules_for_excluded_apps: bool,
     pub split_dns: split_dns::SplitDnsPolicy,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub home_tunnels: Vec<home_tunnel::HomeTunnel>,
 }
 
 fn default_skip_local_rules_for_excluded_apps() -> bool {
@@ -174,6 +177,7 @@ impl Default for LocalNetworkAccess {
             rules: vec![],
             skip_local_rules_for_excluded_apps: default_skip_local_rules_for_excluded_apps(),
             split_dns: split_dns::SplitDnsPolicy::default(),
+            home_tunnels: vec![],
         }
     }
 }
@@ -229,6 +233,8 @@ pub enum PolicyError {
     NameTooLong,
     #[error(transparent)]
     SplitDns(#[from] split_dns::SplitDnsPolicyError),
+    #[error(transparent)]
+    HomeTunnel(#[from] home_tunnel::PolicyError),
 }
 
 impl LocalNetworkAccess {
@@ -236,7 +242,8 @@ impl LocalNetworkAccess {
     /// existing settings uses the normal upstream deserialization path instead.
     pub fn validate(&self) -> Result<(), PolicyError> {
         self.validate_local_rules()?;
-        self.split_dns.validate(&self.rules)?;
+        self.split_dns.validate(&self.rules, &self.home_tunnels)?;
+        home_tunnel::validate(&self.home_tunnels, &self.rules)?;
         Ok(())
     }
 
@@ -309,6 +316,16 @@ impl LocalNetworkAccess {
         routes.dedup();
         routes
     }
+
+    /// Selected Home ranges reserve coverage, independently of carrier
+    /// availability or the Local master switch. Never project a default or an
+    /// unnormalized route from older settings read without validation.
+    pub fn selected_home_routes(&self) -> impl Iterator<Item = IpNetwork> + '_ {
+        self.home_tunnels
+            .iter()
+            .flat_map(|tunnel| tunnel.routed_prefixes.iter().copied())
+            .filter(|route| route.prefix() != 0 && route.ip() == route.network())
+    }
 }
 
 /// Physical link prefixes define broadcasts, not the policy's authorization CIDRs.
@@ -329,6 +346,7 @@ mod tests {
             enabled: true,
             skip_local_rules_for_excluded_apps: true,
             split_dns: Default::default(),
+            home_tunnels: vec![],
             rules: vec![LocalBypassRule {
                 id: Uuid::nil(),
                 name: "test-rule".into(),
@@ -623,6 +641,7 @@ mod tests {
             suffixes: vec!["*.secret.home".into(), "*.secret.home".into()],
             home_resolver: Some("192.168.240.10".parse().unwrap()),
             local_rule_id: Some(local_rule.id),
+            home_tunnel: None,
         };
         assert!(configured.validate().is_err());
         assert_eq!(configured.validate_local_rules(), Ok(()));
@@ -647,6 +666,7 @@ mod tests {
             suffixes: vec![".HOME.".into(), "home".into(), "nas.home".into()],
             home_resolver: Some("192.168.240.10".parse().unwrap()),
             local_rule_id: Some(configured.rules[0].id),
+            home_tunnel: None,
         };
         let before = configured.clone();
         configured.normalize().unwrap();

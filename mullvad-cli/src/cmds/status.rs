@@ -436,6 +436,7 @@ mod tests {
             rules: vec![Default::default()],
             skip_local_rules_for_excluded_apps: None,
             split_dns: None,
+            home_tunnels: vec![],
         });
         let read = mullvad_management_interface::types::SettingsRead::try_from(wire).unwrap();
         assert!(local_policy_configured(&read.local_network_access));

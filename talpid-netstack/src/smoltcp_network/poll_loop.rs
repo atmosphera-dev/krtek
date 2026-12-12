@@ -4,15 +4,15 @@
 //! pure state machine. Each step the loop runs on every wakeup is a separate
 //! method on [`SmoltcpStack`], so it can also be driven synchronously in tests.
 
-use super::SmoltcpNetworkConfig;
 use super::device::SmoltcpDevice;
 use super::icmp_socket::SmoltcpIcmpSocket;
 use super::tcp_stream::SmoltcpTcpStream;
+use super::{SmoltcpNetworkConfig, SmoltcpUdpReply};
 use bytes::BytesMut;
 use gotatun::packet::{Ip, Packet};
 use smoltcp::{
     iface::{Config as IfaceConfig, Interface, SocketHandle, SocketSet},
-    socket::{icmp, tcp},
+    socket::{icmp, tcp, udp},
     time::Instant as SmoltcpInstant,
     wire::{IpAddress, IpCidr, IpEndpoint, IpListenEndpoint},
 };
@@ -25,6 +25,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant as StdInstant},
 };
+use talpid_types::relay_flow::RelayBufferReservation;
 use tokio::sync::{Notify, mpsc, oneshot};
 
 /// Channel capacity for TCP data between socket handles and the poll loop.
@@ -38,6 +39,16 @@ const TCP_BUFFER_SIZE: usize = 65535;
 const ICMP_METADATA_SLOTS: usize = 8;
 /// Size of ICMP packet buffer.
 const ICMP_BUFFER_SIZE: usize = 2048;
+pub(super) const UDP_REPLY_CAPACITY: usize = u16::MAX as usize;
+const ACTIVE_UDP_LIMIT: usize = 16;
+
+pub(super) struct UdpExchange {
+    pub source: SocketAddr,
+    pub peer: SocketAddr,
+    pub request: Vec<u8>,
+    pub response: oneshot::Sender<io::Result<SmoltcpUdpReply>>,
+    pub storage: Arc<dyn RelayBufferReservation>,
+}
 
 pub(super) enum SocketCmd {
     TcpConnect {
@@ -49,6 +60,7 @@ pub(super) enum SocketCmd {
         ident: u16,
         response: oneshot::Sender<io::Result<SmoltcpIcmpSocket>>,
     },
+    UdpExchange(UdpExchange),
 }
 
 struct ActiveTcpSocket {
@@ -61,6 +73,14 @@ struct ActiveTcpSocket {
 struct ActiveIcmpSocket {
     socket_handle: SocketHandle,
     send_rx: mpsc::Receiver<(Vec<u8>, IpAddress)>,
+}
+
+struct ActiveUdpSocket {
+    handle: SocketHandle,
+    source: IpEndpoint,
+    peer: IpEndpoint,
+    response: Option<oneshot::Sender<io::Result<SmoltcpUdpReply>>>,
+    storage: Arc<dyn RelayBufferReservation>,
 }
 
 fn smoltcp_now(reference: &StdInstant) -> SmoltcpInstant {
@@ -126,7 +146,9 @@ pub(super) async fn poll_loop(
         // One full servicing pass over the stack.
         stack.pump_tcp_writes();
         stack.pump_icmp_sends();
+        stack.reap_udp();
         stack.poll(now());
+        stack.reap_udp();
         stack.reap_tcp();
         stack.reap_icmp();
     }
@@ -140,6 +162,8 @@ struct SmoltcpStack {
     sockets: SocketSet<'static>,
     active_tcp: Vec<ActiveTcpSocket>,
     active_icmp: Vec<ActiveIcmpSocket>,
+    active_udp: Vec<ActiveUdpSocket>,
+    mtu: usize,
     /// Next ephemeral source port to hand out for outgoing TCP connections.
     next_local_port: Cycle<Range<u16>>,
 }
@@ -184,6 +208,8 @@ impl SmoltcpStack {
             sockets: SocketSet::new(Vec::new()),
             active_tcp: Vec::new(),
             active_icmp: Vec::new(),
+            active_udp: Vec::new(),
+            mtu: usize::from(config.mtu),
             next_local_port: LINUX_HIGH_PORT_RANGE.cycle(),
         }
     }
@@ -312,8 +338,87 @@ impl SmoltcpStack {
         });
     }
 
+    fn reap_udp(&mut self) {
+        self.active_udp.retain_mut(|owned| {
+            if owned.response.as_ref().is_some_and(|tx| !tx.is_closed()) {
+                let socket = self.sockets.get_mut::<udp::Socket<'_>>(owned.handle);
+                while let Ok((bytes, metadata)) = socket.recv() {
+                    if metadata.endpoint == owned.peer {
+                        // Move the sender out after removing the matching socket.
+                        let reply = SmoltcpUdpReply {
+                            payload: bytes.to_vec(),
+                            _storage: owned.storage.clone(),
+                        };
+                        self.sockets.remove(owned.handle);
+                        if let Some(response) = owned.response.take() {
+                            let _ = response.send(Ok(reply));
+                        }
+                        return false;
+                    }
+                }
+                return true;
+            }
+            self.sockets.remove(owned.handle);
+            false
+        });
+    }
+
+    fn start_udp(&mut self, cmd: UdpExchange) {
+        if cmd.response.is_closed() {
+            return;
+        }
+        self.reap_udp();
+        let source = to_smoltcp_endpoint(cmd.source);
+        let peer = to_smoltcp_endpoint(cmd.peer);
+        let overhead = if cmd.source.is_ipv4() { 28 } else { 48 };
+        let refusal = if cmd.source.ip().is_unspecified()
+            || cmd.source.is_ipv4() != cmd.peer.is_ipv4()
+            || !self.iface.has_ip_addr(source.addr)
+            || cmd.request.len() > self.mtu.saturating_sub(overhead)
+        {
+            Some(io::ErrorKind::InvalidInput)
+        } else if self.active_udp.iter().any(|socket| socket.source == source) {
+            Some(io::ErrorKind::AddrInUse)
+        } else if self.active_udp.len() >= ACTIVE_UDP_LIMIT {
+            Some(io::ErrorKind::WouldBlock)
+        } else {
+            None
+        };
+        if let Some(error) = refusal {
+            let _ = cmd.response.send(Err(error.into()));
+            return;
+        }
+
+        let rx = udp::PacketBuffer::new(
+            vec![udp::PacketMetadata::EMPTY],
+            vec![0; UDP_REPLY_CAPACITY],
+        );
+        let tx =
+            udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY], vec![0; cmd.request.len()]);
+        let mut socket = udp::Socket::new(rx, tx);
+        if socket
+            .bind(IpListenEndpoint {
+                addr: Some(source.addr),
+                port: source.port,
+            })
+            .is_err()
+            || socket.send_slice(&cmd.request, peer).is_err()
+        {
+            let _ = cmd.response.send(Err(io::ErrorKind::InvalidInput.into()));
+            return;
+        }
+        self.active_udp.push(ActiveUdpSocket {
+            handle: self.sockets.add(socket),
+            source,
+            peer,
+            response: Some(cmd.response),
+            storage: cmd.storage,
+        });
+    }
+
     fn handle_cmd(&mut self, cmd: SocketCmd, notify: &Arc<Notify>) {
         match cmd {
+            SocketCmd::UdpExchange(cmd) => self.start_udp(cmd),
             SocketCmd::TcpConnect {
                 addr,
                 response,
@@ -399,8 +504,140 @@ impl SmoltcpStack {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buffer_budget::BufferBudget;
     use gotatun::packet::Ipv4;
     use std::net::Ipv4Addr;
+    use talpid_types::relay_flow::RelayBufferAllocator;
+
+    fn udp_stack(host: u8) -> (SmoltcpStack, mpsc::Receiver<Packet<Ip>>) {
+        let (tx, rx) = mpsc::channel(64);
+        let config = SmoltcpNetworkConfig {
+            ipv4_addr: Ipv4Addr::new(10, 0, 0, host),
+            ipv6_addr: Some(format!("fd00::{host}").parse().unwrap()),
+            mtu: 1280,
+        };
+        (
+            SmoltcpStack::new(&config, SmoltcpInstant::from_millis(0), tx),
+            rx,
+        )
+    }
+
+    fn udp(
+        stack: &mut SmoltcpStack,
+        source: SocketAddr,
+        peer: SocketAddr,
+        bytes: &[u8],
+        budget: &BufferBudget,
+    ) -> oneshot::Receiver<io::Result<SmoltcpUdpReply>> {
+        let (response, rx) = oneshot::channel();
+        stack.start_udp(UdpExchange {
+            source,
+            peer,
+            request: bytes.to_vec(),
+            response,
+            storage: budget.try_reserve(UDP_REPLY_CAPACITY * 2 + 8192).unwrap(),
+        });
+        rx
+    }
+
+    #[test]
+    fn home_dns_udp_plaintext_round_trip_requires_exact_peer_in_both_families() {
+        let now = SmoltcpInstant::from_millis(0);
+        for (local, peer, wrong_ip) in [
+            ("10.0.0.1:49152", "10.0.0.2:53", "10.0.0.3:53"),
+            ("[fd00::1]:49152", "[fd00::2]:53", "[fd00::3]:53"),
+        ] {
+            let local = local.parse().unwrap();
+            let peer: SocketAddr = peer.parse().unwrap();
+            let (mut client, mut client_out) = udp_stack(1);
+            let (mut server, mut server_out) = udp_stack(2);
+            let (mut other, mut other_out) = udp_stack(3);
+            let client_budget = BufferBudget::new(1024 * 1024);
+            let server_budget = BufferBudget::new(1024 * 1024);
+            let mut reply = udp(&mut client, local, peer, b"query", &client_budget);
+            client.poll(now);
+
+            let _wrong_ip = udp(
+                &mut other,
+                wrong_ip.parse().unwrap(),
+                local,
+                b"wrong address",
+                &server_budget,
+            );
+            other.poll(now);
+            client.enqueue_rx(other_out.try_recv().unwrap());
+            client.poll(now);
+            client.reap_udp();
+            assert!(matches!(
+                reply.try_recv(),
+                Err(oneshot::error::TryRecvError::Empty)
+            ));
+
+            let wrong_port = SocketAddr::new(peer.ip(), 54);
+            let _wrong_port = udp(
+                &mut server,
+                wrong_port,
+                local,
+                b"wrong port",
+                &server_budget,
+            );
+            server.poll(now);
+            client.enqueue_rx(server_out.try_recv().unwrap());
+            client.poll(now);
+            client.reap_udp();
+            assert!(matches!(
+                reply.try_recv(),
+                Err(oneshot::error::TryRecvError::Empty)
+            ));
+
+            let mut request = udp(&mut server, peer, local, b"answer", &server_budget);
+            server.enqueue_rx(client_out.try_recv().unwrap());
+            server.poll(now);
+            server.reap_udp();
+            assert_eq!(request.try_recv().unwrap().unwrap().as_ref(), b"query");
+            client.enqueue_rx(server_out.try_recv().unwrap());
+            client.poll(now);
+            client.reap_udp();
+            let reply = reply.try_recv().unwrap().unwrap();
+            assert_eq!(reply.as_ref(), b"answer");
+            assert_eq!(client.sockets.iter().count(), 0);
+            assert!(client_budget.used() > 0);
+            drop(reply);
+            assert_eq!(client_budget.used(), 0);
+        }
+    }
+
+    #[test]
+    fn home_dns_udp_plaintext_admission_is_bounded_and_reuses_cancelled_slot() {
+        let (mut stack, _packets) = udp_stack(1);
+        let budget = BufferBudget::new(8 * 1024 * 1024);
+        let mut source: SocketAddr = "10.0.0.1:49152".parse().unwrap();
+        let peer = "10.0.0.2:53".parse().unwrap();
+        let mut active = Vec::new();
+        for _ in 0..ACTIVE_UDP_LIMIT {
+            active.push(udp(&mut stack, source, peer, &[1], &budget));
+            source.set_port(source.port() + 1);
+        }
+        let used = budget.used();
+        let refused = udp(&mut stack, source, peer, &[1], &budget).try_recv();
+        assert!(matches!(refused, Ok(Err(error)) if error.kind() == io::ErrorKind::WouldBlock));
+        source.set_port(source.port() - 1);
+        let duplicate = udp(&mut stack, source, peer, &[1], &budget).try_recv();
+        assert!(matches!(duplicate, Ok(Err(error)) if error.kind() == io::ErrorKind::AddrInUse));
+        assert_eq!(budget.used(), used);
+        drop(active.pop().unwrap());
+        let mut replacement = udp(&mut stack, source, peer, &[1], &budget);
+        assert!(matches!(
+            replacement.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        assert_eq!(stack.sockets.iter().count(), ACTIVE_UDP_LIMIT);
+        assert_eq!(budget.used(), used);
+        drop((active, replacement));
+        stack.reap_udp();
+        assert_eq!(stack.sockets.iter().count(), 0);
+        assert_eq!(budget.used(), 0);
+    }
 
     #[test]
     fn repeated_icmp_reap_removes_actual_socket_and_preserves_live_sender() {

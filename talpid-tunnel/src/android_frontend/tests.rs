@@ -98,7 +98,7 @@ impl FrontendPlatform for Platform {
         assert!(generation > 0);
         self.generation.store(generation as u64, SeqCst);
         let routes = match config {
-            CaptureConfig::Partial(config) => config.routes.clone(),
+            CaptureConfig::Partial(config, _) => config.routes.clone(),
             CaptureConfig::Router { config, .. } => {
                 config.routes.iter().map(ToString::to_string).collect()
             }
@@ -230,7 +230,7 @@ async fn start<A: LocalAuthority>(
 ) -> io::Result<FrontendOwner> {
     let mut owner = FrontendOwner::start(
         platform,
-        CaptureConfig::Partial(routes.into()),
+        CaptureConfig::local_only(routes.into()),
         forwarder,
         updates,
         managed::broker(),
@@ -1240,7 +1240,7 @@ async fn release_failure_retains_ownership_until_explicit_joined_retry() {
         let (_updates, rx) = watch::channel(0);
         let mut owner = FrontendOwner::start(
             platform.clone(),
-            CaptureConfig::Partial(routes().into()),
+            CaptureConfig::local_only(routes().into()),
             test_forwarder(Arc::new(Authority::default())),
             rx.clone(),
             managed::broker(),
@@ -1267,7 +1267,7 @@ async fn release_failure_retains_ownership_until_explicit_joined_retry() {
         assert_eq!(platform.closed.load(SeqCst), 1);
         assert!(
             platform
-                .open(1, &CaptureConfig::Partial(routes().into()))
+                .open(1, &CaptureConfig::local_only(routes().into()))
                 .is_err(),
             "replacement admitted before release"
         );
@@ -1320,7 +1320,7 @@ async fn cancelled_readiness_and_stop_keep_the_recovery_owner() {
             inner: platform.clone(),
             pause: pause.clone(),
         }),
-        CaptureConfig::Partial(routes().into()),
+        CaptureConfig::local_only(routes().into()),
         test_forwarder(Arc::new(Authority::default())),
         rx,
         managed::broker(),
@@ -1442,6 +1442,51 @@ async fn short_and_zero_packet_writes_are_fatal_at_the_checked_sink_boundary() {
         forwarder.close_all().await;
         assert!(!forwarder.has_output());
         echo.abort();
+    }
+}
+
+#[test]
+fn home_admission_resolver_exception_limits_complete_packets_to_dns_transport() {
+    for address in ["10.64.0.1", "fc00:42::1"] {
+        let resolver: IpAddr = address.parse().unwrap();
+        for (transport, port, expected) in [
+            (Transport::Udp, 53, true),
+            (Transport::Udp, 443, false),
+            (Transport::Tcp, 53, true),
+            (Transport::Tcp, 853, true),
+            (Transport::Tcp, 443, false),
+        ] {
+            let tuple = flow(SocketAddr::new(resolver, port), transport, 44001);
+            let bytes = match transport {
+                Transport::Udp => udp(tuple, b"resolver transport candidate"),
+                Transport::Tcp => {
+                    let mut app = App::new(tuple);
+                    app.interface
+                        .poll(StackInstant::ZERO, &mut app.device, &mut app.sockets);
+                    app.device.outgoing.pop_front().unwrap()
+                }
+            };
+            assert_eq!(packet::parse(&bytes).unwrap().flow, tuple);
+            assert_eq!(
+                route_to_ordinary_resolver(true, &bytes),
+                expected,
+                "{tuple:?}"
+            );
+            assert!(!route_to_ordinary_resolver(false, &bytes));
+        }
+    }
+
+    let tuple = flow("10.64.0.1:53".parse().unwrap(), Transport::Udp, 44002);
+    for flags_and_offset in [0x2000u16, 1] {
+        let mut fragment = udp(tuple, b"eightpkt");
+        fragment[6..8].copy_from_slice(&flags_and_offset.to_be_bytes());
+        smoltcp::wire::Ipv4Packet::new_unchecked(&mut fragment).fill_checksum();
+        assert_eq!(
+            packet::parse(&fragment),
+            Err(packet::PacketRefusal::Fragment)
+        );
+        assert!(route_to_ordinary_resolver(true, &fragment));
+        assert!(!route_to_ordinary_resolver(false, &fragment));
     }
 }
 

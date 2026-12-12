@@ -6,6 +6,13 @@ import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/duration.proto";
+import "google/protobuf/descriptor.proto";
+
+// Wire recognizes field options ending in .redacted. Prost uses skip_debug
+// for the same messages (see build.rs).
+extend google.protobuf.FieldOptions {
+  bool redacted = 50001;
+}
 
 service ManagementService {
   // Control and get tunnel state
@@ -38,6 +45,9 @@ service ManagementService {
 
   // Settings
   rpc GetSettings(google.protobuf.Empty) returns (Settings) {}
+  rpc PreviewHomeImport(HomeImportRequest) returns (HomeImportPreview) {}
+  rpc ConfirmHomeImport(HomeImportConfirm) returns (google.protobuf.Empty) {}
+  rpc CancelHomeImport(HomeImportDraft) returns (google.protobuf.Empty) {}
   // SettingsKeyList contains a list of settings to preserve during reset.
   rpc ResetSettings(SettingsKeyList) returns (google.protobuf.Empty) {}
   rpc SetAllowLan(google.protobuf.BoolValue) returns (google.protobuf.Empty) {}
@@ -576,6 +586,13 @@ message SplitDnsPolicy {
   repeated string suffixes = 2;
   optional string home_resolver = 3;
   optional string local_rule_id = 4;
+  // Absence selects the legacy direct path. Presence selects the tunnel even
+  // when a disabled draft does not yet have a profile ID.
+  optional TunnelDnsAssociation home_tunnel = 5;
+}
+
+message TunnelDnsAssociation {
+  optional string profile_id = 1;
 }
 
 message LocalNetworkAccess {
@@ -585,6 +602,83 @@ message LocalNetworkAccess {
   optional bool skip_local_rules_for_excluded_apps = 3;
   // Absent in old settings/clients means disabled, with no configured authority.
   SplitDnsPolicy split_dns = 4;
+  repeated HomeTunnel home_tunnels = 5;
+}
+
+// Public policy/CAS record. No private key or preshared key fields.
+message HomeTunnel {
+  string id = 1;
+  bool enabled = 2;
+  repeated string routed_prefixes = 3;
+  repeated string peer_allowed_ips = 4;
+  repeated string addresses = 5;
+  string endpoint_host = 6;
+  uint32 endpoint_port = 7;
+  bytes peer_public_key = 8;
+  optional uint32 persistent_keepalive = 9;
+  optional uint32 mtu = 10;
+  repeated string dns_servers = 11;
+  string secret_ref = 12;
+}
+
+message HomeImportRequest {
+  oneof source {
+    HomeImportConfiguration configuration = 1 [(redacted) = true];
+    HomeImportManual manual = 2 [(redacted) = true];
+  }
+}
+
+// Wire's sealed oneof variants stringify their value. Keep raw bytes in a
+// message whose own debug representation is redacted.
+message HomeImportConfiguration {
+  bytes utf8 = 1 [(redacted) = true];
+}
+
+message HomeImportManual {
+  string private_key = 1 [(redacted) = true];
+  string addresses = 2 [(redacted) = true];
+  string dns = 3 [(redacted) = true];
+  string mtu = 4 [(redacted) = true];
+  string public_key = 5 [(redacted) = true];
+  string preshared_key = 6 [(redacted) = true];
+  string allowed_ips = 7 [(redacted) = true];
+  string endpoint = 8 [(redacted) = true];
+  string keepalive = 9 [(redacted) = true];
+}
+
+message HomeImportDraft {
+  string id = 1 [(redacted) = true];
+}
+
+message HomeImportRoutes {
+  repeated string prefixes = 1 [(redacted) = true];
+}
+
+message HomeImportConfirm {
+  HomeImportDraft draft = 1;
+  // Absent = accept prefill; present with zero prefixes = explicitly no routes.
+  HomeImportRoutes routes = 2;
+}
+
+// Deliberately not HomeTunnel: no key, secret reference, or stored profile ID.
+message HomeImportPreview {
+  message IgnoredDirective {
+    string section = 1;
+    string key = 2;
+    uint32 line = 3;
+  }
+
+  HomeImportDraft draft = 1;
+  repeated string routed_prefixes = 2;
+  repeated string peer_allowed_ips = 3;
+  repeated string addresses = 4;
+  string endpoint_host = 5;
+  uint32 endpoint_port = 6;
+  optional uint32 persistent_keepalive = 7;
+  optional uint32 mtu = 8;
+  repeated string dns_servers = 9;
+  repeated string dns_search = 10;
+  repeated IgnoredDirective ignored = 11;
 }
 
 message LocalNetworkPolicyUpdate {

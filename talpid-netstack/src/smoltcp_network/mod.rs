@@ -1,4 +1,4 @@
-//! A userspace IP networking stack built on smoltcp, providing TCP and ICMP
+//! A userspace IP networking stack built on smoltcp, providing TCP, UDP and ICMP
 //! sockets whose traffic is surfaced as gotatun [`IpSend`]/[`IpRecv`] streams.
 //!
 //! This lets a process talk through a tunnel without binding sockets to the
@@ -194,6 +194,48 @@ impl SmoltcpHandle {
         Ok(stream)
     }
 
+    /// Send one UDP datagram from an already reserved source to one exact peer.
+    /// The caller owns port reservation and supplies the deadline by cancelling
+    /// this future. This stack does not open or use an OS socket.
+    pub async fn udp_exchange(
+        &self,
+        source: SocketAddr,
+        peer: SocketAddr,
+        request: Vec<u8>,
+        budget: &dyn talpid_types::relay_flow::RelayBufferAllocator,
+    ) -> io::Result<SmoltcpUdpReply> {
+        use poll_loop::{UDP_REPLY_CAPACITY, UdpExchange};
+
+        let storage = budget
+            .try_reserve(
+                (UDP_REPLY_CAPACITY * 2 + 4096)
+                    .saturating_add(request.capacity())
+                    .saturating_add(request.len()),
+            )
+            .map_err(|_| io::ErrorKind::OutOfMemory)?;
+        let (response, rx) = oneshot::channel();
+        self.cmd_tx
+            .try_send(SocketCmd::UdpExchange(UdpExchange {
+                source,
+                peer,
+                request,
+                response,
+                storage,
+            }))
+            .map_err(|err| match err {
+                mpsc::error::TrySendError::Full(_) => io::ErrorKind::WouldBlock,
+                mpsc::error::TrySendError::Closed(_) => io::ErrorKind::BrokenPipe,
+            })?;
+        // Wake the stack on cancellation too, so a quiet socket is reaped.
+        let mut pending = PendingUdpReply {
+            rx,
+            notify: &self.notify,
+        };
+        (&mut pending.rx)
+            .await
+            .map_err(|_| io::ErrorKind::BrokenPipe)?
+    }
+
     /// See [`smoltcp::socket::tcp::Socket::set_timeout`].
     pub fn set_timeout(mut self, timeout: Option<Duration>) -> Self {
         self.timeout = timeout;
@@ -224,6 +266,30 @@ impl SmoltcpHandle {
             .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "poll loop dropped"))??;
         socket.storage = self.storage.clone();
         Ok(socket)
+    }
+}
+
+/// A complete received datagram retaining its backing allocation credit.
+pub struct SmoltcpUdpReply {
+    payload: Vec<u8>,
+    _storage: Arc<dyn talpid_types::relay_flow::RelayBufferReservation>,
+}
+
+impl AsRef<[u8]> for SmoltcpUdpReply {
+    fn as_ref(&self) -> &[u8] {
+        &self.payload
+    }
+}
+
+struct PendingUdpReply<'a> {
+    rx: oneshot::Receiver<io::Result<SmoltcpUdpReply>>,
+    notify: &'a Notify,
+}
+
+impl Drop for PendingUdpReply<'_> {
+    fn drop(&mut self) {
+        self.rx.close();
+        self.notify.notify_one();
     }
 }
 
@@ -281,6 +347,47 @@ mod tests {
     use super::*;
     use gotatun::packet::PacketBufPool;
     use std::net::Ipv4Addr;
+
+    #[tokio::test]
+    async fn home_dns_udp_cancellation_wakes_idle_stack_and_returns_credit() {
+        use crate::buffer_budget::BufferBudget;
+        use tokio::time::timeout;
+
+        let limit = Duration::from_secs(2);
+        let budget = BufferBudget::new(1024 * 1024);
+        let (handle, mut outbound, _inbound, _guard) = make_network(Ipv4Addr::new(10, 0, 0, 1));
+        let source = "10.0.0.1:49152".parse().unwrap();
+        let peer = "10.0.0.2:53".parse().unwrap();
+        assert!(matches!(
+            handle
+                .udp_exchange(source, peer, vec![0], &BufferBudget::new(0))
+                .await,
+            Err(error) if error.kind() == io::ErrorKind::OutOfMemory
+        ));
+        {
+            let exchange = handle.udp_exchange(source, peer, vec![1], &budget);
+            tokio::pin!(exchange);
+            timeout(limit, async {
+                let mut pool = PacketBufPool::new(1);
+                tokio::select! {
+                    _ = &mut exchange => panic!("exchange must wait for a reply"),
+                    packet = outbound.recv(&mut pool) => assert_eq!(packet.unwrap().count(), 1),
+                }
+            })
+            .await
+            .unwrap();
+            assert!(budget.used() > 0);
+        }
+        // No more packets or commands: only cancelling the exchange can wake
+        // the idle loop to remove the socket and release its reservation.
+        timeout(limit, async {
+            while budget.used() != 0 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+    }
 
     #[tokio::test]
     async fn cancelled_stop_resumes_join_and_retains_credit_until_last_producer() {

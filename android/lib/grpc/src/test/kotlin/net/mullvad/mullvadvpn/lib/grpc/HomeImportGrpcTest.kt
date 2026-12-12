@@ -1,0 +1,118 @@
+package net.mullvad.mullvadvpn.lib.grpc
+
+import java.io.IOException
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import mullvad_daemon.management_interface.HomeImportConfirm
+import mullvad_daemon.management_interface.HomeImportPreview as WireHomeImportPreview
+import mullvad_daemon.management_interface.HomeImportRequest
+import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
+import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
+import net.mullvad.mullvadvpn.lib.model.HomeImportError
+import net.mullvad.mullvadvpn.lib.model.HomeImportSource
+import org.junit.jupiter.api.Test
+
+class HomeImportGrpcTest {
+    @Test
+    fun `ensure generated configuration request and branch redact private key`() {
+        val privateKey = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+        val text = "[Interface]\nPrivateKey = $privateKey\n"
+        val configuration = HomeImportSource.Configuration(text.encodeToByteArray())
+        val request = configuration.toHomeImportRequest().roundTrip()
+        val source = assertIs<HomeImportRequest.Source.Configuration>(request.source)
+        assertTrue(source.value.utf8.utf8() == text, "Configuration did not survive the wire")
+
+        val otherText = text.replace(privateKey, privateKey.reversed())
+        val other =
+            HomeImportSource.Configuration(otherText.encodeToByteArray()).toHomeImportRequest()
+        val otherSource = assertIs<HomeImportRequest.Source.Configuration>(other.source)
+        assertRedacted(request.toString(), other.toString(), privateKey)
+        assertRedacted(source.toString(), otherSource.toString(), privateKey)
+        assertRedacted(source.value.toString(), otherSource.value.toString(), privateKey)
+    }
+
+    @Test
+    fun `ensure generated manual request and branch redact source values`() {
+        val manual =
+            HomeImportSource.Manual(
+                    HomeImportSource.Manual.Local(
+                        "private-canary",
+                        "address-canary",
+                        "dns-canary",
+                        "mtu-canary",
+                    ),
+                    HomeImportSource.Manual.Peer(
+                        "public-canary",
+                        "allowed-canary",
+                        "endpoint-canary",
+                        "psk-canary",
+                        "keepalive-canary",
+                    ),
+                )
+                .toHomeImportRequest()
+                .roundTrip()
+        val source = assertIs<HomeImportRequest.Source.Manual>(manual.source)
+        assertTrue(source.value.private_key == "private-canary", "Private key did not round-trip")
+        assertTrue(source.value.preshared_key == "psk-canary", "PSK did not round-trip")
+        assertFalse("-canary" in manual.toString())
+        assertFalse("-canary" in source.toString())
+        assertFalse("-canary" in source.value.toString())
+    }
+
+    @Test
+    fun `ensure confirmation preserves absent and explicitly empty edits`() {
+        val draft = HomeImportDraft("opaque-canary")
+        val preserve = HomeImportConfirmation(draft).toHomeImportConfirm().roundTrip()
+        val clear = HomeImportConfirmation(draft, emptyList()).toHomeImportConfirm().roundTrip()
+        val edit =
+            HomeImportConfirmation(draft, listOf("route-canary")).toHomeImportConfirm().roundTrip()
+        assertNull(preserve.routes)
+        assertEquals(emptyList(), assertNotNull(clear.routes).prefixes)
+        assertEquals(listOf("route-canary"), edit.routes?.prefixes)
+        assertEquals(draft.id, preserve.draft?.id)
+        assertFalse("-canary" in edit.toString())
+        assertFalse("-canary" in draft.toWireDraft().toString())
+    }
+
+    @Test
+    fun `ensure preview separates routed prefixes from peer allowed prefixes`() {
+        val draft = HomeImportDraft("opaque-canary")
+        val preview =
+            WireHomeImportPreview(
+                    draft = draft.toWireDraft(),
+                    routed_prefixes = listOf("192.0.2.0/24"),
+                    peer_allowed_ips = listOf("0.0.0.0/0"),
+                    endpoint_host = "example.test",
+                    endpoint_port = 51820,
+                    dns_search = listOf("home.example"),
+                    ignored =
+                        listOf(WireHomeImportPreview.IgnoredDirective("Interface", "PostUp", 5)),
+                )
+                .toHomeImportPreview()
+        assertEquals(draft, preview.draft)
+        assertEquals(listOf("192.0.2.0/24"), preview.routedPrefixes)
+        assertEquals(listOf("0.0.0.0/0"), preview.peer.allowedIps)
+        assertEquals(listOf("home.example"), preview.network.dnsSearch)
+        assertEquals("PostUp", preview.ignored.single().key)
+        assertNull(preview.peer.persistentKeepalive)
+        assertNull(preview.network.mtu)
+        assertEquals(HomeImportError.Unexpected, IOException("private-canary").toHomeImportError())
+    }
+
+    private fun assertRedacted(rendering: String, otherRendering: String, privateKey: String) {
+        assertTrue(
+            privateKey !in rendering && rendering == otherRendering,
+            "Generated debug output exposed configuration",
+        )
+    }
+
+    private fun HomeImportRequest.roundTrip() =
+        HomeImportRequest.ADAPTER.decode(HomeImportRequest.ADAPTER.encode(this))
+
+    private fun HomeImportConfirm.roundTrip() =
+        HomeImportConfirm.ADAPTER.decode(HomeImportConfirm.ADAPTER.encode(this))
+}

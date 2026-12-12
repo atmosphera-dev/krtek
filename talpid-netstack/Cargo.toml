@@ -18,6 +18,7 @@ smoltcp = { version = "0.13", default-features = false, features = [
   "proto-ipv6",
   "socket-icmp",
   "socket-tcp",
+  "socket-udp",
   "std",
 ] }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
