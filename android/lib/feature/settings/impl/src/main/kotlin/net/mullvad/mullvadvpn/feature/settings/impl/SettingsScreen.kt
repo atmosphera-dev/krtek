@@ -63,6 +63,7 @@ import net.mullvad.mullvadvpn.lib.common.compose.assureHasDetailPane
 import net.mullvad.mullvadvpn.lib.common.compose.createUriHook
 import net.mullvad.mullvadvpn.lib.common.compose.dropUnlessResumed
 import net.mullvad.mullvadvpn.lib.common.compose.navigateReplaceIfDetailPane
+import net.mullvad.mullvadvpn.lib.common.util.KrtekGitHub
 import net.mullvad.mullvadvpn.lib.model.MultihopMode
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateCloseIconButton
@@ -90,7 +91,7 @@ internal enum class SettingsRow(
     val title: Int,
     val icon: ImageVector,
     val key: NavKey2? = null,
-    val url: Int? = null,
+    val url: String? = null,
     val tag: String? = null,
 ) {
     Mullvad(
@@ -138,12 +139,8 @@ internal enum class SettingsRow(
         NotificationSettingsNavKey,
     ),
     AppInfo(R.string.app_info, Icons.Rounded.Info, AppInfoNavKey),
-    Report(R.string.report_a_problem, Icons.Rounded.BugReport, url = R.string.report_a_problem_url),
-    Faq(
-        R.string.faqs_and_guides,
-        Icons.AutoMirrored.Rounded.Help,
-        url = R.string.faqs_and_guides_url,
-    ),
+    Report(R.string.report_a_problem, Icons.Rounded.BugReport, url = KrtekGitHub.NEW_ISSUE_URL),
+    Faq(R.string.faqs_and_guides, Icons.AutoMirrored.Rounded.Help, url = KrtekGitHub.WIKI_URL),
     Privacy(R.string.privacy_policy_label, Icons.Rounded.Lock),
 }
 
@@ -321,7 +318,7 @@ private fun SettingsListItem(
             leadingIcon = row.icon,
             leadingIconTint = MaterialTheme.colorScheme.positive,
             position = Position.Middle,
-            onClick = LocalUriHandler.current.createUriHook(stringResource(row.url)),
+            onClick = LocalUriHandler.current.createUriHook(row.url),
         )
     } else {
         val appInfo = row == SettingsRow.AppInfo

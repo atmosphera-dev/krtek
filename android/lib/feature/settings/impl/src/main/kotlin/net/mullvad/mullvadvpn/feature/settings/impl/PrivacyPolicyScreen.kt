@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.lib.common.compose.createUriHook
 import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
+import net.mullvad.mullvadvpn.lib.common.util.KrtekGitHub
 import net.mullvad.mullvadvpn.lib.common.util.appendHideNavOnPlayBuild
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
@@ -28,8 +29,9 @@ internal fun PrivacyPolicy(navigator: Navigator, isPlayBuild: Boolean) {
 
 @Composable
 fun PrivacyPolicyScreen(isPlayBuild: Boolean, onBack: () -> Unit) {
-    val openPolicy =
-        LocalUriHandler.current.createUriHook(
+    val uriHandler = LocalUriHandler.current
+    val openMullvadPolicy =
+        uriHandler.createUriHook(
             stringResource(R.string.privacy_policy_url).appendHideNavOnPlayBuild(isPlayBuild)
         )
     ScaffoldWithSmallTopBar(
@@ -45,8 +47,12 @@ fun PrivacyPolicyScreen(isPlayBuild: Boolean, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
             )
             PrimaryTextButton(
+                text = stringResource(R.string.krtek_github_link),
+                onClick = uriHandler.createUriHook(KrtekGitHub.REPOSITORY_URL),
+            )
+            PrimaryTextButton(
                 text = stringResource(R.string.mullvad_privacy_policy_link),
-                onClick = openPolicy,
+                onClick = openMullvadPolicy,
             )
         }
     }
