@@ -178,9 +178,11 @@ impl HomeDnsQuery for TunnelQuery {
 
     fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         match self.protocol {
-            Protocol::Udp => Box::pin(super::transport::exchange_home_udp(message, |bytes| {
-                self.lease.exchange(bytes, &*self.buffers)
-            })),
+            Protocol::Udp => Box::pin(super::transport::exchange_home_udp(
+                message,
+                self.lease.udp_payload_limit(),
+                |bytes| self.lease.exchange(bytes, &*self.buffers),
+            )),
             Protocol::Tcp => self.tcp(message),
         }
     }
