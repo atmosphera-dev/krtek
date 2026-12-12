@@ -63,6 +63,17 @@ class HomeTunnelVault(noBackupFilesDir: File) {
         Files.deleteIfExists(entry(reference).toPath())
     }
 
+    @Synchronized
+    fun retireProfile(profile: String) {
+        require(UUID.fromString(profile).toString() == profile)
+        if (Files.notExists(root.toPath())) return
+        Files.newDirectoryStream(root.toPath(), "$profile-*.sealed").use { entries ->
+            entries.forEach { Files.deleteIfExists(it) }
+        }
+        // Also sync on retries where an earlier unlink succeeded but its sync failed.
+        syncDirectory(root)
+    }
+
     private fun entry(reference: String): File {
         val parts = reference.split('/')
         require(parts.size == 2 && parts.all { UUID.fromString(it).toString() == it })

@@ -101,6 +101,46 @@ pub trait Vault: Send + Sync {
     -> Result<(), Unavailable>;
     fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable>;
     fn discard(&self, reference: CredentialRef);
+    /// Durably remove all credential revisions of a deleted profile. Idempotent.
+    fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable>;
+}
+
+/// Errors from the dedicated Home deletion transaction.
+#[cfg(any(target_os = "android", test))]
+#[derive(Debug, thiserror::Error)]
+pub enum DeleteError {
+    /// The confirmation no longer describes the current policy.
+    #[error("Home tunnel settings have changed")]
+    Conflict,
+    /// The selected DNS path must be changed or disabled explicitly first.
+    #[error("Choose another Home DNS path or turn off split DNS before deleting the home tunnel")]
+    SplitDnsInUse,
+    /// Metadata or retirement journal I/O failed.
+    #[error("Unable to save home tunnel deletion")]
+    Persistence(#[from] Error),
+    /// The profile was removed but its vault cleanup still needs to be retried.
+    #[error("Home tunnel credential cleanup has not completed")]
+    Vault(#[from] Unavailable),
+}
+
+/// A current CAS holder can edit the switch and routes, not replace an import.
+pub(super) fn allows_policy_update(
+    current: &[HomeTunnel],
+    next: &[HomeTunnel],
+    compared: bool,
+) -> bool {
+    if current == next {
+        return true;
+    }
+    match (current, next) {
+        ([current], [next]) if compared => {
+            let mut editable = current.clone();
+            editable.enabled = next.enabled;
+            editable.routed_prefixes.clone_from(&next.routed_prefixes);
+            editable == *next
+        }
+        _ => false,
+    }
 }
 
 pub(super) fn validate_import_candidate(
@@ -167,14 +207,101 @@ impl SettingsPersister {
     }
 }
 
+#[cfg(any(target_os = "android", test))]
+impl SettingsPersister {
+    /// Journal the exact profile before publishing removal. Never retire its
+    /// secrets until the settings rename is durable. A restart can resume
+    /// cleanup, but cannot retire a profile still present in settings.
+    pub(crate) async fn delete_home_tunnel(
+        &mut self,
+        vault: &dyn Vault,
+        expected: &LocalNetworkAccess,
+    ) -> Result<(), DeleteError> {
+        let current = &self.settings.local_network_access;
+        let [profile] = current.home_tunnels.as_slice() else {
+            return Err(DeleteError::Conflict);
+        };
+        if current != expected {
+            return Err(DeleteError::Conflict);
+        }
+        if current.split_dns.enabled && current.split_dns.home_tunnel.is_some() {
+            return Err(DeleteError::SplitDnsInUse);
+        }
+        let id = profile.id;
+        self.finish_home_retirement(vault).await?;
+        Self::save_bytes(self.home_retirement_path(), id.as_bytes()).await?;
+        self.sync_home_settings_directory().await?;
+        self.update(|settings| settings.local_network_access.home_tunnels.clear())
+            .await?;
+        self.finish_home_retirement(vault).await
+    }
+
+    pub(crate) async fn finish_home_retirement(
+        &self,
+        vault: &dyn Vault,
+    ) -> Result<(), DeleteError> {
+        use std::io;
+        use tokio::fs;
+
+        let path = self.home_retirement_path();
+        let pending = match fs::read(&path).await {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(Error::ReadError(path.display().to_string(), error).into()),
+        };
+        let id = Uuid::from_slice(&pending).map_err(|error| {
+            Error::ReadError(path.display().to_string(), io::Error::other(error))
+        })?;
+        let has_profile = |policy: &LocalNetworkAccess| {
+            policy.home_tunnels.iter().any(|profile| profile.id == id)
+        };
+        if !has_profile(&self.settings.local_network_access) {
+            // Check disk independently: startup may have substituted defaults
+            // after a read error. Never erase on that evidence alone.
+            if has_profile(&Self::load_from_file(&self.path).await?.local_network_access) {
+                return Ok(());
+            }
+            self.sync_home_settings_directory().await?;
+            vault.retire_profile(id)?;
+            fs::remove_file(&path)
+                .await
+                .map_err(|error| Error::DeleteError(path.display().to_string(), error))?;
+        }
+        Ok(())
+    }
+
+    fn home_retirement_path(&self) -> std::path::PathBuf {
+        self.path.with_file_name("home-tunnel-retirement")
+    }
+
+    async fn sync_home_settings_directory(&self) -> Result<(), Error> {
+        let path = self.path.parent().expect("settings directory");
+        async { tokio::fs::File::open(path).await?.sync_all().await }
+            .await
+            .map_err(|error| Error::WriteError(path.display().to_string(), error))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mullvad_types::settings::local_network_access::LocalBypassRule;
-    use std::{collections::HashMap, sync::Mutex};
+    use mullvad_types::settings::local_network_access::{
+        LocalBypassRule,
+        split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
+    };
+    use std::{
+        collections::HashMap,
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicBool, Ordering},
+        },
+    };
 
     #[derive(Default)]
-    struct FakeVault(Mutex<HashMap<CredentialRef, Option<Credentials>>>);
+    struct FakeVault(
+        Mutex<HashMap<CredentialRef, Option<Credentials>>>,
+        AtomicBool,
+    );
 
     impl Vault for FakeVault {
         fn stage(
@@ -202,6 +329,17 @@ mod tests {
 
         fn discard(&self, reference: CredentialRef) {
             self.0.lock().unwrap().remove(&reference);
+        }
+
+        fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable> {
+            if self.1.load(Ordering::Relaxed) {
+                return Err(Unavailable);
+            }
+            self.0
+                .lock()
+                .unwrap()
+                .retain(|key, _| key.profile != profile);
+            Ok(())
         }
     }
 
@@ -249,6 +387,198 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    async fn install_profile(settings: &mut SettingsPersister, vault: &FakeVault) -> CredentialRef {
+        let expected = settings.local_network_access.clone();
+        settings
+            .save_home_tunnel(
+                vault,
+                profile(),
+                Credentials::new(&[42; 32], None),
+                &expected,
+            )
+            .await
+            .unwrap();
+        (&settings.local_network_access.home_tunnels[0]).into()
+    }
+
+    async fn save_and_read_policy(
+        settings: &mut SettingsPersister,
+        policy: LocalNetworkAccess,
+    ) -> LocalNetworkAccess {
+        let expected = settings.local_network_access.clone();
+        assert!(
+            settings
+                .set_local_network_access(policy, Some(expected))
+                .await
+                .unwrap()
+        );
+        // A confirmation uses the daemon's post-normalization snapshot,
+        // not the replacement payload (e.g. relative DNS suffixes).
+        settings.local_network_access.clone()
+    }
+
+    #[tokio::test]
+    async fn home_tunnel_delete_persists_removal_and_retires_only_its_revisions() {
+        for direct_dns_enabled in [false, true] {
+            let work = TestSettingsDir::new();
+            let mut settings = SettingsPersister::load(&work.0).await;
+            let vault = Arc::new(FakeVault::default());
+            let first = install_profile(&mut settings, &vault).await;
+            let second = install_profile(&mut settings, &vault).await;
+            assert_eq!(first.profile, second.profile);
+            assert_ne!(first.secret, second.secret);
+            let unrelated = CredentialRef {
+                profile: Uuid::new_v4(),
+                secret: Uuid::new_v4(),
+            };
+            vault
+                .stage(unrelated, &Credentials::new(&[43; 32], None))
+                .unwrap();
+
+            let mut policy = settings.local_network_access.clone();
+            let mut local = local_rule();
+            local.enabled = true;
+            local.cidrs = vec!["172.16.0.0/24".parse().unwrap()];
+            policy.enabled = true;
+            policy.rules.push(local.clone());
+            policy.home_tunnels[0].enabled = true;
+            policy.split_dns = SplitDnsPolicy {
+                enabled: direct_dns_enabled,
+                suffixes: vec!["home.example".into()],
+                home_resolver: Some("172.16.0.1".parse().unwrap()),
+                local_rule_id: direct_dns_enabled.then_some(local.id),
+                home_tunnel: (!direct_dns_enabled).then_some(TunnelDnsAssociation {
+                    profile_id: Some(first.profile),
+                }),
+            };
+            let confirmed = save_and_read_policy(&mut settings, policy).await;
+            let mut removed = confirmed.clone();
+            removed.home_tunnels.clear();
+            settings.register_change_listener({
+                let vault = vault.clone();
+                let removed = removed.clone();
+                move |settings| {
+                    assert_eq!(settings.local_network_access, removed);
+                    assert!(
+                        vault.read(second).is_ok(),
+                        "publish revocation before retiring secrets"
+                    );
+                }
+            });
+
+            settings
+                .delete_home_tunnel(vault.as_ref(), &confirmed)
+                .await
+                .unwrap();
+            assert_eq!(settings.local_network_access, removed);
+            assert_eq!(
+                SettingsPersister::read_only(&work.0)
+                    .await
+                    .local_network_access,
+                removed
+            );
+            assert!(!settings.home_retirement_path().exists());
+            assert!(vault.read(first).is_err() && vault.read(second).is_err());
+            assert!(vault.read(unrelated).is_ok());
+        }
+    }
+
+    #[tokio::test]
+    async fn home_tunnel_delete_rejects_stale_missing_and_enabled_tunnel_dns() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let empty = settings.local_network_access.clone();
+        assert!(matches!(
+            settings.delete_home_tunnel(&vault, &empty).await,
+            Err(DeleteError::Conflict)
+        ));
+        let reference = install_profile(&mut settings, &vault).await;
+        let current = settings.local_network_access.clone();
+        let mut using_dns = current.clone();
+        using_dns.home_tunnels[0].enabled = true;
+        using_dns.split_dns = SplitDnsPolicy {
+            enabled: true,
+            suffixes: vec!["home.example".into()],
+            home_resolver: Some("10.0.0.1".parse().unwrap()),
+            local_rule_id: None,
+            home_tunnel: Some(TunnelDnsAssociation {
+                profile_id: Some(reference.profile),
+            }),
+        };
+        let using_dns = save_and_read_policy(&mut settings, using_dns).await;
+        let persisted = tokio::fs::read(&settings.path).await.unwrap();
+        settings.register_change_listener(|_| panic!("refused deletion published settings"));
+        assert!(matches!(
+            settings.delete_home_tunnel(&vault, &current).await,
+            Err(DeleteError::Conflict)
+        ));
+        assert!(matches!(
+            settings.delete_home_tunnel(&vault, &using_dns).await,
+            Err(DeleteError::SplitDnsInUse)
+        ));
+        assert_eq!(settings.local_network_access, using_dns);
+        assert_eq!(tokio::fs::read(&settings.path).await.unwrap(), persisted);
+        assert!(vault.read(reference).is_ok());
+        assert!(!settings.home_retirement_path().exists());
+    }
+
+    #[tokio::test]
+    async fn home_tunnel_delete_restart_retires_only_after_committed_removal() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let reference = install_profile(&mut settings, &vault).await;
+        let confirmed = settings.local_network_access.clone();
+        let journal = settings.home_retirement_path();
+
+        // Let the journal write succeed, then fail the settings rename.
+        settings.path = work.0.join("block-settings-rename");
+        tokio::fs::create_dir(&settings.path).await.unwrap();
+        assert!(matches!(
+            settings.delete_home_tunnel(&vault, &confirmed).await,
+            Err(DeleteError::Persistence(_))
+        ));
+        assert_eq!(settings.local_network_access, confirmed);
+        assert_eq!(
+            tokio::fs::read(&journal).await.unwrap(),
+            reference.profile.as_bytes()
+        );
+        drop(settings);
+        let mut settings = SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+        assert_eq!(settings.local_network_access, confirmed);
+        assert!(vault.read(reference).is_ok());
+
+        vault.1.store(true, Ordering::Relaxed);
+        assert!(matches!(
+            settings.delete_home_tunnel(&vault, &confirmed).await,
+            Err(DeleteError::Vault(_))
+        ));
+        assert!(settings.local_network_access.home_tunnels.is_empty());
+        assert!(journal.exists() && vault.read(reference).is_ok());
+        let settings_path = settings.path.clone();
+        drop(settings);
+
+        // A read failure falls back in memory but cannot prove deletion to the vault.
+        let deleted = tokio::fs::read(&settings_path).await.unwrap();
+        tokio::fs::write(&settings_path, b"invalid settings")
+            .await
+            .unwrap();
+        vault.1.store(false, Ordering::Relaxed);
+        SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+        assert_eq!(
+            tokio::fs::read(&settings_path).await.unwrap(),
+            b"invalid settings"
+        );
+        assert!(journal.exists() && vault.read(reference).is_ok());
+        tokio::fs::write(&settings_path, deleted).await.unwrap();
+
+        let restarted = SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+        assert!(restarted.local_network_access.home_tunnels.is_empty());
+        assert!(vault.read(reference).is_err());
+        assert!(!journal.exists());
     }
 
     #[tokio::test]
@@ -320,6 +650,63 @@ mod tests {
             persister
                 .read_home_credentials(&vault, second.profile)
                 .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn home_tunnel_controls_keep_the_installed_credential_pair() {
+        let work = TestSettingsDir::new();
+        let mut persister = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let credentials = || Credentials::new(&[42; 32], Some(&[43; 32]));
+        let empty = persister.local_network_access.clone();
+        persister
+            .save_home_tunnel(&vault, profile(), credentials(), &empty)
+            .await
+            .unwrap();
+        let current = persister.local_network_access.clone();
+        let reference = CredentialRef::from(&current.home_tunnels[0]);
+        let mut updated = current.clone();
+        updated.home_tunnels[0].enabled = true;
+        updated.home_tunnels[0].routed_prefixes = vec!["192.168.101.0/24".parse().unwrap()];
+        assert!(
+            persister
+                .set_local_network_access(updated.clone(), None)
+                .await
+                .is_err()
+        );
+        assert!(
+            persister
+                .set_local_network_access(updated.clone(), Some(empty))
+                .await
+                .is_err()
+        );
+        let mut replaced = updated.clone();
+        replaced.home_tunnels[0].secret_ref = Uuid::new_v4();
+        assert!(
+            persister
+                .set_local_network_access(replaced, Some(current.clone()))
+                .await
+                .is_err()
+        );
+        assert_eq!(persister.local_network_access, current);
+        assert!(
+            persister
+                .set_local_network_access(updated.clone(), Some(current))
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            SettingsPersister::load(&work.0).await.local_network_access,
+            updated,
+        );
+        assert_eq!(vault.0.lock().unwrap().len(), 1);
+        assert_eq!(
+            persister
+                .read_home_credentials(&vault, reference.profile)
+                .unwrap()
+                .as_bytes(),
+            credentials().as_bytes(),
         );
     }
 

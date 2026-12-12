@@ -4,29 +4,20 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.util.UUID
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
 import net.mullvad.mullvadvpn.lib.common.toLc
-import net.mullvad.mullvadvpn.lib.model.ConnectedWifi
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
-import net.mullvad.mullvadvpn.lib.model.WifiUnknownReason
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 
 class LocalNetworkSharingViewModel(
@@ -42,29 +33,37 @@ class LocalNetworkSharingViewModel(
         savedStateHandle.getStateFlow<LocalRuleDeleteTarget?>("local-rule-delete", null)
     private val saving = MutableStateFlow(false)
 
-    /** Saving, or either editor is open: nothing else may start. */
+    private val localEditorOpen: Boolean
+        get() = editor.value.draft != null || deleteTarget.value != null
+
+    private val editorOpen: Boolean
+        get() = localEditorOpen || dnsEditor.value.draft != null || home.state.value != null
+
+    /** One editor or save at a time. */
     private val occupied: Boolean
-        get() = saving.value || editor.value.draft != null || dnsEditor.value.draft != null
+        get() = saving.value || editorOpen
 
     private val error = MutableStateFlow<Int?>(null)
     private val effects = Channel<LocalNetworkSharingSideEffect>(Channel.BUFFERED)
     val uiSideEffect = effects.receiveAsFlow()
-    private var wifiRequests = 0L
     private val policyChanges =
         LocalPolicyChanges(
             settingsRepository,
             viewModelScope,
             saving,
             error,
-            { editor.value.draft != null || dnsEditor.value.draft != null },
-        ) { closeEditor, requestWifi ->
-            if (closeEditor) {
-                // Only one editor can be open; a successful save closes it.
-                savedStateHandle.setRuleEditor(LocalEditorState())
-                savedStateHandle[SPLIT_DNS_EDITOR_KEY] = SplitDnsEditorState()
-            }
-            requestWifi?.let { effects.send(LocalNetworkSharingSideEffect(it)) }
-        }
+            { editorOpen },
+        )
+
+    private val home =
+        HomeTunnelSettings(
+            settingsRepository,
+            viewModelScope,
+            saving,
+            error,
+            { localEditorOpen || dnsEditor.value.draft != null },
+            policyChanges,
+        )
 
     /** Split DNS draft and actions; shares this screen's saving, error and policy transaction. */
     private val splitDns =
@@ -73,77 +72,34 @@ class LocalNetworkSharingViewModel(
             savedStateHandle,
             saving,
             error,
-            { editor.value.draft != null },
+            { localEditorOpen || home.state.value != null },
             policyChanges,
         )
 
+    private val wifi =
+        LocalWifiEditor(
+            settingsRepository,
+            viewModelScope,
+            editor,
+            savedStateHandle::setRuleEditor,
+        ) {
+            effects.send(LocalNetworkSharingSideEffect(true))
+        }
+
     init {
-        viewModelScope.launch {
-            editor
-                .map { it.draft != null }
-                .distinctUntilChanged()
-                .collectLatest { open ->
-                    if (open) settingsRepository.observeLocalNetworkForEditor()
-                }
-        }
-        viewModelScope.launch {
-            // One deadline per waiting request. Closing or replacing the draft, a manual Wi-Fi
-            // edit or an answer ends the wait and cancels it. Expiry only explains the delay:
-            // the request stays, so a later fresh name still fills this draft.
-            editor
-                .map { if (it.waitingForWifi) it.wifiRequest else null }
-                .distinctUntilChanged()
-                .collectLatest { request ->
-                    // A null request still arrives here, so ending the wait cancels the delay.
-                    if (request != null) {
-                        delay(WIFI_ANSWER_DEADLINE)
-                        val edit = editor.value
-                        val wifi = settingsRepository.localNetworkStatus.value?.currentWifi
-                        val pending =
-                            wifi == null ||
-                                (wifi as? ConnectedWifi.Unknown)?.reason ==
-                                    WifiUnknownReason.Pending
-                        if (edit.waitingForWifi && edit.wifiRequest == request && pending)
-                            savedStateHandle.setRuleEditor(
-                                edit.copy(wifiMessage = R.string.local_access_wifi_not_available)
-                            )
-                    }
-                }
-        }
-        viewModelScope.launch {
-            combine(settingsRepository.localNetworkStatus, editor) { status, edit ->
-                    status?.currentWifi to edit.waitingForWifi
-                }
-                .collect { (wifi, waiting) ->
-                    // A request made while Wi-Fi was pending or not permitted completes from the
-                    // next fresh status. The flag lives in this draft's editor state, so a new,
-                    // closed or edited draft never takes the answer.
-                    val edit = editor.value
-                    if (!waiting || !edit.waitingForWifi || edit.draft == null) return@collect
-                    when {
-                        wifi is ConnectedWifi.Known -> fillConnectedWifi(wifi)
-                        wifi is ConnectedWifi.Unknown && !wifi.reason.awaitsWifi() ->
-                            savedStateHandle.setRuleEditor(
-                                edit.copy(
-                                    waitingForWifi = false,
-                                    wifiMessage = wifi.reason.message(),
-                                )
-                            )
-                    }
-                }
-        }
+        addCloseable(home)
     }
 
     val uiState =
         combine(
                 settingsRepository.settingsUpdates.filterNotNull(),
                 settingsRepository.localNetworkStatus,
+                settingsRepository.homeTunnelStatus,
                 combine(editor, deleteTarget, dnsEditor) { edit, target, dns ->
                     Triple(edit, target, dns)
                 },
-                saving,
-                error,
-            ) { settings, status, editors, busy, failure ->
+                combine(saving, error, home.state, ::Triple),
+            ) { settings, status, homeStatus, editors, (busy, failure, homeEditor) ->
                 LocalNetworkSharingUiState(
                         lanSharingEnabled = settings.allowLan,
                         isModal = isModal,
@@ -155,6 +111,8 @@ class LocalNetworkSharingViewModel(
                         error = failure,
                         deleteTarget = editors.second,
                         splitDnsEditor = editors.third,
+                        homeEditor = homeEditor,
+                        homeTunnelStatus = homeStatus,
                     )
                     .toLc<Boolean, LocalNetworkSharingUiState>()
             }
@@ -165,7 +123,7 @@ class LocalNetworkSharingViewModel(
             )
 
     fun setLocalNetworkSharingEnabled(enable: Boolean) {
-        viewModelScope.launch { settingsRepository.setLocalNetworkSharing(enable) }
+        if (!occupied) policyChanges.save { settingsRepository.setLocalNetworkSharing(enable) }
     }
 
     fun edit(rule: LocalBypassRule?) {
@@ -199,18 +157,25 @@ class LocalNetworkSharingViewModel(
         }
     }
 
-    fun discard() = savedStateHandle.setRuleEditor(LocalEditorState())
+    fun discard() {
+        if (!saving.value) savedStateHandle.setRuleEditor(LocalEditorState())
+    }
 
     fun keepEditing() = savedStateHandle.setRuleEditor(editor.value.copy(confirmDiscard = false))
 
     fun save() {
-        val rule = editor.value.draft?.rule()
+        val draft = editor.value.draft ?: return
+        val rule = draft.rule()
         if (rule == null) {
             error.value = R.string.local_access_invalid_rule
             return
         }
-        policyChanges.change(closeEditor = true, requestWifi = rule.ssidIds.isNotEmpty()) { current
-            ->
+        policyChanges.change(
+            onEditorSaved = {
+                savedStateHandle.setRuleEditor(LocalEditorState())
+                effects.send(LocalNetworkSharingSideEffect(rule.ssidIds.isNotEmpty()))
+            }
+        ) { current ->
             current.copy(
                 rules =
                     if (current.rules.any { it.id == rule.id })
@@ -230,8 +195,12 @@ class LocalNetworkSharingViewModel(
         splitDns.handle(action)
     }
 
+    fun onHomeTunnel(action: HomeTunnelAction) {
+        home.handle(action)
+    }
+
     fun requestDelete(rule: LocalBypassRule?) {
-        if (occupied) return
+        if (saving.value || (rule != null && occupied)) return
         val current =
             settingsRepository.settingsUpdates.value?.localNetworkAccess?.rules?.find {
                 it.id == rule?.id
@@ -241,87 +210,19 @@ class LocalNetworkSharingViewModel(
         }
     }
 
-    fun delete(id: UUID) = policyChanges.change {
+    fun delete(id: UUID) {
+        val target = deleteTarget.value
+        if (target != null && target.id != id.toString()) return
         requestDelete(null)
-        it.copy(rules = it.rules.filterNot { rule -> rule.id == id })
+        policyChanges.change { it.copy(rules = it.rules.filterNot { rule -> rule.id == id }) }
     }
 
-    fun useConnectedWifi() {
-        val wifi = settingsRepository.localNetworkStatus.value?.currentWifi
-        if (wifi is ConnectedWifi.Known) fillConnectedWifi(wifi)
-        else {
-            val edit = editor.value
-            val draft = edit.draft ?: return
-            val reason = (wifi as? ConnectedWifi.Unknown)?.reason ?: WifiUnknownReason.Pending
-            val missing = reason == WifiUnknownReason.PermissionMissing
-            savedStateHandle.setRuleEditor(
-                edit.copy(
-                    draft =
-                        if (draft.wifiNames.isEmpty())
-                            draft.copy(wifiNames = listOf(LocalWifiDraft("")))
-                        else draft,
-                    waitingForWifi = reason.awaitsWifi(),
-                    wifiMessage = reason.message(),
-                    wifiRequest = ++wifiRequests,
-                )
-            )
-            if (missing) viewModelScope.launch { effects.send(LocalNetworkSharingSideEffect(true)) }
-        }
-    }
-
-    private fun fillConnectedWifi(wifi: ConnectedWifi.Known) {
-        val edit = editor.value
-        val draft = edit.draft ?: return
-        val names = draft.wifiNames.toMutableList()
-        val blank = names.indexOfFirst { it.text.isEmpty() }
-        when {
-            names.any { it.identity() == wifi.ssid } -> Unit
-            blank >= 0 -> names[blank] = LocalWifiDraft.from(wifi.ssid)
-            names.size < LocalNetworkAccess.MAX_SSIDS_PER_RULE ->
-                names.add(LocalWifiDraft.from(wifi.ssid))
-            else -> {
-                savedStateHandle.setRuleEditor(
-                    edit.copy(
-                        waitingForWifi = false,
-                        wifiMessage = R.string.local_access_wifi_limit,
-                    )
-                )
-                return
-            }
-        }
-        savedStateHandle.setRuleEditor(
-            edit.copy(
-                draft = draft.copy(wifiNames = names),
-                waitingForWifi = false,
-                wifiMessage = null,
-            )
-        )
-    }
+    fun useConnectedWifi() = wifi.useConnectedWifi()
 }
 
 private fun SavedStateHandle.setRuleEditor(value: LocalEditorState) {
     this["local-rule-editor"] = value
 }
-
-/**
- * Android reports current networks right after registration (milliseconds; about a second on a
- * loaded emulator). Five seconds leaves headroom for a slow binder or emulator while still telling
- * the user soon that the name can be typed in.
- */
-private val WIFI_ANSWER_DEADLINE = 5.seconds
-
-/** Observation that has not answered yet, or awaits access the user is being asked for. */
-private fun WifiUnknownReason.awaitsWifi() =
-    this == WifiUnknownReason.Pending || this == WifiUnknownReason.PermissionMissing
-
-internal fun WifiUnknownReason.message(): Int =
-    when (this) {
-        WifiUnknownReason.PermissionMissing -> R.string.local_access_fine_missing
-        WifiUnknownReason.LocationOff -> R.string.local_access_wifi_location_off
-        WifiUnknownReason.NotOnWifi -> R.string.local_access_not_on_wifi
-        WifiUnknownReason.MultipleWifi -> R.string.local_access_multiple_wifi
-        WifiUnknownReason.Pending -> R.string.local_access_waiting_wifi
-    }
 
 internal fun SetLocalNetworkAccessError.message(): Int =
     when (this) {

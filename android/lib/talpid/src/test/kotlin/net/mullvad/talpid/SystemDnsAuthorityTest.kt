@@ -87,10 +87,13 @@ class SystemDnsAuthorityTest {
                     true
                 },
                 supported = false,
+                observeForDaemon = true,
             )
         ready(authority = unsupported)
+        val physical = checkNotNull(unsupported.ownSnapshot())
+        assertEquals(listOf(dns), physical.dnsServers)
         assertNull(unsupported.snapshot())
-        assertFalse(unsupported.current(1))
+        assertFalse(unsupported.current(physical.token))
         assertEquals(0, protects)
     }
 }

@@ -84,10 +84,11 @@ private fun LocalPolicyBody(
         state.saving -> Text(stringResource(R.string.local_access_saving))
         state.editor.draft != null -> LocalRuleEditorControls(state, actions)
         dnsDraft != null ->
-            SplitDnsEditorControls(dnsDraft, state.policy.rules, true, actions.splitDns.onUpdate)
+            SplitDnsEditorControls(dnsDraft, state.policy, true, actions.splitDns.onUpdate)
         else -> {
             state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             if (state.policyEditable) LocalRuleList(state, actions)
+            HomeTunnelSection(state, actions.home)
             SplitDnsSection(state, actions.splitDns, sdkInt)
         }
     }
@@ -256,7 +257,7 @@ internal fun LocalRuleInactiveReason?.isMissingPermission(): Boolean =
         this == LocalRuleInactiveReason.BackgroundLocationMissing
 
 @Composable
-private fun LocalPolicyConfirmation(
+internal fun LocalPolicyConfirmation(
     title: Int,
     confirm: Int,
     onConfirm: () -> Unit,

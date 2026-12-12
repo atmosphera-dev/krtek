@@ -86,6 +86,19 @@ impl Vault for AndroidVault {
             Ok(())
         });
     }
+
+    fn retire_profile(&self, profile: uuid::Uuid) -> Result<(), Unavailable> {
+        self.call(|env| {
+            let id = env.new_string(profile.to_string())?;
+            env.call_method(
+                self.adapter.as_obj(),
+                "retireProfile",
+                "(Ljava/lang/String;)V",
+                &[JValue::Object(id.into())],
+            )?;
+            Ok(())
+        })
+    }
 }
 
 fn label(reference: CredentialRef) -> String {

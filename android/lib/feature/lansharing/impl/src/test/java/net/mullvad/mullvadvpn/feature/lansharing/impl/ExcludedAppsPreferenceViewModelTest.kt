@@ -43,6 +43,7 @@ class ExcludedAppsPreferenceViewModelTest {
         mockk<SettingsRepository> {
             every { settingsUpdates } returns settings
             every { localNetworkStatus } returns MutableStateFlow<LocalNetworkStatus?>(null)
+            every { homeTunnelStatus } returns MutableStateFlow(null)
             coEvery { observeLocalNetworkForEditor() } coAnswers
                 {
                     kotlinx.coroutines.awaitCancellation()

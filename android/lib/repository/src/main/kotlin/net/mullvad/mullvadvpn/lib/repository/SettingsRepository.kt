@@ -44,6 +44,9 @@ class SettingsRepository(
     val localNetworkStatus
         get() = managementService.localNetworkStatus
 
+    val homeTunnelStatus
+        get() = managementService.homeTunnelStatus
+
     private val localEditorLock = Any()
     private var localEditors = 0
     private val editorRequests = MutableStateFlow(LocalNetworkEditorRequest(0L, false))
@@ -138,6 +141,9 @@ class SettingsRepository(
         policy: LocalNetworkAccess,
         expected: LocalNetworkAccess? = null,
     ) = managementService.setLocalNetworkAccess(policy, expected)
+
+    suspend fun deleteHomeTunnel(expected: LocalNetworkAccess) =
+        managementService.deleteHomeTunnel(expected)
 
     suspend fun previewHomeImport(manual: HomeImportSource.Manual) =
         managementService.previewHomeImport(manual)

@@ -8,6 +8,7 @@ data class LocalNetworkAccess(
     val rules: List<LocalBypassRule> = emptyList(),
     val skipLocalRulesForExcludedApps: Boolean = true,
     val splitDns: SplitDnsPolicy = SplitDnsPolicy(),
+    val homeTunnels: List<HomeTunnel> = emptyList(),
 ) {
     fun validationError(): LocalPolicyValidationError? =
         when {
@@ -22,7 +23,8 @@ data class LocalNetworkAccess(
                 LocalPolicyValidationError.TooManySsids
             rules.any { it.enabled && it.cidrs.isEmpty() } ->
                 LocalPolicyValidationError.EmptyEnabledRule
-            splitDns.validationError(rules) != null -> LocalPolicyValidationError.InvalidSplitDns
+            splitDns.validationError(rules, homeTunnels) != null ->
+                LocalPolicyValidationError.InvalidSplitDns
             else -> null
         }
 

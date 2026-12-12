@@ -46,6 +46,8 @@ pub(super) struct UdpQuery {
     error: Option<ResponseCode>,
 }
 
+pub(super) type PinnedUdp = Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>>;
+
 /// Only call with a checksum-validated, complete UDP payload and the resolver
 /// list belonging to the same capture generation. No Home eligibility decision
 /// occurs here: a listed name stays intercepted even when Home is ineligible.
@@ -194,13 +196,32 @@ impl HomeUdpOutput {
             self.output.take();
             return Ok(false);
         }
+        let mut stale = false;
         let result = authority.with_current(|_, _, _| {
             output.write_output(sink.identity().mtu, |bytes| {
-                self.capture
-                    .with_sink(sink, || write(bytes))
-                    .map_err(|_| std::io::Error::other("DNS capture sink retired"))?
+                if let Some((context, scope)) = authority.leases[0]
+                    .as_ref()
+                    .and_then(|lease| lease.output_fence())
+                {
+                    if sink.same_sink(context.sink())
+                        && let Ok(Some(result)) =
+                            context.with_current(|| scope.with_current(|| write(bytes)))
+                    {
+                        return result;
+                    }
+                    stale = true;
+                    Err(std::io::Error::other("Home DNS authority retired"))
+                } else {
+                    self.capture
+                        .with_sink(sink, || write(bytes))
+                        .map_err(|_| std::io::Error::other("DNS capture sink retired"))?
+                }
             })
         });
+        if stale {
+            self.output.take();
+            return Ok(false);
+        }
         let drained = !output.has_output();
         match result {
             Err(_) => {
@@ -260,9 +281,34 @@ impl UdpQuery {
     /// lease, including the UDP lease when Home TC requires a TCP exchange.
     /// Denied/unavailable paths produce SERVFAIL; retirement suppresses the whole
     /// result rather than allowing a successor path to revive this query.
+    pub(super) fn pin_udp(
+        &self,
+        path: Option<&dyn HomeDnsPath>,
+        capture: &RelayCapture,
+    ) -> PinnedUdp {
+        if self.error.is_some() {
+            return None;
+        }
+        path?.pin_udp(&self.context, self.client, capture)
+    }
+
+    #[cfg(test)]
     pub(super) async fn answer(
         self,
         path: Option<&dyn HomeDnsPath>,
+        timeout: Duration,
+        tcp_retry: bool,
+        injection_limit: u16,
+        buffers: &dyn RelayBufferAllocator,
+    ) -> Result<HomeUdpReply, ExchangeError> {
+        self.answer_admitted(path, None, timeout, tcp_retry, injection_limit, buffers)
+            .await
+    }
+
+    pub(super) async fn answer_admitted(
+        self,
+        path: Option<&dyn HomeDnsPath>,
+        mut pinned: PinnedUdp,
         timeout: Duration,
         tcp_retry: bool,
         injection_limit: u16,
@@ -274,19 +320,28 @@ impl UdpQuery {
             .try_reserve(2 * (usize::from(u16::MAX) + 1) + BUFFER_OVERHEAD)
             .map_err(|_| ExchangeError::Io(std::io::ErrorKind::OutOfMemory.into()))?;
         let client = self.client;
+        let fixed = pinned.is_some();
         let mut leases: [Option<Arc<dyn HomeDnsQuery>>; 2] = [None, None];
         let reply = self
             .answer_with(
                 |protocol, message| {
                     let previous = leases[0].clone();
-                    let query = if leases.iter().flatten().all(|lease| lease.current()) {
+                    let retry_pinned = fixed && protocol == Protocol::Tcp;
+                    let query = if retry_pinned {
+                        previous.clone().ok_or(ExchangeError::Closed)
+                    } else if fixed {
+                        pinned
+                            .take()
+                            .unwrap_or(Err(ExchangeError::Closed))
+                            .map(Arc::<dyn HomeDnsQuery>::from)
+                    } else if leases.iter().flatten().all(|lease| lease.current()) {
                         path.ok_or(ExchangeError::Closed)
                             .and_then(|path| path.authorize(&self.context, client, protocol))
                             .map(Arc::<dyn HomeDnsQuery>::from)
                     } else {
                         Err(ExchangeError::Closed)
                     };
-                    if let Ok(query) = &query {
+                    if !retry_pinned && let Ok(query) = &query {
                         let index = match protocol {
                             Protocol::Udp => 0,
                             Protocol::Tcp => 1,
@@ -297,14 +352,20 @@ impl UdpQuery {
                         let query = query?;
                         tokio::select! {
                             biased;
-                            _ = async {
-                                match previous {
+                             _ = async {
+                                 match previous.filter(|_| !retry_pinned) {
                                     Some(query) => query.retired().await,
                                     None => std::future::pending().await,
                                 }
                             } => Err(ExchangeError::Closed),
                             _ = query.retired() => Err(ExchangeError::Closed),
-                            result = query.exchange(timeout, message) => result,
+                             result = async {
+                                 if retry_pinned {
+                                     query.retry_tcp(timeout, message).await
+                                 } else {
+                                     query.exchange(timeout, message).await
+                                 }
+                             } => result,
                         }
                     }
                 },

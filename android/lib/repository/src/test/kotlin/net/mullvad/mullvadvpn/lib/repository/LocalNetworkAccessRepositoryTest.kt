@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.lib.grpc.ManagementService
+import net.mullvad.mullvadvpn.lib.model.DeleteHomeTunnelError
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
@@ -24,6 +25,21 @@ import org.junit.jupiter.api.Test
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LocalNetworkAccessRepositoryTest {
+    @Test
+    fun `should forward the exact deletion snapshot and retain split DNS refusal`() = runTest {
+        val expected = LocalNetworkAccess(skipLocalRulesForExcludedApps = false)
+        val refusal = DeleteHomeTunnelError.InUseBySplitDns.left()
+        val service =
+            mockk<ManagementService> {
+                every { settings } returns emptyFlow()
+                coEvery { deleteHomeTunnel(expected) } returns refusal
+            }
+        val repository = SettingsRepository(service, StandardTestDispatcher(testScheduler))
+        assertEquals(refusal, repository.deleteHomeTunnel(expected))
+        coVerify(exactly = 1) { service.deleteHomeTunnel(expected) }
+        coVerify(exactly = 0) { service.setLocalNetworkAccess(any(), any()) }
+    }
+
     @Test
     fun `should forward expected policy and retain typed command failures`() = runTest {
         val policy =

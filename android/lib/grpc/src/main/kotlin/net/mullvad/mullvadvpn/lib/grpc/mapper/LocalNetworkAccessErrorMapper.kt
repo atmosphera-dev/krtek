@@ -2,6 +2,7 @@ package net.mullvad.mullvadvpn.lib.grpc.mapper
 
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
+import net.mullvad.mullvadvpn.lib.model.DeleteHomeTunnelError
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 
 internal fun Throwable.toSetLocalNetworkAccessError(): SetLocalNetworkAccessError =
@@ -12,4 +13,11 @@ internal fun Throwable.toSetLocalNetworkAccessError(): SetLocalNetworkAccessErro
             SetLocalNetworkAccessError.Invalid
         this is IllegalArgumentException -> SetLocalNetworkAccessError.Invalid
         else -> SetLocalNetworkAccessError.Unknown(this)
+    }
+
+internal fun Throwable.toDeleteHomeTunnelError(): DeleteHomeTunnelError =
+    when ((this as? GrpcException)?.grpcStatus) {
+        GrpcStatus.ABORTED -> DeleteHomeTunnelError.Conflict
+        GrpcStatus.FAILED_PRECONDITION -> DeleteHomeTunnelError.InUseBySplitDns
+        else -> DeleteHomeTunnelError.Unknown
     }

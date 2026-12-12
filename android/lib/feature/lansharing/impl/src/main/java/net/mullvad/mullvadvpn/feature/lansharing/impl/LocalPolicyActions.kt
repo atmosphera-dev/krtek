@@ -19,6 +19,7 @@ data class LocalPolicyActions(
     val onConnectedWifi: () -> Unit = {},
     val onRequestAccess: (Boolean) -> Unit = {},
     val splitDns: SplitDnsActions = SplitDnsActions(),
+    val home: (HomeTunnelAction) -> Unit = {},
 )
 
 /** Split DNS callbacks; the section never reaches the repository or Android settings itself. */

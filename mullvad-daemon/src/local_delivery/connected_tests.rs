@@ -14,6 +14,7 @@ use std::{
 use talpid_tunnel::android_frontend::{
     CaptureConfig, FrontendOwner, FrontendPlatform, FrontendState,
 };
+use talpid_tunnel::tun_provider::PartialConfig;
 use talpid_types::capture_network::{
     CaptureExpectation, CaptureNetworkFeed, CaptureNetworkObservation, CapturePrefix,
 };
@@ -24,6 +25,7 @@ struct PacketPlatform {
     feed: Arc<CaptureNetworkFeed>,
     expected: Mutex<Option<CaptureExpectation>>,
     opened: Mutex<Vec<talpid_tunnel::tun_provider::TunConfig>>,
+    partial: Mutex<Option<PartialConfig>>,
     application_coverage: Mutex<Vec<Vec<String>>>,
     peer: Mutex<Option<std::os::unix::net::UnixDatagram>>,
     descriptors: Mutex<Vec<DescriptorEpoch>>,
@@ -119,7 +121,10 @@ impl FrontendPlatform for PacketPlatform {
             .lock()
             .unwrap()
             .push(match config {
-                CaptureConfig::Partial(config, _) => config.excluded_packages.clone(),
+                CaptureConfig::Partial(config, _) => {
+                    *self.partial.lock().unwrap() = Some(config.clone());
+                    config.excluded_packages.clone()
+                }
                 _ => config.secured_config().unwrap().excluded_packages.clone(),
             });
         if let Some(config) = config.secured_config() {
@@ -230,6 +235,11 @@ impl FrontendFactory for PacketFactory {
     type Owner = PacketOwner;
     fn supported(&self) -> bool {
         true
+    }
+    fn partial_dns(&self) -> Vec<IpAddr> {
+        // Use the production projection at the boundary where Android 9
+        // supplies no captured-system-DNS snapshot.
+        managed_platform::PlatformFactory(self.0.clone()).partial_dns()
     }
     fn partial_lockdown(&self) -> bool {
         self.0.feed.lockdown()
@@ -371,6 +381,7 @@ async fn daemon_route_handover_retains_the_partial_grant_and_same_physical_tcp_s
         feed: CaptureNetworkFeed::new(43),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
+        partial: Mutex::new(None),
         application_coverage: Mutex::new(Vec::new()),
         peer: Mutex::new(None),
         descriptors: Mutex::new(Vec::new()),
@@ -589,6 +600,7 @@ async fn managed_capture_delivers_local_nonces_and_never_relays_denied_local() {
         feed: CaptureNetworkFeed::new(41),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
+        partial: Mutex::new(None),
         application_coverage: Mutex::new(Vec::new()),
         peer: Mutex::new(None),
         descriptors: Mutex::new(Vec::new()),
@@ -778,6 +790,7 @@ async fn assigned_config_handover_retains_local_sources_and_joined_shutdown() {
         feed: CaptureNetworkFeed::new(42),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
+        partial: Mutex::new(None),
         application_coverage: Mutex::new(Vec::new()),
         peer: Mutex::new(None),
         descriptors: Mutex::new(Vec::new()),
@@ -965,6 +978,7 @@ fn release_fixture() -> (
         feed: CaptureNetworkFeed::new(44),
         expected: Mutex::new(None),
         opened: Mutex::new(Vec::new()),
+        partial: Mutex::new(None),
         application_coverage: Mutex::new(Vec::new()),
         peer: Mutex::new(None),
         descriptors: Mutex::new(Vec::new()),
@@ -2434,6 +2448,7 @@ impl Handover {
             feed: CaptureNetworkFeed::new(43),
             expected: Mutex::new(None),
             opened: Mutex::new(Vec::new()),
+            partial: Mutex::new(None),
             application_coverage: Mutex::new(Vec::new()),
             peer: Mutex::new(None),
             descriptors: Mutex::new(Vec::new()),

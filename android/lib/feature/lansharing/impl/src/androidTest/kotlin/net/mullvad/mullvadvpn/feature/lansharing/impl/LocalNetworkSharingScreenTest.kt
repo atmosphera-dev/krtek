@@ -27,6 +27,9 @@ import net.mullvad.mullvadvpn.lib.common.toLc
 import net.mullvad.mullvadvpn.lib.model.ConnectedWifi
 import net.mullvad.mullvadvpn.lib.model.ForwardingAvailability
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
+import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
+import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
+import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -86,6 +89,102 @@ class LocalNetworkSharingScreenTest {
 
         // Assert
         onNodeWithText("Local network sharing").assertExists()
+    }
+
+    @Test
+    fun homeReviewDisablesDefaultRoutesButLetsTheUserChangeSelectedRanges() = composeExtension.use {
+        val prefix = "192.168.50.0/24"
+        val routes = listOf(prefix)
+        val editor =
+            HomeTunnelEditor.Import(
+                requestId = UUID.randomUUID(),
+                mode = HomeImportMode.Paste,
+                preview =
+                    HomeImportPreview(
+                        draft = HomeImportDraft("fixture"),
+                        routedPrefixes = routes,
+                        peer =
+                            HomeImportPreview.Peer(
+                                listOf("0.0.0.0/0", "::/0", prefix),
+                                "router.example.net",
+                                51820,
+                                null,
+                            ),
+                        network =
+                            HomeImportPreview.Network(
+                                listOf("10.14.0.2/32"),
+                                null,
+                                emptyList(),
+                                emptyList(),
+                            ),
+                        ignored =
+                            listOf(HomeImportPreview.IgnoredDirective("Interface", "PostUp", 1)),
+                    ),
+                routedPrefixes = routes,
+            )
+        val actions = mutableListOf<HomeTunnelAction>()
+        initScreen(
+            state = createDefaultUiState().copy(homeEditor = editor).toLc(),
+            policyActions = LocalPolicyActions(home = { actions.add(it) }),
+        )
+        onNodeWithTag("home_tunnel_route_0.0.0.0/0").assertIsOff().assertIsNotEnabled()
+        onNodeWithTag("home_tunnel_route_::/0").assertIsOff().assertIsNotEnabled()
+        onNodeWithTag("home_tunnel_route_$prefix").performScrollTo().assertIsOn().performClick()
+        onNodeWithTag("home_tunnel_save").performClick()
+        assertEquals(
+            listOf(
+                HomeTunnelAction.UpdateRoutes(emptyList()),
+                HomeTunnelAction.ConfirmImport(editor.requestId),
+            ),
+            actions,
+        )
+    }
+
+    @Test
+    fun homeImportSheetDispatchesTheChosenMethod() = composeExtension.use {
+        val actions = mutableListOf<HomeTunnelAction>()
+        initScreen(policyActions = LocalPolicyActions(home = { actions.add(it) }))
+        onNodeWithTag("home_tunnel_delete").assertDoesNotExist()
+        onNodeWithTag("home_tunnel_add").performScrollTo().performClick()
+        onNodeWithText(copy(R.string.home_tunnel_paste)).performClick()
+        assertEquals(listOf(HomeTunnelAction.BeginImport(HomeImportMode.Paste)), actions)
+    }
+
+    @Test
+    fun configuredHomeDeletesOnlyAfterConfirmation() = composeExtension.use {
+        val ranges = listOf("10.14.0.0/24")
+        val profile =
+            HomeTunnel(
+                id = UUID.randomUUID(),
+                enabled = false,
+                routedPrefixes = ranges,
+                peer =
+                    HomeTunnel.Peer(
+                        ranges,
+                        "router.example.net",
+                        51820,
+                        List(32) { 1.toByte() },
+                        null,
+                    ),
+                network = HomeTunnel.Network(listOf("10.14.0.2/24"), null, emptyList()),
+                secretRef = UUID.randomUUID(),
+            )
+        val policy = LocalNetworkAccess(homeTunnels = listOf(profile))
+        val actions = mutableListOf<HomeTunnelAction>()
+        initScreen(
+            state = createDefaultUiState().copy(policy = policy).toLc(),
+            policyActions = LocalPolicyActions(home = { actions.add(it) }),
+        )
+        val delete = onNodeWithTag("home_tunnel_delete")
+        delete.performScrollTo().performClick()
+        onNodeWithText(copy(R.string.home_tunnel_delete_title)).assertIsDisplayed()
+        assertTrue(actions.isEmpty())
+        onNodeWithTag("local_access_dialog_cancel").performClick()
+        onNodeWithText(copy(R.string.home_tunnel_delete_title)).assertDoesNotExist()
+        assertTrue(actions.isEmpty())
+        delete.performClick()
+        onNodeWithTag("local_access_dialog_confirm").performClick()
+        assertEquals(listOf(HomeTunnelAction.Delete(policy)), actions)
     }
 
     @Test

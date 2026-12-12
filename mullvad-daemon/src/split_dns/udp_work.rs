@@ -120,12 +120,14 @@ impl HomeUdpWork {
         }
         // A mismatched decoded request must not even authorize upstream I/O.
         query.check_input(&input)?;
+        let pinned = query.pin_udp(self.path.as_deref(), &self.capture);
         let path = self.path.clone();
         let buffers = self.buffers.clone();
         let answer = async move {
             query
-                .answer(
+                .answer_admitted(
                     path.as_deref(),
+                    pinned,
                     timeout,
                     tcp_retry,
                     injection_limit,

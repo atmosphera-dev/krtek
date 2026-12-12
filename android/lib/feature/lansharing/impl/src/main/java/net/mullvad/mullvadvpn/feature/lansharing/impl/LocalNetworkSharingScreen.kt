@@ -98,6 +98,7 @@ fun SharedTransitionScope.LocalNetworkSharing(
             onCancelDelete = { viewModel.requestDelete(null) },
             onConnectedWifi = viewModel::useConnectedWifi,
             onRequestAccess = requestAccess,
+            home = viewModel::onHomeTunnel,
             splitDns =
                 SplitDnsActions(
                     onEnabled = { viewModel.onSplitDns(SplitDnsAction.Enabled(it)) },
@@ -136,10 +137,17 @@ fun LocalNetworkSharingScreen(
 ) {
     val content = (state as? Lc.Content)?.value
     val editing = content?.editing == true
-    // The rule editor and the split DNS editor are never open together.
-    val closeEditor =
-        if (content?.editor?.draft == null) policyActions.splitDns.onClose
-        else policyActions.onClose
+    val homeEditor = content?.homeEditor
+    val closeEditor: () -> Unit =
+        when (homeEditor) {
+            is HomeTunnelEditor.Import -> ({
+                    policyActions.home(HomeTunnelAction.CancelImport(homeEditor.requestId))
+                })
+            is HomeTunnelEditor.Routes -> ({ policyActions.home(HomeTunnelAction.CloseRoutes) })
+            null ->
+                if (content?.editor?.draft == null) policyActions.splitDns.onClose
+                else policyActions.onClose
+        }
     val onBack = { if (editing) closeEditor() else onBackClick() }
     BackHandler(enabled = editing, onBack = closeEditor)
     ScaffoldWithSmallTopBar(
@@ -153,6 +161,17 @@ fun LocalNetworkSharingScreen(
             }
         },
     ) { contentModifier ->
+        if (content != null && homeEditor != null) {
+            HomeTunnelEditorPane(
+                homeEditor,
+                content.saving,
+                content.error,
+                policyActions.home,
+                onBack,
+                contentModifier,
+            )
+            return@ScaffoldWithSmallTopBar
+        }
         val scrollState = rememberScrollState()
         Column(modifier = contentModifier) {
             Column(

@@ -3,6 +3,7 @@
 use std::{
     io,
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 use gotatun::{
@@ -12,7 +13,15 @@ use gotatun::{
     udp::UdpTransportFactory,
     x25519::StaticSecret,
 };
-use talpid_netstack::address_translation::{Direction, TargetConfig, TargetPacketPath};
+use talpid_netstack::{
+    address_translation::{Direction, TargetConfig, TargetPacketPath},
+    home_tcp_ports::TcpPorts,
+    home_udp_packet::{
+        HomeUdpInput, allow_private_dns_outbound, rewrite_dns_app_outbound, rewrite_dns_inbound,
+    },
+    home_udp_ports::{Namespace, PortAttempt},
+    smoltcp_network::{self, SmoltcpIpRecv, SmoltcpIpSend, SmoltcpNetworkGuard},
+};
 #[cfg(test)]
 use talpid_tunnel::packet_attachment::CaptureReceipt;
 use talpid_tunnel::packet_attachment::{
@@ -22,15 +31,18 @@ use talpid_tunnel::packet_attachment::{
 use talpid_types::{
     home_network::HomeNetwork,
     net::wireguard::{PeerConfig, PrivateKey},
-    relay_flow::{RelayAttempt, RelayBufferAllocator, RelaySources},
+    relay_flow::{RelayAttempt, RelayBufferAllocator, RelayFlowError, RelayPacket, RelaySources},
 };
+use zerocopy::IntoBytes;
 
 use super::{SourceFilter, to_gotatun_peer};
 
+mod dns_udp;
 mod roaming;
+pub use dns_udp::{HomeUdpConfig, HomeUdpEndpoint, HomeUdpLease};
 #[cfg(test)]
 pub(super) use roaming::Platform;
-pub use roaming::{HomeRoaming, HomeRoamingConfig};
+pub use roaming::{HomeCarrierStatus, HomeRoaming, HomeRoamingConfig};
 
 /// Runtime configuration after resolving the endpoint on the selected physical network.
 pub struct HomeDeviceConfig {
@@ -69,6 +81,8 @@ pub struct HomeDevice<Udp: UdpTransportFactory> {
     control: DetachOnDrop,
     _retire: Option<Arc<dyn Fn() + Send + Sync>>,
     device: Device<(Udp, HomeSend, SourceFilter<HomeReceive>)>,
+    dns: Option<HomeUdpEndpoint>,
+    stack: Option<SmoltcpNetworkGuard>,
 }
 
 struct HomeTransport {
@@ -150,6 +164,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
             transport.into(),
             config,
             Activation::Fixture(receipt),
+            None,
             |_| udp,
         )
         .await
@@ -160,6 +175,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         transport: HomeTransport,
         config: HomeDeviceConfig,
         activation: Activation<'_>,
+        dns_config: Option<&HomeUdpConfig>,
         udp: impl FnOnce(Arc<AttemptControl>) -> Udp,
     ) -> Result<Self, StartError> {
         let HomeDeviceConfig {
@@ -190,6 +206,37 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         )
         .map_err(|_| StartError::PacketPath)?;
         let path = Arc::new(Mutex::new(path));
+        let ports = dns_config.map(|dns| dns.ports.attempt(dns.resolver, Instant::now()));
+        let tcp = dns_config.map(|dns| dns.tcp.attempt(dns.resolver, Instant::now()));
+        let namespace = dns_config.and_then(|dns| {
+            let resolver = dns.resolver?;
+            let assigned = if resolver.is_ipv4() {
+                assigned.ipv4?.into()
+            } else {
+                assigned.ipv6?.into()
+            };
+            Some(Namespace { assigned, resolver })
+        });
+        let mut stack = None;
+        let (mut dns, mut private_recv, mut private_send) = (None, None, None);
+        if let (Some(namespace), Some(ports), Some(tcp)) = (namespace, ports.as_ref(), tcp.as_ref())
+        {
+            match smoltcp_network::home_dns_network(assigned, mtu, &*broker.control_buffers()) {
+                Ok((handle, recv, send, guard)) => {
+                    dns = Some(HomeUdpEndpoint {
+                        control: control.clone(),
+                        stack: handle,
+                        ports: ports.clone(),
+                        tcp: tcp.clone(),
+                        namespace,
+                    });
+                    private_recv = Some(recv);
+                    private_send = Some(send);
+                    stack = Some(guard);
+                }
+                Err(_) => log::warn!("Home DNS stack storage unavailable"),
+            }
+        }
         let mut peer = to_gotatun_peer(&peer, None);
         peer.keepalive = keepalive.filter(|seconds| *seconds != 0);
         let device = DeviceBuilder::new()
@@ -200,6 +247,11 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
                 HomeSend {
                     transport: send,
                     path: path.clone(),
+                    attempt: attempt.clone(),
+                    ports: ports.clone(),
+                    tcp: tcp.clone(),
+                    private: private_send,
+                    mtu,
                 },
                 SourceFilter::new(
                     HomeReceive {
@@ -207,23 +259,38 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
                         path,
                         buffers,
                         mtu,
+                        attempt,
+                        control: control.clone(),
+                        ports,
+                        tcp,
+                        private: private_recv,
                     },
                     assigned.ipv4,
                     assigned.ipv6,
                 ),
             )
             .build()
-            .await
-            .map_err(StartError::Device)?;
+            .await;
+        let device = match device {
+            Ok(device) => device,
+            Err(error) => {
+                control.detach();
+                stop_stack(&mut stack).await;
+                return Err(StartError::Device(error));
+            }
+        };
         if let Err(error) = activation.activate(control) {
             control.detach();
             device.stop().await;
+            stop_stack(&mut stack).await;
             return Err(error);
         }
         Ok(Self {
             control: detach,
             _retire: retire,
             device,
+            dns,
+            stack,
         })
     }
 
@@ -232,14 +299,23 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         self.control.0.capability()
     }
 
+    fn dns(&self) -> Option<HomeUdpEndpoint> {
+        self.dns.clone()
+    }
+
     /// Carrier activation admits packets; only an authenticated handshake establishes connectivity.
+    #[cfg(test)]
     pub async fn has_handshake(&self) -> bool {
+        self.handshake_age().await.is_some() && self.control.0.current()
+    }
+
+    async fn handshake_age(&self) -> Option<Duration> {
+        // This device has exactly one configured peer (the Home peer).
         self.device
             .read(async |device| device.peers().await)
             .await
             .iter()
-            .any(|peer| peer.stats.last_handshake.is_some())
-            && self.control.0.current()
+            .find_map(|peer| peer.stats.last_handshake)
     }
 
     /// Detach this attempt without waiting for the device tasks to stop.
@@ -248,9 +324,16 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
     }
 
     /// Revoke this attempt, then stop and join its device tasks.
-    pub async fn stop(self) {
+    pub async fn stop(mut self) {
         self.revoke();
         self.device.stop().await;
+        stop_stack(&mut self.stack).await;
+    }
+}
+
+async fn stop_stack(stack: &mut Option<SmoltcpNetworkGuard>) {
+    if let Some(stack) = stack {
+        stack.stop().await;
     }
 }
 
@@ -267,6 +350,11 @@ type PacketPath = Arc<Mutex<TargetPacketPath>>;
 struct HomeSend {
     transport: TransportSend,
     path: PacketPath,
+    attempt: RelayAttempt,
+    ports: Option<PortAttempt>,
+    tcp: Option<TcpPorts>,
+    private: Option<SmoltcpIpSend>,
+    mtu: u16,
 }
 
 impl IpSend for HomeSend {
@@ -275,7 +363,22 @@ impl IpSend for HomeSend {
             .ready()
             .await
             .map_err(|err| io::Error::new(io::ErrorKind::BrokenPipe, err))?;
-        let bytes = packet.into_bytes();
+        let mut bytes = packet.into_bytes();
+        if let Some(ports) = &self.ports {
+            match rewrite_dns_inbound(ports, self.tcp.as_ref(), &mut bytes, Instant::now()) {
+                HomeUdpInput::Drop => return Ok(()),
+                HomeUdpInput::Private => {
+                    if let Some(stack) = &self.private
+                        && bytes.len() <= usize::from(self.mtu)
+                        && let Ok(packet) = bytes.try_into_ip()
+                    {
+                        let _ = self.attempt.with_current(|| stack.try_send_packet(packet));
+                    }
+                    return Ok(());
+                }
+                HomeUdpInput::App => {}
+            }
+        }
         let result = self
             .path
             .lock()
@@ -301,6 +404,16 @@ struct HomeReceive {
     path: PacketPath,
     buffers: Arc<dyn RelayBufferAllocator>,
     mtu: u16,
+    attempt: RelayAttempt,
+    control: Arc<AttemptControl>,
+    ports: Option<PortAttempt>,
+    tcp: Option<TcpPorts>,
+    private: Option<SmoltcpIpRecv>,
+}
+
+enum Outbound {
+    App(RelayPacket),
+    Private(Packet<Ip>),
 }
 
 impl IpRecv for HomeReceive {
@@ -311,17 +424,57 @@ impl IpRecv for HomeReceive {
         loop {
             // Revocation ends this packet source. GotaTun treats BrokenPipe as
             // terminal; retryable errors would spin on the same detached attempt.
-            let packet = self
-                .transport
-                .recv()
-                .await
-                .map_err(|err| io::Error::new(io::ErrorKind::BrokenPipe, err))?;
+            let next = tokio::select! {
+                _ = self.control.cancelled() => return Err(io::ErrorKind::BrokenPipe.into()),
+                result = self.transport.recv() => Outbound::App(result.map_err(io::Error::other)?),
+                result = async {
+                    match &mut self.private {
+                        Some(stack) => stack.recv_packet().await,
+                        None => std::future::pending().await,
+                    }
+                } => Outbound::Private(result?),
+            };
+            let packet = match next {
+                Outbound::App(packet) => packet,
+                Outbound::Private(packet) => {
+                    let allowed = self.attempt.with_current(|| {
+                        self.ports.as_ref().is_some_and(|ports| {
+                            allow_private_dns_outbound(
+                                ports,
+                                self.tcp.as_ref(),
+                                packet.as_bytes(),
+                                Instant::now(),
+                            )
+                        })
+                    });
+                    if allowed == Ok(true) {
+                        return Ok(std::iter::once(packet));
+                    }
+                    tokio::task::yield_now().await;
+                    continue;
+                }
+            };
             let result = self
                 .path
                 .lock()
                 .expect("Home packet path")
                 .process_owned(packet, Direction::Outbound);
             let result = result.ok().and_then(|packet| {
+                let packet = match &self.ports {
+                    Some(ports) => packet
+                        .try_rewrite(&self.attempt, &*self.buffers, |bytes| {
+                            rewrite_dns_app_outbound(
+                                ports,
+                                self.tcp.as_ref(),
+                                bytes,
+                                Instant::now(),
+                            )
+                            .then_some(())
+                            .ok_or(RelayFlowError::Invalid)
+                        })
+                        .ok()?,
+                    None => packet,
+                };
                 talpid_netstack::raw_packet::handoff(packet, self.buffers.as_ref(), |packet| packet)
                     .ok()
             });

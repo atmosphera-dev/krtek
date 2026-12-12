@@ -3,13 +3,49 @@ package net.mullvad.mullvadvpn.lib.grpc.mapper
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import mullvad_daemon.management_interface.HomeTunnel
 import mullvad_daemon.management_interface.LocalBypassRule
 import mullvad_daemon.management_interface.LocalNetworkAccess
 import mullvad_daemon.management_interface.LocalNetworkPolicyUpdate
+import mullvad_daemon.management_interface.SplitDnsPolicy
+import mullvad_daemon.management_interface.TunnelDnsAssociation
 import okio.ByteString.Companion.toByteString
 import org.junit.jupiter.api.Test
 
 class LocalNetworkAccessMapperTest {
+    @Test
+    fun `should preserve Home host bits and incomplete or conflicting DNS associations`() {
+        val home =
+            HomeTunnel(
+                id = "00000000-0000-0000-0000-000000000002",
+                enabled = true,
+                routed_prefixes = listOf("203.0.113.0/24"),
+                peer_allowed_ips = listOf("::/0", "0.0.0.0/0"),
+                addresses = listOf("192.168.40.17/24", "fd00::3/64"),
+                endpoint_host = "home.example",
+                endpoint_port = 51820,
+                peer_public_key = ByteArray(32) { it.toByte() }.toByteString(),
+                persistent_keepalive = 0,
+                mtu = 1380,
+                dns_servers = listOf("fd00::53"),
+                secret_ref = "00000000-0000-0000-0000-000000000003",
+            )
+        val direct = "00000000-0000-0000-0000-000000000001"
+        val disabled = SplitDnsPolicy(home_tunnel = TunnelDnsAssociation())
+        val conflict =
+            SplitDnsPolicy(
+                enabled = true,
+                suffixes = listOf("home.example."),
+                home_resolver = "fd00::53",
+                local_rule_id = direct,
+                home_tunnel = TunnelDnsAssociation(profile_id = home.id),
+            )
+        for (split in listOf(disabled, conflict)) {
+            val wire = policy().copy(home_tunnels = listOf(home), split_dns = split)
+            assertEquals(wire, wire.toDomain().asExpected())
+        }
+    }
+
     private fun policy() =
         LocalNetworkAccess(
             enabled = true,

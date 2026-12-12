@@ -4,10 +4,12 @@ use std::time::Instant;
 
 use crate::{
     address_translation::{Header, ParseContext, adjusted, is_icmp_error, word},
+    home_tcp_ports::TcpPorts,
     home_udp_ports::{Inbound, Namespace, PortAttempt},
     icmp_quotation::quote_range,
 };
 
+const TCP: u8 = 6;
 const UDP: u8 = 17;
 const DNS: u16 = 53;
 
@@ -21,20 +23,50 @@ pub enum HomeUdpInput {
 /// Run after app source-address translation, just before sending on Home.
 /// False denies the packet; an unchanged packet may still record direct history.
 pub fn rewrite_app_outbound(ports: &PortAttempt, bytes: &mut [u8], now: Instant) -> bool {
+    rewrite_dns_app_outbound(ports, None, bytes, now)
+}
+
+pub fn rewrite_dns_app_outbound(
+    ports: &PortAttempt,
+    tcp: Option<&TcpPorts>,
+    bytes: &mut [u8],
+    now: Instant,
+) -> bool {
     let Ok(ip) = header(bytes, ParseContext::Received) else {
         return false;
     };
     let namespace = namespace(&ip, true);
-    match udp(&ip, bytes, true) {
-        Udp::Other => true,
-        Udp::Ambiguous => !ports.ambiguous(namespace.assigned, Some(namespace.resolver), now),
-        Udp::Dns(port) => {
+    match transport(&ip, bytes, true, tcp.is_some()) {
+        Transport::Other => true,
+        Transport::Ambiguous => !ambiguous(
+            ports,
+            tcp,
+            &ip,
+            namespace.assigned,
+            Some(namespace.resolver),
+            now,
+        ),
+        Transport::Dns(port) => {
             // With no applicable owner this is a direct request. Record even
             // a first fragment's tuple so reconfiguration cannot claim it.
-            if ip.partial() && ports.ambiguous(namespace.assigned, Some(namespace.resolver), now) {
+            if ip.partial()
+                && ambiguous(
+                    ports,
+                    tcp,
+                    &ip,
+                    namespace.assigned,
+                    Some(namespace.resolver),
+                    now,
+                )
+            {
                 return false;
             }
-            let Some(wire) = ports.outbound(namespace, word(bytes, port), now) else {
+            let original = word(bytes, port);
+            let wire = match tcp.filter(|_| ip.protocol == TCP) {
+                Some(tcp) => tcp.outbound(namespace, original, now),
+                None => ports.outbound(namespace, original, now),
+            };
+            let Some(wire) = wire else {
                 return false;
             };
             rewrite_port(bytes, &ip, 0, port, wire, None);
@@ -45,19 +77,44 @@ pub fn rewrite_app_outbound(ports: &PortAttempt, bytes: &mut [u8], now: Instant)
 
 /// Only exact, whole DNS datagrams from the private stack may go out on Home.
 pub fn allow_private_outbound(ports: &PortAttempt, bytes: &[u8], now: Instant) -> bool {
+    allow_private_dns_outbound(ports, None, bytes, now)
+}
+
+/// TCP, when supplied, must have an exact live TCP wire owner too.
+pub fn allow_private_dns_outbound(
+    ports: &PortAttempt,
+    tcp: Option<&TcpPorts>,
+    bytes: &[u8],
+    now: Instant,
+) -> bool {
     let Ok(ip) = header(bytes, ParseContext::Received) else {
         return false;
     };
-    let Udp::Dns(port) = udp(&ip, bytes, true) else {
+    let Transport::Dns(port) = transport(&ip, bytes, true, tcp.is_some()) else {
         return false;
     };
-    whole_datagram(&ip, bytes)
-        && ports.inbound(namespace(&ip, true), word(bytes, port), now) == Inbound::Private
+    let ns = namespace(&ip, true);
+    let port = word(bytes, port);
+    whole_transport(&ip, bytes)
+        && match tcp.filter(|_| ip.protocol == TCP) {
+            Some(tcp) => tcp.owns_private(ns, port),
+            None => ports.inbound(ns, port, now) == Inbound::Private,
+        }
 }
 
 /// Classify before app destination-address translation. App bytes may have
 /// their port restored. Private input is a complete reply, never a quotation.
 pub fn rewrite_inbound(ports: &PortAttempt, bytes: &mut [u8], now: Instant) -> HomeUdpInput {
+    rewrite_dns_inbound(ports, None, bytes, now)
+}
+
+/// Apply the same before-translation split to private DNS TCP segments.
+pub fn rewrite_dns_inbound(
+    ports: &PortAttempt,
+    tcp: Option<&TcpPorts>,
+    bytes: &mut [u8],
+    now: Instant,
+) -> HomeUdpInput {
     let mut start = 0;
     let mut end = bytes.len();
     let mut enclosing = None;
@@ -73,17 +130,28 @@ pub fn rewrite_inbound(ports: &PortAttempt, bytes: &mut [u8], now: Instant) -> H
             return HomeUdpInput::Drop;
         };
         let namespace = namespace(&ip, request);
-        match udp(&ip, view, request) {
-            Udp::Dns(port) => {
+        match transport(&ip, view, request, tcp.is_some()) {
+            Transport::Dns(port) => {
                 if ip.partial() {
-                    return if ports.ambiguous(namespace.assigned, Some(namespace.resolver), now) {
+                    return if ambiguous(
+                        ports,
+                        tcp,
+                        &ip,
+                        namespace.assigned,
+                        Some(namespace.resolver),
+                        now,
+                    ) {
                         HomeUdpInput::Drop
                     } else {
                         HomeUdpInput::App
                     };
                 }
                 let wire = word(view, port);
-                return match ports.inbound(namespace, wire, now) {
+                let owner = match tcp.filter(|_| ip.protocol == TCP) {
+                    Some(tcp) => tcp.inbound(namespace, wire, now),
+                    None => ports.inbound(namespace, wire, now),
+                };
+                return match owner {
                     Inbound::App(original) => {
                         rewrite_port(
                             &mut bytes[..end],
@@ -95,27 +163,27 @@ pub fn rewrite_inbound(ports: &PortAttempt, bytes: &mut [u8], now: Instant) -> H
                         );
                         HomeUdpInput::App
                     }
-                    Inbound::Private if enclosing.is_none() && whole_datagram(&ip, view) => {
+                    Inbound::Private if enclosing.is_none() && whole_transport(&ip, view) => {
                         HomeUdpInput::Private
                     }
                     Inbound::Private | Inbound::Drop => HomeUdpInput::Drop,
                 };
             }
-            Udp::Ambiguous => {
+            Transport::Ambiguous => {
                 let known_peer = (!could_hide_icmp(&ip)).then_some(namespace.resolver);
-                return if ports.ambiguous(namespace.assigned, known_peer, now) {
+                return if ambiguous(ports, tcp, &ip, namespace.assigned, known_peer, now) {
                     HomeUdpInput::Drop
                 } else {
                     HomeUdpInput::App
                 };
             }
-            Udp::Other => (),
+            Transport::Other => (),
         }
         if !could_hide_icmp(&ip) {
             return HomeUdpInput::App;
         }
         if ip.non_initial || ip.transport >= view.len().min(ip.declared) {
-            return ambiguous_quote(ports, namespace, now);
+            return ambiguous_quote(ports, tcp, namespace, now);
         }
         if !is_icmp_error(view, &ip) {
             return HomeUdpInput::App;
@@ -123,10 +191,10 @@ pub fn rewrite_inbound(ports: &PortAttempt, bytes: &mut [u8], now: Instant) -> H
         // No assembly in this layer: a fragmented error can conceal a quoted
         // port or part of a UDP checksum. A later fragment cannot be classified.
         if ip.partial() {
-            return ambiguous_quote(ports, namespace, now);
+            return ambiguous_quote(ports, tcp, namespace, now);
         }
         let Some(quote) = quote_range(&view[..view.len().min(ip.declared)], &ip) else {
-            return ambiguous_quote(ports, namespace, now);
+            return ambiguous_quote(ports, tcp, namespace, now);
         };
         if !matches!(
             view.get(quote.clone())
@@ -134,10 +202,10 @@ pub fn rewrite_inbound(ports: &PortAttempt, bytes: &mut [u8], now: Instant) -> H
                 .map(|byte| byte >> 4),
             Some(4 | 6)
         ) {
-            return ambiguous_quote(ports, namespace, now);
+            return ambiguous_quote(ports, tcp, namespace, now);
         }
         if quote.len() < if view[quote.start] >> 4 == 4 { 20 } else { 40 } {
-            return ambiguous_quote(ports, namespace, now);
+            return ambiguous_quote(ports, tcp, namespace, now);
         }
         enclosing = Some(start + ip.transport + 2);
         end = start + quote.end;
@@ -172,29 +240,50 @@ fn could_hide_next_header(ip: &Header) -> bool {
     !ip.ipv4 && (!ip.transport_known || (ip.non_initial && matches!(ip.protocol, 0 | 43 | 44 | 60)))
 }
 
-fn ambiguous_quote(ports: &PortAttempt, namespace: Namespace, now: Instant) -> HomeUdpInput {
-    if ports.ambiguous(namespace.assigned, None, now) {
+fn ambiguous(
+    udp: &PortAttempt,
+    tcp: Option<&TcpPorts>,
+    ip: &Header,
+    assigned: std::net::IpAddr,
+    peer: Option<std::net::IpAddr>,
+    now: Instant,
+) -> bool {
+    let unknown = could_hide_next_header(ip);
+    ((unknown || ip.protocol == UDP) && udp.ambiguous(assigned, peer, now))
+        || ((unknown || ip.protocol == TCP)
+            && tcp.is_some_and(|tcp| tcp.ambiguous(assigned, peer, now)))
+}
+
+fn ambiguous_quote(
+    ports: &PortAttempt,
+    tcp: Option<&TcpPorts>,
+    namespace: Namespace,
+    now: Instant,
+) -> HomeUdpInput {
+    if ports.ambiguous(namespace.assigned, None, now)
+        || tcp.is_some_and(|tcp| tcp.ambiguous(namespace.assigned, None, now))
+    {
         HomeUdpInput::Drop
     } else {
         HomeUdpInput::App
     }
 }
 
-enum Udp {
+enum Transport {
     Other,
     Ambiguous,
     Dns(usize),
 }
 
-fn udp(ip: &Header, bytes: &[u8], request: bool) -> Udp {
+fn transport(ip: &Header, bytes: &[u8], request: bool, tcp: bool) -> Transport {
     if could_hide_next_header(ip) {
-        return Udp::Ambiguous;
+        return Transport::Ambiguous;
     }
-    if ip.protocol != UDP {
-        return Udp::Other;
+    if ip.protocol != UDP && !(tcp && ip.protocol == TCP) {
+        return Transport::Other;
     }
     if !ip.transport_known || ip.non_initial || ip.transport + 4 > bytes.len().min(ip.declared) {
-        return Udp::Ambiguous;
+        return Transport::Ambiguous;
     }
     let (source, dest) = (ip.transport, ip.transport + 2);
     let (service, client) = if request {
@@ -203,16 +292,20 @@ fn udp(ip: &Header, bytes: &[u8], request: bool) -> Udp {
         (source, dest)
     };
     if word(bytes, service) != DNS {
-        return Udp::Other;
+        return Transport::Other;
     }
-    Udp::Dns(client)
+    Transport::Dns(client)
 }
 
-fn whole_datagram(ip: &Header, bytes: &[u8]) -> bool {
-    !ip.partial()
-        && ip.declared <= bytes.len()
-        && ip.transport + 8 <= ip.declared
-        && (8..=ip.declared - ip.transport).contains(&usize::from(word(bytes, ip.transport + 4)))
+fn whole_transport(ip: &Header, bytes: &[u8]) -> bool {
+    if ip.partial() || ip.declared > bytes.len() {
+        return false;
+    }
+    let len = ip.declared - ip.transport;
+    match ip.protocol {
+        TCP => len >= 20 && (20..=len).contains(&(usize::from(bytes[ip.transport + 12] >> 4) * 4)),
+        _ => len >= 8 && (8..=len).contains(&usize::from(word(bytes, ip.transport + 4))),
+    }
 }
 
 fn rewrite_port(
@@ -228,15 +321,25 @@ fn rewrite_port(
         return;
     }
     let mut outer = enclosing.map(|offset| word(bytes, offset));
-    let checksum = start + ip.transport + 6;
+    let checksum = start + ip.transport + if ip.protocol == TCP { 16 } else { 6 };
     if checksum + 2 <= bytes.len().min(start + ip.declared) {
-        let udp = word(bytes, checksum);
+        let old_checksum = word(bytes, checksum);
         // Preserve omitted IPv4 UDP checksums as well as invalid IPv6 zeros.
-        if udp != 0 {
-            let new_udp = adjusted(udp, &old.to_be_bytes(), &new.to_be_bytes());
-            let new_udp = if new_udp == 0 { u16::MAX } else { new_udp };
-            outer = outer.map(|outer| adjusted(outer, &udp.to_be_bytes(), &new_udp.to_be_bytes()));
-            bytes[checksum..checksum + 2].copy_from_slice(&new_udp.to_be_bytes());
+        if ip.protocol == TCP || old_checksum != 0 {
+            let checksum_adjusted = adjusted(old_checksum, &old.to_be_bytes(), &new.to_be_bytes());
+            let checksum_adjusted = if ip.protocol == UDP && checksum_adjusted == 0 {
+                u16::MAX
+            } else {
+                checksum_adjusted
+            };
+            outer = outer.map(|outer| {
+                adjusted(
+                    outer,
+                    &old_checksum.to_be_bytes(),
+                    &checksum_adjusted.to_be_bytes(),
+                )
+            });
+            bytes[checksum..checksum + 2].copy_from_slice(&checksum_adjusted.to_be_bytes());
         }
     }
     bytes[port..port + 2].copy_from_slice(&new.to_be_bytes());

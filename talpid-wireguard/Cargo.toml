@@ -32,6 +32,7 @@ tokio = { workspace = true, features = ["fs", "process", "rt-multi-thread"] }
 tokio-stream = { version = "0.1", features = ["io-util"] }
 tun = { workspace = true }
 tunnel-obfuscation = { path = "../tunnel-obfuscation", features = ["gotatun"] }
+zerocopy = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
 insta = { workspace = true }
@@ -46,7 +47,6 @@ netlink-packet-route = { workspace = true }
 netlink-proto = { workspace = true }
 rtnetlink = { workspace = true }
 talpid-dbus = { workspace = true }
-zerocopy = { workspace = true, features = ["derive"] }
 
 [target."cfg(unix)".dependencies]
 libc = "0.2.150"

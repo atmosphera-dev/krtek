@@ -1,0 +1,32 @@
+package net.mullvad.mullvadvpn.lib.model
+
+import java.util.UUID
+
+/** The public policy record, also part of the exact whole-policy comparison token. */
+data class HomeTunnel(
+    val id: UUID,
+    val enabled: Boolean,
+    val routedPrefixes: List<String>,
+    val peer: Peer,
+    val network: Network,
+    val secretRef: UUID,
+) {
+    data class Peer(
+        val allowedIps: List<String>,
+        val endpointHost: String,
+        val endpointPort: Int,
+        val publicKey: List<Byte>,
+        val persistentKeepalive: Int?,
+    ) {
+        override fun toString() = "HomeTunnel.Peer(redacted)"
+    }
+
+    data class Network(val addresses: List<String>, val mtu: Int?, val dnsServers: List<String>) {
+        override fun toString() = "HomeTunnel.Network(redacted)"
+    }
+
+    override fun toString() = "HomeTunnel(enabled=$enabled)"
+}
+
+/** Presence selects the tunnel path even when a disabled draft has no profile ID. */
+data class HomeTunnelDnsAssociation(val profileId: UUID?)

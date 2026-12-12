@@ -5,6 +5,8 @@
 //! caller retains that authority through final emission; transport completion is
 //! not permission to write a reply into a successor capture.
 
+#[cfg(any(target_os = "android", test))]
+use std::future::Future;
 use std::{
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -60,6 +62,58 @@ pub(super) async fn exchange<P: RuntimeProvider>(
     timeout: Duration,
     message: Message,
 ) -> Result<DnsResponse, ExchangeError> {
+    let (_, client_id, bytes) = home_request(message)?;
+    let reply = exchange_bytes(provider, resolver, protocol, timeout, bytes).await?;
+    restore_client_id(reply, client_id)
+}
+
+#[cfg(any(target_os = "android", test))]
+pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Result<R>>>(
+    timeout: Duration,
+    mut message: Message,
+    udp_payload_limit: u16,
+    send: impl FnOnce(Vec<u8>) -> F,
+) -> Result<DnsResponse, ExchangeError> {
+    if let Some(edns) = &mut message.edns {
+        // RFC 6891 treats values below 512 as 512. Keep small-MTU profiles
+        // usable for fitting replies; no legal EDNS value can promise less.
+        edns.set_max_payload(edns.max_payload().min(udp_payload_limit).max(512));
+    }
+    let (request, client_id, bytes) = home_request(message)?;
+    let reply = tokio::time::timeout(timeout, send(bytes))
+        .await
+        .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    restore_client_id(
+        validate_reply(reply.as_ref().to_vec(), &request)?,
+        client_id,
+    )
+}
+
+#[cfg(any(target_os = "android", test))]
+pub(super) async fn exchange_home_tcp<S>(
+    timeout: Duration,
+    message: Message,
+    resolver: SocketAddr,
+    connect: impl std::future::Future<Output = io::Result<S>>,
+) -> Result<DnsResponse, ExchangeError>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Sync + Unpin + 'static,
+{
+    use hickory_net::runtime::iocompat::AsyncIoTokioAsStd;
+    let (request, client_id, bytes) = home_request(message)?;
+    let reply = tokio::time::timeout(timeout, async {
+        let (mut stream, mut sender) =
+            TcpStream::from_stream(AsyncIoTokioAsStd(connect.await?), resolver);
+        sender.send(SerialMessage::new(bytes, resolver))?;
+        let reply = stream.next().await.ok_or(ExchangeError::Closed)??;
+        Ok::<_, ExchangeError>(reply.into_parts().0)
+    })
+    .await
+    .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    restore_client_id(validate_reply(reply, &request)?, client_id)
+}
+
+fn home_request(message: Message) -> Result<(Message, u16, Vec<u8>), ExchangeError> {
     if message.metadata.message_type != MessageType::Query || message.queries.is_empty() {
         return Err(ExchangeError::Malformed);
     }
@@ -84,9 +138,7 @@ pub(super) async fn exchange<P: RuntimeProvider>(
         return Err(ExchangeError::Malformed);
     }
 
-    let reply = exchange_bytes(provider, resolver, protocol, timeout, bytes).await?;
-
-    restore_client_id(reply, client_id)
+    Ok((request, client_id, bytes))
 }
 
 /// Ordinary forwarding preserves the complete original wire message, including

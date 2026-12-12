@@ -35,6 +35,8 @@
     192.168.1.1.</string>
     <string name="split_dns_missing_domain">Add at least one domain.</string>
     <string name="split_dns_missing_home_network">Choose a home network.</string>
+    <string name="split_dns_missing_home_tunnel">Choose a home tunnel.</string>
+    <string name="split_dns_conflicting_paths">Choose one DNS path.</string>
     <string name="split_dns_home_ip_not_covered">The home network\'s rule doesn\'t include this
     address. Add the address to that rule first.</string>
 </resources>

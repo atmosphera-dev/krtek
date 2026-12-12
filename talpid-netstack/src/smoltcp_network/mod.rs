@@ -22,7 +22,7 @@ use gotatun::{
 use poll_loop::{SocketCmd, poll_loop};
 use std::{
     io,
-    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::Arc,
     time::Duration,
 };
@@ -59,7 +59,13 @@ pub fn smoltcp_network(
     SmoltcpIpSend,
     SmoltcpNetworkGuard,
 ) {
-    network(config, None)
+    network(
+        config.ipv4_addr.into(),
+        config.ipv6_addr,
+        config.mtu,
+        PACKET_CHANNEL_CAPACITY,
+        None,
+    )
 }
 
 /// Create a stack whose task and public handles retain prepaid storage credit.
@@ -73,13 +79,49 @@ pub fn smoltcp_network_retained(
     SmoltcpIpSend,
     SmoltcpNetworkGuard,
 ) {
-    network(config, Some(storage))
+    network(
+        config.ipv4_addr.into(),
+        config.ipv6_addr,
+        config.mtu,
+        PACKET_CHANNEL_CAPACITY,
+        Some(storage),
+    )
+}
+
+/// Bounded Home DNS stack. IPv6-only Home profiles have no IPv4 source or route.
+pub fn home_dns_network(
+    sources: talpid_types::relay_flow::RelaySources,
+    mtu: u16,
+    buffers: &dyn talpid_types::relay_flow::RelayBufferAllocator,
+) -> Result<
+    (
+        SmoltcpHandle,
+        SmoltcpIpRecv,
+        SmoltcpIpSend,
+        SmoltcpNetworkGuard,
+    ),
+    talpid_types::relay_flow::RelayFlowError,
+> {
+    const PACKETS: usize = 16;
+    // Allow for packet backing on both sides of the stack, including packets
+    // held by the producer/consumer, and the fixed task/channel metadata.
+    let storage = buffers.try_reserve((2 * PACKETS + 4) * (usize::from(mtu) + 512) + 16384)?;
+    Ok(network(
+        sources.ipv4,
+        sources.ipv6,
+        mtu,
+        PACKETS,
+        Some(storage),
+    ))
 }
 
 type Storage = Option<Arc<dyn talpid_types::relay_flow::RelayBufferReservation>>;
 
 fn network(
-    config: SmoltcpNetworkConfig,
+    ipv4_addr: Option<Ipv4Addr>,
+    ipv6_addr: Option<Ipv6Addr>,
+    mtu: u16,
+    capacity: usize,
     storage: Storage,
 ) -> (
     SmoltcpHandle,
@@ -87,12 +129,12 @@ fn network(
     SmoltcpIpSend,
     SmoltcpNetworkGuard,
 ) {
-    let (to_gotatun_tx, to_gotatun_rx) = mpsc::channel(PACKET_CHANNEL_CAPACITY);
-    let (from_gotatun_tx, from_gotatun_rx) = mpsc::channel(PACKET_CHANNEL_CAPACITY);
+    let (to_gotatun_tx, to_gotatun_rx) = mpsc::channel(capacity);
+    let (from_gotatun_tx, from_gotatun_rx) = mpsc::channel(capacity);
     let (cmd_tx, cmd_rx) = mpsc::channel(CMD_CHANNEL_CAPACITY);
     let notify = Arc::new(Notify::new());
 
-    let mtu_watcher = MtuWatcher::new(config.mtu);
+    let mtu_watcher = MtuWatcher::new(mtu);
 
     let ip_recv = SmoltcpIpRecv {
         rx: to_gotatun_rx,
@@ -109,6 +151,7 @@ fn network(
     let handle = SmoltcpHandle {
         cmd_tx,
         notify: notify.clone(),
+        mtu,
         timeout: None,
         log_stats_on_drop: false,
         storage: storage.clone(),
@@ -117,7 +160,16 @@ fn network(
     let task_storage = storage.clone();
     let poll_task = tokio::spawn(async move {
         let _storage = task_storage;
-        poll_loop(config, from_gotatun_rx, to_gotatun_tx, cmd_rx, notify).await;
+        poll_loop(
+            ipv4_addr,
+            ipv6_addr,
+            mtu,
+            from_gotatun_rx,
+            to_gotatun_tx,
+            cmd_rx,
+            notify,
+        )
+        .await;
     });
 
     (
@@ -162,12 +214,18 @@ impl Drop for SmoltcpNetworkGuard {
 pub struct SmoltcpHandle {
     cmd_tx: mpsc::Sender<SocketCmd>,
     notify: Arc<Notify>,
+    mtu: u16,
     timeout: Option<Duration>,
     log_stats_on_drop: bool,
     storage: Storage,
 }
 
 impl SmoltcpHandle {
+    /// Largest UDP payload that fits without IP fragmentation on this stack.
+    pub fn udp_payload_limit(&self, peer: IpAddr) -> u16 {
+        self.mtu.saturating_sub(udp_overhead(peer.is_ipv4()))
+    }
+
     /// Open a TCP connection to the given address through the smoltcp stack.
     ///
     /// The returned stream may be used immediately. Reads will pend until the
@@ -181,6 +239,7 @@ impl SmoltcpHandle {
                 addr,
                 response: tx,
                 timeout,
+                private: None,
             })
             .await
             .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "poll loop closed"))?;
@@ -192,6 +251,38 @@ impl SmoltcpHandle {
             stream = stream.log_stats_on_drop();
         }
         Ok(stream)
+    }
+
+    /// Open a bounded DNS stream from the exact private wire reservation. The
+    /// stack owns the tuple, including while the socket is closing.
+    pub async fn home_tcp_connect(
+        &self,
+        port: crate::home_tcp_ports::TcpPort,
+        budget: &dyn talpid_types::relay_flow::RelayBufferAllocator,
+    ) -> io::Result<SmoltcpTcpStream> {
+        let storage = budget
+            .try_reserve(poll_loop::HOME_TCP_STORAGE)
+            .map_err(|_| io::ErrorKind::OutOfMemory)?;
+        let (response, rx) = oneshot::channel();
+        self.cmd_tx
+            .try_send(SocketCmd::TcpConnect {
+                addr: port.peer(),
+                response,
+                timeout: None,
+                private: Some(poll_loop::PrivateTcp { port, storage }),
+            })
+            .map_err(|err| match err {
+                mpsc::error::TrySendError::Full(_) => io::ErrorKind::WouldBlock,
+                mpsc::error::TrySendError::Closed(_) => io::ErrorKind::BrokenPipe,
+            })?;
+        let mut pending = PendingReply {
+            rx,
+            notify: &self.notify,
+        };
+        self.notify.notify_one();
+        (&mut pending.rx)
+            .await
+            .map_err(|_| io::ErrorKind::BrokenPipe)?
     }
 
     /// Send one UDP datagram from an already reserved source to one exact peer.
@@ -227,7 +318,7 @@ impl SmoltcpHandle {
                 mpsc::error::TrySendError::Closed(_) => io::ErrorKind::BrokenPipe,
             })?;
         // Wake the stack on cancellation too, so a quiet socket is reaped.
-        let mut pending = PendingUdpReply {
+        let mut pending = PendingReply {
             rx,
             notify: &self.notify,
         };
@@ -269,6 +360,10 @@ impl SmoltcpHandle {
     }
 }
 
+fn udp_overhead(ipv4: bool) -> u16 {
+    if ipv4 { 28 } else { 48 }
+}
+
 /// A complete received datagram retaining its backing allocation credit.
 pub struct SmoltcpUdpReply {
     payload: Vec<u8>,
@@ -281,12 +376,12 @@ impl AsRef<[u8]> for SmoltcpUdpReply {
     }
 }
 
-struct PendingUdpReply<'a> {
-    rx: oneshot::Receiver<io::Result<SmoltcpUdpReply>>,
+struct PendingReply<'a, T> {
+    rx: oneshot::Receiver<io::Result<T>>,
     notify: &'a Notify,
 }
 
-impl Drop for PendingUdpReply<'_> {
+impl<T> Drop for PendingReply<'_, T> {
     fn drop(&mut self) {
         self.rx.close();
         self.notify.notify_one();
@@ -308,16 +403,22 @@ impl IpRecv for SmoltcpIpRecv {
         &'a mut self,
         _pool: &mut PacketBufPool,
     ) -> io::Result<impl Iterator<Item = Packet<Ip>> + Send + 'a> {
-        let packet = self
-            .rx
-            .recv()
-            .await
-            .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "channel closed"))?;
+        let packet = self.recv_packet().await?;
         Ok(std::iter::once(packet))
     }
 
     fn mtu(&self) -> MtuWatcher {
         self.mtu.clone()
+    }
+}
+
+impl SmoltcpIpRecv {
+    /// Cancellation-safe packet receive for a carrier multiplexing plaintext sources.
+    pub async fn recv_packet(&mut self) -> io::Result<Packet<Ip>> {
+        self.rx
+            .recv()
+            .await
+            .ok_or_else(|| io::ErrorKind::BrokenPipe.into())
     }
 }
 
@@ -329,6 +430,15 @@ pub struct SmoltcpIpSend {
     tx: mpsc::Sender<Packet<Ip>>,
     notify: Arc<Notify>,
     _storage: Storage,
+}
+
+impl SmoltcpIpSend {
+    /// Never block carrier ingress on a saturated private plaintext queue.
+    pub fn try_send_packet(&self, packet: Packet<Ip>) {
+        if self.tx.try_send(packet).is_ok() {
+            self.notify.notify_one();
+        }
+    }
 }
 
 impl IpSend for SmoltcpIpSend {

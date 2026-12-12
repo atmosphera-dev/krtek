@@ -115,6 +115,13 @@ impl ReceiveScope {
         *self.0.live()
     }
 
+    /// Hold this exact classification through a synchronous nonblocking action.
+    /// Acquire after any capture/attempt fence; do not reenter policy in `f`.
+    pub fn with_current<T>(&self, f: impl FnOnce() -> T) -> Option<T> {
+        let live = self.0.live();
+        (*live).then(f)
+    }
+
     pub fn revoke(&self) {
         *self.0.live.write().expect("receive scope") = false;
     }

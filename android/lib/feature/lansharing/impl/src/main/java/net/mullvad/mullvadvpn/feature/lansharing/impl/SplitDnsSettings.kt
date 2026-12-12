@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.feature.lansharing.impl
 
 import androidx.lifecycle.SavedStateHandle
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
@@ -10,6 +11,10 @@ sealed interface SplitDnsAction {
     data class Enabled(val enabled: Boolean) : SplitDnsAction
 
     data object Edit : SplitDnsAction
+
+    data object SelectLocal : SplitDnsAction
+
+    data class SelectHome(val profileId: UUID?) : SplitDnsAction
 
     class Update(val update: (SplitDnsDraft) -> SplitDnsDraft) : SplitDnsAction
 
@@ -37,6 +42,8 @@ internal class SplitDnsSettings(
         when (action) {
             is SplitDnsAction.Enabled -> enabled(action.enabled)
             SplitDnsAction.Edit -> edit()
+            SplitDnsAction.SelectLocal -> update(SplitDnsDraft::selectLocal)
+            is SplitDnsAction.SelectHome -> selectHome(action.profileId)
             is SplitDnsAction.Update -> update(action.update)
             SplitDnsAction.Save -> save()
             SplitDnsAction.Close -> close()
@@ -61,10 +68,21 @@ internal class SplitDnsSettings(
         error.value = null
     }
 
+    private fun selectHome(profileId: UUID?) {
+        val profiles = repository.settingsUpdates.value?.localNetworkAccess?.homeTunnels ?: return
+        // On explicit selection use the saved identity; never silently repair/retarget a draft.
+        val selected = profileId ?: profiles.singleOrNull()?.id
+        if (selected == null || profiles.any { it.id == selected }) {
+            update { it.selectHomeTunnel(selected) }
+        }
+    }
+
     /** Turning on an incomplete policy opens its editor; nothing is saved until Save. */
     private fun enabled(enabled: Boolean) {
         val policy = repository.settingsUpdates.value?.localNetworkAccess ?: return
-        if (enabled && policy.splitDns.copy(enabled = true).validationError(policy.rules) != null) {
+        val problem =
+            policy.splitDns.copy(enabled = true).validationError(policy.rules, policy.homeTunnels)
+        if (enabled && problem != null) {
             edit()
             update { it.copy(enabled = true) }
         } else {
@@ -78,7 +96,7 @@ internal class SplitDnsSettings(
         val draft = state.draft
         if (current == null || draft == null || saving.value) return
         val stored = SplitDnsDraft.from(current.splitDns)
-        val problem = draft.problem(current.rules)
+        val problem = draft.problem(current)
         val replacement = draft.replacement(current)
         when {
             state.baseline != null && !stored.sameContent(state.baseline) -> {
@@ -88,7 +106,13 @@ internal class SplitDnsSettings(
             }
             problem != null || replacement == null ->
                 error.value = problem ?: R.string.split_dns_invalid
-            else -> changes.change(closeEditor = true, current = current) { replacement }
+            else ->
+                changes.change(
+                    current = current,
+                    onEditorSaved = { setEditor(SplitDnsEditorState()) },
+                ) {
+                    replacement
+                }
         }
     }
 

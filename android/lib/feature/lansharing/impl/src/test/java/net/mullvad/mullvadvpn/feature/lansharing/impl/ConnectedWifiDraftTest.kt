@@ -50,6 +50,7 @@ class ConnectedWifiDraftTest {
         mockk<SettingsRepository> {
             every { settingsUpdates } returns settings
             every { localNetworkStatus } returns status
+            every { homeTunnelStatus } returns MutableStateFlow(null)
             coEvery { observeLocalNetworkForEditor() } coAnswers
                 {
                     kotlinx.coroutines.awaitCancellation()

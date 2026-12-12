@@ -28,11 +28,15 @@ use super::fixture;
 #[path = "../../../test/scripts/split_dns_server.rs"]
 mod fixture_server;
 
-/// Production selection for run 11. Message consumers receive only the path
-/// interface; a later Home WireGuard path does not change their routing logic.
+/// The production selector retains the existing direct path owner. The Home
+/// carrier is owned separately by the committed-policy worker.
 pub(crate) fn local_home_path(
     authority: std::sync::Arc<crate::local_delivery::DeliveryAuthority>,
     buffers: std::sync::Arc<dyn talpid_types::relay_flow::RelayBufferAllocator>,
+    #[cfg(target_os = "android")] home: std::sync::Arc<crate::local_network::home::HomePolicy>,
 ) -> std::sync::Arc<dyn home_path::HomeDnsPath> {
-    std::sync::Arc::new(local_path::LocalHomeDnsPath::new(authority, buffers))
+    let path = local_path::LocalHomeDnsPath::new(authority, buffers);
+    #[cfg(target_os = "android")]
+    let path = path.with_tunnel(home);
+    std::sync::Arc::new(path)
 }

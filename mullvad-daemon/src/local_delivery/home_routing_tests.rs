@@ -1,6 +1,9 @@
 use super::*;
 use futures::FutureExt;
-use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel;
+use mullvad_types::settings::local_network_access::{
+    home_tunnel::HomeTunnel,
+    split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
+};
 use talpid_tunnel::packet_attachment::TransportPair;
 use talpid_types::relay_flow::RelaySources;
 
@@ -93,6 +96,61 @@ fn home_only_policy() -> LocalNetworkAccess {
     policy.rules.clear();
     assert!(policy.announced_routes().is_empty());
     policy
+}
+
+#[tokio::test]
+async fn home_dns_api28_mullvad_off_pauses_direct_local_and_routes_home() {
+    let mut policy = home_policy();
+    policy.split_dns = SplitDnsPolicy {
+        enabled: true,
+        suffixes: vec!["home.".into()],
+        home_resolver: Some("10.0.2.2".parse().unwrap()),
+        local_rule_id: Some(policy.rules[0].id),
+        home_tunnel: None,
+    };
+    assert_api28_dns_paused_with_home_routing(policy).await;
+}
+
+#[tokio::test]
+async fn home_dns_api28_mullvad_off_pauses_home_tunnel_dns_and_routes_home() {
+    let mut policy = home_policy();
+    policy.split_dns = SplitDnsPolicy {
+        enabled: true,
+        suffixes: vec!["home.".into()],
+        home_resolver: Some("10.0.3.53".parse().unwrap()),
+        local_rule_id: None,
+        home_tunnel: Some(TunnelDnsAssociation {
+            profile_id: Some(policy.home_tunnels[0].id),
+        }),
+    };
+    assert_api28_dns_paused_with_home_routing(policy).await;
+}
+
+async fn assert_api28_dns_paused_with_home_routing(policy: LocalNetworkAccess) {
+    assert!(policy.validate().is_ok());
+    let mut h = Handover::new(policy);
+    h.target = TargetState::Unsecured;
+    h.advance().await.unwrap();
+    h.settle_capture().await;
+
+    // The DNS interceptor keys off the advertised list. The actual Partial
+    // profile must neither advertise DNS nor add routes for DNS capture.
+    let capture = h.platform.partial.lock().unwrap().clone().unwrap();
+    assert!(capture.dns_servers.is_empty());
+    assert_eq!(
+        capture.routes,
+        ["10.0.2.0/24", "10.0.2.2/32", "fd00:1200::/48", "fe80::/64"]
+    );
+    assert!(!h.runtime.broker().snapshot().ordinary_ready);
+
+    let mut home = attach_home(&h);
+    let peer = peer(&h);
+    for destination in ["10.0.2.9:443", "[fd00:1200::9]:443"] {
+        let selected = packet_to(destination.parse().unwrap(), 48009, b"home-api28");
+        peer.send(&selected).unwrap();
+        delivered(&mut home, &selected).await;
+    }
+    h.close().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

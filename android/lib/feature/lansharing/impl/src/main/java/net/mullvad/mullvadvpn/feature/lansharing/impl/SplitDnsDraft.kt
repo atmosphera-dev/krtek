@@ -4,6 +4,8 @@ import android.os.Parcelable
 import java.util.UUID
 import kotlinx.parcelize.Parcelize
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
+import net.mullvad.mullvadvpn.lib.model.HomeTunnel
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelDnsAssociation
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.SplitDnsDomain
@@ -36,43 +38,76 @@ data class SplitDnsDraft(
     val domains: List<SplitDnsDomainDraft> = emptyList(),
     val homeResolver: String = "",
     val localRuleId: String? = null,
+    val viaHomeTunnel: Boolean = false,
+    val homeTunnelId: String? = null,
 ) : Parcelable {
-    fun policy(rules: List<LocalBypassRule>): SplitDnsPolicy? {
+    fun policy(
+        rules: List<LocalBypassRule>,
+        homeTunnels: List<HomeTunnel> = emptyList(),
+    ): SplitDnsPolicy? {
         val suffixes = domains.map { it.canonical() }
         val resolver = HomeDnsResolver.parse(homeResolver)
         val association = localRuleId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val profileId = homeTunnelId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        val invalidAssociation =
+            (localRuleId != null && association == null) ||
+                (homeTunnelId != null && profileId == null)
         val invalid =
             suffixes.any { it == null } ||
                 (homeResolver.isNotEmpty() && resolver == null) ||
-                (localRuleId != null && association == null)
+                invalidAssociation
         if (invalid) return null
-        return SplitDnsPolicy(enabled, suffixes.filterNotNull().distinct(), resolver, association)
-            .takeIf {
-                it.validationError(rules) == null
-            }
+        return SplitDnsPolicy(
+                enabled,
+                suffixes.filterNotNull().distinct(),
+                resolver,
+                association,
+                if (viaHomeTunnel) HomeTunnelDnsAssociation(profileId) else null,
+            )
+            .takeIf { it.validationError(rules, homeTunnels) == null }
     }
 
     fun replacement(current: LocalNetworkAccess): LocalNetworkAccess? =
-        policy(current.rules)?.let { split ->
+        policy(current.rules, current.homeTunnels)?.let { split ->
             current.copy(splitDns = split).takeIf { it.validationError() == null }
         }
 
+    fun selectHomeTunnel(profileId: UUID?): SplitDnsDraft =
+        copy(viaHomeTunnel = true, homeTunnelId = profileId?.toString(), localRuleId = null)
+
+    fun selectLocal(): SplitDnsDraft = copy(viaHomeTunnel = false, homeTunnelId = null)
+
     /** The first field the user must fix, in the order the editor shows them. */
-    fun problem(rules: List<LocalBypassRule>): Int? {
+    fun problem(current: LocalNetworkAccess): Int? {
         val resolver = HomeDnsResolver.parse(homeResolver)
-        val association = localRuleId?.let { id -> rules.find { it.id.toString() == id } }
         return when {
             domains.any { it.canonical() == null } -> R.string.split_dns_invalid_domain
             homeResolver.isNotEmpty() && resolver == null -> R.string.split_dns_invalid_home_ip
             !enabled -> null
             domains.isEmpty() -> R.string.split_dns_missing_domain
             resolver == null -> R.string.split_dns_invalid_home_ip
+            viaHomeTunnel -> homeTunnelProblem(current.homeTunnels)
+            else -> localRuleProblem(current.rules, resolver)
+        }
+    }
+
+    private fun localRuleProblem(rules: List<LocalBypassRule>, resolver: HomeDnsResolver): Int? {
+        val association = localRuleId?.let { id -> rules.find { it.id.toString() == id } }
+        return when {
             association == null -> R.string.split_dns_missing_home_network
             association.cidrs.none { it.contains(resolver.addressBytes()) } ->
                 R.string.split_dns_home_ip_not_covered
             else -> null
         }
     }
+
+    private fun homeTunnelProblem(homeTunnels: List<HomeTunnel>): Int? =
+        when {
+            localRuleId != null -> R.string.split_dns_conflicting_paths
+            homeTunnels.none { it.id.toString() == homeTunnelId } ->
+                R.string.split_dns_missing_home_tunnel
+            else -> null
+        }
 
     /** Row identities are presentation only; saved values decide whether two drafts differ. */
     fun sameContent(other: SplitDnsDraft): Boolean =
@@ -88,6 +123,8 @@ data class SplitDnsDraft(
                 policy.suffixes.map(SplitDnsDomainDraft::from),
                 policy.homeResolver?.numericAddress.orEmpty(),
                 policy.localRuleId?.toString(),
+                policy.homeTunnel != null,
+                policy.homeTunnel?.profileId?.toString(),
             )
     }
 }

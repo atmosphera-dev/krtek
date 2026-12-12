@@ -4,7 +4,9 @@ import java.util.UUID
 import mullvad_daemon.management_interface.LocalBypassRule
 import mullvad_daemon.management_interface.LocalNetworkAccess
 import mullvad_daemon.management_interface.SplitDnsPolicy as WireSplitDnsPolicy
+import mullvad_daemon.management_interface.TunnelDnsAssociation
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelDnsAssociation
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule as ModelLocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess as ModelLocalNetworkAccess
@@ -20,6 +22,7 @@ internal fun LocalNetworkAccess.toDomain(): ModelLocalNetworkAccess {
         rules = rules.map(LocalBypassRule::toDomain),
         skipLocalRulesForExcludedApps = skip_local_rules_for_excluded_apps ?: true,
         splitDns = split_dns?.toSplitDnsPolicy() ?: SplitDnsPolicy(),
+        homeTunnels = home_tunnels.map { it.toDomainHomeTunnel() },
     )
 }
 
@@ -33,6 +36,7 @@ private fun WireSplitDnsPolicy.toSplitDnsPolicy(): SplitDnsPolicy =
                     ?: throw IllegalArgumentException("Invalid Home resolver address")
             },
         localRuleId = local_rule_id?.let(::localRuleId),
+        homeTunnel = home_tunnel?.let { HomeTunnelDnsAssociation(it.profile_id?.let(::homeId)) },
     )
 
 private fun SplitDnsPolicy.toWireSplitDnsPolicy(): WireSplitDnsPolicy =
@@ -41,6 +45,7 @@ private fun SplitDnsPolicy.toWireSplitDnsPolicy(): WireSplitDnsPolicy =
         suffixes = suffixes,
         home_resolver = homeResolver?.numericAddress,
         local_rule_id = localRuleId?.toString(),
+        home_tunnel = homeTunnel?.let { TunnelDnsAssociation(it.profileId?.toString()) },
     )
 
 private fun LocalBypassRule.toDomain(): ModelLocalBypassRule {
@@ -62,14 +67,20 @@ private fun LocalBypassRule.toDomain(): ModelLocalBypassRule {
 }
 
 internal fun localRuleId(text: String): UUID {
+    return fullUuid(text, "Invalid local rule identifier")
+}
+
+internal fun homeId(text: String): UUID = fullUuid(text, "Invalid Home identifier")
+
+private fun fullUuid(text: String, message: String): UUID {
     val uuid =
         try {
             UUID.fromString(text)
         } catch (_: IllegalArgumentException) {
-            throw IllegalArgumentException("Invalid local rule identifier")
+            throw IllegalArgumentException(message)
         }
     // UUID.fromString also accepts abbreviated groups; require the full wire form.
-    require(uuid.toString().equals(text, ignoreCase = true)) { "Invalid local rule identifier" }
+    require(uuid.toString().equals(text, ignoreCase = true)) { message }
     return uuid
 }
 
@@ -84,6 +95,7 @@ internal fun ModelLocalNetworkAccess.asExpected(): LocalNetworkAccess {
         enabled = enabled,
         skip_local_rules_for_excluded_apps = skipLocalRulesForExcludedApps,
         split_dns = splitDns.takeUnless { it == SplitDnsPolicy() }?.toWireSplitDnsPolicy(),
+        home_tunnels = homeTunnels.map { it.toWireHomeTunnel() },
         rules =
             rules.map { rule ->
                 LocalBypassRule(
