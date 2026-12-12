@@ -142,16 +142,20 @@ impl CaptureExpectation {
         previous: &CaptureNetworkObservation,
         candidate: &CaptureNetworkObservation,
     ) -> bool {
-        self.matches(candidate)
+        self.matches_configuration(candidate)
             && candidate.routes == previous.routes
             && candidate.addresses == previous.addresses
-            && candidate.addresses.len() == self.addresses.len()
+    }
+
+    fn matches_configuration(&self, observation: &CaptureNetworkObservation) -> bool {
+        self.matches(observation)
+            && observation.addresses.len() == self.addresses.len()
             && self
                 .addresses
                 .iter()
-                .all(|p| candidate.addresses.contains(p))
-            && candidate.dns_servers == self.dns_servers
-            && candidate.mtu == self.mtu
+                .all(|p| observation.addresses.contains(p))
+            && observation.dns_servers == self.dns_servers
+            && observation.mtu == self.mtu
     }
 }
 
@@ -169,6 +173,8 @@ pub enum CaptureNetworkState {
 struct Generation {
     id: i64,
     expected: Option<CaptureExpectation>,
+    // Rebinding compares configuration, not the latest diagnostic sample.
+    rebind_baseline: Option<Arc<CaptureNetworkObservation>>,
     interface_index: Option<NonZeroU32>,
     handle: Option<i64>,
     revoke: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -269,6 +275,7 @@ impl CaptureNetworkFeed {
         state.generation = Some(Generation {
             id,
             expected: None,
+            rebind_baseline: None,
             interface_index: None,
             handle: None,
             revoke: None,
@@ -306,6 +313,7 @@ impl CaptureNetworkFeed {
             state.generation = Some(Generation {
                 id,
                 expected: None,
+                rebind_baseline: None,
                 interface_index: None,
                 handle: None,
                 revoke: None,
@@ -390,6 +398,13 @@ impl CaptureNetworkFeed {
         };
         let result = operation(&observation);
         generation.revoke = Some(revoke);
+        if generation
+            .expected
+            .as_ref()
+            .is_some_and(|expected| expected.matches_configuration(&observation))
+        {
+            generation.rebind_baseline = Some(observation);
+        }
         Some(result)
     }
 
@@ -434,12 +449,16 @@ impl CaptureNetworkFeed {
             CaptureNetworkState::Rebinding { previous, .. } => {
                 return Self::publish_candidate(generation, expected, previous, observation);
             }
-            CaptureNetworkState::Ready(previous)
+            CaptureNetworkState::Ready(_)
                 if observation.lost
                     && generation.handle == Some(observation.network_handle)
                     && generation.revoke.is_some()
                     && generation.interface_index.is_some() =>
             {
+                let Some(previous) = generation.rebind_baseline.clone() else {
+                    Self::revoke(generation);
+                    return Self::set_state(generation, CaptureNetworkState::Lost);
+                };
                 return Self::set_state(
                     generation,
                     CaptureNetworkState::Rebinding {
@@ -470,7 +489,14 @@ impl CaptureNetworkFeed {
             Self::revoke(generation);
             CaptureNetworkState::Lost
         } else if generation.revoke.is_some() || expected.matches(&observation) {
-            CaptureNetworkState::Ready(Arc::new(observation))
+            let observation = Arc::new(observation);
+            if generation.revoke.is_some()
+                && generation.rebind_baseline.is_none()
+                && expected.matches_configuration(&observation)
+            {
+                generation.rebind_baseline = Some(observation.clone());
+            }
+            CaptureNetworkState::Ready(observation)
         } else {
             CaptureNetworkState::Pending
         };
@@ -520,6 +546,7 @@ impl CaptureNetworkFeed {
             return false;
         }
         generation.handle = Some(candidate.network_handle);
+        generation.rebind_baseline = Some(candidate.clone());
         Self::set_state(generation, CaptureNetworkState::Ready(candidate.clone()))
     }
 
