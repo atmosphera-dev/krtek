@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +33,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.menuItemColors
 
-/** Saved split DNS summary below the Local rules. Callbacks decide what each control does. */
+/** Saved split DNS summary. Callbacks decide what each control does. */
 @Composable
 internal fun SplitDnsSection(
     state: LocalNetworkSharingUiState,
@@ -43,8 +42,22 @@ internal fun SplitDnsSection(
 ) {
     val split = state.policy.splitDns
     val rule = state.policy.rules.find { it.id == split.localRuleId && split.homeTunnel == null }
-    HorizontalDivider()
-    Text(stringResource(R.string.split_dns_title), style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
+            SplitDnsSummary(state, actions, sdkInt, rule)
+        }
+        SplitDnsNotes(actions)
+    }
+}
+
+@Composable
+private fun SplitDnsSummary(
+    state: LocalNetworkSharingUiState,
+    actions: SplitDnsActions,
+    sdkInt: Int,
+    rule: LocalBypassRule?,
+) {
+    val split = state.policy.splitDns
     if (state.splitDnsRepairable) {
         Text(
             stringResource(R.string.split_dns_policy_invalid),
@@ -86,23 +99,23 @@ internal fun SplitDnsSection(
     PrimaryButton(
         modifier = Modifier.testTag("split_dns_edit"),
         text = stringResource(R.string.split_dns_edit),
+        colors = policyButtonColors(),
         onClick = actions.onEdit,
     )
-    Text(
-        stringResource(R.string.split_dns_no_fallback),
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    Text(stringResource(R.string.split_dns_route_help), style = MaterialTheme.typography.bodyMedium)
-    HorizontalDivider()
-    Text(
-        stringResource(R.string.split_dns_private_dns),
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    PrimaryTextButton(
-        modifier = Modifier.testTag("split_dns_private_dns_settings"),
-        text = stringResource(R.string.split_dns_open_private_dns),
-        onClick = actions.onPrivateDnsSettings,
-    )
+}
+
+@Composable
+private fun SplitDnsNotes(actions: SplitDnsActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
+        HomeBodyText(R.string.split_dns_no_fallback)
+        HomeBodyText(R.string.split_dns_route_help)
+        HomeBodyText(R.string.split_dns_private_dns)
+        PrimaryTextButton(
+            modifier = Modifier.testTag("split_dns_private_dns_settings"),
+            text = stringResource(R.string.split_dns_open_private_dns),
+            onClick = actions.onPrivateDnsSettings,
+        )
+    }
 }
 
 @Composable

@@ -133,6 +133,7 @@ fun MullvadListItem(
     onLongClick: (() -> Unit)? = null,
     leadingContent: @Composable (BoxScope.() -> Unit)? = null,
     trailingContent: @Composable (BoxScope.() -> Unit)? = null,
+    trailingContentMinWidth: Dp = ListTokens.listItemButtonWidth,
     content: @Composable (BoxScope.() -> Unit),
 ) {
     val size = position.cornerSize
@@ -218,7 +219,7 @@ fun MullvadListItem(
             if (trailingContent != null) {
                 Box(
                     modifier =
-                        Modifier.sizeIn(minWidth = ListTokens.listItemButtonWidth)
+                        Modifier.sizeIn(minWidth = trailingContentMinWidth)
                             .width(IntrinsicSize.Max)
                             .fillMaxHeight(),
                     contentAlignment = Alignment.Center,

@@ -88,6 +88,7 @@ class SettingsScreenTest {
             isPlayBuild = false,
             multihopMode = MultihopMode.WHEN_NEEDED,
             showMigrationGuideNotificationDot = false,
+            systemVpnSettingsAvailable = true,
         )
 
     private class RecordingUriHandler : UriHandler {

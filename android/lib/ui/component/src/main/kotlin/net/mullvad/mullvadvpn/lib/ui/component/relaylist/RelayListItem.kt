@@ -27,6 +27,12 @@ enum class RelayListItemState {
     USED_AS_EXIT,
 }
 
+enum class LocationTreeRow {
+    Branch,
+    AnyLocation,
+    Server,
+}
+
 sealed interface RelayListItem {
     val key: Any
     val contentType: RelayListItemContentType
@@ -120,10 +126,12 @@ sealed interface RelayListItem {
         override val state: RelayListItemState? = null,
         override val highlights: List<IntRange>? = null,
         override val itemPosition: Position,
+        val treeRow: LocationTreeRow? = null,
     ) : SelectableItem {
-        override val key = item.id
+        override val key = if (treeRow == LocationTreeRow.AnyLocation) "any_${item.id}" else item.id
         override val contentType = RelayListItemContentType.LOCATION_ITEM
-        override val canExpand: Boolean = item.hasChildren
+        override val canExpand: Boolean =
+            treeRow == LocationTreeRow.Branch || (treeRow == null && item.hasChildren)
     }
 
     data object RecentsListHeader : RelayListItem {

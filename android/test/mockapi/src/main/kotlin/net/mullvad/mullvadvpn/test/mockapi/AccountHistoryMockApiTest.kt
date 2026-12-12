@@ -33,7 +33,7 @@ class AccountHistoryMockApiTest : MockApiTest() {
 
         on<AccountPage> { clickLogOut() }
 
-        val expectedResult = "1234 1234 1234 1234"
+        val expectedResult = "●●●● ●●●● ●●●● 1234"
         on<LoginPage> {
             toggleRevealInput()
             assertHasAccountHistory(expectedResult)

@@ -19,6 +19,7 @@ class SettingsUiStatePreviewParameterProvider :
                     splitTunnelingIsActive = true,
                     multihopMode = MultihopMode.NEVER,
                     showMigrationGuideNotificationDot = false,
+                    systemVpnSettingsAvailable = true,
                 )
                 .toLc(),
             SettingsUiState(
@@ -30,6 +31,7 @@ class SettingsUiStatePreviewParameterProvider :
                     multihopMode = MultihopMode.NEVER,
                     splitTunnelingIsActive = false,
                     showMigrationGuideNotificationDot = false,
+                    systemVpnSettingsAvailable = true,
                 )
                 .toLc(),
             SettingsUiState(
@@ -41,6 +43,7 @@ class SettingsUiStatePreviewParameterProvider :
                     splitTunnelingIsActive = true,
                     multihopMode = MultihopMode.NEVER,
                     showMigrationGuideNotificationDot = false,
+                    systemVpnSettingsAvailable = true,
                 )
                 .toLc(),
         )

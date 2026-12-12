@@ -11,6 +11,7 @@ data class SettingsUiState(
     val isPlayBuild: Boolean,
     val multihopMode: MultihopMode,
     val showMigrationGuideNotificationDot: Boolean,
+    val systemVpnSettingsAvailable: Boolean,
     val isWireGuardEnabled: Boolean? = null,
     val isSplitDnsEnabled: Boolean? = null,
     val isSplitTunnelingEnabled: Boolean? = null,

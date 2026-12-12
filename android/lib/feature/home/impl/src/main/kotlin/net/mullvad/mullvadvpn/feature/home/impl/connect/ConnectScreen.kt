@@ -90,6 +90,7 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.connectioninfo.FeatureIn
 import net.mullvad.mullvadvpn.feature.home.impl.connect.connectioninfo.toInAddress
 import net.mullvad.mullvadvpn.feature.home.impl.connect.notificationbanner.NotificationBanner
 import net.mullvad.mullvadvpn.feature.lansharing.api.LocalNetworkSharingNavKey
+import net.mullvad.mullvadvpn.feature.lansharing.api.WireGuardSettingsNavKey
 import net.mullvad.mullvadvpn.feature.location.api.SelectLocationNavKey
 import net.mullvad.mullvadvpn.feature.location.api.SelectLocationNavResult
 import net.mullvad.mullvadvpn.feature.multihop.api.MultihopNavKey
@@ -119,15 +120,16 @@ import net.mullvad.mullvadvpn.lib.map.data.LocationMarkerColors
 import net.mullvad.mullvadvpn.lib.map.data.Marker
 import net.mullvad.mullvadvpn.lib.model.FeatureIndicator
 import net.mullvad.mullvadvpn.lib.model.GeoIpLocation
+import net.mullvad.mullvadvpn.lib.model.InAppNotification
 import net.mullvad.mullvadvpn.lib.model.LatLong
 import net.mullvad.mullvadvpn.lib.model.Latitude
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.Longitude
 import net.mullvad.mullvadvpn.lib.model.MultihopMigrationData
 import net.mullvad.mullvadvpn.lib.model.PrepareError
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.tv.NavigationDrawerTv
 import net.mullvad.mullvadvpn.lib.ui.component.ExpandChevron
-import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithTopBarAndDeviceName
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadSnackbar
@@ -355,6 +357,8 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                 },
             onClickDismissMigrateMultihopWarning =
                 connectViewModel::dismissMultihopMigrationWarning,
+            onWireGuardChanged = connectViewModel::onWireGuardChanged,
+            onWireGuardSettings = dropUnlessResumed { navigator.navigate(WireGuardSettingsNavKey) },
         )
     }
 }
@@ -383,6 +387,8 @@ fun ConnectScreen(
     onClickShowAndroid16UpgradeInfo: () -> Unit,
     onClickShowMultihopMigrationWizard: (MultihopMigrationData) -> Unit,
     onClickDismissMigrateMultihopWarning: () -> Unit,
+    onWireGuardChanged: (LocalNetworkAccess, Boolean) -> Unit = { _, _ -> },
+    onWireGuardSettings: () -> Unit = {},
 ) {
     val contentFocusRequester = remember { FocusRequester() }
 
@@ -408,6 +414,8 @@ fun ConnectScreen(
                 onClickShowAndroid16UpgradeInfo = onClickShowAndroid16UpgradeInfo,
                 onClickShowMultihopMigrationWizard = onClickShowMultihopMigrationWizard,
                 onClickDismissMigrateMultihopWarning = onClickDismissMigrateMultihopWarning,
+                onWireGuardChanged = onWireGuardChanged,
+                onWireGuardSettings = onWireGuardSettings,
             )
         }
 
@@ -433,18 +441,13 @@ fun ConnectScreen(
         }
         LaunchedEffect(Unit) { contentFocusRequester.requestFocus() }
     } else {
-        ScaffoldWithTopBarAndDeviceName(
-            topBarColor = MaterialTheme.colorScheme.background,
-            iconTintColor = MaterialTheme.colorScheme.onBackground,
-            onSettingsClicked = onSettingsClick,
-            onAccountClicked = onAccountClick,
-            deviceName = state.deviceName,
-            timeLeft = state.daysLeftUntilExpiry,
-            showSettingsNotificationDot = state.showMigrationGuideNotificationDot,
-            snackbarHostState = snackbarHostState,
-        ) {
-            content(it)
-        }
+        Scaffold(
+            topBar = { MainConnectionTopBar(state, onAccountClick, onSettingsClick) },
+            snackbarHost = {
+                SnackbarHost(snackbarHostState) { data -> MullvadSnackbar(snackbarData = data) }
+            },
+            content = content,
+        )
     }
 }
 
@@ -470,6 +473,73 @@ private fun Content(
     onClickShowAndroid16UpgradeInfo: () -> Unit,
     onClickShowMultihopMigrationWizard: (MultihopMigrationData) -> Unit,
     onClickDismissMigrateMultihopWarning: () -> Unit,
+    onWireGuardChanged: (LocalNetworkAccess, Boolean) -> Unit,
+    onWireGuardSettings: () -> Unit,
+) {
+    val banner: @Composable (InAppNotification?, Modifier) -> Unit = { notification, modifier ->
+        NotificationBanner(
+            modifier = modifier,
+            notification = notification,
+            isPlayBuild = state.isPlayBuild,
+            contentFocusRequester = focusRequester,
+            openAppListing = onOpenAppListing,
+            onClickShowAccount = onManageAccountClick,
+            onClickShowChangelog = onChangelogClick,
+            onClickShowAndroid16UpgradeInfo = onClickShowAndroid16UpgradeInfo,
+            onClickDismissChangelog = onDismissChangelogClick,
+            onClickDismissNewDevice = onDismissNewDeviceClick,
+            onClickShowWireguardPortSettings = onClickShowWireguardPortSettings,
+            onClickDismissAndroid16UpgradeWarning = onClickDismissAndroid16UpgradeWarning,
+            onClickShowMultihopMigrationWizard = onClickShowMultihopMigrationWizard,
+            onClickDismissMigrateMultihopWarning = onClickDismissMigrateMultihopWarning,
+        )
+    }
+    if (!isTv()) {
+        MainConnectionContent(
+            state,
+            paddingValues,
+            MainMullvadActions(
+                toggle =
+                    when (mullvadToggle(mullvadStatus(state.tunnelState)).action) {
+                        MullvadToggleAction.Connect -> onConnectClick
+                        MullvadToggleAction.Cancel,
+                        MullvadToggleAction.Dismiss -> onCancelClick
+                        MullvadToggleAction.Disconnect -> onDisconnectClick
+                        null -> ({})
+                    },
+                reconnect = onReconnectClick,
+                location = onSwitchLocationClick,
+                feature = onNavigateToFeature,
+            ),
+            onWireGuardChanged,
+            onWireGuardSettings,
+        ) { notification ->
+            banner(notification, Modifier)
+        }
+    } else {
+        TvConnectionContent(paddingValues, state, banner) { modifier ->
+            ConnectionCard(
+                state = state,
+                modifier = modifier,
+                focusRequester = focusRequester,
+                isWhenNeededMultihop = state.tunnelState.isWhenNeededMultihopInEffect(),
+                onSwitchLocationClick = onSwitchLocationClick,
+                onDisconnectClick = onDisconnectClick,
+                onReconnectClick = onReconnectClick,
+                onCancelClick = onCancelClick,
+                onConnectClick = onConnectClick,
+                onNavigateToFeature = onNavigateToFeature,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TvConnectionContent(
+    paddingValues: PaddingValues,
+    state: ConnectUiState,
+    banner: @Composable (InAppNotification?, Modifier) -> Unit,
+    connectionCard: @Composable (Modifier) -> Unit,
 ) {
     val screenHeight =
         with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
@@ -510,34 +580,8 @@ private fun Content(
             modifier =
                 Modifier.fillMaxSize().padding(bottom = paddingValues.calculateBottomPadding())
         ) {
-            NotificationBanner(
-                modifier = Modifier.align(Alignment.TopCenter),
-                notification = state.inAppNotification,
-                isPlayBuild = state.isPlayBuild,
-                contentFocusRequester = focusRequester,
-                openAppListing = onOpenAppListing,
-                onClickShowAccount = onManageAccountClick,
-                onClickShowChangelog = onChangelogClick,
-                onClickShowAndroid16UpgradeInfo = onClickShowAndroid16UpgradeInfo,
-                onClickDismissChangelog = onDismissChangelogClick,
-                onClickDismissNewDevice = onDismissNewDeviceClick,
-                onClickShowWireguardPortSettings = onClickShowWireguardPortSettings,
-                onClickDismissAndroid16UpgradeWarning = onClickDismissAndroid16UpgradeWarning,
-                onClickShowMultihopMigrationWizard = onClickShowMultihopMigrationWizard,
-                onClickDismissMigrateMultihopWarning = onClickDismissMigrateMultihopWarning,
-            )
-            ConnectionCard(
-                state = state,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                focusRequester = focusRequester,
-                isWhenNeededMultihop = state.tunnelState.isWhenNeededMultihopInEffect(),
-                onSwitchLocationClick = onSwitchLocationClick,
-                onDisconnectClick = onDisconnectClick,
-                onReconnectClick = onReconnectClick,
-                onCancelClick = onCancelClick,
-                onConnectClick = onConnectClick,
-                onNavigateToFeature = onNavigateToFeature,
-            )
+            banner(state.inAppNotification, Modifier.align(Alignment.TopCenter))
+            connectionCard(Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -728,7 +772,7 @@ private fun ConnectionCardHeader(
 }
 
 @Composable
-private fun GeoIpLocation?.asString(): String {
+internal fun GeoIpLocation?.asString(): String {
     val city = this?.city
     return when {
         this == null -> ""
@@ -738,7 +782,7 @@ private fun GeoIpLocation?.asString(): String {
 }
 
 @Composable
-private fun GeoIpLocation?.hostnameText(): String? {
+internal fun GeoIpLocation?.hostnameText(): String? {
     val entryHostname = this?.entryHostname
     val exitHostname = this?.hostname
     return when {

@@ -9,7 +9,7 @@
     <string name="account_time_notification_channel_name">Напоминания о времени на учетной записи</string>
     <string name="add">Добавить</string>
     <string name="add_30_days_time_x">Добавить 30 дней (%1$s)</string>
-    <string name="add_90_days_time_x">Добавить 90 дней (%1$s)</string>
+    <string name="add_90_days_time_x">Добавить 90&#160;дней (%1$s)</string>
     <string name="add_a_server">Добавить сервер</string>
     <string name="add_dns_server_dialog_title">Добавить DNS-сервер</string>
     <string name="add_locations">Добавление местоположений</string>
@@ -24,18 +24,21 @@
     <string name="all_locations">Все местоположения</string>
     <string name="all_providers">Все провайдеры</string>
     <string name="always">Всегда</string>
-    <string name="always_on_vpn_error_notification_content">Не удалось запустить туннельное подключение. Перед использованием приложения Krtek отключите опцию «Постоянная VPN» для приложения <b>%1$s</b>.</string>
+    <string name="always_on_vpn_error_notification_content">Не удалось запустить туннельное подключение. Перед использованием приложения Krtek отключите опцию «Постоянная VPN» для приложения
+    <b>%1$s</b>.</string>
     <string name="always_on_vpn_error_notification_title">Опция «Постоянная VPN» назначена приложению «%1$s»</string>
     <string name="android_16_upgrade_warning_dialog_first_message">После обновления VPN-приложения на Android 16 VPN-приложения иногда теряют доступ к Интернету.</string>
     <string name="android_16_upgrade_warning_message">В Android 16 есть известная проблема. Перезагрузите устройство и попробуйте снова. Чтобы узнать больше,</string>
     <string name="android_16_upgrade_warning_title">Проблемы с подключением?</string>
     <string name="anti_censorship">Обход цензуры</string>
     <string name="anti_censorship_info_first_paragraph">Эти методы могут помочь, если вам заблокировали доступ в Mullvad. Когда выбран вариант «Автоматически», приложение будет перебирать все методы, пока не найдет подходящий.</string>
-    <string name="anti_censorship_info_second_paragraph"><b>Обратите внимание: эти методы не улучшают производительность, а наоборот, могут увеличить энергопотребление и нагрузку на систему.</b></string>
+    <string name="anti_censorship_info_second_paragraph">
+        <b>Обратите внимание: эти методы не улучшают производительность, а наоборот, могут увеличить энергопотребление и нагрузку на систему.</b>
+    </string>
     <string name="any">Все</string>
     <string name="api_access_description">Добавление пользовательских методов для доступа к API Mullvad и управление ими.</string>
     <string name="api_access_method_info_first_line">Приложение должно взаимодействовать с сервером API Mullvad для входа в учетную запись, получения списков серверов и других важных операций.</string>
-    <string name="api_access_method_info_fourth_line">«Текущий» метод — это метод, который приложение использует для связи с API.</string>
+    <string name="api_access_method_info_fourth_line">«Текущий» метод&#160;— это метод, который приложение использует для связи с API.</string>
     <string name="api_access_method_info_second_line">В некоторых сетях, где используются различные виды цензуры, серверы API могут быть недоступны напрямую.</string>
     <string name="api_access_method_info_third_line">Эта функция позволяет обойти такую цензуру, добавив пользовательские способы доступа к API через прокси-серверы и другие подобные методы.</string>
     <string name="api_reachable">Есть доступ к API</string>
@@ -50,7 +53,8 @@
     <string name="app_name_weather">Погода</string>
     <string name="appearance">Внешний вид</string>
     <string name="appearance_description">Измените название и значок приложения Krtek на устройстве Android. Это не повлияет на значок уведомлений, связанных с приложением Krtek.</string>
-    <string name="appearance_description_warning"><b>Внимание:</b> после выбора нового значка и названия приложение автоматически закроется и его потребуется открыть вручную. Это не повлияет на ваше VPN-соединение.</string>
+    <string name="appearance_description_warning">
+    <b>Внимание:</b>после выбора нового значка и названия приложение автоматически закроется и его потребуется открыть вручную. Это не повлияет на ваше VPN-соединение.</string>
     <string name="appearance_description_warning_restart">Если после закрытия приложения значок и название не изменились, попробуйте перезагрузить устройство.</string>
     <string name="apply">Применить</string>
     <string name="applying_changes">Применяем изменения...</string>
@@ -62,7 +66,10 @@
     <string name="auto_connect_carousel_first_slide_top_text">Настройки автоподключения и режима блокировки можно найти в системных настройках Android. Чтобы включить их, следуйте этой инструкции.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Чтобы включить автоподключение, нажмите на переключатель возле пункта «Постоянная VPN».</string>
     <string name="auto_connect_carousel_second_slide_top_text">В системных настройках Android автоподключение называется «Постоянная VPN». Эта опция обеспечивает постоянное подключение к туннелю VPN и автоподключение после перезапуска.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Чтобы включить режим блокировки, нажмите на переключатель рядом с пунктом «Блокировать соединения без VPN».<br /><br /><b>Предупреждение: этот параметр блокирует исключённые приложения и прежний обход VPN для локальной сети во время подключения. Локальные правила для включённых приложений работают независимо.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Чтобы включить режим блокировки, нажмите на переключатель рядом с пунктом «Блокировать соединения без VPN».
+    <br />
+    <br />
+    <b>Предупреждение: этот параметр блокирует исключённые приложения и прежний обход VPN для локальной сети во время подключения. Локальные правила для включённых приложений работают независимо.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">В системных настройках Android режим блокировки называется «Блокировать соединения без VPN». Он помогает минимизировать утечки, однако имеет ряд известных ограничений, прочитать подробнее о которых можно</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">здесь</string>
     <string name="automatic">Автоматически</string>
@@ -99,7 +106,7 @@
     <string name="connect">Подключить</string>
     <string name="connect_on_start">Подключаться при запуске устройства</string>
     <string name="connect_on_start_info_first">Автоматически подключаться при запуске устройства.</string>
-    <string name="connect_on_start_info_second">Чтобы VPN подключался автоматически при запуске устройства, приложению нужны разрешения на использование VPN. Чтобы предоставить их, нажмите «Подключить» на карте и подтвердите выбор кнопкой «ОК». Убедитесь также, что приложение установлено во внутренней памяти устройства — это можно увидеть в сведениях о приложении в системных настройках.</string>
+    <string name="connect_on_start_info_second">Чтобы VPN подключался автоматически при запуске устройства, приложению нужны разрешения на использование VPN. Чтобы предоставить их, нажмите «Подключить» на карте и подтвердите выбор кнопкой «ОК». Убедитесь также, что приложение установлено во внутренней памяти устройства&#160;— это можно увидеть в сведениях о приложении в системных настройках.</string>
     <string name="connect_panel_active_features">Активные функции</string>
     <string name="connect_panel_connection_details">Сведения о подключении</string>
     <string name="connected">Подключено</string>
@@ -138,7 +145,8 @@
     <string name="custom_port_dialog_valid_ranges">Допустимые диапазоны: %1$s</string>
     <string name="custom_port_input_error_blank">Введите порт</string>
     <string name="custom_port_input_error_out_of_range">Порт вне допустимого диапазона</string>
-    <string name="custom_port_recommended_range_first"><b>Внимание:</b> не все серверы поддерживают полный диапазон портов.</string>
+    <string name="custom_port_recommended_range_first">
+    <b>Внимание:</b>не все серверы поддерживают полный диапазон портов.</string>
     <string name="custom_port_recommended_range_second">Допустимый диапазон для всех серверов: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">Не удалось преобразовать имя узла пользовательского туннеля. Попробуйте изменить настройки.</string>
     <string name="daita_description_slide_1_first_paragraph">Внимание! Включение этой функции приведет к увеличению сетевого трафика. Также снизится скорость, увеличится задержка и усилится расход заряда аккумулятора. Будьте внимательны при использовании функции на ограниченных по трафику планах.</string>
@@ -147,13 +155,19 @@
     <string name="daita_description_slide_2_first_paragraph">В случае, если наблюдатель отслеживает пакеты данных, %1$s значительно затрудняет определение того, какие веб-сайты вы посещаете или с кем общаетесь.</string>
     <string name="daita_description_slide_2_second_paragraph">Для этого %1$s добавляет в трафик сетевой шум, а все пакеты приводятся к одному размеру.</string>
     <string name="days_were_added_30">На учетную запись добавлено 30 дней.</string>
-    <string name="days_were_added_90">На вашу учетную запись добавлено 90 дней.</string>
+    <string name="days_were_added_90">На вашу учетную запись добавлено 90&#160;дней.</string>
     <string name="delete">Удалить</string>
     <string name="delete_account">Удалить учетную запись</string>
     <string name="delete_account_cant_be_undone">После удаления учетной записи вы не сможете вернуть ее.</string>
-    <string name="delete_account_confirm_first_item"><b>Это действие нельзя отменить.</b></string>
-    <string name="delete_account_confirm_second_item"><b>Вы потеряете доступ к этой учетной записи на всех устройствах.</b></string>
-    <string name="delete_account_confirm_third_item"><b>Восстановить учетную запись будет невозможно.</b></string>
+    <string name="delete_account_confirm_first_item">
+        <b>Это действие нельзя отменить.</b>
+    </string>
+    <string name="delete_account_confirm_second_item">
+        <b>Вы потеряете доступ к этой учетной записи на всех устройствах.</b>
+    </string>
+    <string name="delete_account_confirm_third_item">
+        <b>Восстановить учетную запись будет невозможно.</b>
+    </string>
     <string name="delete_account_confirmation_check">Отмечая этот флажок, я принимаю риски, связанные с удалением учетной записи</string>
     <string name="delete_account_confirmation_enter_account_number">Чтобы удалить учетную запись Mullvad VPN, укажите номер учетной записи ниже.</string>
     <string name="delete_account_error">Не удалось удалить учетную запись, обратитесь в службу поддержки</string>
@@ -167,7 +181,9 @@
     <string name="delete_account_second_item">Всё оставшееся время будет аннулировано.</string>
     <string name="delete_account_third_item">Вы не сможете получить возмещение средств.</string>
     <string name="delete_account_unable_to_verify">Не удалось проверить номер учетной записи, обратитесь в службу поддержки</string>
-    <string name="delete_account_warning"><b>Предупреждение:</b></string>
+    <string name="delete_account_warning">
+        <b>Предупреждение:</b>
+    </string>
     <string name="delete_custom_list_confirmation_description">Удалить список «%1$s»?</string>
     <string name="delete_custom_list_message">Список «%1$s» удален</string>
     <string name="delete_list">Удалить список</string>
@@ -203,8 +219,12 @@
     <string name="dns_settings">Настройки DNS</string>
     <string name="dns_settings_description_first_item">Блокирует обращения устройства к доменам и сайтам, известным распространением рекламы, вредоносного ПО, трекеров и другого нежелательного контента.</string>
     <string name="dns_settings_description_second_item">Используйте наши встроенные блокировщики контента или известный вам DNS-сервер. Однако учтите, что при этом некоторые сайты, сервисы и приложения могут работать некорректно.</string>
-    <string name="dns_settings_description_title"><b>DNS-блокировщики контента</b></string>
-    <string name="dns_settings_description_warning"><b>Внимание: настройки DNS могут примениться не сразу.</b></string>
+    <string name="dns_settings_description_title">
+        <b>DNS-блокировщики контента</b>
+    </string>
+    <string name="dns_settings_description_warning">
+        <b>Внимание: настройки DNS могут примениться не сразу.</b>
+    </string>
     <string name="dns_settings_issues_first_paragraph">Настройки DNS могут не сразу вступить в силу.</string>
     <string name="dns_settings_issues_second_paragraph">Отключите частный DNS-сервер в разделе «%1$s», так как он может конфликтовать с настройками DNS в Mullvad.</string>
     <string name="duplicate_address_warning">Этот адрес уже введен.</string>
@@ -242,7 +262,7 @@
     <string name="failed_to_block_internet">Не удалось заблокировать весь сетевой трафик. Устраните неполадки или отправьте сообщение о проблеме.</string>
     <string name="failed_to_create_account">Не удалось создать учетную запись</string>
     <string name="failed_to_fetch_devices">Не удалось получить список устройств</string>
-    <string name="failed_to_load_products">Не удалось загрузить продукты — повторите попытку</string>
+    <string name="failed_to_load_products">Не удалось загрузить продукты&#160;— повторите попытку</string>
     <string name="failed_to_remove_device">Не удалось удалить устройство</string>
     <string name="failed_to_set_current_test_error">Не удалось установить текущий метод: API недоступен</string>
     <string name="failed_to_set_current_unknown_error">Не удалось установить текущий метод: причина неизвестна</string>
@@ -259,7 +279,7 @@
     <string name="got_it">Понятно!</string>
     <string name="here_is_your_account_number">Вот номер вашей учетной записи. Сохраните его!</string>
     <string name="hide_account_number">Скрыть номер учетной записи</string>
-    <string name="hint_default">По умолчанию</string>
+    <string name="hint_default">По&#160;умолчанию</string>
     <string name="how_it_works">Как это работает</string>
     <string name="icon_and_title">Значок и название</string>
     <string name="if_you_have_any_issues">Если у вас возникают проблемы</string>
@@ -268,7 +288,7 @@
     <string name="import_overrides_empty_text_error">Введите текст для переопределения IP-адреса</string>
     <string name="import_overrides_import">Импортировать</string>
     <string name="import_overrides_text_title">Импортировать через текст</string>
-    <string name="in_app_products_unavailable">Встроенные покупки недоступны — убедитесь, что у вас установлена последняя версия Google Play.</string>
+    <string name="in_app_products_unavailable">Встроенные покупки недоступны&#160;— убедитесь, что у вас установлена последняя версия Google Play.</string>
     <string name="info">Информация</string>
     <string name="internet">Интернет</string>
     <string name="invalid_address_blank_warning">Введите IP-адрес</string>
@@ -293,10 +313,14 @@
     <string name="loading_verifying">Идет проверка оплаты...</string>
     <string name="local_network_sharing">Обмен данными в локальной сети</string>
     <string name="local_network_sharing_info">Включите эту функцию, чтобы общий доступ к файлам, печать, потоковая передача мультимедиа и обнаружение устройств работали при использовании VPN.</string>
-    <string name="local_network_sharing_info2"><b>Это может повлиять на вашу анонимность.</b> Не включайте эту функцию в общедоступных или ненадежных сетях, иначе ваше устройство могут увидеть другие пользователи.</string>
+    <string name="local_network_sharing_info2">
+    <b>Это может повлиять на вашу анонимность.</b>Не включайте эту функцию в общедоступных или ненадежных сетях, иначе ваше устройство могут увидеть другие пользователи.</string>
     <string name="local_network_sharing_info3">Приложение позволяет обходить VPN-туннель многоадресному и широковещательному трафику в локальной сети, а также трафику к частным диапазонам IP-адресов и от них.</string>
-    <string name="local_network_sharing_info4"><b>Диапазоны частных IP-адресов</b></string>
-    <string name="local_network_sharing_info_block_connections_warning"><b>Внимание:</b> прежний обход VPN для локальной сети во время подключения несовместим с функцией «Блокировать соединения без VPN». Локальные правила работают независимо.</string>
+    <string name="local_network_sharing_info4">
+        <b>Диапазоны частных IP-адресов</b>
+    </string>
+    <string name="local_network_sharing_info_block_connections_warning">
+    <b>Внимание:</b>прежний обход VPN для локальной сети во время подключения несовместим с функцией «Блокировать соединения без VPN». Локальные правила работают независимо.</string>
     <string name="location_added">%1$s (добавлено)</string>
     <string name="location_was_added_to_list">Местоположение %1$s добавлено в список «%2$s»</string>
     <string name="location_was_removed_from_list">Местоположение %1$s удалено из списка «%2$s»</string>
@@ -316,8 +340,9 @@
     <string name="manage_devices">Управление устройствами</string>
     <string name="manage_devices_confirm_removal_description_line1">Удалить устройство «%1$s»?</string>
     <string name="manage_devices_confirm_removal_description_line2">Устройство выйдет из профиля и будет удалено из списка.</string>
-    <string name="manage_devices_description">Просмотр подключенных устройств и управление ими. К одной учетной записи можно подключить 5 устройств. При входе каждому устройству присваивается имя, чтобы их было легче различать.</string>
-    <string name="max_devices_confirm_removal_description">Действительно выйти из профиля на устройстве <b>%1$s</b>?</string>
+    <string name="manage_devices_description">Просмотр подключенных устройств и управление ими. К одной учетной записи можно подключить 5&#160;устройств. При входе каждому устройству присваивается имя, чтобы их было легче различать.</string>
+    <string name="max_devices_confirm_removal_description">Действительно выйти из профиля на устройстве
+    <b>%1$s</b>?</string>
     <string name="max_devices_resolved_description">Теперь можно войти в учетную запись на этом устройстве.</string>
     <string name="max_devices_resolved_title">Отлично!</string>
     <string name="max_devices_warning_description">Выйдите из учетной записи хотя бы на одном из устройств, удалив его из списка ниже. Имя устройства указано в настройках учетной записи.</string>
@@ -348,7 +373,8 @@
     <string name="never">Никогда</string>
     <string name="new_changelog_notification_message">Нажмите здесь и узнайте, что нового.</string>
     <string name="new_changelog_notification_title">УСТАНОВЛЕНА НОВАЯ ВЕРСИЯ</string>
-    <string name="new_device_notification_message">Добро пожаловать! Это устройство теперь называется <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">Добро пожаловать! Это устройство теперь называется
+    <b>%1$s</b>.</string>
     <string name="new_device_notification_title">СОЗДАНО НОВОЕ УСТРОЙСТВО</string>
     <string name="new_list">Новый список</string>
     <string name="new_multihop_modes_off_to_always">Настройка многократного перехода изменена с «Выкл.» на «Всегда»</string>
@@ -356,7 +382,7 @@
     <string name="new_multihop_modes_off_to_when_needed">Настройка многократного перехода изменена с «Выкл.» на «При необходимости»</string>
     <string name="new_multihop_modes_on_to_always">Настройка многократного перехода изменена с «Вкл.» на «Всегда»</string>
     <string name="new_multihop_modes_title">Новые режимы многократного перехода</string>
-    <string name="new_multihop_nodes_always_description">Многократный переход включен. Ваш трафик сначала проходит через сервер входа, а затем — через сервер в выбранном местоположении.</string>
+    <string name="new_multihop_nodes_always_description">Многократный переход включен. Ваш трафик сначала проходит через сервер входа, а затем&#160;— через сервер в выбранном местоположении.</string>
     <string name="new_multihop_nodes_never_description">Многократный переход отключен. Чтобы установить соединение, выбранное местоположение должно поддерживать все активные настройки.</string>
     <string name="next">Далее</string>
     <string name="next_with_icon">Далее %1$s</string>
@@ -369,7 +395,7 @@
     <string name="no_matching_servers_found_second_line">Попробуйте изменить фильтры.</string>
     <string name="no_recent_selection">Нет истории недавнего выбора</string>
     <string name="none">Нет</string>
-    <string name="not_found">Не найдено</string>
+    <string name="not_found">Не&#160;найдено</string>
     <string name="notification_settings">Настройки уведомлений</string>
     <string name="number_of_providers">провайдеры: %1$d</string>
     <string name="number_parentheses">(%1$d)</string>
@@ -387,7 +413,7 @@
     <string name="password_optional">Пароль (необязательно)</string>
     <string name="patch_not_matching_specification">Патч не соответствует спецификации</string>
     <string name="pay_to_start_using">Чтобы пользоваться приложением, нужно добавить время на учетную запись.</string>
-    <string name="payment_billing_error_dialog_message">Не удалось начать процесс оплаты — убедитесь, что у вас установлена последняя версия Google Play.</string>
+    <string name="payment_billing_error_dialog_message">Не удалось начать процесс оплаты&#160;— убедитесь, что у вас установлена последняя версия Google Play.</string>
     <string name="payment_billing_error_dialog_title">Google Play недоступен</string>
     <string name="payment_obfuscation_id_error_dialog_message">Не удалось начать процесс оплаты. Повторите попытку позже.</string>
     <string name="payment_obfuscation_id_error_dialog_title">Службы Mullvad недоступны</string>
@@ -426,7 +452,7 @@
     <string name="retry">Повторить</string>
     <string name="save">Сохранить</string>
     <string name="search">Поиск</string>
-    <string name="search_no_matches_for_text">По запросу «%1$s» ничего не найдено — попробуйте другой запрос</string>
+    <string name="search_no_matches_for_text">По запросу «%1$s» ничего не найдено&#160;— попробуйте другой запрос</string>
     <string name="search_placeholder">Поиск...</string>
     <string name="select_location">Выбор местоположения</string>
     <string name="separate_filters_title">Раздельные фильтры</string>

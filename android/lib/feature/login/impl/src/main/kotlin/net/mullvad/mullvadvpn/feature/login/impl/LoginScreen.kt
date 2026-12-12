@@ -3,37 +3,39 @@ package net.mullvad.mullvadvpn.feature.login.impl
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -48,35 +50,39 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.AlignmentLine
-import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import kotlin.time.Duration.Companion.seconds
@@ -103,7 +109,6 @@ import net.mullvad.mullvadvpn.lib.common.compose.isDirectionCenter
 import net.mullvad.mullvadvpn.lib.common.compose.isDirectionRight
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithTopBar
-import net.mullvad.mullvadvpn.lib.ui.component.textfield.mullvadDarkTextFieldColors
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.VariantButton
@@ -115,6 +120,8 @@ import net.mullvad.mullvadvpn.lib.ui.tag.LOGIN_SCREEN_DELETE_ACCOUNT_HISTORY_TES
 import net.mullvad.mullvadvpn.lib.ui.tag.LOGIN_TITLE_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
+import net.mullvad.mullvadvpn.lib.ui.theme.shape.FieldShape
 import org.koin.androidx.compose.koinViewModel
 
 @Preview("Default|Loading.LoggingIn|Loading.CreatingAccount|LoginError|Success")
@@ -136,9 +143,12 @@ private fun PreviewLoginScreen(
     }
 }
 
-private const val TOP_SPACER_WEIGHT = 1f
-private const val BOTTOM_SPACER_WEIGHT = 1f
 private val LAST_CHAR_VISIBILITY_TIMEOUT = 2.seconds
+private val LoginMascotHeight = 200.dp
+private val MascotArtworkHeight = 252.dp
+private const val LoginMascotViewportFraction = 0.28f
+private val AccountFieldHeight = 64.dp
+private const val AccountNumberPlaceholder = "0000 0000 0000 0000"
 
 @Composable
 fun Login(
@@ -241,33 +251,28 @@ private fun LoginScreen(
         onSettingsClicked = onSettingsClick,
         enabled = state.loginState is LoginState.Idle,
         onAccountClicked = null,
+        title = {
+            Text(
+                stringResource(R.string.app_name),
+                modifier = Modifier.semantics { heading() },
+                color = MaterialTheme.colorScheme.positive,
+                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp),
+                maxLines = 1,
+            )
+        },
     ) {
         val scrollState = rememberScrollState()
-        Column(
+        BoxWithConstraints(
             modifier =
                 Modifier.padding(it)
-                    .padding(horizontal = Dimens.sideMargin)
+                    .imePadding()
+                    .padding(horizontal = Dimens.sideMarginNew)
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
         ) {
-            Spacer(modifier = Modifier.weight(TOP_SPACER_WEIGHT))
-            LoginIcon(
-                state.loginState,
-                modifier =
-                    Modifier.align(Alignment.CenterHorizontally)
-                        .padding(bottom = Dimens.largePadding),
-            )
-            Text(
-                text = state.loginState.title(),
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onPrimary,
-                modifier =
-                    Modifier.testTag(LOGIN_TITLE_TEST_TAG)
-                        .fillMaxWidth()
-                        .padding(bottom = Dimens.smallPadding),
-            )
-
-            Column {
+            val mascotHeight = loginMascotHeight(maxHeight)
+            Column(Modifier.verticalScroll(scrollState).padding(bottom = Dimens.groupSpacing)) {
+                LoginMascot(mascotHeight)
+                LoginHeading(state.loginState)
                 LoginInput(
                     state,
                     onLoginClick,
@@ -275,56 +280,101 @@ private fun LoginScreen(
                     onDeleteHistoryClick,
                     onShowApiUnreachableDialog,
                 )
+                LoginActions(state, onLoginClick, onCreateAccountClick)
             }
-
-            AnimatedVisibility(state.loginState is LoginState.Idle) {
-                Column {
-                    Spacer(modifier = Modifier.height(Dimens.mediumSpacer))
-                    VariantButton(
-                        isEnabled = state.loginButtonEnabled,
-                        onClick = { onLoginClick(state.accountNumberInput) },
-                        text = stringResource(id = R.string.log_in),
-                        modifier = Modifier.testTag(LOGIN_BUTTON_TEST_TAG),
-                    )
-                    Spacer(modifier = Modifier.height(Dimens.largePadding))
-                    OrDivier()
-                    Spacer(modifier = Modifier.height(Dimens.mediumSpacer))
-                    PrimaryTextButton(
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                        text = stringResource(id = R.string.create_new_account),
-                        isEnabled = state.loginState is LoginState.Idle,
-                        onClick = onCreateAccountClick,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.weight(BOTTOM_SPACER_WEIGHT))
         }
     }
 }
 
 @Composable
-fun OrDivier() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        HorizontalDivider(
-            modifier = Modifier.weight(1f),
-            color = MaterialTheme.colorScheme.onBackground,
+private fun LoginMascot(height: Dp) {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(height).clipToBounds(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painterResource(R.drawable.settings_mascot_placeholder),
+            contentDescription = null,
+            modifier =
+                Modifier.fillMaxWidth()
+                    .requiredHeight(height * (MascotArtworkHeight / LoginMascotHeight)),
+            contentScale = ContentScale.Crop,
         )
+    }
+}
+
+internal fun loginMascotHeight(viewportHeight: Dp): Dp =
+    (viewportHeight * LoginMascotViewportFraction).coerceAtMost(LoginMascotHeight)
+
+@Composable
+private fun LoginHeading(state: LoginState) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.groupSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+    ) {
         Text(
-            stringResource(R.string.divier_or),
-            modifier = Modifier.padding(horizontal = Dimens.smallPadding),
+            text = state.title(),
+            style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f).testTag(LOGIN_TITLE_TEST_TAG).semantics { heading() },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        HorizontalDivider(
-            modifier = Modifier.weight(1f),
-            color = MaterialTheme.colorScheme.onBackground,
+        LoginIcon(state)
+    }
+}
+
+@Composable
+private fun LoginActions(
+    state: LoginUiState,
+    onLoginClick: (String) -> Unit,
+    onCreateAccountClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = Dimens.sectionSpacing),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+    ) {
+        VariantButton(
+            isEnabled = state.loginButtonEnabled,
+            onClick = { onLoginClick(state.accountNumberInput) },
+            text = stringResource(R.string.log_in),
+            modifier = Modifier.testTag(LOGIN_BUTTON_TEST_TAG),
+        )
+        OrDivider()
+        PrimaryTextButton(
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            text = stringResource(R.string.create_new_account),
+            isEnabled = state.loginState is LoginState.Idle,
+            onClick = onCreateAccountClick,
         )
     }
 }
 
 @Composable
-@Suppress("LongMethod", "CyclomaticComplexMethod")
-@OptIn(ExperimentalComposeUiApi::class)
-private fun ColumnScope.LoginInput(
+private fun OrDivider() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+    ) {
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.outline,
+        )
+        Text(
+            stringResource(R.string.divier_or),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.outline,
+        )
+    }
+}
+
+@Composable
+private fun LoginInput(
     state: LoginUiState,
     onLoginClick: (String) -> Unit,
     onAccountNumberChange: (String) -> Unit,
@@ -348,126 +398,25 @@ private fun ColumnScope.LoginInput(
         showLastChars = charsToShow == ACCOUNT_NUMBER_CHUNK_SIZE
     }
 
-    val visualTransformation =
-        remember(showPassword, showLastChars, charsToShow) {
-            accountNumberVisualTransformation(
-                showPassword,
-                // HACK! See comment in accountNumberOutputTransformation for more information.
-                showLastX = if (showLastChars) charsToShow else 0,
-            )
-        }
-
-    val revealInputRequester = remember { FocusRequester() }
-    val inputRequester = remember { FocusRequester() }
-
-    TextField(
-        modifier =
-            Modifier.semantics { contentType = ContentType.Password }
-                .focusRequester(inputRequester)
-                .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.isDirectionRight) {
-                        revealInputRequester.requestFocus()
-                        true
-                    } else {
-                        false
-                    }
-                }
-                .fillMaxWidth()
-                .testTag(LOGIN_INPUT_TEST_TAG)
-                .let {
-                    if (state.lastUsedAccount == null) {
-                        it.clip(MaterialTheme.shapes.small)
-                    } else {
-                        it
-                    }
-                },
-        value =
-            if (state.loginState is LoginState.Loading.CreatingAccount) ""
-            else state.accountNumberInput,
-        onValueChange = onAccountNumberChange,
-        label = {
-            Text(
-                text = stringResource(id = R.string.account_number),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        singleLine = true,
-        trailingIcon =
-            if (state.loginState is LoginState.Idle) {
-                {
-                    IconButton(
-                        modifier =
-                            Modifier.focusRequester(revealInputRequester)
-                                .focusProperties { start = inputRequester }
-                                .onPreviewKeyEvent { keyEvent ->
-                                    when (keyEvent.type) {
-                                        KeyEventType.KeyUp if keyEvent.isDirectionCenter -> {
-                                            showPassword = !showPassword
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                }
-                                .testTag(LOGIN_REVEAL_INPUT_BUTTON_TEST_TAG),
-                        onClick = { showPassword = !showPassword },
-                    ) {
-                        Icon(
-                            imageVector =
-                                if (showPassword) Icons.Outlined.VisibilityOff
-                                else Icons.Outlined.Visibility,
-                            contentDescription =
-                                if (showPassword) stringResource(id = R.string.hide_account_number)
-                                else stringResource(id = R.string.show_account_number),
-                        )
-                    }
-                }
-            } else null,
-        placeholder = {
-            Text(
-                text =
-                    if (state.loginState == LoginState.Loading.CreatingAccount) {
-                        stringResource(R.string.generating_account_number)
-                    } else {
-                        stringResource(R.string.login_description)
-                    },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        keyboardActions = KeyboardActions(onDone = { onLoginClick(state.accountNumberInput) }),
-        keyboardOptions =
-            KeyboardOptions(
-                autoCorrectEnabled = false,
-                imeAction = if (state.loginButtonEnabled) ImeAction.Done else ImeAction.None,
-                keyboardType = KeyboardType.accountNumberKeyboardType(LocalContext.current),
-            ),
-        visualTransformation = visualTransformation,
-        enabled = state.loginState is LoginState.Idle,
-        textStyle =
-            MaterialTheme.typography.bodyLarge.copy(
-                textDirection = TextDirection.Ltr,
-                fontFamily = FontFamily.Monospace,
-            ),
-        colors = mullvadDarkTextFieldColors(),
-        isError = state.loginState.isError(),
+    AccountNumberField(
+        state = state,
+        showPassword = showPassword,
+        showLast = if (showLastChars) charsToShow else 0,
+        onToggleVisibility = { showPassword = !showPassword },
+        onAccountNumberChange = onAccountNumberChange,
+        onSubmit = { onLoginClick(state.accountNumberInput) },
     )
 
-    AnimatedVisibility(
-        visible = state.lastUsedAccount != null && state.loginState is LoginState.Idle
-    ) {
+    val lastUsedAccount = state.lastUsedAccount
+    if (lastUsedAccount != null && state.loginState is LoginState.Idle) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            AccountDropDownItem(
-                accountNumber = state.lastUsedAccount?.value.orEmpty(),
-                showPassword = showPassword,
+            AccountHistoryChip(
+                accountNumber = lastUsedAccount.value,
                 onClick = {
-                    state.lastUsedAccount?.let {
-                        charsToShow = ACCOUNT_NUMBER_CHUNK_SIZE
-                        onAccountNumberChange(it.value)
-                        onLoginClick(it.value)
-                    }
+                    charsToShow = ACCOUNT_NUMBER_CHUNK_SIZE
+                    onAccountNumberChange(lastUsedAccount.value)
+                    onLoginClick(lastUsedAccount.value)
                 },
-                enabled = state.loginState is LoginState.Idle,
                 onDeleteClick = onDeleteHistoryClick,
             )
         }
@@ -478,6 +427,157 @@ private fun ColumnScope.LoginInput(
         SupportingText(
             Modifier.padding(top = Dimens.tinyPadding),
             text = text ?: AnnotatedString(""),
+        )
+    }
+}
+
+@Composable
+@OptIn(ExperimentalComposeUiApi::class)
+private fun AccountNumberField(
+    state: LoginUiState,
+    showPassword: Boolean,
+    showLast: Int,
+    onToggleVisibility: () -> Unit,
+    onAccountNumberChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val revealInputRequester = remember { FocusRequester() }
+    val inputRequester = remember { FocusRequester() }
+    val inputDescription = stringResource(R.string.login_description)
+    val idle = state.loginState is LoginState.Idle
+    val style =
+        MaterialTheme.typography.bodyLarge.copy(
+            textDirection = TextDirection.Ltr,
+            fontFeatureSettings = "tnum",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 20.sp,
+        )
+
+    AccountNumberLabel()
+    OutlinedTextField(
+        modifier =
+            Modifier.semantics {
+                    contentType = ContentType.Password
+                    contentDescription = inputDescription
+                }
+                .focusRequester(inputRequester)
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.isDirectionRight) {
+                        revealInputRequester.requestFocus()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .fillMaxWidth()
+                .heightIn(min = AccountFieldHeight)
+                .testTag(LOGIN_INPUT_TEST_TAG),
+        value =
+            if (state.loginState is LoginState.Loading.CreatingAccount) ""
+            else state.accountNumberInput,
+        onValueChange = onAccountNumberChange,
+        singleLine = true,
+        trailingIcon = {
+            RevealAccountNumberButton(
+                showPassword,
+                idle,
+                inputRequester,
+                revealInputRequester,
+                onToggleVisibility,
+            )
+        },
+        placeholder = {
+            Text(
+                text =
+                    if (state.loginState == LoginState.Loading.CreatingAccount) {
+                        stringResource(R.string.generating_account_number)
+                    } else {
+                        AccountNumberPlaceholder
+                    },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = style.copy(fontWeight = FontWeight.Normal),
+            )
+        },
+        keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+        keyboardOptions =
+            KeyboardOptions(
+                autoCorrectEnabled = false,
+                imeAction = if (state.loginButtonEnabled) ImeAction.Done else ImeAction.None,
+                keyboardType = KeyboardType.accountNumberKeyboardType(LocalContext.current),
+            ),
+        visualTransformation =
+            remember(showPassword, showLast) {
+                accountNumberVisualTransformation(showPassword, showLastX = showLast)
+            },
+        enabled = idle,
+        textStyle = style,
+        shape = FieldShape,
+        colors = accountFieldColors(),
+        isError = state.loginState.isError(),
+    )
+}
+
+@Composable
+private fun AccountNumberLabel() {
+    Text(
+        text = stringResource(R.string.account_number),
+        modifier = Modifier.padding(start = Dimens.tinyPadding, bottom = Dimens.smallPadding),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun accountFieldColors() =
+    with(MaterialTheme.colorScheme) {
+        OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = surfaceContainer,
+            unfocusedContainerColor = surfaceContainer,
+            disabledContainerColor = surfaceContainer,
+            errorContainerColor = surfaceContainer,
+            focusedBorderColor = positive,
+            unfocusedBorderColor = outline,
+            disabledBorderColor = outlineVariant,
+            disabledTextColor = onSurface,
+            focusedTrailingIconColor = onSurface,
+            unfocusedTrailingIconColor = onSurface,
+            cursorColor = positive,
+        )
+    }
+
+@Composable
+private fun RevealAccountNumberButton(
+    showPassword: Boolean,
+    enabled: Boolean,
+    inputRequester: FocusRequester,
+    revealInputRequester: FocusRequester,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        modifier =
+            Modifier.padding(end = Dimens.smallPadding)
+                .focusRequester(revealInputRequester)
+                .focusProperties { start = inputRequester }
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type == KeyEventType.KeyUp && keyEvent.isDirectionCenter) {
+                        onClick()
+                        true
+                    } else false
+                }
+                .testTag(LOGIN_REVEAL_INPUT_BUTTON_TEST_TAG),
+        enabled = enabled,
+        onClick = onClick,
+    ) {
+        Icon(
+            imageVector =
+                if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+            contentDescription =
+                stringResource(
+                    if (showPassword) R.string.hide_account_number else R.string.show_account_number
+                ),
         )
     }
 }
@@ -574,87 +674,53 @@ private fun apiUnreachableText(onShowApiUnreachableDialog: (LoginAction) -> Unit
 private fun Int.toAnnotatedString(): AnnotatedString = AnnotatedString(stringResource(this))
 
 @Composable
-private fun AccountDropDownItem(
-    modifier: Modifier = Modifier,
-    showPassword: Boolean,
+private fun AccountHistoryChip(
     accountNumber: String,
-    enabled: Boolean,
     onClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
-    val accountTransformation =
-        remember(showPassword) {
-            accountNumberVisualTransformation(showPassword, showLastX = ACCOUNT_NUMBER_CHUNK_SIZE)
-        }
     val transformedText =
-        remember(accountNumber, accountTransformation) {
-            accountTransformation.filter(AnnotatedString(accountNumber)).text
+        remember(accountNumber) {
+            accountNumberVisualTransformation(false, showLastX = ACCOUNT_NUMBER_CHUNK_SIZE)
+                .filter(AnnotatedString(accountNumber))
+                .text
         }
 
     Row(
         modifier =
-            modifier
-                .clip(
-                    MaterialTheme.shapes.medium.copy(
-                        topStart = CornerSize(0f),
-                        topEnd = CornerSize(0f),
-                    )
-                )
-                .background(MaterialTheme.colorScheme.secondaryContainer)
-                .height(IntrinsicSize.Min),
+            Modifier.padding(top = Dimens.smallPadding)
+                .clip(CircleShape)
+                .border(Dimens.thinBorderWidth, MaterialTheme.colorScheme.outline, CircleShape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-
-        // Hack, our PASSWORD_UNICODE dot char changes the baseline height, so this workaround
-        // ensures we always place it at the same baseline
-        val textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace)
-        // Measure the digit baseline once to use as a fixed reference
-        val textMeasurer = rememberTextMeasurer()
-        val digitBaseline =
-            remember(textStyle) {
-                textMeasurer
-                    .measure(text = AnnotatedString("0"), style = textStyle, maxLines = 1)
-                    .firstBaseline
-            }
-
         Box(
             modifier =
-                Modifier.clickable(enabled = enabled, onClick = onClick)
-                    .fillMaxHeight()
-                    .weight(1f)
-                    .padding(horizontal = Dimens.mediumPadding, vertical = Dimens.smallPadding),
-            contentAlignment = Alignment.CenterStart,
+                Modifier.weight(1f, fill = false)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = Dimens.mediumPadding),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = transformedText,
-                overflow = TextOverflow.Clip,
-                style = textStyle,
+                overflow = TextOverflow.Ellipsis,
+                style =
+                    MaterialTheme.typography.bodyMedium.copy(
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.SemiBold,
+                    ),
                 maxLines = 1,
-                // Place text according to baseline so text does not jump as user hide/show password
-                modifier =
-                    Modifier.layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val actualBaseline = placeable[FirstBaseline]
-                        // Shift the text so its baseline aligns with the digit baseline
-                        val yOffset =
-                            if (actualBaseline != AlignmentLine.Unspecified) {
-                                digitBaseline.toInt() - actualBaseline
-                            } else {
-                                0
-                            }
-                        layout(placeable.width, placeable.height) { placeable.place(0, yOffset) }
-                    },
             )
         }
         IconButton(
             modifier = Modifier.testTag(LOGIN_SCREEN_DELETE_ACCOUNT_HISTORY_TEST_TAG),
-            enabled = enabled,
             onClick = onDeleteClick,
         ) {
             Icon(
-                imageVector = Icons.Rounded.Clear,
-                contentDescription = null,
-                modifier = Modifier.size(Dimens.listIconSize),
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.forget_account_number),
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

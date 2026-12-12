@@ -63,7 +63,6 @@ import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.assureHasDetailPane
 import net.mullvad.mullvadvpn.lib.common.compose.createUriHook
 import net.mullvad.mullvadvpn.lib.common.compose.dropUnlessResumed
-import net.mullvad.mullvadvpn.lib.common.compose.isTv
 import net.mullvad.mullvadvpn.lib.common.compose.navigateReplaceIfDetailPane
 import net.mullvad.mullvadvpn.lib.model.MultihopMode
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
@@ -151,41 +150,45 @@ internal enum class SettingsRow(
 
 internal data class SettingsGroup(val heading: Int?, val rows: List<SettingsRow>)
 
-internal fun settingsGroups(state: SettingsUiState, showAutoConnect: Boolean): List<SettingsGroup> =
-    buildList {
-        add(SettingsGroup(R.string.settings_mullvad_section, mullvadRows(state.isLoggedIn)))
-        if (state.isLoggedIn) {
-            add(
-                SettingsGroup(
-                    R.string.settings_wireguard_section,
-                    listOf(SettingsRow.WireGuard, SettingsRow.SplitDns),
-                )
-            )
-        }
-        val vpnRows = vpnRows(state, showAutoConnect)
-        if (vpnRows.isNotEmpty()) add(SettingsGroup(R.string.settings_vpn_section, vpnRows))
+internal fun settingsGroups(state: SettingsUiState): List<SettingsGroup> = buildList {
+    add(SettingsGroup(R.string.settings_mullvad_section, mullvadRows(state.isLoggedIn)))
+    if (state.isLoggedIn) {
         add(
             SettingsGroup(
-                R.string.settings_application_section,
-                listOf(SettingsRow.Appearance, SettingsRow.Notifications, SettingsRow.AppInfo),
+                R.string.settings_wireguard_section,
+                listOf(SettingsRow.WireGuard, SettingsRow.SplitDns),
             )
         )
-        add(SettingsGroup(null, listOf(SettingsRow.Report, SettingsRow.Faq, SettingsRow.Privacy)))
     }
+    val vpnRows = vpnRows(state)
+    if (vpnRows.isNotEmpty()) add(SettingsGroup(R.string.settings_vpn_section, vpnRows))
+    add(
+        SettingsGroup(
+            R.string.settings_application_section,
+            listOf(SettingsRow.Appearance, SettingsRow.Notifications, SettingsRow.AppInfo),
+        )
+    )
+    add(SettingsGroup(null, supportRows(state.isPlayBuild)))
+}
+
+private fun supportRows(isPlayBuild: Boolean): List<SettingsRow> = buildList {
+    add(SettingsRow.Report)
+    if (!isPlayBuild) add(SettingsRow.Faq)
+    add(SettingsRow.Privacy)
+}
 
 private fun mullvadRows(loggedIn: Boolean): List<SettingsRow> =
     if (loggedIn)
         listOf(SettingsRow.Mullvad, SettingsRow.Daita, SettingsRow.Multihop, SettingsRow.ApiAccess)
     else listOf(SettingsRow.ApiAccess)
 
-private fun vpnRows(state: SettingsUiState, showAutoConnect: Boolean): List<SettingsRow> =
-    buildList {
-        if (state.isLoggedIn || state.splitTunnelingIsActive) add(SettingsRow.SplitTunneling)
-        if (state.isLoggedIn) {
-            add(SettingsRow.LocalNetwork)
-            if (showAutoConnect) add(SettingsRow.AutoConnect)
-        }
+private fun vpnRows(state: SettingsUiState): List<SettingsRow> = buildList {
+    if (state.isLoggedIn || state.splitTunnelingIsActive) add(SettingsRow.SplitTunneling)
+    if (state.isLoggedIn) {
+        add(SettingsRow.LocalNetwork)
+        if (state.systemVpnSettingsAvailable) add(SettingsRow.AutoConnect)
     }
+}
 
 internal fun SettingsUiState.rowValue(row: SettingsRow): Int? =
     when (row) {
@@ -243,7 +246,6 @@ fun SettingsScreen(
     onNavigate: (NavKey2) -> Unit,
     onBack: () -> Unit,
 ) {
-    val showAutoConnect = !isTv()
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(R.string.settings),
         navigationIcon = { NavigateCloseIconButton(onBack) },
@@ -270,7 +272,7 @@ fun SettingsScreen(
             when (state) {
                 is Lc.Loading -> item { MullvadCircularProgressIndicatorLarge() }
                 is Lc.Content ->
-                    settingsGroups(state.value, showAutoConnect).forEach { group ->
+                    settingsGroups(state.value).forEach { group ->
                         item(key = group.heading ?: "help") {
                             SettingsSection(group, state.value, onNavigate)
                         }

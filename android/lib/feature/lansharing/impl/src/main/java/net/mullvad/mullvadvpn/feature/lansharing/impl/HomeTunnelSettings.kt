@@ -94,9 +94,11 @@ internal class HomeTunnelSettings(
                 saving.value || it.confirmDiscard
             } ?: return
         val current = policy ?: return
+        val problem = homeRangeProblem(draft.routedPrefixes, current.rules.flatMap { it.cidrs })
         when {
             !current.matches(draft.installed) -> error.value = R.string.local_access_conflict
             !draft.dirty -> editor.value = null
+            problem != null -> error.value = problem.message
             else ->
                 changes.change(current = current, onEditorSaved = { editor.value = null }) {
                     it.withHome(draft.installed.copy(routedPrefixes = draft.routedPrefixes))

@@ -343,6 +343,7 @@ val uiModule = module {
             connectionPath = get(),
             multihopGuideMigrationHintUseCase = get(),
             hasShownNotificationPromptRepository = get(),
+            settingsRepository = get(),
         )
     }
     viewModel { params -> DeviceListViewModel(accountNumber = params.get(), get()) }
@@ -389,6 +390,7 @@ val uiModule = module {
             multihopGuideMigrationHintUseCase = get(),
             connectionProxy = get(),
             isPlayBuild = IS_PLAY_BUILD,
+            systemVpnSettingsAvailableUseCase = get(),
         )
     }
     viewModel { SplashViewModel(get(), get(), get()) }

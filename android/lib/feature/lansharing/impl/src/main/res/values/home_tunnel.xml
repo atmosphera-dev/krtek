@@ -1,20 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_tunnel_title">Home tunnel</string>
-    <string name="home_tunnel_delete_title">Delete home tunnel?</string>
-    <string name="home_tunnel_delete_description">This removes the home tunnel configuration and
-    its keys.</string>
-    <string name="home_tunnel_delete_conflict">The home tunnel or local settings changed. Review
-    your settings and try again.</string>
-    <string name="home_tunnel_delete_split_dns">Split DNS uses the home tunnel. Change the Home DNS
-    path or turn off split DNS before deleting the tunnel.</string>
-    <string name="home_tunnel_delete_error">The app could not finish deleting the home
+    <string name="home_tunnel_delete_title">Delete WireGuard tunnel?</string>
+    <string name="home_tunnel_delete_description">This removes the WireGuard tunnel configuration
+    and its keys.</string>
+    <string name="home_tunnel_delete_conflict">The WireGuard tunnel or local settings changed.
+    Review your settings and try again.</string>
+    <string name="home_tunnel_delete_split_dns">Split DNS uses the WireGuard tunnel. Change the
+    Home DNS path or turn off split DNS before deleting the tunnel.</string>
+    <string name="home_tunnel_delete_error">The app could not finish deleting the WireGuard
     tunnel.</string>
-    <string name="home_tunnel_add">Add home tunnel</string>
-    <string name="home_tunnel_enable">Use home tunnel</string>
-    <string name="home_tunnel_scope">Works without Mullvad. If the home tunnel is off or
+    <string name="home_tunnel_empty">No WireGuard tunnel yet. Add one from a configuration file, a
+    QR code, or by hand.</string>
+    <string name="home_tunnel_enable">Use WireGuard tunnel</string>
+    <string name="home_tunnel_scope">Works without Mullvad. If the WireGuard tunnel is off or
     unavailable, its traffic is blocked.</string>
-    <string name="home_tunnel_routed_ranges">Routed ranges</string>
     <string name="home_tunnel_edit_ranges">Edit routed ranges</string>
     <string name="home_tunnel_none">None</string>
     <string name="home_tunnel_off">Off</string>
@@ -24,8 +23,8 @@
     <string name="home_tunnel_handshake_hours">Connected. Last handshake %1$d h ago</string>
     <string name="home_tunnel_keys_missing">Tunnel keys are unavailable. Import the configuration
     again.</string>
-    <string name="home_tunnel_connection_error">Couldn\'t connect to the home tunnel.</string>
-    <string name="home_tunnel_status_unavailable">Home tunnel status is unavailable.</string>
+    <string name="home_tunnel_connection_error">Couldn\'t connect to the WireGuard tunnel.</string>
+    <string name="home_tunnel_status_unavailable">WireGuard tunnel status is unavailable.</string>
     <string name="home_tunnel_paste">Paste configuration</string>
     <string name="home_tunnel_document">Choose .conf file</string>
     <string name="home_tunnel_scan">Scan QR code</string>
@@ -44,7 +43,7 @@
     <string name="home_tunnel_keepalive">Persistent keepalive (optional)</string>
     <string name="home_tunnel_reading">Reading configuration...</string>
     <string name="home_tunnel_review_action">Review configuration</string>
-    <string name="home_tunnel_review">Review home tunnel</string>
+    <string name="home_tunnel_review">Review WireGuard tunnel</string>
     <string name="home_tunnel_endpoint">Peer endpoint</string>
     <string name="home_tunnel_addresses">Tunnel addresses</string>
     <string name="home_tunnel_keys_hidden">Keys are hidden.</string>
@@ -53,10 +52,23 @@
     <string name="home_tunnel_route_choices">Ranges to route</string>
     <string name="home_tunnel_default_routes">Default routes can\'t be selected. Choose specific
     ranges.</string>
+    <string name="home_tunnel_profile_default_route">From the profile. Default routes can\'t be
+    selected.</string>
+    <string name="home_tunnel_range_suggestion">Suggested from your tunnel address</string>
+    <string name="home_tunnel_range_input">Routed range %1$d</string>
+    <string name="home_tunnel_range_remove">Remove range %1$d</string>
+    <string name="home_tunnel_range_add">Add range</string>
+    <string name="home_tunnel_range_save">Save ranges</string>
+    <string name="home_tunnel_range_invalid">Enter a network address and prefix length, such as
+    10.0.0.0/24.</string>
+    <string name="home_tunnel_range_duplicate">Remove the duplicate routed range.</string>
+    <string name="home_tunnel_range_local_collision">A routed range is already used by a local
+    network rule.</string>
     <string name="home_tunnel_unsupported">Unsupported settings</string>
     <string name="home_tunnel_ignored">These settings are ignored.</string>
-    <string name="home_tunnel_saved_off">The home tunnel stays off until you turn it on.</string>
-    <string name="home_tunnel_save">Save home tunnel</string>
+    <string name="home_tunnel_saved_off">The WireGuard tunnel stays off until you turn it
+    on.</string>
+    <string name="home_tunnel_save">Save WireGuard tunnel</string>
     <string name="home_tunnel_invalid_config">Check your WireGuard configuration and try
     again.</string>
     <string name="home_tunnel_config_too_large">This WireGuard configuration is too large.</string>
@@ -64,11 +76,11 @@
     .conf file and try again.</string>
     <string name="home_tunnel_preview_expired">This review expired. Cancel and import the
     configuration again.</string>
-    <string name="home_tunnel_import_unavailable">Couldn\'t import the home tunnel. Try
+    <string name="home_tunnel_import_unavailable">Couldn\'t import the WireGuard tunnel. Try
     again.</string>
     <string name="home_dns_path">Home DNS path</string>
     <string name="home_dns_path_direct">Home network directly</string>
-    <string name="home_dns_path_tunnel">Home tunnel</string>
-    <string name="home_dns_path_tunnel_help">Listed domains use the home tunnel. If it is
+    <string name="home_dns_path_tunnel">WireGuard tunnel</string>
+    <string name="home_dns_path_tunnel_help">Listed domains use the WireGuard tunnel. If it is
     unavailable, those lookups fail.</string>
 </resources>

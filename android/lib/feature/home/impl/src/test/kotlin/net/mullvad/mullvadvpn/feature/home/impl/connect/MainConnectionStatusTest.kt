@@ -1,0 +1,81 @@
+package net.mullvad.mullvadvpn.feature.home.impl.connect
+
+import java.time.Instant
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connected
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connecting
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnected
+import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.TunnelState
+import net.mullvad.mullvadvpn.lib.ui.resource.R
+import org.junit.jupiter.api.Test
+
+class MainConnectionStatusTest {
+    @Test
+    fun `should prioritize connecting then connected in status text`() {
+        assertEquals(R.string.disconnected, statusText(Disconnected, Disconnected))
+        assertEquals(R.string.connecting, statusText(Connecting, Disconnected))
+        assertEquals(R.string.connecting, statusText(Connected, Connecting))
+        assertEquals(R.string.connecting, statusText(Connecting, Connected))
+        assertEquals(R.string.connected, statusText(Disconnected, Connected))
+        assertEquals(R.string.connected, statusText(Connected, Disconnected))
+        assertEquals(R.string.connected, statusText(Connected, Connected))
+    }
+
+    @Test
+    fun `should name connecting legs before connected legs`() {
+        assertNull(connectionNames(Disconnected, Disconnected))
+        assertEquals(R.string.settings_mullvad_section, connectionNames(Connected, Disconnected))
+        assertEquals(R.string.settings_wireguard_section, connectionNames(Disconnected, Connected))
+        assertEquals(R.string.main_mullvad_and_wireguard, connectionNames(Connected, Connected))
+        assertEquals(R.string.settings_mullvad_section, connectionNames(Connecting, Connected))
+        assertEquals(R.string.settings_wireguard_section, connectionNames(Connected, Connecting))
+        assertEquals(R.string.main_mullvad_and_wireguard, connectionNames(Connecting, Connecting))
+    }
+
+    @Test
+    fun `should colour the mascot according to established connections only`() {
+        assertEquals(MainMascotColouring.Dark, mascotColouring(Disconnected, Disconnected))
+        assertEquals(MainMascotColouring.Dark, mascotColouring(Connecting, Connecting))
+        assertEquals(MainMascotColouring.Mullvad, mascotColouring(Connected, Connecting))
+        assertEquals(MainMascotColouring.WireGuard, mascotColouring(Connecting, Connected))
+        assertEquals(MainMascotColouring.Both, mascotColouring(Connected, Connected))
+    }
+
+    @Test
+    fun `should allow cancelling reconnect and disconnecting when blocking`() {
+        val reconnect = mullvadStatus(TunnelState.Disconnecting(ActionAfterDisconnect.Reconnect))
+        val blocking = mullvadStatus(TunnelState.Disconnecting(ActionAfterDisconnect.Block))
+        assertEquals(Connecting, reconnect)
+        assertEquals(MullvadToggle(true, MullvadToggleAction.Cancel), mullvadToggle(reconnect))
+        assertEquals(MullvadToggle(true, MullvadToggleAction.Disconnect), mullvadToggle(blocking))
+    }
+
+    @Test
+    fun `should ignore retiring carrier status when WireGuard is disabled`() {
+        val handshake = HomeTunnelState.Connected(Instant.EPOCH)
+        assertEquals(Disconnected, wireGuardStatus(false, handshake))
+        assertEquals(Connected, wireGuardStatus(true, handshake))
+        assertEquals(Connecting, wireGuardStatus(true, HomeTunnelState.Connecting))
+        assertNull(LocalNetworkAccess().withWireGuardEnabled(true))
+    }
+
+    @Test
+    fun `should explain other traffic only for WireGuard alone and an observed lockdown setting`() {
+        assertEquals(
+            R.string.main_wireguard_direct,
+            wireGuardTrafficNote(Disconnected, Connected, false),
+        )
+        assertEquals(
+            R.string.main_wireguard_lockdown,
+            wireGuardTrafficNote(Disconnected, Connected, true),
+        )
+        assertNull(wireGuardTrafficNote(Disconnected, Connected, null))
+        assertNull(wireGuardTrafficNote(Connected, Connected, false))
+        assertNull(wireGuardTrafficNote(Connecting, Connected, false))
+        assertNull(wireGuardTrafficNote(MainConnectionStatus.Blocked, Connected, false))
+    }
+}

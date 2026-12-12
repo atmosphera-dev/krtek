@@ -80,7 +80,7 @@ internal class HomeImportSettings(
                                     loading.copy(
                                         previewLoading = false,
                                         preview = preview,
-                                        routedPrefixes = preview.routedPrefixes,
+                                        routedPrefixes = initialHomeRanges(preview),
                                     )
                             } else {
                                 repository.cancelHomeImport(preview.draft)
@@ -97,8 +97,17 @@ internal class HomeImportSettings(
     private fun acceptsPreview(requestId: UUID) = scope.isActive && currentImport(requestId) != null
 
     private fun confirm(requestId: UUID) {
-        val current = currentImport(requestId) ?: return
-        val preview = current.preview?.takeIf { current.canConfirm } ?: return
+        val current = currentImport(requestId)?.takeIf { it.canConfirm && !saving.value } ?: return
+        val policy = repository.settingsUpdates.value?.localNetworkAccess ?: return
+        val problem = homeRangeProblem(current.routedPrefixes, policy.rules.flatMap { it.cidrs })
+        if (problem == null) {
+            saveImport(current, checkNotNull(current.preview))
+        } else {
+            error.value = problem.message
+        }
+    }
+
+    private fun saveImport(current: HomeTunnelEditor.Import, preview: HomeImportPreview) {
         val routes = current.routedPrefixes.takeUnless { it == preview.routedPrefixes }
         changes.save {
             repository
@@ -134,6 +143,7 @@ internal class HomeImportSettings(
         val current = editor.value as? HomeTunnelEditor.Import ?: return
         if (!saving.value && current.preview != null) {
             editor.value = current.copy(routedPrefixes = prefixes.toList())
+            error.value = null
         }
     }
 }

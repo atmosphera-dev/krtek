@@ -51,6 +51,21 @@ class LocalCidr private constructor(private val address: ByteArray, val prefix: 
                 .map { (base, prefix) -> checkNotNull(parseAddress(base)) to prefix }
 
         fun parse(text: String): Either<LocalCidrError, LocalCidr> = either {
+            val cidr = parseNetwork(text).bind()
+            ensure(
+                scopes.any { (base, bits) ->
+                    base.size == cidr.address.size &&
+                        cidr.prefix >= bits &&
+                        masked(cidr.address, bits).contentEquals(base)
+                }
+            ) {
+                LocalCidrError.OutsideLocalScope
+            }
+            cidr
+        }
+
+        /** Numeric canonical network, independent of Local sharing's scope restriction. */
+        fun parseNetwork(text: String): Either<LocalCidrError, LocalCidr> = either {
             val parts = text.split('/')
             ensure(parts.size == CIDR_PARTS) { LocalCidrError.Malformed }
             ensure(parts[1].isNotEmpty() && parts[1].all { it in '0'..'9' }) {
@@ -59,21 +74,20 @@ class LocalCidr private constructor(private val address: ByteArray, val prefix: 
             val address = parseAddress(parts[0]) ?: raise(LocalCidrError.Malformed)
             val prefix = parts[1].toIntOrNull() ?: raise(LocalCidrError.Malformed)
             ensure(prefix in 0..address.size * BITS_PER_BYTE) { LocalCidrError.Malformed }
-            val network = masked(address, prefix)
-            ensure(network.contentEquals(address)) {
-                LocalCidrError.Noncanonical(formatAddress(network) + "/" + prefix)
+            val network = checkNotNull(networkContaining(address, prefix))
+            ensure(network.address.contentEquals(address)) {
+                LocalCidrError.Noncanonical(network.toString())
             }
-            ensure(
-                scopes.any { (base, bits) ->
-                    base.size == address.size &&
-                        prefix >= bits &&
-                        masked(address, bits).contentEquals(base)
-                }
-            ) {
-                LocalCidrError.OutsideLocalScope
-            }
-            LocalCidr(network, prefix)
+            network
         }
+
+        fun networkContaining(address: ByteArray, prefix: Int): LocalCidr? =
+            if (
+                (address.size == IPV4_BYTES || address.size == IPV6_BYTES) &&
+                    prefix in 0..address.size * BITS_PER_BYTE
+            )
+                LocalCidr(masked(address, prefix), prefix)
+            else null
 
         fun parseAddress(text: String): ByteArray? =
             if (':' in text) parseIpv6(text) else parseIpv4(text)

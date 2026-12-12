@@ -53,6 +53,28 @@ class VpnLockdownObserverTest {
     }
 
     @Test
+    fun `should not present fail-closed coverage as the observed lockdown setting`() {
+        mockkStatic(Settings.Secure::class)
+        every { Settings.Secure.getUriFor(any()) } answers { mockk<Uri>() }
+        val displayed = mutableListOf<Boolean?>()
+        var observation: Boolean? = null
+        val observer =
+            VpnLockdownObserver(
+                resolver,
+                mockk<Handler>(),
+                { observation },
+                values::add,
+                displayed::add,
+            )
+        observer.start()
+        observation = false
+        observer.refresh()
+        observer.close()
+        assertEquals(listOf(true, false), values)
+        assertEquals(listOf(null, false, null), displayed)
+    }
+
+    @Test
     fun `should retain blocking coverage on registration failure until registration succeeds`() {
         every { resolver.registerContentObserver(any(), false, any()) } throws
             IllegalStateException("registration unavailable")

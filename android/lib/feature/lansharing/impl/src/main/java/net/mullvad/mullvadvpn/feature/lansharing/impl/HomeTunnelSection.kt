@@ -3,9 +3,14 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -33,12 +38,15 @@ import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
+import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
 @Composable
 internal fun HomeTunnelSection(
@@ -47,24 +55,42 @@ internal fun HomeTunnelSection(
 ) {
     val profile = state.policy.homeTunnels.singleOrNull()
     if (profile == null && !state.policyEditable) return
-    HorizontalDivider()
-    Text(stringResource(R.string.home_tunnel_title), style = MaterialTheme.typography.titleMedium)
-    if (profile == null) {
-        AddHomeTunnel { mode -> onAction(HomeTunnelAction.BeginImport(mode)) }
-    } else {
-        SwitchListItem(
-            testTag = "home_tunnel_enabled",
-            title = stringResource(R.string.home_tunnel_enable),
-            isToggled = profile.enabled,
-            isEnabled = state.policyEditable,
-            onCellClicked = { onAction(HomeTunnelAction.Enabled(profile, it)) },
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
+        if (profile == null) {
+            HomeBodyText(R.string.home_tunnel_empty)
+            AddHomeTunnel { mode -> onAction(HomeTunnelAction.BeginImport(mode)) }
+        } else {
+            HomeTunnelControls(profile, state, onAction)
+        }
+    }
+}
+
+@Composable
+private fun HomeTunnelControls(
+    profile: HomeTunnel,
+    state: LocalNetworkSharingUiState,
+    onAction: (HomeTunnelAction) -> Unit,
+) {
+    SwitchListItem(
+        testTag = "home_tunnel_enabled",
+        title = stringResource(R.string.home_tunnel_enable),
+        isToggled = profile.enabled,
+        isEnabled = state.policyEditable,
+        onCellClicked = { onAction(HomeTunnelAction.Enabled(profile, it)) },
+        subtitle = { HomeStatusLine(profile, state.homeTunnelStatus?.state) },
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+        ListGroup { HomeDetails(CommonR.string.home_tunnel_routed_ranges, profile.routedPrefixes) }
+        HomeBodyText(
+            R.string.home_tunnel_scope,
+            Modifier.padding(horizontal = Dimens.mediumPadding),
         )
-        HomeStatusLine(profile, state.homeTunnelStatus?.state)
-        HomeDetails(R.string.home_tunnel_routed_ranges, profile.routedPrefixes)
-        HomeBodyText(R.string.home_tunnel_scope)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
         PrimaryTextButton(
             modifier = Modifier.testTag("home_tunnel_edit"),
             text = stringResource(R.string.local_access_edit),
+            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
             isEnabled = state.policyEditable,
             onClick = { onAction(HomeTunnelAction.EditRoutes(profile)) },
         )
@@ -84,6 +110,7 @@ private fun HomeDeleteButton(
     PrimaryTextButton(
         modifier = Modifier.testTag("home_tunnel_delete"),
         text = stringResource(R.string.local_access_delete),
+        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
         isEnabled = enabled,
         onClick = { confirming = true },
     )
@@ -111,20 +138,26 @@ private fun AddHomeTunnel(onSelect: (HomeImportMode) -> Unit) {
         }
     PrimaryButton(
         modifier = Modifier.testTag("home_tunnel_add"),
-        text = stringResource(R.string.home_tunnel_add),
+        text = stringResource(CommonR.string.home_tunnel_add),
+        colors = policyButtonColors(),
         onClick = { showMethods = true },
     )
     if (showMethods) {
-        MullvadModalBottomSheet(onDismissRequest = { showMethods = false }) {
+        MullvadModalBottomSheet(
+            backgroundColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            onBackgroundColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            onDismissRequest = { showMethods = false },
+        ) {
             Text(
-                stringResource(R.string.home_tunnel_add),
-                style = MaterialTheme.typography.titleMedium,
+                stringResource(CommonR.string.home_tunnel_add),
+                style = MaterialTheme.typography.titleLarge,
                 modifier =
                     Modifier.padding(
                         horizontal = Dimens.sideMarginNew,
                         vertical = Dimens.smallPadding,
                     ),
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             HomeImportMethod(R.string.home_tunnel_paste, Icons.Rounded.ContentPaste) {
                 showMethods = false
                 onSelect(HomeImportMode.Paste)
@@ -148,12 +181,20 @@ private fun AddHomeTunnel(onSelect: (HomeImportMode) -> Unit) {
 @Composable
 private fun HomeImportMethod(label: Int, icon: ImageVector, onClick: () -> Unit) {
     MullvadListItem(
+        modifier = Modifier.fillMaxWidth(),
         position = Position.Middle,
         colors =
             ListItemDefaults.colors(
-                containerColorParent = MaterialTheme.colorScheme.secondaryContainer
+                containerColorParent = MaterialTheme.colorScheme.surfaceContainerHighest
             ),
-        leadingContent = { Icon(icon, contentDescription = null) },
+        leadingContent = {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.positive,
+                modifier = Modifier.padding(end = Dimens.mediumPadding),
+            )
+        },
         onClick = onClick,
     ) {
         Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -177,6 +218,7 @@ private fun HomeStatusLine(profile: HomeTunnel, state: HomeTunnelState?) {
         text,
         modifier = Modifier.testTag("home_tunnel_status"),
         style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -203,12 +245,10 @@ private fun handshakeText(lastHandshake: Instant): String {
 
 @Composable
 internal fun HomeBodyText(label: Int, modifier: Modifier = Modifier) {
-    Text(stringResource(label), modifier = modifier, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-internal fun HomeDetails(label: Int, values: List<String>) {
-    Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
-    if (values.isEmpty()) HomeBodyText(R.string.home_tunnel_none)
-    values.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    Text(
+        stringResource(label),
+        modifier = modifier,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

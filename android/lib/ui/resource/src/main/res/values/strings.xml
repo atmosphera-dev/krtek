@@ -9,6 +9,7 @@
     <string name="connecting_to_daemon">Connecting to Krtek system service...</string>
     <string name="log_in">Log in</string>
     <string name="login_description">Enter your account number</string>
+    <string name="forget_account_number">Forget saved account number</string>
     <string name="logging_in_title">Logging in...</string>
     <string name="logged_in_title">Logged in</string>
     <string name="login_fail_title">Login failed</string>
@@ -41,6 +42,19 @@
     <string name="settings_split_dns">Split DNS</string>
     <string name="settings_mullvad_section" translatable="false">Mullvad</string>
     <string name="settings_wireguard_section" translatable="false">WireGuard</string>
+    <string name="main_wordmark" translatable="false">Krtek</string>
+    <string name="main_mullvad_and_wireguard" translatable="false">Mullvad + WireGuard</string>
+    <string name="main_wireguard_direct">Other traffic goes out directly.</string>
+    <string name="main_wireguard_lockdown">Other traffic is blocked: Block connections without VPN is on.</string>
+    <string name="main_blocked_while_connecting">Internet blocked while connecting</string>
+    <string name="main_blocked_while_connecting_detail">Internet traffic waits until Mullvad is up.</string>
+    <string name="main_location">Location</string>
+    <string name="main_out_address">Out %1$s</string>
+    <string name="main_days_left">%1$s left</string>
+    <string name="any_location">Any location</string>
+    <string name="any_comma_location">Any, %1$s</string>
+    <string name="home_tunnel_add">Add WireGuard tunnel</string>
+    <string name="home_tunnel_routed_ranges">Routed ranges</string>
     <string name="settings_vpn_section" translatable="false">VPN</string>
     <string name="settings_application_section">Application</string>
     <string name="krtek_privacy_policy_body">Krtek doesn\'t collect, store or send any personal data or usage analytics. Your Mullvad account number is stored only on this device. When you connect to Mullvad, Mullvad\'s own privacy policy applies to that connection. A WireGuard tunnel connects directly to the server you configured; Krtek sends nothing about it to anyone else. Krtek is open source: you can check this in its code on GitHub.</string>
@@ -93,7 +107,7 @@
     <string name="problem_report_copy_fallback">Copy the complete text, open GitHub, then paste it into a new issue.</string>
     <string name="view_logs">View app logs</string>
     <string name="back">Back</string>
-    <string name="back_with_icon"> %1$s Back</string>
+    <string name="back_with_icon">%1$s Back</string>
     <string name="try_again">Try again</string>
     <string name="blocked_connection">BLOCKED CONNECTION</string>
     <string name="error_state">FAILED TO CONNECT</string>
@@ -196,9 +210,12 @@
     <string name="none">None</string>
     <string name="created_x">Created: %s</string>
     <string name="local_network_sharing_info">Enable this for services such as file sharing, printing, media streaming, and device discovery to work while connected to the VPN.</string>
-    <string name="local_network_sharing_info2"><b>This can impact your anonymity.</b> Avoid enabling this on public or untrusted networks, as your device may become visible to others.</string>
+    <string name="local_network_sharing_info2">
+    <b>This can impact your anonymity.</b>Avoid enabling this on public or untrusted networks, as your device may become visible to others.</string>
     <string name="local_network_sharing_info3">The app allows local multicast and broadcast network traffic, as well as traffic to and from private IP ranges, to bypass the VPN tunnel.</string>
-    <string name="local_network_sharing_info4"><b>Private IP ranges</b></string>
+    <string name="local_network_sharing_info4">
+        <b>Private IP ranges</b>
+    </string>
     <string name="how_it_works">How it works</string>
     <string name="quantum_resistant_title">Quantum-resistant tunnel</string>
     <string name="quantum_resistant_info_first_paragraph">This feature makes the WireGuard tunnel resistant to potential attacks from quantum computers.</string>
@@ -357,7 +374,8 @@
     <string name="app_info">App info</string>
     <string name="changelog_title">What’s new</string>
     <string name="version">Version</string>
-    <string name="local_network_sharing_info_block_connections_warning"><b>Attention:</b> The legacy local-network bypass while connected is not compatible with \"Block connections without VPN\". Local rules are independent.</string>
+    <string name="local_network_sharing_info_block_connections_warning">
+    <b>Attention:</b>The legacy local-network bypass while connected is not compatible with \"Block connections without VPN\". Local rules are independent.</string>
     <string name="encrypted_dns_proxy_info_message_part1">With the “Encrypted DNS proxy” method, the app will communicate with our Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach our API servers.</string>
     <string name="encrypted_dns_proxy_info_message_part2">If you are not connected to our VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare.</string>
     <string name="connection_details_out">Out</string>
@@ -365,11 +383,14 @@
     <string name="multihop_mode">Multihop mode</string>
     <string name="multihop_when_needed">Multihop when needed</string>
     <string name="multihop_description_slide_1_first_paragraph">Multihop routes your traffic into one WireGuard server and out another, making it harder to trace. This results in increased latency but increases anonymity online. Multihop has three different modes to choose between:\nWhen needed, Always, and Never.</string>
-    <string name="multihop_description_slide_2_first_paragraph"><b>When needed</b>\nNot all our locations/servers support every feature in the app. If your selected location/server doesn’t support the features you’ve enabled, the app will automatically multihop via a compatible server. </string>
+    <string name="multihop_description_slide_2_first_paragraph">
+    <b>When needed</b>\nNot all our locations/servers support every feature in the app. If your selected location/server doesn’t support the features you’ve enabled, the app will automatically multihop via a compatible server.</string>
     <string name="multihop_description_slide_2_second_paragraph">This ensures your connection does not get blocked due to incompatible settings.</string>
     <string name="multihop_description_slide_2_third_paragraph">This will be indicated by the %1$s symbol.</string>
-    <string name="multihop_description_slide_3_first_paragraph"><b>Always</b>\nMultihop is enabled. Your connection is routed through an entry server before exiting through the selected location.</string>
-    <string name="multihop_description_slide_4_first_paragraph"><b>Never</b>\nMultihop is disabled. Your selected location must support all active settings in order to establish a connection.</string>
+    <string name="multihop_description_slide_3_first_paragraph">
+    <b>Always</b>\nMultihop is enabled. Your connection is routed through an entry server before exiting through the selected location.</string>
+    <string name="multihop_description_slide_4_first_paragraph">
+    <b>Never</b>\nMultihop is disabled. Your selected location must support all active settings in order to establish a connection.</string>
     <string name="multihop_when_needed_info_first_paragraph">The app will only multihop if it can’t connect to your selected location. This can happen if the server in that location doesn’t support the features you’ve enabled. In that case, the app will automatically route your traffic through a server that support those features before reaching your selected location.</string>
     <string name="automatic_entry_info_first_paragraph">Picks a suitable location based on your exit location, this is based on a number of different factors such as distance, provider, and server load.</string>
     <string name="automatic_entry_warning">Attention: This will ignore filter settings for the server that is being used as an entry point.</string>
@@ -436,7 +457,7 @@
     <string name="refresh_server_list">Update server list</string>
     <string name="updating_server_list_in_the_background">Updating server list in the background...</string>
     <string name="android_16_upgrade_warning_title">Can’t connect?</string>
-    <string name="android_16_upgrade_warning_message">Android 16 has a known issue. Please restart your device and try again. To learn more, </string>
+    <string name="android_16_upgrade_warning_message">Android 16 has a known issue. Please restart your device and try again. To learn more,</string>
     <string name="android_16_upgrade_warning_dialog_first_message">After updating a VPN app on Android 16, devices might end up in a state where VPN apps are no longer able to reach the internet.</string>
     <string name="android_16_upgrade_warning_support_message">Please restart your device and try connecting again. If this does not work, report the problem at %s.</string>
     <string name="click_here">click here</string>
@@ -475,13 +496,17 @@
     <string name="anti_censorship">Anti-censorship</string>
     <string name="method">Method</string>
     <string name="anti_censorship_info_first_paragraph">These methods may be useful in situations where you are blocked from reaching Mullvad. When “Automatic” is selected, the app will attempt all methods until one works.</string>
-    <string name="anti_censorship_info_second_paragraph"><b>Please note that these methods do not improve performance, and may increase system utilization and battery consumption.</b></string>
-    <string name="custom_port_recommended_range_first"><b>Attention:</b> Only some servers support the full port range.</string>
+    <string name="anti_censorship_info_second_paragraph">
+        <b>Please note that these methods do not improve performance, and may increase system utilization and battery consumption.</b>
+    </string>
+    <string name="custom_port_recommended_range_first">
+    <b>Attention:</b>Only some servers support the full port range.</string>
     <string name="custom_port_recommended_range_second">Valid range for all servers: %s</string>
     <string name="appearance">Appearance</string>
     <string name="icon_and_title">Icon and title</string>
     <string name="appearance_description">Change the title and icon of the Krtek app on your Android device. This will not change the icon for any Krtek related notifications.</string>
-    <string name="appearance_description_warning"><b>Attention:</b> The app will close automatically and needs to be manually opened again after selecting a new icon and title. This will not impact your VPN connection.</string>
+    <string name="appearance_description_warning">
+    <b>Attention:</b>The app will close automatically and needs to be manually opened again after selecting a new icon and title. This will not impact your VPN connection.</string>
     <string name="appearance_description_warning_restart">If the icon and title is still not changed after the app has closed, please try restarting the device.</string>
     <string name="applying_changes">Applying changes...</string>
     <string name="app_name_weather">Weather</string>
@@ -512,10 +537,18 @@
     <string name="delete_account_number_must_match">Account number must match</string>
     <string name="delete_account_unable_to_verify">Unable to verify account number, please contact support</string>
     <string name="delete_account_error">Failed to delete account, please contact support</string>
-    <string name="delete_account_warning"><b>Warning:</b></string>
-    <string name="delete_account_confirm_first_item"><b>This action cannot be undone.</b></string>
-    <string name="delete_account_confirm_second_item"><b>You will lose access to this account on all devices.</b></string>
-    <string name="delete_account_confirm_third_item"><b>Account recovery will not be possible.</b></string>
+    <string name="delete_account_warning">
+        <b>Warning:</b>
+    </string>
+    <string name="delete_account_confirm_first_item">
+        <b>This action cannot be undone.</b>
+    </string>
+    <string name="delete_account_confirm_second_item">
+        <b>You will lose access to this account on all devices.</b>
+    </string>
+    <string name="delete_account_confirm_third_item">
+        <b>Account recovery will not be possible.</b>
+    </string>
     <string name="language">Language</string>
     <string name="system_default">System default</string>
     <string name="app_icon">App icon</string>
@@ -532,10 +565,14 @@
     <string name="import_overrides_empty_text_error">Please enter an IP override text</string>
     <string name="remove_a_device_before_logging_in">Please remove a device before continuing logging in</string>
     <string name="dns_settings">DNS settings</string>
-    <string name="dns_settings_description_title"><b>DNS content blockers</b></string>
+    <string name="dns_settings_description_title">
+        <b>DNS content blockers</b>
+    </string>
     <string name="dns_settings_description_first_item">Prevents the device from contacting certain domains or websites known for distributing ads, malware, trackers and more.</string>
     <string name="dns_settings_description_second_item">You can either use our built-in content blockers or use a custom DNS server. This might cause issues on certain websites, services, and apps.</string>
-    <string name="dns_settings_description_warning"><b>Attention: DNS settings might not go into effect immediately.</b></string>
+    <string name="dns_settings_description_warning">
+        <b>Attention: DNS settings might not go into effect immediately.</b>
+    </string>
     <string name="vpn_dialog_activity_not_found">Unable to open the VPN permission dialog, please check your OS configuration</string>
     <string name="verifying_purchase_error">Unable to verify purchase</string>
     <string name="verifying_purchase_unrecoverable_error">Something went wrong while verifying your purchase. Please contact support.</string>

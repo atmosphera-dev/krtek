@@ -2,12 +2,15 @@ package net.mullvad.mullvadvpn.feature.location.impl
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.IndeterminateCheckBox
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
@@ -21,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +38,7 @@ import net.mullvad.mullvadvpn.lib.ui.component.DividerButton
 import net.mullvad.mullvadvpn.lib.ui.component.applyHighlights
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.LeadingContentAnimatedVisibility
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SelectableListItem
+import net.mullvad.mullvadvpn.lib.ui.component.relaylist.LocationTreeRow
 import net.mullvad.mullvadvpn.lib.ui.component.relaylist.RelayListItem
 import net.mullvad.mullvadvpn.lib.ui.component.relaylist.SelectableRelayListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.ListItemInfo
@@ -42,11 +48,14 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemClickArea
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
+import net.mullvad.mullvadvpn.lib.ui.tag.EXPAND_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.LOCATION_CELL_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.RECENT_CELL_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_CUSTOM_LIST_HEADER_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.highlight
+import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
 /** Used by both the select location screen and search select location screen */
 @Suppress("LongParameterList")
@@ -212,10 +221,15 @@ private fun GeoLocationItem(
     onToggleExpand: (RelayItemId, CustomListId?, Boolean) -> Unit,
     onUpdateBottomSheetState: (LocationBottomSheetState) -> Unit,
 ) {
+    val isBranch = listItem.treeRow == LocationTreeRow.Branch
+    val isAny = listItem.treeRow == LocationTreeRow.AnyLocation
+    val toggle = { expand: Boolean -> onToggleExpand(listItem.item.id, null, expand) }
+    val toggleLabel = stringResource(if (listItem.expanded) R.string.collapse else R.string.expand)
     SelectableRelayListItem(
         relayListItem = listItem,
-        annotatedTitle = annotatedTitle,
-        onClick = { onSelect(listItem.item) },
+        annotatedTitle =
+            if (isAny) AnnotatedString(stringResource(R.string.any_location)) else annotatedTitle,
+        onClick = { listItem.onPrimaryAction(toggle, onSelect) },
         onLongClick = {
             onUpdateBottomSheetState(
                 LocationBottomSheetState.ShowLocationBottomSheet(
@@ -224,10 +238,27 @@ private fun GeoLocationItem(
                 )
             )
         },
-        onToggleExpand = { onToggleExpand(listItem.item.id, null, it) },
+        onToggleExpand = toggle,
         modifier =
-            Modifier.positionalPadding(listItem.itemPosition).testTag(LOCATION_CELL_TEST_TAG),
+            Modifier.positionalPadding(listItem.itemPosition)
+                .testTag(LOCATION_CELL_TEST_TAG)
+                .then(
+                    if (isBranch) Modifier.semantics { stateDescription = toggleLabel }
+                    else Modifier
+                ),
         showMultihopWhenNeededIcon = listItem.needsOtherEntry,
+        branchControl = if (isBranch) ({ LocationExpandIcon(listItem.expanded) }) else null,
+        subtitle = listItem.item.name.takeIf { isAny },
+    )
+}
+
+@Composable
+private fun LocationExpandIcon(expanded: Boolean) {
+    Icon(
+        imageVector = if (expanded) Icons.Outlined.IndeterminateCheckBox else Icons.Outlined.AddBox,
+        contentDescription = null,
+        modifier = Modifier.padding(end = Dimens.smallPadding).testTag(EXPAND_BUTTON_TEST_TAG),
+        tint = MaterialTheme.colorScheme.positive,
     )
 }
 
@@ -254,10 +285,12 @@ private fun RecentListItem(
 
     SelectableListItem(
         modifier = Modifier.positionalPadding(listItem.itemPosition),
+        position = listItem.itemPosition,
         isSelected = listItem.isSelected,
         isEnabled = listItem.item.active,
         testTag = RECENT_CELL_TEST_TAG,
-        title = listItem.item.name,
+        title =
+            listItem.item.recentLocationLabel { stringResource(R.string.any_comma_location, it) },
         subtitle = subtitle,
         onClick = { onSelect(listItem.item) },
         onLongClick = {
@@ -380,19 +413,17 @@ private fun CustomListFooter(item: RelayListItem.CustomListFooter) {
 
 @Composable
 private fun RelayLocationHeader() {
-    ListHeader(
-        content = {
-            Text(text = stringResource(R.string.all_locations), overflow = TextOverflow.Ellipsis)
-        }
+    SectionHeading(
+        stringResource(R.string.all_locations),
+        Modifier.fillMaxWidth().padding(top = Dimens.mediumPadding),
     )
 }
 
 @Composable
 private fun RecentsListHeader() {
-    ListHeader(
-        content = {
-            Text(text = stringResource(id = R.string.recents), overflow = TextOverflow.Ellipsis)
-        }
+    SectionHeading(
+        stringResource(R.string.recents),
+        Modifier.fillMaxWidth().padding(top = Dimens.mediumPadding),
     )
 }
 

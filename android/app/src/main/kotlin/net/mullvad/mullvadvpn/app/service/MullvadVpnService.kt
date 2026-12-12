@@ -50,6 +50,10 @@ class MullvadVpnService : MullvadVpnServiceLifecycle() {
 
     override lateinit var foregroundNotificationHandler: ForegroundNotificationManager
 
+    override fun onVpnLockdownObserved(enabled: Boolean?) {
+        settingsRepository.updateVpnLockdown(enabled)
+    }
+
     override fun onCreate() {
         super.onCreate()
         Logger.i("MullvadVpnService: onCreate")

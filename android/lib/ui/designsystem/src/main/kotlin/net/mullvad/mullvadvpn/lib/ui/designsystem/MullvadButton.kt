@@ -224,13 +224,30 @@ fun PrimaryTextButton(
         shape = CircleShape,
         contentPadding = ButtonDefaults.TextButtonContentPadding,
     ) {
-        BaseButtonContent(
-            text = AnnotatedString(text),
+        TextButtonContent(text, textDecoration, isLoading, leadingIcon, trailingIcon)
+    }
+}
+
+@Composable
+private fun TextButtonContent(
+    text: String,
+    textDecoration: TextDecoration,
+    isLoading: Boolean,
+    leadingIcon: @Composable (() -> Unit)?,
+    trailingIcon: @Composable (() -> Unit)?,
+) {
+    if (isLoading) {
+        MullvadCircularProgressIndicatorSmall()
+    } else {
+        leadingIcon?.let { Box(Modifier.padding(end = Dimens.smallPadding)) { it() } }
+        Text(
+            text,
+            style = MaterialTheme.typography.titleMedium,
             textDecoration = textDecoration,
-            isLoading = isLoading,
-            leadingIcon = leadingIcon,
-            trailingIcon = trailingIcon,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
+        trailingIcon?.let { Box(Modifier.padding(start = Dimens.smallPadding)) { it() } }
     }
 }
 
