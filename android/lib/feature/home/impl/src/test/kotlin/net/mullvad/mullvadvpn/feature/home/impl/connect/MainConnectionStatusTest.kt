@@ -38,8 +38,10 @@ class MainConnectionStatusTest {
 
     @Test
     fun `should colour the mascot according to established connections only`() {
-        assertEquals(MainMascotColouring.Dark, mascotColouring(Disconnected, Disconnected))
-        assertEquals(MainMascotColouring.Dark, mascotColouring(Connecting, Connecting))
+        assertEquals(R.drawable.main_mascot_sketch, MainMascotColouring.Sketch.drawable)
+        assertEquals(MainMascotColouring.Sketch, mascotColouring(Disconnected, Disconnected))
+        assertEquals(MainMascotColouring.Sketch, mascotColouring(Connecting, Disconnected))
+        assertEquals(MainMascotColouring.Sketch, mascotColouring(Connecting, Connecting))
         assertEquals(MainMascotColouring.Mullvad, mascotColouring(Connected, Connecting))
         assertEquals(MainMascotColouring.WireGuard, mascotColouring(Connecting, Connected))
         assertEquals(MainMascotColouring.Both, mascotColouring(Connected, Connected))

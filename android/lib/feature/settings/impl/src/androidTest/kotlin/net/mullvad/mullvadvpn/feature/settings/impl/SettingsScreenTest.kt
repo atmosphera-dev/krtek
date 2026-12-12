@@ -45,6 +45,7 @@ class SettingsScreenTest {
                 "Report a problem",
                 "FAQs & Guides",
             )
+        onNodeWithText("Krtek").assertDoesNotExist()
         labels.forEach { label ->
             onNodeWithTag(LAZY_LIST_TEST_TAG).performScrollToNode(hasText(label))
             onNodeWithText(label).performClick()

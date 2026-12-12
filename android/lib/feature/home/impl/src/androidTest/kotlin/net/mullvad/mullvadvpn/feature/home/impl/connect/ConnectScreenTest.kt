@@ -1,13 +1,21 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import de.mannodermaus.junit5.compose.ComposeContext
 import io.mockk.MockKAnnotations
 import io.mockk.every
@@ -41,6 +49,9 @@ import net.mullvad.mullvadvpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -119,6 +130,87 @@ class ConnectScreenTest {
             onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Disconnected")
             onNodeWithContentDescription("Connect").assertExists()
         }
+    }
+
+    @Test
+    fun testTopBarSharesCenterLineWithDeviceNameInsideAccountPill() {
+        composeExtension.use {
+            initScreen(
+                state =
+                    ConnectUiState.INITIAL.copy(
+                        deviceName = "Bright Fly",
+                        daysLeftUntilExpiry = 298,
+                    )
+            )
+
+            val pill = hasTestTag(TOP_BAR_ACCOUNT_BUTTON_TEST_TAG)
+            val name = hasText("Bright Fly")
+            assertTrue(
+                onAllNodes(name and !hasAnyAncestor(pill), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isEmpty(),
+                "Device name must not appear outside the account pill",
+            )
+            val wordmark = onNodeWithText("Krtek").getUnclippedBoundsInRoot()
+            val deviceName =
+                onNode(name and hasAnyAncestor(pill), useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+            val expiry =
+                onNode(hasText("298 days left") and hasAnyAncestor(pill), useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+            val accountPill =
+                onNodeWithTag(TOP_BAR_ACCOUNT_BUTTON_TEST_TAG)
+                    .assertTextEquals("Bright Fly", "298 days left")
+                    .getUnclippedBoundsInRoot()
+            val settings =
+                onNodeWithContentDescription("Settings", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+
+            val centers =
+                listOf(wordmark, deviceName, expiry, accountPill, settings).map {
+                    (it.top + it.bottom) / 2f
+                }
+            assertTrue(
+                centers.max() - centers.min() <= 1.dp,
+                "Expected a shared center line: centers=$centers",
+            )
+            assertTrue(deviceName.left >= accountPill.left && deviceName.right <= expiry.left)
+            assertTrue(expiry.right <= accountPill.right)
+        }
+    }
+
+    @Test
+    fun testTopBarTruncatesOnlyTheDeviceName() {
+        composeExtension.use {
+            val longName = "Bright Fly ".repeat(12).trimEnd()
+            initScreen(
+                state =
+                    ConnectUiState.INITIAL.copy(deviceName = longName, daysLeftUntilExpiry = 298)
+            )
+
+            val name = onNodeWithText(longName, useUnmergedTree = true).textLayoutResult()
+            assertTrue(name.isLineEllipsized(0))
+            onNodeWithText("Krtek").assertFullSingleLine("Krtek")
+            onNodeWithText("298 days left", useUnmergedTree = true)
+                .assertFullSingleLine("298 days left")
+        }
+    }
+
+    private fun SemanticsNodeInteraction.assertFullSingleLine(text: String) {
+        val layout = textLayoutResult()
+        assertEquals(1, layout.lineCount, text)
+        assertFalse(layout.isLineEllipsized(0), text)
+        assertEquals(text.length, layout.getLineEnd(0, visibleEnd = true), text)
+        // Line extents are fractional pixels; measured layout width is integral.
+        assertTrue(layout.getLineRight(0) <= layout.size.width + 1, "$text: $layout")
+    }
+
+    private fun SemanticsNodeInteraction.textLayoutResult(): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+            assertTrue(action(results))
+        }
+        return results.single()
     }
 
     @Test

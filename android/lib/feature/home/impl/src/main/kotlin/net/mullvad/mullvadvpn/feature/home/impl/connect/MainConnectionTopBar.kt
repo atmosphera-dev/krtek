@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -18,12 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,41 +58,28 @@ internal fun MainConnectionTopBar(
             .padding(start = Dimens.mediumPadding, end = Dimens.tinyPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.tinyPadding),
+        Text(
+            stringResource(R.string.main_wordmark),
+            color = MaterialTheme.colorScheme.positive,
+            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp),
+            maxLines = 1,
+        )
+        Box(
+            Modifier.weight(1f).padding(start = Dimens.tinyPadding),
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            Text(
-                stringResource(R.string.main_wordmark),
-                modifier = Modifier.alignByBaseline(),
-                color = MaterialTheme.colorScheme.positive,
-                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 26.sp),
-                maxLines = 1,
+            MainAccountPill(
+                deviceName = state.deviceName?.takeIf(String::isNotBlank),
+                days = state.daysLeftUntilExpiry,
+                onClick = onAccount,
             )
-            state.deviceName?.takeIf(String::isNotBlank)?.let { name ->
-                val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                Icon(Icons.Rounded.Smartphone, null, Modifier.size(12.dp), tint = muted)
-                Text(
-                    name,
-                    modifier =
-                        Modifier.weight(1f, fill = false)
-                            .alignByBaseline()
-                            .padding(end = Dimens.tinyPadding),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
-        MainAccountPill(state.daysLeftUntilExpiry, onAccount)
         MainSettingsButton(state.showMigrationGuideNotificationDot, onSettings)
     }
 }
 
 @Composable
-private fun MainAccountPill(days: Long?, onClick: () -> Unit) {
+private fun MainAccountPill(deviceName: String?, days: Long?, onClick: () -> Unit) {
     val label = stringResource(R.string.settings_account)
     val text =
         when {
@@ -119,12 +107,28 @@ private fun MainAccountPill(days: Long?, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(Dimens.tinyPadding),
         ) {
             Icon(Icons.Rounded.AccountCircle, null, Modifier.size(16.dp))
+            if (deviceName != null) {
+                Text(
+                    deviceName,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (text != null) {
+                if (deviceName != null) {
+                    VerticalDivider(
+                        modifier = Modifier.height(Dimens.smallIconSize),
+                        thickness = Dimens.thinBorderWidth,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
                 Text(
                     text,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

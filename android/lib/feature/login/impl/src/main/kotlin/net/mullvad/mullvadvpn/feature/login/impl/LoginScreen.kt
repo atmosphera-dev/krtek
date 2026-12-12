@@ -293,7 +293,7 @@ private fun LoginMascot(height: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            painterResource(R.drawable.settings_mascot_placeholder),
+            painterResource(R.drawable.krtek_mascot),
             contentDescription = null,
             modifier =
                 Modifier.fillMaxWidth()
