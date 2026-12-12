@@ -185,6 +185,7 @@ impl HomeDnsQuery for TunnelQuery {
             Protocol::Udp => Box::pin(super::transport::exchange_home_udp(
                 timeout,
                 message,
+                self.lease.udp_payload_limit(),
                 |bytes| self.lease.exchange(bytes, &*self.buffers),
             )),
             Protocol::Tcp => self.tcp(timeout, message),

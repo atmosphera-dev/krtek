@@ -5,7 +5,7 @@
 //! caller retains that authority through final emission; transport completion is
 //! not permission to write a reply into a successor capture.
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 use std::future::Future;
 use std::{
     io,
@@ -67,12 +67,18 @@ pub(super) async fn exchange<P: RuntimeProvider>(
     restore_client_id(reply, client_id)
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Result<R>>>(
     timeout: Duration,
-    message: Message,
+    mut message: Message,
+    udp_payload_limit: u16,
     send: impl FnOnce(Vec<u8>) -> F,
 ) -> Result<DnsResponse, ExchangeError> {
+    if let Some(edns) = &mut message.edns {
+        // RFC 6891 treats values below 512 as 512. Keep small-MTU profiles
+        // usable for fitting replies; no legal EDNS value can promise less.
+        edns.set_max_payload(edns.max_payload().min(udp_payload_limit).max(512));
+    }
     let (request, client_id, bytes) = home_request(message)?;
     let reply = tokio::time::timeout(timeout, send(bytes))
         .await

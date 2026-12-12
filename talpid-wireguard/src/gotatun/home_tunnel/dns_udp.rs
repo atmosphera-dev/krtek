@@ -79,6 +79,13 @@ impl HomeUdpLease {
         SocketAddr::new(self.endpoint.namespace.resolver, 53)
     }
 
+    /// Unfragmented UDP payload budget of this exact attempt and resolver family.
+    pub fn udp_payload_limit(&self) -> u16 {
+        self.endpoint
+            .stack
+            .udp_payload_limit(self.endpoint.namespace.resolver)
+    }
+
     /// Final emission must use this context rather than pinning a fresh sink.
     pub fn context(&self) -> &RelaySocketContext {
         &self.context
