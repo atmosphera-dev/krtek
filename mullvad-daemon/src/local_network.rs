@@ -15,6 +15,24 @@ use tokio::sync::watch;
 #[cfg(target_os = "android")]
 pub(crate) mod home;
 
+#[cfg(any(target_os = "android", test))]
+fn ensure_home_worker(
+    worker: &mut Option<tokio::task::JoinHandle<std::io::Result<()>>>,
+    start: impl FnOnce() -> tokio::task::JoinHandle<std::io::Result<()>>,
+) {
+    use futures::FutureExt;
+
+    if let Some(running) = worker {
+        let Some(joined) = running.now_or_never() else {
+            return;
+        };
+        if let Err(error) = joined.map_err(std::io::Error::other).flatten() {
+            log::warn!("Home policy worker exited: {error}");
+        }
+    }
+    *worker = Some(start());
+}
+
 /// App-facing coverage for both private paths. A saved Home prefix stays
 /// captured even while its carrier is disabled or unavailable.
 fn private_capture_routes(policy: &LocalNetworkAccess) -> Vec<ipnetwork::IpNetwork> {
@@ -319,17 +337,15 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         vault: &Arc<dyn crate::settings::home_tunnel::Vault>,
     ) {
         if !self.shutting_down
-            && self.home_worker.is_none()
             && let Some(platform) = &self.home_platform
         {
             // The committed-policy observer, not coalesced updates here, owns
             // all subsequent revisions (including OFF followed by ON).
-            self.home_policy.commit(policy, || {});
-            self.home_worker = Some(self.home_policy.start(
-                vault.clone(),
-                self.broker.clone(),
-                (**platform).clone(),
-            ));
+            ensure_home_worker(&mut self.home_worker, || {
+                self.home_policy.commit(policy, || {});
+                self.home_policy
+                    .start(vault.clone(), self.broker.clone(), (**platform).clone())
+            });
         }
     }
 
@@ -818,6 +834,28 @@ mod tests {
         status::{InactiveReason, RuleState},
     };
     use talpid_types::local_network::LocalNetworkSnapshot;
+
+    #[tokio::test]
+    async fn home_admission_replaces_a_finished_worker_but_not_a_live_worker() {
+        let fail = tokio::spawn(async { Err(std::io::Error::other("failed Home worker")) });
+        let original = fail.id();
+        let mut worker = Some(fail);
+        ensure_home_worker(&mut worker, || panic!("a live worker must not be replaced"));
+        assert_eq!(worker.as_ref().unwrap().id(), original);
+        while !worker.as_ref().unwrap().is_finished() {
+            tokio::task::yield_now().await;
+        }
+        let (started, successor) = tokio::sync::oneshot::channel();
+        ensure_home_worker(&mut worker, || {
+            tokio::spawn(async move {
+                started.send(()).unwrap();
+                Ok(())
+            })
+        });
+        assert_ne!(worker.as_ref().unwrap().id(), original);
+        successor.await.unwrap();
+        worker.unwrap().await.unwrap().unwrap();
+    }
 
     fn policy() -> LocalNetworkAccess {
         LocalNetworkAccess {
