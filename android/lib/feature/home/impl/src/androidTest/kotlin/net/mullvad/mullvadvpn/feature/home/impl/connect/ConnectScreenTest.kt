@@ -2,10 +2,12 @@ package net.mullvad.mullvadvpn.feature.home.impl.connect
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import de.mannodermaus.junit5.compose.ComposeContext
 import io.mockk.MockKAnnotations
 import io.mockk.every
@@ -896,11 +898,13 @@ class ConnectScreenTest {
             )
 
             // Act
-            onNodeWithText("Active features").performClick()
-            onNodeWithText("Multihop").performClick()
+            onNodeWithText("Active features").performScrollTo().performClick()
+            onNode(hasText("Multihop") and !hasText("Active features"))
+                .performScrollTo()
+                .performClick()
 
             // Assert
-            verify(exactly = 1) { mockClickHandler.invoke(FeatureIndicator.MULTIHOP) }
+            runOnIdle { verify(exactly = 1) { mockClickHandler.invoke(FeatureIndicator.MULTIHOP) } }
         }
     }
 }
