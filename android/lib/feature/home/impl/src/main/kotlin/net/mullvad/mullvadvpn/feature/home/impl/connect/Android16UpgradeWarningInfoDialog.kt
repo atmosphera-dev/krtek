@@ -12,6 +12,7 @@ import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.lib.common.compose.clickableAnnotatedString
 import net.mullvad.mullvadvpn.lib.common.compose.createCopyToClipboardHandle
 import net.mullvad.mullvadvpn.lib.common.compose.safeOpenUri
+import net.mullvad.mullvadvpn.lib.common.util.KrtekGitHub
 import net.mullvad.mullvadvpn.lib.ui.component.dialog.InfoDialog
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
@@ -47,7 +48,7 @@ fun Android16UpgradeWarningInfoDialog(onDismiss: () -> Unit, onClickSupport: (St
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = TextDecoration.Underline,
                     ),
-                argument = stringResource(R.string.github_issues_url),
+                argument = KrtekGitHub.ISSUES_URL,
                 onClick = onClickSupport,
             ),
         showIcon = false,

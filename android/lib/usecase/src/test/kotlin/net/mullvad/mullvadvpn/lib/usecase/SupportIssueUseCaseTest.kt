@@ -2,6 +2,7 @@ package net.mullvad.mullvadvpn.lib.usecase
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import net.mullvad.mullvadvpn.lib.common.util.KrtekGitHub
 import net.mullvad.mullvadvpn.lib.model.BuildVersion
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -22,6 +23,24 @@ class SupportIssueUseCaseTest {
         )
     private val details =
         "App version: 2026.12-dev-abcdef\nAndroid: 16 (SDK 36)\nManufacturer: Example\nModel: Phone"
+
+    @Test
+    fun `both report entry points should open the Atmosphera Krtek repository`() {
+        val expected = "https://github.com/atmosphera-dev/krtek/issues/new"
+        val report =
+            SupportIssueUseCase(
+                KrtekGitHub.ISSUES_URL,
+                BuildVersion("test", 1),
+                "16",
+                36,
+                "Example",
+                "Phone",
+            )("Help", "Report a problem")
+
+        assertEquals(expected, KrtekGitHub.NEW_ISSUE_URL)
+        assertEquals(expected, report.issuePageUrl)
+        assertTrue(report.url.startsWith("$expected?title="))
+    }
 
     @Test
     fun `issue link should encode title and optional message without adding query parameters`() {

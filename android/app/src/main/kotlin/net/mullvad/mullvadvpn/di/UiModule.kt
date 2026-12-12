@@ -70,6 +70,7 @@ import net.mullvad.mullvadvpn.feature.splittunneling.impl.search.SearchSplitTunn
 import net.mullvad.mullvadvpn.feature.vpnsettings.impl.VpnSettingsViewModel
 import net.mullvad.mullvadvpn.feature.vpnsettings.impl.mtu.MtuDialogViewModel
 import net.mullvad.mullvadvpn.lib.common.constant.BillingTypes
+import net.mullvad.mullvadvpn.lib.common.util.KrtekGitHub
 import net.mullvad.mullvadvpn.lib.model.PackageName
 import net.mullvad.mullvadvpn.lib.model.RelayListType
 import net.mullvad.mullvadvpn.lib.payment.PaymentProvider
@@ -246,9 +247,7 @@ val uiModule = module {
     }
     single {
         SupportIssueUseCase(
-            issuesUrl =
-                androidContext()
-                    .getString(net.mullvad.mullvadvpn.lib.ui.resource.R.string.github_issues_url),
+            issuesUrl = KrtekGitHub.ISSUES_URL,
             buildVersion = get(),
             androidRelease = Build.VERSION.RELEASE,
             androidSdk = Build.VERSION.SDK_INT,
