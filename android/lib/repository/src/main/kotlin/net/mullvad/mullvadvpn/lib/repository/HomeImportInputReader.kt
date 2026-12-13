@@ -3,7 +3,10 @@ package net.mullvad.mullvadvpn.lib.repository
 import arrow.core.Either
 import arrow.core.flatMap
 import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
@@ -31,8 +34,12 @@ internal class HomeImportInputReader(private val ioDispatcher: CoroutineDispatch
                         requireNotNull(open()).use { it.readInto(buffer) }
                     }
                 }
-                .mapLeft { HomeImportError.DocumentUnreadable }
+                .mapLeft {
+                    if (it is CancellationException) throw it
+                    HomeImportError.DocumentUnreadable
+                }
                 .flatMap { count ->
+                    currentCoroutineContext().ensureActive()
                     if (count > MAX_HOME_IMPORT_BYTES) {
                         Either.Left(HomeImportError.InputTooLarge)
                     } else {
@@ -49,6 +56,7 @@ internal class HomeImportInputReader(private val ioDispatcher: CoroutineDispatch
             if (size > MAX_HOME_IMPORT_BYTES) {
                 Either.Left(HomeImportError.InputTooLarge)
             } else {
+                currentCoroutineContext().ensureActive()
                 preview(HomeImportSource.Configuration(this))
             }
         } finally {

@@ -1,6 +1,12 @@
 use super::*;
 use crate::settings::home_tunnel::{CredentialRef, Unavailable};
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::PathBuf,
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 fn source() -> (String, String, String) {
     let private = STANDARD.encode([1; 32]);
@@ -133,8 +139,8 @@ impl Drop for TestSettingsDir {
     }
 }
 
-#[test]
-fn replacement_preview_preserves_enabled_split_dns_association() {
+#[tokio::test]
+async fn replacement_preview_defers_split_dns_validation_to_confirmation() {
     use mullvad_types::settings::local_network_access::split_dns::{
         SplitDnsPolicy, TunnelDnsAssociation,
     };
@@ -165,19 +171,34 @@ fn replacement_preview_preserves_enabled_split_dns_association() {
         .expect("an unchanged import must preserve its referenced profile");
 
     let ipv6_only = wire.replace(ADDRESSES, "fd00::2/64");
-    assert_eq!(
+    let preview = imports
+        .preview(text(ipv6_only.as_bytes()).unwrap(), &policy)
+        .unwrap();
+    let dir = TestSettingsDir::new();
+    let mut settings = SettingsPersister::load(&dir.0).await;
+    settings
+        .update(|settings| settings.local_network_access = policy.clone())
+        .await
+        .unwrap();
+    let before = std::fs::read(dir.0.join("settings.json")).unwrap();
+    let vault = TestVault::default();
+    assert!(matches!(
         imports
-            .preview(text(ipv6_only.as_bytes()).unwrap(), &policy)
-            .err(),
-        Some(ImportError::Policy),
-    );
+            .confirm(preview.id, None, &mut settings, &vault)
+            .await,
+        Err(ConfirmError::Save(_))
+    ));
+    assert_eq!(settings.local_network_access, policy);
+    assert_eq!(std::fs::read(dir.0.join("settings.json")).unwrap(), before);
+    assert_eq!(vault.1.load(Ordering::Relaxed), 0);
 }
 
 #[derive(Default)]
-struct TestVault(Mutex<Option<(CredentialRef, Credentials)>>);
+struct TestVault(Mutex<Option<(CredentialRef, Credentials)>>, AtomicUsize);
 
 impl Vault for TestVault {
     fn stage(&self, r: CredentialRef, c: &Credentials) -> Result<(), Unavailable> {
+        self.1.fetch_add(1, Ordering::Relaxed);
         *self.0.lock().unwrap() = Some((r, Credentials::decode(c.as_bytes())?));
         Ok(())
     }
@@ -205,6 +226,111 @@ impl Vault for TestVault {
         }
         Ok(())
     }
+}
+
+#[tokio::test]
+async fn colliding_preview_can_be_corrected_but_unchanged_collision_never_stages_or_persists() {
+    use mullvad_types::settings::local_network_access::{
+        LocalBypassRule, PolicyError as LocalPolicyError, home_tunnel::PolicyError,
+    };
+
+    let dir = TestSettingsDir::new();
+    let mut settings = SettingsPersister::load(&dir.0).await;
+    let empty = settings.local_network_access.clone();
+    let mut policy = empty.clone();
+    policy.rules.push(LocalBypassRule {
+        id: Uuid::new_v4(),
+        name: "Local".into(),
+        enabled: false,
+        cidrs: vec!["192.168.1.0/24".parse().unwrap()],
+        ssid_ids: vec![],
+    });
+    settings
+        .set_local_network_access(policy.clone(), Some(empty))
+        .await
+        .unwrap();
+    let before = std::fs::read(dir.0.join("settings.json")).unwrap();
+    let vault = TestVault::default();
+    let mut imports = Imports::default();
+    let preview = imports
+        .preview(text(config().as_bytes()).unwrap(), &policy)
+        .unwrap();
+    assert_eq!(
+        preview.profile.routed_prefixes[0],
+        policy.rules[0].cidrs[0].network()
+    );
+    assert!(matches!(
+        imports.confirm(preview.id, None, &mut settings, &vault).await,
+        Err(ConfirmError::Save(super::super::Error::UpdateFailed(error)))
+            if error.downcast_ref::<LocalPolicyError>() == Some(&PolicyError::LocalCollision.into())
+    ));
+    assert_eq!(settings.local_network_access, policy);
+    assert_eq!(std::fs::read(dir.0.join("settings.json")).unwrap(), before);
+    assert_eq!(vault.1.load(Ordering::Relaxed), 0);
+    assert!(matches!(
+        imports
+            .confirm(preview.id, None, &mut settings, &vault)
+            .await,
+        Err(ConfirmError::Import(ImportError::NoDraft))
+    ));
+
+    let preview = imports
+        .preview(text(config().as_bytes()).unwrap(), &policy)
+        .unwrap();
+    imports
+        .confirm(
+            preview.id,
+            Some(vec!["192.168.1.0/28".into()]),
+            &mut settings,
+            &vault,
+        )
+        .await
+        .unwrap();
+    let reloaded = SettingsPersister::load(&dir.0).await;
+    assert_eq!(reloaded.local_network_access.rules, policy.rules);
+    let saved = &reloaded.local_network_access.home_tunnels[0];
+    assert_eq!(
+        saved.routed_prefixes,
+        vec!["192.168.1.0/28".parse().unwrap()]
+    );
+    assert_eq!(saved.peer_allowed_ips, preview.profile.peer_allowed_ips);
+    assert!(!saved.enabled);
+    assert!(reloaded.read_home_credentials(&vault, saved.id).is_ok());
+    assert_eq!(vault.1.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn edited_routes_do_not_rebase_preview_expected_policy() {
+    use mullvad_types::settings::local_network_access::PolicyError as LocalPolicyError;
+
+    let dir = TestSettingsDir::new();
+    let mut settings = SettingsPersister::load(&dir.0).await;
+    let expected = settings.local_network_access.clone();
+    let mut imports = Imports::default();
+    let preview = imports
+        .preview(text(config().as_bytes()).unwrap(), &expected)
+        .unwrap();
+    let mut current = expected.clone();
+    current.enabled = !current.enabled;
+    settings
+        .set_local_network_access(current.clone(), Some(expected))
+        .await
+        .unwrap();
+    let before = std::fs::read(dir.0.join("settings.json")).unwrap();
+    let vault = TestVault::default();
+    assert!(matches!(
+        imports.confirm(
+            preview.id,
+            Some(vec!["192.168.1.0/28".into()]),
+            &mut settings,
+            &vault,
+        ).await,
+        Err(ConfirmError::Save(super::super::Error::UpdateFailed(error)))
+            if error.downcast_ref::<LocalPolicyError>() == Some(&LocalPolicyError::Conflict)
+    ));
+    assert_eq!(settings.local_network_access, current);
+    assert_eq!(std::fs::read(dir.0.join("settings.json")).unwrap(), before);
+    assert_eq!(vault.1.load(Ordering::Relaxed), 0);
 }
 
 #[tokio::test]
@@ -241,6 +367,7 @@ async fn cancel_and_invalid_routes_do_not_write_confirm_does_and_keeps_allowed_i
     assert_eq!(settings.local_network_access, policy);
     assert_eq!(std::fs::read(&path).ok(), before);
     assert!(vault.0.lock().unwrap().is_none());
+    assert_eq!(vault.1.load(Ordering::Relaxed), 0);
     imports
         .confirm(
             next.id,

@@ -14,19 +14,20 @@ cfg-if = "1.0"
 futures = { workspace = true }
 ipnetwork = { workspace = true }
 log = { workspace = true }
+talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
+talpid-netstack = { path = "../talpid-netstack" }
 talpid-routing = { path = "../talpid-routing" }
 talpid-types = { path = "../talpid-types" }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "process", "rt-multi-thread", "net", "sync", "time", "macros"] }
 
-[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
-talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
-talpid-netstack = { path = "../talpid-netstack" }
-nix = { workspace = true, features = ["fs"] }
 socket2 = { workspace = true }
 smoltcp = { version = "0.13", default-features = false, features = [
   "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "std",
 ] }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+nix = { workspace = true, features = ["fs"] }
 
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
 nix = { workspace = true, features = ["socket"] }

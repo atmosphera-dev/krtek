@@ -2,7 +2,7 @@
 
 use super::{
     SettingsPersister,
-    home_tunnel::{Credentials, Vault, validate_import_candidate},
+    home_tunnel::{Credentials, Vault},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ipnetwork::IpNetwork;
@@ -420,8 +420,8 @@ impl Imports {
         draft: Draft,
         expected: &LocalNetworkAccess,
     ) -> Result<Preview, ImportError> {
-        validate_import_candidate(expected, draft.profile.clone())
-            .map_err(|_| ImportError::Policy)?;
+        // Routes are editable in review. Validate the complete candidate at confirmation,
+        // against this exact expected policy, before staging credentials or persisting.
         let id = Uuid::new_v4();
         self.0 = Some(Pending {
             id,
