@@ -26,6 +26,7 @@ class SettingsGroupsTest {
         val groups = settingsGroups(state)
         assertEquals(
             listOf(
+                null,
                 R.string.settings_mullvad_section,
                 R.string.settings_wireguard_section,
                 R.string.settings_vpn_section,
@@ -36,6 +37,7 @@ class SettingsGroupsTest {
         )
         assertEquals(
             listOf(
+                SettingsRow.Playground,
                 SettingsRow.Mullvad,
                 SettingsRow.Daita,
                 SettingsRow.Multihop,
@@ -62,6 +64,7 @@ class SettingsGroupsTest {
         val rows = settingsGroups(loggedOut).flatMap { it.rows }
         assertEquals(
             listOf(
+                SettingsRow.Playground,
                 SettingsRow.ApiAccess,
                 SettingsRow.Appearance,
                 SettingsRow.Notifications,

@@ -1,5 +1,6 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -9,7 +10,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +23,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 
 private const val OrbitMillis = 2400
@@ -39,21 +44,20 @@ internal fun placeholderOrbitPoint(angle: Float): Offset =
         )
 
 @Composable
-internal fun OrbitingStarsPlaceholder(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "orbiting stars")
-    val revolution by
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(OrbitMillis, easing = LinearEasing)),
-            label = "revolution",
-        )
+internal fun OrbitingStarsPlaceholder(
+    modifier: Modifier = Modifier,
+    preview: MascotPreview? = null,
+) {
+    val revolution =
+        if (preview == null) systemStarRevolution() else previewStarRevolution(preview.speed)
+    val starResource = R.drawable.main_orbit_star_placeholder
+    val painter = preview?.artwork?.painter(starResource) ?: painterResource(starResource)
     Box(modifier) {
         repeat(StarCount) { index ->
             val angle = 2 * PI.toFloat() * (revolution + index.toFloat() / StarCount)
             val point = placeholderOrbitPoint(angle)
             Image(
-                painterResource(R.drawable.main_orbit_star_placeholder),
+                painter,
                 contentDescription = null,
                 modifier =
                     Modifier.align(
@@ -68,4 +72,32 @@ internal fun OrbitingStarsPlaceholder(modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+@Composable
+private fun systemStarRevolution(): Float {
+    val transition = rememberInfiniteTransition(label = "orbiting stars")
+    val revolution by
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(OrbitMillis, easing = LinearEasing)),
+            label = "revolution",
+        )
+    return revolution
+}
+
+@Composable
+private fun previewStarRevolution(speed: Float): Float {
+    val revolution = remember { Animatable(0f) }
+    LaunchedEffect(speed) {
+        withContext(PreviewMotionDurationScale) {
+            while (isActive) {
+                val remaining = scaledMillis((1f - revolution.value) * OrbitMillis, speed)
+                revolution.animateTo(1f, tween(remaining, easing = LinearEasing))
+                revolution.snapTo(0f)
+            }
+        }
+    }
+    return revolution.value
 }

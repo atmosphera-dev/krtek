@@ -36,6 +36,7 @@ import net.mullvad.mullvadvpn.lib.model.InAppNotification
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.CIRCULAR_PROGRESS_INDICATOR_TEST_TAG
+import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_CONNECTION_HERO_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_STATUS_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
@@ -101,21 +102,28 @@ internal fun MainConnectionContent(
 }
 
 @Composable
-private fun MainConnectionHero(
+internal fun MainConnectionHero(
     state: ConnectUiState,
     mullvad: MainConnectionStatus,
     wireGuard: MainConnectionStatus,
     compact: Boolean,
+    preview: MascotPreview? = null,
 ) {
     val status = statusText(mullvad, wireGuard)
     val names = connectionNames(mullvad, wireGuard)
     val subtitle = names?.let { stringResource(it) } ?: state.internetLocation.asString()
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        modifier = Modifier.testTag(MAIN_CONNECTION_HERO_TEST_TAG),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Box(
             Modifier.fillMaxWidth().height(if (compact) 148.dp else 206.dp),
             contentAlignment = Alignment.Center,
         ) {
-            MainMascot(mascotTarget(mullvad, wireGuard))
+            val target =
+                if (preview == null) mascotTarget(mullvad, wireGuard)
+                else mascotTarget(mullvad, wireGuard, preview.showStars)
+            MainMascot(target, preview)
         }
         Text(
             stringResource(status),
@@ -154,7 +162,10 @@ private fun MainConnectionHero(
 }
 
 @Composable
-private fun MainBlockedWhileConnecting() {
+internal fun MainBlockedWhileConnecting(
+    detail: Int = R.string.main_blocked_while_connecting_detail,
+    reduceMotion: Boolean = false,
+) {
     val pink = MaterialTheme.colorScheme.error
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -177,17 +188,27 @@ private fun MainBlockedWhileConnecting() {
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        stringResource(R.string.main_blocked_while_connecting_detail),
+                        stringResource(detail),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            LinearProgressIndicator(
-                Modifier.fillMaxWidth().testTag(CIRCULAR_PROGRESS_INDICATOR_TEST_TAG),
-                color = pink,
-                trackColor = pink.copy(alpha = 0.12f),
-            )
+            val indicator = Modifier.fillMaxWidth().testTag(CIRCULAR_PROGRESS_INDICATOR_TEST_TAG)
+            if (reduceMotion) {
+                LinearProgressIndicator(
+                    progress = { 0f },
+                    modifier = indicator,
+                    color = pink,
+                    trackColor = pink.copy(alpha = 0.12f),
+                )
+            } else {
+                LinearProgressIndicator(
+                    indicator,
+                    color = pink,
+                    trackColor = pink.copy(alpha = 0.12f),
+                )
+            }
         }
     }
 }

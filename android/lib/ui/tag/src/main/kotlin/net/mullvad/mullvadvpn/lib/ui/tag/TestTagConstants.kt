@@ -1,5 +1,7 @@
 package net.mullvad.mullvadvpn.lib.ui.tag
 
+const val MAIN_CONNECTION_HERO_TEST_TAG = "main_connection_hero"
+
 // Top Bar
 const val TOP_BAR_ACCOUNT_BUTTON_TEST_TAG = "top_bar_account_button_test_tag"
 const val TOP_BAR_SETTINGS_BUTTON_TEST_TAG = "top_bar_settings_button_test_tag"

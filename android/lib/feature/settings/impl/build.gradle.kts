@@ -15,6 +15,7 @@ dependencies {
     implementation(projects.lib.feature.appinfo.api)
     implementation(projects.lib.feature.autoconnect.api)
     implementation(projects.lib.feature.daita.api)
+    implementation(projects.lib.feature.home.api)
     implementation(projects.lib.feature.lansharing.api)
     implementation(projects.lib.feature.multihop.api)
     implementation(projects.lib.feature.notification.api)
