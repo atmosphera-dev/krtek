@@ -64,16 +64,37 @@ fun fullReleaseTasks(appVersion: AppVersion) =
         }
     }
 
+fun krtekArtifactBasename(
+    versionName: AppVersionName,
+    billingFlavor: String? = Flavors.OSS,
+    infrastructureFlavor: String? = Flavors.PROD,
+    buildType: String? = BuildTypes.RELEASE,
+): String = buildString {
+    append("Krtek-$versionName")
+    if (billingFlavor != null && billingFlavor != Flavors.OSS) {
+        append(".$billingFlavor")
+    }
+    if (infrastructureFlavor != null && infrastructureFlavor != Flavors.PROD) {
+        append(".$infrastructureFlavor")
+    }
+    if (buildType != BuildTypes.RELEASE) {
+        append(".$buildType")
+    }
+}
+
 fun fullReleaseArtifacts(versionName: AppVersionName) =
     buildList<String> {
-        val name = "MullvadVPN-$versionName"
-        add("$name.apk")
-        add("$name.play.apk")
-        add("$name.play.aab")
+        val oss = krtekArtifactBasename(versionName)
+        val play = krtekArtifactBasename(versionName, Flavors.PLAY)
+        add("$oss.apk")
+        add("$play.apk")
+        add("$play.aab")
         if (versionName.isAlpha || versionName.isDev) {
-            add("$name.play.devmole.apk")
-            add("$name.play.stagemole.apk")
-            add("$name.play.devmole.aab")
-            add("$name.play.stagemole.aab")
+            val devmole = krtekArtifactBasename(versionName, Flavors.PLAY, Flavors.DEVMOLE)
+            val stagemole = krtekArtifactBasename(versionName, Flavors.PLAY, Flavors.STAGEMOLE)
+            add("$devmole.apk")
+            add("$stagemole.apk")
+            add("$devmole.aab")
+            add("$stagemole.aab")
         }
     }

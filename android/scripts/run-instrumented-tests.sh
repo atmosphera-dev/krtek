@@ -5,6 +5,11 @@ set -eu
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 cd "$SCRIPT_DIR"
 
+# shellcheck source=android-sdk.sh
+source "$SCRIPT_DIR/android-sdk.sh"
+# shellcheck source=instrumented-packages.sh
+source "$SCRIPT_DIR/instrumented-packages.sh"
+
 AUTO_FETCH_TEST_HELPER_APKS=${AUTO_FETCH_TEST_HELPER_APKS:-"false"}
 
 APK_BASE_DIR=${APK_BASE_DIR:-"$SCRIPT_DIR/.."}
@@ -101,8 +106,6 @@ case "$TEST_TYPE" in
         exit 1
     fi
     USE_ORCHESTRATOR="false"
-    PACKAGE_NAME="net.mullvad.mullvadvpn"
-    TEST_PACKAGE_NAME="net.mullvad.mullvadvpn.test"
     TEST_APK_PATH="$APK_BASE_DIR/app/build/outputs/apk/androidTest/$BILLING_FLAVOR${INFRA_FLAVOR^}/debug/app-$BILLING_FLAVOR-$INFRA_FLAVOR-debug-androidTest.apk"
     ;;
     mockapi)
@@ -113,8 +116,6 @@ case "$TEST_TYPE" in
         exit 1
     fi
     USE_ORCHESTRATOR="true"
-    PACKAGE_NAME="net.mullvad.mullvadvpn"
-    TEST_PACKAGE_NAME="net.mullvad.mullvadvpn.test.mockapi"
     TEST_APK_PATH="$APK_BASE_DIR/test/mockapi/build/outputs/apk/$BILLING_FLAVOR/debug/mockapi-$BILLING_FLAVOR-debug.apk"
     ;;
 
@@ -164,11 +165,6 @@ case "$TEST_TYPE" in
 
     OPTIONAL_TEST_ARGUMENTS+=" -e mullvad.test.e2e.config.runHighlyRateLimitedTests $ENABLE_HIGHLY_RATE_LIMITED_TESTS"
     USE_ORCHESTRATOR="true"
-    PACKAGE_NAME="net.mullvad.mullvadvpn"
-    if [[ "$INFRA_FLAVOR" =~ ^(devmole|stagemole)$ ]]; then
-        PACKAGE_NAME+=".$INFRA_FLAVOR"
-    fi
-    TEST_PACKAGE_NAME="net.mullvad.mullvadvpn.test.e2e"
     TEST_APK_PATH="$APK_BASE_DIR/test/e2e/build/outputs/apk/$BILLING_FLAVOR${INFRA_FLAVOR^}/debug/e2e-$BILLING_FLAVOR-$INFRA_FLAVOR-debug.apk"
     ;;
 
@@ -199,8 +195,6 @@ case "$TEST_TYPE" in
     fi
 
     USE_ORCHESTRATOR="true"
-    PACKAGE_NAME="net.mullvad.mullvadvpn.stagemole"
-    TEST_PACKAGE_NAME="net.mullvad.mullvadvpn.test.benchmark"
     TEST_APK_PATH="$APK_BASE_DIR/test/benchmark/build/outputs/apk/${INFRA_FLAVOR}/debug/benchmark-$INFRA_FLAVOR-debug.apk"
     ;;
 esac
@@ -210,6 +204,13 @@ if [[ -z $REPORT_DIR || ! -d $REPORT_DIR ]]; then
     echo "Error: The variable REPORT_DIR must be set and the directory must exist."
     exit 1
 fi
+
+# Validate the selected artifacts before any adb call, including report cleanup.
+PACKAGE_NAME=$(instrumented_app_package "$INFRA_FLAVOR")
+TEST_PACKAGE_NAME=$(instrumented_test_package "$TEST_TYPE")
+APKANALYZER=$(android_sdk_tool apkanalyzer)
+validate_apk_manifest "$APKANALYZER" "$APK_PATH" "$PACKAGE_NAME"
+validate_apk_manifest "$APKANALYZER" "$TEST_APK_PATH" "$TEST_PACKAGE_NAME" "$PACKAGE_NAME"
 
 INSTRUMENTATION_LOG_FILE_PATH="$REPORT_DIR/instrumentation-log.txt"
 LOGCAT_FILE_PATH="$REPORT_DIR/logcat.txt"

@@ -41,7 +41,7 @@ Run the following command to trigger a full debug build:
 ```
 3. Sign the release artifacts using apksigner with the following command:
 ```bash
-apksigner sign --ks app-keys.jks (MullvadVPN)(version)(.apk|.aab)
+apksigner sign --ks app-keys.jks (Krtek-)(version)(.apk|.aab)
 ```
 
 ## Build without the provided container
@@ -141,7 +141,7 @@ Run the following command to build a debug build:
    ```
 3. Sign the release artifacts using apksigner with the following command:
    ```bash
-   apksigner sign --ks app-keys.jks (MullvadVPN)(version)(.apk|.aab)
+   apksigner sign --ks app-keys.jks (Krtek-)(version)(.apk|.aab)
    ```
 
 ## Build using nix devshell
@@ -208,6 +208,26 @@ This is easiest done by temporarily removing the lockfile:
 rm ./gradle/verification-metadata.xml
 ```
 
+## Instrumented test runner prerequisites
+
+[`run-instrumented-tests.sh`](../scripts/run-instrumented-tests.sh) requires Bash,
+Python 3, `adb` on PATH, and Android SDK command-line tools (`apkanalyzer`, with
+its Java runtime). Tool lookup checks `ANDROID_SDK_ROOT`, then `ANDROID_HOME`
+(latest, versioned command-line tools, or legacy tools/bin), then PATH.
+Provide the matching app/test APKs under `APK_BASE_DIR` (defaults to `android`)
+and an existing `REPORT_DIR`. Before any adb call, the runner checks both APK
+application IDs and printed XML manifests, including the test runner and its
+target package; missing or mismatched artifacts stop the run.
+
+The app ID is `io.github.alexindigo.krtek`, with `.stagemole` for that infra
+flavor. App instrumentation uses `io.github.alexindigo.krtek.test`; separate
+mockapi/e2e/benchmark modules retain `net.mullvad.mullvadvpn.test.<type>`.
+Supported selections remain app/mockapi with oss+prod, e2e with oss+prod or
+play+stagemole, and benchmark with oss/play+stagemole. Orchestrated runs need
+`ORCHESTRATOR_APK_PATH` and `TEST_SERVICES_APK_PATH`, or explicit
+`AUTO_FETCH_TEST_HELPER_APKS=true`. Existing e2e/benchmark account and optional
+test arguments are unchanged.
+
 ## Gradle properties
 Some Gradle properties can be set to simplify development, for the full list see `android/gradle.properties`.
 In order to override them, add the properties in `<USER_GRADLE_HOME>/gradle.properties`. See the
@@ -222,12 +242,9 @@ mullvad.app.config.override.versionCode=123
 mullvad.app.config.override.versionName=1.2.3
 ```
 
-### Disable version in-app notifications
-To disable in-app notifications related to the app version during development or testing,
-the `mullvad.app.config.inAppVersionNotifications.enable` property can be set:
-```
-mullvad.app.config.inAppVersionNotifications.enable=false
-```
+### In-app version notifications
+Upstream version notices are disabled in all Krtek variants until a fork-aware
+update source exists. There is no Gradle property override to enable them.
 
 ### Run tests highly affected by rate limiting
 To avoid being rate limited we avoid running tests sending requests that are highly rate limited
@@ -238,11 +255,13 @@ too often. If you want to run these tests you can override the
 
 Reproducible builds are a way to verify that the app was built from the exact source code it claims to be built from. When a build is reproducible, compiling the same source code with the same tools will always produce bit-for-bit identical output.
 
-The Mullvad Android app is by default reproducible when built using our build container, as the container ensures a consistent build environment with fixed versions of all tools and dependencies.
+The inherited Android build container pins tools and dependencies to support
+reproducibility. The steps below do not establish that a Krtek release has been
+verified reproducible; compare the exact source, toolchain and artifact in question.
 
 When building without the container on Linux systems, reproducibility depends on having the exact same versions of system tools (compilers, build tools, etc.) installed. Small differences in tool versions or configurations can lead to different build outputs even when using the same source code.
 
-> **Make sure that any `gradle.properties` has not changed or been overridden it will affect the reproducibility of the build such as changing `mullvad.app.build.cargo.targets` and `mullvad.app.config.inAppVersionNotifications.enable`.**
+> **Changes or overrides in `gradle.properties`, such as `mullvad.app.build.cargo.targets`, can affect reproducibility.**
 
 To maximize reproducibility when building without the container:
 
@@ -260,13 +279,13 @@ A simple way to check that a build is reproducible across environments is to bui
 1. Build the app locally without the container: `./gradlew assembleOssProdRelease`
 1. Compare the checksums of the two APKs: `sha256sum release-container.apk app/build/outputs/apk/ossProd/release/app-oss-prod-release-unsigned.apk`
 
-## Verifying that an official release is reproducible
+## Comparing a Krtek release for reproducibility
 
-1. Obtain the release APK (`2025.2-beta1` or newer) from [GitHub releases](https://github.com/mullvad/mullvadvpn-app/releases)
+1. If a matching APK is available, obtain it from [Krtek releases](https://github.com/atmosphera-dev/krtek/releases). See the [release guide](../scripts/release/README.md) for artifact validation and signer identity limitations.
 1. Checkout the release tag: `git checkout android/<version>`
 1. Build a release build using our [build instructions](#release-build)
-1. Delete the signatures from the two APKs by running `zip -d app-oss-prod-release.apk "META-INF/*"` and `zip -d MullvadVPN-<version>.apk "META-INF/*"`
-1. Compare the checksums of the two APKs: `sha256sum app-oss-prod-release.apk MullvadVPN-<version>.apk`. If the checksums are equal the build is reproducible.
+1. Delete the signatures from the two APKs by running `zip -d app-oss-prod-release.apk "META-INF/*"` and `zip -d Krtek-<version>.apk "META-INF/*"`
+1. Compare the checksums of the two APKs: `sha256sum app-oss-prod-release.apk Krtek-<version>.apk`. If the checksums are equal the build is reproducible.
 
 ### Troubleshooting reproducibility
 
@@ -274,6 +293,5 @@ If two APKs built from the same commit have different checksums the build is not
 
 1. A build dependency on the local system has the wrong version.
 1. There is a bug that breaks the build reproducibility.
-1. The APK built is a version prior to `2025.2-beta1`, which is the first version that supports reproducible builds.
 
 If you suspect that a bug is causing the build to not be reproducible, please open a GitHub issue.

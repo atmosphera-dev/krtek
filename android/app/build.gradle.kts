@@ -16,6 +16,7 @@ import utilities.getBooleanProperty
 import utilities.getBooleanPropertyOrNull
 import utilities.getStringListProperty
 import utilities.isReleaseBuild
+import utilities.krtekArtifactBasename
 import utilities.leakCanaryImplementation
 import utilities.matchesAny
 import utilities.ossProdAnyBuildType
@@ -235,19 +236,14 @@ androidComponents {
     }
 
     onVariants {
-        val shouldShowVersionNotification =
-            if (hasProperty("mullvad.app.config.inAppVersionNotifications.enable")) {
-                getBooleanProperty("mullvad.app.config.inAppVersionNotifications.enable")
-            } else {
-                !(appVersion.isDev || appVersion.isAlpha)
-            }
-
+        // Krtek has no fork-aware update source. Upstream version metadata must never
+        // advertise Mullvad as a Krtek upgrade, including via a Gradle property override.
         it.buildConfigFields!!.put(
             "ENABLE_IN_APP_VERSION_NOTIFICATIONS",
             BuildConfigField(
                 "boolean",
-                shouldShowVersionNotification,
-                "Show in-app version notifications",
+                false,
+                "Disabled until Krtek has a fork-aware update source",
             ),
         )
         val shouldRequireBundleRelayFile = isReleaseBuild() && !appVersion.isDev
@@ -262,29 +258,15 @@ androidComponents {
     }
     onVariants {
         val productFlavors = it.productFlavors.toMap()
-        val buildType = it.buildType
-
-        val artifactSuffix = buildString {
-            productFlavors[FlavorDimensions.BILLING]?.let { billingFlavorName ->
-                if (billingFlavorName != Flavors.OSS) {
-                    append(".$billingFlavorName")
-                }
-            }
-
-            productFlavors[FlavorDimensions.INFRASTRUCTURE]?.let { infrastructureFlavorName ->
-                if (infrastructureFlavorName != Flavors.PROD) {
-                    append(".$infrastructureFlavorName")
-                }
-            }
-
-            if (buildType != BuildTypes.RELEASE) {
-                append(".${buildType}")
-            }
-        }
-
         val variantName = it.name
         val capitalizedVariantName = variantName.capitalized()
-        val artifactName = "MullvadVPN-${appVersion.name}${artifactSuffix}"
+        val artifactName =
+            krtekArtifactBasename(
+                appVersion.name,
+                productFlavors[FlavorDimensions.BILLING],
+                productFlavors[FlavorDimensions.INFRASTRUCTURE],
+                it.buildType,
+            )
 
         tasks.register<Copy>("create${capitalizedVariantName}DistApk") {
             from(it.artifacts.get(SingleArtifact.APK))
@@ -435,7 +417,7 @@ registerReleaseTask(
     "fdroidRelease",
     appVersion,
     listOf("createOssProdReleaseDistApk"),
-    listOf("MullvadVPN-${appVersion.name}.apk"),
+    listOf("${krtekArtifactBasename(appVersion.name)}.apk"),
     skipDirtyCheck = true,
 )
 

@@ -21,7 +21,12 @@ dependencies {
     implementation(libs.kotlin.gradle.plugin)
     implementation(libs.android.gradle.junit5)
     compileOnly(libs.detekt.gradle.plugin)
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
+
+tasks.withType<Test> { useJUnitPlatform() }
 
 gradlePlugin {
     plugins {
