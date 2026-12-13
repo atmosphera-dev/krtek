@@ -1,12 +1,23 @@
 package net.mullvad.mullvadvpn.feature.home.impl.playground
 
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotArtwork
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage
 import net.mullvad.mullvadvpn.feature.home.impl.connect.scaledMillis
+import net.mullvad.mullvadvpn.lib.ui.resource.R
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class PlaygroundArtworkTest {
+    @Test
+    fun `frozen artwork should have its own slot between both and star`() {
+        val frozen = ArtworkSlot.Frozen
+        assertEquals(ArtworkSlot.Both.ordinal + 1, frozen.ordinal)
+        assertEquals(frozen.ordinal + 1, ArtworkSlot.Star.ordinal)
+        assertEquals(R.string.main_connection_blocked, frozen.label)
+        assertEquals(MascotImage.Frozen.drawable, frozen.drawable)
+    }
+
     @Test
     fun `each slot should resolve independently and reset to the resource fallback`() {
         val defaults = MascotArtwork<String>()

@@ -10,5 +10,6 @@ internal enum class ArtworkSlot(@StringRes val label: Int, @DrawableRes val draw
     Mullvad(R.string.settings_mullvad_section, MascotImage.Mullvad.drawable),
     WireGuard(R.string.settings_wireguard_section, MascotImage.WireGuard.drawable),
     Both(R.string.main_mullvad_and_wireguard, MascotImage.Both.drawable),
+    Frozen(R.string.main_connection_blocked, MascotImage.Frozen.drawable),
     Star(R.string.playground_artwork_star, R.drawable.main_orbit_star_placeholder),
 }
