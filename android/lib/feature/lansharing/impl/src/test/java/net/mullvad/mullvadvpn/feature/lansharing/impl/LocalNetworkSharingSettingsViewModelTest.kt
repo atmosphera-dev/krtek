@@ -3,6 +3,7 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
+import arrow.core.right
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
@@ -15,6 +16,7 @@ import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
+import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.Settings
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import org.junit.jupiter.api.AfterEach
@@ -45,6 +47,7 @@ class LocalNetworkSharingSettingsViewModelTest {
                 isModal = false,
                 settingsRepository = mockSettingsRepository,
                 savedStateHandle = SavedStateHandle(),
+                connectionProxy = mockk { every { prepare() } returns Prepared.right() },
             )
     }
 

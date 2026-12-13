@@ -12,26 +12,32 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
 import net.mullvad.mullvadvpn.lib.common.toLc
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
+import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
+import net.mullvad.mullvadvpn.lib.repository.VpnPermissionGate
 
 class LocalNetworkSharingViewModel(
     private val isModal: Boolean,
     private val settingsRepository: SettingsRepository,
     private val savedStateHandle: SavedStateHandle,
+    connectionProxy: ConnectionProxy,
 ) : ViewModel() {
 
-    private val editor = savedStateHandle.getStateFlow("local-rule-editor", LocalEditorState())
+    private val saving = MutableStateFlow(false)
+    private val error = MutableStateFlow<Int?>(null)
+    internal val ruleEditor = LocalRuleEditor(savedStateHandle, saving, error)
+    private val editor = ruleEditor.state
     private val dnsEditor =
         savedStateHandle.getStateFlow(SPLIT_DNS_EDITOR_KEY, SplitDnsEditorState())
     private val deleteTarget =
         savedStateHandle.getStateFlow<LocalRuleDeleteTarget?>("local-rule-delete", null)
-    private val saving = MutableStateFlow(false)
 
     private val localEditorOpen: Boolean
         get() = editor.value.draft != null || deleteTarget.value != null
@@ -41,11 +47,16 @@ class LocalNetworkSharingViewModel(
 
     /** One editor or save at a time. */
     private val occupied: Boolean
-        get() = saving.value || editorOpen
+        get() = saving.value || permissionGate.pending.value || editorOpen
 
-    private val error = MutableStateFlow<Int?>(null)
     private val effects = Channel<LocalNetworkSharingSideEffect>(Channel.BUFFERED)
     val uiSideEffect = effects.receiveAsFlow()
+    private val permissionGate =
+        VpnPermissionGate(
+            connectionProxy::prepare,
+            { effects.send(LocalNetworkSharingSideEffect.NotPrepared(it)) },
+            { effects.send(LocalNetworkSharingSideEffect.PermissionDenied) },
+        )
     private val policyChanges =
         LocalPolicyChanges(
             settingsRepository,
@@ -81,13 +92,14 @@ class LocalNetworkSharingViewModel(
             settingsRepository,
             viewModelScope,
             editor,
-            savedStateHandle::setRuleEditor,
+            ruleEditor::setState,
         ) {
-            effects.send(LocalNetworkSharingSideEffect(true))
+            effects.send(LocalNetworkSharingSideEffect.RequestLocalAccess(true))
         }
 
     init {
         addCloseable(home)
+        addCloseable(permissionGate)
     }
 
     val uiState =
@@ -98,7 +110,12 @@ class LocalNetworkSharingViewModel(
                 combine(editor, deleteTarget, dnsEditor) { edit, target, dns ->
                     Triple(edit, target, dns)
                 },
-                combine(saving, error, home.state, ::Triple),
+                combine(
+                    combine(saving, permissionGate.pending) { busy, pending -> busy || pending },
+                    error,
+                    home.state,
+                    ::Triple,
+                ),
             ) { settings, status, homeStatus, editors, (busy, failure, homeEditor) ->
                 LocalNetworkSharingUiState(
                         lanSharingEnabled = settings.allowLan,
@@ -129,99 +146,129 @@ class LocalNetworkSharingViewModel(
     fun edit(rule: LocalBypassRule?) {
         val policy = settingsRepository.settingsUpdates.value?.localNetworkAccess
         if (occupied || policy == null || policy.validationError() != null) return
-        val draft = rule?.let(LocalRuleDraft::from) ?: LocalRuleDraft(UUID.randomUUID().toString())
-        savedStateHandle.setRuleEditor(LocalEditorState(draft, draft))
+        val original = rule?.let(LocalRuleDraft::from)
+        val draft = original ?: LocalRuleDraft(UUID.randomUUID().toString())
+        ruleEditor.setState(LocalEditorState(draft, draft, original = original))
         error.value = null
     }
-
-    fun updateDraft(update: (LocalRuleDraft) -> LocalRuleDraft) {
-        if (saving.value) return
-        editor.value.draft?.let {
-            val next = update(it)
-            // Only editing the Wi-Fi names supersedes a pending "Use connected Wi-Fi" request.
-            savedStateHandle.setRuleEditor(
-                if (next.wifiNames == it.wifiNames) editor.value.copy(draft = next)
-                else editor.value.copy(draft = next, waitingForWifi = false, wifiMessage = null)
-            )
-        }
-        error.value = null
-    }
-
-    fun closeEditor() {
-        if (!saving.value) {
-            savedStateHandle.setRuleEditor(
-                if (editor.value.dirty) editor.value.copy(confirmDiscard = true)
-                else LocalEditorState()
-            )
-            error.value = null
-        }
-    }
-
-    fun discard() {
-        if (!saving.value) savedStateHandle.setRuleEditor(LocalEditorState())
-    }
-
-    fun keepEditing() = savedStateHandle.setRuleEditor(editor.value.copy(confirmDiscard = false))
 
     fun save() {
-        val draft = editor.value.draft ?: return
+        val state = editor.value
+        val draft = state.draft?.takeUnless { saving.value } ?: return
         val rule = draft.rule()
         if (rule == null) {
             error.value = R.string.local_access_invalid_rule
+        } else {
+            saveRule(state, rule)
+        }
+    }
+
+    private fun saveRule(state: LocalEditorState, rule: LocalBypassRule) {
+        val current = settingsRepository.settingsUpdates.value?.localNetworkAccess ?: return
+        val replacement = LocalRuleMutations.save(current, state.original, rule)
+        if (replacement == null) {
+            error.value = R.string.local_access_conflict
             return
         }
         policyChanges.change(
+            current = current,
             onEditorSaved = {
-                savedStateHandle.setRuleEditor(LocalEditorState())
-                effects.send(LocalNetworkSharingSideEffect(rule.ssidIds.isNotEmpty()))
-            }
-        ) { current ->
-            current.copy(
-                rules =
-                    if (current.rules.any { it.id == rule.id })
-                        current.rules.map { if (it.id == rule.id) rule else it }
-                    else current.rules + rule
-            )
+                ruleEditor.setState(LocalEditorState())
+                effects.send(
+                    LocalNetworkSharingSideEffect.RequestLocalAccess(rule.ssidIds.isNotEmpty())
+                )
+            },
+        ) {
+            replacement
         }
     }
 
-    fun setPolicyEnabled(enabled: Boolean) = policyChanges.change { it.copy(enabled = enabled) }
+    fun setPolicyEnabled(enabled: Boolean) {
+        if (!permissionGate.pending.value) policyChanges.change { it.copy(enabled = enabled) }
+    }
 
-    fun setExcludedAppsSkipLocalRules(skip: Boolean) = policyChanges.change {
-        it.copy(skipLocalRulesForExcludedApps = skip)
+    fun setExcludedAppsSkipLocalRules(skip: Boolean) {
+        if (!permissionGate.pending.value) {
+            policyChanges.change { it.copy(skipLocalRulesForExcludedApps = skip) }
+        }
     }
 
     fun onSplitDns(action: SplitDnsAction) {
-        splitDns.handle(action)
+        if (!permissionGate.pending.value) splitDns.handle(action)
     }
 
     fun onHomeTunnel(action: HomeTunnelAction) {
-        home.handle(action)
+        when {
+            action is HomeTunnelAction.Enabled && !action.enabled -> {
+                permissionGate.cancel()
+                home.handle(action)
+            }
+            action is HomeTunnelAction.Enabled ->
+                requestHomeEnable(
+                    action,
+                    (uiState.value as? Lc.Content)?.value?.policy?.takeUnless { occupied },
+                )
+            !permissionGate.pending.value -> home.handle(action)
+        }
+    }
+
+    private fun requestHomeEnable(action: HomeTunnelAction.Enabled, expected: LocalNetworkAccess?) {
+        if (expected == null) return
+        when {
+            expected != settingsRepository.settingsUpdates.value?.localNetworkAccess ->
+                error.value = R.string.local_access_conflict
+            expected.validationError() == null &&
+                expected.homeTunnels.singleOrNull() == action.profile &&
+                !action.profile.enabled ->
+                viewModelScope.launch {
+                    permissionGate.request {
+                        if (
+                            expected != settingsRepository.settingsUpdates.value?.localNetworkAccess
+                        ) {
+                            error.value = R.string.local_access_conflict
+                        } else {
+                            home.handle(action)
+                        }
+                    }
+                }
+        }
+    }
+
+    fun createVpnProfileResult(hasVpnPermission: Boolean) {
+        viewModelScope.launch { permissionGate.complete(hasVpnPermission) }
+    }
+
+    fun vpnPermissionLaunchFailed() {
+        permissionGate.launchFailed()
     }
 
     fun requestDelete(rule: LocalBypassRule?) {
         if (saving.value || (rule != null && occupied)) return
-        val current =
-            settingsRepository.settingsUpdates.value?.localNetworkAccess?.rules?.find {
-                it.id == rule?.id
-            }
-        savedStateHandle["local-rule-delete"] = current?.let {
-            LocalRuleDeleteTarget(it.id.toString(), it.name)
+        savedStateHandle["local-rule-delete"] = rule?.let {
+            LocalRuleDeleteTarget(LocalRuleDraft.from(it))
         }
     }
 
     fun delete(id: UUID) {
-        val target = deleteTarget.value
-        if (target != null && target.id != id.toString()) return
-        requestDelete(null)
-        policyChanges.change { it.copy(rules = it.rules.filterNot { rule -> rule.id == id }) }
+        val current =
+            settingsRepository.settingsUpdates.value?.localNetworkAccess?.takeUnless {
+                saving.value
+            } ?: return
+        val replacement = LocalRuleMutations.delete(current, deleteTarget.value, id)
+        when {
+            replacement == null -> error.value = R.string.local_access_conflict
+            // Retain the non-editor mutation gate even though success now dismisses a dialog.
+            current.validationError() == null ->
+                policyChanges.change(
+                    current = current,
+                    onEditorSaved = { savedStateHandle["local-rule-delete"] = null },
+                ) {
+                    replacement
+                }
+        }
     }
 
     fun useConnectedWifi() = wifi.useConnectedWifi()
-}
-
-private fun SavedStateHandle.setRuleEditor(value: LocalEditorState) {
-    this["local-rule-editor"] = value
 }
 
 internal fun SetLocalNetworkAccessError.message(): Int =

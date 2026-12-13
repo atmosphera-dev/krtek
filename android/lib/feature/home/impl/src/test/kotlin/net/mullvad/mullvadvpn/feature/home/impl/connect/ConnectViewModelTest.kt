@@ -1,7 +1,9 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
+import arrow.core.left
 import arrow.core.right
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -10,25 +12,36 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.unmockkAll
+import io.mockk.verify
+import java.util.UUID
 import kotlin.collections.emptyList
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.feature.home.impl.connect.notificationbanner.InAppNotificationController
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
 import net.mullvad.mullvadvpn.lib.model.AccountData
+import net.mullvad.mullvadvpn.lib.model.ConnectError
 import net.mullvad.mullvadvpn.lib.model.ConnectionPath
 import net.mullvad.mullvadvpn.lib.model.DeviceState
 import net.mullvad.mullvadvpn.lib.model.DisconnectReason
 import net.mullvad.mullvadvpn.lib.model.ErrorState
 import net.mullvad.mullvadvpn.lib.model.GeoIpLocation
+import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.InAppNotification
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.PrepareError
+import net.mullvad.mullvadvpn.lib.model.Prepared
+import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
+import net.mullvad.mullvadvpn.lib.model.Settings
 import net.mullvad.mullvadvpn.lib.model.TunnelEndpoint
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.model.WebsiteAuthToken
@@ -52,12 +65,32 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
 @ExtendWith(TestCoroutineRule::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class ConnectViewModelTest {
     private lateinit var viewModel: ConnectViewModel
 
     private val accountExpiryState = MutableStateFlow<AccountData?>(null)
     private val device = MutableStateFlow<DeviceState?>(null)
     private val notifications = MutableStateFlow<List<InAppNotification>>(emptyList())
+    private val settings = MutableStateFlow<Settings?>(null)
+    private val home =
+        HomeTunnel(
+            id = UUID.randomUUID(),
+            enabled = false,
+            routedPrefixes = listOf("10.0.0.0/24"),
+            peer =
+                HomeTunnel.Peer(
+                    listOf("10.0.0.0/24"),
+                    "home.example",
+                    51820,
+                    List(32) { 1.toByte() },
+                    25,
+                ),
+            network = HomeTunnel.Network(listOf("10.0.0.2/24"), 1280, emptyList()),
+            secretRef = UUID.randomUUID(),
+        )
+    private val policy = LocalNetworkAccess(homeTunnels = listOf(home))
+    private val consent = PrepareError.NotPrepared(mockk())
 
     // Service connections
     private val mockConnectionProxy: ConnectionProxy = mockk()
@@ -115,6 +148,7 @@ class ConnectViewModelTest {
         every { mockInAppNotificationController.notifications } returns notifications
 
         every { mockConnectionProxy.tunnelState } returns tunnelState
+        every { mockConnectionProxy.prepare() } returns Prepared.right()
 
         every { mockLastKnownLocationUseCase.lastKnownDisconnectedLocation } returns
             lastKnownLocationFlow
@@ -129,7 +163,7 @@ class ConnectViewModelTest {
         every { outOfTimeUseCase.isOutOfTime } returns outOfTimeViewFlow
 
         every { mockMultihopGuideMigrationHintUseCase() } returns flowOf(false)
-        every { mockSettingsRepository.settingsUpdates } returns MutableStateFlow(null)
+        every { mockSettingsRepository.settingsUpdates } returns settings
         every { mockSettingsRepository.homeTunnelStatus } returns MutableStateFlow(null)
         every { mockSettingsRepository.vpnLockdown } returns MutableStateFlow(null)
         viewModel =
@@ -365,6 +399,195 @@ class ConnectViewModelTest {
         }
 
     @Test
+    fun `ensure prepared Home enable persists exact policy without Mullvad`() = runTest {
+        settings.value = mockk { every { localNetworkAccess } returns policy }
+        coEvery { mockSettingsRepository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+        viewModel.onWireGuardChanged(policy, true)
+        runCurrent()
+        coVerify(exactly = 1) {
+            mockSettingsRepository.setLocalNetworkAccess(
+                policy.withWireGuardEnabled(true)!!,
+                policy,
+            )
+        }
+        coVerify(exactly = 0) { mockConnectionProxy.connect() }
+    }
+
+    @Test
+    fun `ensure Home grant resumes only original action and duplicate result is ignored`() =
+        runTest {
+            settings.value = mockk { every { localNetworkAccess } returns policy }
+            coEvery { mockSettingsRepository.setLocalNetworkAccess(any(), any()) } returns
+                Unit.right()
+            every { mockConnectionProxy.prepare() } returns consent.left()
+            viewModel.uiSideEffect.test {
+                viewModel.onWireGuardChanged(policy, true)
+                assertEquals(ConnectViewModel.UiSideEffect.NotPrepared(consent), awaitItem())
+                viewModel.onConnectClick()
+                runCurrent()
+                coVerify(exactly = 0) { mockSettingsRepository.setLocalNetworkAccess(any(), any()) }
+                every { mockConnectionProxy.prepare() } returns Prepared.right()
+                viewModel.createVpnProfileResult(true)
+                runCurrent()
+                viewModel.createVpnProfileResult(true)
+                runCurrent()
+                coVerify(exactly = 1) {
+                    mockSettingsRepository.setLocalNetworkAccess(
+                        policy.withWireGuardEnabled(true)!!,
+                        policy,
+                    )
+                }
+                coVerify(exactly = 0) { mockConnectionProxy.connect() }
+            }
+        }
+
+    @Test
+    fun `ensure Home denial preserves policy and reports permission denial`() = runTest {
+        settings.value = mockk { every { localNetworkAccess } returns policy }
+        every { mockConnectionProxy.prepare() } returns consent.left()
+        every { mockSystemVpnSettingsUseCase() } returns true
+        viewModel.uiSideEffect.test {
+            viewModel.onWireGuardChanged(policy, true)
+            awaitItem()
+            viewModel.createVpnProfileResult(false)
+            assertEquals(
+                ConnectViewModel.UiSideEffect.ConnectError.PermissionDenied(true),
+                awaitItem(),
+            )
+            coVerify(exactly = 0) { mockSettingsRepository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { mockConnectionProxy.connect() }
+        }
+    }
+
+    @Test
+    fun `ensure Home grant rejects policy changed during consent`() = runTest {
+        settings.value = mockk { every { localNetworkAccess } returns policy }
+        every { mockConnectionProxy.prepare() } returns consent.left()
+        viewModel.uiSideEffect.test {
+            viewModel.onWireGuardChanged(policy, true)
+            awaitItem()
+            settings.value = mockk {
+                every { localNetworkAccess } returns policy.copy(enabled = true)
+            }
+            every { mockConnectionProxy.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            assertEquals(ConnectViewModel.UiSideEffect.ConnectError.Generic, awaitItem())
+            coVerify(exactly = 0) { mockSettingsRepository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { mockConnectionProxy.connect() }
+        }
+    }
+
+    @Test
+    fun `ensure Home off retires pending enable until old result drains`() = runTest {
+        settings.value = mockk { every { localNetworkAccess } returns policy }
+        every { mockConnectionProxy.prepare() } returns consent.left()
+        viewModel.uiSideEffect.test {
+            viewModel.onWireGuardChanged(policy, true)
+            awaitItem()
+            viewModel.onWireGuardChanged(policy, false)
+            viewModel.onConnectClick()
+            runCurrent()
+            every { mockConnectionProxy.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 0) { mockSettingsRepository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { mockConnectionProxy.connect() }
+        }
+    }
+
+    @Test
+    fun `ensure owner teardown prevents Home continuation`() = runTest {
+        settings.value = mockk { every { localNetworkAccess } returns policy }
+        every { mockConnectionProxy.prepare() } returns consent.left()
+        viewModel.uiSideEffect.test {
+            viewModel.onWireGuardChanged(policy, true)
+            awaitItem()
+            ViewModelStore().apply {
+                put("connect", viewModel)
+                clear()
+            }
+            every { mockConnectionProxy.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 0) { mockSettingsRepository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { mockConnectionProxy.connect() }
+        }
+    }
+
+    @Test
+    fun `ensure Mullvad grant connects once and launch failure cannot resume`() = runTest {
+        every { mockConnectionProxy.prepare() } returns consent.left()
+        coEvery { mockConnectionProxy.connect() } returns true.right()
+        viewModel.uiSideEffect.test {
+            viewModel.onConnectClick()
+            awaitItem()
+            viewModel.vpnPermissionLaunchFailed()
+            every { mockConnectionProxy.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 0) { mockConnectionProxy.connect() }
+            every { mockConnectionProxy.prepare() } returns consent.left()
+            viewModel.onConnectClick()
+            awaitItem()
+            every { mockConnectionProxy.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 1) { mockConnectionProxy.connect() }
+        }
+    }
+
+    @Test
+    fun `ensure disconnect and cancel retire Mullvad consent`() = runTest {
+        coEvery { mockConnectionProxy.disconnect(any()) } returns true.right()
+        viewModel.uiSideEffect.test {
+            for (cancel in listOf(viewModel::onDisconnectClick, viewModel::onCancelClick)) {
+                every { mockConnectionProxy.prepare() } returns consent.left()
+                viewModel.onConnectClick()
+                awaitItem()
+                cancel()
+                viewModel.onConnectClick()
+                runCurrent()
+                every { mockConnectionProxy.prepare() } returns Prepared.right()
+                viewModel.createVpnProfileResult(true)
+                runCurrent()
+            }
+            coVerify(exactly = 0) { mockConnectionProxy.connect() }
+        }
+    }
+
+    @Test
+    fun `ensure Home disable never prepares and failed save reports generic error`() = runTest {
+        val enabled = policy.withWireGuardEnabled(true)!!
+        settings.value = mockk { every { localNetworkAccess } returns enabled }
+        coEvery { mockSettingsRepository.setLocalNetworkAccess(any(), any()) } returns
+            SetLocalNetworkAccessError.Conflict.left()
+        viewModel.uiSideEffect.test {
+            viewModel.onWireGuardChanged(enabled, false)
+            assertEquals(ConnectViewModel.UiSideEffect.ConnectError.Generic, awaitItem())
+            coVerify(exactly = 1) { mockSettingsRepository.setLocalNetworkAccess(policy, enabled) }
+            verify(exactly = 0) { mockConnectionProxy.prepare() }
+            coVerify(exactly = 0) { mockConnectionProxy.connect() }
+        }
+    }
+
+    @Test
+    fun `ensure Mullvad grant reports resumed connect failure`() = runTest {
+        every { mockConnectionProxy.prepare() } returns consent.left()
+        coEvery { mockConnectionProxy.connect() } returns
+            ConnectError.Unknown(IllegalStateException()).left()
+        viewModel.uiSideEffect.test {
+            viewModel.onConnectClick()
+            assertEquals(ConnectViewModel.UiSideEffect.NotPrepared(consent), awaitItem())
+            every { mockConnectionProxy.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            assertEquals(ConnectViewModel.UiSideEffect.ConnectError.Generic, awaitItem())
+            coVerify(exactly = 1) { mockConnectionProxy.connect() }
+        }
+    }
+
+    @Test
     fun `given no vpn system setting available should return the correct permission denied`() =
         runTest {
             // Arrange
@@ -372,11 +595,13 @@ class ConnectViewModelTest {
                 ConnectViewModel.UiSideEffect.ConnectError.PermissionDenied(false)
             every { mockSystemVpnSettingsUseCase.invoke() } returns false
 
-            // Act
-            viewModel.createVpnProfileResult(hasVpnPermission = false)
-
-            // Assert
-            viewModel.uiSideEffect.test { assertEquals(expectedSideEffect, awaitItem()) }
+            every { mockConnectionProxy.prepare() } returns consent.left()
+            viewModel.uiSideEffect.test {
+                viewModel.onConnectClick()
+                awaitItem()
+                viewModel.createVpnProfileResult(hasVpnPermission = false)
+                assertEquals(expectedSideEffect, awaitItem())
+            }
         }
 
     @Test
@@ -387,10 +612,12 @@ class ConnectViewModelTest {
                 ConnectViewModel.UiSideEffect.ConnectError.PermissionDenied(true)
             every { mockSystemVpnSettingsUseCase.invoke() } returns true
 
-            // Act
-            viewModel.createVpnProfileResult(hasVpnPermission = false)
-
-            // Assert
-            viewModel.uiSideEffect.test { assertEquals(expectedSideEffect, awaitItem()) }
+            every { mockConnectionProxy.prepare() } returns consent.left()
+            viewModel.uiSideEffect.test {
+                viewModel.onConnectClick()
+                awaitItem()
+                viewModel.createVpnProfileResult(hasVpnPermission = false)
+                assertEquals(expectedSideEffect, awaitItem())
+            }
         }
 }

@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.feature.lansharing.impl
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -37,11 +38,11 @@ internal class LocalPolicyChanges(
         }
     }
 
-    fun save(operation: suspend () -> Unit) {
-        if (saving.value) return
+    fun save(operation: suspend () -> Unit): Job? {
+        if (saving.value) return null
         saving.value = true
         error.value = null
-        scope.launch {
+        return scope.launch {
             try {
                 operation()
             } finally {

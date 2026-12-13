@@ -9,6 +9,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import java.io.InputStream
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -16,9 +17,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -34,8 +38,11 @@ import net.mullvad.mullvadvpn.lib.model.HomeImportSource
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
+import net.mullvad.mullvadvpn.lib.model.PrepareError
+import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.model.Settings
+import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -79,6 +86,8 @@ class HomeTunnelSettingsViewModelTest {
             every { homeTunnelStatus } returns MutableStateFlow(null)
         }
     private val saved = SavedStateHandle()
+    private val connection = mockk<ConnectionProxy> { every { prepare() } returns Prepared.right() }
+    private val consent = PrepareError.NotPrepared(mockk())
     private val store = ViewModelStore()
     private lateinit var viewModel: LocalNetworkSharingViewModel
 
@@ -86,7 +95,7 @@ class HomeTunnelSettingsViewModelTest {
     fun setup() {
         publish(policy)
         coEvery { repository.cancelHomeImport(preview.draft) } returns Unit.right()
-        viewModel = LocalNetworkSharingViewModel(false, repository, saved)
+        viewModel = LocalNetworkSharingViewModel(false, repository, saved, connection)
         store.put("home-settings", viewModel)
     }
 
@@ -114,6 +123,181 @@ class HomeTunnelSettingsViewModelTest {
     private fun importEditor() = assertIs<HomeTunnelEditor.Import>(state().homeEditor)
 
     private fun routesEditor() = assertIs<HomeTunnelEditor.Routes>(state().homeEditor)
+
+    @Test
+    fun `ensure prepared Home enable persists without Mullvad`() = runTest {
+        coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            coVerify(exactly = 1) {
+                repository.setLocalNetworkAccess(
+                    policy.copy(homeTunnels = listOf(profile.copy(enabled = true))),
+                    policy,
+                )
+            }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home grant continues exact policy and consumes result once`() = runTest {
+        coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            assertTrue(state().saving)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            every { connection.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 1) {
+                repository.setLocalNetworkAccess(
+                    policy.copy(homeTunnels = listOf(profile.copy(enabled = true))),
+                    policy,
+                )
+            }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home denial keeps policy and emits denial`() = runTest {
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.uiSideEffect.test {
+                action(HomeTunnelAction.Enabled(profile, true))
+                assertEquals(LocalNetworkSharingSideEffect.NotPrepared(consent), awaitItem())
+                viewModel.createVpnProfileResult(false)
+                assertEquals(LocalNetworkSharingSideEffect.PermissionDenied, awaitItem())
+                coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+                coVerify(exactly = 0) { connection.connect() }
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home grant rejects changed whole policy and retains error`() = runTest {
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            publish(policy.copy(enabled = false))
+            every { connection.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            assertEquals(R.string.local_access_conflict, state().error)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home off retires old grant and rejects replacement enable until drained`() =
+        runTest {
+            every { connection.prepare() } returns consent.left()
+            viewModel.uiState.test {
+                awaitItem()
+                action(HomeTunnelAction.Enabled(profile, true))
+                runCurrent()
+                action(HomeTunnelAction.Enabled(profile, false))
+                action(HomeTunnelAction.Enabled(profile, true))
+                every { connection.prepare() } returns Prepared.right()
+                viewModel.createVpnProfileResult(true)
+                runCurrent()
+                coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+                coVerify(exactly = 0) { connection.connect() }
+                coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+                action(HomeTunnelAction.Enabled(profile, true))
+                runCurrent()
+                coVerify(exactly = 1) { repository.setLocalNetworkAccess(any(), policy) }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `ensure teardown retires Settings consent owner`() = runTest {
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            store.clear()
+            every { connection.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure another always on VPN prevents Home without retaining busy state`() = runTest {
+        every { connection.prepare() } returns PrepareError.OtherLegacyAlwaysOnVpn.left()
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.uiSideEffect.test {
+                action(HomeTunnelAction.Enabled(profile, true))
+                assertEquals(
+                    LocalNetworkSharingSideEffect.NotPrepared(PrepareError.OtherLegacyAlwaysOnVpn),
+                    awaitItem(),
+                )
+            }
+            runCurrent()
+            assertFalse(state().saving)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home disable skips permission and preserves save errors`() = runTest {
+        val enabled = profile.copy(enabled = true)
+        val expected = policy.copy(homeTunnels = listOf(enabled))
+        publish(expected)
+        coEvery { repository.setLocalNetworkAccess(policy, expected) } returns
+            SetLocalNetworkAccessError.Conflict.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(enabled, false))
+            runCurrent()
+            assertEquals(R.string.local_access_conflict, state().error)
+            coVerify(exactly = 1) { repository.setLocalNetworkAccess(policy, expected) }
+            verify(exactly = 0) { connection.prepare() }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure failed consent launch releases Settings busy slot`() = runTest {
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            viewModel.vpnPermissionLaunchFailed()
+            runCurrent()
+            assertFalse(state().saving)
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun `should serialize delete and let persisted settings remove Home`() = runTest {
@@ -357,6 +541,33 @@ class HomeTunnelSettingsViewModelTest {
     }
 
     @Test
+    fun `ensure save returns its exact operation job and refuses an occupied slot`() = runTest {
+        val saving = MutableStateFlow(false)
+        val changes =
+            LocalPolicyChanges(repository, backgroundScope, saving, MutableStateFlow(null)) {
+                false
+            }
+        val finish = CompletableDeferred<Unit>()
+        var operationJob: Job? = null
+        val job =
+            assertNotNull(
+                changes.save {
+                    operationJob = currentCoroutineContext()[Job]
+                    finish.await()
+                }
+            )
+        assertTrue(saving.value)
+        assertNull(changes.save { error("Occupied save must not run") })
+        runCurrent()
+        assertSame(job, operationJob)
+        assertFalse(job.isCompleted)
+        finish.complete(Unit)
+        runCurrent()
+        assertTrue(job.isCompleted)
+        assertFalse(saving.value)
+    }
+
+    @Test
     fun `should release both ready and late previews on teardown`() = runTest {
         coEvery { repository.previewHomeImport("ready") } returns preview.right()
         viewModel.uiState.test {
@@ -372,7 +583,7 @@ class HomeTunnelSettingsViewModelTest {
 
         val pending = CompletableDeferred<HomeImportPreview>()
         coEvery { repository.previewHomeImport("pending") } coAnswers { pending.await().right() }
-        viewModel = LocalNetworkSharingViewModel(false, repository, SavedStateHandle())
+        viewModel = LocalNetworkSharingViewModel(false, repository, SavedStateHandle(), connection)
         store.put("home-settings", viewModel)
         viewModel.uiState.test {
             awaitItem()
@@ -397,9 +608,13 @@ class HomeTunnelSettingsViewModelTest {
             switched.copy(homeTunnels = listOf(enabled.copy(routedPrefixes = replacementRoutes)))
         coEvery { repository.setLocalNetworkAccess(switched, policy) } returns Unit.right()
         coEvery { repository.setLocalNetworkAccess(updated, switched) } returns Unit.right()
-        action(HomeTunnelAction.Enabled(profile, true))
-        runCurrent()
-        coVerify(exactly = 1) { repository.setLocalNetworkAccess(switched, policy) }
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            coVerify(exactly = 1) { repository.setLocalNetworkAccess(switched, policy) }
+            cancelAndIgnoreRemainingEvents()
+        }
         publish(switched)
         action(HomeTunnelAction.EditRoutes(enabled))
         action(HomeTunnelAction.UpdateRoutes(replacementRoutes))

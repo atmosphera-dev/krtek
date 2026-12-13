@@ -245,6 +245,7 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                         try {
                             createVpnProfile.launch(sideEffect.prepareError.prepareIntent)
                         } catch (_: ActivityNotFoundException) {
+                            connectViewModel.vpnPermissionLaunchFailed()
                             // The app could not find the vpn permission dialog, so instead of
                             // crashing we will tell the user about the issue.
                             snackbarHostState.showSnackbarImmediately(

@@ -1,7 +1,9 @@
 package net.mullvad.mullvadvpn.feature.lansharing.impl
 
+import android.content.ActivityNotFoundException
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Image
@@ -16,16 +18,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,12 +40,17 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import kotlin.text.appendLine
+import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
+import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
+import net.mullvad.mullvadvpn.lib.common.util.CreateVpnProfile
 import net.mullvad.mullvadvpn.lib.common.util.openNetworkSettings
+import net.mullvad.mullvadvpn.lib.common.util.removeHtmlTags
 import net.mullvad.mullvadvpn.lib.model.FeatureIndicator
+import net.mullvad.mullvadvpn.lib.model.PrepareError
 import net.mullvad.mullvadvpn.lib.ui.component.Accordion
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.annotatedStringResource
@@ -89,18 +99,19 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val requestAccess = localPermissionRequester()
     val context = LocalContext.current
-    CollectSideEffectWithLifecycle(viewModel.uiSideEffect) { requestAccess(it.needsWifi) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    CollectLocalNetworkSharingEffects(viewModel, requestAccess, snackbarHostState)
 
     val actions =
         LocalPolicyActions(
             onEnabled = viewModel::setPolicyEnabled,
             onExcludedAppsSkipLocalRules = viewModel::setExcludedAppsSkipLocalRules,
             onEdit = viewModel::edit,
-            onUpdate = viewModel::updateDraft,
+            onUpdate = viewModel.ruleEditor::updateDraft,
             onSave = viewModel::save,
-            onClose = viewModel::closeEditor,
-            onDiscard = viewModel::discard,
-            onKeep = viewModel::keepEditing,
+            onClose = viewModel.ruleEditor::close,
+            onDiscard = viewModel.ruleEditor::discard,
+            onKeep = viewModel.ruleEditor::keepEditing,
             onDelete = viewModel::delete,
             onRequestDelete = viewModel::requestDelete,
             onCancelDelete = { viewModel.requestDelete(null) },
@@ -134,7 +145,67 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
         onBackClick = dropUnlessResumed { navigator.goBack() },
         policyActions = actions,
         page = page,
+        snackbarHostState = snackbarHostState,
     )
+}
+
+@Composable
+private fun CollectLocalNetworkSharingEffects(
+    viewModel: LocalNetworkSharingViewModel,
+    requestAccess: (Boolean) -> Unit,
+    snackbarHostState: SnackbarHostState,
+) {
+    val resources = LocalResources.current
+    val createVpnProfile =
+        rememberLauncherForActivityResult(CreateVpnProfile(), viewModel::createVpnProfileResult)
+    CollectSideEffectWithLifecycle(viewModel.uiSideEffect) { effect ->
+        when (effect) {
+            is LocalNetworkSharingSideEffect.RequestLocalAccess -> requestAccess(effect.needsWifi)
+            is LocalNetworkSharingSideEffect.NotPrepared ->
+                when (val error = effect.error) {
+                    is PrepareError.NotPrepared -> {
+                        try {
+                            createVpnProfile.launch(error.prepareIntent)
+                        } catch (_: ActivityNotFoundException) {
+                            viewModel.vpnPermissionLaunchFailed()
+                            launch {
+                                snackbarHostState.showSnackbarImmediately(
+                                    message =
+                                        resources.getString(R.string.vpn_dialog_activity_not_found)
+                                )
+                            }
+                        }
+                    }
+                    PrepareError.OtherLegacyAlwaysOnVpn ->
+                        launch {
+                            snackbarHostState.showSnackbarImmediately(
+                                message =
+                                    resources.getString(
+                                        R.string.legacy_always_on_vpn_error_notification_content
+                                    )
+                            )
+                        }
+                    is PrepareError.OtherAlwaysOnApp ->
+                        launch {
+                            snackbarHostState.showSnackbarImmediately(
+                                message =
+                                    resources
+                                        .getString(
+                                            R.string.always_on_vpn_error_notification_content,
+                                            error.appName,
+                                        )
+                                        .removeHtmlTags()
+                            )
+                        }
+                }
+            LocalNetworkSharingSideEffect.PermissionDenied ->
+                launch {
+                    snackbarHostState.showSnackbarImmediately(
+                        message = resources.getString(R.string.vpn_permission_denied_error)
+                    )
+                }
+        }
+    }
 }
 
 @Composable
@@ -146,6 +217,7 @@ fun LocalNetworkSharingScreen(
     policyActions: LocalPolicyActions = LocalPolicyActions(),
     sdkInt: Int = Build.VERSION.SDK_INT,
     page: PolicySettingsPage = PolicySettingsPage.Local,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val content = (state as? Lc.Content)?.value
     val editing = content?.editing == true
@@ -164,6 +236,7 @@ fun LocalNetworkSharingScreen(
     BackHandler(enabled = editing, onBack = closeEditor)
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(homeEditor.titleFor(page)),
+        snackbarHostState = snackbarHostState,
         modifier = modifier,
         navigationIcon = {
             if (state.isModal()) {

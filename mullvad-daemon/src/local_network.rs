@@ -705,7 +705,6 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         )
     }
 
-    #[cfg(any(target_os = "android", test))]
     pub fn broker(&self) -> AttachmentBroker {
         self.broker.clone()
     }

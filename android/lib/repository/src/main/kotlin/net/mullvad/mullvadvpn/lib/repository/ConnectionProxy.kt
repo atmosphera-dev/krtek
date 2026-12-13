@@ -42,9 +42,11 @@ class ConnectionProxy(
         )
 
     suspend fun connect(): Either<ConnectError, Boolean> = either {
-        context.prepareVpnSafe().mapLeft(ConnectError::NotPrepared).bind()
+        prepare().mapLeft(ConnectError::NotPrepared).bind()
         managementService.connect().bind()
     }
+
+    fun prepare() = context.prepareVpnSafe()
 
     suspend fun connectWithoutPermissionCheck(): Either<ConnectError, Boolean> =
         managementService.connect()

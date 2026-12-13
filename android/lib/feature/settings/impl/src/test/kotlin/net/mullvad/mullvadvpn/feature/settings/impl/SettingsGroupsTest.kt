@@ -66,6 +66,9 @@ class SettingsGroupsTest {
             listOf(
                 SettingsRow.Playground,
                 SettingsRow.ApiAccess,
+                SettingsRow.WireGuard,
+                SettingsRow.SplitDns,
+                SettingsRow.LocalNetwork,
                 SettingsRow.Appearance,
                 SettingsRow.Notifications,
                 SettingsRow.AppInfo,
@@ -77,9 +80,25 @@ class SettingsGroupsTest {
         )
         val active = settingsGroups(loggedOut.copy(splitTunnelingIsActive = true))
         assertEquals(
-            listOf(SettingsRow.SplitTunneling),
+            listOf(SettingsRow.SplitTunneling, SettingsRow.LocalNetwork),
             active.single { it.heading == R.string.settings_vpn_section }.rows,
         )
+    }
+
+    @Test
+    fun `ensure revoked equivalent state retains independent rows without system VPN settings`() {
+        val rows =
+            settingsGroups(state.copy(isLoggedIn = false, systemVpnSettingsAvailable = false))
+                .flatMap { it.rows }
+        val independent =
+            listOf(SettingsRow.WireGuard, SettingsRow.SplitDns, SettingsRow.LocalNetwork)
+        assertEquals(
+            independent,
+            rows.filter { it in independent },
+        )
+        assertFalse(SettingsRow.Mullvad in rows)
+        assertFalse(SettingsRow.AutoConnect in rows)
+        assertFalse(SettingsRow.SplitTunneling in rows)
     }
 
     @Test

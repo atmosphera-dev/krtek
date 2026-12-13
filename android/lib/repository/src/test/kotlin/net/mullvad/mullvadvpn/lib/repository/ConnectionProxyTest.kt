@@ -9,6 +9,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
+import kotlin.test.assertEquals
 import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.lib.common.util.prepareVpnSafe
 import net.mullvad.mullvadvpn.lib.grpc.ManagementService
@@ -35,6 +36,16 @@ class ConnectionProxyTest {
     @BeforeEach
     fun setup() {
         mockkStatic(VPN_SERVICE_UTILS)
+    }
+
+    @Test
+    fun `ensure prepare reports platform result without connecting`() {
+        val denied = PrepareError.OtherLegacyAlwaysOnVpn.left()
+        every { mockContext.prepareVpnSafe() } returns denied
+        assertEquals(denied, connectionProxy.prepare())
+        every { mockContext.prepareVpnSafe() } returns Prepared.right()
+        assertEquals(Prepared.right(), connectionProxy.prepare())
+        coVerify(exactly = 0) { mockManagementService.connect() }
     }
 
     @Test
