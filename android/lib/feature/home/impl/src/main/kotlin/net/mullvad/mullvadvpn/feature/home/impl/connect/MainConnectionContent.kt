@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.lib.model.InAppNotification
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.TunnelState
+import net.mullvad.mullvadvpn.lib.ui.component.tunnelErrorReason
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.CIRCULAR_PROGRESS_INDICATOR_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_CONNECTION_HERO_TEST_TAG
@@ -83,6 +85,7 @@ internal fun MainConnectionContent(
                 mullvad,
                 wireGuard,
                 detailsExpanded || banner is InAppNotification.NewDevice,
+                onOpenWireGuardPortSettings = actions.wireGuardPortSettings,
             )
             if (mullvad == MainConnectionStatus.Connecting) {
                 MainBlockedWhileConnecting()
@@ -108,6 +111,7 @@ internal fun MainConnectionHero(
     wireGuard: MainConnectionStatus,
     compact: Boolean,
     preview: MascotPreview? = null,
+    onOpenWireGuardPortSettings: () -> Unit = {},
 ) {
     val status = statusText(mullvad, wireGuard)
     val names = connectionNames(mullvad, wireGuard)
@@ -134,6 +138,7 @@ internal fun MainConnectionHero(
                     R.string.connected -> MaterialTheme.colorScheme.positive
                     R.string.disconnected,
                     R.string.disconnecting,
+                    R.string.main_connection_blocked,
                     R.string.error_state -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.onSurface
                 },
@@ -146,6 +151,15 @@ internal fun MainConnectionHero(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (status == R.string.main_connection_blocked && state.tunnelState is TunnelState.Error) {
+            Text(
+                state.tunnelState.errorState.tunnelErrorReason(onOpenWireGuardPortSettings),
+                modifier = Modifier.widthIn(max = 300.dp).padding(top = Dimens.tinyPadding),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
             )
         }
         val note = wireGuardTrafficNote(mullvad, wireGuard, state.wireGuard.lockdown)

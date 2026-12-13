@@ -7,4 +7,5 @@ internal data class MainMullvadActions(
     val reconnect: () -> Unit,
     val location: (() -> Unit)?,
     val feature: (FeatureIndicator) -> Unit,
+    val wireGuardPortSettings: () -> Unit = {},
 )

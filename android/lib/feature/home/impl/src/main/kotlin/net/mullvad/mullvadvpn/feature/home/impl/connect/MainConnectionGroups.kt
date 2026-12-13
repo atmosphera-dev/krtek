@@ -327,6 +327,7 @@ internal fun MainConnectionStatus.color() =
         MainConnectionStatus.Connected -> MaterialTheme.colorScheme.positive
         MainConnectionStatus.Disconnected,
         MainConnectionStatus.Disconnecting,
+        MainConnectionStatus.Blocked,
         MainConnectionStatus.Error -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurface
     }

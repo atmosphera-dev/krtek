@@ -133,6 +133,7 @@
     <string name="back_with_icon">%1$s Back</string>
     <string name="try_again">Try again</string>
     <string name="blocked_connection">BLOCKED CONNECTION</string>
+    <string name="main_connection_blocked">Blocked</string>
     <string name="error_state">FAILED TO CONNECT</string>
     <string name="connected">Connected</string>
     <string name="cancel">Cancel</string>

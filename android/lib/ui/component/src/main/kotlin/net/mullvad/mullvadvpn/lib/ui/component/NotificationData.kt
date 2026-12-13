@@ -287,7 +287,7 @@ private fun errorMessageBannerData(
 ) =
     NotificationData(
         title = error.title().formatWithHtml(),
-        message = Text(error.message(onClickShowWireguardPortSettings)),
+        message = Text(error.tunnelErrorReason(onClickShowWireguardPortSettings)),
         statusLevel = statusLevel,
     )
 
@@ -319,7 +319,7 @@ private fun ErrorState.title(): String {
 }
 
 @Composable
-private fun ErrorState.message(onClickShowWireguardPortSettings: () -> Unit): AnnotatedString {
+fun ErrorState.tunnelErrorReason(onClickShowWireguardPortSettings: () -> Unit): AnnotatedString {
     val cause = this.cause
     return when {
         cause is ErrorStateCause.NoRelaysMatchSelectedPort ->

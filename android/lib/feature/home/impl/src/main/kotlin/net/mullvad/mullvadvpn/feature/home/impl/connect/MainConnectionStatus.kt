@@ -34,7 +34,7 @@ internal enum class MainConnectionStatus(@StringRes val label: Int) {
     Disconnected(R.string.disconnected),
     Disconnecting(R.string.disconnecting),
     Blocking(R.string.blocking),
-    Blocked(R.string.blocked_connection),
+    Blocked(R.string.main_connection_blocked),
     Error(R.string.error_state),
 }
 
@@ -76,6 +76,7 @@ internal fun wireGuardStatus(enabled: Boolean, state: HomeTunnelState?): MainCon
 @StringRes
 internal fun statusText(mullvad: MainConnectionStatus, wireGuard: MainConnectionStatus): Int =
     when {
+        mullvad == MainConnectionStatus.Blocked -> mullvad.label
         MainConnectionStatus.Connecting in listOf(mullvad, wireGuard) -> R.string.connecting
         MainConnectionStatus.Connected in listOf(mullvad, wireGuard) -> R.string.connected
         else -> mullvad.label
@@ -84,10 +85,11 @@ internal fun statusText(mullvad: MainConnectionStatus, wireGuard: MainConnection
 @StringRes
 internal fun connectionNames(mullvad: MainConnectionStatus, wireGuard: MainConnectionStatus): Int? {
     val namedStatus =
-        if (MainConnectionStatus.Connecting in listOf(mullvad, wireGuard)) {
-            MainConnectionStatus.Connecting
-        } else {
-            MainConnectionStatus.Connected
+        when {
+            mullvad == MainConnectionStatus.Blocked -> MainConnectionStatus.Blocked
+            MainConnectionStatus.Connecting in listOf(mullvad, wireGuard) ->
+                MainConnectionStatus.Connecting
+            else -> MainConnectionStatus.Connected
         }
     return when {
         mullvad == namedStatus && wireGuard == namedStatus -> R.string.main_mullvad_and_wireguard

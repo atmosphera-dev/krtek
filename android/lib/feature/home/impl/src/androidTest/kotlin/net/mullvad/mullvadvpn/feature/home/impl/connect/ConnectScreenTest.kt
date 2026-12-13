@@ -355,7 +355,14 @@ class ConnectScreenTest {
             )
 
             // Assert
-            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("BLOCKED CONNECTION")
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Blocked")
+            val inHero = hasAnyAncestor(hasTestTag(MAIN_CONNECTION_HERO_TEST_TAG))
+            onNode(hasText("Mullvad") and inHero).assertExists()
+            onNode(
+                    hasText("Unable to start tunnel connection. Please send a problem report.") and
+                        inHero
+                )
+                .assertExists()
             onNodeWithTag(SELECT_LOCATION_BUTTON_TEST_TAG).assertExists()
             onNodeWithContentDescription("Disconnect").assertExists()
             onNodeWithText("BLOCKING INTERNET").assertExists()
