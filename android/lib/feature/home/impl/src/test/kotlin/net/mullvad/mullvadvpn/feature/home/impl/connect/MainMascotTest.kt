@@ -6,38 +6,96 @@ import kotlin.test.assertTrue
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnected
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Both
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Disconnected as Idle
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Mullvad
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.WireGuard
 import org.junit.jupiter.api.Test
 
 class MainMascotTest {
+    private val settled =
+        mapOf(
+            (Disconnected to Disconnected) to Idle,
+            (Connected to Disconnected) to Mullvad,
+            (Disconnected to Connected) to WireGuard,
+            (Connected to Connected) to Both,
+        )
+
+    private val connecting =
+        mapOf(
+            (Connecting to Disconnected) to (Idle to Mullvad),
+            (Disconnected to Connecting) to (Idle to WireGuard),
+            (Connecting to Connecting) to (Idle to Both),
+            (Connected to Connecting) to (Mullvad to Both),
+            (Connecting to Connected) to (WireGuard to Both),
+        )
+
     @Test
-    fun `should reveal only when connecting without an established leg`() {
+    fun `should pick established and destination artwork for every state`() {
+        for ((links, image) in settled) {
+            assertEquals(MascotState(image, image), mascotFor(links.first, links.second))
+        }
+        for ((links, images) in connecting) {
+            assertEquals(
+                MascotState(images.first, images.second),
+                mascotFor(links.first, links.second),
+            )
+        }
+    }
+
+    @Test
+    fun `should wipe once between any two settled images`() {
+        for (from in settled.values) {
+            for (to in settled.values) {
+                assertEquals(
+                    MascotTransition(from, to, MascotWipeMode.Once),
+                    transitionFor(MascotState(from, from), MascotState(to, to)),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `should loop while adding a leg and finish once into the same image`() {
+        for ((from, to) in connecting.values) {
+            val pending = MascotState(from, to)
+            assertEquals(
+                MascotTransition(from, to, MascotWipeMode.Loop),
+                transitionFor(MascotState(from, from), pending),
+            )
+            assertEquals(
+                MascotTransition(from, to, MascotWipeMode.Once),
+                transitionFor(pending, MascotState(to, to)),
+            )
+        }
+    }
+
+    @Test
+    fun `should use current established legs on reconnect or a changed pending state`() {
+        val pending = MascotState(Mullvad, Both)
+        val expected = MascotTransition(Mullvad, Both, MascotWipeMode.Loop)
+        assertEquals(expected, transitionFor(MascotState(Both, Both), pending))
+        assertEquals(expected, transitionFor(MascotState(Idle, Both), pending))
+        assertEquals(expected, transitionFor(pending, pending))
+    }
+
+    @Test
+    fun `should converge to the actual artwork when connecting is cancelled`() {
+        val connected = MascotState(Mullvad, Mullvad)
         assertEquals(
-            MascotTarget(MascotPresentation.Sketch, MainMascotColouring.Sketch, false),
-            mascotTarget(Disconnected, Disconnected),
-        )
-        val reveal = MascotTarget(MascotPresentation.Wipe, MainMascotColouring.Sketch, false)
-        assertEquals(reveal, mascotTarget(Connecting, Disconnected))
-        assertEquals(reveal, mascotTarget(Disconnected, Connecting))
-        assertEquals(reveal, mascotTarget(Connecting, Connecting))
-        assertEquals(
-            MascotTarget(MascotPresentation.Colour, MainMascotColouring.Mullvad, false),
-            mascotTarget(Connected, Connecting),
-        )
-        assertEquals(
-            MascotTarget(MascotPresentation.Colour, MainMascotColouring.WireGuard, false),
-            mascotTarget(Connecting, Connected),
-        )
-        assertEquals(
-            MascotTarget(MascotPresentation.Colour, MainMascotColouring.Both, false),
-            mascotTarget(Connected, Connected),
+            MascotTransition(Mullvad, Mullvad, MascotWipeMode.Once),
+            transitionFor(MascotState(Mullvad, Both), connected),
         )
     }
 
     @Test
-    fun `should keep the placeholder stars disabled unless explicitly enabled while connecting`() {
-        assertFalse(mascotTarget(Connecting, Disconnected).showStars)
-        assertTrue(mascotTarget(Connecting, Disconnected, true).showStars)
-        assertFalse(mascotTarget(Disconnected, Connected, true).showStars)
+    fun `should show stars only when preview opts in and connects without reduced motion`() {
+        val pending = MascotState(Idle, Mullvad)
+        val connected = MascotState(Mullvad, Mullvad)
+        assertFalse(showMascotStars(pending, previewEnabled = false, reduceMotion = false))
+        assertFalse(showMascotStars(pending, previewEnabled = true, reduceMotion = true))
+        assertFalse(showMascotStars(connected, previewEnabled = true, reduceMotion = false))
+        assertTrue(showMascotStars(pending, previewEnabled = true, reduceMotion = false))
     }
 
     @Test

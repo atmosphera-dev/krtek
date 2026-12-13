@@ -124,10 +124,7 @@ internal fun MainConnectionHero(
             Modifier.fillMaxWidth().height(if (compact) 148.dp else 206.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val target =
-                if (preview == null) mascotTarget(mullvad, wireGuard)
-                else mascotTarget(mullvad, wireGuard, preview.showStars)
-            MainMascot(target, preview)
+            MainMascot(mascotFor(mullvad, wireGuard), preview)
         }
         Text(
             stringResource(status),
