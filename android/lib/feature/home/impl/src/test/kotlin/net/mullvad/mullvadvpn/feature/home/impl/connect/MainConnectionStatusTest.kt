@@ -54,17 +54,6 @@ class MainConnectionStatusTest {
     }
 
     @Test
-    fun `should colour the mascot according to established connections only`() {
-        assertEquals(R.drawable.main_mascot_sketch, MainMascotColouring.Sketch.drawable)
-        assertEquals(MainMascotColouring.Sketch, mascotColouring(Disconnected, Disconnected))
-        assertEquals(MainMascotColouring.Sketch, mascotColouring(Connecting, Disconnected))
-        assertEquals(MainMascotColouring.Sketch, mascotColouring(Connecting, Connecting))
-        assertEquals(MainMascotColouring.Mullvad, mascotColouring(Connected, Connecting))
-        assertEquals(MainMascotColouring.WireGuard, mascotColouring(Connecting, Connected))
-        assertEquals(MainMascotColouring.Both, mascotColouring(Connected, Connected))
-    }
-
-    @Test
     fun `should allow cancelling reconnect and disconnecting when blocking`() {
         val reconnect = mullvadStatus(TunnelState.Disconnecting(ActionAfterDisconnect.Reconnect))
         val blocking = mullvadStatus(TunnelState.Disconnecting(ActionAfterDisconnect.Block))

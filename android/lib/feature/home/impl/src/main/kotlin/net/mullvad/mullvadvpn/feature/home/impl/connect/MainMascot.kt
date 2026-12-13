@@ -34,38 +34,7 @@ import kotlinx.coroutines.withContext
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 
 private const val RevealMillis = 1600
-private const val FadeMillis = 400
 private const val MaskFeather = 0.16f
-private const val ShowPlaceholderOrbitingStars = false
-
-internal enum class MascotPresentation {
-    Sketch,
-    Wipe,
-    Colour,
-}
-
-internal data class MascotTarget(
-    val presentation: MascotPresentation,
-    val colouring: MainMascotColouring,
-    val showStars: Boolean,
-)
-
-internal fun mascotTarget(
-    mullvad: MainConnectionStatus,
-    wireGuard: MainConnectionStatus,
-    showPlaceholderOrbitingStars: Boolean = ShowPlaceholderOrbitingStars,
-): MascotTarget {
-    val connecting =
-        mullvad == MainConnectionStatus.Connecting || wireGuard == MainConnectionStatus.Connecting
-    val colouring = mascotColouring(mullvad, wireGuard)
-    val presentation =
-        when {
-            colouring != MainMascotColouring.Sketch -> MascotPresentation.Colour
-            connecting -> MascotPresentation.Wipe
-            else -> MascotPresentation.Sketch
-        }
-    return MascotTarget(presentation, colouring, connecting && showPlaceholderOrbitingStars)
-}
 
 internal data class MascotMask(val transparentThrough: Float, val opaqueFrom: Float)
 
@@ -75,78 +44,79 @@ internal fun mascotRevealMask(progress: Float): MascotMask {
 }
 
 @Composable
-internal fun MainMascot(target: MascotTarget, preview: MascotPreview? = null) {
-    val motion = remember { MascotMotion(target) }
+internal fun MainMascot(state: MascotState, preview: MascotPreview? = null) {
+    val motion = remember { MascotMotion(state) }
     val reduceMotion = preview?.reduceMotion
     val speed = preview?.speed ?: 1f
-    LaunchedEffect(target, reduceMotion, speed) {
+    LaunchedEffect(state, reduceMotion, speed) {
         if (reduceMotion == null) {
             val durationScale = currentCoroutineContext()[MotionDurationScale]
             snapshotFlow { durationScale?.scaleFactor == 0f }
-                .collectLatest { motion.moveTo(target, it, speed) }
+                .collectLatest { motion.moveTo(state, it, speed) }
         } else {
-            withContext(PreviewMotionDurationScale) { motion.moveTo(target, reduceMotion, speed) }
+            withContext(PreviewMotionDurationScale) { motion.moveTo(state, reduceMotion, speed) }
         }
     }
-    val bundledSketch = painterResource(R.drawable.main_mascot_sketch)
-    val sketch = preview?.artwork?.painter(R.drawable.main_mascot_sketch) ?: bundledSketch
-    val colour =
-        preview?.artwork?.painter(motion.colourResource) ?: painterResource(motion.colourResource)
-    val artwork = bundledSketch.intrinsicSize
+    val artwork = painterResource(R.drawable.main_mascot_disconnected).intrinsicSize
     Box(Modifier.aspectRatio(artwork.width / artwork.height, matchHeightConstraintsFirst = true)) {
-        Canvas(Modifier.matchParentSize()) {
-            drawMascot(sketch, colour, motion.reveal.value, motion.opacity.value)
+        val pass = motion.pass
+        val from = if (reduceMotion == true) state.destination else pass.from
+        val to = if (reduceMotion == true) state.destination else pass.to
+        val toPainter = mascotPainter(to, preview)
+        MascotWipe(
+            if (from == to) toPainter else mascotPainter(from, preview),
+            toPainter,
+            Modifier.matchParentSize(),
+        ) {
+            if (from == to) 1f else pass.reveal.value
         }
-        if (target.showStars && reduceMotion != true) {
+        if (preview != null && showMascotStars(state, preview.showStars, preview.reduceMotion)) {
             OrbitingStarsPlaceholder(Modifier.matchParentSize(), preview)
         }
     }
 }
 
-private class MascotMotion(initial: MascotTarget) {
-    private var previous = initial.presentation
-    var colourResource by mutableStateOf(initial.colourResource())
+@Composable
+private fun mascotPainter(image: MascotImage, preview: MascotPreview?): Painter =
+    preview?.artwork?.painter(image.drawable) ?: painterResource(image.drawable)
+
+@Composable
+private fun MascotWipe(from: Painter, to: Painter, modifier: Modifier, progress: () -> Float) {
+    Canvas(modifier) { drawMascot(from, to, progress()) }
+}
+
+private class MascotMotion(initial: MascotState) {
+    private var previous = initial
+    var pass by mutableStateOf(MascotPass(initial.established, initial.established))
         private set
 
-    val reveal = Animatable(if (previous == MascotPresentation.Colour) 1f else 0f)
-    val opacity = Animatable(if (previous == MascotPresentation.Sketch) 0f else 1f)
-
-    suspend fun moveTo(target: MascotTarget, reduceMotion: Boolean, speed: Float) {
-        val from = previous
-        previous = target.presentation
+    suspend fun moveTo(state: MascotState, reduceMotion: Boolean, speed: Float) {
+        val transition = transitionFor(previous, state)
+        val looping = transition.mode == MascotWipeMode.Loop
+        // Settling into the same destination leaves the in-flight pass and its progress intact.
+        val keepPass =
+            pass.to == transition.to && (!looping || (previous == state && pass.from != pass.to))
+        previous = state
         if (reduceMotion) {
-            colourResource = target.colourResource()
-            reveal.snapTo(1f)
-            opacity.snapTo(if (previous == MascotPresentation.Sketch) 0f else 1f)
-            return
-        }
-        when (target.presentation) {
-            MascotPresentation.Sketch ->
-                opacity.animateTo(
-                    0f,
-                    tween(scaledMillis(FadeMillis.toFloat(), speed), easing = LinearEasing),
-                )
-            MascotPresentation.Wipe -> {
-                if (from != MascotPresentation.Wipe) reveal.snapTo(0f)
-                colourResource = target.colourResource()
-                opacity.snapTo(1f)
-                repeatWipe(speed)
-            }
-            MascotPresentation.Colour -> {
-                if (from == MascotPresentation.Wipe) finishWipe(speed) else reveal.snapTo(1f)
-                colourResource = target.colourResource()
-                opacity.snapTo(1f)
-            }
+            pass = MascotPass(transition.to, transition.to)
+        } else {
+            if (!keepPass) pass = MascotPass(transition.from, transition.to)
+            if (pass.from != pass.to) pass.play(looping, speed)
         }
     }
+}
 
-    private suspend fun repeatWipe(speed: Float) {
-        while (currentCoroutineContext().isActive) {
+private class MascotPass(val from: MascotImage, val to: MascotImage) {
+    val reveal = Animatable(0f)
+
+    suspend fun play(looping: Boolean, speed: Float) {
+        do {
             finishWipe(speed)
+            if (!looping) return
             // Keep even an immediately-completed pass frame-bound while motion settings change.
             withFrameNanos {}
             reveal.snapTo(0f)
-        }
+        } while (currentCoroutineContext().isActive)
     }
 
     private suspend fun finishWipe(speed: Float) {
@@ -154,38 +124,29 @@ private class MascotMotion(initial: MascotTarget) {
         if (remaining == 0) reveal.snapTo(1f)
         else reveal.animateTo(1f, tween(remaining, easing = LinearEasing))
     }
-
-    private fun MascotTarget.colourResource(): Int =
-        if (presentation == MascotPresentation.Colour) colouring.drawable
-        else R.drawable.krtek_mascot
 }
 
-private fun DrawScope.drawMascot(
-    sketch: Painter,
-    colour: Painter,
-    progress: Float,
-    opacity: Float,
-) {
-    if (progress == 0f || opacity == 0f) {
-        with(sketch) { draw(size) }
-    } else if (progress == 1f && opacity == 1f) {
-        with(colour) { draw(size) }
+private fun DrawScope.drawMascot(from: Painter, to: Painter, progress: Float) {
+    if (progress == 0f) {
+        with(from) { draw(size) }
+    } else if (progress == 1f) {
+        with(to) { draw(size) }
     } else if (size.height > 0f && size.width > 0f) {
         val edge = mascotRevealMask(progress)
         val mask =
             Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black.copy(alpha = opacity)),
+                colors = listOf(Color.Transparent, Color.Black),
                 startY = edge.transparentThrough * size.height,
                 endY = edge.opaqueFrom * size.height,
             )
         val bounds = Rect(Offset.Zero, size)
         drawIntoCanvas { canvas ->
             canvas.withSaveLayer(bounds, Paint()) {
-                with(sketch) { draw(size) }
+                with(from) { draw(size) }
                 drawRect(mask, blendMode = BlendMode.DstOut)
                 // Add the complementary masked layers, so the feather doesn't leave a dark seam.
                 canvas.withSaveLayer(bounds, Paint().apply { blendMode = BlendMode.Plus }) {
-                    with(colour) { draw(size) }
+                    with(to) { draw(size) }
                     drawRect(mask, blendMode = BlendMode.DstIn)
                 }
             }

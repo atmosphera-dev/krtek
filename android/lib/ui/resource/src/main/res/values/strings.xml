@@ -64,7 +64,6 @@
     <string name="playground_connecting_duration">Connecting takes %1$.1f s</string>
     <string name="playground_animation_speed">Animation speed %1$.2fx</string>
     <string name="playground_artwork">Artwork slots</string>
-    <string name="playground_artwork_sketch">Sketch</string>
     <string name="playground_artwork_star">Star</string>
     <string name="playground_load_png">Load PNG</string>
     <string name="playground_reset">Reset</string>

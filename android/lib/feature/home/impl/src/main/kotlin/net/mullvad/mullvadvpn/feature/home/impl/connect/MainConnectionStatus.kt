@@ -1,6 +1,5 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
@@ -36,13 +35,6 @@ internal enum class MainConnectionStatus(@StringRes val label: Int) {
     Blocking(R.string.blocking),
     Blocked(R.string.main_connection_blocked),
     Error(R.string.error_state),
-}
-
-internal enum class MainMascotColouring(@DrawableRes val drawable: Int) {
-    Sketch(R.drawable.main_mascot_sketch),
-    Mullvad(R.drawable.main_mascot_mullvad_placeholder),
-    WireGuard(R.drawable.main_mascot_wireguard_placeholder),
-    Both(R.drawable.main_mascot_both_placeholder),
 }
 
 internal fun mullvadStatus(state: TunnelState): MainConnectionStatus =
@@ -98,18 +90,6 @@ internal fun connectionNames(mullvad: MainConnectionStatus, wireGuard: MainConne
         else -> null
     }
 }
-
-internal fun mascotColouring(
-    mullvad: MainConnectionStatus,
-    wireGuard: MainConnectionStatus,
-): MainMascotColouring =
-    when {
-        mullvad == MainConnectionStatus.Connected && wireGuard == MainConnectionStatus.Connected ->
-            MainMascotColouring.Both
-        mullvad == MainConnectionStatus.Connected -> MainMascotColouring.Mullvad
-        wireGuard == MainConnectionStatus.Connected -> MainMascotColouring.WireGuard
-        else -> MainMascotColouring.Sketch
-    }
 
 @StringRes
 internal fun wireGuardTrafficNote(
