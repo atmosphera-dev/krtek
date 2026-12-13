@@ -41,6 +41,7 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.HasShowNotificationPromp
 import net.mullvad.mullvadvpn.feature.home.impl.connect.notificationbanner.InAppNotificationController
 import net.mullvad.mullvadvpn.feature.home.impl.devicerevoked.DeviceRevokedViewModel
 import net.mullvad.mullvadvpn.feature.home.impl.outoftime.OutOfTimeViewModel
+import net.mullvad.mullvadvpn.feature.home.impl.playground.PlaygroundViewModel
 import net.mullvad.mullvadvpn.feature.home.impl.welcome.WelcomeViewModel
 import net.mullvad.mullvadvpn.feature.language.impl.LanguageViewModel
 import net.mullvad.mullvadvpn.feature.lansharing.impl.LocalNetworkSharingViewModel
@@ -313,6 +314,7 @@ val uiModule = module {
     // View models
     viewModel { AccountViewModel(get(), get(), get()) }
     viewModel { DeleteAccountConfirmationViewModel(get(), get()) }
+    viewModel { PlaygroundViewModel(Dispatchers.IO) }
     viewModel { params -> ChangelogViewModel(navArgs = params.get(), get(), get()) }
     viewModel {
         AppInfoViewModel(

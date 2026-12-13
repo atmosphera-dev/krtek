@@ -7,6 +7,8 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Con
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnected
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
+import net.mullvad.mullvadvpn.lib.model.ErrorState
+import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.TunnelState
@@ -14,6 +16,21 @@ import net.mullvad.mullvadvpn.lib.ui.resource.R
 import org.junit.jupiter.api.Test
 
 class MainConnectionStatusTest {
+    @Test
+    fun `blocking errors should name the blocked connection in the hero and group`() {
+        val blocked =
+            mullvadStatus(TunnelState.Error(ErrorState(ErrorStateCause.StartTunnelError, true)))
+        assertEquals(R.string.main_connection_blocked, blocked.label)
+        for (wireGuard in listOf(Disconnected, Connecting, Connected)) {
+            assertEquals(R.string.main_connection_blocked, statusText(blocked, wireGuard))
+            assertEquals(R.string.settings_mullvad_section, connectionNames(blocked, wireGuard))
+        }
+        val error =
+            mullvadStatus(TunnelState.Error(ErrorState(ErrorStateCause.StartTunnelError, false)))
+        assertEquals(R.string.error_state, statusText(error, Disconnected))
+        assertNull(connectionNames(error, Disconnected))
+    }
+
     @Test
     fun `should prioritize connecting then connected in status text`() {
         assertEquals(R.string.disconnected, statusText(Disconnected, Disconnected))

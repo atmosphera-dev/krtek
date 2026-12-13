@@ -82,7 +82,7 @@ fun NavigationListItem(
     showWarning: Boolean = false,
     showNotificationDot: Boolean = false,
     isRowEnabled: Boolean = true,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     testTag: String? = null,
     trailingValue: String? = null,
     leadingIcon: ImageVector? = null,
@@ -112,34 +112,47 @@ fun NavigationListItem(
             }
         },
         content = {
-            NavigationRowContent(title, subtitle, trailingValue, singeLine, subTitleTextDirection)
-        },
-        trailingContentMinWidth = 0.dp,
-        trailingContent = {
-            Row(
-                modifier =
-                    Modifier.padding(horizontal = Dimens.smallPadding).applyIf(
-                        showNotificationDot
-                    ) {
-                        padding(end = Dimens.notificationDotSize)
-                    }
-            ) {
-                if (showNotificationDot) {
-                    Box(
-                        modifier =
-                            Modifier.align(Alignment.CenterVertically)
-                                .size(Dimens.notificationDotSize)
-                                .background(MaterialTheme.colorScheme.warning, CircleShape)
-                    )
-                }
-                Icon(
-                    modifier = Modifier,
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = stringResource(R.string.navigate),
-                    tint = PaletteTokens.Chevron,
+            val inset = if (onClick == null) Dimens.mediumPadding else 0.dp
+            Box(Modifier.padding(end = inset)) {
+                NavigationRowContent(
+                    title,
+                    subtitle,
+                    trailingValue,
+                    singeLine,
+                    subTitleTextDirection,
                 )
             }
         },
+        trailingContentMinWidth = 0.dp,
+        trailingContent =
+            if (onClick == null) null
+            else {
+                {
+                    Row(
+                        modifier =
+                            Modifier.padding(horizontal = Dimens.smallPadding).applyIf(
+                                showNotificationDot
+                            ) {
+                                padding(end = Dimens.notificationDotSize)
+                            }
+                    ) {
+                        if (showNotificationDot) {
+                            Box(
+                                modifier =
+                                    Modifier.align(Alignment.CenterVertically)
+                                        .size(Dimens.notificationDotSize)
+                                        .background(MaterialTheme.colorScheme.warning, CircleShape)
+                            )
+                        }
+                        Icon(
+                            modifier = Modifier,
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = stringResource(R.string.navigate),
+                            tint = PaletteTokens.Chevron,
+                        )
+                    }
+                }
+            },
     )
 }
 

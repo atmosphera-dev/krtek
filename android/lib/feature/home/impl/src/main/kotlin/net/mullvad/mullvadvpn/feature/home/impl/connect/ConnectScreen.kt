@@ -510,6 +510,7 @@ private fun Content(
                 reconnect = onReconnectClick,
                 location = onSwitchLocationClick,
                 feature = onNavigateToFeature,
+                wireGuardPortSettings = onClickShowWireguardPortSettings,
             ),
             onWireGuardChanged,
             onWireGuardSettings,

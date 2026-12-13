@@ -40,6 +40,7 @@ import net.mullvad.mullvadvpn.lib.model.VersionInfo
 import net.mullvad.mullvadvpn.lib.ui.tag.CIRCULAR_PROGRESS_INDICATOR_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_CARD_HEADER_TEST_TAG
+import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_CONNECTION_HERO_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_STATUS_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.NOTIFICATION_BANNER_ACTION_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.NOTIFICATION_BANNER_TEXT_ACTION_TEST_TAG
@@ -127,7 +128,11 @@ class ConnectScreenTest {
             initScreen()
 
             // Assert
-            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Disconnected")
+            onNode(
+                    hasTestTag(MAIN_STATUS_TEST_TAG) and
+                        hasAnyAncestor(hasTestTag(MAIN_CONNECTION_HERO_TEST_TAG))
+                )
+                .assertTextEquals("Disconnected")
             onNodeWithContentDescription("Connect").assertExists()
         }
     }
@@ -350,7 +355,14 @@ class ConnectScreenTest {
             )
 
             // Assert
-            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("BLOCKED CONNECTION")
+            onNodeWithTag(MAIN_STATUS_TEST_TAG).assertTextEquals("Blocked")
+            val inHero = hasAnyAncestor(hasTestTag(MAIN_CONNECTION_HERO_TEST_TAG))
+            onNode(hasText("Mullvad") and inHero).assertExists()
+            onNode(
+                    hasText("Unable to start tunnel connection. Please send a problem report.") and
+                        inHero
+                )
+                .assertExists()
             onNodeWithTag(SELECT_LOCATION_BUTTON_TEST_TAG).assertExists()
             onNodeWithContentDescription("Disconnect").assertExists()
             onNodeWithText("BLOCKING INTERNET").assertExists()

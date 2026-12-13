@@ -94,7 +94,7 @@ internal fun MainMullvadGroup(
 }
 
 @Composable
-private fun MainMullvadLocation(state: ConnectUiState, onClick: () -> Unit) {
+private fun MainMullvadLocation(state: ConnectUiState, onClick: (() -> Unit)?) {
     val tunnelLocation =
         state.internetLocation.takeIf { state.tunnelState.isConnectingOrConnected() }
     val name = tunnelLocation.asString().ifEmpty { stringResource(R.string.main_location) }
@@ -172,7 +172,7 @@ internal fun MainWireGuardGroup(
     state: MainWireGuardState,
     status: MainConnectionStatus,
     onSettingChanged: (LocalNetworkAccess, Boolean) -> Unit,
-    onSettings: () -> Unit,
+    onSettings: (() -> Unit)?,
 ) {
     val policy = state.policy
     val tunnel = policy?.homeTunnels?.singleOrNull()
@@ -327,6 +327,7 @@ internal fun MainConnectionStatus.color() =
         MainConnectionStatus.Connected -> MaterialTheme.colorScheme.positive
         MainConnectionStatus.Disconnected,
         MainConnectionStatus.Disconnecting,
+        MainConnectionStatus.Blocked,
         MainConnectionStatus.Error -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurface
     }

@@ -27,10 +27,10 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.res.painterResource
-import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 
 private const val RevealMillis = 1600
@@ -75,24 +75,30 @@ internal fun mascotRevealMask(progress: Float): MascotMask {
 }
 
 @Composable
-internal fun MainMascot(target: MascotTarget) {
+internal fun MainMascot(target: MascotTarget, preview: MascotPreview? = null) {
     val motion = remember { MascotMotion(target) }
-    LaunchedEffect(target) {
-        val durationScale = currentCoroutineContext()[MotionDurationScale]
-        snapshotFlow { durationScale?.scaleFactor == 0f }
-            .collectLatest { reduceMotion ->
-                motion.moveTo(target, reduceMotion)
-            }
+    val reduceMotion = preview?.reduceMotion
+    val speed = preview?.speed ?: 1f
+    LaunchedEffect(target, reduceMotion, speed) {
+        if (reduceMotion == null) {
+            val durationScale = currentCoroutineContext()[MotionDurationScale]
+            snapshotFlow { durationScale?.scaleFactor == 0f }
+                .collectLatest { motion.moveTo(target, it, speed) }
+        } else {
+            withContext(PreviewMotionDurationScale) { motion.moveTo(target, reduceMotion, speed) }
+        }
     }
-    val sketch = painterResource(R.drawable.main_mascot_sketch)
-    val colour = painterResource(motion.colourResource)
-    val artwork = sketch.intrinsicSize
+    val bundledSketch = painterResource(R.drawable.main_mascot_sketch)
+    val sketch = preview?.artwork?.painter(R.drawable.main_mascot_sketch) ?: bundledSketch
+    val colour =
+        preview?.artwork?.painter(motion.colourResource) ?: painterResource(motion.colourResource)
+    val artwork = bundledSketch.intrinsicSize
     Box(Modifier.aspectRatio(artwork.width / artwork.height, matchHeightConstraintsFirst = true)) {
         Canvas(Modifier.matchParentSize()) {
             drawMascot(sketch, colour, motion.reveal.value, motion.opacity.value)
         }
-        if (target.showStars) {
-            OrbitingStarsPlaceholder(Modifier.matchParentSize())
+        if (target.showStars && reduceMotion != true) {
+            OrbitingStarsPlaceholder(Modifier.matchParentSize(), preview)
         }
     }
 }
@@ -105,7 +111,7 @@ private class MascotMotion(initial: MascotTarget) {
     val reveal = Animatable(if (previous == MascotPresentation.Colour) 1f else 0f)
     val opacity = Animatable(if (previous == MascotPresentation.Sketch) 0f else 1f)
 
-    suspend fun moveTo(target: MascotTarget, reduceMotion: Boolean) {
+    suspend fun moveTo(target: MascotTarget, reduceMotion: Boolean, speed: Float) {
         val from = previous
         previous = target.presentation
         if (reduceMotion) {
@@ -116,32 +122,35 @@ private class MascotMotion(initial: MascotTarget) {
         }
         when (target.presentation) {
             MascotPresentation.Sketch ->
-                opacity.animateTo(0f, tween(FadeMillis, easing = LinearEasing))
+                opacity.animateTo(
+                    0f,
+                    tween(scaledMillis(FadeMillis.toFloat(), speed), easing = LinearEasing),
+                )
             MascotPresentation.Wipe -> {
                 if (from != MascotPresentation.Wipe) reveal.snapTo(0f)
                 colourResource = target.colourResource()
                 opacity.snapTo(1f)
-                repeatWipe()
+                repeatWipe(speed)
             }
             MascotPresentation.Colour -> {
-                if (from == MascotPresentation.Wipe) finishWipe() else reveal.snapTo(1f)
+                if (from == MascotPresentation.Wipe) finishWipe(speed) else reveal.snapTo(1f)
                 colourResource = target.colourResource()
                 opacity.snapTo(1f)
             }
         }
     }
 
-    private suspend fun repeatWipe() {
+    private suspend fun repeatWipe(speed: Float) {
         while (currentCoroutineContext().isActive) {
-            finishWipe()
+            finishWipe(speed)
             // Keep even an immediately-completed pass frame-bound while motion settings change.
             withFrameNanos {}
             reveal.snapTo(0f)
         }
     }
 
-    private suspend fun finishWipe() {
-        val remaining = ((1f - reveal.value) * RevealMillis).roundToInt()
+    private suspend fun finishWipe(speed: Float) {
+        val remaining = scaledMillis((1f - reveal.value) * RevealMillis, speed)
         if (remaining == 0) reveal.snapTo(1f)
         else reveal.animateTo(1f, tween(remaining, easing = LinearEasing))
     }
