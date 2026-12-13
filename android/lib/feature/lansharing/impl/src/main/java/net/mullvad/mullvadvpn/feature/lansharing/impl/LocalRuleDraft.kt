@@ -83,8 +83,11 @@ data class LocalRuleDraft(
 }
 
 @Parcelize
-data class LocalRuleDeleteTarget(val id: String, val name: String) : Parcelable {
-    fun displayName(unnamed: String): String = name.ifEmpty { unnamed }
+data class LocalRuleDeleteTarget(val original: LocalRuleDraft) : Parcelable {
+    val id: String
+        get() = original.id
+
+    fun displayName(unnamed: String): String = original.name.ifEmpty { unnamed }
 
     override fun toString(): String = "LocalRuleDeleteTarget(redacted)"
 }
@@ -98,6 +101,10 @@ data class LocalEditorState(
     val wifiMessage: Int? = null,
     /** Identifies one "Use connected Wi-Fi" request, so its deadline never reaches a later one. */
     val wifiRequest: Long = 0,
+    /**
+     * Exact displayed rule; null means this editor creates a new rule. Never rebased on conflict.
+     */
+    val original: LocalRuleDraft? = null,
 ) : Parcelable {
     val dirty: Boolean
         get() = draft != null && draft != baseline

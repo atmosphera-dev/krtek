@@ -29,6 +29,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
+import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.model.Settings
 import net.mullvad.mullvadvpn.lib.model.SplitDnsDomain
@@ -89,7 +90,13 @@ class SplitDnsSettingsViewModelTest {
         mockkObject(SplitDnsDomain)
         every { SplitDnsDomain.normalize(any()) } answers { advisory[firstArg<String>()] }
         publish(policy)
-        viewModel = LocalNetworkSharingViewModel(false, repository, SavedStateHandle())
+        viewModel =
+            LocalNetworkSharingViewModel(
+                false,
+                repository,
+                SavedStateHandle(),
+                mockk { every { prepare() } returns Prepared.right() },
+            )
     }
 
     @AfterEach
@@ -336,7 +343,7 @@ class SplitDnsSettingsViewModelTest {
             runCurrent()
             assertNotNull(content().editor.draft)
             assertNull(content().splitDnsEditor.draft)
-            viewModel.discard()
+            viewModel.ruleEditor.discard()
             dns(SplitDnsAction.Edit)
             viewModel.edit(rule)
             viewModel.requestDelete(rule)

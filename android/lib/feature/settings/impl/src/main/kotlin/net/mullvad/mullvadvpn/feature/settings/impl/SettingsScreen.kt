@@ -152,14 +152,12 @@ internal data class SettingsGroup(val heading: Int?, val rows: List<SettingsRow>
 internal fun settingsGroups(state: SettingsUiState): List<SettingsGroup> = buildList {
     add(SettingsGroup(null, listOf(SettingsRow.Playground)))
     add(SettingsGroup(R.string.settings_mullvad_section, mullvadRows(state.isLoggedIn)))
-    if (state.isLoggedIn) {
-        add(
-            SettingsGroup(
-                R.string.settings_wireguard_section,
-                listOf(SettingsRow.WireGuard, SettingsRow.SplitDns),
-            )
+    add(
+        SettingsGroup(
+            R.string.settings_wireguard_section,
+            listOf(SettingsRow.WireGuard, SettingsRow.SplitDns),
         )
-    }
+    )
     val vpnRows = vpnRows(state)
     if (vpnRows.isNotEmpty()) add(SettingsGroup(R.string.settings_vpn_section, vpnRows))
     add(
@@ -184,10 +182,8 @@ private fun mullvadRows(loggedIn: Boolean): List<SettingsRow> =
 
 private fun vpnRows(state: SettingsUiState): List<SettingsRow> = buildList {
     if (state.isLoggedIn || state.splitTunnelingIsActive) add(SettingsRow.SplitTunneling)
-    if (state.isLoggedIn) {
-        add(SettingsRow.LocalNetwork)
-        if (state.systemVpnSettingsAvailable) add(SettingsRow.AutoConnect)
-    }
+    add(SettingsRow.LocalNetwork)
+    if (state.isLoggedIn && state.systemVpnSettingsAvailable) add(SettingsRow.AutoConnect)
 }
 
 internal fun SettingsUiState.rowValue(row: SettingsRow): Int? =

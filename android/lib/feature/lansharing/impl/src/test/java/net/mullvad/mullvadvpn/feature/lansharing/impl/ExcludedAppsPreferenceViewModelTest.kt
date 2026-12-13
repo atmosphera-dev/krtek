@@ -24,6 +24,7 @@ import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
+import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.model.Settings
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
@@ -53,7 +54,13 @@ class ExcludedAppsPreferenceViewModelTest {
 
     @BeforeEach
     fun setup() {
-        viewModel = LocalNetworkSharingViewModel(false, repository, SavedStateHandle())
+        viewModel =
+            LocalNetworkSharingViewModel(
+                false,
+                repository,
+                SavedStateHandle(),
+                mockk { every { prepare() } returns Prepared.right() },
+            )
     }
 
     private fun sample(policy: LocalNetworkAccess?): Settings = mockk {
@@ -156,7 +163,7 @@ class ExcludedAppsPreferenceViewModelTest {
             }
             settings.value = sample(policy)
             viewModel.edit(rule)
-            viewModel.updateDraft { it.copy(name = "Unsaved printer") }
+            viewModel.ruleEditor.updateDraft { it.copy(name = "Unsaved printer") }
             runCurrent()
             val draft = content().editor.draft
             assertNotNull(draft)
@@ -177,7 +184,7 @@ class ExcludedAppsPreferenceViewModelTest {
             viewModel.uiState.test {
                 awaitItem()
                 viewModel.edit(rule)
-                viewModel.updateDraft { it.copy(name = "Printer") }
+                viewModel.ruleEditor.updateDraft { it.copy(name = "Printer") }
                 val current = policy.copy(skipLocalRulesForExcludedApps = false)
                 settings.value = sample(current)
                 runCurrent()

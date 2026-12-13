@@ -26,6 +26,7 @@ import net.mullvad.mullvadvpn.lib.model.ForwardingAvailability
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
 import net.mullvad.mullvadvpn.lib.model.LocalRuleInactiveReason
+import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.Settings
 import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import net.mullvad.mullvadvpn.lib.model.WifiUnknownReason
@@ -60,7 +61,13 @@ class ConnectedWifiDraftTest {
 
     @BeforeEach
     fun setup() {
-        vm = LocalNetworkSharingViewModel(false, repository, SavedStateHandle())
+        vm =
+            LocalNetworkSharingViewModel(
+                false,
+                repository,
+                SavedStateHandle(),
+                mockk { every { prepare() } returns Prepared.right() },
+            )
     }
 
     @AfterEach
@@ -99,7 +106,7 @@ class ConnectedWifiDraftTest {
             observe(ConnectedWifi.Unknown(WifiUnknownReason.PermissionMissing))
             vm.uiSideEffect.test {
                 vm.useConnectedWifi()
-                assertEquals(LocalNetworkSharingSideEffect(true), awaitItem())
+                assertEquals(LocalNetworkSharingSideEffect.RequestLocalAccess(true), awaitItem())
             }
             runCurrent()
             assertNull(edit().draft?.copy(addresses = "10.0.0.0/8")?.rule())
@@ -184,9 +191,9 @@ class ConnectedWifiDraftTest {
             awaitItem()
             vm.edit(null)
             vm.useConnectedWifi()
-            vm.updateDraft { it.copy(name = "Office printer") }
-            vm.updateDraft { it.copy(addresses = "192.168.1.20/32") }
-            vm.updateDraft { it.copy(enabled = false) }
+            vm.ruleEditor.updateDraft { it.copy(name = "Office printer") }
+            vm.ruleEditor.updateDraft { it.copy(addresses = "192.168.1.20/32") }
+            vm.ruleEditor.updateDraft { it.copy(enabled = false) }
             runCurrent()
             assertTrue(edit().waitingForWifi)
             val identity = SsidIdentity.fromUserText("Office")!!
@@ -230,15 +237,15 @@ class ConnectedWifiDraftTest {
             awaitItem()
             vm.edit(null)
             vm.useConnectedWifi()
-            vm.updateDraft { it.copy(wifiNames = listOf(LocalWifiDraft("Typed"))) }
+            vm.ruleEditor.updateDraft { it.copy(wifiNames = listOf(LocalWifiDraft("Typed"))) }
             advanceTimeBy(6.seconds)
             runCurrent()
             assertNull(edit().wifiMessage)
             assertEquals(listOf("Typed"), edit().draft?.wifiNames?.map { it.text })
-            vm.discard()
+            vm.ruleEditor.discard()
             vm.edit(null)
             vm.useConnectedWifi()
-            vm.discard()
+            vm.ruleEditor.discard()
             vm.edit(null)
             advanceTimeBy(6.seconds)
             runCurrent()
@@ -255,7 +262,7 @@ class ConnectedWifiDraftTest {
             vm.edit(null)
             vm.useConnectedWifi()
             advanceTimeBy(3.seconds)
-            vm.discard()
+            vm.ruleEditor.discard()
             vm.edit(null)
             vm.useConnectedWifi()
             advanceTimeBy(2500.milliseconds)
@@ -276,7 +283,7 @@ class ConnectedWifiDraftTest {
             awaitItem()
             vm.edit(null)
             vm.useConnectedWifi()
-            vm.discard()
+            vm.ruleEditor.discard()
             vm.edit(null)
             runCurrent()
             observe(ConnectedWifi.Known(SsidIdentity.fromUserText("Office")!!))
@@ -294,7 +301,7 @@ class ConnectedWifiDraftTest {
             vm.edit(null)
             observe(ConnectedWifi.Unknown(WifiUnknownReason.PermissionMissing))
             vm.useConnectedWifi()
-            vm.updateDraft { it.copy(wifiNames = listOf(LocalWifiDraft("Manual"))) }
+            vm.ruleEditor.updateDraft { it.copy(wifiNames = listOf(LocalWifiDraft("Manual"))) }
             observe(ConnectedWifi.Known(SsidIdentity.fromUserText("Observed")!!))
             runCurrent()
             assertEquals("Manual", edit().draft?.wifiNames?.single()?.text)
@@ -308,14 +315,14 @@ class ConnectedWifiDraftTest {
         vm.uiSideEffect.test {
             listOf(false, true).forEach { wifi ->
                 vm.edit(null)
-                vm.updateDraft {
+                vm.ruleEditor.updateDraft {
                     it.copy(
                         addresses = "10.0.0.0/8",
                         wifiNames = if (wifi) listOf(LocalWifiDraft("Office")) else emptyList(),
                     )
                 }
                 vm.save()
-                assertEquals(LocalNetworkSharingSideEffect(wifi), awaitItem())
+                assertEquals(LocalNetworkSharingSideEffect.RequestLocalAccess(wifi), awaitItem())
             }
         }
     }

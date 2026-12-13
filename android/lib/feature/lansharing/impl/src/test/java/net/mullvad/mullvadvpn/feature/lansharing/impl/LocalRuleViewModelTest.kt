@@ -14,6 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
 import net.mullvad.mullvadvpn.lib.model.LocalRuleInactiveReason
 import net.mullvad.mullvadvpn.lib.model.LocalRuleState
+import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.model.Settings
 import net.mullvad.mullvadvpn.lib.model.WifiUnknownReason
@@ -63,10 +65,23 @@ class LocalRuleViewModelTest {
 
     @BeforeEach
     fun setup() {
-        viewModel = LocalNetworkSharingViewModel(false, repository, handle)
+        viewModel =
+            LocalNetworkSharingViewModel(
+                false,
+                repository,
+                handle,
+                mockk { every { prepare() } returns Prepared.right() },
+            )
     }
 
     private fun content() = (viewModel.uiState.value as Lc.Content).value
+
+    private fun publishPolicy(value: LocalNetworkAccess) {
+        settings.value = mockk {
+            every { allowLan } returns false
+            every { localNetworkAccess } returns value
+        }
+    }
 
     @AfterEach
     fun tearDown() {
@@ -93,7 +108,7 @@ class LocalRuleViewModelTest {
             runCurrent()
             assertEquals(1 to 0, acquired to released)
             for (name in listOf("P", "Pr", "Printer")) {
-                viewModel.updateDraft { it.copy(name = name, addresses = "10.0.0.0/8") }
+                viewModel.ruleEditor.updateDraft { it.copy(name = name, addresses = "10.0.0.0/8") }
                 runCurrent()
                 assertEquals(1 to 0, acquired to released)
             }
@@ -125,11 +140,11 @@ class LocalRuleViewModelTest {
             runCurrent()
             assertNull(content().editor.wifiMessage)
             assertEquals(1 to 0, acquired to released)
-            viewModel.closeEditor()
+            viewModel.ruleEditor.close()
             runCurrent()
             assertTrue(content().editor.confirmDiscard)
             assertEquals(1 to 0, acquired to released)
-            viewModel.discard()
+            viewModel.ruleEditor.discard()
             runCurrent()
             assertNull(content().editor.draft)
             assertEquals(1 to 1, acquired to released)
@@ -143,15 +158,21 @@ class LocalRuleViewModelTest {
         viewModel.uiState.test {
             awaitItem()
             viewModel.edit(null)
-            viewModel.updateDraft { it.copy(name = "  unchanged text  ") }
-            viewModel.closeEditor()
+            viewModel.ruleEditor.updateDraft { it.copy(name = "  unchanged text  ") }
+            viewModel.ruleEditor.close()
             runCurrent()
             assertTrue(content().editor.confirmDiscard)
-            viewModel.keepEditing()
+            viewModel.ruleEditor.keepEditing()
             runCurrent()
             assertFalse(content().editor.confirmDiscard)
             assertEquals("  unchanged text  ", content().editor.draft?.name)
-            val restored = LocalNetworkSharingViewModel(false, repository, handle)
+            val restored =
+                LocalNetworkSharingViewModel(
+                    false,
+                    repository,
+                    handle,
+                    mockk { every { prepare() } returns Prepared.right() },
+                )
             restored.uiState.test {
                 awaitItem()
                 runCurrent()
@@ -159,7 +180,7 @@ class LocalRuleViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
             restored.viewModelScope.cancel()
-            viewModel.discard()
+            viewModel.ruleEditor.discard()
             runCurrent()
             assertNull(content().editor.draft)
             cancelAndIgnoreRemainingEvents()
@@ -173,7 +194,9 @@ class LocalRuleViewModelTest {
             viewModel.uiState.test {
                 awaitItem()
                 viewModel.edit(null)
-                viewModel.updateDraft { it.copy(addresses = "10.0.0.0/8", name = "Home") }
+                viewModel.ruleEditor.updateDraft {
+                    it.copy(addresses = "10.0.0.0/8", name = "Home")
+                }
                 viewModel.save()
                 runCurrent()
                 coVerify(exactly = 1) {
@@ -194,7 +217,7 @@ class LocalRuleViewModelTest {
         viewModel.uiState.test {
             awaitItem()
             viewModel.edit(null)
-            viewModel.updateDraft { it.copy(addresses = "10.0.0.0/8") }
+            viewModel.ruleEditor.updateDraft { it.copy(addresses = "10.0.0.0/8") }
             listOf(
                     SetLocalNetworkAccessError.Conflict to R.string.local_access_conflict,
                     SetLocalNetworkAccessError.Invalid to R.string.local_access_invalid_rule,
@@ -260,7 +283,7 @@ class LocalRuleViewModelTest {
         viewModel.uiState.test {
             awaitItem()
             viewModel.edit(first)
-            viewModel.updateDraft { it.copy(name = "Edited") }
+            viewModel.ruleEditor.updateDraft { it.copy(name = "Edited") }
             viewModel.save()
             runCurrent()
             coVerify {
@@ -269,6 +292,7 @@ class LocalRuleViewModelTest {
                     current,
                 )
             }
+            viewModel.requestDelete(first)
             viewModel.delete(first.id)
             runCurrent()
             coVerify {
@@ -314,7 +338,7 @@ class LocalRuleViewModelTest {
             }
             runCurrent()
             viewModel.edit(null)
-            viewModel.updateDraft { it.copy(name = "Unsaved draft") }
+            viewModel.ruleEditor.updateDraft { it.copy(name = "Unsaved draft") }
             runCurrent()
             val draft = content().editor.draft
             settings.value = mockk {
@@ -322,15 +346,15 @@ class LocalRuleViewModelTest {
                 every { localNetworkAccess } returns null
             }
             runCurrent()
-            viewModel.closeEditor()
+            viewModel.ruleEditor.close()
             runCurrent()
             assertFalse(content().policyEditable)
             assertEquals(draft, content().editor.draft)
             assertTrue(content().editor.confirmDiscard)
-            viewModel.keepEditing()
+            viewModel.ruleEditor.keepEditing()
             runCurrent()
             assertEquals(draft, content().editor.draft)
-            viewModel.discard()
+            viewModel.ruleEditor.discard()
             runCurrent()
             assertNull(content().editor.draft)
             coVerify(exactly = 1) { repository.setLocalNetworkAccess(any(), any()) }
@@ -339,7 +363,7 @@ class LocalRuleViewModelTest {
     }
 
     @Test
-    fun `should expose the selected persisted delete name and cancel without changing policy`() =
+    fun `should retain the displayed delete snapshot and cancel without changing policy`() =
         runTest {
             val rule =
                 LocalRuleDraft(
@@ -357,10 +381,14 @@ class LocalRuleViewModelTest {
                 viewModel.requestDelete(rule.copy(name = "Stale row name"))
                 runCurrent()
                 assertEquals(
-                    LocalRuleDeleteTarget(rule.id.toString(), "Printer"),
+                    LocalRuleDeleteTarget(LocalRuleDraft.from(rule.copy(name = "Stale row name"))),
                     content().deleteTarget,
                 )
-                assertEquals("Printer", content().deleteTarget?.displayName("Unnamed rule"))
+                assertEquals("Stale row name", content().deleteTarget?.displayName("Unnamed rule"))
+                viewModel.delete(rule.id)
+                runCurrent()
+                assertEquals(R.string.local_access_conflict, content().error)
+                assertNotNull(content().deleteTarget)
                 viewModel.requestDelete(null)
                 runCurrent()
                 assertNull(content().deleteTarget)
@@ -402,6 +430,229 @@ class LocalRuleViewModelTest {
         }
 
     @Test
+    fun `ensure existing edit retains original and draft across remote changes deletion and repeated save`() =
+        runTest {
+            val original =
+                LocalRuleDraft(java.util.UUID.randomUUID().toString(), addresses = "10.0.0.0/8")
+            val rule = checkNotNull(original.rule())
+            publishPolicy(policy.copy(rules = listOf(rule)))
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.edit(rule)
+                viewModel.ruleEditor.updateDraft { it.copy(name = "My edit") }
+                runCurrent()
+                val editing = content().editor
+                assertEquals(original, editing.original)
+                for (rules in listOf(listOf(rule.copy(enabled = false)), emptyList())) {
+                    publishPolicy(policy.copy(rules = rules))
+                    repeat(2) {
+                        viewModel.save()
+                        runCurrent()
+                        assertEquals(R.string.local_access_conflict, content().error)
+                        assertEquals(editing, content().editor)
+                    }
+                }
+                val restored =
+                    LocalNetworkSharingViewModel(
+                        false,
+                        repository,
+                        handle,
+                        mockk { every { prepare() } returns Prepared.right() },
+                    )
+                restored.save()
+                runCurrent()
+                assertEquals(editing, handle.get<LocalEditorState>("local-rule-editor"))
+                restored.viewModelScope.cancel()
+                coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `ensure new rule refuses an id that appeared while its editor was open`() = runTest {
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.edit(null)
+            viewModel.ruleEditor.updateDraft { it.copy(addresses = "10.0.0.0/8") }
+            runCurrent()
+            val editing = content().editor
+            assertNull(editing.original)
+            publishPolicy(policy.copy(rules = listOf(checkNotNull(editing.draft?.rule()))))
+            viewModel.save()
+            runCurrent()
+            assertEquals(R.string.local_access_conflict, content().error)
+            assertEquals(editing, content().editor)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure editing preserves unrelated policy updates and passes their exact snapshot to CAS`() =
+        runTest {
+            val rule =
+                checkNotNull(
+                    LocalRuleDraft(java.util.UUID.randomUUID().toString(), addresses = "10.0.0.0/8")
+                        .rule()
+                )
+            publishPolicy(policy.copy(rules = listOf(rule)))
+            coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.edit(rule)
+                viewModel.ruleEditor.updateDraft { it.copy(name = "Edited") }
+                val other = rule.copy(id = java.util.UUID.randomUUID(), name = "Other")
+                val current =
+                    policy.copy(
+                        enabled = true,
+                        rules = listOf(other, rule),
+                        skipLocalRulesForExcludedApps = false,
+                    )
+                publishPolicy(current)
+                viewModel.save()
+                runCurrent()
+                coVerify(exactly = 1) {
+                    repository.setLocalNetworkAccess(
+                        current.copy(rules = listOf(other, rule.copy(name = "Edited"))),
+                        current,
+                    )
+                }
+                assertNull(content().editor.draft)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `ensure delete refuses missing mismatched changed and removed targets without losing confirmation`() =
+        runTest {
+            val rule =
+                checkNotNull(
+                    LocalRuleDraft(java.util.UUID.randomUUID().toString(), addresses = "10.0.0.0/8")
+                        .rule()
+                )
+            publishPolicy(policy.copy(rules = listOf(rule)))
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.delete(rule.id)
+                runCurrent()
+                assertEquals(R.string.local_access_conflict, content().error)
+                assertNull(content().deleteTarget)
+                viewModel.requestDelete(rule)
+                viewModel.delete(java.util.UUID.randomUUID())
+                runCurrent()
+                val target = LocalRuleDeleteTarget(LocalRuleDraft.from(rule))
+                assertEquals(target, content().deleteTarget)
+                assertEquals(R.string.local_access_conflict, content().error)
+                for (rules in listOf(listOf(rule.copy(name = "Remote")), emptyList())) {
+                    publishPolicy(policy.copy(rules = rules))
+                    viewModel.delete(rule.id)
+                    runCurrent()
+                    assertEquals(target, content().deleteTarget)
+                    assertEquals(R.string.local_access_conflict, content().error)
+                }
+                coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `ensure delete retains confirmation on persistence failure and clears only after success`() =
+        runTest {
+            val rule =
+                checkNotNull(
+                    LocalRuleDraft(java.util.UUID.randomUUID().toString(), addresses = "10.0.0.0/8")
+                        .rule()
+                )
+            publishPolicy(policy.copy(rules = listOf(rule)))
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.requestDelete(rule)
+                val current = policy.copy(enabled = true, rules = listOf(rule))
+                publishPolicy(current)
+                for (failure in
+                    listOf(
+                        SetLocalNetworkAccessError.Conflict,
+                        SetLocalNetworkAccessError.Unknown(IllegalStateException()),
+                    )) {
+                    coEvery { repository.setLocalNetworkAccess(any(), any()) } returns
+                        failure.left()
+                    viewModel.delete(rule.id)
+                    runCurrent()
+                    assertEquals(
+                        LocalRuleDeleteTarget(LocalRuleDraft.from(rule)),
+                        content().deleteTarget,
+                    )
+                    assertEquals(failure.message(), content().error)
+                }
+                coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+                viewModel.delete(rule.id)
+                runCurrent()
+                assertNull(content().deleteTarget)
+                coVerify(exactly = 3) {
+                    repository.setLocalNetworkAccess(current.copy(rules = emptyList()), current)
+                }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `ensure delete still refuses an invalid policy and retains its target`() = runTest {
+        val rule =
+            checkNotNull(
+                LocalRuleDraft(java.util.UUID.randomUUID().toString(), addresses = "10.0.0.0/8")
+                    .rule()
+            )
+        publishPolicy(policy.copy(rules = listOf(rule)))
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.requestDelete(rule)
+            publishPolicy(policy.copy(rules = listOf(rule, rule)))
+            viewModel.delete(rule.id)
+            runCurrent()
+            assertEquals(LocalRuleDeleteTarget(LocalRuleDraft.from(rule)), content().deleteTarget)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure delete keeps its target while persistence is pending`() = runTest {
+        val rule =
+            checkNotNull(
+                LocalRuleDraft(java.util.UUID.randomUUID().toString(), addresses = "10.0.0.0/8")
+                    .rule()
+            )
+        val current = policy.copy(rules = listOf(rule))
+        publishPolicy(current)
+        val persisted = CompletableDeferred<Unit>()
+        coEvery { repository.setLocalNetworkAccess(any(), any()) } coAnswers
+            {
+                persisted.await()
+                Unit.right()
+            }
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.requestDelete(rule)
+            viewModel.delete(rule.id)
+            runCurrent()
+            assertTrue(content().saving)
+            assertEquals(LocalRuleDeleteTarget(LocalRuleDraft.from(rule)), content().deleteTarget)
+            viewModel.requestDelete(null)
+            viewModel.delete(rule.id)
+            runCurrent()
+            assertNotNull(content().deleteTarget)
+            coVerify(exactly = 1) {
+                repository.setLocalNetworkAccess(current.copy(rules = emptyList()), current)
+            }
+            persisted.complete(Unit)
+            runCurrent()
+            assertFalse(content().saving)
+            assertNull(content().deleteTarget)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `should reject invalid draft before persistence and close untouched editor without discard`() =
         runTest {
             viewModel.uiState.test {
@@ -411,7 +662,7 @@ class LocalRuleViewModelTest {
                 runCurrent()
                 assertEquals(R.string.local_access_invalid_rule, content().error)
                 coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
-                viewModel.closeEditor()
+                viewModel.ruleEditor.close()
                 runCurrent()
                 assertNull(content().editor.draft)
                 assertFalse(content().editor.confirmDiscard)

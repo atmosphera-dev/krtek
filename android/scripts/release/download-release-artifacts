@@ -1,63 +1,38 @@
 #!/usr/bin/env bash
 
-# This script downloads the build artifacts along with the signatures, and verifies them.
-
-set -eu
-
+# Download only the exact Krtek OSS production APK and validate it before delivery.
+set -euo pipefail
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-cd "$SCRIPT_DIR"
+# shellcheck source=release-helpers.sh
+source "$SCRIPT_DIR/release-helpers.sh"
 
-if [ $# -ne 2 ]; then
-    echo "Please provide the following arguments:"
-    echo "    $(basename "$0") \\"
-    echo "        <product version> \\"
-    echo "        <artifact download directory> "
-    exit 1
-fi
+main() {
+    if [[ $# -ne 2 ]]; then
+        release_error "Usage: download-release-artifacts <version> <destination-directory>"
+        return 1
+    fi
+    local version="$1" destination="$2" filename
+    filename=$(release_apk_name "$version")
+    [[ ! -e "$destination/$filename" && ! -L "$destination/$filename" ]] || {
+        release_error "Destination already exists: $destination/$filename"
+        return 1
+    }
+    # Resolve prerequisites before any network call.
+    android_sdk_tool apkanalyzer > /dev/null
+    android_sdk_tool apksigner > /dev/null
+    mkdir -p -- "$destination"
+    destination="$( cd "$destination" && pwd )"
+    RELEASE_TEMP_DIR=$(mktemp -d "$destination/.krtek-download.XXXXXXXX")
+    trap cleanup_release_temp EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    release_gh release download "android/$version" --repo "$KRTEK_RELEASE_REPO" \
+        --pattern "$filename" --dir "$RELEASE_TEMP_DIR"
+    validate_release_apk "$RELEASE_TEMP_DIR/$filename" "$version"
+    # Same filesystem; fail atomically if another writer created the destination.
+    ln -- "$RELEASE_TEMP_DIR/$filename" "$destination/"
+    printf 'Validated APK signature and metadata: %s\n' "$destination/$filename"
+    printf 'Signature validity does not establish the trusted release signer identity.\n'
+}
 
-# The app version to download
-PRODUCT_VERSION=$1
-# The directory where the artifacts will be downloaded to
-ARTIFACT_DIR=$2
-
-URL_BASE="https://releases.mullvad.net/android/releases"
-
-# shellcheck source-path=desktop/scripts/release
-source ./release-config.sh
-
-mkdir -p "$ARTIFACT_DIR"
-
-fingerprint_in_file=$(sq keyring list "$MULLVAD_CODE_SIGNING_KEY_PATH" | awk '{print $2}')
-test "$fingerprint_in_file" = "$MULLVAD_CODE_SIGNING_KEY_FINGERPRINT"
-
-pkg_filename="MullvadVPN-${PRODUCT_VERSION}.apk"
-pkg_path="$ARTIFACT_DIR/$pkg_filename"
-url="$URL_BASE/$PRODUCT_VERSION/$pkg_filename"
-
-if [ -f "$pkg_path" ]; then
-    echo ">>> Using existing file: $pkg_filename"
-else
-    echo ">>> Downloading $pkg_filename - $url"
-    curl -o "$pkg_path" --progress-bar --fail "$url"
-fi
-
-if [ -f "$pkg_path.asc" ]; then
-    echo ">>> Using existing file: $pkg_filename.asc"
-else
-    echo ">>> Downloading $pkg_filename.asc - $url.asc"
-    curl -o "$pkg_path.asc" --progress-bar --fail "$url.asc"
-fi
-
-echo ""
-echo ">>> Verifying integrity of $pkg_filename"
-# We prefer sqv for PGP key verification as it is a strict and easy-to-use implementation of PGP.
-# gpg is also not suitable for use in scripting.
-if ! sqv --keyring="$MULLVAD_CODE_SIGNING_KEY_PATH" --signature-file="$pkg_path.asc" "$pkg_path"; then
-    echo ""
-    echo "!!! INTEGRITY CHECKING FAILED !!!"
-    rm "$pkg_path" "$pkg_path.asc"
-    exit 1
-fi
-echo ""
-echo "GOOD SIGNATURE FOR $pkg_filename"
-echo ""
+main "$@"

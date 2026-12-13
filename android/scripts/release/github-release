@@ -1,103 +1,39 @@
 #!/usr/bin/env bash
 
-# This script downloads the current version (as defined by android-version-name.txt) from
-# release.mullvad.net and verify that the signature.
-# It then extract the changelog entries for that version and uploads it to github with the
-# apk file and the signature.
-
-set -eu
-
+# Prepare a draft from an explicit already-signed OSS production Krtek APK.
+set -euo pipefail
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-cd "$SCRIPT_DIR"
+# shellcheck source=release-helpers.sh
+source "$SCRIPT_DIR/release-helpers.sh"
 
-REPO_ROOT=../../../
-PRODUCT_VERSION_PATH=$REPO_ROOT/dist-assets/android-version-name.txt
-PRODUCT_VERSION=$(cat $PRODUCT_VERSION_PATH)
-CHANGELOG_PATH=$REPO_ROOT/android/CHANGELOG.md
+main() {
+    if [[ $# -lt 1 || $# -gt 2 ]]; then
+        release_error "Usage: github-release <already-signed Krtek-version.apk> [notes-file]"
+        return 1
+    fi
+    local apk="$1" notes="${2:-$RELEASE_REPO_ROOT/android/src/main/play/release-notes/en-US/default.txt}"
+    local version filename body=""
+    version=$(checkout_release_version)
+    validate_release_tag "$version"
+    validate_release_apk_name "$apk" "$version"
+    [[ -f "$notes" ]] || { release_error "Notes file does not exist: $notes"; return 1; }
+    filename=$(release_apk_name "$version")
 
-$REPO_ROOT/scripts/utils/gh-ready-check
-$REPO_ROOT/scripts/utils/commit-verification
-"$SCRIPT_DIR/verify-version-is-release"
-
-# shellcheck source=desktop/scripts/release/release-config.sh
-source "$SCRIPT_DIR/release-config.sh"
-source $REPO_ROOT/scripts/utils/log
-
-function cleanup {
-    log "Cleaning up temp artifact dir..."
-    rm -rf -- "$ARTIFACT_DIR"
+    RELEASE_TEMP_DIR=$(mktemp -d -t krtek-release.XXXXXXXX)
+    trap cleanup_release_temp EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    # Validate and upload the same owned snapshot, not a subsequently changed input.
+    cp -- "$apk" "$RELEASE_TEMP_DIR/$filename"
+    validate_release_apk "$RELEASE_TEMP_DIR/$filename" "$version"
+    body=$(cat -- "$notes")
+    printf '%s\n' "$body" > "$RELEASE_TEMP_DIR/notes.md"
+    local flags=(--repo "$KRTEK_RELEASE_REPO" --verify-tag --draft
+        --title "android/$version" --notes-file "$RELEASE_TEMP_DIR/notes.md")
+    if [[ "$version" == *-alpha* || "$version" == *-beta* ]]; then
+        flags+=(--prerelease)
+    fi
+    release_gh release create "android/$version" "$RELEASE_TEMP_DIR/$filename" "${flags[@]}"
 }
 
-function setup {
-    # We must provide a template for mktemp to work properly on macOS.
-    ARTIFACT_DIR=$(mktemp -d -t artifact-XXX)
-
-    export ARTIFACT_DIR
-
-    log_header "Artifact directory"
-    log_info "artifact dir: $ARTIFACT_DIR"
-}
-
-function publish_release {
-    log_header "Parse changelog"
-
-    # For stable versions, include all changelog entries for all beta versions since the last stable version.
-    changelog_end_version_pattern="android\/20[0-9]\{2\}\.[0-9]\{1,2\}"
-    if [[ $PRODUCT_VERSION == *-beta* ]]; then
-        changelog_end_version_pattern=".*"
-    fi
-
-    changelog_extract=$(sed -n "/^## \[android\/$PRODUCT_VERSION\]/,/^## \[$changelog_end_version_pattern\]/p" "$CHANGELOG_PATH")
-
-    changelog=$(echo "$changelog_extract" | sed '$d' | \
-        awk 'NF { last = last ? last ORS $0 : $0 } END { print last }')
-
-    release_flags=(
-      --repo "git@github.com:mullvad/mullvadvpn-app"
-      --verify-tag
-      --notes-file -
-      --title "android/$PRODUCT_VERSION"
-      --draft
-    )
-
-    previous_release=$(echo "$changelog_extract" | tail -1 | awk -F'[][]' '/^## \[/{print $2}')
-
-    if [[ $PRODUCT_VERSION == *-beta* ]]; then
-        release_flags+=(--prerelease)
-    else
-        body+="Here is a list of all changes since last stable release [$previous_release](https://github.com/mullvad/mullvadvpn-app/releases/tag/$previous_release):"
-        release_flags+=(--latest)
-    fi
-
-    version_count=$(echo "$changelog" | grep -cE '^## \[android\/[0-9]+\.[0-9]+(-beta[0-9]+)?\] - [0-9]{4}-[0-9]{2}-[0-9]{2}')
-    if [ "$version_count" -eq 1 ]; then
-        changelog=$(echo "$changelog" | tail -n +2)
-    fi
-
-    body+="\n$changelog"
-
-    read -rp "The suggested changelog will be opened in an editor, please finalize and save it before exiting. Press enter to open changelog..."
-
-    tmp_changelog_file=$(mktemp -t changelog-XXX)
-    {
-      printf "%b" "$body"
-      printf "%b" "\n\n<!--\nThe following artifacts will be included:\n"
-      # shellcheck disable=SC2012
-      ls -lh "$ARTIFACT_DIR" | tail -n +2 | awk '{print $9,"( Size:",$5,")"}'
-      echo "-->"
-    } > "$tmp_changelog_file"
-
-    "${EDITOR:-"vim"}" "$tmp_changelog_file"
-
-    log_header "Creating GitHub release"
-    # shellcheck disable=SC2046
-    gh release create "${release_flags[@]}" "android/$PRODUCT_VERSION" $(printf "%s " "$ARTIFACT_DIR"/*) < "$tmp_changelog_file"
-
-    rm tmp_changelog_file
-}
-
-trap cleanup EXIT
-setup
-echo "$PRODUCT_VERSION"
-./download-release-artifacts "$PRODUCT_VERSION" "$ARTIFACT_DIR"
-publish_release
+main "$@"

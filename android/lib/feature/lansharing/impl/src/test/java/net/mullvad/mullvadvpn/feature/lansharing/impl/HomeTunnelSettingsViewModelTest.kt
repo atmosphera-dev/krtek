@@ -3,22 +3,32 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
+import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import java.io.InputStream
 import java.util.UUID
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -34,8 +44,11 @@ import net.mullvad.mullvadvpn.lib.model.HomeImportSource
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
+import net.mullvad.mullvadvpn.lib.model.PrepareError
+import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.model.Settings
+import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -79,6 +92,8 @@ class HomeTunnelSettingsViewModelTest {
             every { homeTunnelStatus } returns MutableStateFlow(null)
         }
     private val saved = SavedStateHandle()
+    private val connection = mockk<ConnectionProxy> { every { prepare() } returns Prepared.right() }
+    private val consent = PrepareError.NotPrepared(mockk())
     private val store = ViewModelStore()
     private lateinit var viewModel: LocalNetworkSharingViewModel
 
@@ -86,7 +101,7 @@ class HomeTunnelSettingsViewModelTest {
     fun setup() {
         publish(policy)
         coEvery { repository.cancelHomeImport(preview.draft) } returns Unit.right()
-        viewModel = LocalNetworkSharingViewModel(false, repository, saved)
+        viewModel = LocalNetworkSharingViewModel(false, repository, saved, connection)
         store.put("home-settings", viewModel)
     }
 
@@ -114,6 +129,181 @@ class HomeTunnelSettingsViewModelTest {
     private fun importEditor() = assertIs<HomeTunnelEditor.Import>(state().homeEditor)
 
     private fun routesEditor() = assertIs<HomeTunnelEditor.Routes>(state().homeEditor)
+
+    @Test
+    fun `ensure prepared Home enable persists without Mullvad`() = runTest {
+        coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            coVerify(exactly = 1) {
+                repository.setLocalNetworkAccess(
+                    policy.copy(homeTunnels = listOf(profile.copy(enabled = true))),
+                    policy,
+                )
+            }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home grant continues exact policy and consumes result once`() = runTest {
+        coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            assertTrue(state().saving)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            every { connection.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 1) {
+                repository.setLocalNetworkAccess(
+                    policy.copy(homeTunnels = listOf(profile.copy(enabled = true))),
+                    policy,
+                )
+            }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home denial keeps policy and emits denial`() = runTest {
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.uiSideEffect.test {
+                action(HomeTunnelAction.Enabled(profile, true))
+                assertEquals(LocalNetworkSharingSideEffect.NotPrepared(consent), awaitItem())
+                viewModel.createVpnProfileResult(false)
+                assertEquals(LocalNetworkSharingSideEffect.PermissionDenied, awaitItem())
+                coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+                coVerify(exactly = 0) { connection.connect() }
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home grant rejects changed whole policy and retains error`() = runTest {
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            publish(policy.copy(enabled = false))
+            every { connection.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            assertEquals(R.string.local_access_conflict, state().error)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home off retires old grant and rejects replacement enable until drained`() =
+        runTest {
+            every { connection.prepare() } returns consent.left()
+            viewModel.uiState.test {
+                awaitItem()
+                action(HomeTunnelAction.Enabled(profile, true))
+                runCurrent()
+                action(HomeTunnelAction.Enabled(profile, false))
+                action(HomeTunnelAction.Enabled(profile, true))
+                every { connection.prepare() } returns Prepared.right()
+                viewModel.createVpnProfileResult(true)
+                runCurrent()
+                coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+                coVerify(exactly = 0) { connection.connect() }
+                coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+                action(HomeTunnelAction.Enabled(profile, true))
+                runCurrent()
+                coVerify(exactly = 1) { repository.setLocalNetworkAccess(any(), policy) }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `ensure teardown retires Settings consent owner`() = runTest {
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            store.clear()
+            every { connection.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure another always on VPN prevents Home without retaining busy state`() = runTest {
+        every { connection.prepare() } returns PrepareError.OtherLegacyAlwaysOnVpn.left()
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.uiSideEffect.test {
+                action(HomeTunnelAction.Enabled(profile, true))
+                assertEquals(
+                    LocalNetworkSharingSideEffect.NotPrepared(PrepareError.OtherLegacyAlwaysOnVpn),
+                    awaitItem(),
+                )
+            }
+            runCurrent()
+            assertFalse(state().saving)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home disable skips permission and preserves save errors`() = runTest {
+        val enabled = profile.copy(enabled = true)
+        val expected = policy.copy(homeTunnels = listOf(enabled))
+        publish(expected)
+        coEvery { repository.setLocalNetworkAccess(policy, expected) } returns
+            SetLocalNetworkAccessError.Conflict.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(enabled, false))
+            runCurrent()
+            assertEquals(R.string.local_access_conflict, state().error)
+            coVerify(exactly = 1) { repository.setLocalNetworkAccess(policy, expected) }
+            verify(exactly = 0) { connection.prepare() }
+            coVerify(exactly = 0) { connection.connect() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure failed consent launch releases Settings busy slot`() = runTest {
+        every { connection.prepare() } returns consent.left()
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            viewModel.vpnPermissionLaunchFailed()
+            runCurrent()
+            assertFalse(state().saving)
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun `should serialize delete and let persisted settings remove Home`() = runTest {
@@ -333,27 +523,318 @@ class HomeTunnelSettingsViewModelTest {
         }
 
     @Test
-    fun `should release a dismissed late preview before accepting another writer`() = runTest {
-        val pending = CompletableDeferred<HomeImportPreview>()
-        coEvery { repository.previewHomeImport("fixture") } coAnswers { pending.await().right() }
+    fun `ensure cancelled document releases editor and save slot for policy changes and another import`() =
+        runTest {
+            val pending = CompletableDeferred<HomeImportPreview>()
+            val cancelled = CompletableDeferred<Unit>()
+            val open: () -> InputStream? = { error("Repository owns acquisition") }
+            coEvery { repository.previewHomeImport(open) } coAnswers
+                {
+                    try {
+                        pending.await().right()
+                    } finally {
+                        cancelled.complete(Unit)
+                    }
+                }
+            coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+            coEvery { repository.previewHomeImport("next") } returns preview.right()
+            viewModel.uiState.test {
+                awaitItem()
+                val request = begin(HomeImportMode.Document)
+                action(HomeTunnelAction.PreviewDocument(request, open))
+                action(HomeTunnelAction.PreviewDocument(request, open))
+                runCurrent()
+                assertTrue(importEditor().previewLoading)
+                assertFalse(state().saving)
+                action(HomeTunnelAction.CancelImport(request))
+                viewModel.setPolicyEnabled(false)
+                runCurrent()
+                assertTrue(cancelled.isCompleted)
+                coVerify(exactly = 1) { repository.previewHomeImport(open) }
+                coVerify(exactly = 1) {
+                    repository.setLocalNetworkAccess(policy.copy(enabled = false), policy)
+                }
+                val next = begin(HomeImportMode.Paste)
+                action(HomeTunnelAction.PreviewText(next, "next"))
+                runCurrent()
+                assertEquals(preview, importEditor().preview)
+                assertFalse(state().saving)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `ensure late cancelled request cannot clear newer loading state or publish its error`() =
+        runTest {
+            lateinit var late: Continuation<Either<HomeImportError, HomeImportPreview>>
+            val next = CompletableDeferred<HomeImportPreview>()
+            coEvery { repository.previewHomeImport("old") } coAnswers
+                {
+                    suspendCoroutine { late = it }
+                }
+            coEvery { repository.previewHomeImport("next") } coAnswers { next.await().right() }
+            viewModel.uiState.test {
+                awaitItem()
+                val old = begin(HomeImportMode.Paste)
+                action(HomeTunnelAction.PreviewText(old, "old"))
+                runCurrent()
+                action(HomeTunnelAction.CancelImport(old))
+                val current = begin(HomeImportMode.Paste)
+                action(HomeTunnelAction.PreviewText(current, "next"))
+                runCurrent()
+                late.resume(HomeImportError.InvalidInput.left())
+                runCurrent()
+                assertEquals(current, importEditor().requestId)
+                assertTrue(importEditor().previewLoading)
+                assertNull(importEditor().failure)
+                next.complete(preview)
+                runCurrent()
+                assertEquals(preview, importEditor().preview)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `ensure late draft is released without replacing a newer import`() = runTest {
+        lateinit var late: Continuation<Either<HomeImportError, HomeImportPreview>>
+        val newer = preview.copy(draft = HomeImportDraft("newer"))
+        coEvery { repository.previewHomeImport("old") } coAnswers { suspendCoroutine { late = it } }
+        coEvery { repository.previewHomeImport("newer") } returns newer.right()
+        coEvery { repository.cancelHomeImport(newer.draft) } returns Unit.right()
         viewModel.uiState.test {
             awaitItem()
-            val request = begin(HomeImportMode.Paste)
-            action(HomeTunnelAction.PreviewText(request, "fixture"))
+            val old = begin(HomeImportMode.Paste)
+            action(HomeTunnelAction.PreviewText(old, "old"))
             runCurrent()
-            assertTrue(importEditor().previewLoading)
-            action(HomeTunnelAction.CancelImport(request))
-            assertNull(beginOrNull(HomeImportMode.Manual))
-            action(HomeTunnelAction.Enabled(profile, true))
-            pending.complete(preview)
+            action(HomeTunnelAction.CancelImport(old))
+            val current = begin(HomeImportMode.Paste)
+            action(HomeTunnelAction.PreviewText(current, "newer"))
             runCurrent()
-            assertNull(state().homeEditor)
-            assertFalse(state().saving)
+            late.resume(preview.right())
+            runCurrent()
+            assertEquals(current, importEditor().requestId)
+            assertEquals(newer, importEditor().preview)
+            assertFalse(importEditor().previewLoading)
             coVerify(exactly = 1) { repository.cancelHomeImport(preview.draft) }
-            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
-            begin(HomeImportMode.Manual)
+            coVerify(exactly = 0) { repository.cancelHomeImport(newer.draft) }
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `ensure clear retires editor without cancelling a confirmed save or reviving its failure`() =
+        runTest {
+            val editor = MutableStateFlow<HomeTunnelEditor?>(null)
+            val saving = MutableStateFlow(false)
+            val error = MutableStateFlow<Int?>(null)
+            val changes =
+                LocalPolicyChanges(repository, backgroundScope, saving, error) {
+                    editor.value != null
+                }
+            val imports =
+                HomeImportSettings(repository, backgroundScope, saving, error, editor, changes)
+            val confirmed = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            coEvery { repository.previewHomeImport("fixture") } returns preview.right()
+            coEvery { repository.confirmHomeImport(any()) } coAnswers
+                {
+                    events += "confirm-start"
+                    confirmed.await()
+                    events += "confirm-complete"
+                    HomeImportError.PolicyChanged.left()
+                }
+            coEvery { repository.cancelHomeImport(preview.draft) } coAnswers
+                {
+                    events += "cancel"
+                    Unit.right()
+                }
+            imports.begin(HomeImportMode.Paste)
+            val request = assertIs<HomeTunnelEditor.Import>(editor.value).requestId
+            imports.handle(HomeTunnelAction.PreviewText(request, "fixture"))
+            runCurrent()
+            imports.handle(HomeTunnelAction.ConfirmImport(request))
+            runCurrent()
+            assertTrue(saving.value)
+            imports.handle(HomeTunnelAction.CancelImport(request))
+            assertNotNull(editor.value)
+            imports.clear()
+            assertNull(editor.value)
+            assertTrue(saving.value)
+            runCurrent()
+            assertEquals(listOf("confirm-start"), events)
+            coVerify(exactly = 0) { repository.cancelHomeImport(any()) }
+            confirmed.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("confirm-start", "confirm-complete", "cancel"), events)
+            assertFalse(saving.value)
+            assertNull(editor.value)
+            coVerify(exactly = 1) {
+                repository.confirmHomeImport(HomeImportConfirmation(preview.draft))
+            }
+            coVerify(exactly = 1) { repository.cancelHomeImport(preview.draft) }
+        }
+
+    @Test
+    fun `ensure clear before scheduled confirmation starts waits for its RPC completion`() =
+        runTest {
+            val fixture = confirmationEditor()
+            val confirmed = CompletableDeferred<Unit>()
+            val events = mutableListOf<String>()
+            coEvery { repository.confirmHomeImport(any()) } coAnswers
+                {
+                    events += "confirm-start"
+                    confirmed.await()
+                    events += "confirm-complete"
+                    Unit.right()
+                }
+            coEvery { repository.cancelHomeImport(preview.draft) } coAnswers
+                {
+                    events += "cancel"
+                    Unit.right()
+                }
+            fixture.imports.handle(HomeTunnelAction.ConfirmImport(fixture.request))
+            fixture.imports.clear()
+            assertNull(fixture.editor.value)
+            assertTrue(events.isEmpty())
+            coVerify(exactly = 0) { repository.cancelHomeImport(any()) }
+            runCurrent()
+            assertEquals(listOf("confirm-start"), events)
+            coVerify(exactly = 0) { repository.cancelHomeImport(any()) }
+            confirmed.complete(Unit)
+            runCurrent()
+            assertEquals(listOf("confirm-start", "confirm-complete", "cancel"), events)
+            assertFalse(fixture.saving.value)
+            assertNull(fixture.editor.value)
+            coVerify(exactly = 1) {
+                repository.confirmHomeImport(HomeImportConfirmation(preview.draft))
+            }
+            coVerify(exactly = 1) { repository.cancelHomeImport(preview.draft) }
+        }
+
+    @Test
+    fun `ensure clear after confirmation failure releases the exact draft immediately`() = runTest {
+        val fixture = confirmationEditor()
+        val events = mutableListOf<String>()
+        coEvery { repository.confirmHomeImport(any()) } coAnswers
+            {
+                events += "confirm-failed"
+                HomeImportError.PolicyChanged.left()
+            }
+        coEvery { repository.cancelHomeImport(preview.draft) } coAnswers
+            {
+                events += "cancel"
+                Unit.right()
+            }
+        fixture.imports.handle(HomeTunnelAction.ConfirmImport(fixture.request))
+        runCurrent()
+        assertEquals(
+            HomeImportError.PolicyChanged,
+            assertIs<HomeTunnelEditor.Import>(fixture.editor.value).failure,
+        )
+        assertFalse(fixture.saving.value)
+        coVerify(exactly = 0) { repository.cancelHomeImport(any()) }
+        fixture.imports.clear()
+        assertEquals(listOf("confirm-failed", "cancel"), events)
+        assertNull(fixture.editor.value)
+        coVerify(exactly = 1) { repository.cancelHomeImport(preview.draft) }
+    }
+
+    @Test
+    fun `ensure owner cancellation before confirmation starts still releases the draft`() =
+        runTest {
+            assertCancelledConfirmationCleanup(started = false)
+        }
+
+    @Test
+    fun `ensure owner cancellation during confirmation joins its unwind before cleanup`() =
+        runTest {
+            assertCancelledConfirmationCleanup(started = true)
+        }
+
+    private fun TestScope.assertCancelledConfirmationCleanup(started: Boolean) {
+        val owner = Job(backgroundScope.coroutineContext[Job])
+        val fixture = confirmationEditor(CoroutineScope(backgroundScope.coroutineContext + owner))
+        val events = mutableListOf<String>()
+        coEvery { repository.confirmHomeImport(any()) } coAnswers
+            {
+                events += "confirm-start"
+                try {
+                    awaitCancellation()
+                } finally {
+                    events += "confirm-cancelled"
+                }
+            }
+        coEvery { repository.cancelHomeImport(preview.draft) } coAnswers
+            {
+                events += "cancel"
+                Unit.right()
+            }
+        fixture.imports.handle(HomeTunnelAction.ConfirmImport(fixture.request))
+        if (started) runCurrent()
+        owner.cancel()
+        fixture.imports.clear()
+        coVerify(exactly = 0) { repository.cancelHomeImport(any()) }
+        runCurrent()
+        assertEquals(
+            if (started) listOf("confirm-start", "confirm-cancelled", "cancel")
+            else listOf("cancel"),
+            events,
+        )
+        assertTrue(owner.isCompleted)
+        assertNull(fixture.editor.value)
+        coVerify(exactly = if (started) 1 else 0) { repository.confirmHomeImport(any()) }
+        coVerify(exactly = 1) { repository.cancelHomeImport(preview.draft) }
+    }
+
+    private data class ConfirmationEditor(
+        val imports: HomeImportSettings,
+        val request: UUID,
+        val editor: MutableStateFlow<HomeTunnelEditor?>,
+        val saving: MutableStateFlow<Boolean>,
+    )
+
+    private fun TestScope.confirmationEditor(
+        owner: CoroutineScope = backgroundScope
+    ): ConfirmationEditor {
+        val editor = MutableStateFlow<HomeTunnelEditor?>(null)
+        val saving = MutableStateFlow(false)
+        val error = MutableStateFlow<Int?>(null)
+        val changes = LocalPolicyChanges(repository, owner, saving, error) { editor.value != null }
+        val imports = HomeImportSettings(repository, owner, saving, error, editor, changes)
+        coEvery { repository.previewHomeImport("fixture") } returns preview.right()
+        imports.begin(HomeImportMode.Paste)
+        val request = assertIs<HomeTunnelEditor.Import>(editor.value).requestId
+        imports.handle(HomeTunnelAction.PreviewText(request, "fixture"))
+        runCurrent()
+        assertEquals(preview, assertIs<HomeTunnelEditor.Import>(editor.value).preview)
+        return ConfirmationEditor(imports, request, editor, saving)
+    }
+
+    @Test
+    fun `ensure save returns its exact operation job and refuses an occupied slot`() = runTest {
+        val saving = MutableStateFlow(false)
+        val changes =
+            LocalPolicyChanges(repository, backgroundScope, saving, MutableStateFlow(null)) {
+                false
+            }
+        val finish = CompletableDeferred<Unit>()
+        var operationJob: Job? = null
+        val job =
+            assertNotNull(
+                changes.save {
+                    operationJob = currentCoroutineContext()[Job]
+                    finish.await()
+                }
+            )
+        assertTrue(saving.value)
+        assertNull(changes.save { error("Occupied save must not run") })
+        runCurrent()
+        assertSame(job, operationJob)
+        assertFalse(job.isCompleted)
+        finish.complete(Unit)
+        runCurrent()
+        assertTrue(job.isCompleted)
+        assertFalse(saving.value)
     }
 
     @Test
@@ -370,9 +851,13 @@ class HomeTunnelSettingsViewModelTest {
         }
         coVerify(exactly = 1) { repository.cancelHomeImport(preview.draft) }
 
-        val pending = CompletableDeferred<HomeImportPreview>()
-        coEvery { repository.previewHomeImport("pending") } coAnswers { pending.await().right() }
-        viewModel = LocalNetworkSharingViewModel(false, repository, SavedStateHandle())
+        lateinit var pending: Continuation<Either<HomeImportError, HomeImportPreview>>
+        // A deliberately non-cooperative repository double exercises the editor's last fence.
+        coEvery { repository.previewHomeImport("pending") } coAnswers
+            {
+                suspendCoroutine { pending = it }
+            }
+        viewModel = LocalNetworkSharingViewModel(false, repository, SavedStateHandle(), connection)
         store.put("home-settings", viewModel)
         viewModel.uiState.test {
             awaitItem()
@@ -380,7 +865,7 @@ class HomeTunnelSettingsViewModelTest {
             action(HomeTunnelAction.PreviewText(late, "pending"))
             runCurrent()
             store.clear()
-            pending.complete(preview)
+            pending.resume(preview.right())
             runCurrent()
             cancelAndIgnoreRemainingEvents()
         }
@@ -397,9 +882,13 @@ class HomeTunnelSettingsViewModelTest {
             switched.copy(homeTunnels = listOf(enabled.copy(routedPrefixes = replacementRoutes)))
         coEvery { repository.setLocalNetworkAccess(switched, policy) } returns Unit.right()
         coEvery { repository.setLocalNetworkAccess(updated, switched) } returns Unit.right()
-        action(HomeTunnelAction.Enabled(profile, true))
-        runCurrent()
-        coVerify(exactly = 1) { repository.setLocalNetworkAccess(switched, policy) }
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.Enabled(profile, true))
+            runCurrent()
+            coVerify(exactly = 1) { repository.setLocalNetworkAccess(switched, policy) }
+            cancelAndIgnoreRemainingEvents()
+        }
         publish(switched)
         action(HomeTunnelAction.EditRoutes(enabled))
         action(HomeTunnelAction.UpdateRoutes(replacementRoutes))

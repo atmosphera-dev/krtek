@@ -7,7 +7,10 @@ import java.net.InetAddress
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,6 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import net.mullvad.mullvadvpn.lib.grpc.ManagementService
 import net.mullvad.mullvadvpn.lib.model.Constraint
 import net.mullvad.mullvadvpn.lib.model.CustomDnsOptions
@@ -40,6 +46,7 @@ class SettingsRepository(
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val homeImport = HomeImportInputReader(dispatcher)
+    private val homePreviewMutex = Mutex()
 
     val localNetworkStatus
         get() = managementService.localNetworkStatus
@@ -153,15 +160,45 @@ class SettingsRepository(
         managementService.deleteHomeTunnel(expected)
 
     suspend fun previewHomeImport(manual: HomeImportSource.Manual) =
-        managementService.previewHomeImport(manual)
+        previewHomeImportProtected(manual)
 
     suspend fun previewHomeImport(paste: String): Either<HomeImportError, HomeImportPreview> =
-        homeImport.fromPaste(paste, managementService::previewHomeImport)
+        homeImport.fromPaste(paste, ::previewHomeImportProtected)
 
     suspend fun previewHomeImport(
         openDocument: () -> InputStream?
     ): Either<HomeImportError, HomeImportPreview> =
-        homeImport.fromDocument(openDocument, managementService::previewHomeImport)
+        homeImport.fromDocument(openDocument, ::previewHomeImportProtected)
+
+    private suspend fun previewHomeImportProtected(
+        source: HomeImportSource
+    ): Either<HomeImportError, HomeImportPreview> {
+        val caller = currentCoroutineContext()
+        return homePreviewMutex.withLock {
+            var received: HomeImportDraft? = null
+            var transferred = false
+            try {
+                val result =
+                    withContext(NonCancellable) {
+                        caller.ensureActive()
+                        managementService.previewHomeImport(source).also { result ->
+                            // Record custody before returning across the context boundary.
+                            received = result.getOrNull()?.draft
+                        }
+                    }
+                caller.ensureActive()
+                transferred = true
+                result
+            } finally {
+                if (!transferred) {
+                    received?.let { draft ->
+                        // Release before another preview can replace the daemon's single draft.
+                        withContext(NonCancellable) { managementService.cancelHomeImport(draft) }
+                    }
+                }
+            }
+        }
+    }
 
     suspend fun confirmHomeImport(confirmation: HomeImportConfirmation) =
         managementService.confirmHomeImport(confirmation)

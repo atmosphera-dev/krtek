@@ -1,29 +1,27 @@
-# Repository security policy
+# Krtek security policy
 
-Mullvad takes the security of our VPN app seriously. We perform third party security audits of the
-entire app every second year. We also do smaller more specialized audits for certain features.
-You can read more about these audits in the [audits directory](audits/README.md).
+Krtek is an independently maintained Android-focused fork of Mullvad VPN.
+Krtek maintainers handle reports about this fork. Do not send Krtek bugs,
+credentials or signing keys to Mullvad support.
 
-## Reporting security vulnerabilities
+## Reporting vulnerabilities
 
-We welcome security researchers, customers or anyone else to scrutinize the source code of our
-products and report any issues they find to us. We ask you to carry out responsible
-research and disclosure. This includes, but is not limited to refraining from:
+Try [Krtek's private GitHub vulnerability report](https://github.com/atmosphera-dev/krtek/security/advisories/new).
+Private reporting availability has not been verified. If that route is unavailable,
+open a minimal [Krtek issue](https://github.com/atmosphera-dev/krtek/issues/new)
+requesting a private security contact, without vulnerability details, logs,
+credentials or proof-of-concept material. Share sensitive details only after a
+private channel is established. Ordinary public bug reports belong in Krtek issues.
 
-* Denial of service attacks against API endpoints used by the app
-* Trying to disrupt the Mullvad VPN service
-* Publicly disclosing vulnerabilities before reporting them to us in private.
+Please avoid disrupting services or other users while researching a report.
 
-Before reporting issues, we recommend that you read the following documents:
-* [docs/security.md] - Explaining various expected security properties of the app
-* [known issues] - Listing already known issues in the app.
+## Scope and known limitations
 
-**Please do not report security vulnerabilities through GitHub issues or other
-public channels.** Instead please [create a vulnerability report on Github]. Or email our
-support on [support@mullvadvpn.net]. Preferably encrypted with our [support's PGP] key.
+Read the [architecture](docs/architecture.md), [security properties](docs/security.md)
+and [known issues](docs/known-issues.md) for the intended boundaries of Mullvad,
+Home, Local and split DNS.
 
-[create a vulnerability report on Github]: https://github.com/mullvad/mullvadvpn-app/security/advisories/new
-[support@mullvadvpn.net]: mailto:support@mullvadvpn.net
-[support's PGP]: https://mullvad.net/static/gpg/mullvadvpn-support-mail.asc
-[known issues]: docs/known-issues.md
-[docs/security.md]: docs/security.md
+The [audit reports](audits/README.md) are retained upstream work. They cover the
+revisions and components identified in those reports, not Krtek's additions or
+later changes. This repository does not claim an independent audit of Krtek's
+Home, Local, split DNS or other fork-specific behavior.

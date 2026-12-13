@@ -26,7 +26,6 @@ import net.mullvad.mullvadvpn.lib.common.util.combine
 import net.mullvad.mullvadvpn.lib.common.util.daysLeft
 import net.mullvad.mullvadvpn.lib.common.util.withPrev
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
-import net.mullvad.mullvadvpn.lib.model.ConnectError
 import net.mullvad.mullvadvpn.lib.model.DeviceState
 import net.mullvad.mullvadvpn.lib.model.DisconnectReason
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -43,6 +42,7 @@ import net.mullvad.mullvadvpn.lib.repository.PaymentLogic
 import net.mullvad.mullvadvpn.lib.repository.RelayListRepository
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import net.mullvad.mullvadvpn.lib.repository.UserPreferencesRepository
+import net.mullvad.mullvadvpn.lib.repository.VpnPermissionGate
 import net.mullvad.mullvadvpn.lib.usecase.ConnectionPathUseCase
 import net.mullvad.mullvadvpn.lib.usecase.LastKnownLocationUseCase
 import net.mullvad.mullvadvpn.lib.usecase.MultihopGuideMigrationHintUseCase
@@ -65,7 +65,7 @@ class ConnectViewModel(
     private val paymentUseCase: PaymentLogic,
     private val connectionProxy: ConnectionProxy,
     lastKnownLocationUseCase: LastKnownLocationUseCase,
-    private val systemVpnSettingsUseCase: SystemVpnSettingsAvailableUseCase,
+    systemVpnSettingsUseCase: SystemVpnSettingsAvailableUseCase,
     isPlayBuild: Boolean,
     private val resolveAppListing: ResolveAppListingUseCase,
     multihopGuideMigrationHintUseCase: MultihopGuideMigrationHintUseCase,
@@ -74,11 +74,23 @@ class ConnectViewModel(
 ) : ViewModel() {
     private val _uiSideEffect = Channel<UiSideEffect>()
     private val wireGuardSaving = MutableStateFlow(false)
+    private val permissionGate =
+        VpnPermissionGate(
+            connectionProxy::prepare,
+            { _uiSideEffect.send(UiSideEffect.NotPrepared(it)) },
+            {
+                _uiSideEffect.send(
+                    UiSideEffect.ConnectError.PermissionDenied(systemVpnSettingsUseCase())
+                )
+            },
+        )
     private val wireGuardState =
         combine(
             settingsRepository.settingsUpdates,
             settingsRepository.homeTunnelStatus,
-            wireGuardSaving,
+            combine(wireGuardSaving, permissionGate.pending) { saving, pending ->
+                saving || pending
+            },
             settingsRepository.vpnLockdown,
         ) { settings, status, saving, lockdown ->
             MainWireGuardState(settings?.localNetworkAccess, status?.state, saving, lockdown)
@@ -167,6 +179,7 @@ class ConnectViewModel(
             )
 
     init {
+        addCloseable(permissionGate)
         viewModelScope.launch {
             if (paymentUseCase.verifyPurchases().getOrNull() is VerificationResult.Success) {
                 accountRepository.refreshAccountData()
@@ -176,6 +189,7 @@ class ConnectViewModel(
     }
 
     fun onDisconnectClick() {
+        permissionGate.cancel()
         viewModelScope.launch {
             connectionProxy.disconnect(DisconnectReason.USER_INITIATED_DISCONNECT_BUTTON).onLeft {
                 _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
@@ -184,19 +198,35 @@ class ConnectViewModel(
     }
 
     fun onWireGuardChanged(expected: LocalNetworkAccess, enabled: Boolean) {
-        val replacement =
-            expected
-                .takeIf { it == settingsRepository.settingsUpdates.value?.localNetworkAccess }
-                ?.withWireGuardEnabled(enabled) ?: return
-        if (!wireGuardSaving.compareAndSet(expect = false, update = true)) return
+        if (!enabled) permissionGate.cancel()
+        if (
+            wireGuardSaving.value ||
+                expected != settingsRepository.settingsUpdates.value?.localNetworkAccess
+        )
+            return
+        if (expected.withWireGuardEnabled(enabled) == null) return
         viewModelScope.launch {
-            try {
+            if (enabled) {
+                permissionGate.request { persistWireGuard(expected, enabled) }
+            } else {
+                persistWireGuard(expected, enabled)
+            }
+        }
+    }
+
+    private suspend fun persistWireGuard(expected: LocalNetworkAccess, enabled: Boolean) {
+        if (!wireGuardSaving.compareAndSet(expect = false, update = true)) return
+        try {
+            val replacement = expected.withWireGuardEnabled(enabled) ?: return
+            if (expected != settingsRepository.settingsUpdates.value?.localNetworkAccess) {
+                _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
+            } else {
                 settingsRepository.setLocalNetworkAccess(replacement, expected).onLeft {
                     _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
                 }
-            } finally {
-                wireGuardSaving.value = false
             }
+        } finally {
+            wireGuardSaving.value = false
         }
     }
 
@@ -209,34 +239,27 @@ class ConnectViewModel(
     }
 
     fun onConnectClick() {
-        viewModelScope.launch {
-            connectionProxy.connect().onLeft { connectError ->
-                when (connectError) {
-                    is ConnectError.Unknown -> _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
-                    is ConnectError.NotPrepared ->
-                        _uiSideEffect.send(UiSideEffect.NotPrepared(connectError.error))
-                }
-            }
+        viewModelScope.launch { permissionGate.request(::connectMullvad) }
+    }
+
+    private suspend fun connectMullvad() {
+        connectionProxy.connect().onLeft {
+            // This includes preparation changing after the gate. Never launch an activity
+            // with no pending continuation or retry the connection recursively.
+            _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
         }
     }
 
     fun createVpnProfileResult(hasVpnPermission: Boolean) {
-        viewModelScope.launch {
-            if (hasVpnPermission) {
-                connectionProxy.connect()
-            } else {
-                // Either the user denied the permission or another always-on-vpn is active (if
-                // Android 11+ and run from Android Studio)
-                // If we don't have vpn system settings available we assume that there is no other
-                // always-on-vpn active.
-                _uiSideEffect.send(
-                    UiSideEffect.ConnectError.PermissionDenied(systemVpnSettingsUseCase())
-                )
-            }
-        }
+        viewModelScope.launch { permissionGate.complete(hasVpnPermission) }
+    }
+
+    fun vpnPermissionLaunchFailed() {
+        permissionGate.launchFailed()
     }
 
     fun onCancelClick() {
+        permissionGate.cancel()
         viewModelScope.launch {
             connectionProxy.disconnect(DisconnectReason.USER_INITIATED_CANCEL_BUTTON).onLeft {
                 _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
