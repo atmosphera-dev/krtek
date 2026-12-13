@@ -1,13 +1,19 @@
-# Mullvad VPN desktop and mobile app
+# Krtek
 
-Welcome to the Mullvad VPN client app source code repository.
-This is the VPN client software for the Mullvad VPN service.
-For more information about the service, please visit our website,
-[mullvad.net](https://mullvad.net) (Also accessible via Tor on our
-[onion service](http://o54hon2e2vj6c7m3aqqu6uyece65by3vgoxxhlqlsvkmacw6a7m7kiad.onion/)).
+Krtek is an Android-focused fork of the [Mullvad VPN app](https://github.com/mullvad/mullvadvpn-app).
+It combines Mullvad VPN with independent WireGuard tunnels, Local network rules
+and split DNS. WireGuard and Local network settings do not require a Mullvad
+login. Routes assigned to a WireGuard tunnel stay blocked when that tunnel is
+unavailable; they do not fall back to Mullvad or the physical network. Split DNS
+can use Local or the selected WireGuard tunnel, without fallback between them.
 
-This repository contains all the source code for the
-desktop and mobile versions of the app. For desktop this includes the system service/daemon
+Krtek is maintained independently of Mullvad. For ordinary support, use
+[Krtek issues](https://github.com/atmosphera-dev/krtek/issues). For sensitive reports,
+see [SECURITY.md](SECURITY.md). Mullvad's service remains operated by
+[Mullvad](https://mullvad.net).
+
+This repository retains upstream desktop and mobile sources. Desktop/iOS material
+below is upstream reference, not a tested Krtek release promise. For desktop this includes the system service/daemon
 ([`mullvad-daemon`](mullvad-daemon/)), a graphical user interface ([GUI](desktop/)) and a command
 line interface ([CLI](mullvad-cli/)). The Android app uses the same backing system service for the
 tunnel and security but has a dedicated frontend in [android/](android/). iOS consists of a
@@ -15,28 +21,23 @@ completely standalone implementation that resides in [ios/](ios/).
 
 ## Releases
 
-There are built and signed releases for macOS, Windows, Linux and Android available on
-[our website](https://mullvad.net/download/) and on
-[GitHub](https://github.com/mullvad/mullvadvpn-app/releases/). The Android app is also available
-on [Google Play] and [F-Droid] and the iOS version on [App Store].
-
-[Google Play]: https://play.google.com/store/apps/details?id=net.mullvad.mullvadvpn
-[F-Droid]: https://f-droid.org/packages/net.mullvad.mullvadvpn/
-[App Store]: https://apps.apple.com/us/app/mullvad-vpn/id1488466513
-
-You can find our code signing keys as well as instructions for how to cryptographically verify
-your download on [Mullvad's Open Source page].
+Check [Krtek releases](https://github.com/atmosphera-dev/krtek/releases) for available
+Android artifacts; not every tag or release necessarily has an APK. Krtek uses
+the application ID `io.github.alexindigo.krtek` and `Krtek-<version>.apk` filenames.
+See the [Android release guide](android/scripts/release/README.md) for validation
+and the distinction between APK signature validity and trusted signer identity.
+Upstream Mullvad store listings and signing keys are not Krtek distribution channels.
+Krtek has no fork-aware update source yet; upstream version notices are disabled.
 
 ### Platform/OS support
 
-See [Supported Platforms](docs/supported-platforms.md) for details on which operating
-systems, versions and architectures are supported, and which ones are covered by our
-automated test suite.
+The inherited [Supported Platforms](docs/supported-platforms.md) document describes
+upstream coverage, not verified Krtek platform support.
 
-## Features
+## Upstream feature reference
 
-Here is a table containing the features of the app across platforms. This is intended to reflect
-the current state of the latest code in git, not necessarily any existing release.
+This inherited platform matrix describes upstream features. It does not attest
+Krtek testing, releases or the security of fork additions.
 
 |                                         | Windows | Linux | macOS | Android | iOS |
 |-----------------------------------------|:-------:|:-----:|:-----:|:-------:|:---:|
@@ -52,7 +53,6 @@ the current state of the latest code in git, not necessarily any existing releas
 | Custom DNS server                       |    ✓    |   ✓   |   ✓   |    ✓    |  ✓  |
 | Content blockers (Ads etc)              |    ✓    |   ✓   |   ✓   |    ✓    |  ✓  |
 | Optional local network access           |    ✓    |   ✓   |   ✓   |    ✓    |  ✓\* |
-| [Externally audited](./audits)          |    ✓    |   ✓   |   ✓   |    ✓    |  ✓ |
 
 \* The local network is always accessible on iOS with the current implementation
 
@@ -60,41 +60,20 @@ the current state of the latest code in git, not necessarily any existing releas
 
 ## User security, privacy and anonymity
 
-This app is a privacy preserving VPN client. As such it goes to great lengths to stop traffic
-leaks. And basically all settings default to the more secure/private option. The user has to
-explicitly allow more loose rules if desired. See the [dedicated security document] for details
-on what the app blocks and allows, as well as how it does it.
+Krtek adds explicit Local and Home paths alongside Mullvad. See the
+[architecture](docs/architecture.md), [dedicated security document] and
+[known issues](docs/known-issues.md) for their routing boundaries and limitations.
+Upstream security properties and audits do not automatically cover fork changes.
 
 [dedicated security document]: docs/security.md
 
-## Secure development
+## Security reviews
 
-Since the security of the users of the app is a top priority, by extension the security
-of the development and release process also becomes a top priority. This is something we work
-actively on.
-
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/9411/badge)](https://www.bestpractices.dev/projects/9411)
-
-### Git signatures
-
-All merge commits to the main branch must be PGP (gpg) signed in git. This signs off the entire
-feature branch. The individual commits in the feature branch do not need to be signed,
-unless they change one or more of the files deemed extra important.
-
-The list of files requiring signatures to every commit that change them is defined in the
-[`verify-locked-down-signatures`](.github/workflows/verify-locked-down-signatures.yml)
-workflow.
-
-### Audits, pentests and external security reviews
-
-This app is audited by external security experts and penetration testers every second year.
-We also carry out feature specific audits for certain security critical features and changes.
-
-The results of these audits are always made public in their unredacted original form, for
-full transparency towards the users. See the [audits readme](./audits/README.md) for this.
-
-Moreover, we welcome any individual to review the security of this app and submit any found
-issue to us. See [SECURITY.md](SECURITY.md) for more.
+The [audits directory](audits/README.md) preserves upstream reports and attribution.
+Those reports cover their identified upstream revisions and scope, not Krtek's
+Home, Local, split DNS or other fork additions. No independent audit of those
+additions is claimed here. Report Krtek vulnerabilities as described in
+[SECURITY.md](SECURITY.md).
 
 ## Checking out the code
 
@@ -103,38 +82,36 @@ also have further submodules that are quite large and not needed to build the ap
 you want the source code for all submodules you should avoid a recursive clone of the repository.
 Instead clone the repository normally and then get one level of submodules:
 ```bash
-git clone https://github.com/mullvad/mullvadvpn-app.git
-cd mullvadvpn-app
+git clone https://github.com/atmosphera-dev/krtek.git
+cd krtek
 git submodule update --init
 ```
-
-We sign every merge commit to the `main` branch as well as our release tags.
-If you would like to verify your checkout, you can find our developer keys on
-[Mullvad's Open Source page].
 
 ### Binaries submodule
 
 This repository has a git submodule at `dist-assets/binaries`. This submodule contains binaries and
 build scripts for third party code we need to bundle with the app, such as Wintun.
 
-This submodule conforms to the same integrity/security standards as this repository. Every merge
-commit should be signed. And this main repository should only ever point to a signed merge commit
-of the binaries submodule.
-
 See the [binaries submodule's](https://github.com/mullvad/mullvadvpn-app-binaries) README for more
 details about that repository.
 
 ## Building the app
 
-See the [build instructions](BuildInstructions.md) for help building the app on desktop platforms.
+See the inherited [build instructions](BuildInstructions.md) for desktop reference.
 
 For building the Android app, see the [instructions](./android/docs/BuildInstructions.md) for Android.
 
-For building the iOS app, see the [instructions](./ios/BuildInstructions.md) for iOS.
+For upstream iOS build reference, see the [instructions](./ios/BuildInstructions.md).
 
 ## Releasing the app
 
-See [this](Release.md) for instructions on how to make a new release.
+Use the [Krtek Android release guide](android/scripts/release/README.md).
+The root [Release.md](Release.md) describes the inherited upstream process.
+
+## Upstream technical reference
+
+The remaining platform tooling, paths and vocabulary are inherited technical
+reference. They do not promise Krtek desktop/iOS releases or measured coverage.
 
 ## Environment variables used by the service
 
@@ -453,8 +430,8 @@ the License, or (at your option) any later version.
 
 For the full license agreement, see the LICENSE.md file
 
-The source code for the iOS app is GPL-3 licensed like everything else in this repository.
-But the distributed app on the Apple App Store is not GPL licensed,
+The source code for the upstream iOS app is GPL-3 licensed like everything else in this repository.
+But the upstream distributed app on the Apple App Store is not GPL licensed,
 it falls under the [Apple App Store EULA].
 
 [Apple App Store EULA]: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
