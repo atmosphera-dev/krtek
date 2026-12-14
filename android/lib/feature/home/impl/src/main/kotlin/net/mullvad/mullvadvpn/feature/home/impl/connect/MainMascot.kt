@@ -31,16 +31,23 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.BottomToTop
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.TopToBottom
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 
 private const val RevealMillis = 1600
 private const val MaskFeather = 0.16f
 
-internal data class MascotMask(val transparentThrough: Float, val opaqueFrom: Float)
+internal data class MascotMask(val start: Float, val end: Float)
 
-internal fun mascotRevealMask(progress: Float): MascotMask {
-    val top = 1f - progress.coerceIn(0f, 1f) * (1f + MaskFeather)
-    return MascotMask(top, top + MaskFeather)
+internal fun mascotRevealMask(progress: Float, direction: MascotWipeDirection): MascotMask {
+    val distance = progress.coerceIn(0f, 1f) * (1f + MaskFeather)
+    val start =
+        when (direction) {
+            BottomToTop -> 1f - distance
+            TopToBottom -> distance - MaskFeather
+        }
+    return MascotMask(start, start + MaskFeather)
 }
 
 @Composable
@@ -66,6 +73,7 @@ internal fun MainMascot(state: MascotState, preview: MascotPreview? = null) {
         MascotWipe(
             if (from == to) toPainter else mascotPainter(from, preview),
             toPainter,
+            pass.direction,
             Modifier.matchParentSize(),
         ) {
             if (from == to) 1f else pass.reveal.value
@@ -81,13 +89,19 @@ private fun mascotPainter(image: MascotImage, preview: MascotPreview?): Painter 
     preview?.artwork?.painter(image.drawable) ?: painterResource(image.drawable)
 
 @Composable
-private fun MascotWipe(from: Painter, to: Painter, modifier: Modifier, progress: () -> Float) {
-    Canvas(modifier) { drawMascot(from, to, progress()) }
+private fun MascotWipe(
+    from: Painter,
+    to: Painter,
+    direction: MascotWipeDirection,
+    modifier: Modifier,
+    progress: () -> Float,
+) {
+    Canvas(modifier) { drawMascot(from, to, progress(), direction) }
 }
 
 private class MascotMotion(initial: MascotState) {
     private var previous = initial
-    var pass by mutableStateOf(MascotPass(initial.established, initial.established))
+    var pass by mutableStateOf(MascotPass(initial.established, initial.established, BottomToTop))
         private set
 
     suspend fun moveTo(state: MascotState, reduceMotion: Boolean, speed: Float) {
@@ -95,18 +109,26 @@ private class MascotMotion(initial: MascotState) {
         val looping = transition.mode == MascotWipeMode.Loop
         // Settling into the same destination leaves the in-flight pass and its progress intact.
         val keepPass =
-            pass.to == transition.to && (!looping || (previous == state && pass.from != pass.to))
+            pass.to == transition.to &&
+                pass.direction == transition.direction &&
+                (!looping || (previous == state && pass.from != pass.to))
         previous = state
         if (reduceMotion) {
-            pass = MascotPass(transition.to, transition.to)
+            pass = MascotPass(transition.to, transition.to, transition.direction)
         } else {
-            if (!keepPass) pass = MascotPass(transition.from, transition.to)
+            if (!keepPass) {
+                pass = MascotPass(transition.from, transition.to, transition.direction)
+            }
             if (pass.from != pass.to) pass.play(looping, speed)
         }
     }
 }
 
-private class MascotPass(val from: MascotImage, val to: MascotImage) {
+private class MascotPass(
+    val from: MascotImage,
+    val to: MascotImage,
+    val direction: MascotWipeDirection,
+) {
     val reveal = Animatable(0f)
 
     suspend fun play(looping: Boolean, speed: Float) {
@@ -126,18 +148,28 @@ private class MascotPass(val from: MascotImage, val to: MascotImage) {
     }
 }
 
-private fun DrawScope.drawMascot(from: Painter, to: Painter, progress: Float) {
+private fun DrawScope.drawMascot(
+    from: Painter,
+    to: Painter,
+    progress: Float,
+    direction: MascotWipeDirection,
+) {
     if (progress == 0f) {
         with(from) { draw(size) }
     } else if (progress == 1f) {
         with(to) { draw(size) }
     } else if (size.height > 0f && size.width > 0f) {
-        val edge = mascotRevealMask(progress)
+        val edge = mascotRevealMask(progress, direction)
+        val colors =
+            when (direction) {
+                BottomToTop -> listOf(Color.Transparent, Color.Black)
+                TopToBottom -> listOf(Color.Black, Color.Transparent)
+            }
         val mask =
             Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black),
-                startY = edge.transparentThrough * size.height,
-                endY = edge.opaqueFrom * size.height,
+                colors = colors,
+                startY = edge.start * size.height,
+                endY = edge.end * size.height,
             )
         val bounds = Rect(Offset.Zero, size)
         drawIntoCanvas { canvas ->

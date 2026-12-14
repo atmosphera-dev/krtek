@@ -26,11 +26,30 @@ internal enum class MascotWipeMode {
     Loop,
 }
 
+internal enum class MascotWipeDirection {
+    BottomToTop,
+    TopToBottom,
+}
+
 internal data class MascotTransition(
     val from: MascotImage,
     val to: MascotImage,
     val mode: MascotWipeMode,
+    val direction: MascotWipeDirection,
 )
+
+internal fun wipeDirection(from: MascotImage, to: MascotImage): MascotWipeDirection =
+    if (connectionCount(to) < connectionCount(from)) MascotWipeDirection.TopToBottom
+    else MascotWipeDirection.BottomToTop
+
+private fun connectionCount(image: MascotImage): Int =
+    when (image) {
+        MascotImage.Both -> 2
+        MascotImage.Mullvad,
+        MascotImage.WireGuard -> 1
+        MascotImage.Disconnected,
+        MascotImage.Frozen -> 0
+    }
 
 internal fun mascotFor(
     mullvad: MainConnectionStatus,
@@ -70,6 +89,7 @@ internal fun transitionFor(previous: MascotState, next: MascotState): MascotTran
         from = from,
         to = next.destination,
         mode = if (next.connecting) MascotWipeMode.Loop else MascotWipeMode.Once,
+        direction = wipeDirection(from, next.destination),
     )
 }
 

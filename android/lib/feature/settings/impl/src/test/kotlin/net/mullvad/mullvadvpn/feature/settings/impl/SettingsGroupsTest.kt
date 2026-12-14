@@ -1,13 +1,17 @@
 package net.mullvad.mullvadvpn.feature.settings.impl
 
+import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.lib.model.MultihopMode
 import net.mullvad.mullvadvpn.lib.ui.resource.R
+import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.defaultDimensions
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class SettingsGroupsTest {
+    private val dimensions = defaultDimensions.copy(sectionSpacing = 31.dp, groupSpacing = 17.dp)
+
     private val state =
         SettingsUiState(
             appVersion = "2026.12",
@@ -20,6 +24,18 @@ class SettingsGroupsTest {
             showMigrationGuideNotificationDot = false,
             systemVpnSettingsAvailable = true,
         )
+
+    @Test
+    fun `the first group should have no top padding regardless of its heading`() {
+        assertEquals(0.dp, settingsSectionTopPadding(index = 0, hasHeading = true, dimensions))
+        assertEquals(0.dp, settingsSectionTopPadding(index = 0, hasHeading = false, dimensions))
+    }
+
+    @Test
+    fun `later groups should use top padding based on their heading`() {
+        assertEquals(31.dp, settingsSectionTopPadding(index = 1, hasHeading = true, dimensions))
+        assertEquals(17.dp, settingsSectionTopPadding(index = 2, hasHeading = false, dimensions))
+    }
 
     @Test
     fun `logged in users should see the ordered groups and rows`() {
