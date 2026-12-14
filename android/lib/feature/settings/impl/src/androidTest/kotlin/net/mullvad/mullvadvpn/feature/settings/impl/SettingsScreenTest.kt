@@ -8,11 +8,14 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.test.platform.app.InstrumentationRegistry
 import net.mullvad.mullvadvpn.core.NavKey2
 import net.mullvad.mullvadvpn.feature.settings.api.PrivacyPolicyNavKey
 import net.mullvad.mullvadvpn.lib.common.toLc
 import net.mullvad.mullvadvpn.lib.model.MultihopMode
+import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.LAZY_LIST_TEST_TAG
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
@@ -75,8 +78,14 @@ class SettingsScreenTest {
                 PrivacyPolicyScreen(isPlayBuild = false, onBack = {})
             }
         }
-        onNodeWithText("Mullvad's privacy policy").performClick()
-        assertEquals(listOf("https://mullvad.net/help/privacy-policy/"), uriHandler.opened)
+        val label =
+            InstrumentationRegistry.getInstrumentation()
+                .targetContext
+                .getString(R.string.mullvad_privacy_policy_link)
+        onNodeWithText(label).performScrollTo().performClick()
+        runOnIdle {
+            assertEquals(listOf("https://mullvad.net/help/privacy-policy/"), uriHandler.opened)
+        }
     }
 
     private fun loggedInState() =

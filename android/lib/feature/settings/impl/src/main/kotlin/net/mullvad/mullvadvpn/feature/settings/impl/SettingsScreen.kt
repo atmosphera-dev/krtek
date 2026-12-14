@@ -1,12 +1,9 @@
 package net.mullvad.mullvadvpn.feature.settings.impl
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,11 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -85,9 +82,8 @@ import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
+import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.Dimensions
 import org.koin.androidx.compose.koinViewModel
-
-private val SettingsMascotHeight = 228.dp
 
 internal enum class SettingsRow(
     val title: Int,
@@ -264,13 +260,17 @@ fun SettingsScreen(
                     .testTag(LAZY_LIST_TEST_TAG),
             state = scroll,
         ) {
-            item(key = "mascot") { SettingsMascot() }
             when (state) {
                 is Lc.Loading -> item { MullvadCircularProgressIndicatorLarge() }
                 is Lc.Content ->
-                    settingsGroups(state.value).forEach { group ->
+                    settingsGroups(state.value).forEachIndexed { index, group ->
                         item(key = group.heading ?: group.rows.first().name) {
-                            SettingsSection(group, state.value, onNavigate)
+                            SettingsSection(
+                                group,
+                                state.value,
+                                settingsSectionTopPadding(index, group.heading != null, Dimens),
+                                onNavigate,
+                            )
                         }
                     }
             }
@@ -278,26 +278,26 @@ fun SettingsScreen(
     }
 }
 
-@Composable
-private fun SettingsMascot() {
-    Image(
-        painterResource(R.drawable.settings_mascot_blueprint),
-        contentDescription = null,
-        modifier = Modifier.fillMaxWidth().height(SettingsMascotHeight),
-    )
-}
+internal fun settingsSectionTopPadding(
+    index: Int,
+    hasHeading: Boolean,
+    dimensions: Dimensions,
+): Dp =
+    when {
+        index == 0 -> 0.dp
+        hasHeading -> dimensions.sectionSpacing
+        else -> dimensions.groupSpacing
+    }
 
 @Composable
 private fun SettingsSection(
     group: SettingsGroup,
     state: SettingsUiState,
+    topPadding: Dp,
     onNavigate: (NavKey2) -> Unit,
 ) {
     Column(
-        modifier =
-            Modifier.padding(
-                top = if (group.heading == null) Dimens.groupSpacing else Dimens.sectionSpacing
-            ),
+        modifier = Modifier.padding(top = topPadding),
         verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
     ) {
         group.heading?.let { SectionHeading(stringResource(it)) }
