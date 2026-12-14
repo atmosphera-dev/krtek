@@ -20,19 +20,21 @@ class StyledStringResourceTest {
         heading: String,
         nextWords: String,
     ) {
-        val document =
-            DocumentBuilderFactory.newInstance()
-                .newDocumentBuilder()
-                .parse(File("src/main/res/values/strings.xml"))
-        val strings = document.getElementsByTagName("string")
-        val resource =
-            (0 until strings.length)
-                .map { strings.item(it) as Element }
-                .single { it.getAttribute("name") == key }
-        val bold = resource.firstChild
+        val bold = stringResourceElement("strings.xml", key).firstChild
 
         assertEquals("b", bold.nodeName)
         assertEquals(heading, bold.textContent)
         assertEquals(" $nextWords", bold.nextSibling.textContent.take(nextWords.length + 1))
     }
+}
+
+internal fun stringResourceElement(fileName: String, key: String): Element {
+    val document =
+        DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(File("src/main/res/values/$fileName"))
+    val strings = document.getElementsByTagName("string")
+    return (0 until strings.length)
+        .map { strings.item(it) as Element }
+        .single { it.getAttribute("name") == key }
 }

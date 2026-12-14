@@ -78,7 +78,7 @@
     <string name="home_tunnel_routed_ranges">Routed ranges</string>
     <string name="settings_vpn_section" translatable="false">VPN</string>
     <string name="settings_application_section">Application</string>
-    <string name="krtek_privacy_policy_body">Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your device.\n\nKrtek saves your Mullvad account number on this device and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, check for app updates, and look up your public IP and approximate location. Update checks sometimes include the app and Android versions. The IP lookup can run while Mullvad is disconnected.\n\nA WireGuard tunnel connects directly to the server you set. If you enter a hostname, Android looks it up with your current network\'s DNS. With split DNS on, matching names are sent only to your chosen home DNS server and fail if it can\'t be reached; other names use your usual DNS.\n\nReport a problem in Settings opens a blank GitHub issue. A report started from App info opens GitHub with your text, the app and Android versions, and your device make and model filled in, before you post it. Logs are never attached; you can share them separately. Leave private details out of anything you share.\n\nKrtek is open source. Its code is on GitHub.</string>
+    <string name="krtek_privacy_policy_body">Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your device.\n\nKrtek saves your Mullvad account number on this device and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, check for app updates, and look up your public IP and approximate location. Update checks sometimes include the app and Android versions. The IP lookup can run while Mullvad is disconnected.\n\nA WireGuard tunnel connects directly to the server you set. If you enter a hostname, Android looks it up with your current network\'s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can\'t be reached; other names use your usual DNS.\n\nReport a problem in Settings opens a blank GitHub issue. A report started from App info opens GitHub with your text, the app and Android versions, and your device make and model filled in, before you post it. Logs are never attached; you can share them separately. Leave private details out of anything you share.\n\nKrtek is open source. Its code is on GitHub.</string>
     <string name="krtek_github_link">Krtek on GitHub</string>
     <string name="mullvad_privacy_policy_link">Mullvad\'s privacy policy</string>
     <string name="report_a_problem">Report a problem</string>
@@ -169,7 +169,7 @@
     <string name="enable">Enable</string>
     <string name="enable_custom_dns">Use custom DNS server</string>
     <string name="add_a_server">Add a server</string>
-    <string name="confirm_local_dns">The local DNS server will not work unless you enable \"Local Network Sharing\" under VPN settings.</string>
+    <string name="confirm_local_dns">To use the local DNS server, go to Local network sharing under Settings → VPN and enable \"Sharing while connected\".</string>
     <string name="exclude_applications">Excluded applications</string>
     <string name="x_out_of_y" tools:ignore="PluralsCandidate">%1$d out of %2$d</string>
     <string name="all_applications">All applications</string>
@@ -395,8 +395,8 @@
     <string name="changelog_title">What’s new</string>
     <string name="version">Version</string>
     <string name="local_network_sharing_info_block_connections_warning"><b>Attention:</b> The legacy local-network bypass while connected is not compatible with \"Block connections without VPN\". Local rules are independent.</string>
-    <string name="encrypted_dns_proxy_info_message_part1">With the “Encrypted DNS proxy” method, the app will communicate with our Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach our API servers.</string>
-    <string name="encrypted_dns_proxy_info_message_part2">If you are not connected to our VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare.</string>
+    <string name="encrypted_dns_proxy_info_message_part1">With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad\'s API servers.</string>
+    <string name="encrypted_dns_proxy_info_message_part2">If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare.</string>
     <string name="connection_details_out">Out</string>
     <string name="multihop">Multihop</string>
     <string name="multihop_mode">Multihop mode</string>
@@ -466,7 +466,7 @@
     <string name="relay_item_already_selected_as_entry">%s is already selected as entry relay</string>
     <string name="entry_and_exit_are_same">Entry relay is the same as exit relay</string>
     <string name="connect_on_start_info_first">Automatically connect on device start-up.</string>
-    <string name="connect_on_start_info_second">For the VPN to connect automatically on device startup, the app must have VPN permissions. You can grant these by clicking “Connect” in the map view and selecting “OK” if prompted. Additionally, ensure the app is installed on the internal storage by checking the storage information in the app details in system settings.</string>
+    <string name="connect_on_start_info_second">For the VPN to connect automatically on device startup, the app must have VPN permissions. On the main screen, tap “Connect” or turn on the “Mullvad” switch, then select “OK” if prompted. Additionally, ensure the app is installed on the internal storage by checking the storage information in the app details in system settings.</string>
     <string name="open_app_details">Open app details</string>
     <string name="no_matching_servers_found_first_line">No matching servers found.</string>
     <string name="no_matching_servers_found_second_line">Please try changing your filters.</string>
@@ -550,6 +550,7 @@
     <string name="delete_account_unable_to_verify">Unable to verify account number, please contact support</string>
     <string name="delete_account_error">Failed to delete account, please contact support</string>
     <string name="delete_account_warning"><b>Warning:</b></string>
+    <string name="delete_account_less_than_one_day_warning">You will lose your remaining time.</string>
     <string name="delete_account_confirm_first_item"><b>This action cannot be undone.</b></string>
     <string name="delete_account_confirm_second_item"><b>You will lose access to this account on all devices.</b></string>
     <string name="delete_account_confirm_third_item"><b>Account recovery will not be possible.</b></string>
@@ -626,6 +627,6 @@
     <string name="entry_filter">Entry filter</string>
     <string name="if_you_have_any_issues">If you have any issues</string>
     <string name="dns_settings_issues_first_paragraph">DNS settings might not go into effect immediately.</string>
-    <string name="dns_settings_issues_second_paragraph">Turn off Private DNS in %s as it might interfere with Mullvad’s DNS settings.</string>
+    <string name="dns_settings_issues_second_paragraph">Turn off Private DNS in %s as it might interfere with the app\'s DNS settings.</string>
     <string name="system_network_settings">System network settings</string>
 </resources>

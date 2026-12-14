@@ -5,8 +5,7 @@
     and its keys.</string>
     <string name="home_tunnel_delete_conflict">The WireGuard tunnel or local settings changed.
     Review your settings and try again.</string>
-    <string name="home_tunnel_delete_split_dns">Split DNS uses the WireGuard tunnel. Change the
-    Home DNS path or turn off split DNS before deleting the tunnel.</string>
+    <string name="home_tunnel_delete_split_dns">Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel.</string>
     <string name="home_tunnel_delete_error">The app could not finish deleting the WireGuard
     tunnel.</string>
     <string name="home_tunnel_empty">No WireGuard tunnel yet. Add one from a configuration file, a
@@ -78,8 +77,8 @@
     configuration again.</string>
     <string name="home_tunnel_import_unavailable">Couldn\'t import the WireGuard tunnel. Try
     again.</string>
-    <string name="home_dns_path">Home DNS path</string>
-    <string name="home_dns_path_direct">Home network directly</string>
+    <string name="home_dns_path">Split DNS path</string>
+    <string name="home_dns_path_direct">Local network directly</string>
     <string name="home_dns_path_tunnel">WireGuard tunnel</string>
     <string name="home_dns_path_tunnel_help">Listed domains use the WireGuard tunnel. If it is
     unavailable, those lookups fail.</string>

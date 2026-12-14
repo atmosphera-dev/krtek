@@ -295,6 +295,10 @@ private fun VerifyAccountError.toErrorMessage(): String =
             stringResource(R.string.delete_account_unable_to_verify)
     }
 
+internal fun deleteAccountDaysLeftWarningRes(daysLeft: Int): Int =
+    if (daysLeft <= 0) R.string.delete_account_less_than_one_day_warning
+    else R.plurals.delete_account_days_left_warning
+
 @Composable
 internal fun DaysLostWarning(daysLeft: DaysLeftState) {
     if (daysLeft is DaysLeftState.NoDaysLeft) return
@@ -316,12 +320,14 @@ internal fun DaysLostWarning(daysLeft: DaysLeftState) {
         Text(
             text =
                 when (daysLeft) {
-                    is DaysLeftState.DaysLeft ->
-                        pluralStringResource(
-                            R.plurals.delete_account_days_left_warning,
-                            daysLeft.value,
-                            daysLeft.value,
-                        )
+                    is DaysLeftState.DaysLeft -> {
+                        val warning = deleteAccountDaysLeftWarningRes(daysLeft.value)
+                        if (warning == R.plurals.delete_account_days_left_warning) {
+                            pluralStringResource(warning, daysLeft.value, daysLeft.value)
+                        } else {
+                            stringResource(warning)
+                        }
+                    }
                     DaysLeftState.Error ->
                         stringResource(R.string.delete_account_failed_loading_days)
                     DaysLeftState.Loading -> stringResource(R.string.delete_account_loading_days)

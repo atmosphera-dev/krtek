@@ -72,7 +72,7 @@ class ResolveAppListingUseCaseImplTest {
     companion object {
         private val PACKAGE_NAME = PackageName("net.mullvad.mullvadvpn")
         private const val MARKET_URI = "market://details?id=net.mullvad.mullvadvpn"
-        private const val DOWNLOAD_URL = "https://mullvad.net/download/vpn/android"
+        private const val DOWNLOAD_URL = "https://github.com/atmosphera-dev/krtek/releases"
         private const val MARKET_ERROR = "No Android app store installed, could not open link"
         private const val BROWSER_ERROR = "No browser app installed, could not open link"
     }
