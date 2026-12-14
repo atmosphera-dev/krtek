@@ -78,9 +78,9 @@
     <string name="home_tunnel_routed_ranges">Routed ranges</string>
     <string name="settings_vpn_section" translatable="false">VPN</string>
     <string name="settings_application_section">Application</string>
-    <string name="krtek_privacy_policy_body">Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your device.\n\nKrtek saves your Mullvad account number on this device and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, check for app updates, and look up your public IP and approximate location. Update checks sometimes include the app and Android versions. The IP lookup can run while Mullvad is disconnected.\n\nA WireGuard tunnel connects directly to the server you set. If you enter a hostname, Android looks it up with your current network\'s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can\'t be reached; other names use your usual DNS.\n\nReport a problem in Settings opens a blank GitHub issue. A report started from App info opens GitHub with your text, the app and Android versions, and your device make and model filled in, before you post it. Logs are never attached; you can share them separately. Leave private details out of anything you share.\n\nKrtek is open source. Its code is on GitHub.</string>
+    <string name="krtek_privacy_policy_body">Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your device.\n\nKrtek saves your Mullvad account number on this device and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, check for app updates, and look up your public IP and approximate location. Update checks sometimes include the app and Android versions. The IP lookup can run while Mullvad is disconnected.\n\nA WireGuard tunnel connects directly to the server you set. If you enter a hostname, Android looks it up with your current network’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS.\n\nReport a problem in Settings opens a blank GitHub issue. A report started from App info opens GitHub with your text, the app and Android versions, and your device make and model filled in, before you post it. Logs are never attached; you can share them separately. Leave private details out of anything you share.\n\nKrtek is open source. Its code is on GitHub.</string>
     <string name="krtek_github_link">Krtek on GitHub</string>
-    <string name="mullvad_privacy_policy_link">Mullvad\'s privacy policy</string>
+    <string name="mullvad_privacy_policy_link">Mullvad’s privacy policy</string>
     <string name="report_a_problem">Report a problem</string>
     <string name="faqs_and_guides">FAQs &amp; Guides</string>
     <string name="privacy_policy_label">Privacy policy</string>
@@ -395,7 +395,7 @@
     <string name="changelog_title">What’s new</string>
     <string name="version">Version</string>
     <string name="local_network_sharing_info_block_connections_warning"><b>Attention:</b> The legacy local-network bypass while connected is not compatible with \"Block connections without VPN\". Local rules are independent.</string>
-    <string name="encrypted_dns_proxy_info_message_part1">With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad\'s API servers.</string>
+    <string name="encrypted_dns_proxy_info_message_part1">With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers.</string>
     <string name="encrypted_dns_proxy_info_message_part2">If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare.</string>
     <string name="connection_details_out">Out</string>
     <string name="multihop">Multihop</string>
@@ -627,6 +627,6 @@
     <string name="entry_filter">Entry filter</string>
     <string name="if_you_have_any_issues">If you have any issues</string>
     <string name="dns_settings_issues_first_paragraph">DNS settings might not go into effect immediately.</string>
-    <string name="dns_settings_issues_second_paragraph">Turn off Private DNS in %s as it might interfere with the app\'s DNS settings.</string>
+    <string name="dns_settings_issues_second_paragraph">Turn off Private DNS in %s as it might interfere with the app’s DNS settings.</string>
     <string name="system_network_settings">System network settings</string>
 </resources>
