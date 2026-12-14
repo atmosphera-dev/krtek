@@ -5,6 +5,9 @@ on:
     paths:
       - .github/workflows/android-xml-format-check.yml
       - android/**/*.xml
+      - android/scripts/tidy.sh
+      - android/scripts/xml-format-select.py
+      - android/scripts/tests/test_tidy.py
   workflow_dispatch:
 
 permissions: {}
@@ -35,8 +38,17 @@ jobs:
         run: echo "HOME=/root" >> $GITHUB_ENV
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          fetch-depth: 0
       - name: Run tidy
         shell: bash
+        env:
+          XML_BASE: ${{ github.event.pull_request.base.sha }}
         run: |-
           git config --global --add safe.directory $(pwd)
-          android/scripts/tidy.sh formatAndCheckDiff
+          python3 -B -m unittest discover -s android/scripts/tests -p test_tidy.py
+          if [[ -n "$XML_BASE" ]]; then
+            android/scripts/tidy.sh formatAndCheckDiff --base "$XML_BASE"
+          else
+            android/scripts/tidy.sh formatAndCheckDiff
+          fi

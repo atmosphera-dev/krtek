@@ -24,17 +24,14 @@
     <string name="all_locations">တည်နေရာအာလုံး</string>
     <string name="all_providers">ပံ့ပိုးသူအားလုံး</string>
     <string name="always">အမြဲတမ်း</string>
-    <string name="always_on_vpn_error_notification_content">Tunnel ချိတ်ဆက်မှုကို စတင်၍ မရနိုင်ပါ။ Krtek ကို မသုံးမီ
-    <b>%1$s</b>အတွက် VPN အမြဲဖွင့်ထားမှုကို ပိတ်ပေးပါ။</string>
+    <string name="always_on_vpn_error_notification_content">Tunnel ချိတ်ဆက်မှုကို စတင်၍ မရနိုင်ပါ။ Krtek ကို မသုံးမီ <b>%1$s</b> အတွက် VPN အမြဲဖွင့်ထားမှုကို ပိတ်ပေးပါ။</string>
     <string name="always_on_vpn_error_notification_title">အမြဲဖွင့် VPN ကို %1$s သို့ သတ်မှတ်ထားပါသည်</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Android 16 တွင် VPN အက်ပ်ကို အပ်ဒိတ်လုပ်ပြီးနောက် စက်များတွင် VPN အက်ပ်များက အင်တာနက်ချိတ်မပေးနိုင်တော့သည့် အခြေအနေမျိုး ကြုံရတတ်သည်။</string>
-    <string name="android_16_upgrade_warning_message">Android 16 တွင် သိထားပြီးသား ပြဿနာရှိသည်။ သင့်စက်ကို ရီစတက်ချပြီး ထပ်မံကြိုးစားပါ။ ပိုမိုလေ့လာရန်၊</string>
+    <string name="android_16_upgrade_warning_message">Android 16 တွင် သိထားပြီးသား ပြဿနာရှိသည်။ သင့်စက်ကို ရီစတက်ချပြီး ထပ်မံကြိုးစားပါ။ ပိုမိုလေ့လာရန်၊ </string>
     <string name="android_16_upgrade_warning_title">ချိတ်မရဘူးလား။</string>
     <string name="anti_censorship">ဆင်ဆာဖြတ်တောက်မှု ကျော်လွှားရေး</string>
     <string name="anti_censorship_info_first_paragraph">Mullvad နှင့် ချိတ်ဆက်၍ မရအောင် ပိတ်ပင်ခံရသည့် အခြေအနေများတွင် ဤနည်းလမ်းများက အသုံးဝင်နိုင်ပါသည်။ “အော်တိုမက်တစ်” ကို ရွေးချယ်ထားချိန်တွင် အက်ပ်က အလုပ်ဖြစ်သည့် နည်းလမ်းတစ်ခုခုကို မတွေ့မချင်း နည်းလမ်းအားလုံးကို ကြိုးပမ်းသွားပါမည်။</string>
-    <string name="anti_censorship_info_second_paragraph">
-        <b>ဤနည်းလမ်းများသည် စွမ်းဆောင်ရည်ကို မတိုးတက်စေဘဲ စနစ်ကို ပိုသုံးစွဲ၍ ဘက်ထရီ အားပိုကုန်စေနိုင်ကြောင်း သတိပြုပါ။</b>
-    </string>
+    <string name="anti_censorship_info_second_paragraph"><b>ဤနည်းလမ်းများသည် စွမ်းဆောင်ရည်ကို မတိုးတက်စေဘဲ စနစ်ကို ပိုသုံးစွဲ၍ ဘက်ထရီ အားပိုကုန်စေနိုင်ကြောင်း သတိပြုပါ။</b></string>
     <string name="any">တစ်ခုခု</string>
     <string name="api_access_description">Mullvad API ကို ရယူသုံးစွဲရန် စိတ်ကြိုက် နည်းလမ်းများကို ပေါင်းထည့်၍ စီမံပါ။</string>
     <string name="api_access_method_info_first_line">Mullvad API ဆာဗာသို့ သင်ဝင်ရောက်ရန်၊ ဆာဗာစာရင်းများ ရယူရန်နှင့် အလွန်အရေးပါသည့် အခြားလုပ်ဆောင်မှုများအတွက် ဤအက်ပ်သည် ၎င်းနှင့်ဆက်သွယ်ရန် လိုအပ်ပါသည်။</string>
@@ -53,8 +50,7 @@
     <string name="app_name_weather">Weather</string>
     <string name="appearance">ပုံသဏ္ဌာန်</string>
     <string name="appearance_description">Android စက်ရှိ Krtek အက်ပ်၏ ခေါင်းစဉ်နှင့် အိုင်ကွန်ကို ပြောင်းပါ။ ဤသို့ ပြောင်းခြင်းသည် Krtek ဆက်စပ်သော အသိပေးချက်မှန်သမျှအတွက် အိုင်ကွန်ကို မပြောင်းစေပါ။</string>
-    <string name="appearance_description_warning">
-    <b>သတိပြုရန်-</b>အိုင်ကွန်နှင့် ခေါင်းစဉ်အသစ်ကို ရွေးပြီးသည်နှင့် အက်ပ်က အော်တို ပိတ်သွားမည်ဖြစ်ပြီး ကိုယ်တိုင် ပြန်ဖွင့်ရန် လိုအပ်ပါသည်။ ဤလုပ်ဆောင်မှုသည် VPN ချိတ်ဆက်မှုကို မထိခိုက်ပါ။</string>
+    <string name="appearance_description_warning"><b>သတိပြုရန်-</b> အိုင်ကွန်နှင့် ခေါင်းစဉ်အသစ်ကို ရွေးပြီးသည်နှင့် အက်ပ်က အော်တို ပိတ်သွားမည်ဖြစ်ပြီး ကိုယ်တိုင် ပြန်ဖွင့်ရန် လိုအပ်ပါသည်။ ဤလုပ်ဆောင်မှုသည် VPN ချိတ်ဆက်မှုကို မထိခိုက်ပါ။</string>
     <string name="appearance_description_warning_restart">အက်ပ်ပိတ်ပြီးနောက် အိုင်ကွန်နှင့် ခေါင်းစဉ်သည် မပြောင်းလဲသေးပါက စက်ကို ပြန်လည်စတင်ကြည့်ပါ။</string>
     <string name="apply">သုံးရန်</string>
     <string name="applying_changes">ပြောင်းလဲမှုများ လုပ်ဆောင်နေဆဲ...</string>
@@ -66,10 +62,7 @@
     <string name="auto_connect_carousel_first_slide_top_text">အော်တို ချိတ်ဆက်မှုနှင့် လော့ခ်ဒေါင်းစနစ် ဆက်တင်များကို Android စနစ် ဆက်တင်များတွင် ရှာတွေ့နိုင်ပြီး တစ်ခု သို့မဟုတ် နှစ်ခုလုံးကို ဖွင့်ရန် ဤလမ်းညွှန်ချက်ကို လိုက်နာပါ။</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. အော်တို ချိတ်ဆက်မှုကို ဖွင့်ရန် \"အမြဲဖွင့် VPN\" ဘေးရှိ ဖွင့်/ပိတ် ခလုတ်ကို နှိပ်ပါ။</string>
     <string name="auto_connect_carousel_second_slide_top_text">Android စနစ် ဆက်တင်တွင် အော်တိုချိတ်ဆက်မှုကို အမြဲဖွင့် VPN ဟုခေါ်ပြီး VPN Tunnel ကို အမြဲချိတ်ဆက်ထားကြောင်း သေချာစေပြီး အစမှ ပြန်ဖွင့်ပြီးနောက် အော်တို ချိတ်ဆက်ပါသည်။</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. လော့ခ်ဒေါင်းစနစ်ကို ဖွင့်ရန် \"VPN မသုံးဘဲ ချိတ်ဆက်မှုများကို ပိတ်ဆို့ရန်\"ဘေးရှိ ဖွင့်/ပိတ်ခလုတ်ကို နှိပ်ပါ။.
-    <br />
-    <br />
-    <b>သတိပေးချက်- ဤဆက်တင်သည် ဖယ်ထုတ်ထားသော အက်ပ်များနှင့် VPN ချိတ်ဆက်ထားစဉ် ယခင် လိုကယ်ကွန်ရက် ကျော်ဖြတ်မှုကို ပိတ်ဆို့သည်။ ပါဝင်သော အက်ပ်များအတွက် လိုကယ်စည်းမျဉ်းများသည် သီးခြားဖြစ်သည်။</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. လော့ခ်ဒေါင်းစနစ်ကို ဖွင့်ရန် \"VPN မသုံးဘဲ ချိတ်ဆက်မှုများကို ပိတ်ဆို့ရန်\"ဘေးရှိ ဖွင့်/ပိတ်ခလုတ်ကို နှိပ်ပါ။.<br /><br /><b>သတိပေးချက်- ဤဆက်တင်သည် ဖယ်ထုတ်ထားသော အက်ပ်များနှင့် VPN ချိတ်ဆက်ထားစဉ် ယခင် လိုကယ်ကွန်ရက် ကျော်ဖြတ်မှုကို ပိတ်ဆို့သည်။ ပါဝင်သော အက်ပ်များအတွက် လိုကယ်စည်းမျဉ်းများသည် သီးခြားဖြစ်သည်။</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">လော့ခ်ဒေါင်းစနစ်ကို Android စနစ်ဆက်တင်များတွင် \"VPN မသုံးဘဲ ချိတ်ဆက်မှုများကို ပိတ်ဆို့ရန်\"ဟု ခေါ်ဆိုပါသည်။ ၎င်းသည် ပေါက်ကြားမှုများကို လျှော့ချနိုင်အောင် ကူညီပေးနိုင်သော်လည်း အများသိ အကန့်အသတ်များရှိပြီး ၎င်းတို့အကြောင်းကို ဖော်ပြပါတွင် ဖတ်ရှုနိုင်သည်</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">ဤနေရာတွင် ပိုမိုဖတ်ရှုနိုင်ပါသည်</string>
     <string name="automatic">အလိုအလျောက်</string>
@@ -145,8 +138,7 @@
     <string name="custom_port_dialog_valid_ranges">အကျုံးဝင်သည့် အပိုင်းအခြား- %1$s</string>
     <string name="custom_port_input_error_blank">ပေါ့တ် တစ်ခု ထည့်ပေးပါ</string>
     <string name="custom_port_input_error_out_of_range">ပေါ့တ် သတ်မှတ်ချက်ထက် ကျော်လွန်နေသည်</string>
-    <string name="custom_port_recommended_range_first">
-    <b>သတိပြုရန်-</b>ဆာဗာအချို့သာ ပေါ့တ်အပိုင်းအခြား အပြည့် ပံ့ပိုးပေးပါသည်။</string>
+    <string name="custom_port_recommended_range_first"><b>သတိပြုရန်-</b> ဆာဗာအချို့သာ ပေါ့တ်အပိုင်းအခြား အပြည့် ပံ့ပိုးပေးပါသည်။</string>
     <string name="custom_port_recommended_range_second">ဆာဗာအားလုံးအတွက် အကျုံးဝင်သော အပိုင်းအခြား- %1$s</string>
     <string name="custom_tunnel_host_resolution_error">စိတ်ကြိုက်ပြုလုပ်ထားသည့် Tunnel ၏ Host ကို ဖြေရှင်း၍ မရနိုင်ပါ။ သင့်ဆက်တင်ကို ပြောင်းကြည့်ပါ။</string>
     <string name="daita_description_slide_1_first_paragraph">သတိပြုပါ- ဤသည်က ကွန်ရက် ကူးလူးမှုကို မြင့်တက်စေပြီး အမြန်နှုန်း၊ တုံ့ပြန်မှုနှောင့်နှေးခြင်း (Latency) နှင့် ဘက်ထရီ သုံးစွဲမှုကိုလည်း ထိခိုက်စေပါလိမ့်မည်။ အကန့်အသတ်ရှိသော ပလန်များကို သတိဖြင့် သုံးစွဲပါ။</string>
@@ -159,15 +151,9 @@
     <string name="delete">ဖျက်ရန်</string>
     <string name="delete_account">အကောင့် ဖျက်ရန်</string>
     <string name="delete_account_cant_be_undone">သင့်အကောင့် ဖျက်ခြင်းကို ပြန်ပြင်၍မရနိုင်ပါ။</string>
-    <string name="delete_account_confirm_first_item">
-        <b>ဤလုပ်ဆောင်မှုကို ပြန်ပြင်၍မရပါ။</b>
-    </string>
-    <string name="delete_account_confirm_second_item">
-        <b>စက်အားလုံးတွင် ဤအကောင့်သို့ ဝင်သုံးခွင့်ကို ဆုံးရှုံးပါမည်။</b>
-    </string>
-    <string name="delete_account_confirm_third_item">
-        <b>အကောင့်ပြန်ဆယ်၍ ရနိုင်မည်မဟုတ်ပါ။</b>
-    </string>
+    <string name="delete_account_confirm_first_item"><b>ဤလုပ်ဆောင်မှုကို ပြန်ပြင်၍မရပါ။</b></string>
+    <string name="delete_account_confirm_second_item"><b>စက်အားလုံးတွင် ဤအကောင့်သို့ ဝင်သုံးခွင့်ကို ဆုံးရှုံးပါမည်။</b></string>
+    <string name="delete_account_confirm_third_item"><b>အကောင့်ပြန်ဆယ်၍ ရနိုင်မည်မဟုတ်ပါ။</b></string>
     <string name="delete_account_confirmation_check">ဤအကွက်ကို အမှန်ခြစ်ခြင်းဖြင့် ကျွန်ုပ်သည် ကျွန်ုပ်၏အကောင့်ကို ဖျက်ခြင်းကြောင့် ဖြစ်နိုင်ခြေရှိသည့် အန္တရာယ်များကို သိရှိနားလည်ကြောင်း သဘောတူပါသည်</string>
     <string name="delete_account_confirmation_enter_account_number">သင်၏ Mullvad VPN အကောင့်ကို ဖျက်ရန် သင့်အကောင့်နံပါတ်ကို အောက်တွင် ထည့်ပါ။</string>
     <string name="delete_account_error">အကောင့်ကို ဖျက်၍ မရခဲ့ပါ၊ ပံ့ပိုးကူညီရေးအဖွဲ့ကို ဆက်သွယ်ပါ</string>
@@ -181,9 +167,7 @@
     <string name="delete_account_second_item">ကျန်ရှိသောအချိန်မှန်သမျှသည် တရားမဝင်တော့ဘဲ ပျက်ပြယ်ပါမည်။</string>
     <string name="delete_account_third_item">ငွေပြန်အမ်းပေးနိုင်မည်မဟုတ်ပါ။</string>
     <string name="delete_account_unable_to_verify">အကောင့်နံပါတ်ကို အတည်ပြု၍မရပါ၊ ပံ့ပိုးကူညီမှုအဖွဲ့ကို ဆက်သွယ်ပါ</string>
-    <string name="delete_account_warning">
-        <b>သတိပေးချက်-</b>
-    </string>
+    <string name="delete_account_warning"><b>သတိပေးချက်-</b></string>
     <string name="delete_custom_list_confirmation_description">\"%1$s\" ကို ဖျက်မည်လား။</string>
     <string name="delete_custom_list_message">\"%1$s\" ကို ဖျက်ပြီးပါပြီ</string>
     <string name="delete_list">စာရင်းကို ဖျက်ရန်</string>
@@ -219,12 +203,8 @@
     <string name="dns_settings">DNS ဆက်တင်များ</string>
     <string name="dns_settings_description_first_item">အနှောင့်အယှက်ပေးသော ကြော်ငြာများ၊ မဲလ်ဝဲရ်များ၊ ခြေရာခံစနစ်များ၊ အခြားဆက်စပ်သည်များနှင့် စပ်လျဉ်း၍ သတိပေးဖော်ပြထားသော ဝက်ဘ်ဆိုက် သို့မဟုတ် ဒိုမိန်းများသို့ စက်မှ မဆက်သွယ်မိစေရန် ကာကွယ်ပေးပါသည်။</string>
     <string name="dns_settings_description_second_item">ကျွန်ုပ်တို့၏ မူလပါရှိသော အကြောင်းအရာ ပိတ်ဆို့ရေးစနစ်များ သို့မဟုတ် စိတ်ကြိုက် DNS ဆာဗာတစ်ခုကို အသုံးပြုနိုင်ပါသည်။ ဤလုပ်ဆောင်ချက်ကြောင့် အချို့သော ဝက်ဘ်ဆိုက်၊ ဝန်ဆောင်မှုနှင့် အက်ပ်များတွင် အသုံးပြုရခက်ခဲခြင်း သို့မဟုတ် ပြဿနာအချို့ ရှိလာနိုင်ပါသည်။</string>
-    <string name="dns_settings_description_title">
-        <b>DNS အကြောင်းအရာ ပိတ်ဆို့ရေးစနစ်များ</b>
-    </string>
-    <string name="dns_settings_description_warning">
-        <b>သတိ-DNS ဆက်တင်ကို ချက်ချင်း အကျိုးမရောက်နိုင်ပါ။</b>
-    </string>
+    <string name="dns_settings_description_title"><b>DNS အကြောင်းအရာ ပိတ်ဆို့ရေးစနစ်များ</b></string>
+    <string name="dns_settings_description_warning"><b>သတိ-DNS ဆက်တင်ကို ချက်ချင်း အကျိုးမရောက်နိုင်ပါ။ </b></string>
     <string name="dns_settings_issues_first_paragraph">DNS ဆက်တင်များသည် ချက်ချင်း စတင် မသက်ရောက်နိုင်ပါ။</string>
     <string name="dns_settings_issues_second_paragraph">သီးသန့် DNS သည် Mullvad ၏ DNS ဆက်တင်များအတွက် အနှောင့်အယှက်ဖြစ်နိုင်သောကြောင့် %1$s သို့ သွား၍ ပိတ်ပါ။</string>
     <string name="duplicate_address_warning">ဤလိပ်စာကို ရိုက်ထည့်ထားပြီး ဖြစ်ပါသည်။</string>
@@ -313,14 +293,10 @@
     <string name="loading_verifying">ဝယ်ယူမှုကို စစ်ဆေးနေဆဲ...</string>
     <string name="local_network_sharing">လိုကယ် ကွန်ရက် ဝေမျှမှု</string>
     <string name="local_network_sharing_info">ဖိုင်မျှဝေခြင်း၊ ပရင့်ထုတ်ခြင်း၊ မီဒီယာ တိုက်ရိုက်ထုတ်လွှင့်ခြင်းနှင့် စက်ရှာဖွေခြင်းကဲ့သို့သော ဝန်ဆောင်မှုများ အလုပ်လုပ်စေရန်အတွက် VPN ချိတ်ဆက်ထားစဉ်တွင် ဖွင့်ပါ။</string>
-    <string name="local_network_sharing_info2">
-    <b>ယင်းက သင့်အမည်ဝှက်ခြင်းအပေါ် သက်ရောက်မှုရှိနိုင်သည်။</b>သင့်စက်ကို အခြားသူများ မြင်နိုင်မည်ဖြစ်သောကြောင့် အများသုံးကွန်ရက် သို့မဟုတ် မယုံကြည်ရသောကွန်ရက်များတွင် ၎င်းကို မဖွင့်ပါနှင့်။</string>
+    <string name="local_network_sharing_info2"><b>ယင်းက သင့်အမည်ဝှက်ခြင်းအပေါ် သက်ရောက်မှုရှိနိုင်သည်။</b> သင့်စက်ကို အခြားသူများ မြင်နိုင်မည်ဖြစ်သောကြောင့် အများသုံးကွန်ရက် သို့မဟုတ် မယုံကြည်ရသောကွန်ရက်များတွင် ၎င်းကို မဖွင့်ပါနှင့်။</string>
     <string name="local_network_sharing_info3">အက်ပ်သည် VPN လမ်းကြောင်းအတွင်းမှ မဖြတ်သန်းဘဲ စက်တွင်း အုပ်စုလိုက်ထုတ်လွှင့်မှုနှင့် ထုတ်လွှင့်မှု ကွန်ရက် ဒေတာစီးဆင်းမှုအပြင် သီးသန့် IP အပိုင်းအခြားများအကြား ဒေတာအပြန်အလှန်စီးဆင်းမှုကို ခွင့်ပြုသည်။</string>
-    <string name="local_network_sharing_info4">
-        <b>သီးသန့် IP အပိုင်းအခြားများ</b>
-    </string>
-    <string name="local_network_sharing_info_block_connections_warning">
-    <b>သတိပြုရန်-</b>VPN ချိတ်ဆက်ထားစဉ် ယခင် လိုကယ်ကွန်ရက် ကျော်ဖြတ်မှုကို “VPN မသုံးသော ချိတ်ဆက်မှုများကို ပိတ်ပင်ရန်” နှင့် တွဲသုံး၍မရပါ။ လိုကယ်စည်းမျဉ်းများသည် သီးခြားဖြစ်သည်။</string>
+    <string name="local_network_sharing_info4"><b>သီးသန့် IP အပိုင်းအခြားများ</b></string>
+    <string name="local_network_sharing_info_block_connections_warning"><b>သတိပြုရန်-</b> VPN ချိတ်ဆက်ထားစဉ် ယခင် လိုကယ်ကွန်ရက် ကျော်ဖြတ်မှုကို “VPN မသုံးသော ချိတ်ဆက်မှုများကို ပိတ်ပင်ရန်” နှင့် တွဲသုံး၍မရပါ။ လိုကယ်စည်းမျဉ်းများသည် သီးခြားဖြစ်သည်။</string>
     <string name="location_added">%1$s (ထည့်ပြီး)</string>
     <string name="location_was_added_to_list">%1$s ကို \"%2$s\" တွင် ထည့်ထားပါသည်</string>
     <string name="location_was_removed_from_list">%1$s ကို \"%2$s\" မှ ဖယ်ရှားထားပါသည်</string>
@@ -341,8 +317,7 @@
     <string name="manage_devices_confirm_removal_description_line1">%1$s ကို ဖယ်ရှားမလား။</string>
     <string name="manage_devices_confirm_removal_description_line2">စက်ကို စာရင်းမှ ဖယ်ရှားပြီး စနစ်မှ ထွက်သွားလိမ့်မည်။</string>
     <string name="manage_devices_description">သင်ဝင်ရောက်ထားသည့် စက်အားလုံးကို ကြည့်ရှုစီမံပါ။ အကောင့်တစ်ခုလျှင် စက် ၅ လုံးအထိ တစ်ပြိုင်နက်ဝင်ထားနိုင်သည်။ ဝင်ရောက်သည့်အခါတိုင်း ခွဲခြားရလွယ်ကူစေရန် စက်တစ်လုံးချင်းကို အမည်ပေးထားသည်။</string>
-    <string name="max_devices_confirm_removal_description">
-    <b>%1$s</b>မှ ထွက်လိုသည်မှာ သေချာပါသလား။</string>
+    <string name="max_devices_confirm_removal_description"><b>%1$s</b> မှ ထွက်လိုသည်မှာ သေချာပါသလား။</string>
     <string name="max_devices_resolved_description">သင်သည် ယခု ဤစက်တွင် ဆက်လက် ဝင်ရောက်နိုင်သည်။</string>
     <string name="max_devices_resolved_title">အလွန်ကောင်း။</string>
     <string name="max_devices_warning_description">အောက်ပါစာရင်းမှ အနည်းဆုံး တစ်ခုကို ဖယ်ရှားခြင်းဖြင့် ၎င်းမှ ထွက်ပါ။ စက်၏ အကောင့်ဆက်တင်အောက်တွင် သက်ဆိုင်သော စက်အမည်ကို သင် ရှာနိုင်သည်။</string>
@@ -373,8 +348,7 @@
     <string name="never">ဘယ်တော့မှ</string>
     <string name="new_changelog_notification_message">အသစ်ထူးသော အကြောင်းအရာကို ကြည့်ရန် ဤနေရာကို နှိပ်ပါ</string>
     <string name="new_changelog_notification_title">ဗားရှင်းအသစ်ကို ထည့်သွင်းထားသည်</string>
-    <string name="new_device_notification_message">ကြိုဆိုပါတယ်၊ ဤစက်ကို ယခု
-    <b>%1$s</b>ဟု ခေါ်ပါသည်။</string>
+    <string name="new_device_notification_message">ကြိုဆိုပါတယ်၊ ဤစက်ကို ယခု <b>%1$s</b> ဟု ခေါ်ပါသည်။</string>
     <string name="new_device_notification_title">စက်အသစ် ဖန်တီးထားသည်</string>
     <string name="new_list">စာရင်းသစ်</string>
     <string name="new_multihop_modes_off_to_always">သင်၏ Multihop ဆက်တင်ကို “ပိတ်” မှ “အမြဲတမ်း” သို့ ပြောင်းရွှေ့ထားသည်</string>
@@ -565,8 +539,8 @@
     <string name="warning">သတိပေးချက်</string>
     <string name="when_needed">လိုအပ်သည့်အခါ လုပ်ဆောင်ရန်</string>
     <string name="wireguard_custom_port_title">စိတ်ကြိုက်</string>
-    <string name="wireguard_mtu_footer">WireGuard MTU တန်ဖိုးကို သတ်မှတ်ပါ။ အကျုံးဝင်သော အပိုင်းအခြား- %1$d - %2$d ။</string>
-    <string name="wireguard_port_is_not_supported">ရွေးထားသည့် %1$s ပေါ့တ်ကို ပံ့ပိုးထားခြင်းမရှိပါသဖြင့် ၎င်းကို အောက်တွင် ပြောင်းပေးပါ</string>
+    <string name="wireguard_mtu_footer">WireGuard MTU တန်ဖိုးကို သတ်မှတ်ပါ။  အကျုံးဝင်သော အပိုင်းအခြား- %1$d - %2$d ။</string>
+    <string name="wireguard_port_is_not_supported">ရွေးထားသည့် %1$s ပေါ့တ်ကို ပံ့ပိုးထားခြင်းမရှိပါသဖြင့် ၎င်းကို အောက်တွင် ပြောင်းပေးပါ </string>
     <string name="wireguard_port_title">WireGuard ပေါ့တ်</string>
     <string name="wireguard_settings">%1$s ဆက်တင်များ</string>
     <string name="x_entry">%1$s (အဝင်)</string>

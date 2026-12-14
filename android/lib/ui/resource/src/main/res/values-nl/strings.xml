@@ -24,17 +24,14 @@
     <string name="all_locations">Alle locaties</string>
     <string name="all_providers">Alle aanbieders</string>
     <string name="always">Altijd</string>
-    <string name="always_on_vpn_error_notification_content">Kan de tunnelverbinding niet starten. Schakel Altijd-aan VPN uit voor
-    <b>%1$s</b>voordat u Krtek gebruikt.</string>
+    <string name="always_on_vpn_error_notification_content">Kan de tunnelverbinding niet starten. Schakel Altijd-aan VPN uit voor <b>%1$s</b> voordat u Krtek gebruikt.</string>
     <string name="always_on_vpn_error_notification_title">Altijd-aan VPN toegewezen aan %1$s</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Na het bijwerken van een VPN-app in Android 16 kan het apparaat in een toestand raken waarin de VPN-apps het internet niet meer kunnen bereiken.</string>
     <string name="android_16_upgrade_warning_message">Er is een bekend probleem met Android 16. Start uw apparaat opnieuw op en probeer het opnieuw. Voor meer informatie:</string>
     <string name="android_16_upgrade_warning_title">Krijgt u geen verbinding?</string>
     <string name="anti_censorship">Anti-censuur</string>
     <string name="anti_censorship_info_first_paragraph">Deze methoden kunnen nuttig zijn in situaties waarin de toegang tot Mullvad is geblokkeerd. Als \"Automatisch\" is geselecteerd, probeert de app alle methoden totdat er een werkt.</string>
-    <string name="anti_censorship_info_second_paragraph">
-        <b>Houd er rekening mee dat deze methoden niet de prestaties verbeteren en mogelijk zorgen voor een hogere belasting van systeembronnen en meer energieverbruik.</b>
-    </string>
+    <string name="anti_censorship_info_second_paragraph"><b>Houd er rekening mee dat deze methoden niet de prestaties verbeteren en mogelijk zorgen voor een hogere belasting van systeembronnen en meer energieverbruik.</b></string>
     <string name="any">Elke</string>
     <string name="api_access_description">Beheer en voeg aangepaste methoden toe om toegang te krijgen tot de Mullvad-API.</string>
     <string name="api_access_method_info_first_line">De app moet communiceren met een Mullvad-API-server om u aan te melden, serverlijsten op te halen en andere belangrijke handelingen uit te voeren.</string>
@@ -53,8 +50,7 @@
     <string name="app_name_weather">Weer</string>
     <string name="appearance">Uiterlijk</string>
     <string name="appearance_description">Wijzig de titel en het pictogram van de Krtek-app op uw Android-apparaat. Dit wijzigt het pictogram voor Krtek-gerelateerde meldingen niet.</string>
-    <string name="appearance_description_warning">
-    <b>Let op:</b>de app wordt automatisch gesloten en moet handmatig opnieuw worden geopend na het selecteren van een nieuw pictogram en een nieuwe titel. Dit heeft geen invloed op uw VPN-verbinding.</string>
+    <string name="appearance_description_warning"><b>Let op:</b> de app wordt automatisch gesloten en moet handmatig opnieuw worden geopend na het selecteren van een nieuw pictogram en een nieuwe titel. Dit heeft geen invloed op uw VPN-verbinding.</string>
     <string name="appearance_description_warning_restart">Als het pictogram en de titel nog steeds niet zijn veranderd nadat de app is gesloten, probeer dan het apparaat opnieuw op te starten.</string>
     <string name="apply">Toevoegen</string>
     <string name="applying_changes">Wijzigingen toepassen...</string>
@@ -66,10 +62,7 @@
     <string name="auto_connect_carousel_first_slide_top_text">De instellingen Automatisch verbinden en Lockdownmodus zijn te vinden in de Android-systeeminstellingen, volg deze gids om een of beide in te schakelen.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Klik om Automatisch verbinden in te schakelen op de schakelaar naast \"Altijd-aan VPN\".</string>
     <string name="auto_connect_carousel_second_slide_top_text">Automatisch verbinden heet Altijd-aan VPN in de Android-systeeminstellingen en zorgt ervoor dat u altijd verbonden bent met de VPN-tunnel en automatisch verbinding maakt na een herstart.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Klik om de Lockdownmodus in te schakelen op de schakelaar naast \"Verbindingen zonder VPN blokkeren\".
-    <br />
-    <br />
-    <b>Waarschuwing: deze instelling blokkeert uitgesloten apps en de bestaande lokale netwerkomleiding tijdens de VPN-verbinding. Lokale regels voor opgenomen apps staan hier los van.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Klik om de Lockdownmodus in te schakelen op de schakelaar naast \"Verbindingen zonder VPN blokkeren\".<br /><br /><b>Waarschuwing: deze instelling blokkeert uitgesloten apps en de bestaande lokale netwerkomleiding tijdens de VPN-verbinding. Lokale regels voor opgenomen apps staan hier los van.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">De Lockdownmodus heet \"Verbindingen zonder VPN blokkeren\" in de Android-systeeminstellingen. Deze helpt om lekken te minimaliseren, maar heeft enkele bekende beperkingen. Meer daarover leest u</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">hier</string>
     <string name="automatic">Automatisch</string>
@@ -145,8 +138,7 @@
     <string name="custom_port_dialog_valid_ranges">Geldige bereiken: %1$s</string>
     <string name="custom_port_input_error_blank">Voer een poort in</string>
     <string name="custom_port_input_error_out_of_range">Poort is buiten bereik</string>
-    <string name="custom_port_recommended_range_first">
-    <b>Let op:</b>alleen sommige servers ondersteunen het volledige poortbereik.</string>
+    <string name="custom_port_recommended_range_first"><b>Let op:</b> alleen sommige servers ondersteunen het volledige poortbereik.</string>
     <string name="custom_port_recommended_range_second">Geldig bereik voor alle servers: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">Kan host van aangepaste tunnel niet omzetten. Probeer uw instellingen te wijzigen.</string>
     <string name="daita_description_slide_1_first_paragraph">Let op: dit verhoogt het netwerkverkeer en heeft een negatieve invloed op de snelheid, de latentie en het batterijverbruik. Gebruik dit voorzichtig bij beperkte abonnementen.</string>
@@ -159,15 +151,9 @@
     <string name="delete">Verwijderen</string>
     <string name="delete_account">Account verwijderen</string>
     <string name="delete_account_cant_be_undone">Het verwijderen van uw account kan niet ongedaan gemaakt worden.</string>
-    <string name="delete_account_confirm_first_item">
-        <b>Deze handeling kan niet ongedaan worden gemaakt.</b>
-    </string>
-    <string name="delete_account_confirm_second_item">
-        <b>U verliest de toegang tot dit account op alle apparaten.</b>
-    </string>
-    <string name="delete_account_confirm_third_item">
-        <b>Accountherstel is niet mogelijk.</b>
-    </string>
+    <string name="delete_account_confirm_first_item"><b>Deze handeling kan niet ongedaan worden gemaakt.</b></string>
+    <string name="delete_account_confirm_second_item"><b>U verliest de toegang tot dit account op alle apparaten.</b></string>
+    <string name="delete_account_confirm_third_item"><b>Accountherstel is niet mogelijk.</b></string>
     <string name="delete_account_confirmation_check">Door dit vakje aan te vinken ga ik akkoord met de risico\'s van het verwijderen van mijn account</string>
     <string name="delete_account_confirmation_enter_account_number">Voer hieronder uw accountnummer in om uw Mullvad VPN-account te verwijderen.</string>
     <string name="delete_account_error">Verwijderen van account mislukt, neem contact op met de ondersteuning</string>
@@ -181,9 +167,7 @@
     <string name="delete_account_second_item">Eventuele resterende tijd wordt ongeldig.</string>
     <string name="delete_account_third_item">Terugbetaling is niet mogelijk.</string>
     <string name="delete_account_unable_to_verify">Accountnummer kan niet worden geverifieerd, neem contact op met de ondersteuning</string>
-    <string name="delete_account_warning">
-        <b>Waarschuwing:</b>
-    </string>
+    <string name="delete_account_warning"><b>Waarschuwing:</b></string>
     <string name="delete_custom_list_confirmation_description">\"%1$s\" verwijderen?</string>
     <string name="delete_custom_list_message">\"%1$s\" is verwijderd</string>
     <string name="delete_list">Lijst verwijderen</string>
@@ -219,12 +203,8 @@
     <string name="dns_settings">DNS-instellingen</string>
     <string name="dns_settings_description_first_item">Hiermee wordt voorkomen dat het apparaat contact maakt met bepaalde domeinen of websites waarvan bekend is dat ze advertenties, malware, trackers en meer verspreiden.</string>
     <string name="dns_settings_description_second_item">U kunt ofwel onze ingebouwde contentblokkeringen gebruiken of een aangepaste DNS-server. Dit kan problemen veroorzaken voor bepaalde websites, services en apps.</string>
-    <string name="dns_settings_description_title">
-        <b>DNS-contentblokkeringen</b>
-    </string>
-    <string name="dns_settings_description_warning">
-        <b>Let op: De DNS-instellingen worden mogelijk niet onmiddellijk van kracht.</b>
-    </string>
+    <string name="dns_settings_description_title"><b>DNS-contentblokkeringen</b></string>
+    <string name="dns_settings_description_warning"><b>Let op: De DNS-instellingen worden mogelijk niet onmiddellijk van kracht.</b></string>
     <string name="dns_settings_issues_first_paragraph">DNS-instellingen worden mogelijk niet onmiddellijk van kracht.</string>
     <string name="dns_settings_issues_second_paragraph">Schakel Privé-DNS in %1$s uit, aangezien dit de DNS-instellingen van Mullvad kan verstoren.</string>
     <string name="duplicate_address_warning">Dit adres is al ingevoerd.</string>
@@ -313,14 +293,10 @@
     <string name="loading_verifying">Aankoop controleren ...</string>
     <string name="local_network_sharing">Delen op lokaal netwerk</string>
     <string name="local_network_sharing_info">Schakel dit in zodat services zoals bestandsdeling, afdrukken, mediastreaming en apparaatdetectie blijven werken terwijl je verbonden bent met de VPN.</string>
-    <string name="local_network_sharing_info2">
-    <b>Dit kan gevolgen hebben voor je anonimiteit.</b>Schakel deze functie niet in op openbare of onbetrouwbare netwerken, want je apparaat kan dan zichtbaar worden voor anderen.</string>
+    <string name="local_network_sharing_info2"><b>Dit kan gevolgen hebben voor je anonimiteit.</b> Schakel deze functie niet in op openbare of onbetrouwbare netwerken, want je apparaat kan dan zichtbaar worden voor anderen.</string>
     <string name="local_network_sharing_info3">De app staat toe dat lokaal multicast- en broadcastnetwerkverkeer, evenals verkeer van en naar privé-IP-reeksen, de VPN-tunnel omzeilt.</string>
-    <string name="local_network_sharing_info4">
-        <b>Privé-IP-reeksen</b>
-    </string>
-    <string name="local_network_sharing_info_block_connections_warning">
-    <b>Let op:</b>de bestaande lokale netwerkomleiding tijdens de VPN-verbinding is niet compatibel met \"Verbindingen zonder VPN blokkeren\". Lokale regels staan hier los van.</string>
+    <string name="local_network_sharing_info4"><b>Privé-IP-reeksen</b></string>
+    <string name="local_network_sharing_info_block_connections_warning"><b>Let op:</b> de bestaande lokale netwerkomleiding tijdens de VPN-verbinding is niet compatibel met \"Verbindingen zonder VPN blokkeren\". Lokale regels staan hier los van.</string>
     <string name="location_added">%1$s (toegevoegd)</string>
     <string name="location_was_added_to_list">%1$s is toegevoegd aan \"%2$s\"</string>
     <string name="location_was_removed_from_list">%1$s is verwijderd uit \"%2$s\"</string>
@@ -341,8 +317,7 @@
     <string name="manage_devices_confirm_removal_description_line1">%1$s verwijderen?</string>
     <string name="manage_devices_confirm_removal_description_line2">Het apparaat wordt verwijderd uit de lijst en afgemeld.</string>
     <string name="manage_devices_description">Bekijk en beheer al uw aangemelde apparaten. Eén account kan maximaal 5 apparaten tegelijkertijd bevatten. Elk apparaat krijgt bij aanmelding een naam, zodat u ze eenvoudig uit elkaar kunt houden.</string>
-    <string name="max_devices_confirm_removal_description">Weet u zeker dat u
-    <b>%1$s</b>wilt afmelden?</string>
+    <string name="max_devices_confirm_removal_description">Weet u zeker dat u <b>%1$s</b> wilt afmelden?</string>
     <string name="max_devices_resolved_description">U kunt nu doorgaan met het aanmelden bij dit apparaat.</string>
     <string name="max_devices_resolved_title">Super!</string>
     <string name="max_devices_warning_description">Meld u bij minstens één apparaat af door het te verwijderen uit de onderstaande lijst. U kunt de bijbehorende apparaatnaam vinden in de accountinstellingen van het apparaat.</string>
@@ -373,8 +348,7 @@
     <string name="never">Nooit</string>
     <string name="new_changelog_notification_message">Klik hier om te zien wat er nieuw is.</string>
     <string name="new_changelog_notification_title">NIEUWE VERSIE GEÏNSTALLEERD</string>
-    <string name="new_device_notification_message">Welkom. De naam van dit apparaat is nu
-    <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">Welkom. De naam van dit apparaat is nu <b>%1$s</b>.</string>
     <string name="new_device_notification_title">NIEUW APPARAAT GEMAAKT</string>
     <string name="new_list">Nieuwe lijst</string>
     <string name="new_multihop_modes_off_to_always">Uw multihopinstelling is gemigreerd van \"Uit\" naar \"Altijd\".</string>

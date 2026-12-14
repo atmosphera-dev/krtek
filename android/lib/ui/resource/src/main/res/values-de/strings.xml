@@ -9,7 +9,7 @@
     <string name="account_time_notification_channel_name">Erinnerungen an die Kontozeit</string>
     <string name="add">Hinzufügen</string>
     <string name="add_30_days_time_x">30 Tage Zeit hinzufügen (%1$s)</string>
-    <string name="add_90_days_time_x">90&#160;Tage Zeit hinzufügen (%1$s)</string>
+    <string name="add_90_days_time_x">90 Tage Zeit hinzufügen (%1$s)</string>
     <string name="add_a_server">Server hinzufügen</string>
     <string name="add_dns_server_dialog_title">DNS-Server hinzufügen</string>
     <string name="add_locations">Standorte hinzufügen</string>
@@ -18,23 +18,20 @@
     <string name="add_time_to_account">Kaufen Sie entweder Guthaben über unsere Seite oder lösen Sie einen Gutschein ein.</string>
     <string name="add_to_list">Zu Liste hinzufügen</string>
     <string name="added_to_your_account">%1$s wurde zu Ihrem Konto hinzugefügt.</string>
-    <string name="adding_method">Methode hinzufügen&#160;…</string>
+    <string name="adding_method">Methode hinzufügen …</string>
     <string name="all">Alle</string>
     <string name="all_applications">Alle Anwendungen</string>
     <string name="all_locations">Alle Standorte</string>
     <string name="all_providers">Alle Anbieter</string>
     <string name="always">Immer</string>
-    <string name="always_on_vpn_error_notification_content">Tunnelverbindung kann nicht gestartet werden. Bitte deaktivieren Sie Always-on VPN für
-    <b>%1$s</b>, bevor Sie Krtek verwenden.</string>
+    <string name="always_on_vpn_error_notification_content">Tunnelverbindung kann nicht gestartet werden. Bitte deaktivieren Sie Always-on VPN für <b>%1$s</b>, bevor Sie Krtek verwenden.</string>
     <string name="always_on_vpn_error_notification_title">Always-on VPN ist %1$s zugeordnet</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Nach dem Update einer VPN-App auf Android 16 kann es vorkommen, dass die VPN-Apps auf diesen Geräten nicht länger auf das Internet zugreifen können.</string>
     <string name="android_16_upgrade_warning_message">Android 16 hat einen bekannten Fehler. Bitte starten Sie Ihr Gerät neu und versuchen Sie es erneut. Um mehr darüber zu erfahren,</string>
     <string name="android_16_upgrade_warning_title">Keine Verbindung möglich?</string>
     <string name="anti_censorship">Anti-Zensur</string>
     <string name="anti_censorship_info_first_paragraph">Diese Methoden können nützlich sein, wenn Sie daran gehindert werden, Mullvad zu erreichen. Wenn „Automatisch“ ausgewählt ist, probiert die App alle Methoden aus, bis eine funktioniert.</string>
-    <string name="anti_censorship_info_second_paragraph">
-        <b>Bitte beachten Sie, dass diese Methoden die Leistung nicht verbessern und möglicherweise zu einem höheren Verbrauch von Systemressourcen und Akku führen.</b>
-    </string>
+    <string name="anti_censorship_info_second_paragraph"><b>Bitte beachten Sie, dass diese Methoden die Leistung nicht verbessern und möglicherweise zu einem höheren Verbrauch von Systemressourcen und Akku führen.</b></string>
     <string name="any">Beliebige</string>
     <string name="api_access_description">Verwaltung und Hinzufügen benutzerdefinierter Methoden für den Zugriff auf die Mullvad-API.</string>
     <string name="api_access_method_info_first_line">Die App muss mit einem Mullvad API-Server kommunizieren, um Sie anzumelden, Serverlisten abzurufen und andere wichtige Vorgänge durchzuführen.</string>
@@ -42,7 +39,7 @@
     <string name="api_access_method_info_second_line">In einigen Netzwerken, in denen verschiedene Arten der Zensur eingesetzt werden, sind die API-Server möglicherweise nicht direkt erreichbar.</string>
     <string name="api_access_method_info_third_line">Mit dieser Funktion können Sie diese Zensur umgehen, indem Sie benutzerdefinierte Wege zum Zugriff auf die API über Proxys und ähnliche Methoden hinzufügen.</string>
     <string name="api_reachable">API erreichbar</string>
-    <string name="api_reachable_adding_method">API erreichbar, Methode hinzufügen&#160;…</string>
+    <string name="api_reachable_adding_method">API erreichbar, Methode hinzufügen …</string>
     <string name="api_unreachable">API nicht erreichbar</string>
     <string name="api_unreachable_save_anyway">API nicht erreichbar, Methode dennoch speichern?</string>
     <string name="app_icon">App-Symbol</string>
@@ -53,8 +50,7 @@
     <string name="app_name_weather">Wetter</string>
     <string name="appearance">Erscheinungsbild</string>
     <string name="appearance_description">Ändern Sie den Titel und das Symbol der Krtek-App auf Ihrem Android-Gerät. Dadurch wird das Symbol für Krtek-bezogene Benachrichtigungen nicht geändert.</string>
-    <string name="appearance_description_warning">
-    <b>Achtung:</b>Die Anwendung wird automatisch geschlossen und muss nach der Auswahl eines neuen Symbols und eines neuen Titels manuell erneut geöffnet werden. Dies hat keine Auswirkungen auf Ihre VPN-Verbindung.</string>
+    <string name="appearance_description_warning"><b>Achtung:</b> Die Anwendung wird automatisch geschlossen und muss nach der Auswahl eines neuen Symbols und eines neuen Titels manuell erneut geöffnet werden. Dies hat keine Auswirkungen auf Ihre VPN-Verbindung.</string>
     <string name="appearance_description_warning_restart">Wenn sich das Symbol und der Titel nach dem Schließen der App immer noch nicht geändert haben, starten Sie das Gerät bitte neu.</string>
     <string name="apply">Anwenden</string>
     <string name="applying_changes">Änderungen werden angewendet …</string>
@@ -66,10 +62,7 @@
     <string name="auto_connect_carousel_first_slide_top_text">Die Einstellungen für die automatische Verbindung und den Sperrmodus finden Sie in den Android-Systemeinstellungen. Folgen Sie dieser Anleitung, um eine oder beide Einstellungen zu aktivieren.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Um die automatische Verbindung zu aktivieren, klicken Sie auf den Kippschalter neben „Always-on VPN“.</string>
     <string name="auto_connect_carousel_second_slide_top_text">Die automatische Verbindung wird in den Android-Systemeinstellungen als „Always-on VPN“ bezeichnet und sorgt dafür, dass Sie ständig mit dem VPN-Tunnel verbunden sind und sich nach einem Neustart automatisch verbinden.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Um den Sperrmodus zu aktivieren, klicken Sie auf den Kippschalter neben „Verbindungen ohne VPN blockieren“.
-    <br />
-    <br />
-    <b>Warnung: Diese Einstellung blockiert ausgeschlossene Apps und die bisherige lokale Netzwerkumgehung bei aktiver VPN-Verbindung. Lokale Regeln für eingeschlossene Apps sind unabhängig davon.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Um den Sperrmodus zu aktivieren, klicken Sie auf den Kippschalter neben „Verbindungen ohne VPN blockieren“.<br /><br /><b>Warnung: Diese Einstellung blockiert ausgeschlossene Apps und die bisherige lokale Netzwerkumgehung bei aktiver VPN-Verbindung. Lokale Regeln für eingeschlossene Apps sind unabhängig davon.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">Der Sperrmodus heißt in den Android-Systemeinstellungen „Verbindungen ohne VPN blockieren“. Dieser trägt dazu bei, Lecks zu minimieren, hat jedoch einige bekannte Einschränkungen. Mehr dazu finden Sie</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">hier</string>
     <string name="automatic">Automatisch</string>
@@ -145,8 +138,7 @@
     <string name="custom_port_dialog_valid_ranges">Gültige Bereiche: %1$s</string>
     <string name="custom_port_input_error_blank">Geben Sie bitte einen Port ein</string>
     <string name="custom_port_input_error_out_of_range">Der Port ist außerhalb des Bereichs</string>
-    <string name="custom_port_recommended_range_first">
-    <b>Achtung:</b>Nicht alle Server unterstützen den gesamten Portbereich.</string>
+    <string name="custom_port_recommended_range_first"><b>Achtung:</b> Nicht alle Server unterstützen den gesamten Portbereich.</string>
     <string name="custom_port_recommended_range_second">Gültiger Bereich für alle Server: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">Der Host des benutzerdefinierten Tunnels konnte nicht aufgelöst werden. Versuchen Sie, Ihre Einstellungen zu ändern.</string>
     <string name="daita_description_slide_1_first_paragraph">Achtung! Dies erhöht den Netzwerkverkehr und wirkt sich auch negativ auf die Geschwindigkeit, die Latenz und den Akkuverbrauch aus. Bei begrenzten Tarifen ist Vorsicht geboten.</string>
@@ -155,19 +147,13 @@
     <string name="daita_description_slide_2_first_paragraph">Wenn ein Beobachter diese Datenpakete überwacht, macht %1$s es für ihn wesentlich schwieriger zu erkennen, welche Websites Sie besuchen oder mit wem Sie kommunizieren.</string>
     <string name="daita_description_slide_2_second_paragraph">%1$s tut dies, indem es Netzwerkrauschen gezielt hinzufügt und alle Netzwerkpakete gleich groß macht.</string>
     <string name="days_were_added_30">30 Tage wurden zu Ihrem Konto hinzugefügt.</string>
-    <string name="days_were_added_90">90&#160;Tage wurden zu Ihrem Konto hinzugefügt.</string>
+    <string name="days_were_added_90">90 Tage wurden zu Ihrem Konto hinzugefügt.</string>
     <string name="delete">Löschen</string>
     <string name="delete_account">Konto löschen</string>
     <string name="delete_account_cant_be_undone">Die Löschung Ihres Kontos kann nicht rückgängig gemacht werden.</string>
-    <string name="delete_account_confirm_first_item">
-        <b>Diese Aktion kann nicht rückgängig gemacht werden.</b>
-    </string>
-    <string name="delete_account_confirm_second_item">
-        <b>Sie verlieren den Zugriff auf dieses Konto auf allen Geräten.</b>
-    </string>
-    <string name="delete_account_confirm_third_item">
-        <b>Das Konto kann nicht wiederhergestellt werden.</b>
-    </string>
+    <string name="delete_account_confirm_first_item"><b>Diese Aktion kann nicht rückgängig gemacht werden.</b></string>
+    <string name="delete_account_confirm_second_item"><b>Sie verlieren den Zugriff auf dieses Konto auf allen Geräten.</b></string>
+    <string name="delete_account_confirm_third_item"><b>Das Konto kann nicht wiederhergestellt werden.</b></string>
     <string name="delete_account_confirmation_check">Durch Anklicken dieses Kästchens akzeptiere ich die mit der Löschung meines Kontos verbundenen Risiken</string>
     <string name="delete_account_confirmation_enter_account_number">Geben Sie Ihre Kontonummer bitte unten ein, um Ihr Mullvad-VPN-Konto zu löschen.</string>
     <string name="delete_account_error">Konto konnte nicht gelöscht werden. Kontaktieren Sie bitte den Support</string>
@@ -181,9 +167,7 @@
     <string name="delete_account_second_item">Jegliche verbleibende Zeit ist ungültig.</string>
     <string name="delete_account_third_item">Rückerstattungen sind nicht möglich.</string>
     <string name="delete_account_unable_to_verify">Die Kontonummer kann nicht verifiziert werden. Wenden Sie sich bitte an den Support</string>
-    <string name="delete_account_warning">
-        <b>Achtung:</b>
-    </string>
+    <string name="delete_account_warning"><b>Achtung:</b></string>
     <string name="delete_custom_list_confirmation_description">„%1$s“ löschen?</string>
     <string name="delete_custom_list_message">„%1$s“ wurde gelöscht</string>
     <string name="delete_list">Liste löschen</string>
@@ -197,7 +181,7 @@
     <string name="device_ip_version_title">Geräte-IP-Version</string>
     <string name="device_name">Gerätename</string>
     <string name="device_name_info_first_paragraph">Dies ist der dem Gerät zugewiesene Name. Jedes Gerät, das in einem Mullvad-Konto angemeldet ist, erhält einen eindeutigen Namen, mit dem Sie es identifizieren können, wenn Sie Ihre Geräte in der App oder auf der Website verwalten.</string>
-    <string name="device_name_info_second_paragraph">Es sind pro Mullvad-Konto bis zu 5&#160;angemeldete Geräte möglich.</string>
+    <string name="device_name_info_second_paragraph">Es sind pro Mullvad-Konto bis zu 5 angemeldete Geräte möglich.</string>
     <string name="device_name_info_third_paragraph">Wenn Sie sich abmelden, werden das Gerät und der Gerätename entfernt. Wenn Sie sich wieder anmelden, erhält das Gerät einen neuen Namen.</string>
     <string name="direct">Direkt</string>
     <string name="direct_only_removed_first_paragraph">Die DAITA-Unteroption „Nur direkt“ wurde entfernt und vereinfacht, um eine Blockierung von Verbindungen zu vermeiden. Wenn DAITA aktiviert ist, können Sie stattdessen diese Option bei der Multihop-Einstellung auswählen.</string>
@@ -219,12 +203,8 @@
     <string name="dns_settings">DNS-Einstellungen</string>
     <string name="dns_settings_description_first_item">Hindert das Gerät daran, bestimmte Domains oder Websites zu kontaktieren, die für die Verbreitung von Werbung, Malware, Trackern und mehr bekannt sind.</string>
     <string name="dns_settings_description_second_item">Sie können entweder unsere integrierten Inhaltssperren verwenden oder einen benutzerdefinierten DNS-Server nutzen. Dies kann bei bestimmten Websites, Diensten und Apps zu Problemen führen.</string>
-    <string name="dns_settings_description_title">
-        <b>DNS-Inhaltssperren</b>
-    </string>
-    <string name="dns_settings_description_warning">
-        <b>Achtung: Die DNS-Einstellungen werden möglicherweise nicht sofort wirksam.</b>
-    </string>
+    <string name="dns_settings_description_title"><b>DNS-Inhaltssperren</b></string>
+    <string name="dns_settings_description_warning"><b>Achtung: Die DNS-Einstellungen werden möglicherweise nicht sofort wirksam.</b></string>
     <string name="dns_settings_issues_first_paragraph">Die DNS-Einstellungen werden möglicherweise nicht sofort wirksam.</string>
     <string name="dns_settings_issues_second_paragraph">Deaktivieren Sie „Privates DNS“ in den %1$s, da dies die DNS-Einstellungen von Mullvad beeinträchtigen kann.</string>
     <string name="duplicate_address_warning">Diese Adresse wurde bereits eingetragen.</string>
@@ -268,7 +248,7 @@
     <string name="failed_to_set_current_unknown_error">Konnte nicht als aktuelle gesetzt werden – Unbekannter Grund</string>
     <string name="faqs_and_guides">Häufig gestellte Fragen &amp; Anleitungen</string>
     <string name="feature_custom_dns">Eigenes DNS</string>
-    <string name="feature_indicators_show_more">%1$s weitere&#160;…</string>
+    <string name="feature_indicators_show_more">%1$s weitere …</string>
     <string name="feature_quantum_resistant">Quantenresistenz</string>
     <string name="filter">Filter</string>
     <string name="foreground_notification_channel_description">Zeigt den aktuellen Status des VPN-Tunnels an</string>
@@ -313,14 +293,10 @@
     <string name="loading_verifying">Kauf verifizieren …</string>
     <string name="local_network_sharing">Teilen im lokalen Netzwerk</string>
     <string name="local_network_sharing_info">Aktivieren Sie diese Option, damit Dienste wie Dateifreigabe, Drucken, Medien-Streaming und Gerätereerkennung funktionieren, während Sie mit dem VPN verbunden sind.</string>
-    <string name="local_network_sharing_info2">
-    <b>Dies kann Ihre Anonymität beeinträchtigen.</b>Aktivieren Sie diese Option nicht in öffentlichen oder nicht vertrauenswürdigen Netzwerken, da Ihr Gerät sonst für andere sichtbar werden könnte.</string>
+    <string name="local_network_sharing_info2"><b>Dies kann Ihre Anonymität beeinträchtigen.</b> Aktivieren Sie diese Option nicht in öffentlichen oder nicht vertrauenswürdigen Netzwerken, da Ihr Gerät sonst für andere sichtbar werden könnte.</string>
     <string name="local_network_sharing_info3">Die App ermöglicht lokalen Multicast- und Broadcast-Netzwerk-Traffic sowie Traffic zu und von privaten IP-Bereichen, um den VPN-Tunnel zu umgehen.</string>
-    <string name="local_network_sharing_info4">
-        <b>Private IP-Bereiche</b>
-    </string>
-    <string name="local_network_sharing_info_block_connections_warning">
-    <b>Achtung:</b>Die bisherige lokale Netzwerkumgehung bei aktiver VPN-Verbindung ist nicht mit „Verbindungen ohne VPN blockieren“ kompatibel. Lokale Regeln sind unabhängig davon.</string>
+    <string name="local_network_sharing_info4"><b>Private IP-Bereiche</b></string>
+    <string name="local_network_sharing_info_block_connections_warning"><b>Achtung:</b> Die bisherige lokale Netzwerkumgehung bei aktiver VPN-Verbindung ist nicht mit „Verbindungen ohne VPN blockieren“ kompatibel. Lokale Regeln sind unabhängig davon.</string>
     <string name="location_added">%1$s (hinzugefügt)</string>
     <string name="location_was_added_to_list">%1$s wurde zu „%2$s“ hinzugefügt</string>
     <string name="location_was_removed_from_list">%1$s wurde von „%2$s“ entfernt</string>
@@ -341,8 +317,7 @@
     <string name="manage_devices_confirm_removal_description_line1">%1$s entfernen?</string>
     <string name="manage_devices_confirm_removal_description_line2">Das Gerät wird aus der Liste entfernt und abgemeldet.</string>
     <string name="manage_devices_description">Lassen Sie all Ihre angemeldeten Geräte anzeigen und verwalten Sie sie. Sie können bis zu fünf Geräte gleichzeitig bei einem Konto haben. Jedes Gerät bekommt beim Anmelden einen Namen, damit Sie sie leicht unterscheiden können.</string>
-    <string name="max_devices_confirm_removal_description">Möchten Sie
-    <b>%1$s</b>wirklich abmelden?</string>
+    <string name="max_devices_confirm_removal_description">Möchten Sie <b>%1$s</b> wirklich abmelden?</string>
     <string name="max_devices_resolved_description">Sie können jetzt mit der Anmeldung auf diesem Gerät fortfahren.</string>
     <string name="max_devices_resolved_title">Super!</string>
     <string name="max_devices_warning_description">Bitte melden Sie sich von mindestens einem Gerät ab, indem Sie es aus der Liste unten entfernen. Sie finden den entsprechenden Gerätenamen unter den Kontoeinstellungen des Geräts.</string>
@@ -373,8 +348,7 @@
     <string name="never">Nie</string>
     <string name="new_changelog_notification_message">Klicken Sie hier, um die Änderungen zu sehen.</string>
     <string name="new_changelog_notification_title">NEUE VERSION INSTALLIERT</string>
-    <string name="new_device_notification_message">Willkommen, dieses Gerät heißt jetzt
-    <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">Willkommen, dieses Gerät heißt jetzt <b>%1$s</b>.</string>
     <string name="new_device_notification_title">NEUES GERÄT ERSTELLT</string>
     <string name="new_list">Neue Liste</string>
     <string name="new_multihop_modes_off_to_always">Ihre Multihop-Einstellung wurde von „Aus“ zu „Immer“ migriert</string>
@@ -453,7 +427,7 @@
     <string name="save">Speichern</string>
     <string name="search">Suche</string>
     <string name="search_no_matches_for_text">Kein Ergebnis für „%1$s“, bitte versuchen Sie einen anderen Suchbegriff</string>
-    <string name="search_placeholder">Suchen nach&#160;…</string>
+    <string name="search_placeholder">Suchen nach …</string>
     <string name="select_location">Ort auswählen</string>
     <string name="separate_filters_title">Filter trennen</string>
     <string name="separate_filters_title_first_paragraph">Filter können nun separat für Eingangs- und Ausgangsstandorte eingestellt werden.</string>
@@ -510,8 +484,8 @@
     <string name="system_network_settings">System-Netzwerkeinstellungen</string>
     <string name="tcp">TCP</string>
     <string name="test_method">Methode testen</string>
-    <string name="testing">Testen&#160;…</string>
-    <string name="testing_name">%1$s testen&#160;…</string>
+    <string name="testing">Testen …</string>
+    <string name="testing_name">%1$s testen …</string>
     <string name="this_field_is_required">Dieses Feld ist erforderlich</string>
     <string name="this_is_already_set_as_current">Diese ist bereits die aktuelle</string>
     <string name="time_added">Zeit hinzugefügt</string>
@@ -537,13 +511,13 @@
     <string name="unsupported_version_description">Ihre Privatsphäre könnte mit dieser nicht unterstützen Version der App gefährdet sein. Bitte aktualisieren Sie sie.</string>
     <string name="update_dns_server_dialog_title">DNS-Server aktualisieren</string>
     <string name="update_list_name">Name der Liste ändern</string>
-    <string name="updating_server_list_in_the_background">Serverliste wird im Hintergrund aktiviert&#160;…</string>
+    <string name="updating_server_list_in_the_background">Serverliste wird im Hintergrund aktiviert …</string>
     <string name="uri_browser_app_not_found">Keine Browser-App installiert, Link konnte nicht geöffnet werden</string>
     <string name="uri_market_app_not_found">Kein Android-App-Store installiert, Link konnte nicht geöffnet werden</string>
     <string name="use_method">Methode verwenden</string>
     <string name="username">Benutzername</string>
     <string name="verification_failed_dialog_message">Wir konnten Ihren letzten Kauf nicht verifizieren. Überprüfen Sie bitte Ihre Internetverbindung und versuchen Sie es erneut. Wenden Sie sich an den Support, falls das Problem weiterhin besteht.</string>
-    <string name="verifying_api_method">API-Methode verifizieren&#160;…</string>
+    <string name="verifying_api_method">API-Methode verifizieren …</string>
     <string name="verifying_purchase">Kauf verifizieren</string>
     <string name="verifying_purchase_error">Kauf konnte nicht verifiziert werden</string>
     <string name="verifying_purchase_recoverable_error">Wir konnten Ihren Kauf nicht verifizieren. Überprüfen Sie bitte Ihre Internetverbindung und versuchen Sie es erneut.</string>

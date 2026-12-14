@@ -24,17 +24,14 @@
     <string name="all_locations">Tüm konumlar</string>
     <string name="all_providers">Tüm hizmet sağlayıcılar</string>
     <string name="always">Her zaman</string>
-    <string name="always_on_vpn_error_notification_content">Tünel bağlantısı başlatılamıyor. Krtek uygulamasını kullanmadan önce lütfen Her zaman açık VPN\'i
-    <b>%1$s</b>için devre dışı bırakın.</string>
+    <string name="always_on_vpn_error_notification_content">Tünel bağlantısı başlatılamıyor. Krtek uygulamasını kullanmadan önce lütfen Her zaman açık VPN\'i <b>%1$s</b> için devre dışı bırakın.</string>
     <string name="always_on_vpn_error_notification_title">Her zaman açık VPN %1$s uygulamasına atandı</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Android 16\'da bir VPN uygulaması güncellendikten sonra, cihazlar VPN uygulamalarının artık internete erişemediği bir duruma geçebilir.</string>
     <string name="android_16_upgrade_warning_message">Android 16\'da bilinen bir sorun mevcut. Lütfen cihazınızı yeniden başlatıp tekrar deneyin. Daha fazla bilgi için</string>
     <string name="android_16_upgrade_warning_title">Bağlanamıyor musunuz?</string>
     <string name="anti_censorship">Sansürü önleme</string>
     <string name="anti_censorship_info_first_paragraph">Bu yöntemler, Mullvad erişiminin engellendiği durumlarda faydalı olabilir. \"Otomatik\" seçeneği ayarlandığında uygulama yöntemlerden biri çalışana kadar tüm yöntemleri dener.</string>
-    <string name="anti_censorship_info_second_paragraph">
-        <b>Bu yöntemlerin performansı iyileştirmediğini ve sistem kullanımı ile pil tüketimini artırabileceğini lütfen göz önünde bulundurun.</b>
-    </string>
+    <string name="anti_censorship_info_second_paragraph"><b>Bu yöntemlerin performansı iyileştirmediğini ve sistem kullanımı ile pil tüketimini artırabileceğini lütfen göz önünde bulundurun.</b></string>
     <string name="any">Tümü</string>
     <string name="api_access_description">Mullvad API\'sine erişim için özel yöntemler ekleyip yönetin.</string>
     <string name="api_access_method_info_first_line">Uygulamanın oturumunuzu açmak, sunucu listelerini almak ve diğer kritik işlemleri yapmak için bir Mullvad API sunucusuyla iletişim kurması gerekir.</string>
@@ -53,8 +50,7 @@
     <string name="app_name_weather">Hava durumu</string>
     <string name="appearance">Görünüm</string>
     <string name="appearance_description">Android cihazınızdaki Krtek uygulamasının başlığını ve simgesini değiştirin. Bu işlem, Krtek ile ilgili bildirimlerin simgesini değiştirmeyecektir.</string>
-    <string name="appearance_description_warning">
-    <b>Dikkat:</b>Uygulama otomatik olarak kapanacağı için yeni bir simge ve başlık seçildikten sonra manuel olarak tekrar açılması gerekecektir. Bu durum VPN bağlantınızı etkilemez.</string>
+    <string name="appearance_description_warning"><b>Dikkat:</b> Uygulama otomatik olarak kapanacağı için yeni bir simge ve başlık seçildikten sonra manuel olarak tekrar açılması gerekecektir. Bu durum VPN bağlantınızı etkilemez.</string>
     <string name="appearance_description_warning_restart">Uygulama kapatıldıktan sonra simge ve başlık hâlâ değişmediyse lütfen cihazı yeniden başlatmayı deneyin.</string>
     <string name="apply">Uygula</string>
     <string name="applying_changes">Değişiklikler uygulanıyor...</string>
@@ -66,10 +62,7 @@
     <string name="auto_connect_carousel_first_slide_top_text">Otomatik Bağlantı ve Kilitleme modu ayarları Android sistem ayarlarında yer alır. Bu ayarlardan birini veya her ikisini de etkinleştirmek için bu kılavuza göz atın.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Otomatik bağlantıyı etkinleştirmek için \"VPN her zaman açık\" seçeneğinin yanındaki düğmeye tıklayın.</string>
     <string name="auto_connect_carousel_second_slide_top_text">Otomatik bağlantı, Android sistem ayarlarında VPN her zaman açık olarak gösterilir ve VPN tüneline sürekli bağlı olmanızı ve yeniden başlatma sonrası otomatik olarak bağlanmanızı sağlar.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Kilitleme modunu etkinleştirmek için \"VPN üzerinden olmayan bağlantıları engelle\" seçeneğinin yanındaki düğmeye tıklayın.
-    <br />
-    <br />
-    <b>Uyarı: Bu ayar, hariç tutulan uygulamaları ve bağlıyken eski yerel ağ VPN atlamasını engeller. Dahil edilen uygulamaların yerel kuralları bağımsızdır.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Kilitleme modunu etkinleştirmek için \"VPN üzerinden olmayan bağlantıları engelle\" seçeneğinin yanındaki düğmeye tıklayın.<br /><br /><b>Uyarı: Bu ayar, hariç tutulan uygulamaları ve bağlıyken eski yerel ağ VPN atlamasını engeller. Dahil edilen uygulamaların yerel kuralları bağımsızdır.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">Android sistem ayarlarında \"Kilitleme modu VPN üzerinden olmayan bağlantıları engelle\" olarak adlandırılmıştır. Bu özellik, sızıntıları en aza indirmeye yardımcı olsa da ayrıntılar konusunda bilgi edinmeniz gereken bazı bilinen sınırlamaları vardır</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">burada</string>
     <string name="automatic">Otomatik</string>
@@ -145,8 +138,7 @@
     <string name="custom_port_dialog_valid_ranges">Geçerli aralıklar: %1$s</string>
     <string name="custom_port_input_error_blank">Lütfen bir port girin</string>
     <string name="custom_port_input_error_out_of_range">Port aralık dışında</string>
-    <string name="custom_port_recommended_range_first">
-    <b>Dikkat:</b>Sadece bazı sunucular tam bağlantı noktası aralığını destekler.</string>
+    <string name="custom_port_recommended_range_first"><b>Dikkat:</b> Sadece bazı sunucular tam bağlantı noktası aralığını destekler.</string>
     <string name="custom_port_recommended_range_second">Tüm sunucular için geçerli aralık: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">Özel tünel ana bilgisayarı çözülemedi. Ayarlarınızı değiştirmeyi deneyin.</string>
     <string name="daita_description_slide_1_first_paragraph">Dikkat: Bu, ağ trafiğini artırır ve hızı, gecikmeyi ve pil kullanımını da olumsuz bir şekilde etkiler. Sınırlı planlarda dikkatli kullanın.</string>
@@ -159,15 +151,9 @@
     <string name="delete">Sil</string>
     <string name="delete_account">Hesabı sil</string>
     <string name="delete_account_cant_be_undone">Hesabınızı silme işlemi geri alınamaz.</string>
-    <string name="delete_account_confirm_first_item">
-        <b>Bu işlem geri alınamaz.</b>
-    </string>
-    <string name="delete_account_confirm_second_item">
-        <b>Tüm cihazlarınızda bu hesaba erişiminizi kaybedeceksiniz.</b>
-    </string>
-    <string name="delete_account_confirm_third_item">
-        <b>Hesap kurtarma mümkün olmayacaktır.</b>
-    </string>
+    <string name="delete_account_confirm_first_item"><b>Bu işlem geri alınamaz.</b></string>
+    <string name="delete_account_confirm_second_item"><b>Tüm cihazlarınızda bu hesaba erişiminizi kaybedeceksiniz.</b></string>
+    <string name="delete_account_confirm_third_item"><b>Hesap kurtarma mümkün olmayacaktır.</b></string>
     <string name="delete_account_confirmation_check">Bu kutuyu işaretleyerek hesabımı silmeyle ilgili riskleri kabul ediyorum</string>
     <string name="delete_account_confirmation_enter_account_number">Mullvad VPN hesabınızı silmek için lütfen aşağıya hesap numaranızı girin.</string>
     <string name="delete_account_error">Hesap silinemedi, lütfen destek ekibiyle iletişime geçin</string>
@@ -181,9 +167,7 @@
     <string name="delete_account_second_item">Kalan süre geçersiz olacaktır.</string>
     <string name="delete_account_third_item">Geri ödeme mümkün olmayacaktır.</string>
     <string name="delete_account_unable_to_verify">Hesap numaranız doğrulanamıyor, lütfen destek ekibiyle iletişime geçin</string>
-    <string name="delete_account_warning">
-        <b>Uyarı:</b>
-    </string>
+    <string name="delete_account_warning"><b>Uyarı:</b></string>
     <string name="delete_custom_list_confirmation_description">\"%1$s\" silinsin mi\"?</string>
     <string name="delete_custom_list_message">\"%1$s\" silindi</string>
     <string name="delete_list">Listeyi sil</string>
@@ -219,12 +203,8 @@
     <string name="dns_settings">DNS ayarları</string>
     <string name="dns_settings_description_first_item">Cihazın, reklamlar, kötü amaçlı yazılımlar, izleyiciler ve daha fazlasını dağıttığı bilinen belirli alan adları veya web siteleriyle iletişim kurmasını engeller.</string>
     <string name="dns_settings_description_second_item">Yerleşik içerik engelleyicilerimizi veya özel bir DNS sunucusu kullanabilirsiniz. Bu durum bazı web sitelerinde, hizmetlerde ve uygulamalarda sorunlara neden olabilir.</string>
-    <string name="dns_settings_description_title">
-        <b>DNS içerik engelleyiciler</b>
-    </string>
-    <string name="dns_settings_description_warning">
-        <b>Dikkat: DNS ayarları hemen geçerli olmayabilir.</b>
-    </string>
+    <string name="dns_settings_description_title"><b>DNS içerik engelleyiciler</b></string>
+    <string name="dns_settings_description_warning"><b>Dikkat: DNS ayarları hemen geçerli olmayabilir.</b></string>
     <string name="dns_settings_issues_first_paragraph">DNS ayarları hemen etkili olmayabilir.</string>
     <string name="dns_settings_issues_second_paragraph">Mullvad’ın DNS ayarlarıyla çakışabileceği için Özel DNS’i %1$s bölümünden kapatın.</string>
     <string name="duplicate_address_warning">Bu adres zaten girilmiş.</string>
@@ -313,14 +293,10 @@
     <string name="loading_verifying">Satın alma işlemi doğrulanıyor...</string>
     <string name="local_network_sharing">Yerel ağ paylaşımı</string>
     <string name="local_network_sharing_info">Dosya paylaşımı, yazdırma, medya akışı ve cihaz keşfi gibi hizmetlerin VPN\'e bağlıyken çalışması için bu özelliği etkinleştirin.</string>
-    <string name="local_network_sharing_info2">
-    <b>Bu durum anonimliğinizi etkileyebilir.</b>Cihazınız başkaları tarafından görülebileceğinden bu özelliği güvenli olmayan veya herkese açık ağlarda etkinleştirmeyin.</string>
+    <string name="local_network_sharing_info2"><b>Bu durum anonimliğinizi etkileyebilir.</b> Cihazınız başkaları tarafından görülebileceğinden bu özelliği güvenli olmayan veya herkese açık ağlarda etkinleştirmeyin.</string>
     <string name="local_network_sharing_info3">Bu uygulama, yerel çok noktaya yayın ve yayın ağ trafiğinin yanı sıra özel IP aralıklarına giden ve bu aralıklardan gelen trafiğin VPN tünelini atlamasına olanak tanır.</string>
-    <string name="local_network_sharing_info4">
-        <b>Özel IP aralıkları</b>
-    </string>
-    <string name="local_network_sharing_info_block_connections_warning">
-    <b>Dikkat:</b>Bağlıyken eski yerel ağ VPN atlaması, \"VPN üzerinden olmayan bağlantıları engelle\" seçeneğiyle uyumlu değildir. Yerel kurallar bağımsızdır.</string>
+    <string name="local_network_sharing_info4"><b>Özel IP aralıkları</b></string>
+    <string name="local_network_sharing_info_block_connections_warning"><b>Dikkat:</b> Bağlıyken eski yerel ağ VPN atlaması, \"VPN üzerinden olmayan bağlantıları engelle\" seçeneğiyle uyumlu değildir. Yerel kurallar bağımsızdır.</string>
     <string name="location_added">%1$s (eklendi)</string>
     <string name="location_was_added_to_list">%1$s, \"%2$s\" listesine eklendi</string>
     <string name="location_was_removed_from_list">%1$s, \"%2$s\" listesinden kaldırıldı</string>
@@ -341,8 +317,7 @@
     <string name="manage_devices_confirm_removal_description_line1">%1$s kaldırılsın mı?</string>
     <string name="manage_devices_confirm_removal_description_line2">Cihaz listeden kaldırılacak ve oturum kapatılacak.</string>
     <string name="manage_devices_description">Oturum açtığınız tüm cihazları görüntüleyin ve yönetin. Bir hesapta aynı anda en fazla 5 cihaz bulunabilir. Kolayca ayırt edebilmeniz için her cihaza giriş sırasında bir ad atanır.</string>
-    <string name="max_devices_confirm_removal_description">
-    <b>%1$s</b>adlı cihazdan çıkış yapmak istediğinizden emin misiniz?</string>
+    <string name="max_devices_confirm_removal_description"><b>%1$s</b> adlı cihazdan çıkış yapmak istediğinizden emin misiniz?</string>
     <string name="max_devices_resolved_description">Artık bu cihazda oturum açmaya devam edebilirsiniz.</string>
     <string name="max_devices_resolved_title">Süper!</string>
     <string name="max_devices_warning_description">Lütfen aşağıdaki listeden en az bir cihazı kaldırarak çıkış yapın. İlgili cihaz adını cihazın Hesap ayarları altında bulabilirsiniz.</string>
@@ -373,8 +348,7 @@
     <string name="never">Asla</string>
     <string name="new_changelog_notification_message">Yenilikleri incelemek için buraya tıklayın.</string>
     <string name="new_changelog_notification_title">YENİ SÜRÜM YÜKLENDİ</string>
-    <string name="new_device_notification_message">Hoş geldiniz, bu cihazın yeni adı artık
-    <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">Hoş geldiniz, bu cihazın yeni adı artık <b>%1$s</b>.</string>
     <string name="new_device_notification_title">YENİ CİHAZ OLUŞTURULDU</string>
     <string name="new_list">Yeni liste</string>
     <string name="new_multihop_modes_off_to_always">Çoklu geçiş ayarınız “Kapalı” yerine “Her zaman” olarak ayarlandı</string>
