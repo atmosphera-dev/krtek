@@ -24,17 +24,14 @@
     <string name="all_locations">Усі розташування</string>
     <string name="all_providers">Усі провайдери</string>
     <string name="always">Завжди</string>
-    <string name="always_on_vpn_error_notification_content">Не вдалося запустити тунельне з’єднання. Вимкніть опцію «Завжди увімкнений VPN» для
-    <b>%1$s</b>перед використанням застосунку Krtek.</string>
+    <string name="always_on_vpn_error_notification_content">Не вдалося запустити тунельне з’єднання. Вимкніть опцію «Завжди увімкнений VPN» для <b>%1$s</b> перед використанням застосунку Krtek.</string>
     <string name="always_on_vpn_error_notification_title">Опція «Завжди увімкнений VPN» призначена для %1$s</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Після оновлення VPN-застосунку на Android 16 на деяких пристроях VPN-застосунки можуть перестати отримувати доступ до Інтернету.</string>
     <string name="android_16_upgrade_warning_message">В Android 16 є відома проблема. Перезапустіть пристрій і спробуйте ще раз. Щоб дізнатися більше,</string>
     <string name="android_16_upgrade_warning_title">Не можете підключитися?</string>
     <string name="anti_censorship">Обхід цензури</string>
     <string name="anti_censorship_info_first_paragraph">Ці методи можуть бути корисними в ситуаціях, коли у вас заблоковано доступ до Mullvad. Якщо вибрано «Автоматично», застосунок намагатиметься використовувати всі методи, доки один із них не спрацює.</string>
-    <string name="anti_censorship_info_second_paragraph">
-        <b>Зауважте, що ці методи не покращують продуктивності й можуть збільшити навантаження на систему та споживання заряду батареї.</b>
-    </string>
+    <string name="anti_censorship_info_second_paragraph"><b>Зауважте, що ці методи не покращують продуктивності й можуть збільшити навантаження на систему та споживання заряду батареї.</b></string>
     <string name="any">Усі</string>
     <string name="api_access_description">Додавайте користувацькі методи доступу до Mullvad API і керуйте ними.</string>
     <string name="api_access_method_info_first_line">Застосунку потрібне з’єднання з API-сервером Mullvad, щоб увійти в обліковий запис, отримати список серверів і виконати інші критично важливі дії.</string>
@@ -53,8 +50,7 @@
     <string name="app_name_weather">Погода</string>
     <string name="appearance">Зовнішній вигляд</string>
     <string name="appearance_description">Змініть назву й значок застосунку Krtek на своєму пристрої Android. Це не вплине на значок сповіщень, пов’язаних із застосунком Krtek.</string>
-    <string name="appearance_description_warning">
-    <b>Увага:</b>після вибору нового значка й назви застосунок автоматично закриється і повинен бути ввімкнений вручну. Це не вплине на ваше VPN-з’єднання.</string>
+    <string name="appearance_description_warning"><b>Увага:</b> після вибору нового значка й назви застосунок автоматично закриється і повинен бути ввімкнений вручну. Це не вплине на ваше VPN-з’єднання.</string>
     <string name="appearance_description_warning_restart">Якщо значок і назва не зміняться після закриття застосунку, спробуйте перезапустити пристрій.</string>
     <string name="apply">Застосувати</string>
     <string name="applying_changes">Зміни застосовуються…</string>
@@ -66,10 +62,7 @@
     <string name="auto_connect_carousel_first_slide_top_text">Налаштування автопідключення та режиму блокування можна знайти в системних налаштуваннях Android. Скористайтеся цією інструкцією, щоб увімкнути один або обидва параметри.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Щоб увімкнути автопідключення, натисніть перемикач поруч із пунктом «Завжди увімкнений VPN».</string>
     <string name="auto_connect_carousel_second_slide_top_text">В налаштуваннях системи Android автопідключення називається «Завжди увімкнений VPN». Ця функція підтримує постійне з’єднання з VPN-тунелем і автоматично відновлює підключення після перезавантаження.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Щоб увімкнути режим блокування, натисніть перемикач поряд із пунктом «Блокувати з’єднання без VPN».
-    <br />
-    <br />
-    <b>Увага: цей параметр блокує виключені застосунки та попередній обхід VPN для локальної мережі під час підключення. Локальні правила для включених застосунків працюють незалежно.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Щоб увімкнути режим блокування, натисніть перемикач поряд із пунктом «Блокувати з’єднання без VPN».<br /><br /><b>Увага: цей параметр блокує виключені застосунки та попередній обхід VPN для локальної мережі під час підключення. Локальні правила для включених застосунків працюють незалежно.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">У системних налаштуваннях Android режим блокування називається «Блокувати з’єднання без VPN». Він допомагає мінімізувати витоки, хоча має деякі обмеження, про які ви можете прочитати</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">тут</string>
     <string name="automatic">Автоматично</string>
@@ -145,8 +138,7 @@
     <string name="custom_port_dialog_valid_ranges">Допустимі діапазони: %1$s</string>
     <string name="custom_port_input_error_blank">Введіть порт</string>
     <string name="custom_port_input_error_out_of_range">Значення порту за межами допустимого діапазону</string>
-    <string name="custom_port_recommended_range_first">
-    <b>Увага:</b>повний діапазон портів підтримують лише деякі сервери.</string>
+    <string name="custom_port_recommended_range_first"><b>Увага:</b> повний діапазон портів підтримують лише деякі сервери.</string>
     <string name="custom_port_recommended_range_second">Допустимий діапазон для всіх серверів: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">Не вдається перетворити адресу хоста користувацького тунелю на IP. Змініть налаштування та спробуйте знову.</string>
     <string name="daita_description_slide_1_first_paragraph">Увага: це збільшує мережевий трафік і негативно впливає на швидкість, збільшує затримки й зменшує час роботи батареї. Використовуйте обережно в разі обмежених тарифних планів.</string>
@@ -159,15 +151,9 @@
     <string name="delete">Видалити</string>
     <string name="delete_account">Видалити обліковий запис</string>
     <string name="delete_account_cant_be_undone">Видалення облікового запису не можна скасувати.</string>
-    <string name="delete_account_confirm_first_item">
-        <b>Цю дію не можна скасувати.</b>
-    </string>
-    <string name="delete_account_confirm_second_item">
-        <b>Ви втратите доступ до цього облікового запису на всіх пристроях.</b>
-    </string>
-    <string name="delete_account_confirm_third_item">
-        <b>Відновлення облікового запису буде неможливим.</b>
-    </string>
+    <string name="delete_account_confirm_first_item"><b>Цю дію не можна скасувати.</b></string>
+    <string name="delete_account_confirm_second_item"><b>Ви втратите доступ до цього облікового запису на всіх пристроях.</b></string>
+    <string name="delete_account_confirm_third_item"><b>Відновлення облікового запису буде неможливим.</b></string>
     <string name="delete_account_confirmation_check">Поставивши прапорець, я приймаю ризики пов’язані з видаленням облікового запису</string>
     <string name="delete_account_confirmation_enter_account_number">Щоб видалити свій обліковий запис Mullvad VPN, введіть номер облікового запису нижче.</string>
     <string name="delete_account_error">Не вдалося видалити обліковий запис, зверніться до служби підтримки</string>
@@ -181,9 +167,7 @@
     <string name="delete_account_second_item">Час, що залишився, буде анульовано.</string>
     <string name="delete_account_third_item">Ви не зможете повернути кошти.</string>
     <string name="delete_account_unable_to_verify">Не вдалося перевірити номер облікового запису, зверніться до служби підтримки</string>
-    <string name="delete_account_warning">
-        <b>Увага:</b>
-    </string>
+    <string name="delete_account_warning"><b>Увага:</b></string>
     <string name="delete_custom_list_confirmation_description">Видалити «%1$s»?</string>
     <string name="delete_custom_list_message">Видалено «%1$s»</string>
     <string name="delete_list">Видалити список</string>
@@ -202,7 +186,7 @@
     <string name="direct">Напряму</string>
     <string name="direct_only_removed_first_paragraph">Опцію DAITA «Тільки напряму» видалено, щоб спростити налаштування та уникнути блокування підключень. Тепер, коли функція DAITA увімкнена, потрібне підключення налаштовується за допомогою режиму подвійного входу.</string>
     <string name="direct_only_removed_second_paragraph">Якщо для подвійного входу вибрано режим «За потреби», застосунок може використовувати додатковий сервер, щоб забезпечити підключення до вибраного розташування за допомогою DAITA.</string>
-    <string name="direct_only_removed_third_paragraph">Якщо для подвійного входу вибрано режим «Завжди»&#160;або «Ніколи», сервер DAITA необхідно вибрати вручну.</string>
+    <string name="direct_only_removed_third_paragraph">Якщо для подвійного входу вибрано режим «Завжди» або «Ніколи», сервер DAITA необхідно вибрати вручну.</string>
     <string name="direct_only_removed_title">Опцію «Тільки напряму» вилучено</string>
     <string name="disable_multihop">Вимкнути подвійний VPN</string>
     <string name="disable_recents">Вимкнути нещодавні</string>
@@ -219,12 +203,8 @@
     <string name="dns_settings">Налаштування DNS</string>
     <string name="dns_settings_description_first_item">Запобігає підключенню пристрою до певних доменів або вебсайтів, відомих поширенням реклами, шкідливих програм, трекерів тощо.</string>
     <string name="dns_settings_description_second_item">Ви можете використовувати наші вбудовані блокувальники контенту або власний DNS-сервер. Це може викликати проблеми в роботі деяких сайтів, сервісів і застосунків.</string>
-    <string name="dns_settings_description_title">
-        <b>DNS-блокувальники контенту</b>
-    </string>
-    <string name="dns_settings_description_warning">
-        <b>Увага: налаштування DNS можуть не зразу набути чинності.</b>
-    </string>
+    <string name="dns_settings_description_title"><b>DNS-блокувальники контенту</b></string>
+    <string name="dns_settings_description_warning"><b>Увага: налаштування DNS можуть не зразу набути чинності.</b></string>
     <string name="dns_settings_issues_first_paragraph">Налаштування DNS можуть не зразу набути чинності.</string>
     <string name="dns_settings_issues_second_paragraph">Вимкніть Приватний DNS в розділі «%1$s», оскільки він може впливати на параметри DNS Mullvad.</string>
     <string name="duplicate_address_warning">Цю адресу вже введено.</string>
@@ -313,14 +293,10 @@
     <string name="loading_verifying">Покупка перевіряється…</string>
     <string name="local_network_sharing">Обмін даними в локальній мережі</string>
     <string name="local_network_sharing_info">Увімкніть цю функцію, щоб під час використання VPN були доступні спільний доступ до файлів, друк, потокове передавання мультимедіа та виявлення пристроїв.</string>
-    <string name="local_network_sharing_info2">
-    <b>Це може негативно вплинути на вашу анонімність.</b>Не вмикайте цю функцію в загальнодоступних і ненадійних мережах, оскільки, можливо, ваш пристрій зможуть бачити інші користувачі.</string>
+    <string name="local_network_sharing_info2"><b>Це може негативно вплинути на вашу анонімність.</b> Не вмикайте цю функцію в загальнодоступних і ненадійних мережах, оскільки, можливо, ваш пристрій зможуть бачити інші користувачі.</string>
     <string name="local_network_sharing_info3">Застосунок дозволяє локальному мультикастовому та широкомовним трафікам, а також трафіку до діапазонів приватних IP-адрес і з них обходити VPN-тунель.</string>
-    <string name="local_network_sharing_info4">
-        <b>Діапазони приватних IP-адрес</b>
-    </string>
-    <string name="local_network_sharing_info_block_connections_warning">
-    <b>Увага:</b>попередній обхід VPN для локальної мережі під час підключення несумісний із функцією «Блокувати зʼєднання без VPN». Локальні правила працюють незалежно.</string>
+    <string name="local_network_sharing_info4"><b>Діапазони приватних IP-адрес</b></string>
+    <string name="local_network_sharing_info_block_connections_warning"><b>Увага:</b> попередній обхід VPN для локальної мережі під час підключення несумісний із функцією «Блокувати зʼєднання без VPN». Локальні правила працюють незалежно.</string>
     <string name="location_added">%1$s (додано)</string>
     <string name="location_was_added_to_list">Розташування %1$s додано до списку «%2$s»</string>
     <string name="location_was_removed_from_list">Розташування %1$s вилучено зі списку «%2$s»</string>
@@ -341,8 +317,7 @@
     <string name="manage_devices_confirm_removal_description_line1">Вилучити %1$s?</string>
     <string name="manage_devices_confirm_removal_description_line2">Ви вийдете з облікового запису на цьому пристрої, і його буде вилучено зі списку.</string>
     <string name="manage_devices_description">Переглядайте пристрої, на яких виконано вхід у ваш обліковий запис, і керуйте ними. Їх одночасно може бути до 5. Кожному пристрою під час входу надається ім’я, щоб їх було легше розрізняти.</string>
-    <string name="max_devices_confirm_removal_description">Справді вийти з облікового запису на пристрої
-    <b>%1$s</b>?</string>
+    <string name="max_devices_confirm_removal_description">Справді вийти з облікового запису на пристрої <b>%1$s</b>?</string>
     <string name="max_devices_resolved_description">Тепер можна ввійти в обліковий запис на цьому пристрої.</string>
     <string name="max_devices_resolved_title">Чудово!</string>
     <string name="max_devices_warning_description">Вийдіть хоча б з одного пристрою, вилучивши його зі списку нижче. Ім’я відповідного пристрою можна знайти в налаштуваннях облікового запису пристрою.</string>
@@ -373,8 +348,7 @@
     <string name="never">Ніколи</string>
     <string name="new_changelog_notification_message">Натисніть тут, щоб дізнатися, що нового.</string>
     <string name="new_changelog_notification_title">УСТАНОВЛЕНО НОВУ ВЕРСІЮ</string>
-    <string name="new_device_notification_message">Ласкаво просимо! Цей пристрій тепер називається
-    <b>«%1$s»</b>.</string>
+    <string name="new_device_notification_message">Ласкаво просимо! Цей пристрій тепер називається <b>«%1$s»</b>.</string>
     <string name="new_device_notification_title">СТВОРЕНО НОВИЙ ПРИСТРІЙ</string>
     <string name="new_list">Новий список</string>
     <string name="new_multihop_modes_off_to_always">Налаштування подвійного VPN змінено з «Вимкнено» на «Завжди»</string>
@@ -382,7 +356,7 @@
     <string name="new_multihop_modes_off_to_when_needed">Налаштування подвійного VPN змінено з «Вимкнено» на «За потреби»</string>
     <string name="new_multihop_modes_on_to_always">Налаштування подвійного VPN змінено з «Увімкнено» на «Завжди»</string>
     <string name="new_multihop_modes_title">Нові режими подвійного VPN</string>
-    <string name="new_multihop_nodes_always_description">Подвійний вхід ввімкнено. Ваше підключення проходить через сервер входу, а потім —&#160;через сервер у вибраному розташуванні.</string>
+    <string name="new_multihop_nodes_always_description">Подвійний вхід ввімкнено. Ваше підключення проходить через сервер входу, а потім — через сервер у вибраному розташуванні.</string>
     <string name="new_multihop_nodes_never_description">Подвійний вхід вимкнено. Щоб установити зʼєднання, вибране розташування повинно підтримувати всі активні параметри.</string>
     <string name="next">Далі</string>
     <string name="next_with_icon">Далі %1$s</string>

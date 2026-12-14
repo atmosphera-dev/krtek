@@ -24,17 +24,14 @@
     <string name="all_locations">Kaikki sijainnit</string>
     <string name="all_providers">Kaikki palveluntarjoajat</string>
     <string name="always">Aina</string>
-    <string name="always_on_vpn_error_notification_content">Tunneliyhteyden käynnistäminen ei onnistu. Poista aina päällä oleva VPN käytöstä sovellukselle
-    <b>%1$s</b>ennen Krtek-sovelluksen käyttämistä.</string>
+    <string name="always_on_vpn_error_notification_content">Tunneliyhteyden käynnistäminen ei onnistu. Poista aina päällä oleva VPN käytöstä sovellukselle <b>%1$s</b> ennen Krtek-sovelluksen käyttämistä.</string>
     <string name="always_on_vpn_error_notification_title">%1$s on määritetty aina päällä olevan VPN:n asetukseksi</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Kun VPN-sovellus päivitetään Android 16:ssa, laitteen saattavat päätyä tilaan, jossa VPN-sovellukset eivät voi enää muodostaa yhteyttä internetiin.</string>
     <string name="android_16_upgrade_warning_message">Android 16:ssa on tunnettu ongelma. Käynnistä laitteesi uudelleen ja yritä uudelleen. Saat lisätietoja</string>
     <string name="android_16_upgrade_warning_title">Eikö yhteyden muodostaminen onnistu?</string>
     <string name="anti_censorship">Sensuurinesto</string>
     <string name="anti_censorship_info_first_paragraph">Nämä tavat voivat olla hyödyllisiä tilanteissa, joissa sinua on estetty pääsemästä Mullvadiin. Kun \"automaattinen\" valitaan, sovellus kokeilee kaikkia tapoja, kunnes jokin niistä toimii.</string>
-    <string name="anti_censorship_info_second_paragraph">
-        <b>Huomioithan, että nämä tavat eivät paranna suorituskykyä ja voivat lisätä järjestelmän käyttöastetta ja akun käyttöä.</b>
-    </string>
+    <string name="anti_censorship_info_second_paragraph"><b>Huomioithan, että nämä tavat eivät paranna suorituskykyä ja voivat lisätä järjestelmän käyttöastetta ja akun käyttöä.</b></string>
     <string name="any">Mikä tahansa</string>
     <string name="api_access_description">Hallitse ja lisää mukautettuja menetelmiä Mullvadin ohjelmointirajapinnan käyttämiseksi.</string>
     <string name="api_access_method_info_first_line">Sovelluksen on kommunikoitava Mullvadin ohjelmointirajapinnan palvelimen kanssa, jotta sinut voidaan kirjata sisään, palvelinluetteloiden hakemiseksi sekä muiden tärkeiden toimintojen suorittamiseksi.</string>
@@ -53,8 +50,7 @@
     <string name="app_name_weather">Sää</string>
     <string name="appearance">Ulkoasu</string>
     <string name="appearance_description">Vaihda Krtek-sovelluksen otsikko ja kuvake Android-laitteellasi. Krtek-sovellukseen liittyvien ilmoitusten kuvake ei muutu.</string>
-    <string name="appearance_description_warning">
-    <b>Huomio:</b>Sovellus sulkeutuu automaattisesti uuden kuvakkeen ja otsikon valitsemisen jälkeen, ja se täytyy avata uudelleen manuaalisesti. Tämä ei vaikuta VPN-yhteyteesi.</string>
+    <string name="appearance_description_warning"><b>Huomio:</b> Sovellus sulkeutuu automaattisesti uuden kuvakkeen ja otsikon valitsemisen jälkeen, ja se täytyy avata uudelleen manuaalisesti. Tämä ei vaikuta VPN-yhteyteesi.</string>
     <string name="appearance_description_warning_restart">Jos kuvake ja otsikko eivät vaihdu sovelluksen sulkemisen jälkeenkään, kokeile käynnistää laite uudelleen.</string>
     <string name="apply">Ota käyttöön</string>
     <string name="applying_changes">Muutoksia otetaan käyttöön...</string>
@@ -66,10 +62,7 @@
     <string name="auto_connect_carousel_first_slide_top_text">Automaattisen yhdistämisen ja lukitustilan asetukset löytyvät Androidin järjestelmäasetuksista. Voit ottaa jommankumman tai molemmat käyttöön tämän oppaan ohjeilla.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Ota automaattinen yhteyden muodostus käyttöön napsauttamalla \"Aina päällä oleva VPN\" -kohdan vieressä olevaa valintapainiketta.</string>
     <string name="auto_connect_carousel_second_slide_top_text">Automaattista yhdistämistä kutsutaan aina päällä olevaksi VPN-yhteydeksi Androidin järjestelmäasetuksissa. Se varmistaa, että olet jatkuvasti yhteydessä VPN-tunneliin, sekä muodostaa yhteyden automaattisesti aina uudelleenkäynnistyksen jälkeen.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Ota lukitustila käyttöön napsauttamalla kohdan \"Estä yhteydet ilman VPN:ää\" vieressä olevaa kytkintä.
-    <br />
-    <br />
-    <b>Varoitus: Tämä asetus estää pois suljetut sovellukset ja aiemman lähiverkon VPN-ohituksen yhteyden aikana. Mukana olevien sovellusten paikalliset säännöt ovat erillisiä.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Ota lukitustila käyttöön napsauttamalla kohdan \"Estä yhteydet ilman VPN:ää\" vieressä olevaa kytkintä.<br /><br /><b>Varoitus: Tämä asetus estää pois suljetut sovellukset ja aiemman lähiverkon VPN-ohituksen yhteyden aikana. Mukana olevien sovellusten paikalliset säännöt ovat erillisiä.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">Lukitustila löytyy Android-järjestelmäasetuksista nimellä \"Estä yhteydet ilman VPN:ää\". Lukitustila auttaa minimoimaan vuodot, mutta siihen liittyy myös muutamia tunnettuja rajoituksia. Voit lukea niistä lisää</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">täältä</string>
     <string name="automatic">Automaattinen</string>
@@ -145,8 +138,7 @@
     <string name="custom_port_dialog_valid_ranges">Kelvolliset portit: %1$s</string>
     <string name="custom_port_input_error_blank">Syötä portti</string>
     <string name="custom_port_input_error_out_of_range">Portti on alueen ulkopuolella</string>
-    <string name="custom_port_recommended_range_first">
-    <b>Huomio:</b>vain tietyt palvelimet tukevat koko porttiväliä.</string>
+    <string name="custom_port_recommended_range_first"><b>Huomio:</b> vain tietyt palvelimet tukevat koko porttiväliä.</string>
     <string name="custom_port_recommended_range_second">Kelvollinen väli kaikille palvelimille: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">Muokatun tunnelin isännän selvittäminen ei onnistu. Kokeile muuttaa asetuksiasi.</string>
     <string name="daita_description_slide_1_first_paragraph">Huomio: Toiminto kasvattaa verkkoliikennettä ja vaikuttaa sen vuoksi negatiivisesti sekä nopeuteen, viiveeseen että akun kulumiseen. Käytä harkiten, kun datasopimuksesi on rajoitettu.</string>
@@ -159,15 +151,9 @@
     <string name="delete">Poista</string>
     <string name="delete_account">Poista tili</string>
     <string name="delete_account_cant_be_undone">Tilisi poistamista ei voi kumota.</string>
-    <string name="delete_account_confirm_first_item">
-        <b>Tätä toimintoa ei voi kumota.</b>
-    </string>
-    <string name="delete_account_confirm_second_item">
-        <b>Menetät pääsyn tälle tilille kaikilla laitteilla.</b>
-    </string>
-    <string name="delete_account_confirm_third_item">
-        <b>Tilin palauttaminen ei ole mahdollista.</b>
-    </string>
+    <string name="delete_account_confirm_first_item"><b>Tätä toimintoa ei voi kumota.</b></string>
+    <string name="delete_account_confirm_second_item"><b>Menetät pääsyn tälle tilille kaikilla laitteilla.</b></string>
+    <string name="delete_account_confirm_third_item"><b>Tilin palauttaminen ei ole mahdollista.</b></string>
     <string name="delete_account_confirmation_check">Valitsemalla tämän ruudun hyväksyn tilini poistamiseen liittyvät riskit</string>
     <string name="delete_account_confirmation_enter_account_number">Poista Mullvad VPN -tilisi antamalla tilinumerosi alla.</string>
     <string name="delete_account_error">Tilin poistaminen epäonnistui. Ota yhteyttä tukeen.</string>
@@ -181,9 +167,7 @@
     <string name="delete_account_second_item">Jäljellä oleva käyttöaika mitätöityy.</string>
     <string name="delete_account_third_item">Hyvitykset eivät ole mahdollisia.</string>
     <string name="delete_account_unable_to_verify">Tilin numeron vahvistaminen ei onnistu. Ota yhteyttä tukeen.</string>
-    <string name="delete_account_warning">
-        <b>Varoitus:</b>
-    </string>
+    <string name="delete_account_warning"><b>Varoitus:</b></string>
     <string name="delete_custom_list_confirmation_description">Poistetaanko \"%1$s\"?</string>
     <string name="delete_custom_list_message">\"%1$s\" poistettiin</string>
     <string name="delete_list">Poista luettelo</string>
@@ -219,12 +203,8 @@
     <string name="dns_settings">DNS-asetukset</string>
     <string name="dns_settings_description_first_item">Estää laitetta ottamasta yhteyttä tiettyihin verkkotunnuksiin ja sivustoihin, jotka tunnetaan mainosten, haittaohjelmien, seurantaohjelmien tai muiden vastaavien jakelijoina.</string>
     <string name="dns_settings_description_second_item">Voit käyttää sisäänrakennettuja sisällönestotoimintojamme tai mukautettua DNS-palvelinta. Tämä saattaa aiheuttaa ongelmia tietyillä verkkosivustoilla sekä tietyissä palveluissa ja sovelluksissa.</string>
-    <string name="dns_settings_description_title">
-        <b>DNS-sisällönestotoiminnot</b>
-    </string>
-    <string name="dns_settings_description_warning">
-        <b>Huomio: uudet DNS-asetukset eivät välttämättä astu voimaan välittömästi.</b>
-    </string>
+    <string name="dns_settings_description_title"><b>DNS-sisällönestotoiminnot</b></string>
+    <string name="dns_settings_description_warning"><b>Huomio: uudet DNS-asetukset eivät välttämättä astu voimaan välittömästi.</b></string>
     <string name="dns_settings_issues_first_paragraph">Uudet DNS-asetukset eivät välttämättä astu voimaan välittömästi.</string>
     <string name="dns_settings_issues_second_paragraph">Poista yksityinen DNS käytöstä %1$s, sillä se saattaa häiritä Mullvadin DNS-asetuksia.</string>
     <string name="duplicate_address_warning">Tämä osoite on annettu jo.</string>
@@ -313,14 +293,10 @@
     <string name="loading_verifying">Ostosta vahvistetaan...</string>
     <string name="local_network_sharing">Paikallisen verkon jakaminen</string>
     <string name="local_network_sharing_info">Tätä asetusta käyttämällä palvelut, kuten tiedostojen jakaminen, tulostaminen, median suoratoisto ja laitteiden havaitseminen toimivat, kun olet yhteydessä VPN:ään.</string>
-    <string name="local_network_sharing_info2">
-    <b>Tämä saattaa vaikuttaa anonymiteettiisi.</b>Vältä asetuksen käyttämistä julkisissa tai epäluotettavissa verkoissa, sillä laitteesi saattaa näkyä muille.</string>
+    <string name="local_network_sharing_info2"><b>Tämä saattaa vaikuttaa anonymiteettiisi.</b> Vältä asetuksen käyttämistä julkisissa tai epäluotettavissa verkoissa, sillä laitteesi saattaa näkyä muille.</string>
     <string name="local_network_sharing_info3">Sovellus sallii VPN-tunnelin ohittamisen paikalliselle lähetys- ja monilähetysverkkoliikenteelle sekä liikenteelle yksityisille IP-alueille ja yksityisiltä IP-alueilta.</string>
-    <string name="local_network_sharing_info4">
-        <b>Yksityiset IP-alueet</b>
-    </string>
-    <string name="local_network_sharing_info_block_connections_warning">
-    <b>Huomio:</b>aiempi lähiverkon VPN-ohitus yhteyden aikana ei sovi yhteen Estä yhteydet ilman VPN:ää -asetuksen kanssa. Paikalliset säännöt ovat erillisiä.</string>
+    <string name="local_network_sharing_info4"><b>Yksityiset IP-alueet</b></string>
+    <string name="local_network_sharing_info_block_connections_warning"><b>Huomio:</b> aiempi lähiverkon VPN-ohitus yhteyden aikana ei sovi yhteen Estä yhteydet ilman VPN:ää -asetuksen kanssa. Paikalliset säännöt ovat erillisiä.</string>
     <string name="location_added">%1$s (lisätty)</string>
     <string name="location_was_added_to_list">%1$s lisättiin luetteloon \"%2$s\"</string>
     <string name="location_was_removed_from_list">%1$s poistettiin luettelosta \"%2$s\"</string>
@@ -341,8 +317,7 @@
     <string name="manage_devices_confirm_removal_description_line1">Poistetaanko %1$s?</string>
     <string name="manage_devices_confirm_removal_description_line2">Laite poistetaan luettelosta ja kirjataan ulos.</string>
     <string name="manage_devices_description">Tarkastele ja hallitse kaikkia kirjautuneita laitteitasi. Sinulla voi olla enintään viisi laitetta yhdellä tilillä samaan aikaan. Jokainen laite saa nimen, kun se kirjataan sisään, jotta erotat ne helposti.</string>
-    <string name="max_devices_confirm_removal_description">Haluatko varmasti kirjata laitteen
-    <b>%1$s</b>ulos?</string>
+    <string name="max_devices_confirm_removal_description">Haluatko varmasti kirjata laitteen <b>%1$s</b> ulos?</string>
     <string name="max_devices_resolved_description">Voit nyt jatkaa kirjautumista tällä laitteella.</string>
     <string name="max_devices_resolved_title">Mahtavaa!</string>
     <string name="max_devices_warning_description">Kirjaudu ulos vähintään yhdestä luettelon laitteesta poistamalla se. Löydät vastaavan laitteen nimen laitteen tiliasetuksista.</string>
@@ -373,8 +348,7 @@
     <string name="never">Ei koskaan</string>
     <string name="new_changelog_notification_message">Katso uudet ominaisuudet napsauttamalla tästä.</string>
     <string name="new_changelog_notification_title">UUSI VERSIO ASENNETTIIN</string>
-    <string name="new_device_notification_message">Tervetuloa! Tämän laitteen nimi on nyt
-    <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">Tervetuloa! Tämän laitteen nimi on nyt <b>%1$s</b>.</string>
     <string name="new_device_notification_title">UUSI LAITE LUOTIIN</string>
     <string name="new_list">Uusi luettelo</string>
     <string name="new_multihop_modes_off_to_always">Multihop-asetuksesi siirrettiin \"pois päältä\" -tilasta \"aina\"-tilaan</string>

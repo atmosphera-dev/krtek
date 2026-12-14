@@ -24,17 +24,14 @@
     <string name="all_locations">Alle steder</string>
     <string name="all_providers">Alle leverandører</string>
     <string name="always">Alltid</string>
-    <string name="always_on_vpn_error_notification_content">Kunne ikke starte tunneltilkobling. Deaktiver VPN som alltid er på, for
-    <b>%1$s</b>før du bruker Krtek.</string>
+    <string name="always_on_vpn_error_notification_content">Kunne ikke starte tunneltilkobling. Deaktiver VPN som alltid er på, for <b>%1$s</b> før du bruker Krtek.</string>
     <string name="always_on_vpn_error_notification_title">VPN som alltid er på, er tilordnet %1$s</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Etter å ha oppdatert en VPN-app på Android 16, kan enhetene havne i en tilstand der VPN-appene ikke lenger får tilgang til internett.</string>
     <string name="android_16_upgrade_warning_message">Android 16 har en kjent feil. Start enheten på nytt og prøv igjen. For å finne ut mer,</string>
     <string name="android_16_upgrade_warning_title">Får du ikke koblet til?</string>
     <string name="anti_censorship">Antisensur</string>
     <string name="anti_censorship_info_first_paragraph">Disse metodene kan være nyttige i situasjoner der du er blokkert fra å nå Mullvad. Når «Automatisk» er valgt, vil appen prøve alle metodene helt til en av dem fungerer.</string>
-    <string name="anti_censorship_info_second_paragraph">
-        <b>Vær oppmerksom på at disse metodene ikke forbedrer ytelsen og kan øke systemutnyttelsen og batteriforbruket.</b>
-    </string>
+    <string name="anti_censorship_info_second_paragraph"><b>Vær oppmerksom på at disse metodene ikke forbedrer ytelsen og kan øke systemutnyttelsen og batteriforbruket.</b></string>
     <string name="any">Hvilken som helst</string>
     <string name="api_access_description">Administrer og legg til tilpassede metoder for tilgang til Mullvad API.</string>
     <string name="api_access_method_info_first_line">Appen må kunne kommunisere med en Mullvad API-server for å logge deg inn, hente serverlister og utføre andre kritiske operasjoner.</string>
@@ -53,8 +50,7 @@
     <string name="app_name_weather">Vær</string>
     <string name="appearance">Utseende</string>
     <string name="appearance_description">Endre tittelen og ikonet for Krtek-appen på Android-enheten din. Dette vil ikke endre ikonet for varsler knyttet til Krtek.</string>
-    <string name="appearance_description_warning">
-    <b>Merk:</b>Appen lukkes automatisk og må åpnes manuelt igjen etter at du har valgt et nytt ikon og en ny tittel. Dette vil ikke ha innvirkning VPN-tilkoblingen din.</string>
+    <string name="appearance_description_warning"><b>Merk:</b> Appen lukkes automatisk og må åpnes manuelt igjen etter at du har valgt et nytt ikon og en ny tittel. Dette vil ikke ha innvirkning VPN-tilkoblingen din.</string>
     <string name="appearance_description_warning_restart">Hvis ikonet og tittelen fortsatt ikke er endret etter at appen er lukket, kan du prøve å starte enheten på nytt.</string>
     <string name="apply">Angi</string>
     <string name="applying_changes">Tar i bruk endringer …</string>
@@ -66,10 +62,7 @@
     <string name="auto_connect_carousel_first_slide_top_text">Du finner innstillingene for automatisk tilkobling og låsemodus i Androids systeminnstillinger. Følg denne veiledningen for å aktivere én eller begge.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. For å aktivere «Automatisk tilkobling» klikker du på bryteren ved siden av «VPN alltid på».</string>
     <string name="auto_connect_carousel_second_slide_top_text">Automatisk tilkobling heter «Alltid-på-VPN» i Androids systeminnstillinger og sørger for at du alltid er tilkoblet VPN-tunnelen og automatisk tilkobling etter omstart.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Klikk på bryteren ved siden av «Blokker tilkoblinger uten VPN» for å aktivere låsemodusen.
-    <br />
-    <br />
-    <b>Advarsel: Denne innstillingen blokkerer utelatte apper og den gamle lokale nettverksomgåelsen under VPN-tilkobling. Lokale regler for inkluderte apper er uavhengige.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Klikk på bryteren ved siden av «Blokker tilkoblinger uten VPN» for å aktivere låsemodusen.<br /><br /><b>Advarsel: Denne innstillingen blokkerer utelatte apper og den gamle lokale nettverksomgåelsen under VPN-tilkobling. Lokale regler for inkluderte apper er uavhengige.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">Låsemodusen kalles «Blokker tilkoblinger uten VPN» i systeminnstillingene for Android. Den bidrar til å minimere lekkasjer, men den har noen kjente begrensninger som du kan lese mer om</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">her</string>
     <string name="automatic">Automatisk</string>
@@ -145,8 +138,7 @@
     <string name="custom_port_dialog_valid_ranges">Gyldige verdiområder: %1$s</string>
     <string name="custom_port_input_error_blank">Skriv inn en port</string>
     <string name="custom_port_input_error_out_of_range">Porten er utenfor rekkevidde</string>
-    <string name="custom_port_recommended_range_first">
-    <b>Merk:</b>Det er bare enkelte servere som støtter alle porter.</string>
+    <string name="custom_port_recommended_range_first"><b>Merk:</b> Det er bare enkelte servere som støtter alle porter.</string>
     <string name="custom_port_recommended_range_second">Gyldig intervall for alle servere: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">Kunne ikke løse vert for egendefinert tunnel. Forsøk å endre innstillingene dine.</string>
     <string name="daita_description_slide_1_first_paragraph">OBS: Dette vil øke nettverkstrafikken og også ha negativ innvirkning på hastighet, ventetid og batteriforbruk. Bruk med varsomhet hvis du har abonnement med begrenset data.</string>
@@ -159,15 +151,9 @@
     <string name="delete">Slett</string>
     <string name="delete_account">Slett konto</string>
     <string name="delete_account_cant_be_undone">Sletting av kontoen kan ikke angres.</string>
-    <string name="delete_account_confirm_first_item">
-        <b>Denne handlingen kan ikke angres.</b>
-    </string>
-    <string name="delete_account_confirm_second_item">
-        <b>Du vil miste tilgang til denne kontoen på alle enheter.</b>
-    </string>
-    <string name="delete_account_confirm_third_item">
-        <b>Kontogjenoppretting vil ikke være mulig.</b>
-    </string>
+    <string name="delete_account_confirm_first_item"><b>Denne handlingen kan ikke angres.</b></string>
+    <string name="delete_account_confirm_second_item"><b>Du vil miste tilgang til denne kontoen på alle enheter.</b></string>
+    <string name="delete_account_confirm_third_item"><b>Kontogjenoppretting vil ikke være mulig.</b></string>
     <string name="delete_account_confirmation_check">Ved å merke av i denne boksen godtar jeg risikoene involvert med å slette kontoen min</string>
     <string name="delete_account_confirmation_enter_account_number">For å slette Mullvad VPN-kontoen må du skrive inn kontonummeret nedenfor.</string>
     <string name="delete_account_error">Kunne ikke slette konto. Kontakt kundestøtte</string>
@@ -181,9 +167,7 @@
     <string name="delete_account_second_item">All gjenværende tid vil være ugyldig.</string>
     <string name="delete_account_third_item">Refusjoner er ikke mulig.</string>
     <string name="delete_account_unable_to_verify">Kunne ikke verifisere kontonummeret. Kontakt kundestøtte</string>
-    <string name="delete_account_warning">
-        <b>Advarsel:</b>
-    </string>
+    <string name="delete_account_warning"><b>Advarsel:</b></string>
     <string name="delete_custom_list_confirmation_description">Slette «%1$s»?</string>
     <string name="delete_custom_list_message">«%1$s» ble slettet</string>
     <string name="delete_list">Slett liste</string>
@@ -219,12 +203,8 @@
     <string name="dns_settings">DNS-innstillinger</string>
     <string name="dns_settings_description_first_item">Forhindrer enheten fra å kontakte bestemte domener og nettsteder som er kjent for å spre annonser, skadelig programvare, sporingsenheter og mer.</string>
     <string name="dns_settings_description_second_item">Du kan enten bruke våre innebygde innholdsblokkere eller en tilpasset DNS-server. Det kan føre til problemer på enkelte nettsteder, tjenester og apper.</string>
-    <string name="dns_settings_description_title">
-        <b>DNS-innholdsblokkering</b>
-    </string>
-    <string name="dns_settings_description_warning">
-        <b>Merk: DNS-innstillinger vil kanskje ikke tre i kraft umiddelbart.</b>
-    </string>
+    <string name="dns_settings_description_title"><b>DNS-innholdsblokkering</b></string>
+    <string name="dns_settings_description_warning"><b>Merk: DNS-innstillinger vil kanskje ikke tre i kraft umiddelbart.</b></string>
     <string name="dns_settings_issues_first_paragraph">DNS-innstillinger vil kanskje ikke tre i kraft umiddelbart.</string>
     <string name="dns_settings_issues_second_paragraph">Deaktiver «Privat DNS» i %1$s, siden dette kan forstyrre Mullvads DNS-innstillinger.</string>
     <string name="duplicate_address_warning">Denne adressen er allerede skrevet inn.</string>
@@ -313,14 +293,10 @@
     <string name="loading_verifying">Bekrefter kjøp ...</string>
     <string name="local_network_sharing">Deling over lokalt nettverk</string>
     <string name="local_network_sharing_info">Aktiver denne funksjonen for at tjenester som fildeling, utskrift, mediestrømming og enhetsoppdagelse skal fungere mens du er koblet til VPN.</string>
-    <string name="local_network_sharing_info2">
-    <b>Dette kan påvirke anonymiteten din.</b>Unngå å aktivere denne funksjonen på offentlige eller upålitelige nettverk. Det kan gjøre enheten din synlig for andre.</string>
+    <string name="local_network_sharing_info2"><b>Dette kan påvirke anonymiteten din.</b> Unngå å aktivere denne funksjonen på offentlige eller upålitelige nettverk. Det kan gjøre enheten din synlig for andre.</string>
     <string name="local_network_sharing_info3">Appen lar lokal multicast- og broadcast-nettverkstrafikk, samt trafikk til og fra private IP-adressområder, for å omgå VPN-tunnelen.</string>
-    <string name="local_network_sharing_info4">
-        <b>Private IP-intervall</b>
-    </string>
-    <string name="local_network_sharing_info_block_connections_warning">
-    <b>Merk:</b>Den gamle lokale nettverksomgåelsen under VPN-tilkobling er ikke kompatibel med «Blokker tilkoblinger uten VPN». Lokale regler er uavhengige.</string>
+    <string name="local_network_sharing_info4"><b>Private IP-intervall</b></string>
+    <string name="local_network_sharing_info_block_connections_warning"><b>Merk:</b> Den gamle lokale nettverksomgåelsen under VPN-tilkobling er ikke kompatibel med «Blokker tilkoblinger uten VPN». Lokale regler er uavhengige.</string>
     <string name="location_added">%1$s (lagt til)</string>
     <string name="location_was_added_to_list">%1$s ble lagt til «%2$s»</string>
     <string name="location_was_removed_from_list">%1$s ble fjernet fra «%2$s»</string>
@@ -341,8 +317,7 @@
     <string name="manage_devices_confirm_removal_description_line1">Fjerne %1$s?</string>
     <string name="manage_devices_confirm_removal_description_line2">Enheten blir fjernet fra listen og logget ut.</string>
     <string name="manage_devices_description">Se og administrer alle innloggede enheter. Du kan ha opptil fem enheter på én konto om gangen. Hver enhet får et navn når du logger inn, slik at du enkelt kan skille dem fra hverandre.</string>
-    <string name="max_devices_confirm_removal_description">Vil du virkelig logge
-    <b>%1$s</b>av?</string>
+    <string name="max_devices_confirm_removal_description">Vil du virkelig logge <b>%1$s</b> av?</string>
     <string name="max_devices_resolved_description">Du kan nå fortsette med å logge på denne enheten.</string>
     <string name="max_devices_resolved_title">Supert!</string>
     <string name="max_devices_warning_description">Logg ut av minst én ved å fjerne den fra listen nedenfor. Du finner det tilsvarende enhetsnavnet under enhetens kontoinnstillinger.</string>
@@ -373,8 +348,7 @@
     <string name="never">Aldri</string>
     <string name="new_changelog_notification_message">Klikk her for å se hva som er nytt.</string>
     <string name="new_changelog_notification_title">NY VERSJON INSTALLERT</string>
-    <string name="new_device_notification_message">Velkommen. Denne enheten har fått navnet
-    <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">Velkommen. Denne enheten har fått navnet <b>%1$s</b>.</string>
     <string name="new_device_notification_title">NY ENHET OPPRETTET</string>
     <string name="new_list">Ny liste</string>
     <string name="new_multihop_modes_off_to_always">Innstillingen for multihopp ble overført fra «Av» til «Alltid».</string>

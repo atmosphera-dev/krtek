@@ -24,17 +24,14 @@
     <string name="all_locations">Wszystkie lokalizacje</string>
     <string name="all_providers">Wszyscy dostawcy</string>
     <string name="always">Zawsze</string>
-    <string name="always_on_vpn_error_notification_content">Nie można uruchomić połączenia tunelowego. Przed rozpoczęciem użytkowania aplikacji Krtek wyłącz opcję „Zawsze włączony VPN” w
-    <b>%1$s</b>.</string>
+    <string name="always_on_vpn_error_notification_content">Nie można uruchomić połączenia tunelowego. Przed rozpoczęciem użytkowania aplikacji Krtek wyłącz opcję „Zawsze włączony VPN” w <b>%1$s</b>.</string>
     <string name="always_on_vpn_error_notification_title">Opcja „Zawsze włączony VPN” przypisana jest do %1$s</string>
     <string name="android_16_upgrade_warning_dialog_first_message">Po zaktualizowaniu aplikacji VPN w systemie Android 16 urządzenia mogą znaleźć się w stanie, w którym aplikacje VPN nie będą już miały dostępu do Internetu.</string>
     <string name="android_16_upgrade_warning_message">System Android 16 ma znany nam problem. Uruchom ponownie urządzenie i spróbuj jeszcze raz. Aby dowiedzieć się więcej,</string>
     <string name="android_16_upgrade_warning_title">Nie możesz się połączyć?</string>
     <string name="anti_censorship">Przeciwdziałanie cenzurze</string>
     <string name="anti_censorship_info_first_paragraph">Metody te mogą być przydatne w sytuacjach, gdy masz zablokowany dostęp do Mullvad. Po wybraniu opcji „Automatycznie” aplikacja będzie próbować wszystkich metod, dopóki jedna z nich nie zadziała.</string>
-    <string name="anti_censorship_info_second_paragraph">
-        <b>Pamiętaj, że metody te nie poprawiają wydajności i mogą zwiększyć obciążenie systemu oraz zużycie baterii.</b>
-    </string>
+    <string name="anti_censorship_info_second_paragraph"><b>Pamiętaj, że metody te nie poprawiają wydajności i mogą zwiększyć obciążenie systemu oraz zużycie baterii.</b></string>
     <string name="any">Dowolny</string>
     <string name="api_access_description">Zarządzaj i dodawaj niestandardowe metody dostępu do interfejsu API Mullvad.</string>
     <string name="api_access_method_info_first_line">Aplikacja musi komunikować się z serwerem API Mullvad, aby można było się zalogować, pobrać listy serwerów i wykonywać inne krytyczne operacje.</string>
@@ -53,8 +50,7 @@
     <string name="app_name_weather">Pogoda</string>
     <string name="appearance">Wygląd</string>
     <string name="appearance_description">Zmień tytuł i ikonę aplikacji Krtek na urządzeniu z systemem Android. Nie spowoduje to zmiany ikony żadnych powiadomień związanych z aplikacją Krtek.</string>
-    <string name="appearance_description_warning">
-    <b>Uwaga:</b>aplikacja zostanie zamknięta automatycznie i trzeba będzie ręcznie otworzyć ją ponownie po wybraniu nowej ikony i tytułu. Nie wpłynie to na połączenie VPN.</string>
+    <string name="appearance_description_warning"><b>Uwaga:</b> aplikacja zostanie zamknięta automatycznie i trzeba będzie ręcznie otworzyć ją ponownie po wybraniu nowej ikony i tytułu. Nie wpłynie to na połączenie VPN.</string>
     <string name="appearance_description_warning_restart">Jeśli ikona i tytuł nadal nie zmienią się po zamknięciu aplikacji, spróbuj ponownie uruchomić urządzenie.</string>
     <string name="apply">Zastosuj</string>
     <string name="applying_changes">Stosowanie zmian...</string>
@@ -66,10 +62,7 @@
     <string name="auto_connect_carousel_first_slide_top_text">Ustawienia trybu automatycznego łączenia i trybu Lockdown można znaleźć w ustawieniach systemu Android. Aby włączyć jeden lub oba tryby, postępuj zgodnie z niniejszym poradnikiem.</string>
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Aby włączyć automatyczne łączenie, kliknij przełącznik obok opcji Zawsze włączony VPN.</string>
     <string name="auto_connect_carousel_second_slide_top_text">Automatyczne łączenie w ustawieniach systemu Android nazywa się „Zawsze włączony VPN” i zapewnia stałe połączenie z tunelem VPN oraz automatyczne łączenie po ponownym uruchomieniu.</string>
-    <string name="auto_connect_carousel_third_slide_bottom_text">3. Aby włączyć tryb Lockdown, kliknij przełącznik obok opcji Blokuj połączenia bez VPN.
-    <br />
-    <br />
-    <b>Ostrzeżenie: to ustawienie blokuje wykluczone aplikacje i dotychczasowe omijanie VPN w sieci lokalnej podczas połączenia. Reguły lokalne dla niewykluczonych aplikacji są niezależne.</b></string>
+    <string name="auto_connect_carousel_third_slide_bottom_text">3. Aby włączyć tryb Lockdown, kliknij przełącznik obok opcji Blokuj połączenia bez VPN.<br /><br /><b>Ostrzeżenie: to ustawienie blokuje wykluczone aplikacje i dotychczasowe omijanie VPN w sieci lokalnej podczas połączenia. Reguły lokalne dla niewykluczonych aplikacji są niezależne.</b></string>
     <string name="auto_connect_carousel_third_slide_top_text">Tryb Lockdown w ustawieniach systemu Android nazywa się Blokuj połączenia bez pośrednictwa sieci VPN. Pomaga zminimalizować wycieki, jednak ma pewne znane ograniczenia, o których można przeczytać więcej</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">tutaj</string>
     <string name="automatic">Automatycznie</string>
@@ -145,8 +138,7 @@
     <string name="custom_port_dialog_valid_ranges">Prawidłowe zakresy: %1$s</string>
     <string name="custom_port_input_error_blank">Wprowadź port</string>
     <string name="custom_port_input_error_out_of_range">Port spoza zakresu</string>
-    <string name="custom_port_recommended_range_first">
-    <b>Uwaga:</b>tylko niektóre serwery obsługują pełen zakres portów.</string>
+    <string name="custom_port_recommended_range_first"><b>Uwaga:</b> tylko niektóre serwery obsługują pełen zakres portów.</string>
     <string name="custom_port_recommended_range_second">Prawidłowy zakres dla wszystkich serwerów: %1$s</string>
     <string name="custom_tunnel_host_resolution_error">Nie można rozpoznać hosta tunelu niestandardowego. Spróbuj zmienić ustawienia.</string>
     <string name="daita_description_slide_1_first_paragraph">Uwaga: zwiększa to ruch sieciowy, a także negatywnie wpływa na szybkość, opóźnienia i zużycie baterii. Używaj ostrożnie w przypadku planów z ograniczeniami.</string>
@@ -159,15 +151,9 @@
     <string name="delete">Usuń</string>
     <string name="delete_account">Usuń konto</string>
     <string name="delete_account_cant_be_undone">Usunięcia konta nie można cofnąć.</string>
-    <string name="delete_account_confirm_first_item">
-        <b>Tego działania nie można cofnąć.</b>
-    </string>
-    <string name="delete_account_confirm_second_item">
-        <b>Utracisz dostęp do tego konta na wszystkich urządzeniach.</b>
-    </string>
-    <string name="delete_account_confirm_third_item">
-        <b>Przywrócenie konta nie będzie możliwe.</b>
-    </string>
+    <string name="delete_account_confirm_first_item"><b>Tego działania nie można cofnąć.</b></string>
+    <string name="delete_account_confirm_second_item"><b>Utracisz dostęp do tego konta na wszystkich urządzeniach.</b></string>
+    <string name="delete_account_confirm_third_item"><b>Przywrócenie konta nie będzie możliwe.</b></string>
     <string name="delete_account_confirmation_check">Zaznaczając to pole, akceptuję ryzyko związane z usunięciem mojego konta</string>
     <string name="delete_account_confirmation_enter_account_number">Aby usunąć konto Mullvad VPN, wprowadź poniżej numer tego konta.</string>
     <string name="delete_account_error">Nie można usunąć konta, skontaktuj się z pomocą techniczną</string>
@@ -181,9 +167,7 @@
     <string name="delete_account_second_item">Pozostały czas zostanie unieważniony.</string>
     <string name="delete_account_third_item">Zwroty kosztów nie będą możliwe.</string>
     <string name="delete_account_unable_to_verify">Nie można zweryfikować numeru konta, skontaktuj się z pomocą techniczną</string>
-    <string name="delete_account_warning">
-        <b>Ostrzeżenie:</b>
-    </string>
+    <string name="delete_account_warning"><b>Ostrzeżenie:</b></string>
     <string name="delete_custom_list_confirmation_description">Usunąć „%1$s”?</string>
     <string name="delete_custom_list_message">Usunięto „%1$s”</string>
     <string name="delete_list">Usuń listę</string>
@@ -219,12 +203,8 @@
     <string name="dns_settings">Ustawienia DNS</string>
     <string name="dns_settings_description_first_item">Uniemożliwia urządzeniu kontakt z określonymi domenami lub witrynami internetowymi, które rozpowszechniają reklamy, złośliwe oprogramowanie itd.</string>
     <string name="dns_settings_description_second_item">Możesz skorzystać z naszych wbudowanych funkcji blokowania treści albo użyć niestandardowego serwera DNS. Może to powodować problemy podczas korzystania z niektórych witryn internetowych, usług i aplikacji.</string>
-    <string name="dns_settings_description_title">
-        <b>Funkcje blokowania treści DNS</b>
-    </string>
-    <string name="dns_settings_description_warning">
-        <b>Uwaga: ustawienia usługi DNS mogą nie zostać zastosowane natychmiast.</b>
-    </string>
+    <string name="dns_settings_description_title"><b>Funkcje blokowania treści DNS</b></string>
+    <string name="dns_settings_description_warning"><b>Uwaga: ustawienia usługi DNS mogą nie zostać zastosowane natychmiast.</b></string>
     <string name="dns_settings_issues_first_paragraph">Ustawienia usługi DNS mogą nie zostać zastosowane natychmiast.</string>
     <string name="dns_settings_issues_second_paragraph">Wyłącz w obszarze %1$s opcję Prywatny DNS, ponieważ może ona kolidować z ustawieniami DNS serwisu Mullvad.</string>
     <string name="duplicate_address_warning">Ten adres został już wprowadzony.</string>
@@ -313,14 +293,10 @@
     <string name="loading_verifying">Weryfikowanie zakupu...</string>
     <string name="local_network_sharing">Udostępnianie sieci lokalnej</string>
     <string name="local_network_sharing_info">Włącz tę opcję, aby usługi takie jak udostępnianie plików, drukowanie, strumieniowa transmisja multimediów i wykrywanie urządzeń działały podczas połączenia z VPN.</string>
-    <string name="local_network_sharing_info2">
-    <b>Może to mieć wpływ na Twoją anonimowość.</b>Unikaj włączania tej opcji w sieciach publicznych lub niezaufanych, ponieważ Twoje urządzenie może być widoczne dla innych.</string>
+    <string name="local_network_sharing_info2"><b>Może to mieć wpływ na Twoją anonimowość.</b> Unikaj włączania tej opcji w sieciach publicznych lub niezaufanych, ponieważ Twoje urządzenie może być widoczne dla innych.</string>
     <string name="local_network_sharing_info3">Aplikacja pozwala lokalnemu ruchowi sieciowemu multiemisji i emisji oraz ruchowi do i z prywatnych zakresów adresów IP omijać tunel VPN.</string>
-    <string name="local_network_sharing_info4">
-        <b>Prywatne zakresy adresów IP</b>
-    </string>
-    <string name="local_network_sharing_info_block_connections_warning">
-    <b>Uwaga:</b>Dotychczasowe omijanie VPN w sieci lokalnej podczas połączenia nie jest zgodne z opcją „Blokuj połączenia bez VPN”. Reguły lokalne są niezależne.</string>
+    <string name="local_network_sharing_info4"><b>Prywatne zakresy adresów IP</b></string>
+    <string name="local_network_sharing_info_block_connections_warning"><b>Uwaga:</b> Dotychczasowe omijanie VPN w sieci lokalnej podczas połączenia nie jest zgodne z opcją „Blokuj połączenia bez VPN”. Reguły lokalne są niezależne.</string>
     <string name="location_added">%1$s (dodano)</string>
     <string name="location_was_added_to_list">Dodano lokalizację %1$s do listy „%2$s”</string>
     <string name="location_was_removed_from_list">Usunięto %1$s z „%2$s”</string>
@@ -341,8 +317,7 @@
     <string name="manage_devices_confirm_removal_description_line1">Usunąć %1$s?</string>
     <string name="manage_devices_confirm_removal_description_line2">Urządzenie zostanie usunięte z listy i wylogowane.</string>
     <string name="manage_devices_description">Wyświetlaj wszystkie zalogowane urządzenia i zarządzaj nimi. Na jednym koncie możesz mieć do 5 urządzeń naraz. Każde zalogowane urządzenie otrzymuje nazwę, co ułatwia ich rozróżnienie.</string>
-    <string name="max_devices_confirm_removal_description">Czy na pewno chcesz wylogować
-    <b>%1$s</b>?</string>
+    <string name="max_devices_confirm_removal_description">Czy na pewno chcesz wylogować <b>%1$s</b>?</string>
     <string name="max_devices_resolved_description">Teraz można kontynuować logowanie się na tym urządzeniu.</string>
     <string name="max_devices_resolved_title">Super!</string>
     <string name="max_devices_warning_description">Wyloguj się z co najmniej jednego urządzenia, usuwając je z poniższej listy. Odpowiednią nazwę urządzenia można znaleźć w ustawieniach konta urządzenia.</string>
@@ -373,8 +348,7 @@
     <string name="never">Nigdy</string>
     <string name="new_changelog_notification_message">Kliknij tutaj, aby zobaczyć, co nowego.</string>
     <string name="new_changelog_notification_title">ZAINSTALOWANO NOWĄ WERSJĘ</string>
-    <string name="new_device_notification_message">To urządzenie ma teraz nazwę
-    <b>%1$s</b>.</string>
+    <string name="new_device_notification_message">To urządzenie ma teraz nazwę <b>%1$s</b>.</string>
     <string name="new_device_notification_title">UTWORZONO NOWE URZĄDZENIE</string>
     <string name="new_list">Nowa lista</string>
     <string name="new_multihop_modes_off_to_always">Ustawienie wielokrotnego przeskoku zostało zmienione wskutek migracji z „Wyłączono” na „Zawsze”</string>
@@ -425,11 +399,11 @@
     <string name="please_enter_a_valid_remote_server_port">Wprowadź prawidłowy port serwera zdalnego</string>
     <string name="port">Port</string>
     <string name="port_x">Port: %1$s</string>
-    <string name="privacy_policy_label">Polityka&#160;prywatności</string>
+    <string name="privacy_policy_label">Polityka prywatności</string>
     <string name="providers">Dostawcy</string>
     <string name="quantum_resistant_info_first_paragraph">Ta funkcja sprawia, że tunel WireGuard jest odporny na potencjalne ataki ze strony komputerów kwantowych.</string>
     <string name="quantum_resistant_info_second_paragraph">Jest to wykonywane poprzez dodatkową wymianę kluczy przy użyciu algorytmu odpornego na ataki z użyciem komputerów kwantowych i zmieszanie wyniku ze zwykłym szyfrowaniem WireGuard. Ten dodatkowy krok zużywa około 500 kB ruchu za każdym razem, gdy ustanawiany jest nowy tunel.</string>
-    <string name="quantum_resistant_title">Tunel odporny na ataki z&#160;użyciem komputerów kwantowych</string>
+    <string name="quantum_resistant_title">Tunel odporny na ataki z użyciem komputerów kwantowych</string>
     <string name="read_more">Dowiedz się więcej</string>
     <string name="read_more_here">przeczytaj więcej tutaj</string>
     <string name="recents">Ostatnie</string>

@@ -3,6 +3,7 @@ import utilities.appVersionProvider
 plugins {
     alias(libs.plugins.mullvad.android.library)
     alias(libs.plugins.kotlin.parcelize)
+    alias(libs.plugins.mullvad.unit.test)
 }
 
 val appVersion = appVersionProvider.get()
