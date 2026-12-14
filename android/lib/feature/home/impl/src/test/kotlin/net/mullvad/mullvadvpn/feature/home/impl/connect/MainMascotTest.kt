@@ -15,6 +15,8 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Disconnected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Frozen
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Mullvad
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.WireGuard
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.BottomToTop
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.TopToBottom
 import org.junit.jupiter.api.Test
 
 class MainMascotTest {
@@ -73,19 +75,19 @@ class MainMascotTest {
         val connecting = mascotFor(Connecting, Disconnected)
 
         assertEquals(
-            MascotTransition(Mullvad, Frozen, MascotWipeMode.Once),
+            MascotTransition(Mullvad, Frozen, MascotWipeMode.Once, TopToBottom),
             transitionFor(connected, blocked),
         )
         assertEquals(
-            MascotTransition(Frozen, Mullvad, MascotWipeMode.Loop),
+            MascotTransition(Frozen, Mullvad, MascotWipeMode.Loop, BottomToTop),
             transitionFor(blocked, connecting),
         )
         assertEquals(
-            MascotTransition(Frozen, Idle, MascotWipeMode.Once),
+            MascotTransition(Frozen, Idle, MascotWipeMode.Once, BottomToTop),
             transitionFor(blocked, disconnected),
         )
         assertEquals(
-            MascotTransition(Idle, Frozen, MascotWipeMode.Once),
+            MascotTransition(Idle, Frozen, MascotWipeMode.Once, BottomToTop),
             transitionFor(disconnected, blocked),
         )
     }
@@ -94,9 +96,34 @@ class MainMascotTest {
     fun `should wipe once between any two settled images`() {
         for (from in MascotImage.entries) {
             for (to in MascotImage.entries) {
+                val transition = transitionFor(MascotState(from, from), MascotState(to, to))
+                assertEquals(from, transition.from)
+                assertEquals(to, transition.to)
+                assertEquals(MascotWipeMode.Once, transition.mode)
+            }
+        }
+    }
+
+    @Test
+    fun `should wipe down when dropping a connection and up otherwise`() {
+        val dropping =
+            setOf(
+                Both to Mullvad,
+                Both to WireGuard,
+                Both to Idle,
+                Both to Frozen,
+                Mullvad to Idle,
+                Mullvad to Frozen,
+                WireGuard to Idle,
+                WireGuard to Frozen,
+            )
+        for (from in MascotImage.entries) {
+            for (to in MascotImage.entries) {
+                val direction = if ((from to to) in dropping) TopToBottom else BottomToTop
+                assertEquals(direction, wipeDirection(from, to), "$from to $to")
                 assertEquals(
-                    MascotTransition(from, to, MascotWipeMode.Once),
-                    transitionFor(MascotState(from, from), MascotState(to, to)),
+                    direction,
+                    transitionFor(MascotState(from, from), MascotState(to, to)).direction,
                 )
             }
         }
@@ -107,11 +134,11 @@ class MainMascotTest {
         for ((from, to) in connecting.values) {
             val pending = MascotState(from, to)
             assertEquals(
-                MascotTransition(from, to, MascotWipeMode.Loop),
+                MascotTransition(from, to, MascotWipeMode.Loop, BottomToTop),
                 transitionFor(MascotState(from, from), pending),
             )
             assertEquals(
-                MascotTransition(from, to, MascotWipeMode.Once),
+                MascotTransition(from, to, MascotWipeMode.Once, BottomToTop),
                 transitionFor(pending, MascotState(to, to)),
             )
         }
@@ -120,7 +147,7 @@ class MainMascotTest {
     @Test
     fun `should use current established legs on reconnect or a changed pending state`() {
         val pending = MascotState(Mullvad, Both)
-        val expected = MascotTransition(Mullvad, Both, MascotWipeMode.Loop)
+        val expected = MascotTransition(Mullvad, Both, MascotWipeMode.Loop, BottomToTop)
         assertEquals(expected, transitionFor(MascotState(Both, Both), pending))
         assertEquals(expected, transitionFor(MascotState(Idle, Both), pending))
         assertEquals(expected, transitionFor(pending, pending))
@@ -130,7 +157,7 @@ class MainMascotTest {
     fun `should converge to the actual artwork when connecting is cancelled`() {
         val connected = MascotState(Mullvad, Mullvad)
         assertEquals(
-            MascotTransition(Mullvad, Mullvad, MascotWipeMode.Once),
+            MascotTransition(Mullvad, Mullvad, MascotWipeMode.Once, BottomToTop),
             transitionFor(MascotState(Mullvad, Both), connected),
         )
     }
@@ -147,21 +174,31 @@ class MainMascotTest {
 
     @Test
     fun `should move the soft reveal edge from below the image to above it`() {
-        val start = mascotRevealMask(0f)
-        val early = mascotRevealMask(0.25f)
-        val late = mascotRevealMask(0.75f)
-        val end = mascotRevealMask(1f)
-        assertEquals(start, mascotRevealMask(-1f))
-        assertEquals(end, mascotRevealMask(2f))
-        assertTrue(start.transparentThrough >= 1f)
-        assertEquals(0f, end.opaqueFrom, 0.00001f)
-        assertTrue(late.opaqueFrom < early.transparentThrough)
-        assertTrue(early.opaqueFrom in 0f..1f)
-        assertTrue(late.transparentThrough in 0f..1f)
-        assertEquals(
-            early.opaqueFrom - early.transparentThrough,
-            late.opaqueFrom - late.transparentThrough,
-            0.00001f,
-        )
+        assertRevealEdge(BottomToTop, 0f, MascotMask(1f, 1.16f))
+        assertRevealEdge(BottomToTop, 0.25f, MascotMask(0.71f, 0.87f))
+        assertRevealEdge(BottomToTop, 0.5f, MascotMask(0.42f, 0.58f))
+        assertRevealEdge(BottomToTop, 0.75f, MascotMask(0.13f, 0.29f))
+        assertRevealEdge(BottomToTop, 1f, MascotMask(-0.16f, 0f))
+        assertEquals(mascotRevealMask(0f, BottomToTop), mascotRevealMask(-1f, BottomToTop))
+        assertEquals(mascotRevealMask(1f, BottomToTop), mascotRevealMask(2f, BottomToTop))
+    }
+
+    @Test
+    fun `should move the soft reveal edge from above the image to below it`() {
+        assertRevealEdge(TopToBottom, 0f, MascotMask(-0.16f, 0f))
+        assertRevealEdge(TopToBottom, 0.5f, MascotMask(0.42f, 0.58f))
+        assertRevealEdge(TopToBottom, 1f, MascotMask(1f, 1.16f))
+        assertEquals(mascotRevealMask(0f, TopToBottom), mascotRevealMask(-1f, TopToBottom))
+        assertEquals(mascotRevealMask(1f, TopToBottom), mascotRevealMask(2f, TopToBottom))
+    }
+
+    private fun assertRevealEdge(
+        direction: MascotWipeDirection,
+        progress: Float,
+        expected: MascotMask,
+    ) {
+        val edge = mascotRevealMask(progress, direction)
+        assertEquals(expected.start, edge.start, 0.00001f)
+        assertEquals(expected.end, edge.end, 0.00001f)
     }
 }
