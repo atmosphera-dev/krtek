@@ -15,6 +15,8 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Disconnected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Frozen
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Mullvad
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.WireGuard
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeBand.BottomHalf
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeBand.FullHeight
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.BottomToTop
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.TopToBottom
 import org.junit.jupiter.api.Test
@@ -75,19 +77,19 @@ class MainMascotTest {
         val connecting = mascotFor(Connecting, Disconnected)
 
         assertEquals(
-            MascotTransition(Mullvad, Frozen, MascotWipeMode.Once, TopToBottom),
+            MascotTransition(Mullvad, Frozen, MascotWipeMode.Once, TopToBottom, FullHeight),
             transitionFor(connected, blocked),
         )
         assertEquals(
-            MascotTransition(Frozen, Mullvad, MascotWipeMode.Loop, BottomToTop),
+            MascotTransition(Frozen, Mullvad, MascotWipeMode.Loop, BottomToTop, FullHeight),
             transitionFor(blocked, connecting),
         )
         assertEquals(
-            MascotTransition(Frozen, Idle, MascotWipeMode.Once, BottomToTop),
+            MascotTransition(Frozen, Idle, MascotWipeMode.Once, BottomToTop, FullHeight),
             transitionFor(blocked, disconnected),
         )
         assertEquals(
-            MascotTransition(Idle, Frozen, MascotWipeMode.Once, BottomToTop),
+            MascotTransition(Idle, Frozen, MascotWipeMode.Once, BottomToTop, FullHeight),
             transitionFor(disconnected, blocked),
         )
     }
@@ -102,6 +104,23 @@ class MainMascotTest {
                 assertEquals(MascotWipeMode.Once, transition.mode)
             }
         }
+    }
+
+    @Test
+    fun `should limit normal wipes to the bottom half and keep frozen wipes full height`() {
+        val normal = listOf(Idle, Mullvad, WireGuard, Both)
+        for (from in normal) {
+            for (to in normal) {
+                assertWipeBand(from, to, BottomHalf)
+            }
+            assertWipeBand(from, Frozen, FullHeight)
+            assertWipeBand(Frozen, from, FullHeight)
+        }
+        assertWipeBand(Frozen, Frozen, FullHeight)
+        assertEquals(0.5f, BottomHalf.startY)
+        assertEquals(1f, BottomHalf.endY)
+        assertEquals(0f, FullHeight.startY)
+        assertEquals(1f, FullHeight.endY)
     }
 
     @Test
@@ -134,11 +153,11 @@ class MainMascotTest {
         for ((from, to) in connecting.values) {
             val pending = MascotState(from, to)
             assertEquals(
-                MascotTransition(from, to, MascotWipeMode.Loop, BottomToTop),
+                MascotTransition(from, to, MascotWipeMode.Loop, BottomToTop, BottomHalf),
                 transitionFor(MascotState(from, from), pending),
             )
             assertEquals(
-                MascotTransition(from, to, MascotWipeMode.Once, BottomToTop),
+                MascotTransition(from, to, MascotWipeMode.Once, BottomToTop, BottomHalf),
                 transitionFor(pending, MascotState(to, to)),
             )
         }
@@ -147,7 +166,7 @@ class MainMascotTest {
     @Test
     fun `should use current established legs on reconnect or a changed pending state`() {
         val pending = MascotState(Mullvad, Both)
-        val expected = MascotTransition(Mullvad, Both, MascotWipeMode.Loop, BottomToTop)
+        val expected = MascotTransition(Mullvad, Both, MascotWipeMode.Loop, BottomToTop, BottomHalf)
         assertEquals(expected, transitionFor(MascotState(Both, Both), pending))
         assertEquals(expected, transitionFor(MascotState(Idle, Both), pending))
         assertEquals(expected, transitionFor(pending, pending))
@@ -157,7 +176,7 @@ class MainMascotTest {
     fun `should converge to the actual artwork when connecting is cancelled`() {
         val connected = MascotState(Mullvad, Mullvad)
         assertEquals(
-            MascotTransition(Mullvad, Mullvad, MascotWipeMode.Once, BottomToTop),
+            MascotTransition(Mullvad, Mullvad, MascotWipeMode.Once, BottomToTop, BottomHalf),
             transitionFor(MascotState(Mullvad, Both), connected),
         )
     }
@@ -179,8 +198,14 @@ class MainMascotTest {
         assertRevealEdge(BottomToTop, 0.5f, MascotMask(0.42f, 0.58f))
         assertRevealEdge(BottomToTop, 0.75f, MascotMask(0.13f, 0.29f))
         assertRevealEdge(BottomToTop, 1f, MascotMask(-0.16f, 0f))
-        assertEquals(mascotRevealMask(0f, BottomToTop), mascotRevealMask(-1f, BottomToTop))
-        assertEquals(mascotRevealMask(1f, BottomToTop), mascotRevealMask(2f, BottomToTop))
+        assertEquals(
+            mascotRevealMask(0f, BottomToTop, FullHeight),
+            mascotRevealMask(-1f, BottomToTop, FullHeight),
+        )
+        assertEquals(
+            mascotRevealMask(1f, BottomToTop, FullHeight),
+            mascotRevealMask(2f, BottomToTop, FullHeight),
+        )
     }
 
     @Test
@@ -188,16 +213,43 @@ class MainMascotTest {
         assertRevealEdge(TopToBottom, 0f, MascotMask(-0.16f, 0f))
         assertRevealEdge(TopToBottom, 0.5f, MascotMask(0.42f, 0.58f))
         assertRevealEdge(TopToBottom, 1f, MascotMask(1f, 1.16f))
-        assertEquals(mascotRevealMask(0f, TopToBottom), mascotRevealMask(-1f, TopToBottom))
-        assertEquals(mascotRevealMask(1f, TopToBottom), mascotRevealMask(2f, TopToBottom))
+        assertEquals(
+            mascotRevealMask(0f, TopToBottom, FullHeight),
+            mascotRevealMask(-1f, TopToBottom, FullHeight),
+        )
+        assertEquals(
+            mascotRevealMask(1f, TopToBottom, FullHeight),
+            mascotRevealMask(2f, TopToBottom, FullHeight),
+        )
+    }
+
+    @Test
+    fun `should reveal the bottom-half band from bottom to top`() {
+        assertRevealEdge(BottomToTop, 0f, MascotMask(1f, 1.08f), BottomHalf)
+        assertRevealEdge(BottomToTop, 0.5f, MascotMask(0.71f, 0.79f), BottomHalf)
+        assertRevealEdge(BottomToTop, 1f, MascotMask(0.42f, 0.5f), BottomHalf)
+    }
+
+    @Test
+    fun `should reveal the bottom-half band from top to bottom`() {
+        assertRevealEdge(TopToBottom, 0f, MascotMask(0.42f, 0.5f), BottomHalf)
+        assertRevealEdge(TopToBottom, 0.5f, MascotMask(0.71f, 0.79f), BottomHalf)
+        assertRevealEdge(TopToBottom, 1f, MascotMask(1f, 1.08f), BottomHalf)
+    }
+
+    private fun assertWipeBand(from: MascotImage, to: MascotImage, expected: MascotWipeBand) {
+        val transition = transitionFor(MascotState(from, from), MascotState(to, to))
+        assertEquals(expected, wipeBand(from, to), "$from to $to")
+        assertEquals(expected, transition.band, "$from to $to")
     }
 
     private fun assertRevealEdge(
         direction: MascotWipeDirection,
         progress: Float,
         expected: MascotMask,
+        band: MascotWipeBand = FullHeight,
     ) {
-        val edge = mascotRevealMask(progress, direction)
+        val edge = mascotRevealMask(progress, direction, band)
         assertEquals(expected.start, edge.start, 0.00001f)
         assertEquals(expected.end, edge.end, 0.00001f)
     }

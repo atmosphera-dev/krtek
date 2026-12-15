@@ -31,12 +31,22 @@ internal enum class MascotWipeDirection {
     TopToBottom,
 }
 
+internal enum class MascotWipeBand(val startY: Float, val endY: Float) {
+    BottomHalf(startY = 0.5f, endY = 1f),
+    FullHeight(startY = 0f, endY = 1f),
+}
+
 internal data class MascotTransition(
     val from: MascotImage,
     val to: MascotImage,
     val mode: MascotWipeMode,
     val direction: MascotWipeDirection,
+    val band: MascotWipeBand,
 )
+
+internal fun wipeBand(from: MascotImage, to: MascotImage): MascotWipeBand =
+    if (from == MascotImage.Frozen || to == MascotImage.Frozen) MascotWipeBand.FullHeight
+    else MascotWipeBand.BottomHalf
 
 internal fun wipeDirection(from: MascotImage, to: MascotImage): MascotWipeDirection =
     if (connectionCount(to) < connectionCount(from)) MascotWipeDirection.TopToBottom
@@ -90,6 +100,7 @@ internal fun transitionFor(previous: MascotState, next: MascotState): MascotTran
         to = next.destination,
         mode = if (next.connecting) MascotWipeMode.Loop else MascotWipeMode.Once,
         direction = wipeDirection(from, next.destination),
+        band = wipeBand(from, next.destination),
     )
 }
 

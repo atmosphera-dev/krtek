@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.withSaveLayer
@@ -40,14 +41,20 @@ private const val MaskFeather = 0.16f
 
 internal data class MascotMask(val start: Float, val end: Float)
 
-internal fun mascotRevealMask(progress: Float, direction: MascotWipeDirection): MascotMask {
-    val distance = progress.coerceIn(0f, 1f) * (1f + MaskFeather)
+internal fun mascotRevealMask(
+    progress: Float,
+    direction: MascotWipeDirection,
+    band: MascotWipeBand,
+): MascotMask {
+    val span = band.endY - band.startY
+    val feather = MaskFeather * span
+    val distance = progress.coerceIn(0f, 1f) * (span + feather)
     val start =
         when (direction) {
-            BottomToTop -> 1f - distance
-            TopToBottom -> distance - MaskFeather
+            BottomToTop -> band.endY - distance
+            TopToBottom -> band.startY + distance - feather
         }
-    return MascotMask(start, start + MaskFeather)
+    return MascotMask(start, start + feather)
 }
 
 @Composable
@@ -74,6 +81,7 @@ internal fun MainMascot(state: MascotState, preview: MascotPreview? = null) {
             if (from == to) toPainter else mascotPainter(from, preview),
             toPainter,
             pass.direction,
+            pass.band,
             Modifier.matchParentSize(),
         ) {
             if (from == to) 1f else pass.reveal.value
@@ -93,31 +101,48 @@ private fun MascotWipe(
     from: Painter,
     to: Painter,
     direction: MascotWipeDirection,
+    band: MascotWipeBand,
     modifier: Modifier,
     progress: () -> Float,
 ) {
-    Canvas(modifier) { drawMascot(from, to, progress(), direction) }
+    Canvas(modifier) { drawMascot(from, to, progress(), direction, band) }
 }
 
 private class MascotMotion(initial: MascotState) {
     private var previous = initial
-    var pass by mutableStateOf(MascotPass(initial.established, initial.established, BottomToTop))
+    var pass by
+        mutableStateOf(
+            MascotPass(
+                initial.established,
+                initial.established,
+                BottomToTop,
+                wipeBand(initial.established, initial.established),
+            )
+        )
         private set
 
     suspend fun moveTo(state: MascotState, reduceMotion: Boolean, speed: Float) {
         val transition = transitionFor(previous, state)
         val looping = transition.mode == MascotWipeMode.Loop
+        val canContinue = !looping || (previous == state && pass.from != pass.to)
         // Settling into the same destination leaves the in-flight pass and its progress intact.
         val keepPass =
             pass.to == transition.to &&
                 pass.direction == transition.direction &&
-                (!looping || (previous == state && pass.from != pass.to))
+                pass.band == transition.band &&
+                canContinue
         previous = state
         if (reduceMotion) {
-            pass = MascotPass(transition.to, transition.to, transition.direction)
+            pass = MascotPass(transition.to, transition.to, transition.direction, transition.band)
         } else {
             if (!keepPass) {
-                pass = MascotPass(transition.from, transition.to, transition.direction)
+                pass =
+                    MascotPass(
+                        transition.from,
+                        transition.to,
+                        transition.direction,
+                        transition.band,
+                    )
             }
             if (pass.from != pass.to) pass.play(looping, speed)
         }
@@ -128,6 +153,7 @@ private class MascotPass(
     val from: MascotImage,
     val to: MascotImage,
     val direction: MascotWipeDirection,
+    val band: MascotWipeBand,
 ) {
     val reveal = Animatable(0f)
 
@@ -153,13 +179,14 @@ private fun DrawScope.drawMascot(
     to: Painter,
     progress: Float,
     direction: MascotWipeDirection,
+    band: MascotWipeBand,
 ) {
     if (progress == 0f) {
         with(from) { draw(size) }
     } else if (progress == 1f) {
         with(to) { draw(size) }
     } else if (size.height > 0f && size.width > 0f) {
-        val edge = mascotRevealMask(progress, direction)
+        val edge = mascotRevealMask(progress, direction, band)
         val colors =
             when (direction) {
                 BottomToTop -> listOf(Color.Transparent, Color.Black)
@@ -175,11 +202,14 @@ private fun DrawScope.drawMascot(
         drawIntoCanvas { canvas ->
             canvas.withSaveLayer(bounds, Paint()) {
                 with(from) { draw(size) }
-                drawRect(mask, blendMode = BlendMode.DstOut)
-                // Add the complementary masked layers, so the feather doesn't leave a dark seam.
-                canvas.withSaveLayer(bounds, Paint().apply { blendMode = BlendMode.Plus }) {
-                    with(to) { draw(size) }
-                    drawRect(mask, blendMode = BlendMode.DstIn)
+                // Outside the band, keep the source even when the gradient extends past an edge.
+                clipRect(top = band.startY * size.height, bottom = band.endY * size.height) {
+                    drawRect(mask, blendMode = BlendMode.DstOut)
+                    // Add the complementary layers so the feather doesn't leave a dark seam.
+                    canvas.withSaveLayer(bounds, Paint().apply { blendMode = BlendMode.Plus }) {
+                        with(to) { draw(size) }
+                        drawRect(mask, blendMode = BlendMode.DstIn)
+                    }
                 }
             }
         }
