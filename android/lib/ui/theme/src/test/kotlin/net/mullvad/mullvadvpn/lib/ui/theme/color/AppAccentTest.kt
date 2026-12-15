@@ -13,6 +13,7 @@ import io.mockk.just
 import io.mockk.mockkStatic
 import kotlin.coroutines.EmptyCoroutineContext
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
+import net.mullvad.mullvadvpn.lib.ui.theme.LocalAppMascotHelmet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -30,20 +31,41 @@ class AppAccentTest {
 
     @Test
     fun `app theme should expose its accent as the positive color`() {
+        withThemeComposition { composition ->
+            var positive = Color.Unspecified
+            composition.setContent {
+                AppTheme(accent = AppAccent.SkyBlue.color) {
+                    positive = MaterialTheme.colorScheme.positive
+                }
+            }
+            assertEquals(AppAccent.SkyBlue.color, positive)
+        }
+    }
+
+    @Test
+    fun `app theme should expose the selected mascot helmet and default to none`() {
+        withThemeComposition { composition ->
+            val helmet = 42
+            var selectedHelmet: Int? = null
+            var defaultHelmet: Int? = helmet
+            composition.setContent {
+                AppTheme(mascotHelmetRes = helmet) { selectedHelmet = LocalAppMascotHelmet.current }
+                AppTheme { defaultHelmet = LocalAppMascotHelmet.current }
+            }
+            assertEquals(helmet, selectedHelmet)
+            assertEquals(null, defaultHelmet)
+        }
+    }
+
+    private fun withThemeComposition(verify: (Composition) -> Unit) {
         // Compose traces composition through Android's SDK stubs in JVM tests.
         mockkStatic(Trace::class) {
             every { Trace.beginSection(any()) } just Runs
             every { Trace.endSection() } just Runs
             val recomposer = Recomposer(EmptyCoroutineContext)
             val composition = Composition(ThemeApplier(), recomposer)
-            var positive = Color.Unspecified
             try {
-                composition.setContent {
-                    AppTheme(accent = AppAccent.SkyBlue.color) {
-                        positive = MaterialTheme.colorScheme.positive
-                    }
-                }
-                assertEquals(AppAccent.SkyBlue.color, positive)
+                verify(composition)
             } finally {
                 composition.dispose()
                 recomposer.cancel()

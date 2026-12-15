@@ -1,7 +1,6 @@
 package net.mullvad.mullvadvpn.lib.ui.component.listitem
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Error
@@ -19,9 +18,9 @@ import net.mullvad.mullvadvpn.lib.ui.component.preview.PreviewColumn
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemColors
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemLeadingIcon
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
-import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
 
 @Preview
@@ -66,19 +65,12 @@ fun ExternalLinkListItem(
         leadingContent = {
             when {
                 showWarning ->
-                    Icon(
+                    ListItemLeadingIcon(
                         imageVector = Icons.Rounded.Error,
-                        modifier = Modifier.padding(end = Dimens.smallPadding),
                         contentDescription = stringResource(R.string.warning),
                         tint = MaterialTheme.colorScheme.error,
                     )
-                leadingIcon != null ->
-                    Icon(
-                        imageVector = leadingIcon,
-                        modifier = Modifier.padding(end = Dimens.smallPadding),
-                        contentDescription = null,
-                        tint = leadingIconTint,
-                    )
+                leadingIcon != null -> ListItemLeadingIcon(leadingIcon, tint = leadingIconTint)
             }
         },
         content = {

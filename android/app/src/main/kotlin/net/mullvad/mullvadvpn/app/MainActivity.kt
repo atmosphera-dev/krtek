@@ -78,7 +78,12 @@ class MainActivity : ComponentActivity(), AndroidScopeComponent {
         setContent {
             val obfuscation by
                 appObfuscationRepository.currentAppObfuscation.collectAsStateWithLifecycle()
-            AppTheme(accent = obfuscation.accent.color) { MullvadApp() }
+            AppTheme(
+                accent = obfuscation.accent.color,
+                mascotHelmetRes = obfuscation.mascotHelmetRes,
+            ) {
+                MullvadApp()
+            }
         }
 
         // This is to protect against tapjacking attacks

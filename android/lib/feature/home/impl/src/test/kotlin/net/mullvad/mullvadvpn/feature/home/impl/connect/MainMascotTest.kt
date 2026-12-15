@@ -19,6 +19,7 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeBand.BottomHal
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeBand.FullHeight
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.BottomToTop
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.TopToBottom
+import net.mullvad.mullvadvpn.lib.ui.resource.R
 import org.junit.jupiter.api.Test
 
 class MainMascotTest {
@@ -38,6 +39,26 @@ class MainMascotTest {
             (Connected to Connecting) to (Mullvad to Both),
             (Connecting to Connected) to (WireGuard to Both),
         )
+
+    @Test
+    fun `should apply the helmet only to normal built-in artwork`() {
+        val helmet = R.drawable.main_mascot_helmet_sky_blue
+        for (image in listOf(Idle, Mullvad, WireGuard, Both)) {
+            assertTrue(
+                shouldApplyMascotHelmet(image, helmet, hasCustomOverride = false),
+                image.name,
+            )
+        }
+        assertFalse(shouldApplyMascotHelmet(Frozen, helmet, hasCustomOverride = false))
+        for (image in MascotImage.entries) {
+            assertFalse(
+                shouldApplyMascotHelmet(image, helmet, hasCustomOverride = true),
+                image.name,
+            )
+            assertFalse(shouldApplyMascotHelmet(image, null, hasCustomOverride = false), image.name)
+            assertFalse(shouldApplyMascotHelmet(image, null, hasCustomOverride = true), image.name)
+        }
+    }
 
     @Test
     fun `should pick established and destination artwork for every state`() {

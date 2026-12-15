@@ -40,6 +40,7 @@ import net.mullvad.mullvadvpn.lib.model.VersionInfo
 import net.mullvad.mullvadvpn.lib.ui.tag.CIRCULAR_PROGRESS_INDICATOR_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_CARD_HEADER_TEST_TAG
+import net.mullvad.mullvadvpn.lib.ui.tag.LIST_ITEM_LEADING_ICON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_CONNECTION_HERO_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_STATUS_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.NOTIFICATION_BANNER_ACTION_TEST_TAG
@@ -181,6 +182,34 @@ class ConnectScreenTest {
             )
             assertTrue(deviceName.left >= accountPill.left && deviceName.right <= expiry.left)
             assertTrue(expiry.right <= accountPill.right)
+        }
+    }
+
+    @Test
+    fun leadingIconsAndTitlesShareTheSameHorizontalAlignment() {
+        composeExtension.use {
+            val endpoint: TunnelEndpoint = mockk(relaxed = true)
+            val connected = TunnelState.Connected(endpoint, null, emptyList())
+            initScreen(state = ConnectUiState.INITIAL.copy(tunnelState = connected))
+            val rows =
+                listOf(
+                    CONNECT_BUTTON_TEST_TAG to "Mullvad",
+                    RECONNECT_BUTTON_TEST_TAG to "Reconnect",
+                    SELECT_LOCATION_BUTTON_TEST_TAG to "Location",
+                )
+            val alignments = rows.map { (tag, title) ->
+                onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
+                val inRow = hasAnyAncestor(hasTestTag(tag))
+                val leadingIcon = hasTestTag(LIST_ITEM_LEADING_ICON_TEST_TAG) and inRow
+                val icon = onNode(leadingIcon, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                val titleBounds =
+                    onNode(hasText(title) and inRow, useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                (icon.left + icon.right) / 2f to titleBounds.left
+            }
+            val (iconCenters, titleStarts) = alignments.unzip()
+            assertTrue(titleStarts.max() - titleStarts.min() <= 1.dp, "Title starts: $titleStarts")
+            assertTrue(iconCenters.max() - iconCenters.min() <= 1.dp, "Icon centers: $iconCenters")
         }
     }
 

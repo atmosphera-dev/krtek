@@ -13,7 +13,7 @@ class AppObfuscationTest {
     @Test
     fun `each icon choice should have distinct resources and a stable alias`() {
         val entries = AppObfuscation.entries
-        assertEquals(16, entries.size)
+        assertEquals(17, entries.size)
         assertEquals(entries.size, entries.map { it.className }.toSet().size)
         assertEquals(entries.size, entries.map { it.iconId }.toSet().size)
         assertEquals(entries.size, entries.map { it.bannerId }.toSet().size)
@@ -96,7 +96,10 @@ class AppObfuscationTest {
             ),
             sections.helmetColors,
         )
-        assertEquals(listOf(AppObfuscation.GAME, AppObfuscation.NINJA), sections.lightDisguises)
+        assertEquals(
+            listOf(AppObfuscation.GAME, AppObfuscation.NINJA, AppObfuscation.MOLESKIN),
+            sections.lightDisguises,
+        )
         assertEquals(
             listOf(AppObfuscation.WEATHER, AppObfuscation.NOTES, AppObfuscation.BROWSER),
             sections.strongestDisguises,
@@ -109,6 +112,7 @@ class AppObfuscationTest {
             setOf(
                 AppObfuscation.GAME,
                 AppObfuscation.NINJA,
+                AppObfuscation.MOLESKIN,
                 AppObfuscation.WEATHER,
                 AppObfuscation.NOTES,
                 AppObfuscation.BROWSER,
@@ -137,6 +141,29 @@ class AppObfuscationTest {
         assertEquals(AppAccent.entries.toSet() - AppAccent.Default, helmetAccents.values.toSet())
         AppObfuscation.entries.forEach { entry ->
             assertEquals(helmetAccents[entry] ?: AppAccent.Default, entry.accent, entry.name)
+        }
+    }
+
+    @Test
+    fun `only helmet colors should provide their matching mascot overlay`() {
+        val overlays =
+            mapOf(
+                AppObfuscation.HELMET_FLAME_RED to R.drawable.main_mascot_helmet_flame_red,
+                AppObfuscation.HELMET_TANGERINE_ORANGE to
+                    R.drawable.main_mascot_helmet_tangerine_orange,
+                AppObfuscation.HELMET_FLAMINGO_PINK to R.drawable.main_mascot_helmet_flamingo_pink,
+                AppObfuscation.HELMET_GRAPE_PURPLE to R.drawable.main_mascot_helmet_grape_purple,
+                AppObfuscation.HELMET_SKY_BLUE to R.drawable.main_mascot_helmet_sky_blue,
+                AppObfuscation.HELMET_GRASS_GREEN to R.drawable.main_mascot_helmet_grass_green,
+                AppObfuscation.HELMET_BARK_BROWN to R.drawable.main_mascot_helmet_bark_brown,
+                AppObfuscation.HELMET_OBSIDIAN_BLACK to
+                    R.drawable.main_mascot_helmet_obsidian_black,
+                AppObfuscation.HELMET_ASH_GRAY to R.drawable.main_mascot_helmet_ash_gray,
+                AppObfuscation.HELMET_CLOUD_WHITE to R.drawable.main_mascot_helmet_cloud_white,
+            )
+        assertEquals(10, overlays.values.toSet().size)
+        AppObfuscation.entries.forEach { entry ->
+            assertEquals(overlays[entry], entry.mascotHelmetRes, entry.name)
         }
     }
 
@@ -175,6 +202,15 @@ class AppObfuscationTest {
                     R.mipmap.ic_launcher_ninja,
                     R.mipmap.ic_banner_ninja,
                     R.string.app_name_ninja,
+                )
+            AppObfuscation.MOLESKIN ->
+                Resources(
+                    "Moleskin",
+                    "_moleskin",
+                    "app_name_moleskin",
+                    R.mipmap.ic_launcher_moleskin,
+                    R.mipmap.ic_banner_moleskin,
+                    R.string.app_name_moleskin,
                 )
             AppObfuscation.WEATHER ->
                 Resources(
