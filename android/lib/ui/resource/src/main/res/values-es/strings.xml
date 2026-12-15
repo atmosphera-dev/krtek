@@ -48,7 +48,6 @@
     <string name="app_name_notes">Notas</string>
     <string name="app_name_weather">Tiempo</string>
     <string name="appearance">Aspecto</string>
-    <string name="appearance_description">Cambie el título y el icono de la aplicación Krtek en su dispositivo Android. Esto no cambiará el icono en ninguna notificación relacionada con Krtek.</string>
     <string name="appearance_description_warning"><b>Atención:</b> La aplicación se cerrará automáticamente y deberá abrirse de nuevo manualmente tras seleccionar un nuevo icono y un nuevo título. Esto no afectará a su conexión VPN.</string>
     <string name="appearance_description_warning_restart">Si el icono y el título siguen sin cambiarse una vez cerrada la aplicación, pruebe a reiniciar el dispositivo.</string>
     <string name="apply">Aplicar</string>
@@ -260,7 +259,6 @@
     <string name="hide_account_number">Ocultar número de cuenta</string>
     <string name="hint_default">Predeterminado</string>
     <string name="how_it_works">Cómo funciona</string>
-    <string name="icon_and_title">Icono y título</string>
     <string name="if_you_have_any_issues">Si tiene algún problema</string>
     <string name="import_override_textfield_placeholder">Pegue o escriba las anulaciones que se deben importar</string>
     <string name="import_overrides_bottom_sheet_override_warning">Importar nuevas anulaciones podría reemplazar algunas anulaciones anteriormente importadas.</string>

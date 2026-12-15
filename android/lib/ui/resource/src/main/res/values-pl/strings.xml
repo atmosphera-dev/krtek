@@ -48,7 +48,6 @@
     <string name="app_name_notes">Uwagi</string>
     <string name="app_name_weather">Pogoda</string>
     <string name="appearance">Wygląd</string>
-    <string name="appearance_description">Zmień tytuł i ikonę aplikacji Krtek na urządzeniu z systemem Android. Nie spowoduje to zmiany ikony żadnych powiadomień związanych z aplikacją Krtek.</string>
     <string name="appearance_description_warning"><b>Uwaga:</b> aplikacja zostanie zamknięta automatycznie i trzeba będzie ręcznie otworzyć ją ponownie po wybraniu nowej ikony i tytułu. Nie wpłynie to na połączenie VPN.</string>
     <string name="appearance_description_warning_restart">Jeśli ikona i tytuł nadal nie zmienią się po zamknięciu aplikacji, spróbuj ponownie uruchomić urządzenie.</string>
     <string name="apply">Zastosuj</string>
@@ -260,7 +259,6 @@
     <string name="hide_account_number">Ukryj numer konta</string>
     <string name="hint_default">Domyślnie</string>
     <string name="how_it_works">Jak to działa</string>
-    <string name="icon_and_title">Ikona i tytuł</string>
     <string name="if_you_have_any_issues">Jeśli napotkasz jakiekolwiek problemy</string>
     <string name="import_override_textfield_placeholder">Wklej lub wpisz zastąpienia do zaimportowania</string>
     <string name="import_overrides_bottom_sheet_override_warning">Wskutek importu nowych zastąpień zastąpione mogą zostać niektóre wcześniej zaimportowane zastąpienia.</string>

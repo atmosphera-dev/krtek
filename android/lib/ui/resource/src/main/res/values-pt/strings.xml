@@ -48,7 +48,6 @@
     <string name="app_name_notes">Notas</string>
     <string name="app_name_weather">Meteorologia</string>
     <string name="appearance">Aparência</string>
-    <string name="appearance_description">Altere o título e o ícone da aplicação Krtek no seu dispositivo Android. Isto não irá alterar o ícone de nenhuma notificação relacionada com a aplicação Krtek.</string>
     <string name="appearance_description_warning"><b>Atenção:</b> a aplicação será encerrada automaticamente e terá de ser aberta manualmente novamente após selecionar um novo ícone e título. Isto não afetará a sua ligação VPN.</string>
     <string name="appearance_description_warning_restart">Se o ícone e o título ainda não tiverem sido alterados após o encerramento da aplicação, tente reiniciar o dispositivo.</string>
     <string name="apply">Aplicar</string>
@@ -260,7 +259,6 @@
     <string name="hide_account_number">Ocultar número de conta</string>
     <string name="hint_default">Padrão</string>
     <string name="how_it_works">Como funciona</string>
-    <string name="icon_and_title">Ícone e título</string>
     <string name="if_you_have_any_issues">Se tiver algum problema</string>
     <string name="import_override_textfield_placeholder">Cole ou introduza substituições a importar</string>
     <string name="import_overrides_bottom_sheet_override_warning">A importação de novas substituições pode substituir algumas substituições importadas anteriormente.</string>

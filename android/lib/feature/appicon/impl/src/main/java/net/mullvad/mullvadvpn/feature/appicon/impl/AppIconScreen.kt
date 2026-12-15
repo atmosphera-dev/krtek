@@ -1,49 +1,68 @@
 package net.mullvad.mullvadvpn.feature.appicon.impl
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscation
+import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.initialAdvancedExpanded
+import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.obfuscationSections
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.isTv
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
-import net.mullvad.mullvadvpn.lib.ui.component.SPACE_CHAR
+import net.mullvad.mullvadvpn.lib.ui.component.ExpandChevron
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.annotatedStringResource
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.griditem.AppIconAndTitleGridItem
-import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
-import net.mullvad.mullvadvpn.lib.ui.designsystem.ListHeader
+import net.mullvad.mullvadvpn.lib.ui.component.griditem.AppIconArtwork
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorMedium
+import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
@@ -109,81 +128,298 @@ fun AppIconScreen(
             unlessIsDetail { NavigateBackIconButton(onNavigateBack = onBackClick) }
         },
     ) { modifier ->
-        val lazyGridState: LazyGridState = rememberLazyGridState()
-        LazyVerticalGrid(
-            state = lazyGridState,
-            modifier = modifier.padding(horizontal = Dimens.sideMarginNew),
-            columns = GridCells.Adaptive(GRID_MIN_WIDTH),
+        when (state) {
+            is Lc.Content -> AppIconGallery(state.value, onObfuscationSelected, modifier)
+            is Lc.Loading ->
+                Box(modifier, contentAlignment = Alignment.Center) {
+                    MullvadCircularProgressIndicatorMedium()
+                }
+        }
+    }
+}
+
+@Composable
+private fun AppIconGallery(
+    state: AppIconUiState,
+    onObfuscationSelected: (AppObfuscation) -> Unit,
+    modifier: Modifier,
+) {
+    val sections =
+        remember(state.availableObfuscations) {
+            obfuscationSections(state.availableObfuscations)
+        }
+    val selected = state.currentAppObfuscation
+    var advancedExpanded by
+        rememberSaveable(selected) { mutableStateOf(initialAdvancedExpanded(selected)) }
+    val enabled = !state.applyingChange
+    Column(
+        modifier =
+            modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Dimens.groupSpacing)
+                .padding(bottom = Dimens.groupSpacing)
+                .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.sectionSpacing),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.groupTextSpacing)) {
+            ChangeWarning()
+            DefaultIconCard(
+                item = sections.default,
+                selected = selected == sections.default,
+                enabled = enabled,
+                onClick = { onObfuscationSelected(sections.default) },
+            )
+        }
+        GallerySection(R.string.theme_colors, R.string.theme_colors_description) {
+            HelmetGrid(sections.helmetColors, selected, enabled, onObfuscationSelected)
+        }
+        MullvadListItem(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { advancedExpanded = !advancedExpanded },
+            trailingContent = { ExpandChevron(isExpanded = advancedExpanded) },
         ) {
-            when (state) {
-                is Lc.Content -> content(state.value, onObfuscationSelected)
-                is Lc.Loading -> loading()
+            Text(
+                text = stringResource(R.string.app_icon_advanced),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (advancedExpanded) {
+            GallerySection(R.string.light_disguise, R.string.light_disguise_description) {
+                DisguiseTiles(sections.lightDisguises, selected, enabled, onObfuscationSelected)
+            }
+            GallerySection(R.string.strongest_disguise, R.string.strongest_disguise_description) {
+                DisguiseTiles(sections.strongestDisguises, selected, enabled, onObfuscationSelected)
+            }
+        }
+        Text(
+            text = stringResource(R.string.appearance_description_warning_restart),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+private fun ChangeWarning() {
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.groupTextSpacing)) {
+        Icon(
+            imageVector = Icons.Outlined.Warning,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = annotatedStringResource(R.string.appearance_description_warning),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+private fun DefaultIconCard(
+    item: AppObfuscation,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    GalleryCard(selected, enabled, onClick, Modifier.fillMaxWidth()) {
+        Row(
+            modifier =
+                Modifier.padding(
+                    horizontal = Dimens.groupSpacing,
+                    vertical = Dimens.groupTextSpacing,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.groupSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconArtwork(
+                appIcon = item.previewIcon(),
+                modifier = Modifier.size(80.dp).previewShape(),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(item.labelId),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 21.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.app_icon_default),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (selected) {
+                Icon(imageVector = Icons.Rounded.Check, contentDescription = null)
             }
         }
     }
 }
 
-private fun LazyGridScope.content(
-    state: AppIconUiState,
-    onObfuscationSelected: (AppObfuscation) -> Unit = {},
-) {
-    item(span = { GridItemSpan(this.maxLineSpan) }) { Description() }
-    item(span = { GridItemSpan(this.maxLineSpan) }) {
-        ListHeader(content = { Text(text = stringResource(R.string.icon_and_title)) })
-    }
-    items(items = state.availableObfuscations, key = { it.className }) { item ->
-        Card(
-            shape = MaterialTheme.shapes.large,
-            onClick = { onObfuscationSelected(item) },
-            enabled = !state.applyingChange,
-            colors =
-                CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                ),
-            border =
-                if (item == state.currentAppObfuscation) {
-                    BorderStroke(width = BORDER_WIDTH, color = MaterialTheme.colorScheme.positive)
-                } else {
-                    null
-                },
-            modifier = Modifier.padding(all = Dimens.tinyPadding),
-        ) {
-            AppIconAndTitleGridItem(
-                modifier =
-                    Modifier.align(Alignment.CenterHorizontally).padding(all = Dimens.smallPadding),
-                appTitle = stringResource(item.labelId),
-                appIcon =
-                    if (isTv()) {
-                        item.bannerId
-                    } else {
-                        item.iconId
-                    },
+@Composable
+private fun GallerySection(title: Int, description: Int, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.groupTextSpacing)) {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.tinyPadding)) {
+            Text(
+                text = stringResource(title),
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 19.sp),
+                modifier = Modifier.semantics { heading() },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(description),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
-    }
-    item(span = { GridItemSpan(this.maxLineSpan) }) {
-        Spacer(modifier = Modifier.height(Dimens.cellVerticalSpacing))
+        content()
     }
 }
 
 @Composable
-private fun Description() {
-    ScreenDescription(
-        text =
-            buildAnnotatedString {
-                appendLine(stringResource(R.string.appearance_description))
-                appendLine()
-                append(annotatedStringResource(R.string.appearance_description_warning))
-                append(SPACE_CHAR)
-                append(stringResource(R.string.appearance_description_warning_restart))
-            },
-        modifier = Modifier.padding(bottom = Dimens.smallPadding),
+private fun HelmetGrid(
+    entries: List<AppObfuscation>,
+    current: AppObfuscation?,
+    enabled: Boolean,
+    onSelect: (AppObfuscation) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = colors.surfaceContainerHighest,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(Dimens.groupTextSpacing),
+            verticalArrangement = Arrangement.spacedBy(Dimens.groupTextSpacing),
+        ) {
+            entries.chunked(HELMET_COLUMNS).forEach { items ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.groupTextSpacing)) {
+                    items.forEach { item ->
+                        HelmetTile(
+                            item,
+                            selected = item == current,
+                            enabled = enabled,
+                            onClick = { onSelect(item) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HelmetTile(
+    item: AppObfuscation,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val shape = if (isTv()) MaterialTheme.shapes.small else CircleShape
+    val ring =
+        if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.positive, shape) else Modifier
+    Box(
+        modifier = modifier.iconChoice(shape, selected, enabled, onClick).sizeIn(minHeight = 60.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box {
+            AppIconArtwork(
+                appIcon = item.previewIcon(),
+                contentDescription = stringResource(item.accessibilityLabelId),
+                modifier = Modifier.size(48.dp).then(ring).clip(shape),
+            )
+            if (selected) {
+                SelectionBadge(Modifier.align(Alignment.BottomEnd))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DisguiseTiles(
+    entries: List<AppObfuscation>,
+    current: AppObfuscation?,
+    enabled: Boolean,
+    onSelect: (AppObfuscation) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.groupTextSpacing)) {
+        entries.forEach { item ->
+            val selected = item == current
+            GalleryCard(selected, enabled, { onSelect(item) }, Modifier.weight(1f)) {
+                AppIconAndTitleGridItem(
+                    appTitle = stringResource(item.labelId),
+                    appIcon = item.previewIcon(),
+                    modifier =
+                        Modifier.padding(horizontal = Dimens.groupTextSpacing, vertical = 12.dp),
+                    iconModifier = Modifier.size(64.dp).previewShape(),
+                    titleStyle =
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontSize = if (entries.size >= 3) 13.sp else 15.sp
+                        ),
+                    badge = { if (selected) SelectionBadge() },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GalleryCard(
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.large
+    Surface(
+        modifier = modifier.iconChoice(shape, selected, enabled, onClick),
+        shape = shape,
+        color = colors.surfaceContainerHighest,
+        contentColor = if (selected) colors.positive else colors.onSurface,
+        border =
+            if (selected) BorderStroke(2.dp, colors.positive)
+            else BorderStroke(1.dp, colors.outlineVariant),
+        content = content,
     )
 }
 
-private fun LazyGridScope.loading() {
-    item { MullvadCircularProgressIndicatorMedium() }
+@Composable
+private fun SelectionBadge(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.size(20.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.positive,
+        contentColor = MaterialTheme.colorScheme.background,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
 }
 
-private val GRID_MIN_WIDTH = 110.dp
-private val BORDER_WIDTH = 3.dp
+private fun Modifier.iconChoice(
+    shape: Shape,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+): Modifier =
+    clip(shape).selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+
+@Composable private fun AppObfuscation.previewIcon(): Int = if (isTv()) bannerId else iconId
+
+@Composable private fun Modifier.previewShape(): Modifier = if (isTv()) this else clip(CircleShape)
+
+private const val HELMET_COLUMNS = 5

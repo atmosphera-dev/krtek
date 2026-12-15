@@ -47,7 +47,6 @@
     <string name="app_name_notes">ملاحظات</string>
     <string name="app_name_weather">الطقس</string>
     <string name="appearance">المظهر</string>
-    <string name="appearance_description">تغيير عنوان ورمز تطبيق VPN على جهاز Android لديك. لن يؤدي ذلك إلى تغيير الرمز لأي إشعارات متعلقة بـ Krtek.</string>
     <string name="appearance_description_warning"><b>تنبيه:</b> سيتم إيقاف التطبيق تلقائيًا ويلزم فتحه يدويًا مرة أخرى بعد اختيار أيقونة وعنوان جديدين. لن يؤثر ذلك على اتصال VPN لديك.</string>
     <string name="appearance_description_warning_restart">إذا لم تتغير الأيقونة والعنوان بعد إغلاق التطبيق، فالرجاء محاولة إعادة تشغيل الجهاز.</string>
     <string name="apply">تطبيق</string>
@@ -250,7 +249,6 @@
     <string name="hide_account_number">إخفاء رقم الحساب</string>
     <string name="hint_default">افتراضي</string>
     <string name="how_it_works">كيف يعمل الأمر</string>
-    <string name="icon_and_title">الرمز والعنوان</string>
     <string name="if_you_have_any_issues">إذا كانت لديك أي مشكلات</string>
     <string name="import_override_textfield_placeholder">الصق أو اكتب التجاوزات المراد استيرادها</string>
     <string name="import_overrides_bottom_sheet_override_warning">قد يحل استيراد التجاوزات الجديدة محل بعض التجاوزات التي تم استيرادها سابقًا.</string>

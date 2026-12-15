@@ -48,7 +48,6 @@
     <string name="app_name_notes">Huomautukset</string>
     <string name="app_name_weather">Sää</string>
     <string name="appearance">Ulkoasu</string>
-    <string name="appearance_description">Vaihda Krtek-sovelluksen otsikko ja kuvake Android-laitteellasi. Krtek-sovellukseen liittyvien ilmoitusten kuvake ei muutu.</string>
     <string name="appearance_description_warning"><b>Huomio:</b> Sovellus sulkeutuu automaattisesti uuden kuvakkeen ja otsikon valitsemisen jälkeen, ja se täytyy avata uudelleen manuaalisesti. Tämä ei vaikuta VPN-yhteyteesi.</string>
     <string name="appearance_description_warning_restart">Jos kuvake ja otsikko eivät vaihdu sovelluksen sulkemisen jälkeenkään, kokeile käynnistää laite uudelleen.</string>
     <string name="apply">Ota käyttöön</string>
@@ -260,7 +259,6 @@
     <string name="hide_account_number">Piilota tilin numero</string>
     <string name="hint_default">Oletus</string>
     <string name="how_it_works">Näin se toimii</string>
-    <string name="icon_and_title">Kuvake ja otsikko</string>
     <string name="if_you_have_any_issues">Jos kohtaat ongelmia</string>
     <string name="import_override_textfield_placeholder">Liitä tai kirjoita ohitukset, jotka haluat tuoda</string>
     <string name="import_overrides_bottom_sheet_override_warning">Uusien ohitusten tuonti saattaa korvata joitain aiemmin tuotuja ohituksia.</string>

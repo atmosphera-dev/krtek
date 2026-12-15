@@ -48,7 +48,6 @@
     <string name="app_name_notes">备注</string>
     <string name="app_name_weather">天气</string>
     <string name="appearance">外观</string>
-    <string name="appearance_description">更改 Android 设备上 Krtek 应用的标题和图标。这不会更改任何 Krtek 相关通知的图标。</string>
     <string name="appearance_description_warning"><b>注意</b>：应用将自动关闭，在选择新的图标和标题后，需要手动再次打开。这不会影响您的 VPN 连接。</string>
     <string name="appearance_description_warning_restart">如果 App 关闭后图标和标题仍未更改，请尝试重新启动设备。</string>
     <string name="apply">应用</string>
@@ -260,7 +259,6 @@
     <string name="hide_account_number">隐藏帐号</string>
     <string name="hint_default">默认</string>
     <string name="how_it_works">运作方式</string>
-    <string name="icon_and_title">图标和标题</string>
     <string name="if_you_have_any_issues">如果您有任何问题</string>
     <string name="import_override_textfield_placeholder">粘贴或编写要导入的覆盖设置</string>
     <string name="import_overrides_bottom_sheet_override_warning">导入新覆盖设置可能会替换一些先前导入的覆盖设置。</string>

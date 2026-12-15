@@ -69,44 +69,165 @@ enum class AppObfuscation(
     val iconId: Int,
     val bannerId: Int,
     val labelId: Int,
+    val tier: AppObfuscationTier,
+    val accessibilityLabelId: Int = labelId,
 ) {
     DEFAULT(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltDefault",
         R.mipmap.ic_launcher,
         R.mipmap.ic_banner,
         R.string.app_name,
+        AppObfuscationTier.Default,
+    ),
+    HELMET_FLAME_RED(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetFlameRed",
+        R.mipmap.ic_launcher_helmet_flame_red,
+        R.mipmap.ic_banner_helmet_flame_red,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_flame_red,
+    ),
+    HELMET_TANGERINE_ORANGE(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetTangerineOrange",
+        R.mipmap.ic_launcher_helmet_tangerine_orange,
+        R.mipmap.ic_banner_helmet_tangerine_orange,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_tangerine_orange,
+    ),
+    HELMET_FLAMINGO_PINK(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetFlamingoPink",
+        R.mipmap.ic_launcher_helmet_flamingo_pink,
+        R.mipmap.ic_banner_helmet_flamingo_pink,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_flamingo_pink,
+    ),
+    HELMET_GRAPE_PURPLE(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetGrapePurple",
+        R.mipmap.ic_launcher_helmet_grape_purple,
+        R.mipmap.ic_banner_helmet_grape_purple,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_grape_purple,
+    ),
+    HELMET_SKY_BLUE(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetSkyBlue",
+        R.mipmap.ic_launcher_helmet_sky_blue,
+        R.mipmap.ic_banner_helmet_sky_blue,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_sky_blue,
+    ),
+    HELMET_GRASS_GREEN(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetGrassGreen",
+        R.mipmap.ic_launcher_helmet_grass_green,
+        R.mipmap.ic_banner_helmet_grass_green,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_grass_green,
+    ),
+    HELMET_BARK_BROWN(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetBarkBrown",
+        R.mipmap.ic_launcher_helmet_bark_brown,
+        R.mipmap.ic_banner_helmet_bark_brown,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_bark_brown,
+    ),
+    HELMET_OBSIDIAN_BLACK(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetObsidianBlack",
+        R.mipmap.ic_launcher_helmet_obsidian_black,
+        R.mipmap.ic_banner_helmet_obsidian_black,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_obsidian_black,
+    ),
+    HELMET_ASH_GRAY(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetAshGray",
+        R.mipmap.ic_launcher_helmet_ash_gray,
+        R.mipmap.ic_banner_helmet_ash_gray,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_ash_gray,
+    ),
+    HELMET_CLOUD_WHITE(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetCloudWhite",
+        R.mipmap.ic_launcher_helmet_cloud_white,
+        R.mipmap.ic_banner_helmet_cloud_white,
+        R.string.app_name,
+        AppObfuscationTier.HelmetColor,
+        R.string.helmet_cloud_white,
     ),
     GAME(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltGame",
         R.mipmap.ic_launcher_game,
         R.mipmap.ic_banner_game,
         R.string.app_name_game,
+        AppObfuscationTier.LightDisguise,
     ),
     NINJA(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltNinja",
         R.mipmap.ic_launcher_ninja,
         R.mipmap.ic_banner_ninja,
         R.string.app_name_ninja,
+        AppObfuscationTier.LightDisguise,
     ),
     WEATHER(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltWeather",
         R.mipmap.ic_launcher_weather,
         R.mipmap.ic_banner_weather,
         R.string.app_name_weather,
+        AppObfuscationTier.StrongestDisguise,
     ),
     NOTES(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltNotes",
         R.mipmap.ic_launcher_notes,
         R.mipmap.ic_banner_notes,
         R.string.app_name_notes,
+        AppObfuscationTier.StrongestDisguise,
     ),
     BROWSER(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltBrowser",
         R.mipmap.ic_launcher_browser,
         R.mipmap.ic_banner_browser,
         R.string.app_name_quote_of_the_day,
+        AppObfuscationTier.StrongestDisguise,
     ),
 }
+
+enum class AppObfuscationTier {
+    Default,
+    HelmetColor,
+    LightDisguise,
+    StrongestDisguise,
+}
+
+internal data class ObfuscationSections(
+    val default: AppObfuscation,
+    val helmetColors: List<AppObfuscation>,
+    val lightDisguises: List<AppObfuscation>,
+    val strongestDisguises: List<AppObfuscation>,
+)
+
+internal fun obfuscationSections(entries: List<AppObfuscation>): ObfuscationSections {
+    val byTier = entries.groupBy(AppObfuscation::tier)
+    return ObfuscationSections(
+        default = byTier.getValue(AppObfuscationTier.Default).single(),
+        helmetColors = byTier[AppObfuscationTier.HelmetColor].orEmpty(),
+        lightDisguises = byTier[AppObfuscationTier.LightDisguise].orEmpty(),
+        strongestDisguises = byTier[AppObfuscationTier.StrongestDisguise].orEmpty(),
+    )
+}
+
+internal fun initialAdvancedExpanded(current: AppObfuscation?): Boolean =
+    when (current?.tier) {
+        AppObfuscationTier.LightDisguise,
+        AppObfuscationTier.StrongestDisguise -> true
+        AppObfuscationTier.Default,
+        AppObfuscationTier.HelmetColor,
+        null -> false
+    }
 
 private const val ACTIVITY_ALIAS_PACKAGE =
     "net.mullvad.mullvadvpn.feature.appearance.impl.obfuscation"

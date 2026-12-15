@@ -48,7 +48,6 @@
     <string name="app_name_notes">Opmerkingen</string>
     <string name="app_name_weather">Weer</string>
     <string name="appearance">Uiterlijk</string>
-    <string name="appearance_description">Wijzig de titel en het pictogram van de Krtek-app op uw Android-apparaat. Dit wijzigt het pictogram voor Krtek-gerelateerde meldingen niet.</string>
     <string name="appearance_description_warning"><b>Let op:</b> de app wordt automatisch gesloten en moet handmatig opnieuw worden geopend na het selecteren van een nieuw pictogram en een nieuwe titel. Dit heeft geen invloed op uw VPN-verbinding.</string>
     <string name="appearance_description_warning_restart">Als het pictogram en de titel nog steeds niet zijn veranderd nadat de app is gesloten, probeer dan het apparaat opnieuw op te starten.</string>
     <string name="apply">Toevoegen</string>
@@ -260,7 +259,6 @@
     <string name="hide_account_number">Accountnummer verbergen</string>
     <string name="hint_default">Standaard</string>
     <string name="how_it_works">Hoe het werkt</string>
-    <string name="icon_and_title">Pictogram en titel</string>
     <string name="if_you_have_any_issues">Als u problemen ondervindt</string>
     <string name="import_override_textfield_placeholder">Plak of schrijf overschrijvingen om te importeren</string>
     <string name="import_overrides_bottom_sheet_override_warning">Het importeren van nieuwe overschrijvingen kan sommige eerder geïmporteerde overschrijvingen vervangen.</string>

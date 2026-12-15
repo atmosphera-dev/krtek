@@ -48,7 +48,6 @@
     <string name="app_name_notes">Hinweise</string>
     <string name="app_name_weather">Wetter</string>
     <string name="appearance">Erscheinungsbild</string>
-    <string name="appearance_description">Ändern Sie den Titel und das Symbol der Krtek-App auf Ihrem Android-Gerät. Dadurch wird das Symbol für Krtek-bezogene Benachrichtigungen nicht geändert.</string>
     <string name="appearance_description_warning"><b>Achtung:</b> Die Anwendung wird automatisch geschlossen und muss nach der Auswahl eines neuen Symbols und eines neuen Titels manuell erneut geöffnet werden. Dies hat keine Auswirkungen auf Ihre VPN-Verbindung.</string>
     <string name="appearance_description_warning_restart">Wenn sich das Symbol und der Titel nach dem Schließen der App immer noch nicht geändert haben, starten Sie das Gerät bitte neu.</string>
     <string name="apply">Anwenden</string>
@@ -260,7 +259,6 @@
     <string name="hide_account_number">Kontonummer verbergen</string>
     <string name="hint_default">Standard</string>
     <string name="how_it_works">So funktioniert es</string>
-    <string name="icon_and_title">Symbol und Titel</string>
     <string name="if_you_have_any_issues">Sollten Sie Probleme haben</string>
     <string name="import_override_textfield_placeholder">Zu importierende Überschreibungen einfügen oder eingeben</string>
     <string name="import_overrides_bottom_sheet_override_warning">Der Import neuer Überschreibungen kann einige zuvor importierte Überschreibungen ersetzen.</string>

@@ -4,6 +4,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
 
@@ -11,11 +12,11 @@ class AppObfuscationTest {
     @Test
     fun `each icon choice should have distinct resources and a stable alias`() {
         val entries = AppObfuscation.entries
-        assertEquals(6, entries.size)
+        assertEquals(16, entries.size)
         assertEquals(entries.size, entries.map { it.className }.toSet().size)
         assertEquals(entries.size, entries.map { it.iconId }.toSet().size)
         assertEquals(entries.size, entries.map { it.bannerId }.toSet().size)
-        assertEquals(entries.size, entries.map { it.labelId }.toSet().size)
+        assertEquals(entries.size, entries.map { it.accessibilityLabelId }.toSet().size)
     }
 
     @Test
@@ -48,6 +49,79 @@ class AppObfuscationTest {
                 alias.getAttribute("android:banner"),
             )
             assertEquals("@string/${expected.labelName}", alias.getAttribute("android:label"))
+            assertEquals(
+                (entry == AppObfuscation.DEFAULT).toString(),
+                alias.getAttribute("android:enabled"),
+            )
+            assertEquals("true", alias.getAttribute("android:exported"))
+            assertEquals(
+                "net.mullvad.mullvadvpn.app.MainActivity",
+                alias.getAttribute("android:targetActivity"),
+            )
+            assertEquals(
+                listOf(
+                    "android.intent.action.MAIN",
+                    "android.service.quicksettings.action.QS_TILE_PREFERENCES",
+                    "net.mullvad.mullvadvpn.request_vpn_permission",
+                ),
+                alias.intentNames("action"),
+            )
+            assertEquals(
+                listOf(
+                    "android.intent.category.LAUNCHER",
+                    "android.intent.category.LEANBACK_LAUNCHER",
+                ),
+                alias.intentNames("category"),
+            )
+        }
+    }
+
+    @Test
+    fun `gallery should group choices in their advertised tier order`() {
+        val sections = obfuscationSections(AppObfuscation.entries)
+        assertEquals(AppObfuscation.DEFAULT, sections.default)
+        assertEquals(
+            listOf(
+                AppObfuscation.HELMET_FLAME_RED,
+                AppObfuscation.HELMET_TANGERINE_ORANGE,
+                AppObfuscation.HELMET_FLAMINGO_PINK,
+                AppObfuscation.HELMET_GRAPE_PURPLE,
+                AppObfuscation.HELMET_SKY_BLUE,
+                AppObfuscation.HELMET_GRASS_GREEN,
+                AppObfuscation.HELMET_BARK_BROWN,
+                AppObfuscation.HELMET_OBSIDIAN_BLACK,
+                AppObfuscation.HELMET_ASH_GRAY,
+                AppObfuscation.HELMET_CLOUD_WHITE,
+            ),
+            sections.helmetColors,
+        )
+        assertEquals(listOf(AppObfuscation.GAME, AppObfuscation.NINJA), sections.lightDisguises)
+        assertEquals(
+            listOf(AppObfuscation.WEATHER, AppObfuscation.NOTES, AppObfuscation.BROWSER),
+            sections.strongestDisguises,
+        )
+    }
+
+    @Test
+    fun `advanced should open initially only for active disguises`() {
+        val disguises =
+            setOf(
+                AppObfuscation.GAME,
+                AppObfuscation.NINJA,
+                AppObfuscation.WEATHER,
+                AppObfuscation.NOTES,
+                AppObfuscation.BROWSER,
+            )
+        AppObfuscation.entries.forEach { entry ->
+            assertEquals(entry in disguises, initialAdvancedExpanded(entry), entry.name)
+        }
+        assertFalse(initialAdvancedExpanded(null))
+    }
+
+    private fun Element.intentNames(tag: String): List<String> {
+        val nodes = getElementsByTagName(tag)
+        return (0 until nodes.length).map {
+            (nodes.item(it) as Element).getAttribute("android:name")
         }
     }
 
@@ -107,6 +181,32 @@ class AppObfuscationTest {
                     R.mipmap.ic_banner_browser,
                     R.string.app_name_quote_of_the_day,
                 )
+            AppObfuscation.HELMET_FLAME_RED,
+            AppObfuscation.HELMET_TANGERINE_ORANGE,
+            AppObfuscation.HELMET_FLAMINGO_PINK,
+            AppObfuscation.HELMET_GRAPE_PURPLE,
+            AppObfuscation.HELMET_SKY_BLUE,
+            AppObfuscation.HELMET_GRASS_GREEN,
+            AppObfuscation.HELMET_BARK_BROWN,
+            AppObfuscation.HELMET_OBSIDIAN_BLACK,
+            AppObfuscation.HELMET_ASH_GRAY,
+            AppObfuscation.HELMET_CLOUD_WHITE -> {
+                val slug = entry.name.lowercase()
+                val alias =
+                    slug.split('_').joinToString("") { it.replaceFirstChar(Char::uppercase) }
+                assertEquals(
+                    R.string::class.java.getField(slug).getInt(null),
+                    entry.accessibilityLabelId,
+                )
+                Resources(
+                    alias,
+                    "_$slug",
+                    "app_name",
+                    R.mipmap::class.java.getField("ic_launcher_$slug").getInt(null),
+                    R.mipmap::class.java.getField("ic_banner_$slug").getInt(null),
+                    R.string.app_name,
+                )
+            }
         }
 
     private data class Resources(

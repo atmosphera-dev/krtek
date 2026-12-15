@@ -48,7 +48,6 @@
     <string name="app_name_notes">Примітки</string>
     <string name="app_name_weather">Погода</string>
     <string name="appearance">Зовнішній вигляд</string>
-    <string name="appearance_description">Змініть назву й значок застосунку Krtek на своєму пристрої Android. Це не вплине на значок сповіщень, пов’язаних із застосунком Krtek.</string>
     <string name="appearance_description_warning"><b>Увага:</b> після вибору нового значка й назви застосунок автоматично закриється і повинен бути ввімкнений вручну. Це не вплине на ваше VPN-з’єднання.</string>
     <string name="appearance_description_warning_restart">Якщо значок і назва не зміняться після закриття застосунку, спробуйте перезапустити пристрій.</string>
     <string name="apply">Застосувати</string>
@@ -260,7 +259,6 @@
     <string name="hide_account_number">Приховати номер облікового запису</string>
     <string name="hint_default">За замовчуванням</string>
     <string name="how_it_works">Як це працює</string>
-    <string name="icon_and_title">Значок і назва</string>
     <string name="if_you_have_any_issues">Якщо у вас виникли проблеми</string>
     <string name="import_override_textfield_placeholder">Вставте або напишіть перевизначення для імпорту</string>
     <string name="import_overrides_bottom_sheet_override_warning">Імпорт нових перевизначень може замінити перевизначення, які імпортувалися раніше.</string>
