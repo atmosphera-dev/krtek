@@ -104,7 +104,7 @@ enum class AppObfuscation(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltBrowser",
         R.mipmap.ic_launcher_browser,
         R.mipmap.ic_banner_browser,
-        R.string.app_name_browser,
+        R.string.app_name_quote_of_the_day,
     ),
 }
 

@@ -45,7 +45,6 @@
     <string name="app_icon">应用图标</string>
     <string name="app_info">应用信息</string>
     <string name="app_is_blocking_internet">应用正在阻止互联网，请先断开连接</string>
-    <string name="app_name_browser">浏览器</string>
     <string name="app_name_notes">备注</string>
     <string name="app_name_weather">天气</string>
     <string name="appearance">外观</string>

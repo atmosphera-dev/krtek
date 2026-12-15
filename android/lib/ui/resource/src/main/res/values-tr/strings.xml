@@ -45,7 +45,6 @@
     <string name="app_icon">Uygulama simgesi</string>
     <string name="app_info">Uygulama bilgileri</string>
     <string name="app_is_blocking_internet">Uygulama internet bağlantısını engelliyor. Lütfen önce bağlantıyı kesin</string>
-    <string name="app_name_browser">Tarayıcı</string>
     <string name="app_name_notes">Notlar</string>
     <string name="app_name_weather">Hava durumu</string>
     <string name="appearance">Görünüm</string>

@@ -45,7 +45,6 @@
     <string name="app_icon">ไอคอนแอป</string>
     <string name="app_info">ข้อมูลแอป</string>
     <string name="app_is_blocking_internet">แอปกำลังปิดกั้นอินเทอร์เน็ต โปรดตัดการเชื่อมต่อก่อน</string>
-    <string name="app_name_browser">เบราว์เซอร์</string>
     <string name="app_name_notes">หมายเหตุ</string>
     <string name="app_name_weather">สภาพอากาศ</string>
     <string name="appearance">รูปลักษณ์</string>

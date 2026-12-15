@@ -44,7 +44,6 @@
     <string name="app_icon">آیکون اپلیکیشن</string>
     <string name="app_info">اطلاعات اپلیکیشن</string>
     <string name="app_is_blocking_internet">اپلیکیشن دسترسی به اینترنت را مسدود کرده است؛ لطفاً ابتدا قطع اتصال کنید</string>
-    <string name="app_name_browser">مرورگر</string>
     <string name="app_name_notes">یادداشت‌ها</string>
     <string name="app_name_weather">آب و هوا</string>
     <string name="appearance">ظاهر</string>

@@ -45,7 +45,6 @@
     <string name="app_icon">App-Symbol</string>
     <string name="app_info">App-Info</string>
     <string name="app_is_blocking_internet">Die App blockiert das Internet, bitte trennen Sie zuerst die Verbindung</string>
-    <string name="app_name_browser">Browser</string>
     <string name="app_name_notes">Hinweise</string>
     <string name="app_name_weather">Wetter</string>
     <string name="appearance">Erscheinungsbild</string>

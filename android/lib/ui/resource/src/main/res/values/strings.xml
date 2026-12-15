@@ -522,7 +522,6 @@
     <string name="appearance_description_warning_restart">If the icon and title is still not changed after the app has closed, please try restarting the device.</string>
     <string name="applying_changes">Applying changes...</string>
     <string name="app_name_weather">Weather</string>
-    <string name="app_name_browser">Browser</string>
     <string name="app_name_notes">Notes</string>
     <string name="all">All</string>
     <string name="number_parentheses">(%d)</string>

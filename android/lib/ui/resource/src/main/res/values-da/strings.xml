@@ -45,7 +45,6 @@
     <string name="app_icon">App-ikon</string>
     <string name="app_info">App-oplysninger</string>
     <string name="app_is_blocking_internet">Appen blokerer for internet, afbryd først forbindelsen</string>
-    <string name="app_name_browser">Browser</string>
     <string name="app_name_notes">Noter</string>
     <string name="app_name_weather">Vejr</string>
     <string name="appearance">Udseende</string>

@@ -45,7 +45,6 @@
     <string name="app_icon">App-ikon</string>
     <string name="app_info">Appinfo</string>
     <string name="app_is_blocking_internet">Denne appen blokkerer internett. Koble fra først</string>
-    <string name="app_name_browser">Nettleser</string>
     <string name="app_name_notes">Merknader</string>
     <string name="app_name_weather">Vær</string>
     <string name="appearance">Utseende</string>

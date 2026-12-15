@@ -45,7 +45,6 @@
     <string name="app_icon">Значок застосунку</string>
     <string name="app_info">Інформація про застосунок</string>
     <string name="app_is_blocking_internet">Застосунок блокує Інтернет, спочатку відключіться</string>
-    <string name="app_name_browser">Браузер</string>
     <string name="app_name_notes">Примітки</string>
     <string name="app_name_weather">Погода</string>
     <string name="appearance">Зовнішній вигляд</string>

@@ -45,7 +45,6 @@
     <string name="app_icon">Pictogram van app</string>
     <string name="app_info">Appinfo</string>
     <string name="app_is_blocking_internet">De app blokkeert internet. Verbreek eerst de verbinding</string>
-    <string name="app_name_browser">Browser</string>
     <string name="app_name_notes">Opmerkingen</string>
     <string name="app_name_weather">Weer</string>
     <string name="appearance">Uiterlijk</string>

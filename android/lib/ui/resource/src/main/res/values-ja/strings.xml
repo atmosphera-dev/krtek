@@ -45,7 +45,6 @@
     <string name="app_icon">アプリのアイコン</string>
     <string name="app_info">アプリ情報</string>
     <string name="app_is_blocking_internet">アプリがインターネットをブロックしています。先に切断してください</string>
-    <string name="app_name_browser">ブラウザ</string>
     <string name="app_name_notes">メモ</string>
     <string name="app_name_weather">天気</string>
     <string name="appearance">外観</string>

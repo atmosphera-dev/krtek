@@ -45,7 +45,6 @@
     <string name="app_icon">Icône de l\'application</string>
     <string name="app_info">Infos sur l\'application</string>
     <string name="app_is_blocking_internet">L\'application bloque Internet. Veuillez d\'abord vous déconnecter</string>
-    <string name="app_name_browser">Navigateur</string>
     <string name="app_name_notes">Remarques</string>
     <string name="app_name_weather">Météo</string>
     <string name="appearance">Apparence</string>

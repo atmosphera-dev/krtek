@@ -45,7 +45,6 @@
     <string name="app_icon">應用程式圖示</string>
     <string name="app_info">應用程式資訊</string>
     <string name="app_is_blocking_internet">此應用程式正在封鎖網際網路，請先中斷連線</string>
-    <string name="app_name_browser">瀏覽器</string>
     <string name="app_name_notes">記事</string>
     <string name="app_name_weather">天氣</string>
     <string name="appearance">外觀</string>

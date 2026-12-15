@@ -45,7 +45,6 @@
     <string name="app_icon">အက်ပ် အိုင်ကွန်</string>
     <string name="app_info">အက်ပ်အချက်အလက်</string>
     <string name="app_is_blocking_internet">အက်ပ်သည် အင်တာနက်ကို ပိတ်ပင်နေသည်၊ ဦးစွာ ချိတ်ဆက်မှုဖြုတ်ပေးပါ</string>
-    <string name="app_name_browser">Browser</string>
     <string name="app_name_notes">Notes</string>
     <string name="app_name_weather">Weather</string>
     <string name="appearance">ပုံသဏ္ဌာန်</string>

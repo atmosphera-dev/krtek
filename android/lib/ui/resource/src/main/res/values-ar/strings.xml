@@ -44,7 +44,6 @@
     <string name="app_icon">أيقونة التطبيق</string>
     <string name="app_info">معلومات التطبيق</string>
     <string name="app_is_blocking_internet">التطبيق يحظر الإنترنت، يُرجي قطع الاتصال أولًا</string>
-    <string name="app_name_browser">المتصفح</string>
     <string name="app_name_notes">ملاحظات</string>
     <string name="app_name_weather">الطقس</string>
     <string name="appearance">المظهر</string>

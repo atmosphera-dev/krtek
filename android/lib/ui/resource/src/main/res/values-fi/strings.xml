@@ -45,7 +45,6 @@
     <string name="app_icon">Sovelluksen kuvake</string>
     <string name="app_info">Sovelluksen tiedot</string>
     <string name="app_is_blocking_internet">Sovellus estää internetyhteyden, katkaise sen yhteys ensin</string>
-    <string name="app_name_browser">Selain</string>
     <string name="app_name_notes">Huomautukset</string>
     <string name="app_name_weather">Sää</string>
     <string name="appearance">Ulkoasu</string>
