@@ -120,6 +120,7 @@ import net.mullvad.mullvadvpn.lib.ui.tag.LOGIN_SCREEN_DELETE_ACCOUNT_HISTORY_TES
 import net.mullvad.mullvadvpn.lib.ui.tag.LOGIN_TITLE_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.LocalAppMascotHelmet
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 import net.mullvad.mullvadvpn.lib.ui.theme.shape.FieldShape
 import org.koin.androidx.compose.koinViewModel
@@ -288,18 +289,30 @@ private fun LoginScreen(
 
 @Composable
 private fun LoginMascot(height: Dp) {
+    val helmetRes = LocalAppMascotHelmet.current
+    val artworkModifier =
+        Modifier.fillMaxWidth().requiredHeight(height * (MascotArtworkHeight / LoginMascotHeight))
     Box(
         modifier = Modifier.fillMaxWidth().height(height).clipToBounds(),
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            painterResource(R.drawable.krtek_mascot),
+            painterResource(
+                if (helmetRes == null) R.drawable.krtek_mascot
+                else R.drawable.main_mascot_disconnected
+            ),
             contentDescription = null,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .requiredHeight(height * (MascotArtworkHeight / LoginMascotHeight)),
+            modifier = artworkModifier,
             contentScale = ContentScale.Crop,
         )
+        if (helmetRes != null) {
+            Image(
+                painterResource(helmetRes),
+                contentDescription = null,
+                modifier = artworkModifier,
+                contentScale = ContentScale.Crop,
+            )
+        }
     }
 }
 

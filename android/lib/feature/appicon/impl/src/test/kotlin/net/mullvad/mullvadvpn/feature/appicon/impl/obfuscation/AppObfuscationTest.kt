@@ -140,6 +140,29 @@ class AppObfuscationTest {
         }
     }
 
+    @Test
+    fun `only helmet colors should provide their matching mascot overlay`() {
+        val overlays =
+            mapOf(
+                AppObfuscation.HELMET_FLAME_RED to R.drawable.main_mascot_helmet_flame_red,
+                AppObfuscation.HELMET_TANGERINE_ORANGE to
+                    R.drawable.main_mascot_helmet_tangerine_orange,
+                AppObfuscation.HELMET_FLAMINGO_PINK to R.drawable.main_mascot_helmet_flamingo_pink,
+                AppObfuscation.HELMET_GRAPE_PURPLE to R.drawable.main_mascot_helmet_grape_purple,
+                AppObfuscation.HELMET_SKY_BLUE to R.drawable.main_mascot_helmet_sky_blue,
+                AppObfuscation.HELMET_GRASS_GREEN to R.drawable.main_mascot_helmet_grass_green,
+                AppObfuscation.HELMET_BARK_BROWN to R.drawable.main_mascot_helmet_bark_brown,
+                AppObfuscation.HELMET_OBSIDIAN_BLACK to
+                    R.drawable.main_mascot_helmet_obsidian_black,
+                AppObfuscation.HELMET_ASH_GRAY to R.drawable.main_mascot_helmet_ash_gray,
+                AppObfuscation.HELMET_CLOUD_WHITE to R.drawable.main_mascot_helmet_cloud_white,
+            )
+        assertEquals(10, overlays.values.toSet().size)
+        AppObfuscation.entries.forEach { entry ->
+            assertEquals(overlays[entry], entry.mascotHelmetRes, entry.name)
+        }
+    }
+
     private fun Element.intentNames(tag: String): List<String> {
         val nodes = getElementsByTagName(tag)
         return (0 until nodes.length).map {

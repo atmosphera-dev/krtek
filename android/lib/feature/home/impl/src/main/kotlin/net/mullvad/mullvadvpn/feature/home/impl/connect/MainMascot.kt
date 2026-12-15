@@ -35,11 +35,18 @@ import kotlinx.coroutines.withContext
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.BottomToTop
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.TopToBottom
 import net.mullvad.mullvadvpn.lib.ui.resource.R
+import net.mullvad.mullvadvpn.lib.ui.theme.LocalAppMascotHelmet
 
 private const val RevealMillis = 1600
 private const val MaskFeather = 0.16f
 
 internal data class MascotMask(val start: Float, val end: Float)
+
+internal fun shouldApplyMascotHelmet(
+    image: MascotImage,
+    helmetRes: Int?,
+    hasCustomOverride: Boolean,
+): Boolean = helmetRes != null && image != MascotImage.Frozen && !hasCustomOverride
 
 internal fun mascotRevealMask(
     progress: Float,
@@ -72,14 +79,16 @@ internal fun MainMascot(state: MascotState, preview: MascotPreview? = null) {
         }
     }
     val artwork = painterResource(R.drawable.main_mascot_disconnected).intrinsicSize
+    val helmetRes = LocalAppMascotHelmet.current
+    val helmetPainter = helmetRes?.let { painterResource(it) }
     Box(Modifier.aspectRatio(artwork.width / artwork.height, matchHeightConstraintsFirst = true)) {
         val pass = motion.pass
         val from = if (reduceMotion == true) state.destination else pass.from
         val to = if (reduceMotion == true) state.destination else pass.to
-        val toPainter = mascotPainter(to, preview)
+        val toLayer = mascotLayer(to, preview, helmetRes, helmetPainter)
         MascotWipe(
-            if (from == to) toPainter else mascotPainter(from, preview),
-            toPainter,
+            if (from == to) toLayer else mascotLayer(from, preview, helmetRes, helmetPainter),
+            toLayer,
             pass.direction,
             pass.band,
             Modifier.matchParentSize(),
@@ -92,14 +101,26 @@ internal fun MainMascot(state: MascotState, preview: MascotPreview? = null) {
     }
 }
 
+private data class MascotLayer(val painter: Painter, val helmet: Painter?)
+
 @Composable
-private fun mascotPainter(image: MascotImage, preview: MascotPreview?): Painter =
-    preview?.artwork?.painter(image.drawable) ?: painterResource(image.drawable)
+private fun mascotLayer(
+    image: MascotImage,
+    preview: MascotPreview?,
+    helmetRes: Int?,
+    helmetPainter: Painter?,
+): MascotLayer {
+    val customPainter = preview?.artwork?.painter(image.drawable)
+    return MascotLayer(
+        customPainter ?: painterResource(image.drawable),
+        helmetPainter.takeIf { shouldApplyMascotHelmet(image, helmetRes, customPainter != null) },
+    )
+}
 
 @Composable
 private fun MascotWipe(
-    from: Painter,
-    to: Painter,
+    from: MascotLayer,
+    to: MascotLayer,
     direction: MascotWipeDirection,
     band: MascotWipeBand,
     modifier: Modifier,
@@ -174,17 +195,22 @@ private class MascotPass(
     }
 }
 
+private fun DrawScope.drawMascotLayer(painter: Painter, helmet: Painter?) {
+    with(painter) { draw(size) }
+    if (helmet != null) with(helmet) { draw(size) }
+}
+
 private fun DrawScope.drawMascot(
-    from: Painter,
-    to: Painter,
+    from: MascotLayer,
+    to: MascotLayer,
     progress: Float,
     direction: MascotWipeDirection,
     band: MascotWipeBand,
 ) {
     if (progress == 0f) {
-        with(from) { draw(size) }
+        drawMascotLayer(from.painter, from.helmet)
     } else if (progress == 1f) {
-        with(to) { draw(size) }
+        drawMascotLayer(to.painter, to.helmet)
     } else if (size.height > 0f && size.width > 0f) {
         val edge = mascotRevealMask(progress, direction, band)
         val colors =
@@ -201,13 +227,13 @@ private fun DrawScope.drawMascot(
         val bounds = Rect(Offset.Zero, size)
         drawIntoCanvas { canvas ->
             canvas.withSaveLayer(bounds, Paint()) {
-                with(from) { draw(size) }
+                drawMascotLayer(from.painter, from.helmet)
                 // Outside the band, keep the source even when the gradient extends past an edge.
                 clipRect(top = band.startY * size.height, bottom = band.endY * size.height) {
                     drawRect(mask, blendMode = BlendMode.DstOut)
                     // Add the complementary layers so the feather doesn't leave a dark seam.
                     canvas.withSaveLayer(bounds, Paint().apply { blendMode = BlendMode.Plus }) {
-                        with(to) { draw(size) }
+                        drawMascotLayer(to.painter, to.helmet)
                         drawRect(mask, blendMode = BlendMode.DstIn)
                     }
                 }

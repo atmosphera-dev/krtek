@@ -8,6 +8,7 @@ import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 import android.content.pm.PackageManager.DONT_KILL_APP
+import androidx.annotation.DrawableRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.mullvad.mullvadvpn.lib.model.PackageName
@@ -73,6 +74,7 @@ enum class AppObfuscation(
     val tier: AppObfuscationTier,
     val accessibilityLabelId: Int = labelId,
     val accent: AppAccent = AppAccent.Default,
+    @DrawableRes val mascotHelmetRes: Int? = null,
 ) {
     DEFAULT(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltDefault",
@@ -89,6 +91,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_flame_red,
         AppAccent.FlameRed,
+        R.drawable.main_mascot_helmet_flame_red,
     ),
     HELMET_TANGERINE_ORANGE(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetTangerineOrange",
@@ -98,6 +101,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_tangerine_orange,
         AppAccent.TangerineOrange,
+        R.drawable.main_mascot_helmet_tangerine_orange,
     ),
     HELMET_FLAMINGO_PINK(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetFlamingoPink",
@@ -107,6 +111,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_flamingo_pink,
         AppAccent.FlamingoPink,
+        R.drawable.main_mascot_helmet_flamingo_pink,
     ),
     HELMET_GRAPE_PURPLE(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetGrapePurple",
@@ -116,6 +121,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_grape_purple,
         AppAccent.GrapePurple,
+        R.drawable.main_mascot_helmet_grape_purple,
     ),
     HELMET_SKY_BLUE(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetSkyBlue",
@@ -125,6 +131,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_sky_blue,
         AppAccent.SkyBlue,
+        R.drawable.main_mascot_helmet_sky_blue,
     ),
     HELMET_GRASS_GREEN(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetGrassGreen",
@@ -134,6 +141,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_grass_green,
         AppAccent.GrassGreen,
+        R.drawable.main_mascot_helmet_grass_green,
     ),
     HELMET_BARK_BROWN(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetBarkBrown",
@@ -143,6 +151,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_bark_brown,
         AppAccent.BarkBrown,
+        R.drawable.main_mascot_helmet_bark_brown,
     ),
     HELMET_OBSIDIAN_BLACK(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetObsidianBlack",
@@ -152,6 +161,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_obsidian_black,
         AppAccent.ObsidianBlack,
+        R.drawable.main_mascot_helmet_obsidian_black,
     ),
     HELMET_ASH_GRAY(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetAshGray",
@@ -161,6 +171,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_ash_gray,
         AppAccent.AshGray,
+        R.drawable.main_mascot_helmet_ash_gray,
     ),
     HELMET_CLOUD_WHITE(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltHelmetCloudWhite",
@@ -170,6 +181,7 @@ enum class AppObfuscation(
         AppObfuscationTier.HelmetColor,
         R.string.helmet_cloud_white,
         AppAccent.CloudWhite,
+        R.drawable.main_mascot_helmet_cloud_white,
     ),
     GAME(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltGame",

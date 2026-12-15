@@ -1,5 +1,6 @@
 package net.mullvad.mullvadvpn.lib.ui.theme
 
+import androidx.annotation.DrawableRes
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalRippleConfiguration
@@ -94,9 +95,15 @@ fun ProvideDimens(dimensions: Dimensions, content: @Composable () -> Unit) {
 
 private val LocalAppDimens = staticCompositionLocalOf { defaultDimensions }
 
+val LocalAppMascotHelmet = staticCompositionLocalOf<Int?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppTheme(accent: Color = PaletteTokens.HatYellow, content: @Composable () -> Unit) {
+fun AppTheme(
+    accent: Color = PaletteTokens.HatYellow,
+    @DrawableRes mascotHelmetRes: Int? = null,
+    content: @Composable () -> Unit,
+) {
     val typography = LamplightTypography
     // Set dimensions and type scale based on configurations here
     val dimensions = defaultDimensions
@@ -111,6 +118,7 @@ fun AppTheme(accent: Color = PaletteTokens.HatYellow, content: @Composable () ->
                     LocalRippleConfiguration provides
                         RippleConfiguration(rippleAlpha = rippleAlpha),
                     LocalAppAccent provides accent,
+                    LocalAppMascotHelmet provides mascotHelmetRes,
                 ) {
                     content()
                 }
