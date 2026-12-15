@@ -13,7 +13,7 @@ class AppObfuscationTest {
     @Test
     fun `each icon choice should have distinct resources and a stable alias`() {
         val entries = AppObfuscation.entries
-        assertEquals(16, entries.size)
+        assertEquals(17, entries.size)
         assertEquals(entries.size, entries.map { it.className }.toSet().size)
         assertEquals(entries.size, entries.map { it.iconId }.toSet().size)
         assertEquals(entries.size, entries.map { it.bannerId }.toSet().size)
@@ -96,7 +96,10 @@ class AppObfuscationTest {
             ),
             sections.helmetColors,
         )
-        assertEquals(listOf(AppObfuscation.GAME, AppObfuscation.NINJA), sections.lightDisguises)
+        assertEquals(
+            listOf(AppObfuscation.GAME, AppObfuscation.NINJA, AppObfuscation.MOLESKIN),
+            sections.lightDisguises,
+        )
         assertEquals(
             listOf(AppObfuscation.WEATHER, AppObfuscation.NOTES, AppObfuscation.BROWSER),
             sections.strongestDisguises,
@@ -109,6 +112,7 @@ class AppObfuscationTest {
             setOf(
                 AppObfuscation.GAME,
                 AppObfuscation.NINJA,
+                AppObfuscation.MOLESKIN,
                 AppObfuscation.WEATHER,
                 AppObfuscation.NOTES,
                 AppObfuscation.BROWSER,
@@ -198,6 +202,15 @@ class AppObfuscationTest {
                     R.mipmap.ic_launcher_ninja,
                     R.mipmap.ic_banner_ninja,
                     R.string.app_name_ninja,
+                )
+            AppObfuscation.MOLESKIN ->
+                Resources(
+                    "Moleskin",
+                    "_moleskin",
+                    "app_name_moleskin",
+                    R.mipmap.ic_launcher_moleskin,
+                    R.mipmap.ic_banner_moleskin,
+                    R.string.app_name_moleskin,
                 )
             AppObfuscation.WEATHER ->
                 Resources(

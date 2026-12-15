@@ -197,6 +197,13 @@ enum class AppObfuscation(
         R.string.app_name_ninja,
         AppObfuscationTier.LightDisguise,
     ),
+    MOLESKIN(
+        "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltMoleskin",
+        R.mipmap.ic_launcher_moleskin,
+        R.mipmap.ic_banner_moleskin,
+        R.string.app_name_moleskin,
+        AppObfuscationTier.LightDisguise,
+    ),
     WEATHER(
         "$ACTIVITY_ALIAS_PACKAGE.MainActivityAltWeather",
         R.mipmap.ic_launcher_weather,
