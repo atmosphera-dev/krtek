@@ -18,4 +18,5 @@
     <string name="daita_full" translatable="false">Defence against AI-guided Traffic Analysis</string>
     <string name="app_name_game" translatable="false">Whack-a-mole</string>
     <string name="app_name_ninja" translatable="false">Ninja Mole</string>
+    <string name="app_name_quote_of_the_day" translatable="false">Quote of the Day</string>
 </resources>

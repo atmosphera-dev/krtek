@@ -45,11 +45,9 @@
     <string name="app_icon">Icona app</string>
     <string name="app_info">Info app</string>
     <string name="app_is_blocking_internet">L\'app sta bloccando Internet, effettua prima la disconnessione</string>
-    <string name="app_name_browser">Browser</string>
     <string name="app_name_notes">Note</string>
     <string name="app_name_weather">Meteo</string>
     <string name="appearance">Aspetto</string>
-    <string name="appearance_description">Cambia il titolo e l\'icona dell\'app Krtek sul tuo dispositivo Android. Questa operazione non modificherà l\'icona delle notifiche relative a Krtek.</string>
     <string name="appearance_description_warning"><b>Attenzione:</b> l\'app si chiuderà automaticamente e dovrà essere riaperta manualmente dopo aver selezionato una nuova icona e un nuovo titolo. Ciò non influirà sulla connessione VPN.</string>
     <string name="appearance_description_warning_restart">Se l\'icona e il titolo non cambiano dopo aver chiuso l\'app, prova a riavviare il dispositivo.</string>
     <string name="apply">Applica</string>
@@ -261,7 +259,6 @@
     <string name="hide_account_number">Nascondi numero di account</string>
     <string name="hint_default">Predefinito</string>
     <string name="how_it_works">Come funziona</string>
-    <string name="icon_and_title">Icona e titolo</string>
     <string name="if_you_have_any_issues">In caso di problemi</string>
     <string name="import_override_textfield_placeholder">Incolla o scrivi le sovrascritture da importare</string>
     <string name="import_overrides_bottom_sheet_override_warning">L\'importazione di nuove sovrascritture potrebbe sostituire alcune sovrascritture precedentemente importate.</string>

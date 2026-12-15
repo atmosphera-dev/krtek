@@ -45,11 +45,9 @@
     <string name="app_icon">Uygulama simgesi</string>
     <string name="app_info">Uygulama bilgileri</string>
     <string name="app_is_blocking_internet">Uygulama internet bağlantısını engelliyor. Lütfen önce bağlantıyı kesin</string>
-    <string name="app_name_browser">Tarayıcı</string>
     <string name="app_name_notes">Notlar</string>
     <string name="app_name_weather">Hava durumu</string>
     <string name="appearance">Görünüm</string>
-    <string name="appearance_description">Android cihazınızdaki Krtek uygulamasının başlığını ve simgesini değiştirin. Bu işlem, Krtek ile ilgili bildirimlerin simgesini değiştirmeyecektir.</string>
     <string name="appearance_description_warning"><b>Dikkat:</b> Uygulama otomatik olarak kapanacağı için yeni bir simge ve başlık seçildikten sonra manuel olarak tekrar açılması gerekecektir. Bu durum VPN bağlantınızı etkilemez.</string>
     <string name="appearance_description_warning_restart">Uygulama kapatıldıktan sonra simge ve başlık hâlâ değişmediyse lütfen cihazı yeniden başlatmayı deneyin.</string>
     <string name="apply">Uygula</string>
@@ -261,7 +259,6 @@
     <string name="hide_account_number">Hesap numarasını gizle</string>
     <string name="hint_default">Varsayılan</string>
     <string name="how_it_works">İşleyiş şekli</string>
-    <string name="icon_and_title">Simge ve başlık</string>
     <string name="if_you_have_any_issues">Sorun yaşarsanız</string>
     <string name="import_override_textfield_placeholder">İçe aktarılacak geçersiz kılmaları yapıştırın veya yazın</string>
     <string name="import_overrides_bottom_sheet_override_warning">Yeni geçersiz kılmaların içe aktarılması, önceden içe aktarılan bazı geçersiz kılmaların yerine geçebilir.</string>

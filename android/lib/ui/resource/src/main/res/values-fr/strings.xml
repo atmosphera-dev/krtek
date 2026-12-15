@@ -45,11 +45,9 @@
     <string name="app_icon">Icône de l\'application</string>
     <string name="app_info">Infos sur l\'application</string>
     <string name="app_is_blocking_internet">L\'application bloque Internet. Veuillez d\'abord vous déconnecter</string>
-    <string name="app_name_browser">Navigateur</string>
     <string name="app_name_notes">Remarques</string>
     <string name="app_name_weather">Météo</string>
     <string name="appearance">Apparence</string>
-    <string name="appearance_description">Modifiez le titre et l\'icône de l\'application Krtek sur votre appareil Android. Cela ne modifiera pas l\'icône pour les notifications liées à Krtek.</string>
     <string name="appearance_description_warning"><b>Attention :</b> l\'application se fermera automatiquement et devra être rouverte manuellement après avoir sélectionné une nouvelle icône et un nouveau titre. Cela n\'affectera pas votre connexion VPN.</string>
     <string name="appearance_description_warning_restart">Si l\'icône et le titre ne changent toujours pas une fois l\'application fermée, veuillez essayer de redémarrer l\'appareil.</string>
     <string name="apply">Appliquer</string>
@@ -261,7 +259,6 @@
     <string name="hide_account_number">Masquer le numéro de compte</string>
     <string name="hint_default">Par défaut</string>
     <string name="how_it_works">Fonctionnement</string>
-    <string name="icon_and_title">Icône et titre</string>
     <string name="if_you_have_any_issues">Si vous rencontrez un problème</string>
     <string name="import_override_textfield_placeholder">Collez ou saisissez les substitutions à importer</string>
     <string name="import_overrides_bottom_sheet_override_warning">L\'importation de nouvelles substitutions peut remplacer certaines substitutions importées précédemment.</string>

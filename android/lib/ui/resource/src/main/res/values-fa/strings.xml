@@ -44,11 +44,9 @@
     <string name="app_icon">آیکون اپلیکیشن</string>
     <string name="app_info">اطلاعات اپلیکیشن</string>
     <string name="app_is_blocking_internet">اپلیکیشن دسترسی به اینترنت را مسدود کرده است؛ لطفاً ابتدا قطع اتصال کنید</string>
-    <string name="app_name_browser">مرورگر</string>
     <string name="app_name_notes">یادداشت‌ها</string>
     <string name="app_name_weather">آب و هوا</string>
     <string name="appearance">ظاهر</string>
-    <string name="appearance_description">عنوان و آیکون اپلیکیشن Krtek را روی دستگاه اندرویدی خود تغییر دهید. این کار، آیکون هیچ‌یک از اعلان‌های مرتبط با Krtek را تغییر نخواهد داد.</string>
     <string name="appearance_description_warning"><b>توجه:</b> اپلیکیشن به‌صورت خودکار بسته می‌شود و پس از انتخاب آیکون و عنوان جدید، باید دوباره به‌صورت دستی باز شود. این موضوع بر اتصال VPN شما تأثیری نخواهد داشت.</string>
     <string name="appearance_description_warning_restart">اگر پس از بستن برنامه، نماد و عنوان همچنان تغییر نکرده‌اند، لطفاً دستگاه خود را مجدد راه‌اندازی کنید.</string>
     <string name="apply">اعمال</string>
@@ -251,7 +249,6 @@
     <string name="hide_account_number">پنهان کردن شمارهٔ حساب</string>
     <string name="hint_default">پیش‌فرض</string>
     <string name="how_it_works">نحوه عملکرد</string>
-    <string name="icon_and_title">آیکون و عنوان</string>
     <string name="if_you_have_any_issues">اگر مشکلی دارید</string>
     <string name="import_override_textfield_placeholder">جایگزینی‌هایی را که می‌خواهید وارد کنید، جایگذاری کنید یا بنویسید</string>
     <string name="import_overrides_bottom_sheet_override_warning">وارد کردن جایگزین‌های جدید ممکن است جایگزین برخی از جایگزین‌های قبلاً وارد شده شود.</string>

@@ -45,11 +45,9 @@
     <string name="app_icon">Appikon</string>
     <string name="app_info">Appinfo</string>
     <string name="app_is_blocking_internet">Appen blockerar internet, koppla först från anslutningen</string>
-    <string name="app_name_browser">Webbläsare</string>
     <string name="app_name_notes">Anteckningar</string>
     <string name="app_name_weather">Väder</string>
     <string name="appearance">Utseende</string>
-    <string name="appearance_description">Ändra titeln och ikonen för Krtek-appen på Android-enheten. Detta ändrar inte ikonen för Krtek-relaterade aviseringar.</string>
     <string name="appearance_description_warning"><b>Obs!</b> Appen stängs automatiskt och måste öppnas igen manuellt efter att du väljer en ny ikon och titel. Detta påverkar inte din VPN-anslutning.</string>
     <string name="appearance_description_warning_restart">Om ikonen och titeln fortfarande inte ändras efter att appen har stängts, kan du prova att starta om enheten.</string>
     <string name="apply">Använd</string>
@@ -261,7 +259,6 @@
     <string name="hide_account_number">Dölj kontonummer</string>
     <string name="hint_default">Standard</string>
     <string name="how_it_works">Så fungerar det</string>
-    <string name="icon_and_title">Ikon och titel</string>
     <string name="if_you_have_any_issues">Om du har några problem</string>
     <string name="import_override_textfield_placeholder">Klistra in eller skriv åsidosättningar som ska importeras</string>
     <string name="import_overrides_bottom_sheet_override_warning">Om du importerar nya åsidosättningar kan tidigare importerade åsidosättningar ersättas.</string>

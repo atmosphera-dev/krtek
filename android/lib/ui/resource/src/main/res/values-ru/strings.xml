@@ -45,11 +45,9 @@
     <string name="app_icon">Значок приложения</string>
     <string name="app_info">Информация о приложении</string>
     <string name="app_is_blocking_internet">Приложение блокирует интернет. Сначала отключитесь.</string>
-    <string name="app_name_browser">Браузер</string>
     <string name="app_name_notes">Заметки</string>
     <string name="app_name_weather">Погода</string>
     <string name="appearance">Внешний вид</string>
-    <string name="appearance_description">Измените название и значок приложения Krtek на устройстве Android. Это не повлияет на значок уведомлений, связанных с приложением Krtek.</string>
     <string name="appearance_description_warning"><b>Внимание:</b> после выбора нового значка и названия приложение автоматически закроется и его потребуется открыть вручную. Это не повлияет на ваше VPN-соединение.</string>
     <string name="appearance_description_warning_restart">Если после закрытия приложения значок и название не изменились, попробуйте перезагрузить устройство.</string>
     <string name="apply">Применить</string>
@@ -261,7 +259,6 @@
     <string name="hide_account_number">Скрыть номер учетной записи</string>
     <string name="hint_default">По умолчанию</string>
     <string name="how_it_works">Как это работает</string>
-    <string name="icon_and_title">Значок и название</string>
     <string name="if_you_have_any_issues">Если у вас возникают проблемы</string>
     <string name="import_override_textfield_placeholder">Вставьте или напишите переопределения для импорта</string>
     <string name="import_overrides_bottom_sheet_override_warning">Импорт новых переопределений может заменить некоторые ранее импортированные переопределения.</string>

@@ -45,11 +45,9 @@
     <string name="app_icon">앱 아이콘</string>
     <string name="app_info">앱 정보</string>
     <string name="app_is_blocking_internet">해당 앱이 인터넷을 차단하고 있습니다. 먼저 연결 해제하세요</string>
-    <string name="app_name_browser">브라우저</string>
     <string name="app_name_notes">메모</string>
     <string name="app_name_weather">날씨</string>
     <string name="appearance">외관 설정</string>
-    <string name="appearance_description">Android 장치에서 Krtek의 타이틀과 아이콘을 변경하세요. Krtek과 관련된 알림의 아이콘은 변경되지 않습니다.</string>
     <string name="appearance_description_warning"><b>주의:</b> 새 아이콘과 타이틀을 선택하면 앱이 자동으로 종료되며 수동으로 다시 실행해야 합니다. VPN 연결에는 영향을 미치지 않습니다.</string>
     <string name="appearance_description_warning_restart">앱을 종료한 후에도 아이콘 및 타이틀이 변경되지 않는 경우 장치를 재시작해 주세요.</string>
     <string name="apply">적용</string>
@@ -261,7 +259,6 @@
     <string name="hide_account_number">계정 번호 숨기기</string>
     <string name="hint_default">기본값</string>
     <string name="how_it_works">사용 방법</string>
-    <string name="icon_and_title">아이콘 및 타이틀</string>
     <string name="if_you_have_any_issues">문제가 있는 경우</string>
     <string name="import_override_textfield_placeholder">가져올 재정의를 붙여넣거나 작성하세요</string>
     <string name="import_overrides_bottom_sheet_override_warning">새로운 재정의를 가져오면 이전에 가져온 일부 재정의가 교체될 수 있습니다.</string>

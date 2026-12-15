@@ -45,11 +45,9 @@
     <string name="app_icon">App-ikon</string>
     <string name="app_info">Appinfo</string>
     <string name="app_is_blocking_internet">Denne appen blokkerer internett. Koble fra først</string>
-    <string name="app_name_browser">Nettleser</string>
     <string name="app_name_notes">Merknader</string>
     <string name="app_name_weather">Vær</string>
     <string name="appearance">Utseende</string>
-    <string name="appearance_description">Endre tittelen og ikonet for Krtek-appen på Android-enheten din. Dette vil ikke endre ikonet for varsler knyttet til Krtek.</string>
     <string name="appearance_description_warning"><b>Merk:</b> Appen lukkes automatisk og må åpnes manuelt igjen etter at du har valgt et nytt ikon og en ny tittel. Dette vil ikke ha innvirkning VPN-tilkoblingen din.</string>
     <string name="appearance_description_warning_restart">Hvis ikonet og tittelen fortsatt ikke er endret etter at appen er lukket, kan du prøve å starte enheten på nytt.</string>
     <string name="apply">Angi</string>
@@ -261,7 +259,6 @@
     <string name="hide_account_number">Skjul kontonummer</string>
     <string name="hint_default">Standard</string>
     <string name="how_it_works">Slik fungerer det</string>
-    <string name="icon_and_title">Ikon og tittel</string>
     <string name="if_you_have_any_issues">Hvis du erfarer problemer</string>
     <string name="import_override_textfield_placeholder">Lim eller skriv inn overstyringer som skal importeres</string>
     <string name="import_overrides_bottom_sheet_override_warning">Importering av nye overstyringer kan erstatte tidligere importerte overstyringer.</string>

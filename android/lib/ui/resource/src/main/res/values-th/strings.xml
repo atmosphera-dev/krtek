@@ -45,11 +45,9 @@
     <string name="app_icon">ไอคอนแอป</string>
     <string name="app_info">ข้อมูลแอป</string>
     <string name="app_is_blocking_internet">แอปกำลังปิดกั้นอินเทอร์เน็ต โปรดตัดการเชื่อมต่อก่อน</string>
-    <string name="app_name_browser">เบราว์เซอร์</string>
     <string name="app_name_notes">หมายเหตุ</string>
     <string name="app_name_weather">สภาพอากาศ</string>
     <string name="appearance">รูปลักษณ์</string>
-    <string name="appearance_description">เปลี่ยนชื่อและไอคอนของแอป Krtek บนอุปกรณ์ Android ของคุณ การดำเนินการนี้จะไม่เปลี่ยนไอคอนสำหรับการแจ้งเตือนที่เกี่ยวข้องกับ Krtek</string>
     <string name="appearance_description_warning"><b>ข้อควรระวัง:</b> แอปจะปิดโดยอัตโนมัติและต้องเปิดใหม่ด้วยตนเองหลังจากเลือกไอคอนและชื่อใหม่ การดำเนินการนี้จะไม่ส่งผลต่อการเชื่อมต่อ VPN ของคุณ</string>
     <string name="appearance_description_warning_restart">หากไอคอนและชื่อยังไม่เปลี่ยนหลังจากปิดแอปแล้ว โปรดลองรีสตาร์ทอุปกรณ์</string>
     <string name="apply">ใช้</string>
@@ -261,7 +259,6 @@
     <string name="hide_account_number">ซ่อนหมายเลขบัญชี</string>
     <string name="hint_default">ค่าเริ่มต้น</string>
     <string name="how_it_works">วิธีการทำงาน</string>
-    <string name="icon_and_title">ไอคอนและชื่อ</string>
     <string name="if_you_have_any_issues">หากคุณมีปัญหาใดๆ</string>
     <string name="import_override_textfield_placeholder">วางหรือพิมพ์โอเวอร์ไรด์เพื่อนำเข้า</string>
     <string name="import_overrides_bottom_sheet_override_warning">การนำเข้าโอเวอร์ไรด์ใหม่ อาจแทนที่โอเวอร์ไรด์ที่นำเข้าก่อนหน้านี้</string>

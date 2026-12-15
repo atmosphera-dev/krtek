@@ -45,11 +45,9 @@
     <string name="app_icon">App-ikon</string>
     <string name="app_info">App-oplysninger</string>
     <string name="app_is_blocking_internet">Appen blokerer for internet, afbryd først forbindelsen</string>
-    <string name="app_name_browser">Browser</string>
     <string name="app_name_notes">Noter</string>
     <string name="app_name_weather">Vejr</string>
     <string name="appearance">Udseende</string>
-    <string name="appearance_description">Ændr titlen og ikonet for Krtek-appen på din Android-enhed. Dette ændrer ikke ikonet for Krtek-relaterede notifikationer.</string>
     <string name="appearance_description_warning"><b>Bemærk:</b> Appen lukker automatisk og skal åbnes igen manuelt efter valg af et nyt ikon og en ny titel. Dette påvirker ikke din VPN-forbindelse.</string>
     <string name="appearance_description_warning_restart">Hvis ikonet og titlen stadig ikke er ændret, efter at appen er lukket, skal du prøve at genstarte enheden.</string>
     <string name="apply">Anvend</string>
@@ -261,7 +259,6 @@
     <string name="hide_account_number">Skjul kontonummer</string>
     <string name="hint_default">Standard</string>
     <string name="how_it_works">Sådan fungerer det</string>
-    <string name="icon_and_title">Ikon og titel</string>
     <string name="if_you_have_any_issues">Hvis du har problemer</string>
     <string name="import_override_textfield_placeholder">Indsæt eller skriv tilsidesættelser, der skal importeres</string>
     <string name="import_overrides_bottom_sheet_override_warning">Import af nye tilsidesættelser vil muligvis erstatte nogle tidligere importerede tilsidesættelser.</string>
