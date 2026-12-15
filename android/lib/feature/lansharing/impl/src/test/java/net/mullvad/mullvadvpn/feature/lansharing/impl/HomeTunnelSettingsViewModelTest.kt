@@ -118,6 +118,18 @@ class HomeTunnelSettingsViewModelTest {
 
     private fun action(action: HomeTunnelAction) = viewModel.onHomeTunnel(action)
 
+    private fun consentPrompt(effect: LocalNetworkSharingSideEffect): PrepareError.NotPrepared =
+        assertIs<PrepareError.NotPrepared>(
+            assertIs<LocalNetworkSharingSideEffect.NotPrepared>(effect).error
+        )
+
+    private suspend fun launchHomeConsent() {
+        viewModel.uiSideEffect.test {
+            action(HomeTunnelAction.Enabled(profile, true))
+            assertTrue(viewModel.markVpnPermissionLaunched(consentPrompt(awaitItem())))
+        }
+    }
+
     private fun TestScope.beginOrNull(mode: HomeImportMode): UUID? {
         action(HomeTunnelAction.BeginImport(mode))
         runCurrent()
@@ -154,7 +166,7 @@ class HomeTunnelSettingsViewModelTest {
         every { connection.prepare() } returns consent.left()
         viewModel.uiState.test {
             awaitItem()
-            action(HomeTunnelAction.Enabled(profile, true))
+            launchHomeConsent()
             runCurrent()
             assertTrue(state().saving)
             coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
@@ -181,7 +193,7 @@ class HomeTunnelSettingsViewModelTest {
             awaitItem()
             viewModel.uiSideEffect.test {
                 action(HomeTunnelAction.Enabled(profile, true))
-                assertEquals(LocalNetworkSharingSideEffect.NotPrepared(consent), awaitItem())
+                assertTrue(viewModel.markVpnPermissionLaunched(consentPrompt(awaitItem())))
                 viewModel.createVpnProfileResult(false)
                 assertEquals(LocalNetworkSharingSideEffect.PermissionDenied, awaitItem())
                 coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
@@ -196,7 +208,7 @@ class HomeTunnelSettingsViewModelTest {
         every { connection.prepare() } returns consent.left()
         viewModel.uiState.test {
             awaitItem()
-            action(HomeTunnelAction.Enabled(profile, true))
+            launchHomeConsent()
             runCurrent()
             publish(policy.copy(enabled = false))
             every { connection.prepare() } returns Prepared.right()
@@ -215,7 +227,7 @@ class HomeTunnelSettingsViewModelTest {
             every { connection.prepare() } returns consent.left()
             viewModel.uiState.test {
                 awaitItem()
-                action(HomeTunnelAction.Enabled(profile, true))
+                launchHomeConsent()
                 runCurrent()
                 action(HomeTunnelAction.Enabled(profile, false))
                 action(HomeTunnelAction.Enabled(profile, true))
@@ -237,7 +249,7 @@ class HomeTunnelSettingsViewModelTest {
         every { connection.prepare() } returns consent.left()
         viewModel.uiState.test {
             awaitItem()
-            action(HomeTunnelAction.Enabled(profile, true))
+            launchHomeConsent()
             runCurrent()
             store.clear()
             every { connection.prepare() } returns Prepared.right()
@@ -293,7 +305,7 @@ class HomeTunnelSettingsViewModelTest {
         every { connection.prepare() } returns consent.left()
         viewModel.uiState.test {
             awaitItem()
-            action(HomeTunnelAction.Enabled(profile, true))
+            launchHomeConsent()
             runCurrent()
             viewModel.vpnPermissionLaunchFailed()
             runCurrent()
@@ -301,6 +313,82 @@ class HomeTunnelSettingsViewModelTest {
             viewModel.createVpnProfileResult(true)
             runCurrent()
             coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `ensure Home enable uses the policy checked after consent even if another field changes`() =
+        runTest {
+            val successor = policy.copy(skipLocalRulesForExcludedApps = false)
+            val checked = MutableStateFlow(settings.value)
+            var publishOnCheckedRead = false
+            every { repository.settingsUpdates } answers
+                {
+                    if (publishOnCheckedRead) {
+                        publishOnCheckedRead = false
+                        publish(successor)
+                        checked
+                    } else {
+                        settings
+                    }
+                }
+            coEvery { repository.setLocalNetworkAccess(any(), any()) } coAnswers
+                {
+                    if (secondArg<LocalNetworkAccess>() == settings.value?.localNetworkAccess) {
+                        Unit.right()
+                    } else {
+                        SetLocalNetworkAccessError.Conflict.left()
+                    }
+                }
+            every { connection.prepare() } returns consent.left()
+            viewModel.uiState.test {
+                awaitItem()
+                launchHomeConsent()
+                runCurrent()
+                every { connection.prepare() } answers
+                    {
+                        publishOnCheckedRead = true
+                        Prepared.right()
+                    }
+                viewModel.createVpnProfileResult(true)
+                runCurrent()
+                coVerify(exactly = 1) {
+                    repository.setLocalNetworkAccess(
+                        policy.copy(homeTunnels = listOf(profile.copy(enabled = true))),
+                        policy,
+                    )
+                }
+                assertEquals(successor, state().policy)
+                assertEquals(R.string.local_access_conflict, state().error)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `ensure Settings retries when Home consent effect never launches`() = runTest {
+        every { connection.prepare() } returns consent.left()
+        coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+        viewModel.uiState.test {
+            awaitItem()
+            lateinit var stale: PrepareError.NotPrepared
+            viewModel.uiSideEffect.test {
+                action(HomeTunnelAction.Enabled(profile, true))
+                stale = consentPrompt(awaitItem())
+            }
+            runCurrent()
+            assertFalse(state().saving)
+            viewModel.uiSideEffect.test {
+                action(HomeTunnelAction.Enabled(profile, true))
+                val retry = consentPrompt(awaitItem())
+                assertFalse(viewModel.markVpnPermissionLaunched(stale))
+                assertTrue(viewModel.markVpnPermissionLaunched(retry))
+            }
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            every { connection.prepare() } returns Prepared.right()
+            viewModel.createVpnProfileResult(true)
+            runCurrent()
+            coVerify(exactly = 1) { repository.setLocalNetworkAccess(any(), policy) }
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -25,6 +25,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
+import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.CustomTextField
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.mullvadDarkTextFieldColors
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadExposedDropdownMenuBox
@@ -107,9 +108,10 @@ private fun SplitDnsSummary(
 @Composable
 private fun SplitDnsNotes(actions: SplitDnsActions) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
-        HomeBodyText(R.string.split_dns_no_fallback)
-        HomeBodyText(R.string.split_dns_route_help)
-        HomeBodyText(R.string.split_dns_private_dns)
+        val bodyStyle = MaterialTheme.typography.bodyMedium
+        ScreenDescription(stringResource(R.string.split_dns_no_fallback), style = bodyStyle)
+        ScreenDescription(stringResource(R.string.split_dns_route_help), style = bodyStyle)
+        ScreenDescription(stringResource(R.string.split_dns_private_dns), style = bodyStyle)
         PrimaryTextButton(
             modifier = Modifier.testTag("split_dns_private_dns_settings"),
             text = stringResource(R.string.split_dns_open_private_dns),

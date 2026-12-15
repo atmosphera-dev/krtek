@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
@@ -149,7 +150,12 @@ private fun HomeRangeField(
                         cursorColor = MaterialTheme.colorScheme.positive,
                     ),
             )
-            if (suggested) HomeBodyText(R.string.home_tunnel_range_suggestion)
+            if (suggested) {
+                ScreenDescription(
+                    stringResource(R.string.home_tunnel_range_suggestion),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
         IconButton(onClick = onRemove, enabled = enabled) {
             Icon(

@@ -392,6 +392,7 @@ class LocalRuleViewModelTest {
                 viewModel.requestDelete(null)
                 runCurrent()
                 assertNull(content().deleteTarget)
+                assertNull(content().error)
                 coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
                 cancelAndIgnoreRemainingEvents()
             }

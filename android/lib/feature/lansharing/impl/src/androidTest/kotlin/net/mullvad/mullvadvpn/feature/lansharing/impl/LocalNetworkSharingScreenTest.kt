@@ -17,6 +17,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -276,6 +277,41 @@ class LocalNetworkSharingScreenTest {
         delete.performClick()
         onNodeWithTag("local_access_dialog_confirm").performClick()
         assertEquals(listOf(HomeTunnelAction.Delete(policy)), actions)
+    }
+
+    @Test
+    fun failedDeleteErrorIsVisibleInsideTheRetainedDialog() = composeExtension.use {
+        val state =
+            mutableStateOf(
+                createDefaultUiState()
+                    .copy(
+                        policy = LocalNetworkAccess(rules = listOf(homeRule)),
+                        deleteTarget = LocalRuleDeleteTarget(LocalRuleDraft.from(homeRule)),
+                    )
+            )
+        setContentWithTheme {
+            LocalNetworkSharingScreen(
+                state = state.value.toLc(),
+                onBackClick = {},
+                onLocalNetworkSharingEnable = {},
+                policyActions =
+                    LocalPolicyActions(
+                        onDelete = {
+                            state.value = state.value.copy(error = R.string.local_access_conflict)
+                        },
+                        onCancelDelete = {
+                            state.value = state.value.copy(error = null, deleteTarget = null)
+                        },
+                    ),
+            )
+        }
+        val error =
+            onNode(hasText(copy(R.string.local_access_conflict)) and hasAnyAncestor(isDialog()))
+        error.assertDoesNotExist()
+        onNodeWithTag("local_access_dialog_confirm").performClick()
+        error.assertExists("Delete error missing from the dialog").assertIsDisplayed()
+        onNodeWithTag("local_access_dialog_cancel").performClick()
+        error.assertDoesNotExist()
     }
 
     @Test

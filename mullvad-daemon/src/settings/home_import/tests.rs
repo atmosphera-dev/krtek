@@ -193,6 +193,65 @@ async fn replacement_preview_defers_split_dns_validation_to_confirmation() {
     assert_eq!(vault.1.load(Ordering::Relaxed), 0);
 }
 
+#[tokio::test]
+async fn invalid_candidate_routes_leave_the_preview_available_to_retry() {
+    let policy = LocalNetworkAccess {
+        rules: vec![
+            mullvad_types::settings::local_network_access::LocalBypassRule {
+                id: Uuid::new_v4(),
+                name: "Local".into(),
+                enabled: true,
+                cidrs: vec!["192.168.45.0/24".parse().unwrap()],
+                ssid_ids: vec![],
+            },
+        ],
+        ..Default::default()
+    };
+    let dir = TestSettingsDir::new();
+    let mut settings = SettingsPersister::load(&dir.0).await;
+    settings
+        .update(|settings| settings.local_network_access = policy.clone())
+        .await
+        .unwrap();
+    let before = std::fs::read(dir.0.join("settings.json")).unwrap();
+    let vault = TestVault::default();
+    let mut imports = Imports::default();
+    let preview = imports
+        .preview(text(config().as_bytes()).unwrap(), &policy)
+        .unwrap();
+
+    assert!(matches!(
+        imports
+            .confirm(
+                preview.id,
+                Some(vec!["192.168.45.0/24".into()]),
+                &mut settings,
+                &vault,
+            )
+            .await,
+        Err(ConfirmError::Save(_))
+    ));
+    assert_eq!(settings.local_network_access, policy);
+    assert_eq!(std::fs::read(dir.0.join("settings.json")).unwrap(), before);
+    assert_eq!(vault.1.load(Ordering::Relaxed), 0);
+
+    imports
+        .confirm(
+            preview.id,
+            Some(vec!["192.168.46.0/24".into()]),
+            &mut settings,
+            &vault,
+        )
+        .await
+        .expect("correcting a candidate route must not require a new preview");
+    assert_eq!(
+        settings.local_network_access.home_tunnels[0].routed_prefixes,
+        ["192.168.46.0/24".parse().unwrap()]
+    );
+    assert_eq!(settings.local_network_access.rules, policy.rules);
+    assert_eq!(vault.1.load(Ordering::Relaxed), 1);
+}
+
 #[derive(Default)]
 struct TestVault(Mutex<Option<(CredentialRef, Credentials)>>, AtomicUsize);
 
@@ -271,12 +330,13 @@ async fn colliding_preview_can_be_corrected_but_unchanged_collision_never_stages
         imports
             .confirm(preview.id, None, &mut settings, &vault)
             .await,
-        Err(ConfirmError::Import(ImportError::NoDraft))
+        Err(ConfirmError::Save(super::super::Error::UpdateFailed(error)))
+            if error.downcast_ref::<LocalPolicyError>() == Some(&PolicyError::LocalCollision.into())
     ));
+    assert_eq!(settings.local_network_access, policy);
+    assert_eq!(std::fs::read(dir.0.join("settings.json")).unwrap(), before);
+    assert_eq!(vault.1.load(Ordering::Relaxed), 0);
 
-    let preview = imports
-        .preview(text(config().as_bytes()).unwrap(), &policy)
-        .unwrap();
     imports
         .confirm(
             preview.id,
@@ -297,6 +357,12 @@ async fn colliding_preview_can_be_corrected_but_unchanged_collision_never_stages
     assert!(!saved.enabled);
     assert!(reloaded.read_home_credentials(&vault, saved.id).is_ok());
     assert_eq!(vault.1.load(Ordering::Relaxed), 1);
+    assert!(matches!(
+        imports
+            .confirm(preview.id, None, &mut settings, &vault)
+            .await,
+        Err(ConfirmError::Import(ImportError::NoDraft))
+    ));
 }
 
 #[tokio::test]

@@ -3,15 +3,17 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.lib.model.DeleteHomeTunnelError
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
+import net.mullvad.mullvadvpn.lib.repository.VpnPermissionGate
 
 /** Home policy controls, sharing one editor slot with the import lifecycle. */
 internal class HomeTunnelSettings(
     private val repository: SettingsRepository,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val saving: MutableStateFlow<Boolean>,
     private val error: MutableStateFlow<Int?>,
     private val otherEditorOpen: () -> Boolean,
@@ -27,9 +29,13 @@ internal class HomeTunnelSettings(
     private val occupied: Boolean
         get() = editor.value != null || saving.value || otherEditorOpen()
 
-    fun handle(action: HomeTunnelAction) {
+    fun handle(
+        action: HomeTunnelAction,
+        permissionGate: VpnPermissionGate,
+        enableExpected: LocalNetworkAccess? = null,
+    ) {
         when (action) {
-            is HomeTunnelAction.Enabled -> enabled(action.profile, action.enabled)
+            is HomeTunnelAction.Enabled -> toggleEnabled(action, permissionGate, enableExpected)
             is HomeTunnelAction.EditRoutes -> editRoutes(action.profile)
             is HomeTunnelAction.Delete -> delete(action.expected)
             is HomeTunnelAction.UpdateRoutes -> updateRoutes(action.prefixes)
@@ -50,6 +56,40 @@ internal class HomeTunnelSettings(
 
     override fun close() = imports.clear()
 
+    private fun toggleEnabled(
+        action: HomeTunnelAction.Enabled,
+        permissionGate: VpnPermissionGate,
+        expected: LocalNetworkAccess?,
+    ) {
+        if (action.enabled) {
+            requestHomeEnable(action.profile, permissionGate, expected)
+        } else {
+            permissionGate.cancel()
+            enabled(action.profile, enabled = false, expected = policy)
+        }
+    }
+
+    private fun requestHomeEnable(
+        profile: HomeTunnel,
+        permissionGate: VpnPermissionGate,
+        expected: LocalNetworkAccess?,
+    ) {
+        if (expected == null) return
+        when {
+            expected != policy -> error.value = R.string.local_access_conflict
+            expected.validationError() == null && expected.matches(profile) && !profile.enabled ->
+                scope.launch {
+                    permissionGate.request {
+                        if (expected != policy) {
+                            error.value = R.string.local_access_conflict
+                        } else {
+                            enabled(profile, enabled = true, expected = expected)
+                        }
+                    }
+                }
+        }
+    }
+
     private fun delete(expected: LocalNetworkAccess) {
         if (occupied || expected.homeTunnels.singleOrNull() == null) return
         when {
@@ -62,11 +102,10 @@ internal class HomeTunnelSettings(
         }
     }
 
-    private fun enabled(profile: HomeTunnel, enabled: Boolean) {
-        if (occupied) return
-        val current = policy ?: return
-        if (current.matches(profile) && profile.enabled != enabled) {
-            changes.change(current = current) { it.withHome(profile.copy(enabled = enabled)) }
+    private fun enabled(profile: HomeTunnel, enabled: Boolean, expected: LocalNetworkAccess?) {
+        if (occupied || expected == null) return
+        if (expected.matches(profile) && profile.enabled != enabled) {
+            changes.change(current = expected) { it.withHome(profile.copy(enabled = enabled)) }
         }
     }
 

@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -17,7 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotArtwork
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 
@@ -45,7 +48,13 @@ internal fun ArtworkControls(
     onReset: (ArtworkSlot) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
-        PlaygroundHeading(stringResource(R.string.playground_artwork))
+        SectionHeading(
+            stringResource(R.string.playground_artwork),
+            style = MaterialTheme.typography.titleMedium,
+            inset = 0.dp,
+            color = LocalContentColor.current,
+            announceHeading = false,
+        )
         ArtworkSlot.entries.forEach { slot ->
             Column {
                 PlaygroundLabel(stringResource(slot.label))

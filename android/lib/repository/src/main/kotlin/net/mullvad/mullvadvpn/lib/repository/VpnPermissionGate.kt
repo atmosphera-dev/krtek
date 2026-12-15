@@ -2,7 +2,8 @@ package net.mullvad.mullvadvpn.lib.repository
 
 import arrow.core.Either
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import net.mullvad.mullvadvpn.lib.model.PrepareError
 import net.mullvad.mullvadvpn.lib.model.Prepared
 
@@ -12,32 +13,50 @@ class VpnPermissionGate(
     private val onPreparationError: suspend (PrepareError) -> Unit,
     private val onDenied: suspend () -> Unit,
 ) : AutoCloseable {
-    private val outstanding = MutableStateFlow(false)
-    val pending = outstanding.asStateFlow()
-    private var continuation: (suspend () -> Unit)? = null
-    private var closed = false
+    private sealed interface Request {
+        class Queued(val prompt: PrepareError.NotPrepared, val action: suspend () -> Unit) : Request
+
+        class Launched(val action: (suspend () -> Unit)?) : Request
+
+        data object Closed : Request
+    }
+
+    private val outstanding = MutableStateFlow<Request?>(null)
+    val launched = outstanding.map { it is Request.Launched }.distinctUntilChanged()
+    val isLaunched: Boolean
+        get() = outstanding.value is Request.Launched
 
     suspend fun request(action: suspend () -> Unit) {
-        if (closed || outstanding.value) return
+        if (isLaunched || outstanding.value == Request.Closed) return
+        outstanding.value = null
         prepare()
             .fold(
                 { error ->
                     if (error is PrepareError.NotPrepared) {
-                        continuation = action
-                        outstanding.value = true
+                        // Each emitted prompt owns its identity, even if prepare reused its result.
+                        val prompt = error.copy()
+                        outstanding.value = Request.Queued(prompt, action)
+                        onPreparationError(prompt)
+                    } else {
+                        onPreparationError(error)
                     }
-                    onPreparationError(error)
                 },
                 { action() },
             )
     }
 
+    /** Claim the exact queued effect immediately before launching the Android UI. */
+    fun markLaunched(prompt: PrepareError.NotPrepared): Boolean {
+        val queued = outstanding.value as? Request.Queued
+        if (queued == null || queued.prompt !== prompt) return false
+        outstanding.value = Request.Launched(queued.action)
+        return true
+    }
+
     suspend fun complete(granted: Boolean) {
-        if (closed || !outstanding.value) return
-        val action = continuation
-        continuation = null
-        outstanding.value = false
-        if (action == null) return
+        val request = outstanding.value as? Request.Launched ?: return
+        outstanding.value = null
+        val action = request.action ?: return
         if (!granted) {
             onDenied()
         } else {
@@ -54,18 +73,20 @@ class VpnPermissionGate(
     }
 
     fun cancel() {
-        // Android still owes this slot a result. Never give it to a replacement action.
-        continuation = null
+        when (outstanding.value) {
+            // Android still owes this slot a result. Never give it to a replacement action.
+            is Request.Launched -> outstanding.value = Request.Launched(action = null)
+            is Request.Queued -> outstanding.value = null
+            Request.Closed,
+            null -> Unit
+        }
     }
 
     fun launchFailed() {
-        continuation = null
-        outstanding.value = false
+        if (isLaunched) outstanding.value = null
     }
 
     override fun close() {
-        closed = true
-        continuation = null
-        outstanding.value = false
+        outstanding.value = Request.Closed
     }
 }

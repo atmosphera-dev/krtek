@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
+import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
@@ -68,9 +69,15 @@ internal fun HomeTunnelEditorPane(
                                 R.string.home_tunnel_unsupported,
                                 preview.ignored.map { it.key }.distinct(),
                             )
-                            HomeBodyText(R.string.home_tunnel_ignored)
+                            ScreenDescription(
+                                stringResource(R.string.home_tunnel_ignored),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                         }
-                        HomeBodyText(R.string.home_tunnel_saved_off)
+                        ScreenDescription(
+                            stringResource(R.string.home_tunnel_saved_off),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
             }
@@ -165,9 +172,10 @@ private fun HomeReviewDetails(preview: HomeImportPreview) {
             HomeDetails(R.string.home_tunnel_endpoint, listOf("$host:${peer.endpointPort}"))
             HomeDetails(R.string.home_tunnel_addresses, preview.network.addresses)
         }
-        HomeBodyText(
-            R.string.home_tunnel_keys_hidden,
+        ScreenDescription(
+            stringResource(R.string.home_tunnel_keys_hidden),
             Modifier.padding(horizontal = Dimens.mediumPadding),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
     Column(
@@ -180,9 +188,10 @@ private fun HomeReviewDetails(preview: HomeImportPreview) {
                 preview.network.dnsServers + preview.network.dnsSearch,
             )
         }
-        HomeBodyText(
-            R.string.home_tunnel_imported_dns_help,
+        ScreenDescription(
+            stringResource(R.string.home_tunnel_imported_dns_help),
             Modifier.padding(horizontal = Dimens.mediumPadding),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }

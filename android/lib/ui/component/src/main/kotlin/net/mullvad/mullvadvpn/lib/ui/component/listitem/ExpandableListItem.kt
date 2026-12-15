@@ -16,12 +16,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.lib.ui.component.ExpandChevron
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemLeadingIcon
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.tag.EXPAND_BUTTON_TEST_TAG
@@ -53,6 +56,10 @@ fun ExpandableListItem(
     singeLine: Boolean = true,
     onCellClicked: (Boolean) -> Unit,
     onInfoClicked: (() -> Unit)? = null,
+    wholeRowOnly: Boolean = false,
+    leadingIcon: ImageVector? = null,
+    chevronEndPadding: Dp = 0.dp,
+    testTag: String? = null,
 ) {
     ExpandableListItem(
         modifier = modifier,
@@ -69,6 +76,10 @@ fun ExpandableListItem(
         isEnabled = isEnabled,
         onCellClicked = onCellClicked,
         onInfoClicked = onInfoClicked,
+        wholeRowOnly = wholeRowOnly,
+        leadingIcon = leadingIcon,
+        chevronEndPadding = chevronEndPadding,
+        testTag = testTag,
     )
 }
 
@@ -83,45 +94,67 @@ fun ExpandableListItem(
     backgroundAlpha: Float = 1f,
     onCellClicked: (Boolean) -> Unit,
     onInfoClicked: (() -> Unit)? = null,
+    wholeRowOnly: Boolean = false,
+    leadingIcon: ImageVector? = null,
+    chevronEndPadding: Dp = 0.dp,
+    testTag: String? = null,
 ) {
     MullvadListItem(
         modifier = modifier.applyIfNotNull(onInfoClicked) { focusProperties { canFocus = false } },
         hierarchy = hierarchy,
         position = position,
         isEnabled = isEnabled,
+        testTag = testTag,
         onClick = { onCellClicked(!isExpanded) },
         backgroundAlpha = backgroundAlpha,
+        leadingContent = leadingIcon?.let { { ListItemLeadingIcon(it) } },
         content = content,
         trailingContent = {
-            Row(modifier = modifier.fillMaxSize()) {
-                if (onInfoClicked != null) {
-                    Box(
-                        modifier =
-                            Modifier.width(ListItemComponentTokens.infoIconContainerWidth)
-                                .fillMaxHeight(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        IconButton(onClick = onInfoClicked) {
-                            Icon(imageVector = Icons.Rounded.Info, contentDescription = null)
-                        }
-                    }
+            if (wholeRowOnly) {
+                Box(Modifier.padding(end = chevronEndPadding)) {
+                    ExpandChevron(isExpanded = isExpanded)
                 }
-                Box(
-                    modifier = Modifier.width(ChevronContainerWidth).fillMaxHeight(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    IconButton(
-                        modifier =
-                            Modifier.padding(end = ChevronIconPaddingEnd)
-                                .testTag(EXPAND_BUTTON_TEST_TAG),
-                        onClick = { onCellClicked(!isExpanded) },
-                    ) {
-                        ExpandChevron(isExpanded = isExpanded)
-                    }
+            } else {
+                ExpandableRowButtons(modifier, isExpanded, onInfoClicked) {
+                    onCellClicked(!isExpanded)
                 }
             }
         },
     )
+}
+
+@Composable
+private fun ExpandableRowButtons(
+    modifier: Modifier,
+    isExpanded: Boolean,
+    onInfoClicked: (() -> Unit)?,
+    onExpand: () -> Unit,
+) {
+    Row(modifier = modifier.fillMaxSize()) {
+        if (onInfoClicked != null) {
+            Box(
+                modifier =
+                    Modifier.width(ListItemComponentTokens.infoIconContainerWidth).fillMaxHeight(),
+                contentAlignment = Alignment.Center,
+            ) {
+                IconButton(onClick = onInfoClicked) {
+                    Icon(imageVector = Icons.Rounded.Info, contentDescription = null)
+                }
+            }
+        }
+        Box(
+            modifier = Modifier.width(ChevronContainerWidth).fillMaxHeight(),
+            contentAlignment = Alignment.Center,
+        ) {
+            IconButton(
+                modifier =
+                    Modifier.padding(end = ChevronIconPaddingEnd).testTag(EXPAND_BUTTON_TEST_TAG),
+                onClick = onExpand,
+            ) {
+                ExpandChevron(isExpanded = isExpanded)
+            }
+        }
+    }
 }
 
 private val ChevronContainerWidth = 60.dp

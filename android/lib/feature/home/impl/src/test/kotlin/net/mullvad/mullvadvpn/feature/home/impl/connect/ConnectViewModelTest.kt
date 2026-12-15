@@ -16,8 +16,10 @@ import io.mockk.verify
 import java.util.UUID
 import kotlin.collections.emptyList
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -91,6 +93,15 @@ class ConnectViewModelTest {
         )
     private val policy = LocalNetworkAccess(homeTunnels = listOf(home))
     private val consent = PrepareError.NotPrepared(mockk())
+
+    private fun consentPrompt(effect: ConnectViewModel.UiSideEffect): PrepareError.NotPrepared =
+        assertIs<PrepareError.NotPrepared>(
+            assertIs<ConnectViewModel.UiSideEffect.NotPrepared>(effect).prepareError
+        )
+
+    private fun markConsentLaunched(effect: ConnectViewModel.UiSideEffect) {
+        assertTrue(viewModel.markVpnPermissionLaunched(consentPrompt(effect)))
+    }
 
     // Service connections
     private val mockConnectionProxy: ConnectionProxy = mockk()
@@ -422,7 +433,7 @@ class ConnectViewModelTest {
             every { mockConnectionProxy.prepare() } returns consent.left()
             viewModel.uiSideEffect.test {
                 viewModel.onWireGuardChanged(policy, true)
-                assertEquals(ConnectViewModel.UiSideEffect.NotPrepared(consent), awaitItem())
+                markConsentLaunched(awaitItem())
                 viewModel.onConnectClick()
                 runCurrent()
                 coVerify(exactly = 0) { mockSettingsRepository.setLocalNetworkAccess(any(), any()) }
@@ -448,7 +459,7 @@ class ConnectViewModelTest {
         every { mockSystemVpnSettingsUseCase() } returns true
         viewModel.uiSideEffect.test {
             viewModel.onWireGuardChanged(policy, true)
-            awaitItem()
+            markConsentLaunched(awaitItem())
             viewModel.createVpnProfileResult(false)
             assertEquals(
                 ConnectViewModel.UiSideEffect.ConnectError.PermissionDenied(true),
@@ -465,7 +476,7 @@ class ConnectViewModelTest {
         every { mockConnectionProxy.prepare() } returns consent.left()
         viewModel.uiSideEffect.test {
             viewModel.onWireGuardChanged(policy, true)
-            awaitItem()
+            markConsentLaunched(awaitItem())
             settings.value = mockk {
                 every { localNetworkAccess } returns policy.copy(enabled = true)
             }
@@ -483,7 +494,7 @@ class ConnectViewModelTest {
         every { mockConnectionProxy.prepare() } returns consent.left()
         viewModel.uiSideEffect.test {
             viewModel.onWireGuardChanged(policy, true)
-            awaitItem()
+            markConsentLaunched(awaitItem())
             viewModel.onWireGuardChanged(policy, false)
             viewModel.onConnectClick()
             runCurrent()
@@ -501,7 +512,7 @@ class ConnectViewModelTest {
         every { mockConnectionProxy.prepare() } returns consent.left()
         viewModel.uiSideEffect.test {
             viewModel.onWireGuardChanged(policy, true)
-            awaitItem()
+            markConsentLaunched(awaitItem())
             ViewModelStore().apply {
                 put("connect", viewModel)
                 clear()
@@ -520,7 +531,7 @@ class ConnectViewModelTest {
         coEvery { mockConnectionProxy.connect() } returns true.right()
         viewModel.uiSideEffect.test {
             viewModel.onConnectClick()
-            awaitItem()
+            markConsentLaunched(awaitItem())
             viewModel.vpnPermissionLaunchFailed()
             every { mockConnectionProxy.prepare() } returns Prepared.right()
             viewModel.createVpnProfileResult(true)
@@ -528,7 +539,7 @@ class ConnectViewModelTest {
             coVerify(exactly = 0) { mockConnectionProxy.connect() }
             every { mockConnectionProxy.prepare() } returns consent.left()
             viewModel.onConnectClick()
-            awaitItem()
+            markConsentLaunched(awaitItem())
             every { mockConnectionProxy.prepare() } returns Prepared.right()
             viewModel.createVpnProfileResult(true)
             runCurrent()
@@ -545,7 +556,7 @@ class ConnectViewModelTest {
             for (cancel in listOf(viewModel::onDisconnectClick, viewModel::onCancelClick)) {
                 every { mockConnectionProxy.prepare() } returns consent.left()
                 viewModel.onConnectClick()
-                awaitItem()
+                markConsentLaunched(awaitItem())
                 cancel()
                 viewModel.onConnectClick()
                 runCurrent()
@@ -573,13 +584,35 @@ class ConnectViewModelTest {
     }
 
     @Test
+    fun `ensure Connect retries when the consent effect was collected but not launched`() =
+        runTest {
+            every { mockConnectionProxy.prepare() } returns consent.left()
+            coEvery { mockConnectionProxy.connect() } returns true.right()
+            lateinit var stale: PrepareError.NotPrepared
+            viewModel.uiSideEffect.test {
+                viewModel.onConnectClick()
+                stale = consentPrompt(awaitItem())
+            }
+            viewModel.uiSideEffect.test {
+                viewModel.onConnectClick()
+                val retry = awaitItem()
+                assertFalse(viewModel.markVpnPermissionLaunched(stale))
+                markConsentLaunched(retry)
+                every { mockConnectionProxy.prepare() } returns Prepared.right()
+                viewModel.createVpnProfileResult(true)
+                runCurrent()
+            }
+            coVerify(exactly = 1) { mockConnectionProxy.connect() }
+        }
+
+    @Test
     fun `ensure Mullvad grant reports resumed connect failure`() = runTest {
         every { mockConnectionProxy.prepare() } returns consent.left()
         coEvery { mockConnectionProxy.connect() } returns
             ConnectError.Unknown(IllegalStateException()).left()
         viewModel.uiSideEffect.test {
             viewModel.onConnectClick()
-            assertEquals(ConnectViewModel.UiSideEffect.NotPrepared(consent), awaitItem())
+            markConsentLaunched(awaitItem())
             every { mockConnectionProxy.prepare() } returns Prepared.right()
             viewModel.createVpnProfileResult(true)
             assertEquals(ConnectViewModel.UiSideEffect.ConnectError.Generic, awaitItem())
@@ -598,7 +631,7 @@ class ConnectViewModelTest {
             every { mockConnectionProxy.prepare() } returns consent.left()
             viewModel.uiSideEffect.test {
                 viewModel.onConnectClick()
-                awaitItem()
+                markConsentLaunched(awaitItem())
                 viewModel.createVpnProfileResult(hasVpnPermission = false)
                 assertEquals(expectedSideEffect, awaitItem())
             }
@@ -615,7 +648,7 @@ class ConnectViewModelTest {
             every { mockConnectionProxy.prepare() } returns consent.left()
             viewModel.uiSideEffect.test {
                 viewModel.onConnectClick()
-                awaitItem()
+                markConsentLaunched(awaitItem())
                 viewModel.createVpnProfileResult(hasVpnPermission = false)
                 assertEquals(expectedSideEffect, awaitItem())
             }

@@ -83,14 +83,14 @@ internal fun MainMascot(state: MascotState, preview: MascotPreview? = null) {
     val helmetPainter = helmetRes?.let { painterResource(it) }
     Box(Modifier.aspectRatio(artwork.width / artwork.height, matchHeightConstraintsFirst = true)) {
         val pass = motion.pass
-        val from = if (reduceMotion == true) state.destination else pass.from
-        val to = if (reduceMotion == true) state.destination else pass.to
+        val from = if (reduceMotion == true) state.destination else pass.spec.from
+        val to = if (reduceMotion == true) state.destination else pass.spec.to
         val toLayer = mascotLayer(to, preview, helmetRes, helmetPainter)
         MascotWipe(
             if (from == to) toLayer else mascotLayer(from, preview, helmetRes, helmetPainter),
             toLayer,
-            pass.direction,
-            pass.band,
+            pass.spec.direction,
+            pass.spec.band,
             Modifier.matchParentSize(),
         ) {
             if (from == to) 1f else pass.reveal.value
@@ -129,15 +129,35 @@ private fun MascotWipe(
     Canvas(modifier) { drawMascot(from, to, progress(), direction, band) }
 }
 
+internal data class MascotPassSpec(
+    val from: MascotImage,
+    val to: MascotImage,
+    val direction: MascotWipeDirection,
+    val band: MascotWipeBand,
+)
+
+internal fun shouldKeepActivePass(
+    active: MascotPassSpec,
+    transition: MascotTransition,
+    sameState: Boolean,
+): Boolean {
+    if (active.to != transition.to || active.direction != transition.direction) return false
+    // Settling keeps the current reveal and band, including an in-flight full-height Frozen exit.
+    return transition.mode == MascotWipeMode.Once ||
+        (sameState && active.from != active.to && active.band == transition.band)
+}
+
 private class MascotMotion(initial: MascotState) {
     private var previous = initial
     var pass by
         mutableStateOf(
             MascotPass(
-                initial.established,
-                initial.established,
-                BottomToTop,
-                wipeBand(initial.established, initial.established),
+                MascotPassSpec(
+                    initial.established,
+                    initial.established,
+                    BottomToTop,
+                    wipeBand(initial.established, initial.established),
+                )
             )
         )
         private set
@@ -145,37 +165,36 @@ private class MascotMotion(initial: MascotState) {
     suspend fun moveTo(state: MascotState, reduceMotion: Boolean, speed: Float) {
         val transition = transitionFor(previous, state)
         val looping = transition.mode == MascotWipeMode.Loop
-        val canContinue = !looping || (previous == state && pass.from != pass.to)
-        // Settling into the same destination leaves the in-flight pass and its progress intact.
-        val keepPass =
-            pass.to == transition.to &&
-                pass.direction == transition.direction &&
-                pass.band == transition.band &&
-                canContinue
+        val keepPass = shouldKeepActivePass(pass.spec, transition, previous == state)
         previous = state
         if (reduceMotion) {
-            pass = MascotPass(transition.to, transition.to, transition.direction, transition.band)
-        } else {
-            if (!keepPass) {
-                pass =
-                    MascotPass(
-                        transition.from,
+            pass =
+                MascotPass(
+                    MascotPassSpec(
+                        transition.to,
                         transition.to,
                         transition.direction,
                         transition.band,
                     )
+                )
+        } else {
+            if (!keepPass) {
+                pass =
+                    MascotPass(
+                        MascotPassSpec(
+                            transition.from,
+                            transition.to,
+                            transition.direction,
+                            transition.band,
+                        )
+                    )
             }
-            if (pass.from != pass.to) pass.play(looping, speed)
+            if (pass.spec.from != pass.spec.to) pass.play(looping, speed)
         }
     }
 }
 
-private class MascotPass(
-    val from: MascotImage,
-    val to: MascotImage,
-    val direction: MascotWipeDirection,
-    val band: MascotWipeBand,
-) {
+private class MascotPass(val spec: MascotPassSpec) {
     val reveal = Animatable(0f)
 
     suspend fun play(looping: Boolean, speed: Float) {

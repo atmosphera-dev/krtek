@@ -88,8 +88,8 @@ class ConnectViewModel(
         combine(
             settingsRepository.settingsUpdates,
             settingsRepository.homeTunnelStatus,
-            combine(wireGuardSaving, permissionGate.pending) { saving, pending ->
-                saving || pending
+            combine(wireGuardSaving, permissionGate.launched) { saving, launched ->
+                saving || launched
             },
             settingsRepository.vpnLockdown,
         ) { settings, status, saving, lockdown ->
@@ -253,6 +253,9 @@ class ConnectViewModel(
     fun createVpnProfileResult(hasVpnPermission: Boolean) {
         viewModelScope.launch { permissionGate.complete(hasVpnPermission) }
     }
+
+    internal fun markVpnPermissionLaunched(request: PrepareError.NotPrepared): Boolean =
+        permissionGate.markLaunched(request)
 
     fun vpnPermissionLaunchFailed() {
         permissionGate.launchFailed()

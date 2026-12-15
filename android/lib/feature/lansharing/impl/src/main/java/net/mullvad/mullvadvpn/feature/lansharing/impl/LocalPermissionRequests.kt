@@ -15,7 +15,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,14 +23,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import net.mullvad.mullvadvpn.lib.common.constant.LOCAL_NETWORK_PERMISSION
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
+import net.mullvad.mullvadvpn.lib.ui.component.dialog.TextActionDialog
 
 /** Android prompts are effects of user intent; they never change or remove a rule. */
 @Composable
@@ -141,24 +138,16 @@ private fun LocalPermissionExplanation(
     onCancel: () -> Unit,
 ) {
     step.explanation(Build.VERSION.SDK_INT)?.let { (title, help, action) ->
-        AlertDialog(
-            onDismissRequest = onCancel,
-            title = { Text(stringResource(title)) },
-            text = { Text(stringResource(help, stringResource(R.string.app_name))) },
-            confirmButton = {
-                PrimaryTextButton(
-                    modifier = Modifier.testTag("local_access_permission_confirm"),
-                    onClick = onConfirm,
-                    text = stringResource(action),
-                )
-            },
-            dismissButton = {
-                PrimaryTextButton(
-                    onClick = onCancel,
-                    text = stringResource(android.R.string.cancel),
-                )
-            },
-        )
+        TextActionDialog(
+            title = stringResource(title),
+            confirmLabel = stringResource(action),
+            dismissLabel = stringResource(android.R.string.cancel),
+            onConfirm = onConfirm,
+            onDismiss = onCancel,
+            confirmTestTag = "local_access_permission_confirm",
+        ) {
+            Text(stringResource(help, stringResource(R.string.app_name)))
+        }
     }
 }
 
@@ -210,27 +199,20 @@ private fun LocalPermissionRecovery(
             LocalPermissionFailure.LocationOff -> R.string.local_access_location_off
             LocalPermissionFailure.SettingsUnavailable -> R.string.local_access_settings_unavailable
         }
-    AlertDialog(
+    TextActionDialog(
+        title = stringResource(R.string.local_access_title),
+        confirmLabel =
+            stringResource(
+                if (failure == LocalPermissionFailure.LocationOff)
+                    R.string.local_access_location_settings
+                else R.string.local_access_app_settings
+            ),
+        dismissLabel = stringResource(R.string.local_access_retry),
+        onConfirm = onSettings,
+        onDismiss = onRetry,
         onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.local_access_title)) },
-        text = { Text(stringResource(message, stringResource(R.string.app_name))) },
-        confirmButton = {
-            PrimaryTextButton(
-                onClick = onSettings,
-                text =
-                    stringResource(
-                        if (failure == LocalPermissionFailure.LocationOff)
-                            R.string.local_access_location_settings
-                        else R.string.local_access_app_settings
-                    ),
-            )
-        },
-        dismissButton = {
-            PrimaryTextButton(
-                modifier = Modifier.testTag("local_access_permission_retry"),
-                onClick = onRetry,
-                text = stringResource(R.string.local_access_retry),
-            )
-        },
-    )
+        dismissTestTag = "local_access_permission_retry",
+    ) {
+        Text(stringResource(message, stringResource(R.string.app_name)))
+    }
 }

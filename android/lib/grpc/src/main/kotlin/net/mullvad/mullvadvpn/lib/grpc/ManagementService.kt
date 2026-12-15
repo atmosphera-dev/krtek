@@ -25,17 +25,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -44,6 +48,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import mullvad_daemon.management_interface.DaemonEvent
 import mullvad_daemon.management_interface.DeleteHomeTunnelRequest
 import mullvad_daemon.management_interface.Device
@@ -262,6 +267,7 @@ class ManagementService(
     private val localStatusLock = Any()
     private var localStatusRevision: ULong? = null
     private var localSubscriptionGeneration = 0L
+    private val readySubscription = MutableStateFlow<Long?>(null)
     private var localObservationGeneration = 0L
     private var activeLocalEditor: Long? = null
     private var minimumEditorSequence: ULong? = null
@@ -404,14 +410,15 @@ class ManagementService(
 
     fun stop() {
         val active = job ?: error("ManagementService already stopped")
+        active.cancel(message = "ManagementService stopped")
         synchronized(localStatusLock) {
             localSubscriptionGeneration++
+            readySubscription.value = null
             latestLocalSample = null
             _localNetworkStatus.value = null
             _homeTunnelStatus.value = null
             minimumEditorSequence = null
         }
-        active.cancel(message = "ManagementService stopped")
         job = null
     }
 
@@ -424,6 +431,7 @@ class ManagementService(
                     synchronized(localStatusLock) {
                         if (!isActive) return@withContext
                         localSubscriptionGeneration++
+                        readySubscription.value = null
                         localStatusRevision = null
                         latestLocalSample = null
                         _localNetworkStatus.value = null
@@ -431,24 +439,37 @@ class ManagementService(
                         localSubscriptionGeneration
                     }
                 try {
-                    // Coroutine scope is used to make sure that both the event listener and the
-                    // initial state fetch are done before it will loop again.
-                    // Since the event listener is listening until the coroutine is canceled, this
-                    // will only happen if an exception is thrown.
-                    coroutineScope {
-                        launch {
-                            val channel = grpc.EventsListen().executeIn(this, Unit)
-                            channel.receiveAsFlow().collect { handleEvent(it, subscription) }
-                        }
-
-                        getInitialServiceState(subscription)
-                    }
+                    observeManagementSubscription(subscription)
                 } catch (e: IOException) {
                     Logger.e("Failed to fetch subscribe to events", e)
                     delay(SUBSCRIBE_EVENTS_ERROR_DELAY)
                 }
             }
         }
+
+    private suspend fun observeManagementSubscription(subscription: Long) {
+        try {
+            // The event listener and initial reads share one subscription lifetime.
+            coroutineScope {
+                launch {
+                    val channel = grpc.EventsListen().executeIn(this, Unit)
+                    channel.receiveAsFlow().collect { handleEvent(it, subscription) }
+                }
+
+                getInitialServiceState(subscription)
+            }
+        } finally {
+            updateManagementReadiness(subscription, ready = false)
+        }
+    }
+
+    private fun updateManagementReadiness(subscription: Long, ready: Boolean) {
+        synchronized(localStatusLock) {
+            if (subscription == localSubscriptionGeneration) {
+                readySubscription.value = subscription.takeIf { ready }
+            }
+        }
+    }
 
     private fun handleEvent(daemonEvent: DaemonEvent, subscription: Long) {
         if (extensiveLogging) {
@@ -663,7 +684,12 @@ class ManagementService(
     private suspend fun CoroutineScope.getInitialServiceState(subscription: Long) {
         Logger.d { "Fetching initial service state" }
         awaitAll(
-            async { _mutableTunnelState.update { getTunnelState() } },
+            async {
+                _mutableTunnelState.update { getTunnelState() }
+                // A successful reply proves readiness for this subscription. The transport
+                // listener can still report Ready from the previous service instance.
+                updateManagementReadiness(subscription, ready = true)
+            },
             async { _mutableDeviceState.update { getDeviceState() } },
             async { _mutableSettings.update { getSettings() } },
             async { getInitialLocalNetworkStatus(subscription) },
@@ -890,22 +916,42 @@ class ManagementService(
             .mapLeft { it.toDeleteHomeTunnelError() }
 
     suspend fun previewHomeImport(
-        source: HomeImportSource
-    ): Either<HomeImportError, HomeImportPreview> =
-        Either.catch {
-                grpc.PreviewHomeImport().execute(source.toHomeImportRequest()).toHomeImportPreview()
-            }
-            .mapLeft { it.toHomeImportError() }
+        source: HomeImportSource,
+        recordDraft: (HomeImportDraft) -> Unit,
+    ): Either<HomeImportError, HomeImportPreview> = callHomeImport {
+        val caller = currentCoroutineContext()
+        // Wait cancellably before dispatch. Once sent, record any returned draft before
+        // handing control back to the caller so cancellation cannot lose its ownership.
+        withContext(NonCancellable) {
+            caller.ensureActive()
+            grpc
+                .PreviewHomeImport()
+                .execute(source.toHomeImportRequest())
+                .toHomeImportPreview()
+                .also { recordDraft(it.draft) }
+        }
+    }
 
     suspend fun confirmHomeImport(
         confirmation: HomeImportConfirmation
-    ): Either<HomeImportError, Unit> =
-        Either.catch { grpc.ConfirmHomeImport().execute(confirmation.toHomeImportConfirm()) }
-            .mapLeft { it.toHomeImportError() }
+    ): Either<HomeImportError, Unit> = callHomeImport {
+        grpc.ConfirmHomeImport().execute(confirmation.toHomeImportConfirm())
+    }
 
     suspend fun cancelHomeImport(draft: HomeImportDraft): Either<HomeImportError, Unit> =
-        Either.catch { grpc.CancelHomeImport().execute(draft.toWireDraft()) }
-            .mapLeft { it.toHomeImportError() }
+        callHomeImport {
+            grpc.CancelHomeImport().execute(draft.toWireDraft())
+        }
+
+    private suspend fun <T> callHomeImport(request: suspend () -> T): Either<HomeImportError, T> {
+        val ready =
+            withTimeoutOrNull(HOME_IMPORT_READY_TIMEOUT) {
+                readySubscription.first { it != null && it == readySubscription.value }
+            }
+        if (ready == null) return Either.Left(HomeImportError.Unavailable)
+        currentCoroutineContext().ensureActive()
+        return Either.catch { request() }.mapLeft { it.toHomeImportError() }
+    }
 
     suspend fun setDaitaEnabled(enabled: Boolean): Either<SetDaitaSettingsError, Unit> =
         Either.catch { grpc.SetEnableDaita().execute(enabled.toBoolValue()) }
@@ -1313,6 +1359,7 @@ class ManagementService(
         private const val TOO_MANY_REQUESTS = "429 Too Many Requests"
 
         private val SUBSCRIBE_EVENTS_ERROR_DELAY = 3.seconds
+        private val HOME_IMPORT_READY_TIMEOUT = 10.seconds
     }
 }
 

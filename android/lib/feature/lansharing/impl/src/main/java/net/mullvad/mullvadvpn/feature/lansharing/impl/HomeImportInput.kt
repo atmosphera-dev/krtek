@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import net.mullvad.mullvadvpn.lib.common.compose.accessibilityDataSensitive
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportSource
 import net.mullvad.mullvadvpn.lib.model.MAX_HOME_IMPORT_BYTES
+import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.CustomTextField
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.mullvadDarkTextFieldColors
 
@@ -78,7 +80,12 @@ private fun HomePasteInput(
             keyboardOptions =
                 KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
         )
-        if (editor.previewLoading) HomeBodyText(R.string.home_tunnel_reading)
+        if (editor.previewLoading) {
+            ScreenDescription(
+                stringResource(R.string.home_tunnel_reading),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 
@@ -124,7 +131,12 @@ private fun HomeManualInput(
                     if (field.secret) PasswordVisualTransformation() else VisualTransformation.None,
             )
         }
-        if (editor.previewLoading) HomeBodyText(R.string.home_tunnel_reading)
+        if (editor.previewLoading) {
+            ScreenDescription(
+                stringResource(R.string.home_tunnel_reading),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 
@@ -207,7 +219,12 @@ private fun HomeDocumentInput(
         onSave = launch,
         onCancel = onClose,
     ) {
-        if (editor.previewLoading) HomeBodyText(R.string.home_tunnel_reading)
+        if (editor.previewLoading) {
+            ScreenDescription(
+                stringResource(R.string.home_tunnel_reading),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 

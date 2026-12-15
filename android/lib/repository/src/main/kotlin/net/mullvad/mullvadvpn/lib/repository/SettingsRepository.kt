@@ -178,14 +178,7 @@ class SettingsRepository(
             var received: HomeImportDraft? = null
             var transferred = false
             try {
-                val result =
-                    withContext(NonCancellable) {
-                        caller.ensureActive()
-                        managementService.previewHomeImport(source).also { result ->
-                            // Record custody before returning across the context boundary.
-                            received = result.getOrNull()?.draft
-                        }
-                    }
+                val result = managementService.previewHomeImport(source) { received = it }
                 caller.ensureActive()
                 transferred = true
                 result
