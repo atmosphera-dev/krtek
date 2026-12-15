@@ -116,6 +116,36 @@ class MainMascotTest {
     }
 
     @Test
+    fun `should retain full height progress when a Frozen exit settles at the same destination`() {
+        val frozen = mascotFor(Blocked, Disconnected)
+        val connecting = mascotFor(Connecting, Disconnected)
+        val settled = mascotFor(Connected, Disconnected)
+        val initial = transitionFor(frozen, connecting)
+        val active = MascotPassSpec(initial.from, initial.to, initial.direction, initial.band)
+        val next = transitionFor(connecting, settled)
+
+        assertEquals(FullHeight, active.band)
+        assertEquals(BottomHalf, next.band)
+        assertTrue(shouldKeepActivePass(active, next, sameState = false))
+    }
+
+    @Test
+    fun `should restart a Frozen exit when the destination or direction changes`() {
+        val frozen = mascotFor(Blocked, Disconnected)
+        val connecting = mascotFor(Connecting, Disconnected)
+        val initial = transitionFor(frozen, connecting)
+        val active = MascotPassSpec(initial.from, initial.to, initial.direction, initial.band)
+        val retarget = transitionFor(connecting, mascotFor(Connecting, Connecting))
+        val settle = transitionFor(connecting, mascotFor(Connected, Disconnected))
+
+        assertEquals(Both, retarget.to)
+        assertFalse(shouldKeepActivePass(active, retarget, sameState = false))
+        assertFalse(
+            shouldKeepActivePass(active, settle.copy(direction = TopToBottom), sameState = false)
+        )
+    }
+
+    @Test
     fun `should wipe once between any two settled images`() {
         for (from in MascotImage.entries) {
             for (to in MascotImage.entries) {
