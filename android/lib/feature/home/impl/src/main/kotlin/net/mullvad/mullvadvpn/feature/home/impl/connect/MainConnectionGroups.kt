@@ -1,12 +1,9 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
@@ -17,7 +14,6 @@ import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VpnKey
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +31,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.feature.home.impl.connect.connectioninfo.FeatureIndicatorsPanel
 import net.mullvad.mullvadvpn.feature.home.impl.connect.connectioninfo.text
 import net.mullvad.mullvadvpn.lib.model.FeatureIndicator
@@ -43,6 +38,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.ExpandChevron
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemLeadingIcon
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadSwitch
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
@@ -232,17 +228,9 @@ private fun MainConnectionSwitch(
                 },
         position = Position.Middle,
         isEnabled = enabled,
-        leadingContent = {
-            Box(
-                Modifier.size(36.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                MainRowIcon(icon)
-            }
-        },
+        leadingContent = { ListItemLeadingIcon(icon) },
         content = {
-            Column(Modifier.padding(Dimens.smallPadding)) {
+            Column(Modifier.padding(vertical = Dimens.smallPadding)) {
                 MainRowTitle(title)
                 Text(
                     stringResource(status.label),
@@ -274,8 +262,7 @@ private fun MainInfoRow(
         position = Position.Middle,
         testTag = tag,
         onClick = onClick,
-        leadingContent =
-            icon?.let { { MainRowIcon(it, Modifier.padding(end = Dimens.smallPadding)) } },
+        leadingContent = icon?.let { { ListItemLeadingIcon(it) } },
         trailingContent =
             trailing?.let { content ->
                 { Box(Modifier.padding(end = Dimens.mediumPadding)) { content() } }
@@ -287,16 +274,6 @@ private fun MainInfoRow(
                 MainRowValueLayout(title = { MainRowTitle(title) }, value = value)
             }
         },
-    )
-}
-
-@Composable
-private fun MainRowIcon(icon: ImageVector, modifier: Modifier = Modifier) {
-    Icon(
-        icon,
-        contentDescription = null,
-        modifier = modifier,
-        tint = MaterialTheme.colorScheme.positive,
     )
 }
 

@@ -31,11 +31,11 @@ import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.lib.ui.component.R
 import net.mullvad.mullvadvpn.lib.ui.component.preview.PreviewColumn
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemLeadingIcon
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
-import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 import net.mullvad.mullvadvpn.lib.ui.theme.color.warning
 import net.mullvad.mullvadvpn.lib.ui.util.applyIf
 
@@ -96,19 +96,13 @@ fun NavigationListItem(
         testTag = testTag,
         leadingContent = {
             if (showWarning) {
-                Icon(
+                ListItemLeadingIcon(
                     imageVector = Icons.Rounded.Error,
-                    modifier = Modifier.padding(end = Dimens.smallPadding),
                     contentDescription = stringResource(R.string.warning),
                     tint = MaterialTheme.colorScheme.error,
                 )
             } else if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    modifier = Modifier.padding(end = Dimens.smallPadding),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.positive,
-                )
+                ListItemLeadingIcon(leadingIcon)
             }
         },
         content = {

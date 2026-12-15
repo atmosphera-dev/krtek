@@ -40,13 +40,13 @@ import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemLeadingIcon
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
-import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
 @Composable
 internal fun HomeTunnelSection(
@@ -187,14 +187,7 @@ private fun HomeImportMethod(label: Int, icon: ImageVector, onClick: () -> Unit)
             ListItemDefaults.colors(
                 containerColorParent = MaterialTheme.colorScheme.surfaceContainerHighest
             ),
-        leadingContent = {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.positive,
-                modifier = Modifier.padding(end = Dimens.mediumPadding),
-            )
-        },
+        leadingContent = { ListItemLeadingIcon(icon) },
         onClick = onClick,
     ) {
         Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
