@@ -516,7 +516,7 @@
     <string name="custom_port_recommended_range_first"><b>Attention:</b> Only some servers support the full port range.</string>
     <string name="custom_port_recommended_range_second">Valid range for all servers: %s</string>
     <string name="appearance">Appearance</string>
-    <string name="appearance_description_warning"><b>Attention:</b> The app will close automatically when you change the icon. Reopen it manually. This won\'t affect your VPN.</string>
+    <string name="appearance_description_warning"><b>Attention:</b> The app will close automatically when you change the icon. Reopen it manually. This won&#8217;t affect your VPN.</string>
     <string name="appearance_description_warning_restart">Old icon or name? Try restarting your device.</string>
     <string name="app_icon_default">Default</string>
     <string name="theme_colors">Theme colors</string>
