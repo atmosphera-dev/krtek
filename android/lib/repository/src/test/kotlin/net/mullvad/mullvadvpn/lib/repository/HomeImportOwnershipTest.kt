@@ -17,12 +17,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import net.mullvad.mullvadvpn.lib.grpc.ManagementService
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
@@ -51,14 +53,18 @@ class HomeImportOwnershipTest {
     @Test
     fun `ensure all entry paths transfer active previews without releasing them`() = runTest {
         val repository = SettingsRepository(service, StandardTestDispatcher(testScheduler))
-        coEvery { service.previewHomeImport(any()) } returns preview.right()
+        coEvery { service.previewHomeImport(any(), any()) } coAnswers
+            {
+                secondArg<(HomeImportDraft) -> Unit>()(preview.draft)
+                preview.right()
+            }
         assertEquals(preview.right(), repository.previewHomeImport("paste"))
         assertEquals(
             preview.right(),
             repository.previewHomeImport { ByteArrayInputStream(byteArrayOf(1)) },
         )
         assertEquals(preview.right(), repository.previewHomeImport(manual))
-        coVerify(exactly = 3) { service.previewHomeImport(any()) }
+        coVerify(exactly = 3) { service.previewHomeImport(any(), any()) }
         coVerify(exactly = 0) { service.cancelHomeImport(any()) }
     }
 
@@ -69,11 +75,14 @@ class HomeImportOwnershipTest {
             val reply = CompletableDeferred<Unit>()
             val cleanup = CompletableDeferred<Unit>()
             val events = mutableListOf<String>()
-            coEvery { service.previewHomeImport(any()) } coAnswers
+            coEvery { service.previewHomeImport(any(), any()) } coAnswers
                 {
-                    events += "preview"
-                    reply.await()
-                    preview.right()
+                    withContext(NonCancellable) {
+                        events += "preview"
+                        reply.await()
+                        secondArg<(HomeImportDraft) -> Unit>()(preview.draft)
+                        preview.right()
+                    }
                 }
             coEvery { service.cancelHomeImport(preview.draft) } coAnswers
                 {
@@ -120,10 +129,11 @@ class HomeImportOwnershipTest {
             val repository = SettingsRepository(service, StandardTestDispatcher(testScheduler))
             lateinit var caller: Job
             var bytes = byteArrayOf()
-            coEvery { service.previewHomeImport(any()) } coAnswers
+            coEvery { service.previewHomeImport(any(), any()) } coAnswers
                 {
                     bytes = firstArg<HomeImportSource.Configuration>().bytes
                     caller.cancel()
+                    secondArg<(HomeImportDraft) -> Unit>()(preview.draft)
                     preview.right()
                 }
             coEvery { service.cancelHomeImport(preview.draft) } returns Unit.right()
@@ -143,11 +153,14 @@ class HomeImportOwnershipTest {
     fun `ensure errors and cancellation propagate without inventing a draft or locking later requests`() =
         runTest {
             val repository = SettingsRepository(service, StandardTestDispatcher(testScheduler))
-            coEvery { service.previewHomeImport(any()) } throws CancellationException("cancel")
+            coEvery { service.previewHomeImport(any(), any()) } throws
+                CancellationException("cancel")
             assertFailsWith<CancellationException> { repository.previewHomeImport(manual) }
-            coEvery { service.previewHomeImport(any()) } throws IllegalStateException("transport")
+            coEvery { service.previewHomeImport(any(), any()) } throws
+                IllegalStateException("transport")
             assertFailsWith<IllegalStateException> { repository.previewHomeImport("paste") }
-            coEvery { service.previewHomeImport(any()) } returns HomeImportError.InvalidInput.left()
+            coEvery { service.previewHomeImport(any(), any()) } returns
+                HomeImportError.InvalidInput.left()
             assertEquals(HomeImportError.InvalidInput.left(), repository.previewHomeImport(manual))
             coVerify(exactly = 0) { service.cancelHomeImport(any()) }
         }
@@ -159,7 +172,11 @@ class HomeImportOwnershipTest {
             val entered = CompletableDeferred<Unit>()
             val finish = CountDownLatch(1)
             val policy = LocalNetworkAccess()
-            coEvery { service.previewHomeImport(manual) } returns preview.right()
+            coEvery { service.previewHomeImport(manual, any()) } coAnswers
+                {
+                    secondArg<(HomeImportDraft) -> Unit>()(preview.draft)
+                    preview.right()
+                }
             coEvery { service.setLocalNetworkAccess(policy, policy) } returns Unit.right()
             val document = launch {
                 repository.previewHomeImport {
@@ -186,7 +203,7 @@ class HomeImportOwnershipTest {
                 document.join()
             }
             assertTrue(document.isCancelled)
-            coVerify(exactly = 1) { service.previewHomeImport(any()) }
+            coVerify(exactly = 1) { service.previewHomeImport(any(), any()) }
             coVerify(exactly = 1) { service.setLocalNetworkAccess(policy, policy) }
             coVerify(exactly = 0) { service.cancelHomeImport(any()) }
         }
