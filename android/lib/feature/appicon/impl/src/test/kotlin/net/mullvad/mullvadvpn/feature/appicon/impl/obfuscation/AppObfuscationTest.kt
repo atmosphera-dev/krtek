@@ -3,6 +3,7 @@ package net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import net.mullvad.mullvadvpn.lib.ui.resource.R
+import net.mullvad.mullvadvpn.lib.ui.theme.color.AppAccent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
@@ -116,6 +117,27 @@ class AppObfuscationTest {
             assertEquals(entry in disguises, initialAdvancedExpanded(entry), entry.name)
         }
         assertFalse(initialAdvancedExpanded(null))
+    }
+
+    @Test
+    fun `only helmet colors should replace the default app accent`() {
+        val helmetAccents =
+            mapOf(
+                AppObfuscation.HELMET_FLAME_RED to AppAccent.FlameRed,
+                AppObfuscation.HELMET_TANGERINE_ORANGE to AppAccent.TangerineOrange,
+                AppObfuscation.HELMET_FLAMINGO_PINK to AppAccent.FlamingoPink,
+                AppObfuscation.HELMET_GRAPE_PURPLE to AppAccent.GrapePurple,
+                AppObfuscation.HELMET_SKY_BLUE to AppAccent.SkyBlue,
+                AppObfuscation.HELMET_GRASS_GREEN to AppAccent.GrassGreen,
+                AppObfuscation.HELMET_BARK_BROWN to AppAccent.BarkBrown,
+                AppObfuscation.HELMET_OBSIDIAN_BLACK to AppAccent.ObsidianBlack,
+                AppObfuscation.HELMET_ASH_GRAY to AppAccent.AshGray,
+                AppObfuscation.HELMET_CLOUD_WHITE to AppAccent.CloudWhite,
+            )
+        assertEquals(AppAccent.entries.toSet() - AppAccent.Default, helmetAccents.values.toSet())
+        AppObfuscation.entries.forEach { entry ->
+            assertEquals(helmetAccents[entry] ?: AppAccent.Default, entry.accent, entry.name)
+        }
     }
 
     private fun Element.intentNames(tag: String): List<String> {

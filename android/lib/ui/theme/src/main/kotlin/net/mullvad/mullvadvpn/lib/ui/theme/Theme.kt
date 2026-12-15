@@ -11,7 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import net.mullvad.mullvadvpn.lib.ui.theme.color.ColorDarkTokens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.LocalAppAccent
+import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
 import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.Dimensions
 import net.mullvad.mullvadvpn.lib.ui.theme.dimensions.defaultDimensions
 import net.mullvad.mullvadvpn.lib.ui.theme.shape.FieldShape
@@ -93,7 +96,7 @@ private val LocalAppDimens = staticCompositionLocalOf { defaultDimensions }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppTheme(content: @Composable () -> Unit) {
+fun AppTheme(accent: Color = PaletteTokens.HatYellow, content: @Composable () -> Unit) {
     val typography = LamplightTypography
     // Set dimensions and type scale based on configurations here
     val dimensions = defaultDimensions
@@ -105,7 +108,9 @@ fun AppTheme(content: @Composable () -> Unit) {
             typography = typography,
             content = {
                 CompositionLocalProvider(
-                    LocalRippleConfiguration provides RippleConfiguration(rippleAlpha = rippleAlpha)
+                    LocalRippleConfiguration provides
+                        RippleConfiguration(rippleAlpha = rippleAlpha),
+                    LocalAppAccent provides accent,
                 ) {
                     content()
                 }

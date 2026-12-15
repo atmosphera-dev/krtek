@@ -21,9 +21,9 @@ const val AlphaInvisible = 0f
 const val Alpha80 = 0.8f
 
 // Special colors
-// Static defined positive/success/selected color
+// Positive, success, and selection color for the current app theme.
 val ColorScheme.positive: Color
-    @Composable get() = PaletteTokens.HatYellow
+    @Composable get() = LocalAppAccent.current
 
 // Static defined warning color
 val ColorScheme.warning: Color
