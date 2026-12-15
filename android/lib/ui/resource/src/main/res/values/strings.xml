@@ -518,7 +518,6 @@
     <string name="appearance">Appearance</string>
     <string name="appearance_description_warning"><b>Attention:</b> The app will close automatically when you change the icon. Reopen it manually. This won&#8217;t affect your VPN.</string>
     <string name="appearance_description_warning_restart">Old icon or name? Try restarting your device.</string>
-    <string name="app_icon_default">Default</string>
     <string name="theme_colors">Theme colors</string>
     <string name="theme_colors_description">Changes the helmet icon and app accent color. The name stays Krtek.</string>
     <string name="app_icon_advanced">Advanced</string>

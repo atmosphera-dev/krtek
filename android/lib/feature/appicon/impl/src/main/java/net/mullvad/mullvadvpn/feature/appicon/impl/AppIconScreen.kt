@@ -245,7 +245,7 @@ private fun DefaultIconCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(R.string.app_icon_default),
+                    text = stringResource(R.string.hint_default),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
