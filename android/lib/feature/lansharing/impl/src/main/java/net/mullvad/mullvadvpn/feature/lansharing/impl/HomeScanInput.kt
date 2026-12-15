@@ -34,6 +34,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import net.mullvad.mullvadvpn.lib.common.compose.SecureScreenWhileInView
 import net.mullvad.mullvadvpn.lib.common.compose.accessibilityDataSensitive
+import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 
@@ -55,12 +56,19 @@ internal fun HomeScanInput(
             stringResource(R.string.home_tunnel_scan),
             style = MaterialTheme.typography.titleMedium,
         )
+        val bodyStyle = MaterialTheme.typography.bodyMedium
         when {
-            editor.previewLoading -> HomeBodyText(R.string.home_tunnel_reading)
-            failure != null -> HomeBodyText(failure.message())
-            cameraFailed -> HomeBodyText(R.string.home_tunnel_camera_unavailable)
+            editor.previewLoading ->
+                ScreenDescription(stringResource(R.string.home_tunnel_reading), style = bodyStyle)
+            failure != null ->
+                ScreenDescription(stringResource(failure.message()), style = bodyStyle)
+            cameraFailed ->
+                ScreenDescription(
+                    stringResource(R.string.home_tunnel_camera_unavailable),
+                    style = bodyStyle,
+                )
             else -> {
-                HomeBodyText(R.string.home_tunnel_scan_help)
+                ScreenDescription(stringResource(R.string.home_tunnel_scan_help), style = bodyStyle)
                 HomeScanCamera(
                     modifier = Modifier.weight(1f).fillMaxWidth().accessibilityDataSensitive(),
                     onDecoded = { onAction(HomeTunnelAction.PreviewText(editor.requestId, it)) },

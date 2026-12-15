@@ -327,12 +327,13 @@ fun MullvadTopBarWithDeviceName(
 }
 
 @Composable
-private fun SettingsIconButtonWithDot(
+fun SettingsIconButtonWithDot(
     containerColor: Color,
     iconTintColor: Color,
     enabled: Boolean,
     showSettingsNotificationDot: Boolean,
     onSettingsClicked: () -> Unit,
+    dotColor: Color = MaterialTheme.colorScheme.warning,
 ) {
     IconButton(
         modifier = Modifier.testTag(TOP_BAR_SETTINGS_BUTTON_TEST_TAG),
@@ -352,7 +353,7 @@ private fun SettingsIconButtonWithDot(
                             .size(Dimens.notificationDotSize)
                             .background(containerColor, CircleShape)
                             .padding(Dimens.notificationDotInset)
-                            .background(MaterialTheme.colorScheme.warning, CircleShape)
+                            .background(dotColor, CircleShape)
                 )
             }
         }

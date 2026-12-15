@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.lib.ui.component.listitem
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Settings
@@ -9,9 +10,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.lib.ui.component.preview.PreviewColumn
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemColors
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
@@ -46,6 +51,9 @@ fun IconListItem(
     contentDescription: String? = null,
     position: Position = Position.Single,
     isEnabled: Boolean = true,
+    leadingIconTint: Color = Color.Unspecified,
+    testTag: String? = null,
+    titleEndPadding: Dp = 0.dp,
     onClick: (() -> Unit)?,
 ) {
     MullvadListItem(
@@ -53,6 +61,7 @@ fun IconListItem(
         content = {
             Text(
                 text = title,
+                modifier = Modifier.padding(end = titleEndPadding),
                 maxLines = if (singeLine) 1 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -61,12 +70,13 @@ fun IconListItem(
             ListItemLeadingIcon(
                 imageVector = leadingIcon,
                 contentDescription = contentDescription,
-                tint = LocalContentColor.current,
+                tint = leadingIconTint.takeOrElse { LocalContentColor.current },
             )
         },
         position = position,
         colors = colors,
         onClick = onClick,
+        testTag = testTag,
         isEnabled = isEnabled,
     )
 }

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -38,8 +39,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -55,14 +54,16 @@ import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.isTv
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
-import net.mullvad.mullvadvpn.lib.ui.component.ExpandChevron
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.annotatedStringResource
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.griditem.AppIconAndTitleGridItem
 import net.mullvad.mullvadvpn.lib.ui.component.griditem.AppIconArtwork
+import net.mullvad.mullvadvpn.lib.ui.component.listitem.ExpandableListItem
+import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorMedium
-import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.OutlinedPanel
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
@@ -173,17 +174,13 @@ private fun AppIconGallery(
         GallerySection(R.string.theme_colors, R.string.theme_colors_description) {
             HelmetGrid(sections.helmetColors, selected, enabled, onObfuscationSelected)
         }
-        MullvadListItem(
+        ExpandableListItem(
             modifier = Modifier.fillMaxWidth(),
-            onClick = { advancedExpanded = !advancedExpanded },
-            trailingContent = { ExpandChevron(isExpanded = advancedExpanded) },
-        ) {
-            Text(
-                text = stringResource(R.string.app_icon_advanced),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            title = stringResource(R.string.app_icon_advanced),
+            isExpanded = advancedExpanded,
+            onCellClicked = { advancedExpanded = it },
+            wholeRowOnly = true,
+        )
         if (advancedExpanded) {
             GallerySection(R.string.light_disguise, R.string.light_disguise_description) {
                 DisguiseTiles(sections.lightDisguises, selected, enabled, onObfuscationSelected)
@@ -192,9 +189,8 @@ private fun AppIconGallery(
                 DisguiseTiles(sections.strongestDisguises, selected, enabled, onObfuscationSelected)
             }
         }
-        Text(
+        ScreenDescription(
             text = stringResource(R.string.appearance_description_warning_restart),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
         )
     }
@@ -263,16 +259,14 @@ private fun DefaultIconCard(
 private fun GallerySection(title: Int, description: Int, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.groupTextSpacing)) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.tinyPadding)) {
-            Text(
+            SectionHeading(
                 text = stringResource(title),
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 19.sp),
-                modifier = Modifier.semantics { heading() },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                color = LocalContentColor.current,
+                inset = 0.dp,
             )
-            Text(
+            ScreenDescription(
                 text = stringResource(description),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -287,12 +281,7 @@ private fun HelmetGrid(
     enabled: Boolean,
     onSelect: (AppObfuscation) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        color = colors.surfaceContainerHighest,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-    ) {
+    OutlinedPanel {
         Column(
             modifier = Modifier.padding(Dimens.groupTextSpacing),
             verticalArrangement = Arrangement.spacedBy(Dimens.groupTextSpacing),
@@ -380,10 +369,8 @@ private fun GalleryCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
-    Surface(
+    OutlinedPanel(
         modifier = modifier.iconChoice(shape, selected, enabled, onClick),
-        shape = shape,
-        color = colors.surfaceContainerHighest,
         contentColor = if (selected) colors.positive else colors.onSurface,
         border =
             if (selected) BorderStroke(2.dp, colors.positive)

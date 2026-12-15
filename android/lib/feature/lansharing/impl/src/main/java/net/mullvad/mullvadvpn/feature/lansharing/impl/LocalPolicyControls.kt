@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +21,7 @@ import net.mullvad.mullvadvpn.lib.model.ForwardingAvailability
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalRuleInactiveReason
 import net.mullvad.mullvadvpn.lib.model.LocalRuleState
+import net.mullvad.mullvadvpn.lib.ui.component.dialog.TextActionDialog
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
@@ -268,24 +268,15 @@ internal fun LocalPolicyConfirmation(
     cancel: Int = android.R.string.cancel,
     description: String? = null,
 ) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(stringResource(title)) },
-        text = description?.let { { Text(it) } },
-        confirmButton = {
-            PrimaryTextButton(
-                modifier = Modifier.testTag("local_access_dialog_confirm"),
-                onClick = onConfirm,
-                text = stringResource(confirm),
-            )
-        },
-        dismissButton = {
-            PrimaryTextButton(
-                modifier = Modifier.testTag("local_access_dialog_cancel"),
-                onClick = onCancel,
-                text = stringResource(cancel),
-            )
-        },
+    TextActionDialog(
+        title = stringResource(title),
+        confirmLabel = stringResource(confirm),
+        dismissLabel = stringResource(cancel),
+        onConfirm = onConfirm,
+        onDismiss = onCancel,
+        confirmTestTag = "local_access_dialog_confirm",
+        dismissTestTag = "local_access_dialog_cancel",
+        body = description?.let { { Text(it) } },
     )
 }
 

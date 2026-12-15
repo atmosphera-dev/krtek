@@ -1,9 +1,5 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AltRoute
@@ -21,26 +17,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import net.mullvad.mullvadvpn.feature.home.impl.connect.connectioninfo.FeatureIndicatorsPanel
 import net.mullvad.mullvadvpn.feature.home.impl.connect.connectioninfo.text
 import net.mullvad.mullvadvpn.lib.model.FeatureIndicator
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
-import net.mullvad.mullvadvpn.lib.ui.component.ExpandChevron
+import net.mullvad.mullvadvpn.lib.ui.component.listitem.ExpandableListItem
+import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
+import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemLeadingIcon
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
-import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadSwitch
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_BUTTON_TEST_TAG
@@ -62,23 +54,29 @@ internal fun MainMullvadGroup(
 ) {
     ListGroup {
         val toggle = mullvadToggle(status)
-        MainConnectionSwitch(
+        SwitchListItem(
+            position = Position.Middle,
             title = stringResource(R.string.settings_mullvad_section),
-            status = status,
-            icon = Icons.Rounded.Security,
-            checked = toggle.checked,
-            enabled = toggle.action != null,
-            tag = CONNECT_BUTTON_TEST_TAG,
-            onClick = actions.toggle,
+            leadingIcon = Icons.Rounded.Security,
+            isToggled = toggle.checked,
+            isEnabled = toggle.action != null,
+            testTag = CONNECT_BUTTON_TEST_TAG,
+            onCellClicked = { actions.toggle() },
+            wholeRowToggle = true,
             actionLabel = toggle.action?.let { stringResource(it.label) },
+            subtitleColor = status.color(),
+            subtitle = { MainConnectionStatusText(status) },
         )
         MainMullvadLocation(state, actions.location)
         if (state.tunnelState.isConnectingOrConnected()) {
-            MainInfoRow(
+            IconListItem(
+                position = Position.Middle,
                 title = stringResource(R.string.reconnect),
-                icon = Icons.Rounded.Refresh,
+                leadingIcon = Icons.Rounded.Refresh,
+                leadingIconTint = MaterialTheme.colorScheme.positive,
                 onClick = actions.reconnect,
-                tag = RECONNECT_BUTTON_TEST_TAG,
+                testTag = RECONNECT_BUTTON_TEST_TAG,
+                titleEndPadding = Dimens.smallPadding,
             )
             MainActiveFeatures(state.tunnelState.featureIndicators().orEmpty(), actions.feature)
             val details = state.tunnelState.toConnectionsDetails()
@@ -125,12 +123,15 @@ private fun MainActiveFeatures(
 
 @Composable
 private fun MainDetails(details: ConnectionDetails, expanded: Boolean, onExpand: () -> Unit) {
-    MainInfoRow(
+    ExpandableListItem(
+        position = Position.Middle,
         title = stringResource(R.string.connect_panel_connection_details),
-        icon = Icons.Rounded.Info,
-        onClick = onExpand,
-        trailing = { ExpandChevron(isExpanded = expanded) },
-        tag = CONNECT_CARD_HEADER_TEST_TAG,
+        leadingIcon = Icons.Rounded.Info,
+        isExpanded = expanded,
+        onCellClicked = { onExpand() },
+        wholeRowOnly = true,
+        chevronEndPadding = Dimens.mediumPadding,
+        testTag = CONNECT_CARD_HEADER_TEST_TAG,
     )
     if (expanded) {
         MainDetailRow(
@@ -174,16 +175,19 @@ internal fun MainWireGuardGroup(
     val tunnel = policy?.homeTunnels?.singleOrNull()
     val title = stringResource(R.string.settings_wireguard_section)
     ListGroup {
-        MainConnectionSwitch(
+        SwitchListItem(
+            position = Position.Middle,
             title = title,
-            status = status,
-            icon = Icons.Rounded.VpnKey,
-            checked = tunnel?.enabled == true,
-            enabled = tunnel != null && policy.validationError() == null && !state.saving,
-            tag = "home_tunnel_enabled",
-            onClick = {
-                if (policy != null && tunnel != null) onSettingChanged(policy, !tunnel.enabled)
+            leadingIcon = Icons.Rounded.VpnKey,
+            isToggled = tunnel?.enabled == true,
+            isEnabled = tunnel != null && policy.validationError() == null && !state.saving,
+            testTag = "home_tunnel_enabled",
+            onCellClicked = { enabled ->
+                if (policy != null && tunnel != null) onSettingChanged(policy, enabled)
             },
+            wholeRowToggle = true,
+            subtitleColor = status.color(),
+            subtitle = { MainConnectionStatusText(status) },
         )
         when {
             policy == null -> Unit
@@ -207,45 +211,12 @@ internal fun MainWireGuardGroup(
 }
 
 @Composable
-private fun MainConnectionSwitch(
-    title: String,
-    status: MainConnectionStatus,
-    icon: ImageVector,
-    checked: Boolean,
-    enabled: Boolean,
-    tag: String,
-    onClick: () -> Unit,
-    actionLabel: String? = null,
-) {
-    val switchLabel = stringResource(if (checked) R.string.on else R.string.off)
-    MullvadListItem(
-        modifier =
-            Modifier.testTag(tag)
-                .toggleable(value = checked, enabled = enabled, role = Role.Switch) { onClick() }
-                .semantics {
-                    stateDescription = switchLabel
-                    actionLabel?.let { contentDescription = it }
-                },
-        position = Position.Middle,
-        isEnabled = enabled,
-        leadingContent = { ListItemLeadingIcon(icon) },
-        content = {
-            Column(Modifier.padding(vertical = Dimens.smallPadding)) {
-                MainRowTitle(title)
-                Text(
-                    stringResource(status.label),
-                    color = status.color(),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-        trailingContent = {
-            Box(Modifier.padding(end = Dimens.smallPadding), contentAlignment = Alignment.Center) {
-                MullvadSwitch(checked = checked, enabled = enabled, onCheckedChange = null)
-            }
-        },
+private fun MainConnectionStatusText(status: MainConnectionStatus) {
+    Text(
+        stringResource(status.label),
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -254,34 +225,22 @@ private fun MainInfoRow(
     title: String,
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-    tag: String? = null,
-    value: (@Composable () -> Unit)? = null,
+    value: @Composable () -> Unit,
 ) {
     MullvadListItem(
         position = Position.Middle,
-        testTag = tag,
         onClick = onClick,
         leadingContent = icon?.let { { ListItemLeadingIcon(it) } },
-        trailingContent =
-            trailing?.let { content ->
-                { Box(Modifier.padding(end = Dimens.mediumPadding)) { content() } }
-            },
         content = {
-            if (value == null) {
-                MainRowTitle(title, Modifier.padding(end = Dimens.smallPadding))
-            } else {
-                MainRowValueLayout(title = { MainRowTitle(title) }, value = value)
-            }
+            MainRowValueLayout(title = { MainRowTitle(title) }, value = value)
         },
     )
 }
 
 @Composable
-private fun MainRowTitle(title: String, modifier: Modifier = Modifier) {
+private fun MainRowTitle(title: String) {
     Text(
         title,
-        modifier = modifier,
         style = MaterialTheme.typography.titleMedium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

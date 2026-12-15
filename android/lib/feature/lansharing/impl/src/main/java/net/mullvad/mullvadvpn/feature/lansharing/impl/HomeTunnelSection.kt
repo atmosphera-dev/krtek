@@ -26,10 +26,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -37,16 +35,16 @@ import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
+import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
+import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
-import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
-import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemLeadingIcon
-import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
 @Composable
 internal fun HomeTunnelSection(
@@ -57,7 +55,10 @@ internal fun HomeTunnelSection(
     if (profile == null && !state.policyEditable) return
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
         if (profile == null) {
-            HomeBodyText(R.string.home_tunnel_empty)
+            ScreenDescription(
+                stringResource(R.string.home_tunnel_empty),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             AddHomeTunnel { mode -> onAction(HomeTunnelAction.BeginImport(mode)) }
         } else {
             HomeTunnelControls(profile, state, onAction)
@@ -81,9 +82,10 @@ private fun HomeTunnelControls(
     )
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
         ListGroup { HomeDetails(CommonR.string.home_tunnel_routed_ranges, profile.routedPrefixes) }
-        HomeBodyText(
-            R.string.home_tunnel_scope,
+        ScreenDescription(
+            stringResource(R.string.home_tunnel_scope),
             Modifier.padding(horizontal = Dimens.mediumPadding),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
@@ -158,41 +160,34 @@ private fun AddHomeTunnel(onSelect: (HomeImportMode) -> Unit) {
                     ),
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            HomeImportMethod(R.string.home_tunnel_paste, Icons.Rounded.ContentPaste) {
-                showMethods = false
-                onSelect(HomeImportMode.Paste)
-            }
-            HomeImportMethod(R.string.home_tunnel_document, Icons.Rounded.Description) {
-                showMethods = false
-                onSelect(HomeImportMode.Document)
-            }
-            HomeImportMethod(R.string.home_tunnel_scan, Icons.Rounded.QrCodeScanner) {
-                showMethods = false
-                requestCamera.launch(Manifest.permission.CAMERA)
-            }
-            HomeImportMethod(R.string.home_tunnel_manual, Icons.Rounded.Edit) {
-                showMethods = false
-                onSelect(HomeImportMode.Manual)
+            HomeImportMethods.forEach { (label, icon, mode) ->
+                IconListItem(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = stringResource(label),
+                    leadingIcon = icon,
+                    position = Position.Middle,
+                    leadingIconTint = MaterialTheme.colorScheme.positive,
+                    onClick = {
+                        showMethods = false
+                        if (mode == HomeImportMode.Scan) {
+                            requestCamera.launch(Manifest.permission.CAMERA)
+                        } else {
+                            onSelect(mode)
+                        }
+                    },
+                )
             }
         }
     }
 }
 
-@Composable
-private fun HomeImportMethod(label: Int, icon: ImageVector, onClick: () -> Unit) {
-    MullvadListItem(
-        modifier = Modifier.fillMaxWidth(),
-        position = Position.Middle,
-        colors =
-            ListItemDefaults.colors(
-                containerColorParent = MaterialTheme.colorScheme.surfaceContainerHighest
-            ),
-        leadingContent = { ListItemLeadingIcon(icon) },
-        onClick = onClick,
-    ) {
-        Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
+private val HomeImportMethods =
+    listOf(
+        Triple(R.string.home_tunnel_paste, Icons.Rounded.ContentPaste, HomeImportMode.Paste),
+        Triple(R.string.home_tunnel_document, Icons.Rounded.Description, HomeImportMode.Document),
+        Triple(R.string.home_tunnel_scan, Icons.Rounded.QrCodeScanner, HomeImportMode.Scan),
+        Triple(R.string.home_tunnel_manual, Icons.Rounded.Edit, HomeImportMode.Manual),
+    )
 
 @Composable
 private fun HomeStatusLine(profile: HomeTunnel, state: HomeTunnelState?) {
@@ -234,14 +229,4 @@ private fun handshakeText(lastHandshake: Instant): String {
         else ->
             stringResource(R.string.home_tunnel_handshake_seconds, elapsed.seconds.coerceAtLeast(0))
     }
-}
-
-@Composable
-internal fun HomeBodyText(label: Int, modifier: Modifier = Modifier) {
-    Text(
-        stringResource(label),
-        modifier = modifier,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }

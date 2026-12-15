@@ -18,9 +18,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,9 +35,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import net.mullvad.mullvadvpn.lib.ui.component.SettingsIconButtonWithDot
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
-import net.mullvad.mullvadvpn.lib.ui.tag.TOP_BAR_SETTINGS_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
@@ -74,7 +73,14 @@ internal fun MainConnectionTopBar(
                 onClick = onAccount,
             )
         }
-        MainSettingsButton(state.showMigrationGuideNotificationDot, onSettings)
+        SettingsIconButtonWithDot(
+            containerColor = MaterialTheme.colorScheme.background,
+            iconTintColor = LocalContentColor.current,
+            enabled = true,
+            showSettingsNotificationDot = state.showMigrationGuideNotificationDot,
+            onSettingsClicked = onSettings,
+            dotColor = MaterialTheme.colorScheme.error,
+        )
     }
 }
 
@@ -129,24 +135,6 @@ private fun MainAccountPill(deviceName: String?, days: Long?, onClick: () -> Uni
                     text,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MainSettingsButton(showDot: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.testTag(TOP_BAR_SETTINGS_BUTTON_TEST_TAG)) {
-        Box {
-            Icon(Icons.Rounded.Settings, stringResource(R.string.settings))
-            if (showDot) {
-                Box(
-                    Modifier.align(Alignment.TopEnd)
-                        .size(Dimens.notificationDotSize)
-                        .background(MaterialTheme.colorScheme.background, CircleShape)
-                        .padding(Dimens.notificationDotInset)
-                        .background(MaterialTheme.colorScheme.error, CircleShape)
                 )
             }
         }

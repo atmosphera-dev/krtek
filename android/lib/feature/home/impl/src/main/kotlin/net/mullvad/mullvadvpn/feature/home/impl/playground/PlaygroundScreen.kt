@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import kotlinx.coroutines.launch
@@ -38,6 +40,7 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.mullvadStatus
 import net.mullvad.mullvadvpn.feature.home.impl.connect.wireGuardStatus
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import org.koin.androidx.compose.koinViewModel
@@ -133,7 +136,13 @@ private fun PlaygroundHero(
 @Composable
 private fun StateButtons(onSelect: (PreviewPreset) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
-        PlaygroundHeading(stringResource(R.string.playground_states))
+        SectionHeading(
+            stringResource(R.string.playground_states),
+            style = MaterialTheme.typography.titleMedium,
+            inset = 0.dp,
+            color = LocalContentColor.current,
+            announceHeading = false,
+        )
         Text(
             stringResource(R.string.playground_simulation_only),
             style = MaterialTheme.typography.bodyMedium,
@@ -146,16 +155,6 @@ private fun StateButtons(onSelect: (PreviewPreset) -> Unit) {
             }
         }
     }
-}
-
-@Composable
-internal fun PlaygroundHeading(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.titleMedium,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 @Composable
