@@ -2,11 +2,13 @@
 
 use super::{
     SettingsPersister,
-    home_tunnel::{Credentials, Vault},
+    home_tunnel::{Credentials, Vault, validate_import_candidate},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ipnetwork::IpNetwork;
-use mullvad_types::settings::local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnel};
+use mullvad_types::settings::local_network_access::{
+    LocalNetworkAccess, PolicyError as LocalPolicyError, home_tunnel::HomeTunnel,
+};
 use std::{
     collections::HashSet,
     net::{IpAddr, Ipv6Addr},
@@ -452,9 +454,16 @@ impl Imports {
     ) -> Result<(), ConfirmError> {
         let pending = self
             .0
-            .as_mut()
+            .as_ref()
             .filter(|draft| draft.id == id)
             .ok_or(ImportError::NoDraft)?;
+        let current = &settings.local_network_access;
+        if pending.expected != *current {
+            self.0 = None;
+            return Err(super::Error::UpdateFailed(Box::new(LocalPolicyError::Conflict)).into());
+        }
+
+        let mut profile = pending.profile.clone();
         if let Some(routes) = routes {
             bounded(routes.iter().map(String::len).sum())?;
             let mut routes = routes
@@ -467,16 +476,15 @@ impl Imports {
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             dedup(&mut routes);
-            pending.profile.routed_prefixes = routes;
+            profile.routed_prefixes = routes;
         }
+        // Candidate errors are retryable. Keep the reviewed preview and its credentials until
+        // this exact policy can accept the edited profile.
+        validate_import_candidate(current, profile.clone())
+            .map_err(|error| super::Error::UpdateFailed(Box::new(error)))?;
         let pending = self.0.take().expect("draft was just checked");
         settings
-            .save_home_tunnel(
-                vault,
-                pending.profile,
-                pending.credentials,
-                &pending.expected,
-            )
+            .save_home_tunnel(vault, profile, pending.credentials, &pending.expected)
             .await?;
         Ok(())
     }

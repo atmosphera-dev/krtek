@@ -73,7 +73,7 @@ private fun LocalPolicyBody(
         state.saving -> Text(stringResource(R.string.local_access_saving))
         state.editor.draft != null -> LocalRuleEditorControls(state, actions)
         else -> {
-            PolicyStatusMessage(state)
+            if (state.deleteTarget == null) PolicyStatusMessage(state)
             LocalRuleList(state, actions)
         }
     }
@@ -125,6 +125,7 @@ private fun LocalPolicyEditConfirmations(
                     actions.onDelete(UUID.fromString(target.id))
                 },
                 onCancel = actions.onCancelDelete,
+                error = state.error,
                 description =
                     stringResource(
                         R.string.local_access_delete_description,
@@ -267,6 +268,7 @@ internal fun LocalPolicyConfirmation(
     onCancel: () -> Unit,
     cancel: Int = android.R.string.cancel,
     description: String? = null,
+    error: Int? = null,
 ) {
     TextActionDialog(
         title = stringResource(title),
@@ -276,8 +278,19 @@ internal fun LocalPolicyConfirmation(
         onDismiss = onCancel,
         confirmTestTag = "local_access_dialog_confirm",
         dismissTestTag = "local_access_dialog_cancel",
-        body = description?.let { { Text(it) } },
+        body =
+            if (description != null || error != null) {
+                { PolicyConfirmationBody(description, error) }
+            } else null,
     )
+}
+
+@Composable
+private fun PolicyConfirmationBody(description: String?, error: Int?) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+        description?.let { Text(it) }
+        error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+    }
 }
 
 internal fun LocalNetworkSharingUiState.confirmationMessage(): Int =

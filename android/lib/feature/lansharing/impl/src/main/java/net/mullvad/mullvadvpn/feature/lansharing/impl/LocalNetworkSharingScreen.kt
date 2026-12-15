@@ -164,6 +164,9 @@ private fun CollectLocalNetworkSharingEffects(
             is LocalNetworkSharingSideEffect.NotPrepared ->
                 when (val error = effect.error) {
                     is PrepareError.NotPrepared -> {
+                        if (!viewModel.markVpnPermissionLaunched(error)) {
+                            return@CollectSideEffectWithLifecycle
+                        }
                         try {
                             createVpnProfile.launch(error.prepareIntent)
                         } catch (_: ActivityNotFoundException) {

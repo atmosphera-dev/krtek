@@ -242,6 +242,9 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                             )
                         }
                     is PrepareError.NotPrepared -> {
+                        if (!connectViewModel.markVpnPermissionLaunched(sideEffect.prepareError)) {
+                            return@CollectSideEffectWithLifecycle
+                        }
                         try {
                             createVpnProfile.launch(sideEffect.prepareError.prepareIntent)
                         } catch (_: ActivityNotFoundException) {

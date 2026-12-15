@@ -18,6 +18,7 @@ import net.mullvad.mullvadvpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
 import net.mullvad.mullvadvpn.lib.common.toLc
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.PrepareError
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
@@ -47,7 +48,7 @@ class LocalNetworkSharingViewModel(
 
     /** One editor or save at a time. */
     private val occupied: Boolean
-        get() = saving.value || permissionGate.pending.value || editorOpen
+        get() = saving.value || permissionGate.isLaunched || editorOpen
 
     private val effects = Channel<LocalNetworkSharingSideEffect>(Channel.BUFFERED)
     val uiSideEffect = effects.receiveAsFlow()
@@ -111,7 +112,7 @@ class LocalNetworkSharingViewModel(
                     Triple(edit, target, dns)
                 },
                 combine(
-                    combine(saving, permissionGate.pending) { busy, pending -> busy || pending },
+                    combine(saving, permissionGate.launched) { busy, launched -> busy || launched },
                     error,
                     home.state,
                     ::Triple,
@@ -184,53 +185,29 @@ class LocalNetworkSharingViewModel(
     }
 
     fun setPolicyEnabled(enabled: Boolean) {
-        if (!permissionGate.pending.value) policyChanges.change { it.copy(enabled = enabled) }
+        if (!permissionGate.isLaunched) policyChanges.change { it.copy(enabled = enabled) }
     }
 
     fun setExcludedAppsSkipLocalRules(skip: Boolean) {
-        if (!permissionGate.pending.value) {
+        if (!permissionGate.isLaunched) {
             policyChanges.change { it.copy(skipLocalRulesForExcludedApps = skip) }
         }
     }
 
     fun onSplitDns(action: SplitDnsAction) {
-        if (!permissionGate.pending.value) splitDns.handle(action)
+        if (!permissionGate.isLaunched) splitDns.handle(action)
     }
 
     fun onHomeTunnel(action: HomeTunnelAction) {
         when {
-            action is HomeTunnelAction.Enabled && !action.enabled -> {
-                permissionGate.cancel()
-                home.handle(action)
-            }
             action is HomeTunnelAction.Enabled ->
-                requestHomeEnable(
+                home.handle(
                     action,
-                    (uiState.value as? Lc.Content)?.value?.policy?.takeUnless { occupied },
+                    permissionGate,
+                    enableExpected =
+                        (uiState.value as? Lc.Content)?.value?.policy?.takeUnless { occupied },
                 )
-            !permissionGate.pending.value -> home.handle(action)
-        }
-    }
-
-    private fun requestHomeEnable(action: HomeTunnelAction.Enabled, expected: LocalNetworkAccess?) {
-        if (expected == null) return
-        when {
-            expected != settingsRepository.settingsUpdates.value?.localNetworkAccess ->
-                error.value = R.string.local_access_conflict
-            expected.validationError() == null &&
-                expected.homeTunnels.singleOrNull() == action.profile &&
-                !action.profile.enabled ->
-                viewModelScope.launch {
-                    permissionGate.request {
-                        if (
-                            expected != settingsRepository.settingsUpdates.value?.localNetworkAccess
-                        ) {
-                            error.value = R.string.local_access_conflict
-                        } else {
-                            home.handle(action)
-                        }
-                    }
-                }
+            !permissionGate.isLaunched -> home.handle(action, permissionGate)
         }
     }
 
@@ -238,12 +215,16 @@ class LocalNetworkSharingViewModel(
         viewModelScope.launch { permissionGate.complete(hasVpnPermission) }
     }
 
+    internal fun markVpnPermissionLaunched(request: PrepareError.NotPrepared): Boolean =
+        permissionGate.markLaunched(request)
+
     fun vpnPermissionLaunchFailed() {
         permissionGate.launchFailed()
     }
 
     fun requestDelete(rule: LocalBypassRule?) {
         if (saving.value || (rule != null && occupied)) return
+        if (rule != null || deleteTarget.value != null) error.value = null
         savedStateHandle["local-rule-delete"] = rule?.let {
             LocalRuleDeleteTarget(LocalRuleDraft.from(it))
         }
