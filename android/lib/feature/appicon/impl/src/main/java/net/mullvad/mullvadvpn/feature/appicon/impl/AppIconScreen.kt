@@ -50,6 +50,7 @@ import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscation
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.initialAdvancedExpanded
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.obfuscationSections
+import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.requiresFirstScreenWarning
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.isTv
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
@@ -57,6 +58,7 @@ import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.annotatedStringResource
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
+import net.mullvad.mullvadvpn.lib.ui.component.dialog.TextActionDialog
 import net.mullvad.mullvadvpn.lib.ui.component.griditem.AppIconAndTitleGridItem
 import net.mullvad.mullvadvpn.lib.ui.component.griditem.AppIconArtwork
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.ExpandableListItem
@@ -145,6 +147,49 @@ private fun AppIconGallery(
     onObfuscationSelected: (AppObfuscation) -> Unit,
     modifier: Modifier,
 ) {
+    var pendingTarget by rememberSaveable { mutableStateOf<AppObfuscation?>(null) }
+    val eligibleTarget = pendingTarget?.takeIf(state::canSelectObfuscation)
+    LaunchedEffect(state, pendingTarget) {
+        val target = pendingTarget
+        if (target != null && !state.canSelectObfuscation(target)) {
+            pendingTarget = null
+        }
+    }
+
+    fun select(target: AppObfuscation) {
+        if (pendingTarget != null || !state.canSelectObfuscation(target)) return
+        if (requiresFirstScreenWarning(target)) {
+            pendingTarget = target
+        } else {
+            onObfuscationSelected(target)
+        }
+    }
+
+    fun confirmSelection() {
+        val target = pendingTarget ?: return
+        pendingTarget = null
+        if (state.canSelectObfuscation(target)) onObfuscationSelected(target)
+    }
+
+    AppIconChoices(state, ::select, modifier)
+    eligibleTarget?.let { target ->
+        FirstScreenWarningDialog(
+            target = target,
+            onConfirm = ::confirmSelection,
+            onDismiss = { pendingTarget = null },
+        )
+    }
+}
+
+internal fun AppIconUiState.canSelectObfuscation(target: AppObfuscation): Boolean =
+    !applyingChange && target != currentAppObfuscation && target in availableObfuscations
+
+@Composable
+private fun AppIconChoices(
+    state: AppIconUiState,
+    onSelect: (AppObfuscation) -> Unit,
+    modifier: Modifier,
+) {
     val sections =
         remember(state.availableObfuscations) {
             obfuscationSections(state.availableObfuscations)
@@ -168,11 +213,11 @@ private fun AppIconGallery(
                 item = sections.default,
                 selected = selected == sections.default,
                 enabled = enabled,
-                onClick = { onObfuscationSelected(sections.default) },
+                onClick = { onSelect(sections.default) },
             )
         }
         GallerySection(R.string.theme_colors, R.string.theme_colors_description) {
-            HelmetGrid(sections.helmetColors, selected, enabled, onObfuscationSelected)
+            HelmetGrid(sections.helmetColors, selected, enabled, onSelect)
         }
         ExpandableListItem(
             modifier = Modifier.fillMaxWidth(),
@@ -183,10 +228,22 @@ private fun AppIconGallery(
         )
         if (advancedExpanded) {
             GallerySection(R.string.light_disguise, R.string.light_disguise_description) {
-                DisguiseTiles(sections.lightDisguises, selected, enabled, onObfuscationSelected)
+                DisguiseTiles(sections.lightDisguises, selected, enabled, onSelect)
             }
             GallerySection(R.string.strongest_disguise, R.string.strongest_disguise_description) {
-                DisguiseTiles(sections.strongestDisguises, selected, enabled, onObfuscationSelected)
+                OutlinedPanel(Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.app_icon_return_path),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier =
+                            Modifier.padding(
+                                horizontal = Dimens.groupSpacing,
+                                vertical = Dimens.groupTextSpacing,
+                            ),
+                    )
+                }
+                DisguiseTiles(sections.strongestDisguises, selected, enabled, onSelect)
             }
         }
         ScreenDescription(
@@ -194,6 +251,42 @@ private fun AppIconGallery(
             style = MaterialTheme.typography.bodyMedium,
         )
     }
+}
+
+@Composable
+private fun FirstScreenWarningDialog(
+    target: AppObfuscation,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val label = stringResource(target.labelId)
+    TextActionDialog(
+        title = stringResource(R.string.app_icon_switch_title, label),
+        confirmLabel = stringResource(R.string.app_icon_switch_confirm, label),
+        dismissLabel = stringResource(R.string.cancel),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        body = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Dimens.groupSpacing),
+            ) {
+                ScreenDescription(
+                    text = stringResource(R.string.app_icon_first_screen, label),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = stringResource(R.string.app_icon_return_path),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                ScreenDescription(
+                    text = stringResource(R.string.app_icon_switch_close),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
+    )
 }
 
 @Composable

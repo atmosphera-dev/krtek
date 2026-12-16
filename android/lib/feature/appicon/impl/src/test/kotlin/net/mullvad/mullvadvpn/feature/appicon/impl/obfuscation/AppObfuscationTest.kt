@@ -107,6 +107,16 @@ class AppObfuscationTest {
     }
 
     @Test
+    fun `only choices that change the first screen should require a warning`() {
+        val changedFirstScreen =
+            setOf(AppObfuscation.WEATHER, AppObfuscation.NOTES, AppObfuscation.BROWSER)
+        assertEquals(
+            changedFirstScreen,
+            AppObfuscation.entries.filter(::requiresFirstScreenWarning).toSet(),
+        )
+    }
+
+    @Test
     fun `advanced should open initially only for active disguises`() {
         val disguises =
             setOf(

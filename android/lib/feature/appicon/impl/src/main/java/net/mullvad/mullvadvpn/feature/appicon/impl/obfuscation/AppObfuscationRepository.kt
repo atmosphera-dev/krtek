@@ -260,5 +260,8 @@ internal fun initialAdvancedExpanded(current: AppObfuscation?): Boolean =
         null -> false
     }
 
+internal fun requiresFirstScreenWarning(target: AppObfuscation): Boolean =
+    target.tier == AppObfuscationTier.StrongestDisguise
+
 private const val ACTIVITY_ALIAS_PACKAGE =
     "net.mullvad.mullvadvpn.feature.appearance.impl.obfuscation"

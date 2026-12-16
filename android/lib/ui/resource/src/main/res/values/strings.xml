@@ -524,7 +524,12 @@
     <string name="light_disguise">Light disguise</string>
     <string name="light_disguise_description">A new icon and name, with a hint of the mole.</string>
     <string name="strongest_disguise">Strongest disguise</string>
-    <string name="strongest_disguise_description">An everyday icon and name. Still opens Krtek.</string>
+    <string name="strongest_disguise_description">The app opens to the screen you choose below instead of the Krtek VPN home screen.</string>
+    <string name="app_icon_return_path">To get back to Krtek, tap the gear icon in the top right, then tap Advanced settings.</string>
+    <string name="app_icon_switch_title">Switch to %1$s?</string>
+    <string name="app_icon_first_screen">When you reopen the app, you will see %1$s instead of the Krtek VPN home screen.</string>
+    <string name="app_icon_switch_close">The app will close automatically. If your VPN is connected, it will stay connected.</string>
+    <string name="app_icon_switch_confirm">Switch to %1$s</string>
     <string name="helmet_flame_red">Flame Red</string>
     <string name="helmet_tangerine_orange">Tangerine Orange</string>
     <string name="helmet_flamingo_pink">Flamingo Pink</string>
