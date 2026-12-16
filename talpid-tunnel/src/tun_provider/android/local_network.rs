@@ -273,6 +273,25 @@ impl LocalNetworkPlatform {
         Ok(f(epoch))
     }
 
+    pub fn weather_lockdown(&self) -> Result<Option<bool>, Error> {
+        let env = self
+            .context
+            .jvm
+            .attach_current_thread_as_daemon()
+            .map_err(Error::AttachJvmToThread)?;
+        let name = "ownWeatherLockdown";
+        handled(&env, name, || {
+            env.call_method(self.context.vpn_service.as_obj(), name, "()I", &[])
+                .and_then(|value| value.i())
+                .map(|value| match value {
+                    0 => Some(false),
+                    1 => Some(true),
+                    _ => None,
+                })
+                .map_err(|e| Error::CallMethod(name, e))
+        })
+    }
+
     pub fn own_dns_socket(&self, epoch: i64, token: i64, fd: Option<RawFd>) -> Result<bool, Error> {
         let env = self
             .context

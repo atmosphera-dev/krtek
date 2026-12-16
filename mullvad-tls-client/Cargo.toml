@@ -9,11 +9,13 @@ license.workspace = true
 [dependencies]
 rustls = { workspace = true, features = ["aws-lc-rs", "std"] }
 rustls-pki-types.workspace = true
+webpki-roots = { workspace = true, optional = true }
 
 [features]
 # The configuration for `releases.mullvad.net`. Only the release tooling reaches
 # that host, so the app does not build it.
 releases-cdn = []
+public-weather = ["dep:webpki-roots", "rustls/tls12"]
 
 [lints]
 workspace = true

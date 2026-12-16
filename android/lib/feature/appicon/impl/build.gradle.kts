@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.mullvad.android.library.compose)
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.kotlin.ksp)
+    alias(libs.plugins.kotlinx.serialization)
 }
 
 android { namespace = "net.mullvad.mullvadvpn.feature.appicon.impl" }
@@ -14,4 +15,5 @@ dependencies {
 
     implementation(libs.koin.compose)
     implementation(libs.arrow)
+    implementation(libs.kotlinx.serialization.json)
 }

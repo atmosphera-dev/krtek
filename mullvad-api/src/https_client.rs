@@ -306,6 +306,33 @@ impl HttpsConnector {
     }
 }
 
+/// Uses the same socket preparation and guarded connect as the GeoIP connector,
+/// with a separate TLS trust configuration for public weather servers.
+#[cfg(any(target_os = "android", test))]
+pub(crate) async fn connect_weather(
+    addr: SocketAddr,
+    host: &str,
+    route: &dyn ConnectionRoute,
+) -> io::Result<TokioIo<TlsStream<TcpStream>>> {
+    on_route(Some(route), async {
+        let stream = open_socket(
+            addr,
+            Some(route),
+            #[cfg(target_os = "android")]
+            None,
+        )
+        .await?;
+        let stream = TlsStream::connect_https_with_client_config(
+            stream,
+            host,
+            mullvad_tls_client::public_weather(),
+        )
+        .await?;
+        Ok(TokioIo::new(stream))
+    })
+    .await?
+}
+
 /// Establishes a TCP connection with a peer at the specified socket address.
 #[instrument(level = Level::TRACE, skip(route, socket_bypass_tx), ret)]
 async fn open_socket(

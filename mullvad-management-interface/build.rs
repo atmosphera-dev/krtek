@@ -9,6 +9,8 @@ fn main() {
             ".mullvad_daemon.management_interface.HomeImportManual",
             ".mullvad_daemon.management_interface.HomeImportDraft",
             ".mullvad_daemon.management_interface.HomeImportRoutes",
+            ".mullvad_daemon.management_interface.WeatherRequest",
+            ".mullvad_daemon.management_interface.WeatherResponse",
         ])
         .compile_protos(
             &[

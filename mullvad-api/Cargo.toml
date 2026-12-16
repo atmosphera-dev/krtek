@@ -57,10 +57,16 @@ tracing = { workspace = true }
 vec1 = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
+flate2 = "1.1"
 insta.workspace = true
 mockito = { workspace = true }
+mullvad-tls-client = { path = "../mullvad-tls-client", features = ["public-weather"] }
 talpid-time = { path = "../talpid-time", features = ["test"] }
 tokio = { workspace = true, features = ["test-util", "time"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+flate2 = "1.1"
+mullvad-tls-client = { path = "../mullvad-tls-client", features = ["public-weather"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
 mullvad-update = { path = "../mullvad-update" }

@@ -35,6 +35,7 @@ struct State {
     prepared: usize,
     geoip_interface: u32,
     geoip_bound: Vec<u32>,
+    lockdown: Option<bool>,
 }
 
 impl Platform {
@@ -52,6 +53,7 @@ impl Platform {
                 prepared: 0,
                 geoip_interface: 10,
                 geoip_bound: Vec::new(),
+                lockdown: Some(false),
             })),
             token.map(|_| 11),
             Arc::new(Mutex::new(())),
@@ -121,6 +123,88 @@ impl DnsPlatform for Platform {
         state.geoip_bound.push(interface);
         Ok(())
     }
+
+    fn weather_lockdown(&self) -> io::Result<Option<bool>> {
+        assert!(self.2.try_lock().is_err());
+        Ok(self.0.lock().unwrap().lockdown)
+    }
+}
+
+#[tokio::test]
+async fn weather_connected_pins_dns_and_https_and_refuses_a_withdrawn_route() {
+    use mullvad_api::ConnectionRoute as _;
+
+    let platform = Platform::new(-1, None);
+    platform.0.lock().unwrap().vpn_default = 5;
+    let target = DnsTarget::new(TargetState::Secured);
+    target.observe(DnsPhase::Connected);
+    let (grant, _) =
+        DnsRuntime::select(platform.clone(), target.clone(), RouteUse::Weather, || {
+            Ok(vec![DEFAULT])
+        })
+        .unwrap();
+
+    let _dns = grant.bind_udp(LOCAL, (DEFAULT, 53).into()).await.unwrap();
+    let socket = TcpSocket::new_v4().unwrap();
+    grant
+        .run(|| grant.prepare_tcp_socket(&socket, LOCAL))
+        .unwrap();
+    assert_eq!(platform.0.lock().unwrap().geoip_bound, [10, 10]);
+
+    target.observe(DnsPhase::Transition);
+    assert!(
+        grant
+            .with_io(&mut || panic!("stale Weather route"))
+            .is_err()
+    );
+    target.observe(DnsPhase::Connected);
+    assert!(
+        grant
+            .with_io(&mut || panic!("revived Weather route"))
+            .is_err()
+    );
+}
+
+#[test]
+fn weather_disconnected_refuses_lockdown_on_or_unknown_before_resolution() {
+    let platform = Platform::new(1, None);
+    let target = DnsTarget::new(TargetState::Unsecured);
+    for lockdown in [Some(true), None] {
+        platform.0.lock().unwrap().lockdown = lockdown;
+        let denied =
+            DnsRuntime::select(platform.clone(), target.clone(), RouteUse::Weather, || {
+                panic!("Weather under lockdown must not resolve")
+            });
+        assert!(denied.is_err());
+    }
+
+    platform.0.lock().unwrap().lockdown = Some(false);
+    let (grant, _) = DnsRuntime::select(platform.clone(), target, RouteUse::Weather, || {
+        Ok(vec![DEFAULT])
+    })
+    .unwrap();
+    platform.0.lock().unwrap().lockdown = Some(true);
+    assert!(
+        grant
+            .run::<()>(|| panic!("Weather used a revoked physical grant"))
+            .is_err()
+    );
+}
+
+#[test]
+fn weather_refuses_transition_even_with_internet_and_lockdown_off() {
+    for intent in [TargetState::Unsecured, TargetState::Secured] {
+        let platform = Platform::new(-1, Some(11));
+        platform.0.lock().unwrap().vpn_default = 5;
+        let target = DnsTarget::new(intent);
+        target.observe(DnsPhase::Transition);
+        assert!(
+            DnsRuntime::select(platform, target, RouteUse::Weather, || {
+                panic!("Weather must not resolve during transitions")
+            })
+            .is_err()
+        );
+    }
 }
 
 #[tokio::test]
@@ -179,11 +263,12 @@ async fn geoip_revocation_wakes_a_pending_route_and_never_revives_on_return() {
 
 fn select(platform: &Platform, target: &DnsTarget, expected: IpAddr) -> DnsRuntime<Platform> {
     let defaults = AtomicUsize::new(0);
-    let (adapter, servers) = DnsRuntime::select(platform.clone(), target.clone(), || {
-        defaults.fetch_add(1, Ordering::Relaxed);
-        Ok(vec![DEFAULT])
-    })
-    .unwrap();
+    let (adapter, servers) =
+        DnsRuntime::select(platform.clone(), target.clone(), RouteUse::GeoIp, || {
+            defaults.fetch_add(1, Ordering::Relaxed);
+            Ok(vec![DEFAULT])
+        })
+        .unwrap();
     assert_eq!(servers, [expected]);
     assert_eq!(defaults.into_inner(), usize::from(expected == DEFAULT));
     adapter
@@ -266,7 +351,7 @@ async fn native_reservation_fences_stock_dns_before_service_open() {
     );
     assert!(!platform.3.snapshot().capture_ready);
     assert!(
-        matches!(DnsRuntime::select(platform.clone(), target.clone(), || panic!("stock DNS during reservation")),
+        matches!(DnsRuntime::select(platform.clone(), target.clone(), RouteUse::GeoIp, || panic!("stock DNS during reservation")),
             Err(error) if error.kind() == io::ErrorKind::NotConnected)
     );
     assert_eq!(
@@ -304,11 +389,11 @@ async fn off_unavailable_stale_or_denied_never_falls_back() {
     let server = tcp.local_addr().unwrap();
     let unknown = Platform::new(0, None);
     assert!(
-        matches!(DnsRuntime::select(unknown, target.clone(), || panic!("default fallback")), Err(e) if e.kind() == io::ErrorKind::NotConnected)
+        matches!(DnsRuntime::select(unknown, target.clone(), RouteUse::GeoIp, || panic!("default fallback")), Err(e) if e.kind() == io::ErrorKind::NotConnected)
     );
     let missing = Platform::new(-1, None);
     assert!(
-        matches!(DnsRuntime::select(missing, target.clone(), || panic!("default fallback")), Err(e) if e.kind() == io::ErrorKind::NotConnected)
+        matches!(DnsRuntime::select(missing, target.clone(), RouteUse::GeoIp, || panic!("default fallback")), Err(e) if e.kind() == io::ErrorKind::NotConnected)
     );
     for (token, deny, preparations) in [(None, false, 0), (Some(12), false, 0), (Some(11), true, 2)]
     {
@@ -363,7 +448,7 @@ fn home_admission_does_not_treat_target_intent_as_dns_route() {
         io::ErrorKind::NotConnected
     );
     let defaults = AtomicUsize::new(0);
-    let pending = DnsRuntime::select(platform, target, || {
+    let pending = DnsRuntime::select(platform, target, RouteUse::GeoIp, || {
         defaults.fetch_add(1, Ordering::Relaxed);
         Ok(vec![DEFAULT])
     });
@@ -380,7 +465,7 @@ fn home_admission_dns_connection_retains_its_exact_default_route() {
     target.observe(DnsPhase::Connected);
     let denied = || {
         assert!(matches!(
-            DnsRuntime::select(platform.clone(), target.clone(), || panic!("no proved VPN default")),
+            DnsRuntime::select(platform.clone(), target.clone(), RouteUse::GeoIp, || panic!("no proved VPN default")),
             Err(e) if e.kind() == io::ErrorKind::NotConnected
         ));
     };
