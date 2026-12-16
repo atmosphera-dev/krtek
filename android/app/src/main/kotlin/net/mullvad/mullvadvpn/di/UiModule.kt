@@ -7,6 +7,7 @@ import kotlinx.coroutines.MainScope
 import net.mullvad.mullvadvpn.BuildConfig
 import net.mullvad.mullvadvpn.app.MainActivity
 import net.mullvad.mullvadvpn.app.MullvadAppViewModel
+import net.mullvad.mullvadvpn.app.lastWeatherLocation
 import net.mullvad.mullvadvpn.feature.account.impl.AccountViewModel
 import net.mullvad.mullvadvpn.feature.addtime.impl.AddTimeViewModel
 import net.mullvad.mullvadvpn.feature.anticensorship.impl.AntiCensorshipSettingsViewModel
@@ -18,6 +19,9 @@ import net.mullvad.mullvadvpn.feature.apiaccess.impl.screen.edit.EditApiAccessMe
 import net.mullvad.mullvadvpn.feature.apiaccess.impl.screen.list.ApiAccessListViewModel
 import net.mullvad.mullvadvpn.feature.apiaccess.impl.screen.save.SaveApiAccessMethodViewModel
 import net.mullvad.mullvadvpn.feature.appicon.impl.AppIconViewModel
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.DecoyWeatherLocation
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.DecoyWeatherRequest
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.decoyModule
 import net.mullvad.mullvadvpn.feature.appinfo.impl.AppInfoViewModel
 import net.mullvad.mullvadvpn.feature.appinfo.impl.changelog.ChangelogViewModel
 import net.mullvad.mullvadvpn.feature.applisting.api.ResolveAppListingUseCase
@@ -72,6 +76,7 @@ import net.mullvad.mullvadvpn.feature.vpnsettings.impl.VpnSettingsViewModel
 import net.mullvad.mullvadvpn.feature.vpnsettings.impl.mtu.MtuDialogViewModel
 import net.mullvad.mullvadvpn.lib.common.constant.BillingTypes
 import net.mullvad.mullvadvpn.lib.common.util.KrtekGitHub
+import net.mullvad.mullvadvpn.lib.grpc.ManagementService
 import net.mullvad.mullvadvpn.lib.model.PackageName
 import net.mullvad.mullvadvpn.lib.model.RelayListType
 import net.mullvad.mullvadvpn.lib.payment.PaymentProvider
@@ -138,6 +143,15 @@ import org.koin.dsl.bind
 import org.koin.dsl.module
 
 val uiModule = module {
+    includes(decoyModule)
+    single {
+        val context = androidContext()
+        DecoyWeatherLocation { lastWeatherLocation(context) }
+    }
+    single {
+        val management = get<ManagementService>()
+        DecoyWeatherRequest { url -> management.fetchWeather(url).getOrNull() }
+    }
     single<ComponentName>(named(BOOT_COMPLETED_RECEIVER_COMPONENT_NAME)) {
         ComponentName(androidContext(), AutoStartVpnBootCompletedReceiver::class.java)
     }

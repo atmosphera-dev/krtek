@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.entryProvider
@@ -44,7 +45,12 @@ import net.mullvad.mullvadvpn.feature.addtime.impl.navigation.addTimeVerificatio
 import net.mullvad.mullvadvpn.feature.anticensorship.impl.navigation.anticensorshipEntry
 import net.mullvad.mullvadvpn.feature.apiaccess.impl.navigation.apiAccessEntry
 import net.mullvad.mullvadvpn.feature.appearance.impl.navigation.appearanceEntry
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.decoyEntries
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.decoyLaunchKey
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.isDecoyDestination
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.rememberDecoyDocumentActions
 import net.mullvad.mullvadvpn.feature.appicon.impl.navigation.appIconEntry
+import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscationRepository
 import net.mullvad.mullvadvpn.feature.appinfo.impl.navigation.changelogEntry
 import net.mullvad.mullvadvpn.feature.autoconnect.impl.navigation.autoConnectEntry
 import net.mullvad.mullvadvpn.feature.customlist.impl.navigation.customListEntry
@@ -66,6 +72,7 @@ import net.mullvad.mullvadvpn.feature.notification.impl.navigation.notificationE
 import net.mullvad.mullvadvpn.feature.problemreport.impl.navigation.problemReportEntry
 import net.mullvad.mullvadvpn.feature.redeemvoucher.impl.navigation.redeemVoucherEntry
 import net.mullvad.mullvadvpn.feature.serveripoverride.impl.navigation.serverIpOverrideEntry
+import net.mullvad.mullvadvpn.feature.settings.api.SettingsNavKey
 import net.mullvad.mullvadvpn.feature.settings.impl.navigation.settingsEntry
 import net.mullvad.mullvadvpn.feature.splittunneling.impl.navigation.splitTunnelingEntry
 import net.mullvad.mullvadvpn.feature.vpnsettings.impl.navigation.vpnSettingsEntry
@@ -85,9 +92,12 @@ import org.koin.core.parameter.parametersOf
 )
 @Composable
 @Suppress("LongMethod")
-fun MullvadApp() {
+fun MullvadApp(obfuscationRepository: AppObfuscationRepository) {
     val resultStore = rememberResultStore()
-    val navigationState = rememberNavigationState(SplashNavKey)
+    val navigationState =
+        rememberNavigationState(
+            decoyLaunchKey(obfuscationRepository.currentAppObfuscation.value) ?: SplashNavKey
+        )
 
     val listDetailStrategy = rememberListDetailSceneStrategy<NavKey2>()
     val dialogStrategy = remember { DialogSceneStrategy<NavKey2>() }
@@ -107,6 +117,15 @@ fun MullvadApp() {
         koinViewModel<MullvadAppViewModel> { parametersOf(activity.lifecycle) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        val decoyRoot = decoyLaunchKey(obfuscationRepository.currentAppObfuscation.value)
+        val resetRoot =
+            decoyRoot
+                ?: SplashNavKey.takeIf {
+                    isDecoyDestination(nav3.backStack.firstOrNull())
+                }
+        if (resetRoot != null) nav3.navigate(resetRoot, clearBackStack = true)
+    }
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             navigationState.backStackFlow.collect { backstack ->
@@ -115,12 +134,14 @@ fun MullvadApp() {
         }
     }
 
+    val decoyDocuments = rememberDecoyDocumentActions()
     val entryProvider = entryProvider {
         accountEntry(nav3)
         addTimeVerificationPendingEntry(nav3)
         anticensorshipEntry(nav3)
         apiAccessEntry(nav3)
         appIconEntry(nav3)
+        decoyEntries(nav3, SettingsNavKey, decoyDocuments)
         appearanceEntry(nav3)
         autoConnectEntry(nav3)
         changelogEntry(nav3)
@@ -186,7 +207,10 @@ fun MullvadApp() {
         mullvadAppViewModel.uiSideEffect.collect {
             Logger.i { "DaemonScreenEvent: $it" }
             when (it) {
-                DaemonScreenEvent.Show -> nav3.navigate(NoDaemonNavKey)
+                DaemonScreenEvent.Show ->
+                    if (!isDecoyDestination(nav3.backStack.lastOrNull())) {
+                        nav3.navigate(NoDaemonNavKey)
+                    }
 
                 DaemonScreenEvent.Remove -> nav3.goBackUntil(NoDaemonNavKey, inclusive = true)
             }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.core.NavKey2
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.isDecoyDestination
 import net.mullvad.mullvadvpn.lib.grpc.GrpcConnectivityState
 import net.mullvad.mullvadvpn.lib.grpc.ManagementService
 import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
@@ -67,7 +68,7 @@ class MullvadAppViewModel(
         currentDestination: NavKey2?,
     ): DaemonState {
         // In these destinations we don't care about showing the NoDaemonScreen
-        if (currentDestination in noServiceNavKeys) {
+        if (currentDestination in noServiceNavKeys || isDecoyDestination(currentDestination)) {
             return DaemonState.Hidden.Ignored
         }
 
