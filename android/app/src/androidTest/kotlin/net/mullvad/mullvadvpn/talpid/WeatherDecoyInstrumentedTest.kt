@@ -1,7 +1,10 @@
 package net.mullvad.mullvadvpn.talpid
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -13,11 +16,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runEmptyComposeUiTest
+import androidx.core.content.getSystemService
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import net.mullvad.mullvadvpn.app.MainActivity
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscation
@@ -27,6 +33,8 @@ import net.mullvad.mullvadvpn.lib.model.DisconnectReason
 import net.mullvad.mullvadvpn.lib.model.PackageName
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.ui.resource.R
+import net.mullvad.talpid.util.NetworkEvent
+import net.mullvad.talpid.util.defaultNetworkEvents
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -119,6 +127,7 @@ class WeatherDecoyInstrumentedTest {
                         )
                     }
                     management.tunnelState.first { it is TunnelState.Disconnected }
+                    if (!requestedLockdown) awaitPhysicalWeatherDefault(instrument.targetContext)
                     assertEquals(requestedLockdown, lockdown.read())
                     assertTrue(
                         management.fetchWeather("https://10.77.10.1:44317/run24-weather").isLeft(),
@@ -133,6 +142,21 @@ class WeatherDecoyInstrumentedTest {
             }
         } finally {
             lockdown.set(baseline)
+        }
+    }
+
+    private suspend fun awaitPhysicalWeatherDefault(context: Context) {
+        val connectivity = checkNotNull(context.getSystemService<ConnectivityManager>())
+        // Disconnected can arrive while Android is still handing the default back to Wi-Fi.
+        connectivity.defaultNetworkEvents().first { event ->
+            event is NetworkEvent.BlockedStatusChanged &&
+                !event.blocked &&
+                withContext(Dispatchers.Main) {
+                    event.network == connectivity.activeNetwork &&
+                        connectivity
+                            .getNetworkCapabilities(event.network)
+                            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
+                }
         }
     }
 

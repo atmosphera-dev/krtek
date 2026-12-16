@@ -42,8 +42,11 @@ internal class NotesDecoyViewModel(
     fun save(id: Long, text: String) {
         val current = state.value
         if (current.committing || current.editor?.id != id) return
-        state.value = current.copy(draft = NotesDraft(id, text))
-        updateNotes { database.save(id, text, System.currentTimeMillis()) }
+        val draft = NotesDraft(id, text)
+        state.value = current.copy(draft = draft)
+        updateNotes(draftToAcknowledge = draft) {
+            database.save(draft.id, draft.text, System.currentTimeMillis())
+        }
     }
 
     fun delete(id: Long) {
@@ -56,6 +59,7 @@ internal class NotesDecoyViewModel(
         if (current.committing || editor.id != id) return
         state.value = current.copy(committing = true)
         loadNotes(
+            draftToAcknowledge = current.draft,
             onComplete = { notes ->
                 val pendingExport = id.takeIf { !deactivate && notes != null }
                 state.value =
@@ -63,18 +67,20 @@ internal class NotesDecoyViewModel(
                         committing = pendingExport != null,
                         pendingExport = pendingExport,
                     )
-            }
+            },
         ) {
             database.flush(id, editor.text, System.currentTimeMillis(), deactivate)
         }
     }
 
-    private fun updateNotes(operation: () -> Unit) = loadNotes {
-        operation()
-        database.list()
-    }
+    private fun updateNotes(draftToAcknowledge: NotesDraft? = null, operation: () -> Unit) =
+        loadNotes(draftToAcknowledge = draftToAcknowledge) {
+            operation()
+            database.list()
+        }
 
     private fun loadNotes(
+        draftToAcknowledge: NotesDraft? = null,
         onComplete: (List<DecoyNote>?) -> Unit = {},
         load: () -> List<DecoyNote>,
     ) {
@@ -85,13 +91,14 @@ internal class NotesDecoyViewModel(
                     val current = state.value
                     val notes = result.getOrNull() ?: current.notes
                     val active = notes?.let(::activeNote)
+                    val acknowledgedDraft = draftToAcknowledge.takeIf { result.isSuccess }
                     state.value =
                         current.copy(
                             notes = notes,
                             error = result.isFailure,
                             draft =
                                 current.draft?.takeIf {
-                                    active != null && it.id == active.id && it.text != active.text
+                                    it.id == active?.id && it !== acknowledgedDraft
                                 },
                         )
                     result.getOrNull()
@@ -101,7 +108,8 @@ internal class NotesDecoyViewModel(
     }
 }
 
-internal data class NotesDraft(val id: Long, val text: String)
+// Equal text can come from separate edits, so drafts use reference identity.
+internal class NotesDraft(val id: Long, val text: String)
 
 internal data class NotesUiState(
     val notes: List<DecoyNote>? = null,
