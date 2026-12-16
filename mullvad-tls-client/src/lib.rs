@@ -62,6 +62,21 @@ pub fn releases_cdn() -> &'static ClientConfig {
     &CONFIG
 }
 
+/// TLS configuration for the user-selected public HTTPS weather service.
+#[cfg(feature = "public-weather")]
+pub fn public_weather() -> &'static ClientConfig {
+    static CONFIG: LazyLock<ClientConfig> = LazyLock::new(|| {
+        client_config(
+            &[&rustls::version::TLS13, &rustls::version::TLS12],
+            None,
+            Arc::new(rustls::RootCertStore::from_iter(
+                webpki_roots::TLS_SERVER_ROOTS.iter().cloned(),
+            )),
+        )
+    });
+    &CONFIG
+}
+
 /// Helper for creating TLS client configs.
 ///
 /// It fixes what does not vary:

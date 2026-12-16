@@ -15,7 +15,7 @@ use talpid_tunnel::packet_attachment::AttachmentBroker;
 use talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform;
 
 pub(crate) use crate::android_dns_io::{DnsPhase, DnsTarget};
-use crate::android_dns_io::{DnsPlatform, DnsRuntime, PhysicalDns};
+use crate::android_dns_io::{DnsPlatform, DnsRuntime, PhysicalDns, RouteUse};
 
 #[derive(Clone)]
 struct AndroidDnsPlatform {
@@ -88,6 +88,10 @@ impl DnsPlatform for AndroidDnsPlatform {
             Err(io::Error::last_os_error())
         }
     }
+
+    fn weather_lockdown(&self) -> io::Result<Option<bool>> {
+        self.service.weather_lockdown().map_err(io::Error::other)
+    }
 }
 
 /// A non-blocking DNS resolver. The default resolver uses `getaddrinfo`, which often prevents the
@@ -122,17 +126,17 @@ impl AndroidDnsResolver {
             .current_dns_servers()
             .map_err(|err| io::Error::other(format!("Failed to retrieve current servers: {err}")))
     }
-}
-
-#[async_trait]
-impl DnsResolver for AndroidDnsResolver {
-    async fn resolve(&self, host: String) -> io::Result<Vec<SocketAddr>> {
-        Ok(self.resolve_for_connection(host).await?.addresses)
+    pub(crate) async fn resolve_weather(&self, host: String) -> io::Result<ResolvedDns> {
+        self.resolve_with_purpose(host, RouteUse::Weather).await
     }
 
-    async fn resolve_for_connection(&self, host: String) -> io::Result<ResolvedDns> {
+    async fn resolve_with_purpose(
+        &self,
+        host: String,
+        purpose: RouteUse,
+    ) -> io::Result<ResolvedDns> {
         let (runtime, ips) =
-            DnsRuntime::select(self.platform.clone(), self.target.clone(), || {
+            DnsRuntime::select(self.platform.clone(), self.target.clone(), purpose, || {
                 self.upstream_servers()
             })?;
         let group = ips.into_iter().map(NameServerConfig::udp_and_tcp).collect();
@@ -157,5 +161,16 @@ impl DnsResolver for AndroidDnsResolver {
             addresses,
             route: Some(Box::new(runtime)),
         })
+    }
+}
+
+#[async_trait]
+impl DnsResolver for AndroidDnsResolver {
+    async fn resolve(&self, host: String) -> io::Result<Vec<SocketAddr>> {
+        Ok(self.resolve_for_connection(host).await?.addresses)
+    }
+
+    async fn resolve_for_connection(&self, host: String) -> io::Result<ResolvedDns> {
+        self.resolve_with_purpose(host, RouteUse::GeoIp).await
     }
 }

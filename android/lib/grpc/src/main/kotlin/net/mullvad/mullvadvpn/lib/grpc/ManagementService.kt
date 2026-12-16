@@ -547,6 +547,18 @@ class ManagementService(
     private suspend fun getTunnelState(): ModelTunnelState =
         grpc.GetTunnelState().execute(Unit).toDomain()
 
+    suspend fun fetchWeather(url: String): Either<Throwable, String> {
+        if (!awaitManagementReady()) {
+            return Either.Left(IllegalStateException("Weather forecast unavailable"))
+        }
+        return Either.catch {
+            grpc
+                .FetchWeather()
+                .execute(mullvad_daemon.management_interface.WeatherRequest(url))
+                .body
+        }
+    }
+
     private fun readSettings(wire: mullvad_daemon.management_interface.Settings): ModelSettings =
         wire.toDomain().also {
             unreadableLocalPolicy =
@@ -944,13 +956,16 @@ class ManagementService(
         }
 
     private suspend fun <T> callHomeImport(request: suspend () -> T): Either<HomeImportError, T> {
-        val ready =
-            withTimeoutOrNull(HOME_IMPORT_READY_TIMEOUT) {
-                readySubscription.first { it != null && it == readySubscription.value }
-            }
-        if (ready == null) return Either.Left(HomeImportError.Unavailable)
-        currentCoroutineContext().ensureActive()
+        if (!awaitManagementReady()) return Either.Left(HomeImportError.Unavailable)
         return Either.catch { request() }.mapLeft { it.toHomeImportError() }
+    }
+
+    private suspend fun awaitManagementReady(): Boolean {
+        withTimeoutOrNull(MANAGEMENT_READY_TIMEOUT) {
+            readySubscription.first { it != null && it == readySubscription.value }
+        } ?: return false
+        currentCoroutineContext().ensureActive()
+        return true
     }
 
     suspend fun setDaitaEnabled(enabled: Boolean): Either<SetDaitaSettingsError, Unit> =
@@ -1359,7 +1374,7 @@ class ManagementService(
         private const val TOO_MANY_REQUESTS = "429 Too Many Requests"
 
         private val SUBSCRIBE_EVENTS_ERROR_DELAY = 3.seconds
-        private val HOME_IMPORT_READY_TIMEOUT = 10.seconds
+        private val MANAGEMENT_READY_TIMEOUT = 10.seconds
     }
 }
 

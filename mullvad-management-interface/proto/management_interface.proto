@@ -14,12 +14,19 @@ extend google.protobuf.FieldOptions {
   bool redacted = 50001;
 }
 
+message WeatherRequest { string url = 1 [ (redacted) = true ]; }
+
+message WeatherResponse { string body = 1 [ (redacted) = true ]; }
+
 service ManagementService {
   // Control and get tunnel state
   rpc ConnectTunnel(google.protobuf.Empty) returns (google.protobuf.BoolValue) {}
   rpc DisconnectTunnel(google.protobuf.StringValue) returns (google.protobuf.BoolValue) {}
   rpc ReconnectTunnel(google.protobuf.Empty) returns (google.protobuf.BoolValue) {}
   rpc GetTunnelState(google.protobuf.Empty) returns (TunnelState) {}
+
+  // Android only; uses the current daemon-owned DNS and HTTPS route.
+  rpc FetchWeather(WeatherRequest) returns (WeatherResponse) {}
 
   // Control the daemon and receive events
   rpc EventsListen(google.protobuf.Empty) returns (stream DaemonEvent) {}

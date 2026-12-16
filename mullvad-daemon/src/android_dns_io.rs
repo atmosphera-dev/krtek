@@ -44,6 +44,12 @@ pub(crate) enum DnsPhase {
     Connected,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RouteUse {
+    GeoIp,
+    Weather,
+}
+
 /// Intent can withdraw a route. Only a matching observed phase can admit one.
 #[derive(Clone)]
 pub(crate) struct DnsTarget(Arc<RwLock<DnsState>>, watch::Sender<u64>);
@@ -100,6 +106,7 @@ pub(super) trait DnsPlatform: Clone + Send + Sync + Unpin + 'static {
     fn own_socket(&self, epoch: i64, token: i64, fd: Option<BorrowedFd<'_>>) -> io::Result<bool>;
     fn geoip_default(&self, vpn: bool) -> io::Result<Option<(i64, u32)>>;
     fn bind_geoip_interface(&self, fd: BorrowedFd<'_>, interface: u32) -> io::Result<()>;
+    fn weather_lockdown(&self) -> io::Result<Option<bool>>;
 }
 
 fn with_capture<P: DnsPlatform, T>(
@@ -130,17 +137,19 @@ pub(super) struct DnsRuntime<P> {
     target_epoch: u64,
     route: Route,
     geoip_default: Option<(i64, u32)>,
+    purpose: RouteUse,
 }
 
 impl<P: DnsPlatform> DnsRuntime<P> {
     pub fn select(
         platform: P,
         target: DnsTarget,
+        purpose: RouteUse,
         default_servers: impl FnOnce() -> io::Result<Vec<IpAddr>>,
     ) -> io::Result<(Self, Vec<IpAddr>)> {
         let (route, servers, target_epoch, geoip_default) = {
             let state = target.0.read().unwrap();
-            let (route, servers) = Self::select_route(&platform, &state, default_servers)?;
+            let (route, servers) = Self::select_route(&platform, &state, purpose, default_servers)?;
             // Failure to attest an HTTPS interface does not change which DNS
             // queries were eligible. It prevents use of their result for TCP.
             let default = match route {
@@ -162,6 +171,7 @@ impl<P: DnsPlatform> DnsRuntime<P> {
                 target_epoch,
                 route,
                 geoip_default,
+                purpose,
             },
             servers,
         ))
@@ -170,6 +180,7 @@ impl<P: DnsPlatform> DnsRuntime<P> {
     fn select_route(
         platform: &P,
         state: &DnsState,
+        purpose: RouteUse,
         default_servers: impl FnOnce() -> io::Result<Vec<IpAddr>>,
     ) -> io::Result<(Route, Vec<IpAddr>)> {
         match (state.intent, state.phase) {
@@ -184,8 +195,9 @@ impl<P: DnsPlatform> DnsRuntime<P> {
                 }
                 Ok((Route::Upstream { epoch, network }, servers))
             }),
-            (TargetState::Unsecured, DnsPhase::Disconnected) => {
-                with_capture(platform, |epoch| match epoch {
+            (TargetState::Unsecured, DnsPhase::Disconnected) => with_capture(platform, |epoch| {
+                Self::check_weather_lockdown(platform, purpose)?;
+                match epoch {
                     1.. => Ok((Route::Idle(epoch), default_servers()?)),
                     ..0 => {
                         let physical = platform
@@ -202,10 +214,17 @@ impl<P: DnsPlatform> DnsRuntime<P> {
                         ))
                     }
                     0 => Err(unavailable()),
-                })
-            }
+                }
+            }),
             _ => Err(unavailable()),
         }
+    }
+
+    fn check_weather_lockdown(platform: &P, purpose: RouteUse) -> io::Result<()> {
+        if purpose == RouteUse::Weather && platform.weather_lockdown()? != Some(false) {
+            return Err(unavailable());
+        }
+        Ok(())
     }
 
     pub fn run<T>(&self, action: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
@@ -213,6 +232,15 @@ impl<P: DnsPlatform> DnsRuntime<P> {
         if target.epoch != self.target_epoch {
             return Err(unavailable());
         }
+        let action = || {
+            if !matches!(self.route, Route::Upstream { .. }) {
+                Self::check_weather_lockdown(&self.platform, self.purpose)?;
+            }
+            if self.purpose == RouteUse::Weather {
+                self.geoip_interface()?;
+            }
+            action()
+        };
         match self.route {
             Route::Upstream { epoch, network } => with_capture(&self.platform, |actual| {
                 if actual == epoch && self.platform.vpn_default()? == network {
@@ -266,7 +294,12 @@ impl<P: DnsPlatform> DnsRuntime<P> {
     }
 
     fn scoped(&self, mut address: SocketAddr) -> SocketAddr {
-        if let (Route::Physical { interface, .. }, SocketAddr::V6(v6)) = (self.route, &mut address)
+        let interface = match self.route {
+            Route::Physical { interface, .. } => Some(interface),
+            _ if self.purpose == RouteUse::Weather => self.geoip_default.map(|(_, index)| index),
+            _ => None,
+        };
+        if let (Some(interface), SocketAddr::V6(v6)) = (interface, &mut address)
             && v6.ip().is_unicast_link_local()
         {
             v6.set_scope_id(interface);
@@ -299,18 +332,34 @@ impl<P: DnsPlatform> DnsRuntime<P> {
     }
 
     fn prepare_geoip(&self, socket: &TcpSocket) -> io::Result<()> {
+        self.prepare_pinned_socket(socket.as_fd())
+    }
+
+    fn prepare_pinned_socket(&self, fd: BorrowedFd<'_>) -> io::Result<()> {
         // Called from the connector under `run`; do not take the target or
         // broker lock a second time. No traffic is submitted until this returns.
         let interface = self.geoip_interface()?;
-        self.platform
-            .bind_geoip_interface(socket.as_fd(), interface)?;
+        self.platform.bind_geoip_interface(fd, interface)?;
         if let Route::Physical { epoch, token, .. } = self.route {
-            self.check_socket(epoch, token, Some(socket.as_fd()))?;
+            self.check_socket(epoch, token, Some(fd))?;
         }
         if self.geoip_interface()? != interface {
             return Err(unavailable());
         }
         Ok(())
+    }
+
+    fn prepare_dns_socket(&self, fd: BorrowedFd<'_>) -> io::Result<()> {
+        if self.purpose == RouteUse::Weather {
+            self.prepare_pinned_socket(fd)?;
+        } else if let Route::Physical { epoch, token, .. } = self.route {
+            self.check_socket(epoch, token, Some(fd))?;
+        }
+        Ok(())
+    }
+
+    fn needs_dns_socket_preparation(&self) -> bool {
+        self.purpose == RouteUse::Weather || matches!(self.route, Route::Physical { .. })
     }
 
     async fn wait_geoip_revoked(&self) {
@@ -369,14 +418,14 @@ impl<P: DnsPlatform> RuntimeProvider for DnsRuntime<P> {
     ) -> Pin<Box<dyn Future<Output = io::Result<DnsTcp<P>>> + Send>> {
         let runtime = self.clone();
         Box::pin(async move {
-            let socket = if let Route::Physical { epoch, token, .. } = runtime.route {
+            let socket = if runtime.needs_dns_socket_preparation() {
                 let socket = runtime.run(|| {
                     let socket = if server.is_ipv4() {
                         TcpSocket::new_v4()
                     } else {
                         TcpSocket::new_v6()
                     }?;
-                    runtime.check_socket(epoch, token, Some(socket.as_fd()))?;
+                    runtime.prepare_dns_socket(socket.as_fd())?;
                     if let Some(bind) = bind {
                         socket.bind(bind)?;
                     }
@@ -408,7 +457,7 @@ impl<P: DnsPlatform> RuntimeProvider for DnsRuntime<P> {
     ) -> Pin<Box<dyn Future<Output = io::Result<DnsUdp<P>>> + Send>> {
         let runtime = self.clone();
         Box::pin(async move {
-            let socket = if let Route::Physical { epoch, token, .. } = runtime.route {
+            let socket = if runtime.needs_dns_socket_preparation() {
                 runtime.run(|| {
                     let socket = socket2::Socket::new(
                         socket2::Domain::for_address(local),
@@ -416,7 +465,7 @@ impl<P: DnsPlatform> RuntimeProvider for DnsRuntime<P> {
                         Some(socket2::Protocol::UDP),
                     )?;
                     socket.set_nonblocking(true)?;
-                    runtime.check_socket(epoch, token, Some(socket.as_fd()))?;
+                    runtime.prepare_dns_socket(socket.as_fd())?;
                     socket.bind(&local.into())?;
                     UdpSocket::from_std(socket.into())
                 })?

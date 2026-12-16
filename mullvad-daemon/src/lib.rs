@@ -413,6 +413,8 @@ pub enum DaemonCommand {
     IsPerformingPostUpgrade(oneshot::Sender<bool>),
     /// Get current version of the app
     GetCurrentVersion(oneshot::Sender<mullvad_version::Version>),
+    #[cfg(target_os = "android")]
+    GetWeatherResolver(oneshot::Sender<android_dns::AndroidDnsResolver>),
     /// Remove settings and clear the cache
     #[cfg(not(target_os = "android"))]
     FactoryReset(ResponseTx<(), Error>),
@@ -762,6 +764,8 @@ pub struct Daemon {
     target_state: PersistentTargetState,
     #[cfg(target_os = "android")]
     dns_target: android_dns::DnsTarget,
+    #[cfg(target_os = "android")]
+    weather_resolver: android_dns::AndroidDnsResolver,
     #[cfg(target_os = "linux")]
     exclude_pids: split_tunnel::PidManager,
     rx: mpsc::UnboundedReceiver<InternalDaemonEvent>,
@@ -1187,20 +1191,22 @@ impl Daemon {
 
         #[cfg(target_os = "android")]
         let dns_target = android_dns::DnsTarget::new(*target_state);
+        #[cfg(target_os = "android")]
+        let weather_resolver = android_dns::AndroidDnsResolver::new(
+            connectivity_listener,
+            talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform::new(
+                config.android_context,
+            ),
+            local_network.broker(),
+            dns_target.clone(),
+        );
         let location_handler = GeoIpHandler::new(
             internal_event_tx.clone().to_specialized_sender(),
             api_handle.availability.clone(),
             #[cfg(not(target_os = "android"))]
             mullvad_api::DefaultDnsResolver,
             #[cfg(target_os = "android")]
-            android_dns::AndroidDnsResolver::new(
-                connectivity_listener,
-                talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform::new(
-                    config.android_context,
-                ),
-                local_network.broker(),
-                dns_target.clone(),
-            ),
+            weather_resolver.clone(),
         );
 
         let leak_checker = {
@@ -1225,6 +1231,8 @@ impl Daemon {
             target_state,
             #[cfg(target_os = "android")]
             dns_target,
+            #[cfg(target_os = "android")]
+            weather_resolver,
             #[cfg(target_os = "linux")]
             exclude_pids: split_tunneling_pid_manager,
             rx: internal_event_rx,
@@ -1289,6 +1297,8 @@ impl Daemon {
     }
 
     async fn finish_shutdown(mut self) -> Result<(), ShutdownFailure> {
+        #[cfg(target_os = "android")]
+        self.retire_geoip_route();
         self.local_network.begin_shutdown();
         if self.local_network.broker().snapshot().mode
             == talpid_tunnel::packet_attachment::AttachmentMode::ManagedRequired
@@ -1962,6 +1972,10 @@ impl Daemon {
             ShadowsocksCiphers(tx) => self.on_shadowsocks_ciphers(tx),
             IsPerformingPostUpgrade(tx) => self.on_is_performing_post_upgrade(tx),
             GetCurrentVersion(tx) => self.on_get_current_version(tx),
+            #[cfg(target_os = "android")]
+            GetWeatherResolver(tx) => {
+                Self::oneshot_send(tx, self.weather_resolver.clone(), "weather resolver");
+            }
             #[cfg(not(target_os = "android"))]
             FactoryReset(tx) => self.on_factory_reset(tx).await,
             #[cfg(any(target_os = "linux", target_os = "windows"))]

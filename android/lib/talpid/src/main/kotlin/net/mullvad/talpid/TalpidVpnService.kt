@@ -499,6 +499,8 @@ open class TalpidVpnService : LifecycleVpnService() {
             if (captureLifetime.retired) 0L else localFrontendOwnership.ownDnsCaptureEpoch
         }
 
+    @Suppress("Unused") fun ownWeatherLockdown(): Int = weatherLockdown()
+
     @Suppress("Unused")
     fun ownSystemDnsSnapshot(): net.mullvad.talpid.model.SystemDnsSnapshot? =
         synchronized(this) {

@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.di.paymentModule
 import net.mullvad.mullvadvpn.di.uiModule
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.decoyLaunchKey
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscationRepository
 import net.mullvad.mullvadvpn.lib.common.constant.requestVpnProfileAction
 import net.mullvad.mullvadvpn.lib.common.util.CreateVpnProfile
@@ -64,7 +65,9 @@ class MainActivity : ComponentActivity(), AndroidScopeComponent {
 
         installSplashScreen().setKeepOnScreenCondition {
             val isReady = isReadyNextDraw
-            isReadyNextDraw = splashCompleteRepository.isSplashComplete()
+            isReadyNextDraw =
+                decoyLaunchKey(appObfuscationRepository.currentAppObfuscation.value) != null ||
+                    splashCompleteRepository.isSplashComplete()
             !isReady
         }
 
@@ -82,7 +85,7 @@ class MainActivity : ComponentActivity(), AndroidScopeComponent {
                 accent = obfuscation.accent.color,
                 mascotHelmetRes = obfuscation.mascotHelmetRes,
             ) {
-                MullvadApp()
+                MullvadApp(appObfuscationRepository)
             }
         }
 

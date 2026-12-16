@@ -114,6 +114,28 @@ impl ManagementService for ManagementServiceImpl {
         Ok(Response::new(types::TunnelState::from(state)))
     }
 
+    async fn fetch_weather(
+        &self,
+        _request: Request<types::WeatherRequest>,
+    ) -> ServiceResult<types::WeatherResponse> {
+        #[cfg(not(target_os = "android"))]
+        return Err(Status::unimplemented("Weather is Android only"));
+
+        #[cfg(target_os = "android")]
+        {
+            let request = mullvad_api::weather::WeatherRequest::new(&_request.into_inner().url)
+                .map_err(|_| Status::invalid_argument("Invalid weather URL"))?;
+            let (tx, rx) = oneshot::channel();
+            self.send_command_to_daemon(DaemonCommand::GetWeatherResolver(tx))?;
+            let resolver = self.wait_for_result(rx).await?;
+            let body = request
+                .fetch(|host| resolver.resolve_weather(host))
+                .await
+                .map_err(|_| Status::unavailable("Weather forecast unavailable"))?;
+            Ok(Response::new(types::WeatherResponse { body }))
+        }
+    }
+
     // Control the daemon and receive events
     //
 

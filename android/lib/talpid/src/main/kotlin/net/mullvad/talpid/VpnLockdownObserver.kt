@@ -88,3 +88,18 @@ private fun VpnService.readVpnLockdownSetting(): Boolean? =
         val value = Settings.Secure.getInt(contentResolver, "always_on_vpn_lockdown", 0)
         if (owner == packageName) value != 0 else if (value == 0) false else null
     }
+
+// The public getter is scoped to this VPN service. A false from it alone cannot
+// authorize physical traffic before establishment or under another VPN owner.
+internal fun VpnService.weatherLockdown(): Int =
+    try {
+        val setting = Settings.Secure.getString(contentResolver, "always_on_vpn_lockdown")
+        val serviceLockdown = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isLockdownEnabled
+        when {
+            serviceLockdown || setting == "1" -> 1
+            setting == null || setting == "0" -> 0
+            else -> -1
+        }
+    } catch (_: RuntimeException) {
+        -1
+    }

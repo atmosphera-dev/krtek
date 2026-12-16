@@ -26,6 +26,8 @@ pub mod domain_fronting;
 mod https_client;
 pub mod proxy;
 mod tls_stream;
+#[cfg(any(target_os = "android", test))]
+pub mod weather;
 #[cfg(target_os = "android")]
 pub use crate::https_client::SocketBypassRequest;
 
