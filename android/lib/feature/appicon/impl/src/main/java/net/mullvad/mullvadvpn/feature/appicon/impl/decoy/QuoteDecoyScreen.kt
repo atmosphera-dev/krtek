@@ -129,7 +129,7 @@ internal fun QuoteSettings(
         )
         NavigationListItem(
             position = Position.Middle,
-            title = stringResource(R.string.decoy_import),
+            title = stringResource(R.string.import_overrides_import),
             onClick = onImport,
         )
         NavigationListItem(

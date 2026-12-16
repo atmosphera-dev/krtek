@@ -9,6 +9,7 @@ use http::{Request, Uri, header, uri::Scheme};
 use http_body_util::{BodyExt, Empty, Limited};
 use hyper::{body::Bytes, client::conn::http1};
 use std::{future::Future, io, io::Read as _, time::Duration};
+use tokio::time::{Instant, timeout_at};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_URI: usize = 4 * 1024;
@@ -41,12 +42,17 @@ impl WeatherRequest {
     where
         F: Future<Output = io::Result<ResolvedDns>>,
     {
-        tokio::time::timeout(TIMEOUT, self.fetch_inner(resolve))
+        let deadline = Instant::now() + TIMEOUT;
+        timeout_at(deadline, self.fetch_inner(resolve, deadline))
             .await
             .map_err(|_| io::ErrorKind::TimedOut)?
     }
 
-    async fn fetch_inner<F>(self, resolve: impl FnOnce(String) -> F) -> io::Result<String>
+    async fn fetch_inner<F>(
+        self,
+        resolve: impl FnOnce(String) -> F,
+        deadline: Instant,
+    ) -> io::Result<String>
     where
         F: Future<Output = io::Result<ResolvedDns>>,
     {
@@ -58,10 +64,32 @@ impl WeatherRequest {
         let resolved = resolve(host.to_owned()).await?;
         let route = resolved.route.ok_or(io::ErrorKind::NotConnected)?;
         let port = authority.port_u16().unwrap_or(443);
-        let mut addr = *resolved.addresses.first().ok_or(io::ErrorKind::NotFound)?;
-        addr.set_port(port);
+        let mut addresses = resolved.addresses.into_iter();
+        let mut last_error = io::ErrorKind::NotFound.into();
+        let stream = loop {
+            let Some(mut addr) = addresses.next() else {
+                return Err(last_error);
+            };
+            let now = Instant::now();
+            let remaining = deadline.saturating_duration_since(now);
+            if remaining.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            let attempt_deadline = now + remaining.div_f64((addresses.len() + 1) as f64);
+            addr.set_port(port);
+            match timeout_at(
+                attempt_deadline,
+                connect_weather(addr, host, route.as_ref()),
+            )
+            .await
+            {
+                Ok(Ok(stream)) => break stream,
+                Ok(Err(error)) => last_error = error,
+                Err(_) => last_error = io::ErrorKind::TimedOut.into(),
+            }
+        };
 
-        let stream = connect_weather(addr, host, route.as_ref()).await?;
+        // An HTTP failure must not retry the request on another address.
         let request = Request::get(self.0.path_and_query().map_or("/", |value| value.as_str()))
             .header(header::HOST, authority.as_str())
             .header(header::USER_AGENT, "LocalForecast/1.0")
@@ -140,7 +168,31 @@ fn decode_weather_body(body: &[u8], gzip: bool) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write as _;
+    use std::{
+        io::Write as _,
+        net::SocketAddr,
+        pin::Pin,
+        sync::{Arc, Mutex},
+    };
+    use tokio::net::TcpSocket;
+
+    struct RecordingRoute(Arc<Mutex<Vec<SocketAddr>>>);
+
+    impl ConnectionRoute for RecordingRoute {
+        fn with_io(&self, poll: &mut dyn FnMut()) -> io::Result<()> {
+            poll();
+            Ok(())
+        }
+
+        fn prepare_tcp_socket(&self, _: &TcpSocket, peer: SocketAddr) -> io::Result<()> {
+            self.0.lock().unwrap().push(peer);
+            Err(io::ErrorKind::ConnectionRefused.into())
+        }
+
+        fn revoked(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+            Box::pin(std::future::pending())
+        }
+    }
 
     #[test]
     fn weather_requires_an_absolute_https_url_without_credentials() {
@@ -192,5 +244,28 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::NotConnected);
+    }
+
+    #[tokio::test]
+    async fn weather_tries_resolved_addresses_in_order_on_the_same_route() {
+        let attempted = Arc::new(Mutex::new(Vec::new()));
+        let route = RecordingRoute(Arc::clone(&attempted));
+        let request = WeatherRequest::new("https://example.com:8443/forecast").unwrap();
+        let result = request
+            .fetch(|host| async move {
+                assert_eq!(host, "example.com");
+                Ok(ResolvedDns {
+                    addresses: vec!["[::1]:0".parse().unwrap(), "127.0.0.1:0".parse().unwrap()],
+                    route: Some(Box::new(route)),
+                })
+            })
+            .await;
+
+        assert!(result.is_err());
+        let expected = [
+            "[::1]:8443".parse::<SocketAddr>().unwrap(),
+            "127.0.0.1:8443".parse().unwrap(),
+        ];
+        assert_eq!(attempted.lock().unwrap().as_slice(), expected.as_slice());
     }
 }

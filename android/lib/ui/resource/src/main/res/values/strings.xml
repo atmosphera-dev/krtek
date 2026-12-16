@@ -542,7 +542,6 @@
     <string name="decoy_settings_unavailable">Unable to load or save settings</string>
     <string name="decoy_text_size">Text size</string>
     <string name="decoy_text_small">Small</string>
-    <string name="decoy_text_default">Default</string>
     <string name="decoy_text_large">Large</string>
     <string name="decoy_temperature_unit">Temperature unit</string>
     <string name="decoy_celsius">&#176;C</string>
@@ -591,7 +590,6 @@
     <string name="decoy_font_monospace">Monospace</string>
     <string name="decoy_font_cursive">Cursive</string>
     <string name="decoy_export">Export</string>
-    <string name="decoy_import">Import</string>
     <string name="decoy_export_archive">Export as archive</string>
     <string name="decoy_no_notes">No notes yet</string>
     <string name="decoy_new_note">New note</string>
@@ -606,10 +604,6 @@
     <string name="decoy_no_quotes">No quotes yet</string>
     <string name="decoy_quote_read_error">Unable to load or save quotes</string>
     <string name="decoy_quote_transfer_error">Unable to import or export quotes. Import a UTF-8 text file of at most 1 MiB with at least one quote.</string>
-    <plurals name="decoy_quote_count">
-        <item quantity="one">%d quote</item>
-        <item quantity="other">%d quotes</item>
-    </plurals>
     <string name="all">All</string>
     <string name="number_parentheses">(%d)</string>
     <string name="less_than_a_day_left">Less than a day left on this account</string>

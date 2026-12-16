@@ -14,13 +14,9 @@ extend google.protobuf.FieldOptions {
   bool redacted = 50001;
 }
 
-message WeatherRequest {
-  string url = 1 [(redacted) = true];
-}
+message WeatherRequest { string url = 1 [ (redacted) = true ]; }
 
-message WeatherResponse {
-  string body = 1 [(redacted) = true];
-}
+message WeatherResponse { string body = 1 [ (redacted) = true ]; }
 
 service ManagementService {
   // Control and get tunnel state

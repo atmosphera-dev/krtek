@@ -141,7 +141,7 @@ fun MullvadApp(obfuscationRepository: AppObfuscationRepository) {
         anticensorshipEntry(nav3)
         apiAccessEntry(nav3)
         appIconEntry(nav3)
-        decoyEntries(nav3, SettingsNavKey, decoyDocuments)
+        decoyEntries(nav3, SettingsNavKey, decoyDocuments, notesOwner = activity)
         appearanceEntry(nav3)
         autoConnectEntry(nav3)
         changelogEntry(nav3)

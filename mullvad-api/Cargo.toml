@@ -64,12 +64,12 @@ mullvad-tls-client = { path = "../mullvad-tls-client", features = ["public-weath
 talpid-time = { path = "../talpid-time", features = ["test"] }
 tokio = { workspace = true, features = ["test-util", "time"] }
 
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+mullvad-update = { path = "../mullvad-update" }
+
 [target.'cfg(target_os = "android")'.dependencies]
 flate2 = "1.1"
 mullvad-tls-client = { path = "../mullvad-tls-client", features = ["public-weather"] }
-
-[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
-mullvad-update = { path = "../mullvad-update" }
 
 [features]
 # Allow the API server to use to be configured via MULLVAD_API_HOST and MULLVAD_API_ADDR.

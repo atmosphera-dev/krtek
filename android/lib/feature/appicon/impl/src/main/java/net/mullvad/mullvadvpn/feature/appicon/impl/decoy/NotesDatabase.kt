@@ -2,11 +2,12 @@ package net.mullvad.mullvadvpn.feature.appicon.impl.decoy
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.core.database.sqlite.transaction
 import kotlinx.coroutines.sync.Mutex
+
+private const val TEXT_CHUNK_BYTES = 256 * 1024
 
 data class DecoyNote(val id: Long, val text: String, val active: Boolean, val updatedAt: Long)
 
@@ -33,12 +34,16 @@ class NotesDatabase(context: Context, name: String = "decoy_notes.db") :
         error("No migration from $oldVersion to $newVersion")
     }
 
-    fun list(): List<DecoyNote> =
-        readableDatabase
-            .rawQuery("SELECT * FROM notes ORDER BY updated_at DESC, id DESC", null)
-            .use { cursor ->
-                buildList { while (cursor.moveToNext()) add(cursor.note()) }
-            }
+    fun list(): List<DecoyNote> {
+        val database = readableDatabase
+        // A read-only fallback cannot start a write transaction. All app writes go through this
+        // helper, so a fallback has no writer to race against.
+        return if (database.isReadOnly) {
+            database.readNotes()
+        } else {
+            database.transaction(exclusive = false) { readNotes() }
+        }
+    }
 
     fun create(now: Long): Long = writableDatabase.transaction {
         clearActive()
@@ -73,6 +78,22 @@ class NotesDatabase(context: Context, name: String = "decoy_notes.db") :
         check(writableDatabase.update("notes", values, "id = ?", arrayOf(id.toString())) == 1)
     }
 
+    internal fun flush(id: Long, text: String, now: Long, deactivate: Boolean): List<DecoyNote> =
+        writableDatabase.transaction {
+            val changed =
+                rawQuery(
+                        "SELECT CAST(text AS BLOB) != CAST(? AS BLOB) FROM notes WHERE id = ?",
+                        arrayOf(text, id.toString()),
+                    )
+                    .use { cursor ->
+                        check(cursor.moveToFirst())
+                        cursor.getInt(0) != 0
+                    }
+            if (changed) save(id, text, now)
+            if (deactivate) closeNote(id)
+            readNotes()
+        }
+
     fun delete(id: Long) {
         writableDatabase.delete("notes", "id = ?", arrayOf(id.toString()))
     }
@@ -83,11 +104,56 @@ class NotesDatabase(context: Context, name: String = "decoy_notes.db") :
 
     private fun activeValues(value: Int) = ContentValues().apply { put("active", value) }
 
-    private fun Cursor.note() =
-        DecoyNote(
-            id = getLong(getColumnIndexOrThrow("id")),
-            text = getString(getColumnIndexOrThrow("text")),
-            active = getInt(getColumnIndexOrThrow("active")) == 1,
-            updatedAt = getLong(getColumnIndexOrThrow("updated_at")),
-        )
+    private fun SQLiteDatabase.readNotes(): List<DecoyNote> =
+        rawQuery(
+                """
+                SELECT id, active, updated_at, length(CAST(text AS BLOB)) AS byte_count,
+                    CASE WHEN length(CAST(text AS BLOB)) <= CAST(? AS INTEGER)
+                         THEN CAST(text AS BLOB) END AS inline_text
+                FROM notes ORDER BY updated_at DESC, id DESC
+                """
+                    .trimIndent(),
+                arrayOf(TEXT_CHUNK_BYTES.toString()),
+            )
+            .use { cursor ->
+                val byteCount = cursor.getColumnIndexOrThrow("byte_count")
+                val inlineText = cursor.getColumnIndexOrThrow("inline_text")
+                buildList {
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(0)
+                        add(
+                            DecoyNote(
+                                id = id,
+                                text =
+                                    if (cursor.isNull(inlineText)) {
+                                        readText(id, cursor.getInt(byteCount))
+                                    } else {
+                                        cursor.getBlob(inlineText).decodeToString()
+                                    },
+                                active = cursor.getInt(1) == 1,
+                                updatedAt = cursor.getLong(2),
+                            )
+                        )
+                    }
+                }
+            }
+
+    private fun SQLiteDatabase.readText(id: Long, size: Int): String {
+        // Bound each cursor cell without decoding or truncating any individual slice.
+        val bytes = ByteArray(size)
+        for (offset in bytes.indices step TEXT_CHUNK_BYTES) {
+            val count = minOf(TEXT_CHUNK_BYTES, size - offset)
+            rawQuery(
+                    "SELECT substr(CAST(text AS BLOB), ?, ?) FROM notes WHERE id = ?",
+                    arrayOf((offset + 1).toString(), count.toString(), id.toString()),
+                )
+                .use { cursor ->
+                    check(cursor.moveToFirst())
+                    val chunk = cursor.getBlob(0)
+                    check(chunk.size == count)
+                    chunk.copyInto(bytes, offset)
+                }
+        }
+        return bytes.decodeToString()
+    }
 }

@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -53,13 +54,21 @@ fun EntryProviderScope<NavKey2>.decoyEntries(
     navigator: Navigator,
     advancedSettings: NavKey2,
     documents: DecoyDocumentActions,
+    notesOwner: ViewModelStoreOwner,
 ) {
     entry<DecoyNavKey> { key ->
         val onSettings = { navigator.navigate(DecoySettingsNavKey(key.mode)) }
         when (key.mode) {
             DecoyMode.Weather -> WeatherRoute(onSettings)
-            DecoyMode.Notes ->
-                NotesRoute(onSettings, documents.exportNote, documents.failure == key.mode)
+            DecoyMode.Notes -> {
+                val viewModel: NotesDecoyViewModel = koinViewModel(viewModelStoreOwner = notesOwner)
+                NotesRoute(
+                    viewModel,
+                    onSettings,
+                    documents.exportNote,
+                    documents.failure == key.mode,
+                )
+            }
             DecoyMode.Quote -> QuoteRoute(onSettings, documents.failure == key.mode)
         }
     }

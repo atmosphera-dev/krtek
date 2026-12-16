@@ -31,4 +31,8 @@
         <item quantity="one">You will lose your remaining day.</item>
         <item quantity="other">You will lose your remaining %d days.</item>
     </plurals>
+    <plurals name="decoy_quote_count">
+        <item quantity="one">%d quote</item>
+        <item quantity="other">%d quotes</item>
+    </plurals>
 </resources>

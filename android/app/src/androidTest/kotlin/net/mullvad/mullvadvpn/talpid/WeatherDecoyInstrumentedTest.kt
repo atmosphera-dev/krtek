@@ -29,6 +29,7 @@ import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.koin.core.context.GlobalContext
 
@@ -82,9 +83,20 @@ class WeatherDecoyInstrumentedTest {
     }
 
     @Test
-    fun disconnectedWeatherRpcForTapObservation() = withResumedMainActivity {
-        val instrument = InstrumentationRegistry.getInstrumentation()
+    fun disconnectedWeatherRpcForTapObservation() {
         val phase = InstrumentationRegistry.getArguments().getString("weatherTapPhase")
+        assumeTrue(phase != null, "TAP observation requires weatherTapPhase")
+        val requestedLockdown =
+            when (phase) {
+                "blocked" -> true
+                "positive-control" -> false
+                else -> error("TAP observer must select a phase")
+            }
+        observeWeatherRpc(requestedLockdown)
+    }
+
+    private fun observeWeatherRpc(requestedLockdown: Boolean) = withResumedMainActivity {
+        val instrument = InstrumentationRegistry.getInstrumentation()
         val lockdown = PartialLockdownSettingsTest { command ->
             val descriptor = instrument.uiAutomation.executeShellCommand(command)
             ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use {
@@ -93,12 +105,6 @@ class WeatherDecoyInstrumentedTest {
         }
         val baseline = lockdown.read()
         assertEquals(true, baseline)
-        val requestedLockdown =
-            when (phase) {
-                "blocked" -> true
-                "positive-control" -> false
-                else -> error("TAP observer must select a phase")
-            }
         try {
             lockdown.set(requestedLockdown)
             val management = GlobalContext.get().get<ManagementService>()

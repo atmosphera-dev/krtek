@@ -155,7 +155,7 @@ internal fun <T> DecoyChoiceGroup(
 private fun DecoyTextSize.labelRes(): Int =
     when (this) {
         DecoyTextSize.Small -> R.string.decoy_text_small
-        DecoyTextSize.Default -> R.string.decoy_text_default
+        DecoyTextSize.Default -> R.string.hint_default
         DecoyTextSize.Large -> R.string.decoy_text_large
     }
 

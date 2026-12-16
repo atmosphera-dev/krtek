@@ -14,15 +14,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.DateFormat
 import java.util.Date
+import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.dialog.TextActionDialog
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
@@ -40,17 +43,22 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 internal fun NotesRoute(
+    viewModel: NotesDecoyViewModel,
     onSettings: () -> Unit,
     export: (DecoyNote) -> Unit,
     exportFailed: Boolean,
 ) {
-    val viewModel: NotesDecoyViewModel = koinViewModel()
     val preferences: DecoyViewModel = koinViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val currentPreferences by preferences.uiState.collectAsStateWithLifecycle()
     val settings = currentPreferences.settings ?: DecoySettings()
     val notes = state.notes
-    val selected = notes?.let(::activeNote)
+    val selected = state.editor
+    val enabled = !state.committing
+    val currentExport by rememberUpdatedState(export)
+    CollectSideEffectWithLifecycle(viewModel.uiSideEffect, Lifecycle.State.RESUMED) { id ->
+        viewModel.consumeEditorExport(id, currentExport)
+    }
     val close = {
         selected?.let { viewModel.closeNote(it.id) }
         Unit
@@ -59,7 +67,9 @@ internal fun NotesRoute(
     DecoyScreen(
         title = stringResource(R.string.app_name_notes),
         onSettings = onSettings,
-        navigationIcon = { if (selected != null) NavigateBackIconButton(onNavigateBack = close) },
+        navigationIcon = {
+            if (selected != null) NavigateBackIconButton(enabled = enabled, onNavigateBack = close)
+        },
     ) { modifier ->
         val style =
             MaterialTheme.typography.bodyLarge
@@ -74,9 +84,10 @@ internal fun NotesRoute(
                     NotesQuickEditor(
                         note = selected,
                         style = style,
+                        enabled = enabled,
                         onClose = close,
-                        onExport = export,
-                        onSave = { viewModel.save(selected.id, it) },
+                        onExport = { viewModel.exportNote(selected.id) },
+                        onText = { viewModel.save(selected.id, it) },
                         onDelete = { viewModel.delete(selected.id) },
                     )
                 notes != null ->
@@ -136,31 +147,38 @@ private fun NotesList(
 private fun NotesQuickEditor(
     note: DecoyNote,
     style: TextStyle,
+    enabled: Boolean,
     onClose: () -> Unit,
-    onExport: (DecoyNote) -> Unit,
-    onSave: (String) -> Unit,
+    onExport: () -> Unit,
+    onText: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
-    var text by rememberSaveable(note.id) { mutableStateOf(note.text) }
     var deleting by rememberSaveable(note.id) { mutableStateOf(false) }
     Column(Modifier.padding(Dimens.mediumPadding)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            PrimaryTextButton(text = stringResource(R.string.decoy_all_notes), onClick = onClose)
+            PrimaryTextButton(
+                text = stringResource(R.string.decoy_all_notes),
+                onClick = onClose,
+                isEnabled = enabled,
+            )
             PrimaryTextButton(
                 text = stringResource(R.string.decoy_export),
-                onClick = { onExport(note.copy(text = text)) },
+                onClick = onExport,
+                isEnabled = enabled,
             )
-            PrimaryTextButton(text = stringResource(R.string.delete), onClick = { deleting = true })
+            PrimaryTextButton(
+                text = stringResource(R.string.delete),
+                onClick = { deleting = true },
+                isEnabled = enabled,
+            )
         }
         DecoyTextEditor(
-            text = text,
-            onText = {
-                text = it
-                onSave(it)
-            },
+            text = note.text,
+            onText = onText,
             label = stringResource(R.string.decoy_note_text),
             style = style,
             modifier = Modifier.weight(1f),
+            enabled = enabled,
         )
     }
     if (deleting) {
