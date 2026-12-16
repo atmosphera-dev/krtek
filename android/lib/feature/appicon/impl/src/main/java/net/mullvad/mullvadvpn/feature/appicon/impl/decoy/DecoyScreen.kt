@@ -1,106 +1,188 @@
 package net.mullvad.mullvadvpn.feature.appicon.impl.decoy
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.WbCloudy
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import java.text.NumberFormat
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
-import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
+import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorMedium
 import net.mullvad.mullvadvpn.lib.ui.designsystem.OutlinedPanel
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
 internal const val DECOY_GEAR = "decoy-settings-gear"
+internal val DecoyActionIconSize = 20.dp
+private val GearTargetSize = 48.dp
+private val WeatherNoticeMaxWidth = 304.dp
+private val WeatherRecoveryMinWidth = 160.dp
+private val ForecastIconSize = 48.dp
+private val ForecastConditionSize = 20.sp
+private val ForecastConditionLineHeight = 28.sp
 
 @Composable
 internal fun DecoyScreen(
     title: String,
     onSettings: () -> Unit,
     navigationIcon: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable (Modifier) -> Unit,
 ) {
     ScaffoldWithSmallTopBar(
         appBarTitle = title,
         navigationIcon = navigationIcon,
-        actions = {
-            IconButton(onClick = onSettings, modifier = Modifier.testTag(DECOY_GEAR)) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = stringResource(R.string.settings),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                )
-            }
-        },
+        actions = { DecoyGearButton(onSettings) },
+        bottomBar = bottomBar,
         content = content,
     )
 }
 
 @Composable
-internal fun DecoyScrollColumn(modifier: Modifier, content: @Composable () -> Unit) {
-    Column(
-        modifier = modifier.verticalScroll(rememberScrollState()).padding(Dimens.mediumPadding),
-        verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+private fun DecoyGearButton(onSettings: () -> Unit) {
+    IconButton(
+        onClick = onSettings,
+        modifier = Modifier.size(GearTargetSize).testTag(DECOY_GEAR),
+        colors =
+            IconButtonDefaults.iconButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
     ) {
-        content()
+        Icon(
+            imageVector = Icons.Outlined.Settings,
+            contentDescription = stringResource(R.string.settings),
+            modifier = Modifier.size(DecoyActionIconSize),
+        )
     }
 }
 
 @Composable
-internal fun WeatherDecoy(result: WeatherResult, settings: DecoySettings?, onRefresh: () -> Unit) {
+internal fun WeatherDecoy(
+    result: WeatherResult,
+    settings: DecoySettings?,
+    modifier: Modifier,
+    onOpenAppSettings: () -> Unit,
+    onRefresh: () -> Unit,
+) {
     val size = settings?.textSize ?: DecoyTextSize.Default
-    val titleStyle = MaterialTheme.typography.displaySmall.decoyScaled(size)
-    val bodyStyle = MaterialTheme.typography.bodyLarge.decoyScaled(size)
-    when (result) {
-        WeatherResult.Loading -> CircularProgressIndicator()
-        WeatherResult.PermissionRequired ->
-            OutlinedPanel(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(Dimens.mediumPadding)) {
-                    Text(stringResource(R.string.decoy_location_required), style = titleStyle)
-                    ScreenDescription(
-                        text = stringResource(R.string.decoy_location_explanation),
-                        style = bodyStyle,
-                    )
-                }
-            }
-        WeatherResult.UnableToFetch ->
-            OutlinedPanel(Modifier.fillMaxWidth()) {
-                Column(
-                    Modifier.padding(Dimens.mediumPadding),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-                ) {
-                    Text(stringResource(R.string.decoy_weather_unavailable), style = titleStyle)
-                    PrimaryButton(text = stringResource(R.string.try_again), onClick = onRefresh)
-                }
-            }
-        is WeatherResult.Ready ->
-            WeatherForecastContent(
-                result,
-                settings?.weatherSource,
-                titleStyle,
-                bodyStyle,
-                onRefresh,
-            )
+    Box(modifier.padding(Dimens.mediumPadding), contentAlignment = Alignment.Center) {
+        when (result) {
+            WeatherResult.Loading -> MullvadCircularProgressIndicatorMedium()
+            WeatherResult.PermissionRequired ->
+                DecoyEmptyState(
+                    icon = Icons.Outlined.LocationOn,
+                    tint = MaterialTheme.colorScheme.positive,
+                    title = stringResource(R.string.decoy_location_required),
+                    description = stringResource(R.string.decoy_location_explanation),
+                    action = stringResource(R.string.decoy_open_app_settings),
+                    size = size,
+                    onAction = onOpenAppSettings,
+                )
+            WeatherResult.UnableToFetch ->
+                DecoyEmptyState(
+                    icon = Icons.Outlined.CloudOff,
+                    tint = MaterialTheme.colorScheme.error,
+                    title = stringResource(R.string.decoy_weather_unavailable),
+                    description = stringResource(R.string.decoy_weather_error_explanation),
+                    action = stringResource(R.string.try_again),
+                    size = size,
+                    onAction = onRefresh,
+                )
+            is WeatherResult.Ready ->
+                WeatherForecastContent(
+                    result = result,
+                    source = settings?.weatherSource,
+                    size = size,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    onRefresh = onRefresh,
+                )
+        }
+    }
+}
+
+@Composable
+private fun DecoyEmptyState(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    description: String,
+    action: String,
+    size: DecoyTextSize,
+    onAction: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier.widthIn(max = WeatherNoticeMaxWidth).verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.padding(bottom = Dimens.smallPadding).size(Dimens.mediumIconSize),
+            tint = tint,
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.decoyScaled(size),
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = description,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge.decoyScaled(size),
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(Dimens.smallPadding))
+        PrimaryButton(
+            text = action,
+            modifier =
+                Modifier.widthIn(min = WeatherRecoveryMinWidth)
+                    .width(IntrinsicSize.Max)
+                    .heightIn(min = Dimens.buttonHeight),
+            onClick = onAction,
+        )
     }
 }
 
@@ -108,44 +190,108 @@ internal fun WeatherDecoy(result: WeatherResult, settings: DecoySettings?, onRef
 private fun WeatherForecastContent(
     result: WeatherResult.Ready,
     source: WeatherSource?,
-    titleStyle: TextStyle,
-    bodyStyle: TextStyle,
+    size: DecoyTextSize,
+    modifier: Modifier,
     onRefresh: () -> Unit,
 ) {
     val forecast = result.forecast
     val numbers = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
-    OutlinedPanel(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(Dimens.mediumPadding),
-            verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-        ) {
-            Text(forecast.temperature.text(numbers, result.unit), style = titleStyle)
-            forecast.condition?.let { Text(it.label(), style = bodyStyle) }
-            if (source != null) {
-                ScreenDescription(
-                    text =
-                        stringResource(
-                            R.string.decoy_forecast_by,
-                            stringResource(source.labelRes()),
+    Column(
+        modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+    ) {
+        OutlinedPanel(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(
+                        start = Dimens.mediumPadding,
+                        top = Dimens.largePadding,
+                        end = Dimens.mediumPadding,
+                        bottom = Dimens.mediumPadding,
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+            ) {
+                Icon(
+                    Icons.Outlined.WbCloudy,
+                    contentDescription = null,
+                    modifier = Modifier.size(ForecastIconSize),
+                    tint = MaterialTheme.colorScheme.positive,
+                )
+                Text(
+                    text = forecast.temperature.text(numbers, result.unit),
+                    style = MaterialTheme.typography.displayLarge.decoyScaled(size),
+                    textAlign = TextAlign.Center,
+                )
+                forecast.condition?.let {
+                    Text(
+                        text = it.label(),
+                        style =
+                            MaterialTheme.typography.bodyLarge
+                                .copy(
+                                    fontSize = ForecastConditionSize,
+                                    lineHeight = ForecastConditionLineHeight,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                .decoyScaled(size),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (source != null) {
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.decoy_forecast_by,
+                                stringResource(source.labelRes()),
+                            ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium.decoyScaled(size),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                PrimaryTextButton(
+                    text = stringResource(R.string.decoy_refresh),
+                    onClick = onRefresh,
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(DecoyActionIconSize),
                         )
+                    },
                 )
             }
-            PrimaryTextButton(text = stringResource(R.string.decoy_refresh), onClick = onRefresh)
         }
-    }
-    ListGroup {
-        WeatherMetric(R.string.decoy_high, forecast.high?.text(numbers, result.unit))
-        WeatherMetric(R.string.decoy_low, forecast.low?.text(numbers, result.unit))
-        WeatherMetric(
-            R.string.decoy_humidity,
-            forecast.humidity?.let { stringResource(R.string.decoy_percent, numbers.format(it)) },
-        )
-        WeatherMetric(
-            R.string.decoy_wind,
-            forecast.windKmh?.let { stringResource(R.string.decoy_wind_kmh, numbers.format(it)) },
-        )
+        WeatherToday(forecast, result.unit, numbers)
     }
 }
+
+@Composable
+private fun WeatherToday(forecast: WeatherForecast, unit: TemperatureUnit, numbers: NumberFormat) {
+    if (!forecast.hasTodayMetrics()) return
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+        SectionHeading(stringResource(R.string.decoy_today))
+        ListGroup {
+            WeatherMetric(R.string.decoy_high, forecast.high?.text(numbers, unit))
+            WeatherMetric(R.string.decoy_low, forecast.low?.text(numbers, unit))
+            WeatherMetric(
+                R.string.decoy_humidity,
+                forecast.humidity?.let {
+                    stringResource(R.string.decoy_percent, numbers.format(it))
+                },
+            )
+            WeatherMetric(
+                R.string.decoy_wind,
+                forecast.windKmh?.let {
+                    stringResource(R.string.decoy_wind_kmh, numbers.format(it))
+                },
+            )
+        }
+    }
+}
+
+internal fun WeatherForecast.hasTodayMetrics(): Boolean =
+    high != null || low != null || humidity != null || windKmh != null
 
 @Composable
 private fun WeatherMetric(label: Int, value: String?) {

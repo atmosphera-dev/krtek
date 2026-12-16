@@ -3,6 +3,7 @@ package net.mullvad.mullvadvpn.feature.appicon.impl.decoy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelStoreOwner
@@ -14,6 +15,7 @@ import kotlinx.parcelize.Parcelize
 import net.mullvad.mullvadvpn.core.NavKey2
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscation
+import net.mullvad.mullvadvpn.lib.common.util.openAppDetailsSettings
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import org.koin.androidx.compose.koinViewModel
 
@@ -116,18 +118,19 @@ fun EntryProviderScope<NavKey2>.decoyEntries(
 private fun WeatherRoute(onSettings: () -> Unit) {
     val viewModel: DecoyViewModel = koinViewModel()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(lifecycle, viewModel) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.observeWeather() }
     }
     DecoyScreen(title = stringResource(R.string.app_name_weather), onSettings = onSettings) {
         modifier ->
-        DecoyScrollColumn(modifier) {
-            WeatherDecoy(
-                result = if (state.storageError) WeatherResult.UnableToFetch else state.weather,
-                settings = state.settings,
-                onRefresh = viewModel::refreshWeather,
-            )
-        }
+        WeatherDecoy(
+            result = if (state.storageError) WeatherResult.UnableToFetch else state.weather,
+            settings = state.settings,
+            modifier = modifier,
+            onOpenAppSettings = { context.openAppDetailsSettings() },
+            onRefresh = viewModel::refreshWeather,
+        )
     }
 }

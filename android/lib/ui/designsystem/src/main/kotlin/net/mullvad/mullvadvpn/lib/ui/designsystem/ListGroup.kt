@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +53,22 @@ fun ListGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         color = MaterialTheme.colorScheme.outlineVariant,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.listItemDivider)) { content() }
+    }
+}
+
+/** Scrollable group for lists that can grow beyond a screenful. */
+@Composable
+fun ListGroup(
+    state: LazyListState,
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    ListGroup(modifier) {
+        LazyColumn(
+            state = state,
+            verticalArrangement = Arrangement.spacedBy(Dimens.listItemDivider),
+            content = content,
+        )
     }
 }
 

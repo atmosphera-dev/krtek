@@ -537,10 +537,8 @@
     <string name="helmet_cloud_white">Cloud White</string>
     <string name="applying_changes">Applying changes...</string>
     <string name="app_name_weather">Weather</string>
-    <string name="decoy_settings">Decoy Settings</string>
     <string name="decoy_advanced_settings">Advanced settings</string>
     <string name="decoy_settings_unavailable">Unable to load or save settings</string>
-    <string name="decoy_text_size">Text size</string>
     <string name="decoy_text_small">Small</string>
     <string name="decoy_text_large">Large</string>
     <string name="decoy_temperature_unit">Temperature unit</string>
@@ -554,10 +552,13 @@
     <string name="decoy_custom_url_example" translatable="false">https://example.com/weather?lat={lat}&amp;lon={lon}</string>
     <string name="decoy_custom_url_error">Enter a valid HTTPS URL</string>
     <string name="decoy_location_required">Location permission required</string>
-    <string name="decoy_location_explanation">Allow location access in your device settings to see the local forecast.</string>
-    <string name="decoy_weather_unavailable">Unable to fetch forecast data from the server</string>
+    <string name="decoy_location_explanation">Allow location access in Android settings to see your local forecast.</string>
+    <string name="decoy_open_app_settings">Open app settings</string>
+    <string name="decoy_weather_unavailable">Forecast unavailable</string>
+    <string name="decoy_weather_error_explanation">Unable to fetch forecast data from the server. Check your connection and try again.</string>
     <string name="decoy_forecast_by">Forecast source: %1$s</string>
     <string name="decoy_refresh">Refresh</string>
+    <string name="decoy_today">Today</string>
     <string name="decoy_high">High</string>
     <string name="decoy_low">Low</string>
     <string name="decoy_humidity">Humidity</string>
@@ -600,6 +601,7 @@
     <string name="decoy_notes_error">Unable to read, save or export notes</string>
     <string name="decoy_previous">Previous</string>
     <string name="decoy_edit_quotes">Edit quotes</string>
+    <string name="decoy_quotes_editor_hint">Leave a blank line between quotes.</string>
     <string name="decoy_quotes_text">Quotes</string>
     <string name="decoy_no_quotes">No quotes yet</string>
     <string name="decoy_quote_read_error">Unable to load or save quotes</string>

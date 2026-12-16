@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -139,9 +140,10 @@ class NotesDecoyInstrumentedTest {
         val draft = "Edited text SQLite refuses to save"
         val editor = hasSetTextAction()
         awaitNode(editor, useUnmergedTree = true)
-        onNodeWithText(context.getString(R.string.app_name_notes)).assertIsDisplayed()
+        onNodeWithText(context.getString(R.string.decoy_all_notes)).assertIsDisplayed()
         val field = onNode(editor, useUnmergedTree = true)
         field.assertEditorText(SAVED_TEXT)
+        assertEditorTraversal(instrumentation, field)
         field.performTextReplacement(draft)
         awaitNode(error)
         onNode(error).assertIsDisplayed()
@@ -195,6 +197,32 @@ class NotesDecoyInstrumentedTest {
         }
     }
 
+    private fun ComposeUiTest.assertEditorTraversal(
+        instrumentation: Instrumentation,
+        field: SemanticsNodeInteraction,
+    ) {
+        field.performClick()
+        val automation = instrumentation.uiAutomation
+        var focused: AccessibilityNodeInfo? = null
+        waitUntil(timeoutMillis = 15_000) {
+            focused = automation.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            focused?.isEditable == true
+        }
+        val node = checkNotNull(focused)
+        val expectedGranularities =
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE or
+                AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE
+        assertEquals(
+            expectedGranularities,
+            node.movementGranularities and expectedGranularities,
+            "The editable buffer must expose line and page movement",
+        )
+        assertEquals(SAVED_TEXT, node.text?.toString())
+        assertNull(node.contentDescription)
+        val title = instrumentation.targetContext.getString(R.string.decoy_note_text)
+        assertTrue(generateSequence(node) { it.parent }.any { it.paneTitle?.toString() == title })
+    }
+
     private fun ComposeUiTest.awaitNode(
         matcher: SemanticsMatcher,
         useUnmergedTree: Boolean = false,
@@ -210,6 +238,6 @@ class NotesDecoyInstrumentedTest {
     }
 
     private companion object {
-        const val SAVED_TEXT = "Saved note"
+        const val SAVED_TEXT = "Saved note\nSecond line"
     }
 }

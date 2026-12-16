@@ -9,9 +9,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
@@ -88,6 +90,7 @@ fun SelectableListItem(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     testTag: String? = null,
+    reserveSelectionSlot: Boolean = false,
     content: @Composable ((BoxScope.() -> Unit)),
     trailingContent: @Composable ((BoxScope.() -> Unit))? = null,
 ) {
@@ -102,21 +105,28 @@ fun SelectableListItem(
         onClick = onClick,
         onLongClick = onLongClick,
         leadingContent = {
-            LeadingContentAnimatedVisibility(
-                modifier = Modifier.align(Alignment.Center),
-                visible = isSelected,
+            Box(
+                modifier =
+                    Modifier.align(Alignment.Center)
+                        .then(
+                            if (reserveSelectionSlot)
+                                Modifier.width(Dimens.listIconSize + Dimens.smallPadding)
+                            else Modifier
+                        )
             ) {
-                val defaultColors = ListItemDefaults.colors()
-                Icon(
-                    modifier = Modifier.padding(end = Dimens.smallPadding),
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = iconContentDescription,
-                    // Set the tint explicitly here because the animation looks better if the icon
-                    // does not change color to white while sliding out.
-                    tint =
-                        if (isEnabled) defaultColors.selectedHeadlineColor
-                        else defaultColors.disabledHeadlineColor,
-                )
+                LeadingContentAnimatedVisibility(visible = isSelected) {
+                    val defaultColors = ListItemDefaults.colors()
+                    Icon(
+                        modifier =
+                            Modifier.padding(end = Dimens.smallPadding).width(Dimens.listIconSize),
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = iconContentDescription,
+                        // Keep the selected tint while the icon slides out.
+                        tint =
+                            if (isEnabled) defaultColors.selectedHeadlineColor
+                            else defaultColors.disabledHeadlineColor,
+                    )
+                }
             }
         },
         content = content,
@@ -140,6 +150,7 @@ fun SelectableListItem(
     onLongClick: (() -> Unit)? = null,
     testTag: String? = null,
     trailingContent: @Composable ((BoxScope.() -> Unit))? = null,
+    reserveSelectionSlot: Boolean = false,
 ) {
     SelectableListItem(
         modifier = modifier,
@@ -152,6 +163,7 @@ fun SelectableListItem(
         mainClickArea = mainClickArea,
         onClick = onClick,
         onLongClick = onLongClick,
+        reserveSelectionSlot = reserveSelectionSlot,
         content = {
             Column {
                 Text(
