@@ -40,7 +40,7 @@ internal fun DecoySettingsScreen(
     modeSettings: @Composable (DecoySettings) -> Unit,
 ) {
     ScaffoldWithSmallTopBar(
-        appBarTitle = stringResource(R.string.decoy_settings),
+        appBarTitle = stringResource(R.string.settings),
         navigationIcon = { NavigateBackIconButton(onNavigateBack = onBack) },
     ) { modifier ->
         Column(
@@ -50,8 +50,7 @@ internal fun DecoySettingsScreen(
             if (storageError) ScreenDescription(stringResource(R.string.decoy_settings_unavailable))
             if (settings != null) {
                 DecoyChoiceGroup(
-                    if (mode == DecoyMode.Weather) R.string.decoy_text_size
-                    else R.string.decoy_font_size,
+                    R.string.decoy_font_size,
                     DecoyTextSize.entries,
                     settings.sizeFor(mode),
                     DecoyTextSize::labelRes,
@@ -146,6 +145,7 @@ internal fun <T> DecoyChoiceGroup(
                     isSelected = option == selected,
                     title = stringResource(label(option)),
                     onClick = { onSelect(option) },
+                    reserveSelectionSlot = true,
                 )
             }
         }

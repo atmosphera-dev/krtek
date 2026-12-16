@@ -63,6 +63,7 @@ class WeatherDecoyInstrumentedTest {
                 awaitTag(gear)
                 onNodeWithText(context.getString(R.string.app_name_weather)).assertIsDisplayed()
                 onNodeWithTag(gear).performClick()
+                onNodeWithText(context.getString(R.string.settings)).assertIsDisplayed()
                 val forecast = context.getString(R.string.decoy_forecast_source)
                 waitUntil(timeoutMillis = 15_000) {
                     onAllNodes(hasText(forecast)).fetchSemanticsNodes().size == 1

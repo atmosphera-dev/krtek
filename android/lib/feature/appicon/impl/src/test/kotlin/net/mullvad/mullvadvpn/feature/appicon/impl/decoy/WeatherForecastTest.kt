@@ -1,10 +1,22 @@
 package net.mullvad.mullvadvpn.feature.appicon.impl.decoy
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class WeatherForecastTest {
+    @Test
+    fun `today section should only appear when a metric is present`() {
+        val temperatureOnly = WeatherForecast(8.0, WeatherCondition.Wmo(2))
+        assertFalse(temperatureOnly.hasTodayMetrics())
+        assertTrue(temperatureOnly.copy(high = 10.2).hasTodayMetrics())
+        assertTrue(temperatureOnly.copy(low = 5.1).hasTodayMetrics())
+        assertTrue(temperatureOnly.copy(humidity = 81.0).hasTodayMetrics())
+        assertTrue(temperatureOnly.copy(windKmh = 0.0).hasTodayMetrics())
+    }
+
     @Test
     fun `open meteo should use current WMO code and daily measurements`() {
         val expected = WeatherForecast(10.0, WeatherCondition.Wmo(61), 16.0, 6.0, 86.0, 12.0)

@@ -139,7 +139,7 @@ class NotesDecoyInstrumentedTest {
         val draft = "Edited text SQLite refuses to save"
         val editor = hasSetTextAction()
         awaitNode(editor, useUnmergedTree = true)
-        onNodeWithText(context.getString(R.string.app_name_notes)).assertIsDisplayed()
+        onNodeWithText(context.getString(R.string.decoy_all_notes)).assertIsDisplayed()
         val field = onNode(editor, useUnmergedTree = true)
         field.assertEditorText(SAVED_TEXT)
         field.performTextReplacement(draft)

@@ -1,18 +1,23 @@
 package net.mullvad.mullvadvpn.feature.appicon.impl.decoy
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import net.mullvad.mullvadvpn.lib.ui.component.textfield.mullvadDarkTextFieldColors
+import androidx.compose.ui.text.input.VisualTransformation
+import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
+@Composable
 internal fun DecoyFont.fontFamily(): FontFamily =
     when (this) {
-        DecoyFont.Sans -> FontFamily.SansSerif
-        DecoyFont.Serif -> FontFamily.Serif
+        DecoyFont.Sans -> MaterialTheme.typography.bodyLarge.fontFamily ?: FontFamily.SansSerif
+        DecoyFont.Serif -> MaterialTheme.typography.headlineMedium.fontFamily ?: FontFamily.Serif
         DecoyFont.Monospace -> FontFamily.Monospace
         DecoyFont.Cursive -> FontFamily.Cursive
     }
@@ -25,14 +30,15 @@ internal fun DecoyTextEditor(
     style: TextStyle,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
-    TextField(
+    BasicTextField(
         value = text,
         onValueChange = onText,
-        modifier = modifier.fillMaxWidth(),
-        label = { Text(label) },
-        textStyle = style,
-        colors = mullvadDarkTextFieldColors(),
+        modifier = modifier.fillMaxSize().semantics { contentDescription = label },
+        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.positive),
         enabled = enabled,
+        visualTransformation = visualTransformation,
     )
 }
