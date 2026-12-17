@@ -12,6 +12,7 @@ fn home_policy() -> LocalNetworkAccess {
     policy.home_tunnels.push(HomeTunnel {
         id: uuid::Uuid::from_u128(2),
         enabled: true,
+        route_through_mullvad: false,
         routed_prefixes: vec![
             "10.0.2.0/24".parse().unwrap(),
             "fd00:1200::/48".parse().unwrap(),

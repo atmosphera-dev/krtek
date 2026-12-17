@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.PersistableBundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -27,16 +29,26 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runEmptyComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import net.mullvad.mullvadvpn.app.MullvadApplication
+import net.mullvad.mullvadvpn.feature.home.impl.connect.ConnectScreen
+import net.mullvad.mullvadvpn.feature.home.impl.connect.ConnectUiState
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainWireGuardState
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
+import net.mullvad.mullvadvpn.lib.model.TunnelState
+import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
+import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
+import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import org.junit.jupiter.api.Test
 import org.koin.android.ext.android.getKoin
 
@@ -44,6 +56,8 @@ class HomeTunnelInstrumentedTest {
     private val harness = LocalNetworkDeliveryInstrumentedTest()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target = instrumentation.targetContext
+    private val application
+        get() = target.applicationContext as MullvadApplication
 
     @Test
     fun matrixRow() {
@@ -57,6 +71,123 @@ class HomeTunnelInstrumentedTest {
         val token = challenge()
         withMatrixRow(token, HomeMatrixRowTest::roam)
         harness.report("home_roaming_passed", token)
+    }
+
+    @Test
+    fun nestedModeTraffic() {
+        val token = challenge()
+        withMatrixRow(token, HomeMatrixRowTest::verifyNestedMode)
+        harness.report("home_nested_traffic_passed", token)
+    }
+
+    @Test
+    fun nestedModeSettings() {
+        val token = challenge()
+        withHomeImportUi { ui ->
+            val repository = application.getKoin().get<SettingsRepository>()
+            val before = runBlocking {
+                withTimeout(30_000) {
+                    repository.settingsUpdates.mapNotNull { it?.localNetworkAccess }.first()
+                }
+            }
+            val profile = before.homeTunnels.single()
+            check(profile.enabled && !profile.routeThroughMullvad)
+            ui.open()
+            ui.routeThroughMullvad()
+            val expected =
+                before.copy(homeTunnels = listOf(profile.copy(routeThroughMullvad = true)))
+            runBlocking {
+                withTimeout(30_000) {
+                    repository.settingsUpdates.first { it?.localNetworkAccess == expected }
+                    repository.homeTunnelStatus.first {
+                        it?.state == HomeTunnelState.WaitingForMullvad
+                    }
+                }
+            }
+            ui.assertWaitingForMullvad()
+            captureNestedScreen(token, "run26-wg-route-through-mullvad")
+        }
+        harness.report("home_nested_settings_passed", token)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun nestedModeMainScreen() {
+        val token = challenge()
+        lateinit var state: ConnectUiState
+        withResumedMainActivity { state = nestedMainScreenState() }
+        // Logged-out navigation goes to Login. Exercise the real main screen
+        // with the exact policy and status read from the disconnected daemon.
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    ConnectScreen(
+                        state = state,
+                        onDisconnectClick = {},
+                        onReconnectClick = {},
+                        onConnectClick = {},
+                        onCancelClick = {},
+                        onSwitchLocationClick = {},
+                        onOpenAppListing = {},
+                        onManageAccountClick = {},
+                        onChangelogClick = {},
+                        onDismissChangelogClick = {},
+                        onSettingsClick = {},
+                        onAccountClick = {},
+                        onDismissNewDeviceClick = {},
+                        onNavigateToFeature = {},
+                        onClickShowWireguardPortSettings = {},
+                        onClickDismissAndroid16UpgradeWarning = {},
+                        onClickShowAndroid16UpgradeInfo = {},
+                        onClickShowMultihopMigrationWizard = {},
+                        onClickDismissMigrateMultihopWarning = {},
+                    )
+                }
+            }
+            onNode(hasTestTag("home_tunnel_enabled"), useUnmergedTree = true)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsOn()
+            onNode(hasText(target.getString(CommonR.string.error_state))).assertIsDisplayed()
+            onNode(hasText(target.getString(CommonR.string.main_wireguard_direct)))
+                .assertDoesNotExist()
+            onNode(hasText(target.getString(CommonR.string.main_wireguard_lockdown)))
+                .assertDoesNotExist()
+            captureNestedScreen(token, "run26-main-waiting-for-mullvad")
+        }
+        harness.report("home_nested_main_passed", token)
+    }
+
+    private fun nestedMainScreenState(): ConnectUiState = runBlocking {
+        val repository = application.getKoin().get<SettingsRepository>()
+        val connection = application.getKoin().get<ConnectionProxy>()
+        withTimeout(30_000) {
+            val policy = repository.settingsUpdates.mapNotNull { it?.localNetworkAccess }.first()
+            val profile = policy.homeTunnels.single()
+            check(profile.enabled && profile.routeThroughMullvad)
+            val carrier =
+                repository.homeTunnelStatus
+                    .mapNotNull { it?.state }
+                    .first { it == HomeTunnelState.WaitingForMullvad }
+            val tunnel = connection.tunnelState.first { it is TunnelState.Disconnected }
+            ConnectUiState.INITIAL.copy(
+                tunnelState = tunnel,
+                wireGuard = MainWireGuardState(policy, carrier, lockdown = false),
+            )
+        }
+    }
+
+    private fun captureNestedScreen(token: String, name: String) {
+        val output = File(target.filesDir, "$name-$token.png")
+        check(output.createNewFile()) { "Screenshot destination already exists" }
+        val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            output.outputStream().use {
+                check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally {
+            screenshot.recycle()
+        }
     }
 
     private fun withMatrixRow(token: String, block: (HomeMatrixRowTest) -> Unit) {
@@ -109,10 +240,7 @@ class HomeTunnelInstrumentedTest {
     private fun withImportScenario(token: String, block: (HomeImportScenarioTest) -> Unit) {
         val fixture = HomeMatrixFixtureTest(target.filesDir, token, harness::report)
         withHomeImportUi { ui ->
-            val repository =
-                (target.applicationContext as MullvadApplication)
-                    .getKoin()
-                    .get<SettingsRepository>()
+            val repository = application.getKoin().get<SettingsRepository>()
             val audit = HomeImportAuditTest(target, token)
             block(HomeImportScenarioTest(ui, repository, fixture, audit))
         }
@@ -134,10 +262,7 @@ class HomeTunnelInstrumentedTest {
     fun scanPermissionOnlyAfterScan() {
         val token = challenge()
         withHomeImportUi { ui ->
-            val repository =
-                (target.applicationContext as MullvadApplication)
-                    .getKoin()
-                    .get<SettingsRepository>()
+            val repository = application.getKoin().get<SettingsRepository>()
             val before = runBlocking {
                 withTimeout(30_000) {
                     repository.settingsUpdates.mapNotNull { it?.localNetworkAccess }.first()
@@ -334,6 +459,21 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
     fun save() = clickTag("home_tunnel_save")
 
     fun enable() = clickTag("home_tunnel_enabled", scroll = true)
+
+    fun routeThroughMullvad() = clickTag("home_tunnel_route_through_mullvad", scroll = true)
+
+    fun assertWaitingForMullvad() {
+        appStep("WireGuard waiting for Mullvad") {
+            findApp(hasTestTag("home_tunnel_route_through_mullvad"), scroll = true)
+                .assertIsDisplayed()
+                .assertIsOn()
+            findApp(
+                    hasTestTag("home_tunnel_status") and hasText("Waiting for Mullvad"),
+                    scroll = true,
+                )
+                .assertIsDisplayed()
+        }
+    }
 
     fun status(config: HomeImportConfigTest, connected: Boolean) =
         appStep("Home connection status") {

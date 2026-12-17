@@ -48,6 +48,9 @@ sealed interface HomeTunnelAction {
 
     data class Enabled(val profile: HomeTunnel, val enabled: Boolean) : HomeTunnelAction
 
+    data class RouteThroughMullvad(val expected: LocalNetworkAccess, val enabled: Boolean) :
+        HomeTunnelAction
+
     data class EditRoutes(val profile: HomeTunnel) : HomeTunnelAction
 
     data class Delete(val expected: LocalNetworkAccess) : HomeTunnelAction

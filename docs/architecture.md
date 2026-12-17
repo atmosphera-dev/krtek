@@ -341,10 +341,13 @@ exclusions. Disabled split tunneling contributes no exclusions even when names
 remain stored. This preference applies to Local- and Home-driven Partial capture
 alike. It does not itself create capture or request a tunnel reconnect.
 
-Home is a separate WireGuard target over a protected, physical-network-bound
-socket, not nested inside Mullvad. Only selected non-default peer prefixes can
-be routed to Home; disabling it or losing its attempt does not send those ranges
-to Mullvad or the physical network. Eligible Local rules still take precedence.
+Home is a separate WireGuard target. Its default transport uses a protected,
+physical-network-bound UDP socket. "Route through Mullvad" instead sends outer
+UDP and endpoint DNS through the exact Mullvad attempt admitted by the Connected
+state. Without that admission, Home waits and never falls back to Direct.
+Only selected non-default peer prefixes can be routed to Home; disabling it or
+losing its attempt does not send those ranges to Mullvad or the physical network.
+Eligible Local rules still take precedence.
 Import reviews public metadata and selected ranges before saving the tunnel off;
 imported DNS values do not change split DNS. Split DNS uses direct Local or the
 selected Home attempt, never both, and a failed Home lookup does not fall back.

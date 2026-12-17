@@ -656,6 +656,8 @@ impl ConnectingState {
             Some((
                 TunnelEvent::Up {
                     metadata,
+                    #[cfg(target_os = "android")]
+                    mullvad_carrier,
                     selected_obfuscation,
                 },
                 _,
@@ -682,6 +684,8 @@ impl ConnectingState {
                     tunnel_parameters,
                     self.tunnel_close_event,
                     self.tunnel_close_tx,
+                    #[cfg(target_os = "android")]
+                    mullvad_carrier,
                 ))
             }
             Some((TunnelEvent::Down, _)) => {

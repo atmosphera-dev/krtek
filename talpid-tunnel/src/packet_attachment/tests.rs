@@ -228,6 +228,182 @@ impl Fixture {
 }
 
 #[tokio::test]
+async fn home_nested_admission_requires_exact_mullvad_connected_owner() {
+    let f = Fixture::new();
+    let (request, capture, first) = f.active().await;
+    let changes = f.broker.mullvad_carrier_changes();
+    let candidate = first.control.mullvad_candidate();
+    let resolver = "192.0.2.53".parse().unwrap();
+    assert!(first.control.current());
+    assert!(
+        changes.borrow().is_none(),
+        "Ordinary is ready during Connecting"
+    );
+
+    let old_guard = candidate.connected(vec![resolver]).unwrap();
+    let admission = changes.borrow().clone().unwrap();
+    assert_eq!(admission.dns_servers.as_ref(), &[resolver]);
+    assert!(
+        admission
+            .context
+            .matches_attempt(&first.control.capability())
+    );
+    let home = f
+        .broker
+        .acquire_home(f.broker.home_admission().unwrap(), sources(), 1280)
+        .unwrap();
+    assert!(admission.bind_home(&home.control));
+    home.control.activate().unwrap();
+    let scope = admission.scope(resolver).unwrap();
+
+    first.control.detach();
+    assert!(changes.borrow().is_none());
+    assert!(!home.control.live());
+    assert!(!scope.current());
+    drop((home, capture, request));
+
+    let (_request, _capture, next) = f.active().await;
+    assert!(next.control.current());
+    assert!(changes.borrow().is_none());
+    assert!(candidate.connected(vec![resolver]).is_none());
+    let next_guard = next
+        .control
+        .mullvad_candidate()
+        .connected(vec![resolver])
+        .unwrap();
+    let next_admission = changes.borrow().clone().unwrap();
+    drop(old_guard);
+    assert!(next_admission.current());
+    drop(next_guard);
+    assert!(changes.borrow().is_none());
+    assert!(!next_admission.current());
+    assert!(
+        next.control.current(),
+        "revoking nested leaves Ordinary alone"
+    );
+}
+
+#[tokio::test]
+async fn home_nested_accepts_connected_during_sink_handover() {
+    let f = Fixture::new();
+    let (_request, lease, ordinary) = f.active().await;
+    let carrier = f.broker.mullvad_carrier_changes();
+    let candidate = ordinary.control.mullvad_candidate();
+    let mut handover = lease.begin_handover(None, sources(), 1280).unwrap();
+    assert!(ordinary.control.live());
+    assert!(!ordinary.control.current());
+
+    let connected = candidate
+        .connected(vec!["192.0.2.53".parse().unwrap()])
+        .expect("Connected accepted for the live attempt during handover");
+    assert!(carrier.borrow().is_none());
+    handover.rollback().unwrap();
+
+    let admission = carrier.borrow().clone().unwrap();
+    assert!(
+        admission
+            .context
+            .matches_attempt(&ordinary.control.capability())
+    );
+    drop(connected);
+    assert!(!admission.current());
+    assert!(ordinary.control.current());
+}
+
+#[tokio::test]
+async fn home_nested_udp_keeps_both_ports_and_revokes_queued_ingress() {
+    use talpid_lan_forwarder::{Flow, Transport, packet};
+
+    let f = Fixture::new();
+    let (_request, capture, mut pair) = f.active().await;
+    let candidate = pair.control.mullvad_candidate();
+    let guard = candidate.connected(vec![]).unwrap();
+    let context = pair.control.capability().socket_context().unwrap();
+    let peer = "192.0.2.90:51820".parse().unwrap();
+    let mut socket = f.broker.open_managed_udp(&context, peer).unwrap();
+    let send = socket.sender();
+    let local = send.local_addr();
+
+    send.send_to(b"query").await.unwrap();
+    pair.receive
+        .recv()
+        .await
+        .unwrap()
+        .handoff(|bytes| {
+            let query = packet::parse(bytes).unwrap();
+            assert_eq!((query.flow.source, query.flow.destination), (local, peer));
+            assert_eq!(query.payload, b"query");
+        })
+        .unwrap();
+
+    for (port, data) in [(53, b"ordinary".as_slice()), (51820, b"private".as_slice())] {
+        let mut source = peer;
+        source.set_port(port);
+        let bytes = packet::udp_reply(
+            Flow {
+                source: local,
+                destination: source,
+                transport: Transport::Udp,
+            },
+            data,
+        )
+        .unwrap();
+        let reply = pair
+            .control
+            .capability()
+            .packet(RelayBuffer::copy_from(&bytes, &f.application).unwrap())
+            .unwrap();
+        pair.send.send_packet(reply).await.unwrap();
+    }
+    let mut buffer = [0; 64];
+    let (len, from) = tokio::time::timeout(Duration::from_secs(5), socket.recv_from(&mut buffer))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((&buffer[..len], from), (b"private".as_slice(), peer));
+    let mut ordinary = capture.reply().await.unwrap();
+    assert!(matches!(
+        ordinary.write(|bytes| {
+            assert_eq!(packet::parse(bytes).unwrap().payload, b"ordinary");
+            Ok(bytes.len())
+        }),
+        RelayWriteOutcome::Written
+    ));
+
+    send.send_to(b"queued before revocation").await.unwrap();
+    let inbound = packet::udp_reply(
+        Flow {
+            source: local,
+            destination: peer,
+            transport: Transport::Udp,
+        },
+        b"queued reply before revocation",
+    )
+    .unwrap();
+    let inbound = pair
+        .control
+        .capability()
+        .packet(RelayBuffer::copy_from(&inbound, &f.application).unwrap())
+        .unwrap();
+    pair.send.send_packet(inbound).await.unwrap();
+    drop(guard);
+    assert_eq!(
+        pair.receive
+            .recv()
+            .await
+            .unwrap()
+            .handoff(|_| panic!("nested bytes after revocation")),
+        Err(RelayFlowError::Stale),
+    );
+    assert!(pair.control.current());
+    assert!(send.send_to(b"after revocation").await.is_err());
+    assert_eq!(
+        socket.recv_from(&mut buffer).await.unwrap_err().kind(),
+        io::ErrorKind::BrokenPipe
+    );
+}
+
+#[tokio::test]
 async fn home_tunnel_feedback_and_return_backpressure_keep_exact_authority() {
     use futures::FutureExt;
 

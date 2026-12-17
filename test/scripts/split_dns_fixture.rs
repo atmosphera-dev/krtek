@@ -139,7 +139,10 @@ pub fn answer(request: &Message, role: Role, protocol: Protocol) -> Option<Messa
             } else {
                 vec![format!("role={role:?};owner={}", owner.to_ascii())]
             };
-            RData::TXT(TXT::new(text))
+            RData::TXT(
+                TXT::try_new(text.into_iter().map(String::into_bytes))
+                    .expect("fixture TXT fits DNS limits"),
+            )
         }
         RecordType::Unknown(code) => RData::Unknown {
             code: RecordType::Unknown(code),

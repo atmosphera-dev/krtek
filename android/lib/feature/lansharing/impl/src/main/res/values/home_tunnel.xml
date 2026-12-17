@@ -11,7 +11,10 @@
     <string name="home_tunnel_empty">No WireGuard tunnel yet. Add one from a configuration file, a
     QR code, or by hand.</string>
     <string name="home_tunnel_enable">Use WireGuard tunnel</string>
-    <string name="home_tunnel_scope">Works without Mullvad. If the WireGuard tunnel is off or
+    <string name="home_tunnel_route_through_mullvad">Route through Mullvad</string>
+    <string name="home_tunnel_route_through_mullvad_description">Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off.</string>
+    <string name="home_tunnel_waiting_for_mullvad">Waiting for Mullvad</string>
+    <string name="home_tunnel_scope">If the WireGuard tunnel is off or
     unavailable, its traffic is blocked.</string>
     <string name="home_tunnel_edit_ranges">Edit routed ranges</string>
     <string name="home_tunnel_none">None</string>

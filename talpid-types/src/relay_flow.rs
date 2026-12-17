@@ -863,6 +863,13 @@ impl RelaySocketContext {
         self.attempt.same_attempt(attempt)
     }
 
+    /// Compare the exact attempt and irreversible sink revision.
+    pub fn same_attempt_and_sink(&self, other: &Self) -> bool {
+        self.matches_attempt(&other.attempt)
+            && self.revision == other.revision
+            && self.sink.same_sink(&other.sink)
+    }
+
     /// Keep the receive admission and this irreversible sink revision through
     /// carrier translation and final handoff.
     pub fn ingress(&self, original: RelayIngressOriginal) -> Result<RelayPacket, RelayFlowError> {

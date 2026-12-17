@@ -135,6 +135,9 @@ pub enum TunnelEvent {
     /// Sent when the tunnel comes up and is ready for traffic.
     Up {
         metadata: TunnelMetadata,
+        /// Exact managed attempt which completed connectivity verification.
+        #[cfg(target_os = "android")]
+        mullvad_carrier: Option<packet_attachment::MullvadCarrierCandidate>,
         /// The transport that the obfuscation multiplexer settled on, or `None`.
         ///
         /// This is only set when obfuscation is multiplexed over several candidates,

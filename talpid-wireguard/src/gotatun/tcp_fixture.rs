@@ -813,6 +813,8 @@ async fn establish_and_observe(
     let hook = talpid_tunnel::EventHook::new(send);
     let event = talpid_tunnel::TunnelEvent::Up {
         metadata: crate::tunnel_metadata(client.get_interface_name(), &config()),
+        #[cfg(target_os = "android")]
+        mullvad_carrier: Some(owner.mullvad_candidate()),
         selected_obfuscation: None,
     };
     let result = crate::establish_and_activate(check, client, Some(owner), final_setup, |()| {
@@ -1481,6 +1483,8 @@ async fn up_enqueue_is_checked_against_retirement_after_activation() {
     let hook = talpid_tunnel::EventHook::new(send);
     let event = talpid_tunnel::TunnelEvent::Up {
         metadata: crate::tunnel_metadata(client.get_interface_name(), &config),
+        #[cfg(target_os = "android")]
+        mullvad_carrier: Some(owner.mullvad_candidate()),
         selected_obfuscation: None,
     };
     // A real authenticated Check and a configured pair do not substitute for

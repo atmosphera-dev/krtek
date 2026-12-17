@@ -628,6 +628,7 @@ message HomeTunnel {
   optional uint32 mtu = 10;
   repeated string dns_servers = 11;
   string secret_ref = 12;
+  bool route_through_mullvad = 13;
 }
 
 message HomeImportRequest {
@@ -973,6 +974,7 @@ message HomeTunnelStatus {
     UNSPECIFIED = 0;
     CREDENTIALS_UNAVAILABLE = 1;
     CARRIER_FAILED = 2;
+    WAITING_FOR_MULLVAD = 3;
   }
 
   oneof state {

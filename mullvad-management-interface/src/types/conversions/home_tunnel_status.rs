@@ -16,6 +16,9 @@ impl From<HomeTunnelStatus> for proto::HomeTunnelStatus {
                 wire::State::Error(wire::Error::CredentialsUnavailable.into())
             }
             HomeTunnelState::CarrierFailed => wire::State::Error(wire::Error::CarrierFailed.into()),
+            HomeTunnelState::WaitingForMullvad => {
+                wire::State::Error(wire::Error::WaitingForMullvad.into())
+            }
         };
         Self {
             revision: status.revision,
@@ -43,6 +46,7 @@ impl TryFrom<proto::HomeTunnelStatus> for HomeTunnelStatus {
             wire::State::Error(error) => match wire::Error::try_from(error) {
                 Ok(wire::Error::CredentialsUnavailable) => HomeTunnelState::CredentialsUnavailable,
                 Ok(wire::Error::CarrierFailed) => HomeTunnelState::CarrierFailed,
+                Ok(wire::Error::WaitingForMullvad) => HomeTunnelState::WaitingForMullvad,
                 _ => return Err(invalid()),
             },
             _ => return Err(invalid()),
@@ -71,6 +75,7 @@ mod tests {
             },
             HomeTunnelState::CredentialsUnavailable,
             HomeTunnelState::CarrierFailed,
+            HomeTunnelState::WaitingForMullvad,
         ] {
             let status = HomeTunnelStatus {
                 revision: u64::MAX,

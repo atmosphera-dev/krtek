@@ -161,6 +161,29 @@ class HomeTunnelSettingsViewModelTest {
     }
 
     @Test
+    fun `should save route through Mullvad against the displayed policy and await readback`() =
+        runTest {
+            val next = policy.copy(homeTunnels = listOf(profile.copy(routeThroughMullvad = true)))
+            coEvery { repository.setLocalNetworkAccess(next, policy) } returns Unit.right()
+            viewModel.uiState.test {
+                awaitItem()
+                action(HomeTunnelAction.RouteThroughMullvad(policy, true))
+                runCurrent()
+                coVerify(exactly = 1) { repository.setLocalNetworkAccess(next, policy) }
+                assertEquals(policy, state().policy)
+                publish(next)
+                runCurrent()
+                assertEquals(next, state().policy)
+                action(HomeTunnelAction.RouteThroughMullvad(policy, false))
+                runCurrent()
+                assertEquals(R.string.local_access_conflict, state().error)
+                coVerify(exactly = 1) { repository.setLocalNetworkAccess(any(), any()) }
+                coVerify(exactly = 0) { connection.connect() }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
     fun `ensure Home grant continues exact policy and consumes result once`() = runTest {
         coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
         every { connection.prepare() } returns consent.left()

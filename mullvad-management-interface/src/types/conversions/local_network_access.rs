@@ -129,6 +129,7 @@ impl From<&HomeTunnel> for proto::HomeTunnel {
         Self {
             id: tunnel.id.to_string(),
             enabled: tunnel.enabled,
+            route_through_mullvad: tunnel.route_through_mullvad,
             routed_prefixes: tunnel
                 .routed_prefixes
                 .iter()
@@ -171,6 +172,7 @@ impl TryFrom<proto::HomeTunnel> for HomeTunnel {
         Ok(Self {
             id: super::arg_from_str(&tunnel.id, "invalid Home identifier")?,
             enabled: tunnel.enabled,
+            route_through_mullvad: tunnel.route_through_mullvad,
             routed_prefixes: prefixes(tunnel.routed_prefixes)?,
             peer_allowed_ips: prefixes(tunnel.peer_allowed_ips)?,
             addresses: prefixes(tunnel.addresses)?,
@@ -617,6 +619,7 @@ mod tests {
         stored.home_tunnels.push(HomeTunnel {
             id: home_id,
             enabled: false,
+            route_through_mullvad: true,
             routed_prefixes: vec![],
             peer_allowed_ips: vec!["192.168.240.0/24".parse().unwrap()],
             addresses: vec!["10.0.0.2/32".parse().unwrap()],

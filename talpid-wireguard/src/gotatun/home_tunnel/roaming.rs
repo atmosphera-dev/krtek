@@ -7,7 +7,12 @@ use std::{
 };
 
 use ipnetwork::IpNetwork;
-use talpid_tunnel::packet_attachment::{AttachmentBroker, AttemptControl, HomeCaptureAdmission};
+use talpid_tunnel::{
+    packet_attachment::{
+        AttachmentBroker, AttemptControl, HomeCaptureAdmission, MullvadCarrierAdmission,
+    },
+    tun_provider::transport::LOCAL_ONLY_MTU,
+};
 use talpid_types::{
     home_network::HomeNetwork,
     net::wireguard::{PeerConfig, PresharedKey, PrivateKey, PublicKey},
@@ -15,6 +20,7 @@ use talpid_types::{
 };
 use tokio::sync::{Notify, watch};
 
+use self::nested::{effective_nested_mtu, nested_assigned_sources, resolve_endpoint};
 pub(in crate::gotatun) use self::udp::Platform;
 use self::udp::{PreparedUdp, prepare};
 use super::{
@@ -23,6 +29,7 @@ use super::{
 
 #[cfg(target_os = "android")]
 mod android;
+mod nested;
 mod udp;
 
 /// Runtime Home settings and secret material, before selecting a network.
@@ -43,12 +50,14 @@ pub struct HomeRoamingConfig {
     pub keepalive: Option<u16>,
     /// Home-assigned addresses used inside the tunnel.
     pub assigned: RelaySources,
-    /// Effective Home transmit MTU.
-    pub mtu: u16,
+    /// User-supplied Home MTU, before applying a nested carrier's limit.
+    pub configured_mtu: Option<u16>,
+    /// Use only the verified Mullvad carrier, including for endpoint DNS.
+    pub route_through_mullvad: bool,
 }
 
 impl HomeRoamingConfig {
-    fn resolved(&self, endpoint: SocketAddr) -> HomeDeviceConfig {
+    fn resolved(&self, endpoint: SocketAddr, assigned: RelaySources, mtu: u16) -> HomeDeviceConfig {
         HomeDeviceConfig {
             private_key: self.private_key.clone(),
             peer: PeerConfig {
@@ -59,8 +68,8 @@ impl HomeRoamingConfig {
                 constant_packet_size: false,
             },
             keepalive: self.keepalive,
-            assigned: self.assigned,
-            mtu: self.mtu,
+            assigned,
+            mtu,
         }
     }
 }
@@ -72,6 +81,7 @@ pub struct HomeRoaming {
     stop: watch::Sender<bool>,
     attached: watch::Receiver<Option<Attached>>,
     observation: watch::Receiver<Option<Observation>>,
+    mullvad: Option<watch::Receiver<Option<MullvadCarrierAdmission>>>,
     worker: Option<tokio::task::JoinHandle<()>>,
 }
 
@@ -80,6 +90,8 @@ pub struct HomeRoaming {
 pub enum HomeCarrierStatus {
     /// No authenticated handshake for the current inputs.
     Connecting,
+    /// This profile requires a Mullvad connection which is not yet available.
+    WaitingForMullvad,
     /// Last authenticated handshake for the current attempt, in Unix seconds.
     Connected(i64),
     /// Setup failed or the device stopped unexpectedly on the current inputs.
@@ -88,7 +100,7 @@ pub enum HomeCarrierStatus {
 
 struct Observation {
     capture: watch::Receiver<Option<HomeCaptureAdmission>>,
-    network: watch::Receiver<Option<Arc<HomeNetwork>>>,
+    network: NetworkChanges,
     state: CarrierObservation,
 }
 
@@ -99,8 +111,7 @@ enum CarrierObservation {
 
 impl Observation {
     fn current(&self) -> bool {
-        matches!(self.capture.has_changed(), Ok(false))
-            && matches!(self.network.has_changed(), Ok(false))
+        matches!(self.capture.has_changed(), Ok(false)) && !self.network.has_changed()
     }
 }
 
@@ -121,11 +132,11 @@ impl HomeRoaming {
         dns: HomeUdpConfig,
         status_changed: Arc<Notify>,
     ) -> Self {
-        let selected = platform.home_network();
+        let direct = platform.clone();
         Self::spawn_inner(
             broker,
             config,
-            selected,
+            move || direct.home_network(),
             platform,
             Some(dns),
             status_changed,
@@ -139,13 +150,13 @@ impl HomeRoaming {
         network: watch::Receiver<Option<Arc<HomeNetwork>>>,
         platform: impl Platform,
     ) -> Self {
-        Self::spawn_inner(broker, config, network, platform, None, Arc::default())
+        Self::spawn_inner(broker, config, || network, platform, None, Arc::default())
     }
 
     fn spawn_inner(
         broker: AttachmentBroker,
         config: HomeRoamingConfig,
-        network: watch::Receiver<Option<Arc<HomeNetwork>>>,
+        direct: impl FnOnce() -> watch::Receiver<Option<Arc<HomeNetwork>>>,
         platform: impl Platform,
         dns: Option<HomeUdpConfig>,
         status_changed: Arc<Notify>,
@@ -154,6 +165,13 @@ impl HomeRoaming {
         let (stop, stopping) = watch::channel(false);
         let (publish, attempt) = watch::channel(None);
         let (observe, observation) = watch::channel(None);
+        let mullvad = config
+            .route_through_mullvad
+            .then(|| broker.mullvad_carrier_changes());
+        let network = match &mullvad {
+            Some(mullvad) => NetworkChanges::Mullvad(mullvad.clone()),
+            None => NetworkChanges::Direct(direct()),
+        };
         let worker = Worker {
             capture: broker.home_admission_changes(),
             broker,
@@ -172,6 +190,7 @@ impl HomeRoaming {
             stop,
             attached: attempt,
             observation,
+            mullvad,
             worker: Some(tokio::spawn(worker.run())),
         }
     }
@@ -180,6 +199,14 @@ impl HomeRoaming {
     pub fn status(&self) -> HomeCarrierStatus {
         if *self.stop.borrow() {
             return HomeCarrierStatus::Connecting;
+        }
+        if self.mullvad.as_ref().is_some_and(|carrier| {
+            !carrier
+                .borrow()
+                .as_ref()
+                .is_some_and(MullvadCarrierAdmission::current)
+        }) {
+            return HomeCarrierStatus::WaitingForMullvad;
         }
         match self
             .observation
@@ -213,6 +240,7 @@ impl HomeRoaming {
         self.attached
             .borrow()
             .as_ref()
+            .filter(|attached| attached.attempt.current())
             .and_then(|attached| attached.dns.clone())
     }
 
@@ -254,7 +282,7 @@ impl Owner {
         &self,
         broker: &AttachmentBroker,
         admission: HomeCaptureAdmission,
-        config: &HomeRoamingConfig,
+        config: &HomeDeviceConfig,
     ) -> Option<HomeTransport> {
         let mut state = self.0.lock().expect("Home owner");
         if state.closed {
@@ -282,7 +310,7 @@ struct Worker<P> {
     broker: AttachmentBroker,
     capture: watch::Receiver<Option<HomeCaptureAdmission>>,
     config: HomeRoamingConfig,
-    network: watch::Receiver<Option<Arc<HomeNetwork>>>,
+    network: NetworkChanges,
     platform: Arc<P>,
     owner: Arc<Owner>,
     stopping: watch::Receiver<bool>,
@@ -290,6 +318,43 @@ struct Worker<P> {
     observe: watch::Sender<Option<Observation>>,
     status_changed: Arc<Notify>,
     dns: Option<HomeUdpConfig>,
+}
+
+#[derive(Clone)]
+enum NetworkChanges {
+    Direct(watch::Receiver<Option<Arc<HomeNetwork>>>),
+    Mullvad(watch::Receiver<Option<MullvadCarrierAdmission>>),
+}
+
+enum Network {
+    Direct(Arc<HomeNetwork>),
+    Mullvad(MullvadCarrierAdmission),
+}
+
+impl NetworkChanges {
+    fn selected(&mut self) -> Option<Network> {
+        match self {
+            Self::Direct(network) => network.borrow_and_update().clone().map(Network::Direct),
+            Self::Mullvad(carrier) => carrier.borrow_and_update().clone().map(Network::Mullvad),
+        }
+    }
+
+    fn has_changed(&self) -> bool {
+        !matches!(
+            match self {
+                Self::Direct(network) => network.has_changed(),
+                Self::Mullvad(carrier) => carrier.has_changed(),
+            },
+            Ok(false)
+        )
+    }
+
+    async fn changed(&mut self) -> bool {
+        match self {
+            Self::Direct(network) => network.changed().await.is_ok(),
+            Self::Mullvad(carrier) => carrier.changed().await.is_ok(),
+        }
+    }
 }
 
 impl<P: Platform> Worker<P> {
@@ -305,9 +370,28 @@ impl<P: Platform> Worker<P> {
     async fn run(mut self) {
         while !*self.stopping.borrow() {
             let admission = self.capture.borrow_and_update().clone();
-            let selected = self.network.borrow_and_update().clone();
+            let selected = self.network.selected();
+            self.status_changed.notify_one();
             let mut device = if let (Some(admission), Some(network)) = (admission, selected) {
-                let device = self.build(admission, network).await;
+                let device = match network {
+                    Network::Direct(network) => self.build(admission, network).await,
+                    Network::Mullvad(carrier) => {
+                        let mut stopping = self.stopping.clone();
+                        let mut capture = self.capture.clone();
+                        let mut network = self.network.clone();
+                        let endpoint = tokio::select! { biased;
+                            change = inputs_changed(&mut stopping, &mut capture, &mut network) => {
+                                if change { continue; }
+                                break;
+                            }
+                            endpoint = resolve_endpoint(&self.broker, &carrier, &self.config.endpoint_host) => endpoint,
+                        };
+                        match endpoint {
+                            Ok(endpoint) => self.build_nested(admission, &carrier, endpoint).await,
+                            Err(_) => None,
+                        }
+                    }
+                };
                 if device.is_none() {
                     self.publish_observation(Some(CarrierObservation::Failed));
                 }
@@ -399,15 +483,50 @@ impl<P: Platform> Worker<P> {
                 .ok()?
                 .ok()?;
         let socket = tokio::net::UdpSocket::from_std(prepared.socket).ok()?;
-        let transport = network
-            .with_current(|| self.owner.acquire(&self.broker, admission, &self.config))??;
+        let config = self.config.resolved(
+            prepared.endpoint,
+            self.config.assigned,
+            self.config.configured_mtu.unwrap_or(LOCAL_ONLY_MTU),
+        );
+        let transport =
+            network.with_current(|| self.owner.acquire(&self.broker, admission, &config))??;
         HomeDevice::start_inner(
             &self.broker,
             transport,
-            self.config.resolved(prepared.endpoint),
+            config,
             Activation::Home(&network),
             self.dns.as_ref(),
             |attempt| PreparedUdp::new(socket, attempt),
+        )
+        .await
+        .ok()
+    }
+
+    async fn build_nested(
+        &self,
+        admission: HomeCaptureAdmission,
+        carrier: &MullvadCarrierAdmission,
+        address: std::net::IpAddr,
+    ) -> Option<HomeDevice<PreparedUdp>> {
+        let endpoint = SocketAddr::new(address, self.config.endpoint_port);
+        let mtu = effective_nested_mtu(carrier.mtu, address.is_ipv6(), self.config.configured_mtu);
+        let assigned = nested_assigned_sources(self.config.assigned, mtu);
+        if assigned.ipv4.is_none() && assigned.ipv6.is_none() {
+            return None;
+        }
+        let config = self.config.resolved(endpoint, assigned, mtu);
+        let socket = self
+            .broker
+            .open_managed_udp(&carrier.context, endpoint)
+            .ok()?;
+        let transport = self.owner.acquire(&self.broker, admission, &config)?;
+        HomeDevice::start_inner(
+            &self.broker,
+            transport,
+            config,
+            Activation::Mullvad(carrier),
+            self.dns.as_ref(),
+            |attempt| PreparedUdp::inside_mullvad(socket, attempt),
         )
         .await
         .ok()
@@ -417,13 +536,13 @@ impl<P: Platform> Worker<P> {
 async fn inputs_changed(
     stopping: &mut watch::Receiver<bool>,
     capture: &mut watch::Receiver<Option<HomeCaptureAdmission>>,
-    network: &mut watch::Receiver<Option<Arc<HomeNetwork>>>,
+    network: &mut NetworkChanges,
 ) -> bool {
     tokio::select! {
         biased;
         _ = stopping.changed() => false,
         change = capture.changed() => change.is_ok(),
-        change = network.changed() => change.is_ok(),
+        change = network.changed() => change,
     }
 }
 

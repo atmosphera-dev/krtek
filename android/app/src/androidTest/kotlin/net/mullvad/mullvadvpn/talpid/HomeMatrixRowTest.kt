@@ -54,6 +54,23 @@ internal class HomeMatrixRowTest(
         }
     }
 
+    fun verifyNestedMode() {
+        check(!row.mullvad)
+        start()
+        if (profile.routeThroughMullvad) {
+            policy.awaitHomeStatus { it.state == HomeTunnelState.WaitingForMullvad }
+            probes.home("nested-waiting-data", path = "blocked")
+            probes.dns("nested-waiting-dns-udp", suffix, "servfail")
+            probes.dns("nested-waiting-dns-tcp", suffix, "servfail", tcp = true)
+        } else {
+            policy.awaitConnectedAfter()
+            probes.home("nested-direct-data")
+            probes.dns("nested-direct-dns-udp", suffix, "home")
+            probes.dns("nested-direct-dns-tcp", suffix, "home", tcp = true)
+        }
+        probes.ordinary("nested-ordinary-control", ordinaryAllowed)
+    }
+
     private fun start() {
         check(profile.enabled && original.splitDns.enabled)
         check(original.splitDns.homeTunnel?.profileId == profile.id)

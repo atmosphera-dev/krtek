@@ -10,6 +10,8 @@ use uuid::Uuid;
 pub struct HomeTunnel {
     pub id: Uuid,
     pub enabled: bool,
+    #[serde(default)]
+    pub route_through_mullvad: bool,
     pub routed_prefixes: Vec<IpNetwork>,
     pub peer_allowed_ips: Vec<IpNetwork>,
     pub addresses: Vec<IpNetwork>,
@@ -47,6 +49,7 @@ pub enum HomeTunnelState {
     },
     CredentialsUnavailable,
     CarrierFailed,
+    WaitingForMullvad,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -94,6 +97,7 @@ mod tests {
         HomeTunnel {
             id: Uuid::new_v4(),
             enabled: false,
+            route_through_mullvad: false,
             routed_prefixes: vec!["fd00:1234::/64".parse().unwrap()],
             peer_allowed_ips: vec!["0.0.0.0/0".parse().unwrap()],
             addresses: vec!["10.0.0.2/24".parse().unwrap()],
@@ -119,6 +123,23 @@ mod tests {
             policy
         );
         assert!(!format!("{:?}", policy.home_tunnels[0]).contains("home.example"));
+    }
+
+    #[test]
+    fn legacy_home_profiles_default_to_direct_and_nested_mode_round_trips() {
+        let mut stored = serde_json::to_value(profile()).unwrap();
+        stored
+            .as_object_mut()
+            .unwrap()
+            .remove("route_through_mullvad");
+        let mut profile = serde_json::from_value::<HomeTunnel>(stored).unwrap();
+        assert!(!profile.route_through_mullvad);
+        profile.route_through_mullvad = true;
+        let stored = serde_json::to_value(&profile).unwrap();
+        assert_eq!(
+            serde_json::from_value::<HomeTunnel>(stored).unwrap(),
+            profile
+        );
     }
 
     #[test]

@@ -107,6 +107,12 @@ class HomeTunnelStatusTest {
         runCurrent()
         assertEquals(3uL, service.homeTunnelStatus.value?.revision)
         assertEquals(HomeTunnelState.CredentialsUnavailable, service.homeTunnelStatus.value?.state)
+        events.send(
+            home(4, HomeTunnelStatus.State.Error(HomeTunnelStatus.Error.WAITING_FOR_MULLVAD))
+        )
+        runCurrent()
+        assertEquals(4uL, service.homeTunnelStatus.value?.revision)
+        assertEquals(HomeTunnelState.WaitingForMullvad, service.homeTunnelStatus.value?.state)
         service.stop()
     }
 
