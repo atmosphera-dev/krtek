@@ -49,15 +49,6 @@ fn select_nested_endpoint(candidates: &[IpAddr], mullvad_sources: RelaySources) 
 }
 
 fn matching_answers(request: &Message, response: &Message) -> Vec<IpAddr> {
-    if response.metadata.id != request.metadata.id
-        || response.metadata.message_type != MessageType::Response
-        || response.metadata.op_code != request.metadata.op_code
-        || response.metadata.truncation
-        || response.metadata.response_code != ResponseCode::NoError
-        || response.queries != request.queries
-    {
-        return Vec::new();
-    }
     let [query] = request.queries.as_slice() else {
         return Vec::new();
     };
@@ -96,6 +87,30 @@ pub(super) async fn resolve_endpoint(
     }
     let mut name = Name::from_ascii(host).map_err(|_| io::ErrorKind::InvalidInput)?;
     name.set_fqdn(true);
+    // The roaming owner's input selection also covers the backoff and query,
+    // so stop, capture replacement or carrier retirement cancels this work.
+    for backoff in [
+        Duration::ZERO,
+        Duration::from_secs(1),
+        Duration::from_secs(2),
+    ] {
+        if !backoff.is_zero() {
+            tokio::time::sleep(backoff).await;
+        }
+        match lookup_endpoint(broker, carrier, &name).await {
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,
+            result => return result,
+        }
+    }
+    Err(io::ErrorKind::TimedOut.into())
+}
+
+async fn lookup_endpoint(
+    broker: &AttachmentBroker,
+    carrier: &MullvadCarrierAdmission,
+    name: &Name,
+) -> io::Result<IpAddr> {
+    let mut transient = false;
     for (enabled, kind) in [
         (carrier.sources.ipv4.is_some(), RecordType::A),
         (carrier.sources.ipv6.is_some(), RecordType::AAAA),
@@ -121,16 +136,38 @@ pub(super) async fn resolve_endpoint(
                 SocketAddr::new(resolver, 53),
                 bytes.clone(),
             );
-            if let Ok(Ok(reply)) = tokio::time::timeout(Duration::from_secs(5), exchange).await
-                && let Ok(reply) = Message::from_vec(&reply)
-                && let Some(endpoint) =
-                    select_nested_endpoint(&matching_answers(&request, &reply), carrier.sources)
+            let Ok(Ok(reply)) = tokio::time::timeout(Duration::from_secs(5), exchange).await else {
+                transient = true;
+                continue;
+            };
+            let Ok(reply) = Message::from_vec(&reply) else {
+                continue;
+            };
+            if reply.metadata.id != request.metadata.id
+                || reply.metadata.message_type != MessageType::Response
+                || reply.metadata.op_code != request.metadata.op_code
+                || reply.metadata.truncation
+                || reply.queries != request.queries
             {
-                return Ok(endpoint);
+                continue;
+            }
+            match reply.metadata.response_code {
+                ResponseCode::ServFail => transient = true,
+                ResponseCode::NoError => {
+                    let addresses = matching_answers(&request, &reply);
+                    if let Some(endpoint) = select_nested_endpoint(&addresses, carrier.sources) {
+                        return Ok(endpoint);
+                    }
+                }
+                _ => (),
             }
         }
     }
-    Err(io::ErrorKind::AddrNotAvailable.into())
+    if transient {
+        Err(io::ErrorKind::WouldBlock.into())
+    } else {
+        Err(io::ErrorKind::AddrNotAvailable.into())
+    }
 }
 
 #[cfg(test)]

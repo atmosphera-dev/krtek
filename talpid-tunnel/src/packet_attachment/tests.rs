@@ -284,6 +284,33 @@ async fn home_nested_admission_requires_exact_mullvad_connected_owner() {
 }
 
 #[tokio::test]
+async fn home_nested_accepts_connected_during_sink_handover() {
+    let f = Fixture::new();
+    let (_request, lease, ordinary) = f.active().await;
+    let carrier = f.broker.mullvad_carrier_changes();
+    let candidate = ordinary.control.mullvad_candidate();
+    let mut handover = lease.begin_handover(None, sources(), 1280).unwrap();
+    assert!(ordinary.control.live());
+    assert!(!ordinary.control.current());
+
+    let connected = candidate
+        .connected(vec!["192.0.2.53".parse().unwrap()])
+        .expect("Connected accepted for the live attempt during handover");
+    assert!(carrier.borrow().is_none());
+    handover.rollback().unwrap();
+
+    let admission = carrier.borrow().clone().unwrap();
+    assert!(
+        admission
+            .context
+            .matches_attempt(&ordinary.control.capability())
+    );
+    drop(connected);
+    assert!(!admission.current());
+    assert!(ordinary.control.current());
+}
+
+#[tokio::test]
 async fn home_nested_udp_keeps_both_ports_and_revokes_queued_ingress() {
     use talpid_lan_forwarder::{Flow, Transport, packet};
 

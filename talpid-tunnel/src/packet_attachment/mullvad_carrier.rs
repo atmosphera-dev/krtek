@@ -45,10 +45,12 @@ impl MullvadCarrierCandidate {
             || !state
                 .attempt(RelayTargetId::MULLVAD)
                 .is_some_and(|current| Arc::ptr_eq(current, &attempt))
-            || !attempt.owner.capability().current()
+            || *attempt.cancelled.borrow()
         {
             return None;
         }
+        // Up accepts this transport attempt. A capture handover can temporarily
+        // withhold its socket context, but cannot erase Connected acceptance.
         {
             let mut dns = attempt.connected_dns.lock().expect("connected DNS");
             if dns.is_some() {

@@ -330,6 +330,73 @@ async fn home_nested_stop_cancels_an_unanswered_endpoint_query() {
 }
 
 #[tokio::test]
+async fn home_nested_retries_dns_servfail_on_the_same_carrier() {
+    use hickory_proto::{
+        op::{Message, ResponseCode},
+        rr::{RData, Record, RecordType, rdata::A},
+    };
+    use talpid_lan_forwarder::packet;
+    use talpid_types::relay_flow::RelayBuffer;
+
+    let Fixture {
+        broker,
+        capture: _capture,
+        mut ordinary,
+        _request,
+    } = attachment().await;
+    let feed = HomeNetworkFeed::default();
+    let mut settings = home(&config(), None);
+    settings.route_through_mullvad = true;
+    let resolver = "192.0.2.53".parse().unwrap();
+    let _connected = ordinary
+        .control
+        .mullvad_candidate()
+        .connected(vec![resolver])
+        .unwrap();
+    let owner = HomeRoaming::spawn(
+        broker.clone(),
+        settings,
+        feed.subscribe(),
+        NoPhysicalNetwork,
+    );
+    for (kind, code) in [
+        (RecordType::A, ResponseCode::ServFail),
+        (RecordType::AAAA, ResponseCode::ServFail),
+        (RecordType::A, ResponseCode::NoError),
+    ] {
+        let query = tokio::time::timeout(TIMEOUT, ordinary.receive.recv())
+            .await
+            .expect("expected a DNS query on the original Mullvad carrier")
+            .unwrap();
+        let bytes = query.handoff(<[u8]>::to_vec).unwrap();
+        let datagram = packet::parse(&bytes).unwrap();
+        assert_eq!(datagram.flow.destination, SocketAddr::new(resolver, 53));
+        let request = Message::from_vec(datagram.payload).unwrap();
+        let question = &request.queries[0];
+        assert_eq!(question.query_type, kind);
+        let mut reply = Message::response(request.metadata.id, request.metadata.op_code);
+        reply.metadata.response_code = code;
+        reply.add_query(question.clone());
+        if code == ResponseCode::NoError {
+            reply.add_answer(Record::from_rdata(
+                question.name.clone(),
+                60,
+                RData::A(A(Ipv4Addr::new(192, 0, 2, 20))),
+            ));
+        }
+        let bytes = packet::udp_reply(datagram.flow, &reply.to_vec().unwrap()).unwrap();
+        let reply = ordinary
+            .control
+            .capability()
+            .packet(RelayBuffer::copy_from(&bytes, &*broker.application_buffers()).unwrap())
+            .unwrap();
+        ordinary.send.send_packet(reply).await.unwrap();
+    }
+    started(&owner).await;
+    owner.stop().await.unwrap();
+}
+
+#[tokio::test]
 async fn home_nested_hostname_handshake_payload_and_small_mtu() {
     use futures::FutureExt;
 
