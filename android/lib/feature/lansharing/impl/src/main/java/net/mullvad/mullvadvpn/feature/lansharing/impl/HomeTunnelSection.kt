@@ -80,6 +80,21 @@ private fun HomeTunnelControls(
         onCellClicked = { onAction(HomeTunnelAction.Enabled(profile, it)) },
         subtitle = { HomeStatusLine(profile, state.homeTunnelStatus?.state) },
     )
+    SwitchListItem(
+        testTag = "home_tunnel_route_through_mullvad",
+        title = stringResource(R.string.home_tunnel_route_through_mullvad),
+        isToggled = profile.routeThroughMullvad,
+        isEnabled = state.policyEditable,
+        onCellClicked = { onAction(HomeTunnelAction.RouteThroughMullvad(state.policy, it)) },
+        wholeRowToggle = true,
+        subtitle = {
+            Text(
+                stringResource(R.string.home_tunnel_route_through_mullvad_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+    )
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
         ListGroup { HomeDetails(CommonR.string.home_tunnel_routed_ranges, profile.routedPrefixes) }
         ScreenDescription(
@@ -196,6 +211,8 @@ private fun HomeStatusLine(profile: HomeTunnel, state: HomeTunnelState?) {
             !profile.enabled -> stringResource(R.string.home_tunnel_off)
             state is HomeTunnelState.Connected -> handshakeText(state.lastHandshake)
             state is HomeTunnelState.Connecting -> stringResource(R.string.home_tunnel_connecting)
+            state is HomeTunnelState.WaitingForMullvad ->
+                stringResource(R.string.home_tunnel_waiting_for_mullvad)
             state is HomeTunnelState.CarrierFailed ->
                 stringResource(R.string.home_tunnel_connection_error)
             state is HomeTunnelState.CredentialsUnavailable ->

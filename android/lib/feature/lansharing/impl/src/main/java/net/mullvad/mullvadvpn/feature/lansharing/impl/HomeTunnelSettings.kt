@@ -36,6 +36,7 @@ internal class HomeTunnelSettings(
     ) {
         when (action) {
             is HomeTunnelAction.Enabled -> toggleEnabled(action, permissionGate, enableExpected)
+            is HomeTunnelAction.RouteThroughMullvad -> routeThroughMullvad(action)
             is HomeTunnelAction.EditRoutes -> editRoutes(action.profile)
             is HomeTunnelAction.Delete -> delete(action.expected)
             is HomeTunnelAction.UpdateRoutes -> updateRoutes(action.prefixes)
@@ -44,17 +45,19 @@ internal class HomeTunnelSettings(
                 editRouteState { if (it.dirty) it.copy(confirmDiscard = true) else null }
             HomeTunnelAction.DiscardRoutes -> editRouteState { null }
             HomeTunnelAction.KeepRoutes -> editRouteState { it.copy(confirmDiscard = false) }
-            is HomeTunnelAction.BeginImport -> {
-                val current = policy
-                if (!occupied && current != null && current.validationError() == null) {
-                    imports.begin(action.mode)
-                }
-            }
+            is HomeTunnelAction.BeginImport -> beginImport(action)
             is HomeTunnelAction.Import -> imports.handle(action)
         }
     }
 
     override fun close() = imports.clear()
+
+    private fun beginImport(action: HomeTunnelAction.BeginImport) {
+        val current = policy
+        if (!occupied && current != null && current.validationError() == null) {
+            imports.begin(action.mode)
+        }
+    }
 
     private fun toggleEnabled(
         action: HomeTunnelAction.Enabled,
@@ -106,6 +109,19 @@ internal class HomeTunnelSettings(
         if (occupied || expected == null) return
         if (expected.matches(profile) && profile.enabled != enabled) {
             changes.change(current = expected) { it.withHome(profile.copy(enabled = enabled)) }
+        }
+    }
+
+    private fun routeThroughMullvad(action: HomeTunnelAction.RouteThroughMullvad) {
+        if (occupied) return
+        val expected = action.expected
+        val profile = expected.homeTunnels.singleOrNull() ?: return
+        when {
+            expected != policy -> error.value = R.string.local_access_conflict
+            profile.routeThroughMullvad != action.enabled ->
+                changes.change(current = expected) {
+                    it.withHome(profile.copy(routeThroughMullvad = action.enabled))
+                }
         }
     }
 
