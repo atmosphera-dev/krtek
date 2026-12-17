@@ -25,8 +25,8 @@ use talpid_netstack::{
 #[cfg(test)]
 use talpid_tunnel::packet_attachment::CaptureReceipt;
 use talpid_tunnel::packet_attachment::{
-    AttachmentBroker, AttachmentError, AttemptControl, TransportPair, TransportReceive,
-    TransportSend,
+    AttachmentBroker, AttachmentError, AttemptControl, MullvadCarrierAdmission, TransportPair,
+    TransportReceive, TransportSend,
 };
 use talpid_types::{
     home_network::HomeNetwork,
@@ -103,6 +103,7 @@ impl From<TransportPair> for HomeTransport {
 
 enum Activation<'a> {
     Home(&'a HomeNetwork),
+    Mullvad(&'a MullvadCarrierAdmission),
     #[cfg(test)]
     Fixture(&'a CaptureReceipt),
 }
@@ -122,6 +123,8 @@ impl Activation<'_> {
                 }
                 Ok(Some(retire))
             }
+            Self::Mullvad(admission) if admission.bind_home(control) => Ok(None),
+            Self::Mullvad(_) => Err(StartError::Retired),
             #[cfg(test)]
             Self::Fixture(_) => Ok(None),
         }
@@ -132,6 +135,7 @@ impl Activation<'_> {
             Self::Home(network) => network
                 .with_current(|| control.activate())
                 .ok_or(StartError::Retired)?,
+            Self::Mullvad(_) => control.activate(),
             #[cfg(test)]
             Self::Fixture(receipt) => control.activate_with_receipt(receipt),
         }

@@ -349,6 +349,13 @@ pub(crate) struct ManagedControl {
 }
 
 impl ManagedControl {
+    #[cfg(target_os = "android")]
+    pub(crate) fn mullvad_candidate(
+        &self,
+    ) -> talpid_tunnel::packet_attachment::MullvadCarrierCandidate {
+        self.control.mullvad_candidate()
+    }
+
     pub(super) fn live(&self) -> bool {
         // The receipt admits this adapter's initial fd epoch. Ongoing transport
         // and private-control lifetime belongs to the exact tunnel attempt;

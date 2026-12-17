@@ -626,6 +626,9 @@ impl WireguardMonitor {
                     |selected_obfuscation| {
                         event_hook.enqueue(TunnelEvent::Up {
                             metadata,
+                            mullvad_carrier: managed
+                                .as_deref()
+                                .map(|owner| owner.mullvad_candidate()),
                             selected_obfuscation,
                         })
                     },

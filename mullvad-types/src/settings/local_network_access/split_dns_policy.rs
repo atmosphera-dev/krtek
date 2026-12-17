@@ -235,6 +235,7 @@ mod tests {
         let mut profile = HomeTunnel {
             id,
             enabled: false,
+            route_through_mullvad: false,
             routed_prefixes: vec![],
             peer_allowed_ips: vec![
                 "10.77.10.0/24".parse().unwrap(),

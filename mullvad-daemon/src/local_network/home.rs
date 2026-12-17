@@ -12,7 +12,8 @@ use std::{
 };
 use talpid_netstack::{home_tcp_ports::HomeTcpPorts, home_udp_ports::HomeUdpPorts};
 use talpid_tunnel::{
-    packet_attachment::AttachmentBroker, tun_provider::local_network::LocalNetworkPlatform,
+    packet_attachment::{AttachmentBroker, MullvadCarrierAdmission},
+    tun_provider::local_network::LocalNetworkPlatform,
 };
 use talpid_types::relay_flow::RelayCapture;
 use talpid_wireguard::home_tunnel::{HomeCarrierStatus, HomeRoaming, HomeUdpConfig, HomeUdpLease};
@@ -37,10 +38,23 @@ pub(crate) struct HomePolicy {
 }
 
 impl HomePolicy {
-    pub(super) fn sample_status(&self) -> (HomeTunnelStatus, bool) {
+    pub(super) fn sample_status(&self, broker: &AttachmentBroker) -> (HomeTunnelStatus, bool) {
         let mut intent = self.intent.lock().unwrap();
         let state = if intent.stopped || intent.profile.is_none() {
             HomeTunnelState::Inactive
+        } else if intent
+            .profile
+            .as_ref()
+            .is_some_and(|profile| profile.route_through_mullvad)
+            && !broker
+                .mullvad_carrier_changes()
+                .borrow()
+                .as_ref()
+                .is_some_and(MullvadCarrierAdmission::current)
+        {
+            // The committed policy is visible while its new worker is still
+            // loading credentials or joining the previous carrier.
+            HomeTunnelState::WaitingForMullvad
         } else if intent.credentials_unavailable {
             HomeTunnelState::CredentialsUnavailable
         } else {
@@ -51,6 +65,7 @@ impl HomePolicy {
                     }
                 }
                 Some(HomeCarrierStatus::Failed) => HomeTunnelState::CarrierFailed,
+                Some(HomeCarrierStatus::WaitingForMullvad) => HomeTunnelState::WaitingForMullvad,
                 Some(HomeCarrierStatus::Connecting) | None => HomeTunnelState::Connecting,
             }
         };

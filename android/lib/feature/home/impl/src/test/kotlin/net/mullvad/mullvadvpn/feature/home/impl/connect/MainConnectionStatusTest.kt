@@ -72,6 +72,16 @@ class MainConnectionStatusTest {
     }
 
     @Test
+    fun `should show waiting WireGuard as an error without a traffic note`() {
+        val waiting = HomeTunnelState.WaitingForMullvad
+        val status = wireGuardStatus(true, waiting)
+        assertEquals(MainConnectionStatus.Error, status)
+        assertEquals(Disconnected, wireGuardStatus(false, waiting))
+        assertNull(wireGuardTrafficNote(Disconnected, status, false))
+        assertNull(wireGuardTrafficNote(Disconnected, status, true))
+    }
+
+    @Test
     fun `should explain other traffic only for WireGuard alone and an observed lockdown setting`() {
         assertEquals(
             R.string.main_wireguard_direct,

@@ -1,6 +1,11 @@
 use super::*;
 use crate::home_tunnel::{HomeCarrierStatus, HomeRoaming, HomeRoamingConfig, Platform};
-use std::{io, net::IpAddr, sync::Mutex};
+use gotatun::udp::{UdpRecv, UdpSend, UdpTransportFactory, UdpTransportFactoryParams};
+use std::{
+    io,
+    net::{IpAddr, SocketAddr},
+    sync::Mutex,
+};
 use talpid_tunnel::packet_attachment::{ConfigurationRequest, TransportPair};
 use talpid_types::{home_network::HomeNetworkFeed, relay_flow::RelayTargetId};
 
@@ -15,8 +20,13 @@ struct Fixture {
 }
 
 async fn attachment() -> Fixture {
+    attachment_with_mtu(1420).await
+}
+
+async fn attachment_with_mtu(mtu: u16) -> Fixture {
     let (broker, _, _) = broker();
-    let config = config();
+    let mut config = config();
+    config.mtu = mtu;
     let mut request = broker
         .request_target_capture(tun_config(&config), fixed_config(&config))
         .unwrap();
@@ -45,7 +55,8 @@ fn home(config: &Config, keepalive: Option<u16>) -> HomeRoamingConfig {
             ipv4: config.tunnel_ipv4(),
             ipv6: config.tunnel_ipv6(),
         },
-        mtu: 1280,
+        configured_mtu: Some(1280),
+        route_through_mullvad: false,
     }
 }
 
@@ -116,6 +127,295 @@ async fn started(owner: &HomeRoaming) {
     .await
     .unwrap()
     .unwrap();
+}
+
+struct NoPhysicalNetwork;
+
+impl Platform for NoPhysicalNetwork {
+    fn resolve(&self, _: i64, _: &str) -> io::Result<IpAddr> {
+        panic!("nested WireGuard asked the physical resolver");
+    }
+
+    fn protect_and_bind(&self, _: i64, _: &socket2::Socket) -> io::Result<()> {
+        panic!("nested WireGuard asked for a physical transport");
+    }
+}
+
+type Datagram = (Packet, SocketAddr);
+
+struct PeerUdp(Option<(PeerSend, PeerRecv)>);
+
+#[derive(Clone)]
+struct PeerSend(mpsc::Sender<Datagram>);
+
+struct PeerRecv(mpsc::Receiver<Datagram>);
+
+impl UdpTransportFactory for PeerUdp {
+    type Send = PeerSend;
+    type Recv = PeerRecv;
+
+    async fn bind(
+        &mut self,
+        _: &UdpTransportFactoryParams,
+    ) -> io::Result<(Self::Send, Self::Recv)> {
+        self.0.take().ok_or_else(|| io::ErrorKind::AddrInUse.into())
+    }
+}
+
+impl UdpSend for PeerSend {
+    type SendManyBuf = ();
+
+    async fn send_to(&self, packet: Packet, destination: SocketAddr) -> io::Result<()> {
+        self.0
+            .send((packet, destination))
+            .await
+            .map_err(|_| io::ErrorKind::BrokenPipe.into())
+    }
+}
+
+impl UdpRecv for PeerRecv {
+    type RecvManyBuf = ();
+
+    async fn recv_from(&mut self, _: &mut PacketBufPool) -> io::Result<Datagram> {
+        self.0
+            .recv()
+            .await
+            .ok_or_else(|| io::ErrorKind::BrokenPipe.into())
+    }
+}
+
+/// Bridge one simulated Mullvad plaintext leg to a real peer and DNS fixture.
+async fn nested_peer(
+    broker: &AttachmentBroker,
+    mut ordinary: TransportPair,
+    settings: &mut HomeRoamingConfig,
+    endpoint: std::net::SocketAddr,
+    resolver: IpAddr,
+) -> (
+    tokio::task::JoinHandle<()>,
+    impl Future<Output = ()> + use<>,
+    mpsc::Receiver<Vec<u8>>,
+) {
+    use hickory_proto::{
+        op::Message,
+        rr::{RData, Record, RecordType, rdata::AAAA},
+    };
+    use talpid_lan_forwarder::{Flow, Transport, packet};
+    use talpid_types::relay_flow::RelayBuffer;
+
+    let key = PrivateKey::new_from_random();
+    settings.public_key = key.public_key();
+    let std::net::SocketAddr::V6(endpoint) = endpoint else {
+        panic!("fixture requires IPv6 outer transport");
+    };
+    let (to_peer, peer_input) = mpsc::channel(32);
+    let (peer_output, mut from_peer) = mpsc::channel(32);
+    let udp = PeerUdp(Some((PeerSend(peer_output), PeerRecv(peer_input))));
+    let (output, input) = mpsc::channel(32);
+    let (observed, observations) = mpsc::channel(32);
+    let peer = DeviceBuilder::new()
+        .with_udp(udp)
+        .with_listen_port(endpoint.port())
+        .with_private_key(StaticSecret::from(key.to_bytes()))
+        .with_peer(to_gotatun_peer(
+            &PeerConfig {
+                public_key: settings.private_key.public_key(),
+                allowed_ips: settings.allowed_ips.clone(),
+                endpoint: "[::1]:9".parse().unwrap(),
+                psk: None,
+                constant_packet_size: false,
+            },
+            None,
+        ))
+        .with_ip_pair(
+            RemoteSend {
+                output,
+                observed,
+                gateway: Ipv4Addr::UNSPECIFIED,
+                reply_errors: true,
+            },
+            RemoteReceive(input),
+        )
+        .build()
+        .await
+        .unwrap();
+    let buffers = broker.application_buffers();
+    let wire = tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                outbound = ordinary.receive.recv() => {
+                    let Ok(outbound) = outbound else { break; };
+                    let Ok(bytes) = outbound.handoff(<[u8]>::to_vec) else { continue; };
+                    let datagram = packet::parse(&bytes).unwrap();
+                    if datagram.flow.destination.port() == 53 {
+                        assert_eq!(datagram.flow.destination.ip(), resolver);
+                        let request = Message::from_vec(datagram.payload).unwrap();
+                        let question = &request.queries[0];
+                        assert_eq!(question.name.to_ascii(), "home.example.");
+                        let mut response = Message::response(request.metadata.id, request.metadata.op_code);
+                        response.add_query(question.clone());
+                        if question.query_type == RecordType::AAAA {
+                            response.add_answer(Record::from_rdata(
+                                question.name.clone(), 60, RData::AAAA(AAAA(*endpoint.ip())),
+                            ));
+                        }
+                        let bytes = packet::udp_reply(datagram.flow, &response.to_vec().unwrap()).unwrap();
+                        let reply = ordinary.control.capability()
+                            .packet(RelayBuffer::copy_from(&bytes, &*buffers).unwrap()).unwrap();
+                        ordinary.send.send_packet(reply).await.unwrap();
+                    } else {
+                        assert_eq!(datagram.flow.destination, endpoint.into());
+                        to_peer.send((
+                            Packet::<[u8]>::copy_from(datagram.payload),
+                            datagram.flow.source,
+                        )).await.unwrap();
+                    }
+                }
+                incoming = from_peer.recv() => {
+                    let Some((payload, destination)) = incoming else { break; };
+                    let bytes = packet::udp_reply(Flow {
+                        source: destination,
+                        destination: endpoint.into(),
+                        transport: Transport::Udp,
+                    }, payload.as_ref()).unwrap();
+                    let reply = ordinary.control.capability()
+                        .packet(RelayBuffer::copy_from(&bytes, &*buffers).unwrap()).unwrap();
+                    ordinary.send.send_packet(reply).await.unwrap();
+                }
+            }
+        }
+    });
+    (wire, async move { peer.stop().await }, observations)
+}
+
+#[tokio::test]
+async fn home_nested_stop_cancels_an_unanswered_endpoint_query() {
+    let Fixture {
+        broker,
+        capture: _capture,
+        mut ordinary,
+        _request,
+    } = attachment().await;
+    let feed = HomeNetworkFeed::default();
+    let mut settings = home(&config(), None);
+    settings.route_through_mullvad = true;
+    let connected = ordinary
+        .control
+        .mullvad_candidate()
+        .connected(vec!["192.0.2.53".parse().unwrap()])
+        .unwrap();
+    let home = HomeRoaming::spawn(broker, settings, feed.subscribe(), NoPhysicalNetwork);
+    let query = tokio::time::timeout(TIMEOUT, ordinary.receive.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    query
+        .handoff(|bytes| {
+            assert_eq!(
+                talpid_lan_forwarder::packet::parse(bytes)
+                    .unwrap()
+                    .flow
+                    .destination
+                    .port(),
+                53
+            );
+        })
+        .unwrap();
+    drop(connected);
+    assert_eq!(home.status(), HomeCarrierStatus::WaitingForMullvad);
+    tokio::time::timeout(TIMEOUT, home.stop())
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn home_nested_hostname_handshake_payload_and_small_mtu() {
+    use futures::FutureExt;
+
+    for mullvad_mtu in [1380, 1350] {
+        let Fixture {
+            broker,
+            capture,
+            ordinary,
+            _request,
+        } = attachment_with_mtu(mullvad_mtu).await;
+        let config = config();
+        let mut settings = home(&config, None);
+        settings.route_through_mullvad = true;
+        settings.configured_mtu = None;
+        settings.endpoint_port = 51820;
+        let resolver = "192.0.2.53".parse().unwrap();
+        let candidate = ordinary.control.mullvad_candidate();
+        let waiting_packet = packet(&config, false, 17, b"no Mullvad", false, false);
+        let (wire, stop_peer, mut seen) = nested_peer(
+            &broker,
+            ordinary,
+            &mut settings,
+            "[2001:db8::20]:51820".parse().unwrap(),
+            resolver,
+        )
+        .await;
+        let feed = HomeNetworkFeed::default();
+        let owner = HomeRoaming::spawn(
+            broker.clone(),
+            settings,
+            feed.subscribe(),
+            NoPhysicalNetwork,
+        );
+        feed.publish(1, true);
+        assert_eq!(owner.status(), HomeCarrierStatus::WaitingForMullvad);
+        assert!(
+            capture
+                .try_send_to(RelayTargetId::HOME, &waiting_packet)
+                .is_err()
+        );
+        assert!(owner.dns().is_none());
+
+        let connected = candidate.connected(vec![resolver]).unwrap();
+        started(&owner).await;
+        let attempt = owner.attempt().unwrap();
+        assert_eq!(attempt.mtu(), mullvad_mtu - 80);
+        let dropped = attempt.mtu() < 1280;
+        assert_eq!(attempt.sources().ipv6.is_none(), dropped);
+        if dropped {
+            let ipv6 = packet(&config, true, 17, b"blocked IPv6", false, false);
+            // This harness bypasses the classifier, so also exercise the
+            // final Home packet path with the disallowed family.
+            capture.try_send_to(RelayTargetId::HOME, &ipv6).unwrap();
+        }
+
+        for v6 in [false, true].into_iter().filter(|v6| !*v6 || !dropped) {
+            let payload = b"WireGuard payload through Mullvad";
+            let request = packet(&config, v6, 17, payload, false, false);
+            capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
+            assert_eq!(
+                observed(&mut seen).await,
+                packet(&config, v6, 17, payload, true, false)
+            );
+            assert_eq!(capture_bytes(&capture).await, application_reply(&request));
+        }
+        assert!(seen.try_recv().is_err());
+        wait_for_status(&owner, |status| {
+            matches!(status, HomeCarrierStatus::Connected(_))
+        })
+        .await;
+
+        drop(connected);
+        assert!(!attempt.current());
+        assert_eq!(owner.status(), HomeCarrierStatus::WaitingForMullvad);
+        assert!(owner.dns().is_none());
+        assert!(
+            capture
+                .try_send_to(RelayTargetId::HOME, &waiting_packet)
+                .is_err()
+        );
+        assert!(capture.reply().now_or_never().is_none());
+        owner.stop().await.unwrap();
+        wire.abort();
+        assert!(wire.await.unwrap_err().is_cancelled());
+        stop_peer.await;
+    }
 }
 
 #[tokio::test]

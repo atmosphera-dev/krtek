@@ -3,6 +3,7 @@ use super::*;
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
+    sync::atomic::AtomicBool,
     time::Duration,
 };
 use talpid_lan_forwarder::{Flow, ReceiveScope, Transport, packet_receiver::PacketReceiver};
@@ -12,7 +13,8 @@ use tokio::{sync::mpsc, time::Instant};
 const HORIZON: Duration = Duration::from_secs(30);
 
 type Hosts = (IpAddr, IpAddr);
-type Tuple = (Hosts, u16);
+type Ports = (u16, u16);
+type Tuple = (Hosts, Ports);
 
 #[derive(Default)]
 pub(super) struct Replies {
@@ -34,13 +36,13 @@ struct FragmentGroup {
     expires: Instant,
     is_private: Option<bool>,
     held: VecDeque<RelayPacket>,
-    port: Option<u16>,
+    ports: Option<Ports>,
     _credit: Arc<dyn RelayBufferReservation>,
 }
 
 struct Parsed {
     hosts: Hosts,
-    port: Option<u16>,
+    ports: Option<Ports>,
     fragment: Option<u32>,
 }
 
@@ -83,17 +85,16 @@ fn inspect(bytes: &[u8]) -> Option<Parsed> {
         }
         _ => return None,
     };
-    let port = match port_header {
-        Some(udp) if udp.get(..2)? == 53u16.to_be_bytes() => {
-            Some(u16::from_be_bytes(udp.get(2..4)?.try_into().ok()?))
-        }
-        Some(_) if fragment.is_some() => Some(0), // known stock first fragment
-        Some(_) => return None,
+    let ports = match port_header {
+        Some(udp) => Some((
+            u16::from_be_bytes(udp.get(..2)?.try_into().ok()?),
+            u16::from_be_bytes(udp.get(2..4)?.try_into().ok()?),
+        )),
         None => None,
     };
     Some(Parsed {
         hosts,
-        port,
+        ports,
         fragment,
     })
 }
@@ -130,7 +131,7 @@ impl Replies {
         let output = VecDeque::new();
         let mut pending = VecDeque::new();
         let key = parsed.fragment.map(|fragment| (id, parsed.hosts, fragment));
-        let mut port = parsed.port;
+        let mut ports = parsed.ports;
         if let Some(key) = key
             && (self.fragments.contains_key(&key)
                 || self.tuples.keys().any(|(hosts, _)| *hosts == parsed.hosts))
@@ -145,15 +146,15 @@ impl Replies {
                         expires: now + HORIZON,
                         is_private: None,
                         held: VecDeque::new(),
-                        port: None,
+                        ports: None,
                         _credit: credit,
                     })
                 }
             };
-            if let Some(first_port) = port {
-                let private = self.tuples.contains_key(&(parsed.hosts, first_port));
+            if let Some(first_ports) = ports {
+                let private = self.tuples.contains_key(&(parsed.hosts, first_ports));
                 group.is_private = Some(private);
-                group.port = Some(first_port);
+                group.ports = Some(first_ports);
                 pending = std::mem::take(&mut group.held);
             } else {
                 match group.is_private {
@@ -163,13 +164,13 @@ impl Replies {
                         }
                         return output;
                     }
-                    Some(true) => port = group.port,
+                    Some(true) => ports = group.ports,
                     Some(false) => return [packet].into(),
                 }
             }
         }
         pending.push_back(packet);
-        let Some(owner) = port.and_then(|port| self.tuples.get(&(parsed.hosts, port))) else {
+        let Some(owner) = ports.and_then(|ports| self.tuples.get(&(parsed.hosts, ports))) else {
             return pending;
         };
         for packet in pending {
@@ -187,13 +188,13 @@ impl Replies {
 struct Registration {
     inner: Arc<Inner>,
     tuple: Tuple,
-    queued: bool,
+    queued: AtomicBool,
 }
 
 impl Drop for Registration {
     fn drop(&mut self) {
         let mut replies = self.inner.managed_udp.lock().expect("managed UDP replies");
-        if !self.queued {
+        if !*self.queued.get_mut() {
             replies.tuples.remove(&self.tuple);
             return;
         }
@@ -204,7 +205,7 @@ impl Drop for Registration {
 }
 
 impl TransportSend {
-    pub(super) fn managed_dns_return(
+    pub(super) fn managed_udp_return(
         &self,
         packet: RelayPacket,
     ) -> Result<VecDeque<RelayPacket>, AttachmentError> {
@@ -228,7 +229,177 @@ impl TransportSend {
     }
 }
 
+pub(super) fn source(
+    context: &RelaySocketContext,
+    assigned: RelaySources,
+    peer: IpAddr,
+) -> io::Result<IpAddr> {
+    let fixed = context.sink().identity().sources;
+    match peer {
+        IpAddr::V4(_) if assigned.ipv4.is_some() => fixed.ipv4.map(IpAddr::from),
+        IpAddr::V6(_) if assigned.ipv6.is_some() => fixed.ipv6.map(IpAddr::from),
+        _ => None,
+    }
+    .ok_or_else(|| io::ErrorKind::AddrNotAvailable.into())
+}
+
+/// One bidirectional UDP tuple on the plaintext side of Mullvad. The kernel
+/// only reserves its local port; it never connects, sends, or receives traffic.
+pub struct ManagedUdpSocket {
+    send: ManagedUdpSend,
+    reply_scope: ReceiveScope,
+    packets: mpsc::Receiver<RelayPacket>,
+}
+
+/// Clonable sending half for the exact tuple.
+#[derive(Clone)]
+pub struct ManagedUdpSend(Arc<Socket>);
+
+struct Socket {
+    registration: Registration,
+    capture: u64,
+    mtu: u16,
+    context: RelaySocketContext,
+    scope: ReceiveScope,
+    owns_scope: bool,
+    receiver: Mutex<PacketReceiver>,
+    local: SocketAddr,
+    peer: SocketAddr,
+}
+
+impl Drop for Socket {
+    fn drop(&mut self) {
+        if self.owns_scope {
+            self.scope.revoke();
+        }
+    }
+}
+
+impl ManagedUdpSend {
+    pub fn local_addr(&self) -> SocketAddr {
+        self.0.local
+    }
+
+    pub fn peer_addr(&self) -> SocketAddr {
+        self.0.peer
+    }
+
+    pub async fn send_to(&self, payload: &[u8]) -> io::Result<()> {
+        let socket = &self.0;
+        let inner = &socket.registration.inner;
+        let mut changes = inner.mullvad_changes.subscribe();
+        let mut query = socket
+            .receiver
+            .lock()
+            .expect("managed UDP receiver")
+            .udp_ingress(
+                socket.scope.clone(),
+                Flow {
+                    source: socket.local,
+                    destination: socket.peer,
+                    transport: Transport::Udp,
+                },
+                socket.mtu,
+                payload,
+            )
+            .map_err(|_| io::ErrorKind::InvalidData)?;
+        while let Some(packet) = query
+            .take_packet(inner.application.as_ref())
+            .map_err(|_| io::ErrorKind::Interrupted)?
+        {
+            let mut pending = pinned_ingress(inner, socket.capture, &socket.context, packet)
+                .map_err(io::Error::other)?;
+            tokio::select! { biased;
+                _ = changes.wait_for(|_| !socket.scope.current() || !socket.context.current()) => {
+                    return Err(io::ErrorKind::BrokenPipe.into());
+                }
+                result = pending.send() => result.map_err(io::Error::other)?,
+            }
+            // The carrier may already have observed the tuple.
+            socket.registration.queued.store(true, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+}
+
+impl ManagedUdpSocket {
+    pub fn sender(&self) -> ManagedUdpSend {
+        self.send.clone()
+    }
+
+    pub async fn recv_from(&mut self, buffer: &mut [u8]) -> io::Result<(usize, SocketAddr)> {
+        let peer = self.send.peer_addr();
+        self.recv_with(|payload| {
+            let out = buffer
+                .get_mut(..payload.len())
+                .ok_or(io::ErrorKind::InvalidData)?;
+            out.copy_from_slice(payload);
+            Ok((out.len(), peer))
+        })
+        .await
+    }
+
+    async fn recv_with<T>(
+        &mut self,
+        receive: impl FnOnce(&[u8]) -> io::Result<T>,
+    ) -> io::Result<T> {
+        let socket = &self.send.0;
+        let mut changes = socket.registration.inner.changes.subscribe();
+        let mut carrier = socket.registration.inner.mullvad_changes.subscribe();
+        loop {
+            if !socket.scope.current() || !socket.context.current() {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            let packet = tokio::select! { biased;
+                changed = carrier.changed() => { changed.map_err(|_| io::ErrorKind::BrokenPipe)?; continue; }
+                changed = changes.changed() => { changed.map_err(|_| io::ErrorKind::BrokenPipe)?; continue; }
+                packet = self.packets.recv() => packet.ok_or(io::ErrorKind::BrokenPipe)?,
+            };
+            if !socket.context.matches_attempt(packet.view().attempt()) {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            // Reassembly stays private. Acquire the authority fences only
+            // at handoff, never while waiting for the shared packet receiver.
+            let reply = socket
+                .receiver
+                .lock()
+                .expect("managed UDP receiver")
+                .ingest(&self.reply_scope, packet.view().bytes());
+            if let Ok(Some(reply)) = reply
+                && let Ok(reply) = reply.packet()
+                && reply.flow.source == socket.peer
+                && reply.flow.destination == socket.local
+            {
+                return socket
+                    .context
+                    .with_current(|| socket.scope.with_current(|| receive(reply.payload)))
+                    .map_err(|_| io::ErrorKind::BrokenPipe)?
+                    .ok_or(io::ErrorKind::BrokenPipe)?;
+            }
+        }
+    }
+}
+
 impl AttachmentBroker {
+    /// Reserve a bidirectional tuple for the exact connected Mullvad carrier.
+    pub fn open_managed_udp(
+        &self,
+        context: &RelaySocketContext,
+        peer: SocketAddr,
+    ) -> io::Result<ManagedUdpSocket> {
+        let admission = self
+            .inner
+            .mullvad_changes
+            .borrow()
+            .clone()
+            .filter(|admission| {
+                admission.context.same_attempt_and_sink(context) && context.current()
+            })
+            .ok_or(io::ErrorKind::PermissionDenied)?;
+        let scope = admission.scope(peer.ip())?;
+        self.register_managed_udp(context, scope, peer, true)
+    }
+
     /// Exchange through the already selected Mullvad attempt, not a protected
     /// physical socket or another network path. The daemon chooses the exact
     /// eligible resolver and owns the deadline and DNS message validation.
@@ -242,14 +413,19 @@ impl AttachmentBroker {
         if !scope.current() || !context.current() || peer.port() != 53 {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        let sources = context.sink().identity().sources;
-        let source = if peer.is_ipv4() {
-            sources.ipv4.map(IpAddr::from)
-        } else {
-            sources.ipv6.map(IpAddr::from)
-        }
-        .ok_or(io::ErrorKind::AddrNotAvailable)?;
-        let (capture, mtu) = {
+        let mut socket = self.register_managed_udp(context, scope, peer, false)?;
+        socket.send.send_to(&payload).await?;
+        socket.recv_with(|reply| Ok(reply.to_vec())).await
+    }
+
+    fn register_managed_udp(
+        &self,
+        context: &RelaySocketContext,
+        scope: ReceiveScope,
+        peer: SocketAddr,
+        owns_scope: bool,
+    ) -> io::Result<ManagedUdpSocket> {
+        let (capture, mtu, source) = {
             let state = self.inner.state.lock().expect("attachment state");
             let attempt = state
                 .attempt(RelayTargetId::MULLVAD)
@@ -260,13 +436,11 @@ impl AttachmentBroker {
                 .as_ref()
                 .ok_or(io::ErrorKind::PermissionDenied)?;
             let capability = attempt.owner.capability();
-            let sources = capability.sources();
-            if (peer.is_ipv4() && sources.ipv4.is_none())
-                || (peer.is_ipv6() && sources.ipv6.is_none())
-            {
-                return Err(io::ErrorKind::AddrNotAvailable.into());
-            }
-            (capture.generation, capability.mtu())
+            (
+                capture.generation,
+                capability.mtu(),
+                source(context, capability.sources(), peer.ip())?,
+            )
         };
         self.inner
             .managed_udp
@@ -298,9 +472,9 @@ impl AttachmentBroker {
             .ok_or(io::ErrorKind::AddrNotAvailable)?
             .port();
         let local = SocketAddr::new(source, port);
-        let tuple = ((peer.ip(), source), port);
-        let (sender, mut packets) = mpsc::channel(PACKET_CAPACITY);
-        let mut registration = {
+        let tuple = ((peer.ip(), source), (peer.port(), port));
+        let (sender, packets) = mpsc::channel(PACKET_CAPACITY);
+        let registration = {
             let mut replies = self.inner.managed_udp.lock().expect("managed UDP replies");
             replies.reap(Instant::now());
             let std::collections::hash_map::Entry::Vacant(entry) = replies.tuples.entry(tuple)
@@ -317,61 +491,27 @@ impl AttachmentBroker {
             Registration {
                 inner: self.inner.clone(),
                 tuple,
-                queued: false,
+                queued: AtomicBool::new(false),
             }
         };
-        let mut changes = self.inner.changes.subscribe();
-        let mut receiver = PacketReceiver::new(self.inner.application.clone(), mtu)
+        let receiver = PacketReceiver::new(self.inner.application.clone(), mtu)
             .map_err(|_| io::ErrorKind::OutOfMemory)?;
-        let mut query = receiver
-            .udp_ingress(
-                scope.clone(),
-                Flow {
-                    source: local,
-                    destination: peer,
-                    transport: Transport::Udp,
-                },
-                mtu,
-                &payload,
-            )
-            .map_err(|_| io::ErrorKind::InvalidData)?;
         let reply_scope = ReceiveScope::new(peer.ip(), source, self.inner.application.as_ref())
             .map_err(|_| io::ErrorKind::OutOfMemory)?;
-        while let Some(packet) = query
-            .take_packet(self.inner.application.as_ref())
-            .map_err(|_| io::ErrorKind::Interrupted)?
-        {
-            let mut pending = super::pinned_ingress(&self.inner, capture, context, packet)
-                .map_err(io::Error::other)?;
-            pending.send().await.map_err(io::Error::other)?;
-            // A successful send means the carrier may already have observed
-            // the tuple, even if the rest of the exchange is cancelled.
-            registration.queued = true;
-        }
-        loop {
-            if !scope.current() || !context.current() {
-                return Err(io::ErrorKind::Interrupted.into());
-            }
-            let packet = tokio::select! { biased;
-                restored = changes.changed() => { restored.map_err(|_| io::ErrorKind::BrokenPipe)?; continue; }
-                packet = packets.recv() => packet.ok_or(io::ErrorKind::BrokenPipe)?,
-            };
-            if !context.matches_attempt(packet.view().attempt()) {
-                return Err(io::ErrorKind::Interrupted.into());
-            }
-            let reply = context
-                .with_current(|| {
-                    scope.with_current(|| receiver.ingest(&reply_scope, packet.view().bytes()))
-                })
-                .map_err(|_| io::ErrorKind::Interrupted)?
-                .ok_or(io::ErrorKind::Interrupted)?;
-            if let Ok(Some(reply)) = reply
-                && let Ok(reply) = reply.packet()
-                && reply.flow.source == peer
-                && reply.flow.destination == local
-            {
-                return Ok(reply.payload.to_vec());
-            }
-        }
+        Ok(ManagedUdpSocket {
+            send: ManagedUdpSend(Arc::new(Socket {
+                registration,
+                capture,
+                mtu,
+                context: context.clone(),
+                scope,
+                owns_scope,
+                receiver: Mutex::new(receiver),
+                local,
+                peer,
+            })),
+            reply_scope,
+            packets,
+        })
     }
 }

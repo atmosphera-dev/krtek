@@ -19,6 +19,10 @@ use talpid_types::relay_flow::{
 use tokio::sync::{Notify, watch};
 
 mod managed_udp;
+mod mullvad_carrier;
+
+pub use managed_udp::{ManagedUdpSend, ManagedUdpSocket};
+pub use mullvad_carrier::{MullvadCarrierAdmission, MullvadCarrierCandidate, MullvadConnected};
 
 pub const PACKET_CAPACITY: usize = 256;
 // Both queue allocations, their insertion peaks, notifications, watch state and
@@ -260,6 +264,7 @@ struct Attempt {
     owner: RelayAttemptOwner,
     bridge: Arc<Bridge>,
     cancelled: watch::Sender<bool>,
+    connected_dns: Mutex<Option<Arc<[std::net::IpAddr]>>>,
     _storage: Arc<dyn RelayBufferReservation>,
 }
 
@@ -392,6 +397,7 @@ struct Inner {
     state: Mutex<State>,
     changes: watch::Sender<BrokerSnapshot>,
     home_changes: watch::Sender<Option<HomeCaptureAdmission>>,
+    mullvad_changes: watch::Sender<Option<MullvadCarrierAdmission>>,
     release_changes: watch::Sender<u64>,
     replies: Notify,
     application: Arc<dyn RelayBufferAllocator>,
@@ -404,6 +410,7 @@ struct Inner {
 
 impl Inner {
     fn publish(self: &Arc<Self>, state: &State) {
+        self.publish_mullvad_carrier(state);
         // Capacity and selector loss share the same exact bridge wake. Waiters
         // subscribe before rechecking, and never hold these locks while asleep.
         for attempt in state.attempts.iter().flatten() {
@@ -570,6 +577,7 @@ impl AttachmentBroker {
                 state: Mutex::new(state),
                 changes,
                 home_changes: watch::channel(None).0,
+                mullvad_changes: watch::channel(None).0,
                 release_changes: watch::channel(0).0,
                 replies: Notify::new(),
                 application,
@@ -1160,6 +1168,7 @@ impl AttachmentBroker {
             owner,
             bridge: bridge.clone(),
             cancelled: watch::channel(false).0,
+            connected_dns: Mutex::new(None),
             _storage: bridge._storage.clone(),
         });
         bridge.queues.lock().expect("attachment queues").retired = false;
@@ -2352,7 +2361,7 @@ impl TransportSend {
     pub async fn send_packet(&self, packet: RelayPacket) -> Result<(), AttachmentError> {
         // Only a private tuple registered before its first wire fragment can
         // take this carrier's return packet away from the ordinary descriptor.
-        let mut output = self.managed_dns_return(packet)?;
+        let mut output = self.managed_udp_return(packet)?;
         while let Some(packet) = output.pop_front() {
             self.send_ordinary_packet(packet).await?;
         }

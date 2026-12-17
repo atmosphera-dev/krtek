@@ -1,0 +1,200 @@
+use hickory_proto::{
+    op::{Message, MessageType, Query, ResponseCode},
+    rr::{Name, RData, RecordType},
+};
+use std::{
+    io,
+    net::{IpAddr, SocketAddr},
+    time::Duration,
+};
+use talpid_tunnel::packet_attachment::{AttachmentBroker, MullvadCarrierAdmission};
+use talpid_types::relay_flow::RelaySources;
+
+pub(super) fn effective_nested_mtu(
+    mullvad_mtu: u16,
+    endpoint_is_ipv6: bool,
+    configured_mtu: Option<u16>,
+) -> u16 {
+    let overhead = if endpoint_is_ipv6 { 80 } else { 60 };
+    let budget = mullvad_mtu.saturating_sub(overhead);
+    configured_mtu.map_or(budget, |configured| configured.min(budget))
+}
+
+pub(super) fn nested_assigned_sources(mut assigned: RelaySources, mtu: u16) -> RelaySources {
+    if mtu < 1280 {
+        assigned.ipv6 = None;
+    }
+    if mtu < 576 {
+        assigned.ipv4 = None;
+    }
+    assigned
+}
+
+fn select_nested_endpoint(candidates: &[IpAddr], mullvad_sources: RelaySources) -> Option<IpAddr> {
+    candidates.iter().copied().find(|ip| {
+        !ip.is_unspecified()
+            && !ip.is_loopback()
+            && !ip.is_multicast()
+            && match ip {
+                IpAddr::V4(ip) => {
+                    mullvad_sources.ipv4.is_some() && !ip.is_link_local() && !ip.is_broadcast()
+                }
+                IpAddr::V6(ip) => {
+                    mullvad_sources.ipv6.is_some()
+                        && !ip.is_unicast_link_local()
+                        && ip.to_ipv4_mapped().is_none()
+                }
+            }
+    })
+}
+
+fn matching_answers(request: &Message, response: &Message) -> Vec<IpAddr> {
+    if response.metadata.id != request.metadata.id
+        || response.metadata.message_type != MessageType::Response
+        || response.metadata.op_code != request.metadata.op_code
+        || response.metadata.truncation
+        || response.metadata.response_code != ResponseCode::NoError
+        || response.queries != request.queries
+    {
+        return Vec::new();
+    }
+    let [query] = request.queries.as_slice() else {
+        return Vec::new();
+    };
+    let mut name = &query.name;
+    // Follow only the queried name's alias chain, bounded even if it loops.
+    for _ in 0..=response.answers.len() {
+        let mut addresses = Vec::new();
+        let mut alias = None;
+        for answer in &response.answers {
+            if &answer.name != name || answer.dns_class != query.query_class {
+                continue;
+            }
+            match (&answer.data, query.query_type) {
+                (RData::A(ip), RecordType::A) => addresses.push(ip.0.into()),
+                (RData::AAAA(ip), RecordType::AAAA) => addresses.push(ip.0.into()),
+                (RData::CNAME(target), _) => alias = Some(&target.0),
+                _ => (),
+            }
+        }
+        if !addresses.is_empty() || alias.is_none() {
+            return addresses;
+        }
+        name = alias.expect("checked DNS alias");
+    }
+    Vec::new()
+}
+
+pub(super) async fn resolve_endpoint(
+    broker: &AttachmentBroker,
+    carrier: &MullvadCarrierAdmission,
+    host: &str,
+) -> io::Result<IpAddr> {
+    if let Ok(ip) = host.parse() {
+        return select_nested_endpoint(&[ip], carrier.sources)
+            .ok_or_else(|| io::ErrorKind::AddrNotAvailable.into());
+    }
+    let mut name = Name::from_ascii(host).map_err(|_| io::ErrorKind::InvalidInput)?;
+    name.set_fqdn(true);
+    for (enabled, kind) in [
+        (carrier.sources.ipv4.is_some(), RecordType::A),
+        (carrier.sources.ipv6.is_some(), RecordType::AAAA),
+    ] {
+        if !enabled {
+            continue;
+        }
+        let mut request = Message::query();
+        request.add_query(Query::query(name.clone(), kind));
+        request.metadata.recursion_desired = true;
+        let bytes = request.to_vec().map_err(io::Error::other)?;
+        for resolver in carrier.dns_servers.iter().copied() {
+            if !carrier.current() {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            let Some(resolver) = select_nested_endpoint(&[resolver], carrier.sources) else {
+                continue;
+            };
+            let scope = carrier.scope(resolver)?;
+            let exchange = broker.exchange_managed_dns_udp(
+                &carrier.context,
+                scope,
+                SocketAddr::new(resolver, 53),
+                bytes.clone(),
+            );
+            if let Ok(Ok(reply)) = tokio::time::timeout(Duration::from_secs(5), exchange).await
+                && let Ok(reply) = Message::from_vec(&reply)
+                && let Some(endpoint) =
+                    select_nested_endpoint(&matching_answers(&request, &reply), carrier.sources)
+            {
+                return Ok(endpoint);
+            }
+        }
+    }
+    Err(io::ErrorKind::AddrNotAvailable.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{Ipv4Addr, Ipv6Addr};
+
+    fn dual_stack() -> RelaySources {
+        RelaySources {
+            ipv4: Some(Ipv4Addr::new(10, 0, 0, 2)),
+            ipv6: Some("fd00::2".parse().unwrap()),
+        }
+    }
+
+    #[test]
+    fn home_nested_mtu_reserves_both_outer_header_sizes() {
+        assert_eq!(effective_nested_mtu(1380, false, None), 1320);
+        assert_eq!(effective_nested_mtu(1380, true, None), 1300);
+        assert_eq!(effective_nested_mtu(1380, false, Some(1280)), 1280);
+        assert_eq!(effective_nested_mtu(1380, false, Some(1420)), 1320);
+        assert_eq!(effective_nested_mtu(1380, true, Some(1420)), 1300);
+        assert_eq!(effective_nested_mtu(1350, true, None), 1270);
+        assert_eq!(effective_nested_mtu(40, true, None), 0);
+    }
+
+    #[test]
+    fn home_nested_sources_keep_only_families_the_mtu_supports() {
+        let assigned = dual_stack();
+        assert_eq!(nested_assigned_sources(assigned, 1280), assigned);
+        let only_v4 = nested_assigned_sources(assigned, 1270);
+        assert_eq!(only_v4.ipv4, assigned.ipv4);
+        assert_eq!(only_v4.ipv6, None);
+        let no_sources = nested_assigned_sources(assigned, 575);
+        assert_eq!((no_sources.ipv4, no_sources.ipv6), (None, None));
+    }
+
+    #[test]
+    fn home_nested_endpoint_uses_only_usable_mullvad_families() {
+        let ipv4: IpAddr = "192.0.2.20".parse().unwrap();
+        let ipv6: IpAddr = "2001:db8::20".parse().unwrap();
+        let sources = dual_stack();
+        let ipv4_only = RelaySources {
+            ipv6: None,
+            ..sources
+        };
+        let ipv6_only = RelaySources {
+            ipv4: None,
+            ..sources
+        };
+        assert_eq!(select_nested_endpoint(&[ipv6, ipv4], ipv4_only), Some(ipv4));
+        assert_eq!(select_nested_endpoint(&[ipv4, ipv6], ipv6_only), Some(ipv6));
+        assert_eq!(
+            select_nested_endpoint(
+                &[
+                    Ipv4Addr::LOCALHOST.into(),
+                    Ipv6Addr::UNSPECIFIED.into(),
+                    "224.0.0.1".parse().unwrap(),
+                    "fe80::1".parse().unwrap(),
+                    "169.254.0.1".parse().unwrap(),
+                    "::ffff:192.0.2.20".parse().unwrap()
+                ],
+                sources
+            ),
+            None
+        );
+    }
+}

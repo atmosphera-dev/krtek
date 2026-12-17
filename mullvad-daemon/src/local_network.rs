@@ -306,7 +306,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelStatus,
         bool,
     ) {
-        self.home_policy.sample_status()
+        self.home_policy.sample_status(&self.broker)
     }
 
     /// Register before asynchronous settings listeners. The persister already
@@ -925,6 +925,7 @@ mod tests {
     ) -> mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
         mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
             id: uuid::Uuid::from_u128(1),
+            route_through_mullvad: false,
             enabled,
             routed_prefixes: vec!["fd00:1200::/48".parse().unwrap()],
             peer_allowed_ips: vec!["fd00::/8".parse().unwrap()],

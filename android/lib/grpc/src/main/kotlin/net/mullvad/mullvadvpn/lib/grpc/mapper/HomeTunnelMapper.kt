@@ -16,6 +16,7 @@ internal fun WireHomeTunnel.toDomainHomeTunnel(): HomeTunnel {
     return HomeTunnel(
         id = homeId(id),
         enabled = enabled,
+        routeThroughMullvad = route_through_mullvad,
         routedPrefixes = routed_prefixes,
         peer =
             HomeTunnel.Peer(
@@ -34,6 +35,7 @@ internal fun HomeTunnel.toWireHomeTunnel(): WireHomeTunnel =
     WireHomeTunnel(
         id = id.toString(),
         enabled = enabled,
+        route_through_mullvad = routeThroughMullvad,
         routed_prefixes = routedPrefixes,
         peer_allowed_ips = peer.allowedIps,
         addresses = network.addresses,

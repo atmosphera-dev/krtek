@@ -60,6 +60,7 @@ internal fun wireGuardStatus(enabled: Boolean, state: HomeTunnelState?): MainCon
             is HomeTunnelState.Connected -> MainConnectionStatus.Connected
             HomeTunnelState.Connecting -> MainConnectionStatus.Connecting
             HomeTunnelState.CarrierFailed,
+            HomeTunnelState.WaitingForMullvad,
             HomeTunnelState.CredentialsUnavailable -> MainConnectionStatus.Error
             HomeTunnelState.Inactive,
             null -> MainConnectionStatus.Disconnected

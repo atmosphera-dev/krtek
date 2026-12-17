@@ -21,6 +21,7 @@ internal fun HomeTunnelStatus.toDomainOrNull(): ModelHomeTunnelStatus? {
                     HomeTunnelStatus.Error.CREDENTIALS_UNAVAILABLE ->
                         HomeTunnelState.CredentialsUnavailable
                     HomeTunnelStatus.Error.CARRIER_FAILED -> HomeTunnelState.CarrierFailed
+                    HomeTunnelStatus.Error.WAITING_FOR_MULLVAD -> HomeTunnelState.WaitingForMullvad
                     HomeTunnelStatus.Error.UNSPECIFIED -> null
                 }
             null -> null

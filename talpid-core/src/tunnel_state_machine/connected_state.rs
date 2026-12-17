@@ -3,6 +3,8 @@ use futures::channel::{mpsc, oneshot};
 use futures::stream::Fuse;
 
 use talpid_error::{BoxedError, ErrorExt};
+#[cfg(target_os = "android")]
+use talpid_tunnel::packet_attachment::{MullvadCarrierCandidate, MullvadConnected};
 use talpid_tunnel::{TunnelEvent, TunnelMetadata};
 use talpid_types::net::{AllowedClients, AllowedEndpoint, wireguard::TunnelParameters};
 use talpid_types::tunnel::{ErrorStateCause, FirewallPolicyError};
@@ -29,6 +31,8 @@ pub struct ConnectedState {
     tunnel_parameters: TunnelParameters,
     tunnel_close_event: TunnelCloseEvent,
     tunnel_close_tx: oneshot::Sender<()>,
+    #[cfg(target_os = "android")]
+    mullvad_connected: Option<MullvadConnected>,
 }
 
 impl ConnectedState {
@@ -39,6 +43,7 @@ impl ConnectedState {
         tunnel_parameters: TunnelParameters,
         tunnel_close_event: TunnelCloseEvent,
         tunnel_close_tx: oneshot::Sender<()>,
+        #[cfg(target_os = "android")] mullvad_carrier: Option<MullvadCarrierCandidate>,
     ) -> (Box<dyn TunnelState>, TunnelStateTransition) {
         let connected_state = ConnectedState {
             metadata,
@@ -46,6 +51,8 @@ impl ConnectedState {
             tunnel_parameters,
             tunnel_close_event,
             tunnel_close_tx,
+            #[cfg(target_os = "android")]
+            mullvad_connected: None,
         };
 
         let tunnel_interface = Some(connected_state.metadata.interface.clone());
@@ -70,6 +77,14 @@ impl ConnectedState {
                 AfterDisconnect::Block(ErrorStateCause::SetDnsError),
             )
         } else {
+            #[cfg(target_os = "android")]
+            let connected_state = {
+                let mut connected_state = connected_state;
+                let dns = Self::resolve_dns(&connected_state.metadata, shared_values);
+                connected_state.mullvad_connected = mullvad_carrier
+                    .and_then(|carrier| carrier.connected(dns.addresses().collect()));
+                connected_state
+            };
             (
                 Box::new(connected_state),
                 TunnelStateTransition::Connected(tunnel_endpoint),
@@ -241,6 +256,8 @@ impl ConnectedState {
         shared_values: &mut SharedTunnelStateValues,
         after_disconnect: AfterDisconnect,
     ) -> EventConsequence {
+        #[cfg(target_os = "android")]
+        drop(self.mullvad_connected);
         Self::reset_dns(shared_values);
         Self::reset_routes(shared_values);
 
@@ -424,6 +441,8 @@ impl ConnectedState {
     ) -> EventConsequence {
         use self::EventConsequence::*;
 
+        #[cfg(target_os = "android")]
+        drop(self.mullvad_connected);
         if let Some(block_reason) = block_reason {
             Self::reset_dns(shared_values);
             Self::reset_routes(shared_values);

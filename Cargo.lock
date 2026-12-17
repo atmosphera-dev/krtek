@@ -6333,6 +6333,7 @@ dependencies = [
  "either",
  "futures",
  "gotatun",
+ "hickory-proto",
  "insta",
  "internet-checksum",
  "ipnetwork",

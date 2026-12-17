@@ -223,6 +223,7 @@ impl Fields {
             profile: HomeTunnel {
                 id: Uuid::nil(),
                 enabled: false,
+                route_through_mullvad: false,
                 routed_prefixes: self
                     .allowed_ips
                     .iter()

@@ -14,4 +14,6 @@ sealed interface HomeTunnelState {
     data object CredentialsUnavailable : HomeTunnelState
 
     data object CarrierFailed : HomeTunnelState
+
+    data object WaitingForMullvad : HomeTunnelState
 }

@@ -69,9 +69,8 @@ impl Credentials {
             }),
             allowed_ips: profile.peer_allowed_ips,
             keepalive: profile.persistent_keepalive,
-            mtu: profile
-                .mtu
-                .unwrap_or(talpid_tunnel::tun_provider::transport::LOCAL_ONLY_MTU),
+            configured_mtu: profile.mtu,
+            route_through_mullvad: profile.route_through_mullvad,
             assigned,
         }
     }
@@ -136,6 +135,7 @@ pub(super) fn allows_policy_update(
         ([current], [next]) if compared => {
             let mut editable = current.clone();
             editable.enabled = next.enabled;
+            editable.route_through_mullvad = next.route_through_mullvad;
             editable.routed_prefixes.clone_from(&next.routed_prefixes);
             editable == *next
         }
@@ -347,6 +347,7 @@ mod tests {
         HomeTunnel {
             id: Uuid::nil(),
             enabled: false,
+            route_through_mullvad: false,
             routed_prefixes: vec!["192.168.100.0/24".parse().unwrap()],
             peer_allowed_ips: vec!["0.0.0.0/0".parse().unwrap()],
             addresses: vec!["10.0.0.2/24".parse().unwrap()],
@@ -668,6 +669,7 @@ mod tests {
         let reference = CredentialRef::from(&current.home_tunnels[0]);
         let mut updated = current.clone();
         updated.home_tunnels[0].enabled = true;
+        updated.home_tunnels[0].route_through_mullvad = true;
         updated.home_tunnels[0].routed_prefixes = vec!["192.168.101.0/24".parse().unwrap()];
         assert!(
             persister
