@@ -105,7 +105,7 @@ class HomeTunnelInstrumentedTest {
                 }
             }
             ui.assertWaitingForMullvad()
-            captureNestedScreen(token, "run26-wg-route-through-mullvad")
+            captureNestedScreen(token, "run27-wg-route-through-mullvad")
         }
         harness.report("home_nested_settings_passed", token)
     }
@@ -148,12 +148,14 @@ class HomeTunnelInstrumentedTest {
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsOn()
-            onNode(hasText(target.getString(CommonR.string.error_state))).assertIsDisplayed()
+            onNode(hasText(target.getString(CommonR.string.home_tunnel_waiting_for_mullvad)))
+                .assertIsDisplayed()
+            onNode(hasText(target.getString(CommonR.string.error_state))).assertDoesNotExist()
             onNode(hasText(target.getString(CommonR.string.main_wireguard_direct)))
                 .assertDoesNotExist()
             onNode(hasText(target.getString(CommonR.string.main_wireguard_lockdown)))
                 .assertDoesNotExist()
-            captureNestedScreen(token, "run26-main-waiting-for-mullvad")
+            captureNestedScreen(token, "run27-main-dead-flowers")
         }
         harness.report("home_nested_main_passed", token)
     }

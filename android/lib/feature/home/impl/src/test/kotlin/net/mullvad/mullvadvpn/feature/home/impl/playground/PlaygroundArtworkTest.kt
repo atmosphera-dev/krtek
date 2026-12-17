@@ -13,9 +13,21 @@ class PlaygroundArtworkTest {
     fun `frozen artwork should have its own slot between both and star`() {
         val frozen = ArtworkSlot.Frozen
         assertEquals(ArtworkSlot.Both.ordinal + 1, frozen.ordinal)
-        assertEquals(frozen.ordinal + 1, ArtworkSlot.Star.ordinal)
+        assertEquals(frozen.ordinal + 1, ArtworkSlot.WireGuardError.ordinal)
         assertEquals(R.string.main_connection_blocked, frozen.label)
         assertEquals(MascotImage.Frozen.drawable, frozen.drawable)
+    }
+
+    @Test
+    fun `artwork slots should cover every mascot image plus the star`() {
+        val mascotSlots = ArtworkSlot.entries.filterNot { it == ArtworkSlot.Star }
+        assertEquals(MascotImage.entries.size, mascotSlots.size)
+        assertEquals(
+            MascotImage.entries.map { it.drawable }.toSet(),
+            mascotSlots.map { it.drawable }.toSet(),
+        )
+        assertEquals(R.string.playground_wireguard_error, ArtworkSlot.WireGuardError.label)
+        assertEquals(ArtworkSlot.WireGuardError.ordinal + 1, ArtworkSlot.Star.ordinal)
     }
 
     @Test

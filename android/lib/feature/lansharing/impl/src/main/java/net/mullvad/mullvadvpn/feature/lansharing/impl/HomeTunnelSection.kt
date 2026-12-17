@@ -212,7 +212,7 @@ private fun HomeStatusLine(profile: HomeTunnel, state: HomeTunnelState?) {
             state is HomeTunnelState.Connected -> handshakeText(state.lastHandshake)
             state is HomeTunnelState.Connecting -> stringResource(R.string.home_tunnel_connecting)
             state is HomeTunnelState.WaitingForMullvad ->
-                stringResource(R.string.home_tunnel_waiting_for_mullvad)
+                stringResource(CommonR.string.home_tunnel_waiting_for_mullvad)
             state is HomeTunnelState.CarrierFailed ->
                 stringResource(R.string.home_tunnel_connection_error)
             state is HomeTunnelState.CredentialsUnavailable ->

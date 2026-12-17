@@ -25,6 +25,7 @@ internal fun mullvadToggle(status: MainConnectionStatus): MullvadToggle =
         MainConnectionStatus.Disconnecting,
         MainConnectionStatus.Blocking -> MullvadToggle(true, MullvadToggleAction.Disconnect)
         MainConnectionStatus.Disconnected -> MullvadToggle(false, MullvadToggleAction.Connect)
+        MainConnectionStatus.WaitingForMullvad -> MullvadToggle(false, null)
     }
 
 internal enum class MainConnectionStatus(@StringRes val label: Int) {
@@ -35,6 +36,7 @@ internal enum class MainConnectionStatus(@StringRes val label: Int) {
     Blocking(R.string.blocking),
     Blocked(R.string.main_connection_blocked),
     Error(R.string.error_state),
+    WaitingForMullvad(R.string.home_tunnel_waiting_for_mullvad),
 }
 
 internal fun mullvadStatus(state: TunnelState): MainConnectionStatus =
@@ -59,8 +61,8 @@ internal fun wireGuardStatus(enabled: Boolean, state: HomeTunnelState?): MainCon
         when (state) {
             is HomeTunnelState.Connected -> MainConnectionStatus.Connected
             HomeTunnelState.Connecting -> MainConnectionStatus.Connecting
+            HomeTunnelState.WaitingForMullvad -> MainConnectionStatus.WaitingForMullvad
             HomeTunnelState.CarrierFailed,
-            HomeTunnelState.WaitingForMullvad,
             HomeTunnelState.CredentialsUnavailable -> MainConnectionStatus.Error
             HomeTunnelState.Inactive,
             null -> MainConnectionStatus.Disconnected

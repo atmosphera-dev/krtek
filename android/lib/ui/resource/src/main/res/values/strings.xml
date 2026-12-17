@@ -57,6 +57,7 @@
     <string name="playground_wireguard_connected">Connected (WireGuard)</string>
     <string name="playground_both_connected">Connected (both)</string>
     <string name="playground_error_blocked">Error/Blocked</string>
+    <string name="playground_wireguard_error">WireGuard error</string>
     <string name="playground_block_without_vpn">Block connections without VPN</string>
     <string name="playground_show_stars">Show stars</string>
     <string name="playground_reduce_motion">Reduce motion</string>
@@ -133,6 +134,7 @@
     <string name="try_again">Try again</string>
     <string name="blocked_connection">BLOCKED CONNECTION</string>
     <string name="main_connection_blocked">Blocked</string>
+    <string name="home_tunnel_waiting_for_mullvad">Waiting for Mullvad</string>
     <string name="error_state">FAILED TO CONNECT</string>
     <string name="connected">Connected</string>
     <string name="cancel">Cancel</string>
