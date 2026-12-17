@@ -5,6 +5,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotState
+import net.mullvad.mullvadvpn.feature.home.impl.connect.mascotFor
 import net.mullvad.mullvadvpn.feature.home.impl.connect.mullvadStatus
 import net.mullvad.mullvadvpn.feature.home.impl.connect.wireGuardStatus
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -22,6 +25,24 @@ class PlaygroundSimulationTest {
             advanceTimeBy(20_000)
             assertEquals(preset.connections, sim.state.value.connections)
         }
+    }
+
+    @Test
+    fun `should show dead flowers for the WireGuard error preset with Mullvad off`() = runTest {
+        val sim = PlaygroundSimulation(backgroundScope)
+        sim.select(PreviewPreset.WireGuardError)
+        val state = sim.state.value
+        assertEquals(PreviewConnections(wireGuard = PreviewLink.Blocked), state.connections)
+
+        val render = state.previewConnectState()
+        val profile = checkNotNull(render.wireGuard.policy).homeTunnels.single()
+        val wireGuard = wireGuardStatus(profile.enabled, render.wireGuard.carrier)
+        assertEquals(MainConnectionStatus.Error, wireGuard)
+        val deadFlowers = MascotImage.WireGuardError
+        assertEquals(
+            MascotState(deadFlowers, deadFlowers),
+            mascotFor(mullvadStatus(render.tunnelState), wireGuard),
+        )
     }
 
     @Test

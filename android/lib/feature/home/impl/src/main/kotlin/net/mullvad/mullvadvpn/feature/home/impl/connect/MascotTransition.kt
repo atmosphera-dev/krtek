@@ -5,7 +5,10 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Blo
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Blocking
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connecting
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnected
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Error
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.WaitingForMullvad
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 
 internal enum class MascotImage(@DrawableRes val drawable: Int) {
@@ -14,6 +17,7 @@ internal enum class MascotImage(@DrawableRes val drawable: Int) {
     WireGuard(R.drawable.main_mascot_wireguard),
     Both(R.drawable.main_mascot_both),
     Frozen(R.drawable.main_mascot_frozen),
+    WireGuardError(R.drawable.main_mascot_wireguard_error),
 }
 
 internal data class MascotState(val established: MascotImage, val destination: MascotImage) {
@@ -56,7 +60,8 @@ private fun connectionCount(image: MascotImage): Int =
     when (image) {
         MascotImage.Both -> 2
         MascotImage.Mullvad,
-        MascotImage.WireGuard -> 1
+        MascotImage.WireGuard,
+        MascotImage.WireGuardError -> 1
         MascotImage.Disconnected,
         MascotImage.Frozen -> 0
     }
@@ -65,17 +70,19 @@ internal fun mascotFor(
     mullvad: MainConnectionStatus,
     wireGuard: MainConnectionStatus,
 ): MascotState {
-    val frozen =
+    val errorImage =
         when (mullvad) {
             Blocked,
             Blocking,
-            Error -> true
-            Connected,
-            Connecting -> false
-            else -> wireGuard == Error
+            Error -> MascotImage.Frozen
+            Disconnected,
+            Disconnecting ->
+                if (wireGuard == Error || wireGuard == WaitingForMullvad) MascotImage.WireGuardError
+                else null
+            else -> null
         }
-    if (frozen) {
-        return MascotState(MascotImage.Frozen, MascotImage.Frozen)
+    if (errorImage != null) {
+        return MascotState(errorImage, errorImage)
     }
     return MascotState(
         established = mascotImage(mullvad == Connected, wireGuard == Connected),

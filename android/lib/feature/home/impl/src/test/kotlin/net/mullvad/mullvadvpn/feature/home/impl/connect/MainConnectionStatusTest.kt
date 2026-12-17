@@ -6,6 +6,7 @@ import kotlin.test.assertNull
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnected
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.WaitingForMullvad
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
 import net.mullvad.mullvadvpn.lib.model.ErrorState
 import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
@@ -72,13 +73,25 @@ class MainConnectionStatusTest {
     }
 
     @Test
-    fun `should show waiting WireGuard as an error without a traffic note`() {
+    fun `should label waiting WireGuard without changing the hero or traffic note`() {
         val waiting = HomeTunnelState.WaitingForMullvad
         val status = wireGuardStatus(true, waiting)
-        assertEquals(MainConnectionStatus.Error, status)
+        assertEquals(WaitingForMullvad, status)
+        assertEquals(R.string.home_tunnel_waiting_for_mullvad, status.label)
         assertEquals(Disconnected, wireGuardStatus(false, waiting))
+        assertEquals(R.string.disconnected, statusText(Disconnected, status))
+        assertNull(connectionNames(Disconnected, status))
         assertNull(wireGuardTrafficNote(Disconnected, status, false))
         assertNull(wireGuardTrafficNote(Disconnected, status, true))
+        assertEquals(MullvadToggle(false, null), mullvadToggle(status))
+        assertEquals(
+            MainConnectionStatus.Error,
+            wireGuardStatus(true, HomeTunnelState.CarrierFailed),
+        )
+        assertEquals(
+            MainConnectionStatus.Error,
+            wireGuardStatus(true, HomeTunnelState.CredentialsUnavailable),
+        )
     }
 
     @Test

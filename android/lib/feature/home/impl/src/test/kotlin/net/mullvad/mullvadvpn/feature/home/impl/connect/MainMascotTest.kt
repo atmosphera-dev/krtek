@@ -10,11 +10,13 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Con
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Error
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.WaitingForMullvad
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Both
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Disconnected as Idle
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Frozen
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Mullvad
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.WireGuard
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.WireGuardError
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeBand.BottomHalf
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeBand.FullHeight
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.BottomToTop
@@ -43,7 +45,7 @@ class MainMascotTest {
     @Test
     fun `should apply the helmet only to normal built-in artwork`() {
         val helmet = R.drawable.main_mascot_helmet_sky_blue
-        for (image in listOf(Idle, Mullvad, WireGuard, Both)) {
+        for (image in listOf(Idle, Mullvad, WireGuard, Both, WireGuardError)) {
             assertTrue(
                 shouldApplyMascotHelmet(image, helmet, hasCustomOverride = false),
                 image.name,
@@ -83,11 +85,33 @@ class MainMascotTest {
     }
 
     @Test
-    fun `should freeze for a WireGuard error only when Mullvad is not active`() {
-        assertEquals(MascotState(Frozen, Frozen), mascotFor(Disconnected, Error))
-        assertEquals(MascotState(Frozen, Frozen), mascotFor(Disconnecting, Error))
-        assertEquals(MascotState(Mullvad, Mullvad), mascotFor(Connected, Error))
-        assertEquals(MascotState(Idle, Mullvad), mascotFor(Connecting, Error))
+    fun `should show dead flowers for a WireGuard error or wait with Mullvad off`() {
+        for (wireGuard in listOf(Error, WaitingForMullvad)) {
+            assertEquals(
+                MascotState(WireGuardError, WireGuardError),
+                mascotFor(Disconnected, wireGuard),
+            )
+            assertEquals(
+                MascotState(WireGuardError, WireGuardError),
+                mascotFor(Disconnecting, wireGuard),
+            )
+            assertEquals(MascotState(Mullvad, Mullvad), mascotFor(Connected, wireGuard))
+            assertEquals(MascotState(Idle, Mullvad), mascotFor(Connecting, wireGuard))
+        }
+    }
+
+    @Test
+    fun `should wipe dead flowers in from below and out from above within the bottom half`() {
+        val disconnected = mascotFor(Disconnected, Disconnected)
+        val waiting = mascotFor(Disconnected, WaitingForMullvad)
+        assertEquals(
+            MascotTransition(Idle, WireGuardError, MascotWipeMode.Once, BottomToTop, BottomHalf),
+            transitionFor(disconnected, waiting),
+        )
+        assertEquals(
+            MascotTransition(WireGuardError, Idle, MascotWipeMode.Once, TopToBottom, BottomHalf),
+            transitionFor(waiting, disconnected),
+        )
     }
 
     @Test
@@ -159,7 +183,7 @@ class MainMascotTest {
 
     @Test
     fun `should limit normal wipes to the bottom half and keep frozen wipes full height`() {
-        val normal = listOf(Idle, Mullvad, WireGuard, Both)
+        val normal = listOf(Idle, Mullvad, WireGuard, Both, WireGuardError)
         for (from in normal) {
             for (to in normal) {
                 assertWipeBand(from, to, BottomHalf)
@@ -180,12 +204,15 @@ class MainMascotTest {
             setOf(
                 Both to Mullvad,
                 Both to WireGuard,
+                Both to WireGuardError,
                 Both to Idle,
                 Both to Frozen,
                 Mullvad to Idle,
                 Mullvad to Frozen,
                 WireGuard to Idle,
                 WireGuard to Frozen,
+                WireGuardError to Idle,
+                WireGuardError to Frozen,
             )
         for (from in MascotImage.entries) {
             for (to in MascotImage.entries) {

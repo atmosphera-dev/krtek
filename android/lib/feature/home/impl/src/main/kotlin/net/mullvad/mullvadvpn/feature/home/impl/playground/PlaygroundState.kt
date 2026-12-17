@@ -52,6 +52,10 @@ internal enum class PreviewPreset(@StringRes val label: Int, val connections: Pr
         PreviewConnections(PreviewLink.Connected, PreviewLink.Connected),
     ),
     Blocked(R.string.playground_error_blocked, PreviewConnections(mullvad = PreviewLink.Blocked)),
+    WireGuardError(
+        R.string.playground_wireguard_error,
+        PreviewConnections(wireGuard = PreviewLink.Blocked),
+    ),
 }
 
 internal const val MinConnectingSeconds = 0.5f
