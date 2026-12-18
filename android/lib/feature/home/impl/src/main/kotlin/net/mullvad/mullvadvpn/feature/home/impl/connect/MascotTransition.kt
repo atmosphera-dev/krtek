@@ -163,9 +163,3 @@ internal fun transitionFor(previous: MascotState, next: MascotState): MascotTran
         band = wipeBand(from, next.destination),
     )
 }
-
-internal fun showMascotStars(
-    state: MascotState,
-    previewEnabled: Boolean,
-    reduceMotion: Boolean,
-): Boolean = state.connecting && previewEnabled && !reduceMotion

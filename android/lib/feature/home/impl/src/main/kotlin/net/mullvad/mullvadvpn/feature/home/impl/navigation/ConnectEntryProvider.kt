@@ -6,9 +6,7 @@ import net.mullvad.mullvadvpn.core.NavKey2
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.core.animation.homeTransition
 import net.mullvad.mullvadvpn.feature.home.api.ConnectNavKey
-import net.mullvad.mullvadvpn.feature.home.api.PlaygroundNavKey
 import net.mullvad.mullvadvpn.feature.home.impl.connect.Connect
-import net.mullvad.mullvadvpn.feature.home.impl.playground.Playground
 import net.mullvad.mullvadvpn.feature.login.api.LoginNavKey
 
 fun EntryProviderScope<NavKey2>.homeEntry(navigator: Navigator) {
@@ -25,7 +23,6 @@ fun EntryProviderScope<NavKey2>.homeEntry(navigator: Navigator) {
         )
     }
 
-    entry<PlaygroundNavKey> { Playground(navigator) }
     android16UpgradeInfoEntry(navigator)
     deviceRevokedEntry(navigator)
     deviceNameInfoEntry(navigator)

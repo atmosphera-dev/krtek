@@ -1,31 +1,13 @@
-import utilities.appVersionProvider
-
 plugins {
     alias(libs.plugins.mullvad.android.library)
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.mullvad.unit.test)
 }
 
-val appVersion = appVersionProvider.get()
-
 android {
     namespace = "net.mullvad.mullvadvpn.lib.ui.resource"
 
-    sourceSets {
-        getByName("main") {
-            when {
-                appVersion.isDev -> {
-                    res.directories += "src/main/res-dev"
-                }
-                appVersion.isAlpha -> {
-                    res.directories += "src/main/res-alpha"
-                }
-                else -> {
-                    res.directories += "src/main/res-release"
-                }
-            }
-        }
-    }
+    sourceSets { getByName("main") { res.directories += "src/main/res-release" } }
 }
 
 dependencies {

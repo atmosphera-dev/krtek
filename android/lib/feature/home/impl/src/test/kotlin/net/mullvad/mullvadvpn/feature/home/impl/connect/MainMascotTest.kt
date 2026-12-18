@@ -45,17 +45,8 @@ class MainMascotTest {
     fun `should apply the helmet only to normal built-in artwork`() {
         val helmet = R.drawable.main_mascot_helmet_sky_blue
         for (image in MascotImage.entries) {
-            assertEquals(
-                image !in frozen,
-                shouldApplyMascotHelmet(image, helmet, hasCustomOverride = false),
-                image.name,
-            )
-            assertFalse(
-                shouldApplyMascotHelmet(image, helmet, hasCustomOverride = true),
-                image.name,
-            )
-            assertFalse(shouldApplyMascotHelmet(image, null, hasCustomOverride = false), image.name)
-            assertFalse(shouldApplyMascotHelmet(image, null, hasCustomOverride = true), image.name)
+            assertEquals(image !in frozen, shouldApplyMascotHelmet(image, helmet), image.name)
+            assertFalse(shouldApplyMascotHelmet(image, null), image.name)
         }
     }
 
@@ -272,13 +263,11 @@ class MainMascotTest {
     }
 
     @Test
-    fun `should show stars only when preview opts in and connects without reduced motion`() {
-        val pending = MascotState(Idle, Mullvad)
-        val connected = MascotState(Mullvad, Mullvad)
-        assertFalse(showMascotStars(pending, previewEnabled = false, reduceMotion = false))
-        assertFalse(showMascotStars(pending, previewEnabled = true, reduceMotion = true))
-        assertFalse(showMascotStars(connected, previewEnabled = true, reduceMotion = false))
-        assertTrue(showMascotStars(pending, previewEnabled = true, reduceMotion = false))
+    fun `should round the remaining wipe duration at normal speed`() {
+        assertEquals(1600, remainingMascotWipeMillis(0f))
+        assertEquals(800, remainingMascotWipeMillis(0.5f))
+        assertEquals(320, remainingMascotWipeMillis(0.8001f))
+        assertEquals(0, remainingMascotWipeMillis(1f))
     }
 
     @Test

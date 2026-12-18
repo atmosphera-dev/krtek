@@ -110,7 +110,6 @@ internal fun MainConnectionHero(
     mullvad: MainConnectionStatus,
     wireGuard: MainConnectionStatus,
     compact: Boolean,
-    preview: MascotPreview? = null,
     onOpenWireGuardPortSettings: () -> Unit = {},
 ) {
     val status = statusText(mullvad, wireGuard)
@@ -124,7 +123,7 @@ internal fun MainConnectionHero(
             Modifier.fillMaxWidth().height(if (compact) 148.dp else 206.dp),
             contentAlignment = Alignment.Center,
         ) {
-            MainMascot(mascotFor(mullvad, wireGuard), preview)
+            MainMascot(mascotFor(mullvad, wireGuard))
         }
         Text(
             stringResource(status),
@@ -173,10 +172,7 @@ internal fun MainConnectionHero(
 }
 
 @Composable
-internal fun MainBlockedWhileConnecting(
-    detail: Int = R.string.main_blocked_while_connecting_detail,
-    reduceMotion: Boolean = false,
-) {
+internal fun MainBlockedWhileConnecting() {
     val pink = MaterialTheme.colorScheme.error
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -199,27 +195,17 @@ internal fun MainBlockedWhileConnecting(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        stringResource(detail),
+                        stringResource(R.string.main_blocked_while_connecting_detail),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            val indicator = Modifier.fillMaxWidth().testTag(CIRCULAR_PROGRESS_INDICATOR_TEST_TAG)
-            if (reduceMotion) {
-                LinearProgressIndicator(
-                    progress = { 0f },
-                    modifier = indicator,
-                    color = pink,
-                    trackColor = pink.copy(alpha = 0.12f),
-                )
-            } else {
-                LinearProgressIndicator(
-                    indicator,
-                    color = pink,
-                    trackColor = pink.copy(alpha = 0.12f),
-                )
-            }
+            LinearProgressIndicator(
+                Modifier.fillMaxWidth().testTag(CIRCULAR_PROGRESS_INDICATOR_TEST_TAG),
+                color = pink,
+                trackColor = pink.copy(alpha = 0.12f),
+            )
         }
     }
 }

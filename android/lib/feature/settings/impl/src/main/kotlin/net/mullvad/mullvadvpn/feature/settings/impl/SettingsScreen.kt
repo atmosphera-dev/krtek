@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
@@ -47,7 +46,6 @@ import net.mullvad.mullvadvpn.feature.appearance.api.AppearanceNavKey
 import net.mullvad.mullvadvpn.feature.appinfo.api.AppInfoNavKey
 import net.mullvad.mullvadvpn.feature.autoconnect.api.AutoConnectNavKey
 import net.mullvad.mullvadvpn.feature.daita.api.DaitaNavKey
-import net.mullvad.mullvadvpn.feature.home.api.PlaygroundNavKey
 import net.mullvad.mullvadvpn.feature.lansharing.api.LocalNetworkSharingNavKey
 import net.mullvad.mullvadvpn.feature.lansharing.api.SplitDnsNavKey
 import net.mullvad.mullvadvpn.feature.lansharing.api.WireGuardSettingsNavKey
@@ -92,7 +90,6 @@ internal enum class SettingsRow(
     val url: String? = null,
     val tag: String? = null,
 ) {
-    Playground(R.string.playground, Icons.Rounded.Science, PlaygroundNavKey),
     Mullvad(
         R.string.mullvad_settings,
         Icons.Rounded.Tune,
@@ -146,7 +143,6 @@ internal enum class SettingsRow(
 internal data class SettingsGroup(val heading: Int?, val rows: List<SettingsRow>)
 
 internal fun settingsGroups(state: SettingsUiState): List<SettingsGroup> = buildList {
-    add(SettingsGroup(null, listOf(SettingsRow.Playground)))
     add(SettingsGroup(R.string.settings_mullvad_section, mullvadRows(state.isLoggedIn)))
     add(
         SettingsGroup(
