@@ -112,6 +112,49 @@ class PlaygroundSimulationTest {
     }
 
     @Test
+    fun `should render every settled combination selected through the preview chips`() = runTest {
+        val rows =
+            mapOf(
+                null to
+                    listOf(
+                        MascotImage.Disconnected,
+                        MascotImage.WireGuard,
+                        MascotImage.WireGuardError,
+                    ),
+                PreviewPreset.MullvadConnected to
+                    listOf(
+                        MascotImage.Mullvad,
+                        MascotImage.Both,
+                        MascotImage.MullvadWireGuardError,
+                    ),
+                PreviewPreset.MullvadBlocked to
+                    listOf(
+                        MascotImage.Frozen,
+                        MascotImage.FrozenWireGuard,
+                        MascotImage.FrozenWireGuardError,
+                    ),
+            )
+        val columns = listOf(null, PreviewPreset.WireGuardConnected, PreviewPreset.WireGuardError)
+        for ((mullvad, images) in rows) {
+            for ((wireGuard, image) in columns.zip(images)) {
+                val sim = PlaygroundSimulation(backgroundScope)
+                mullvad?.let(sim::select)
+                wireGuard?.let(sim::select)
+                val render = sim.state.value.previewConnectState()
+                val home = checkNotNull(render.wireGuard.policy).homeTunnels.single()
+                assertEquals(
+                    MascotState(image, image),
+                    mascotFor(
+                        mullvadStatus(render.tunnelState),
+                        wireGuardStatus(home.enabled, render.wireGuard.carrier),
+                    ),
+                    "$mullvad / $wireGuard",
+                )
+            }
+        }
+    }
+
+    @Test
     fun `switches should connect independently and cancel when turned off`() = runTest {
         val sim = PlaygroundSimulation(backgroundScope)
         sim.setConnectingSeconds(0.5f)

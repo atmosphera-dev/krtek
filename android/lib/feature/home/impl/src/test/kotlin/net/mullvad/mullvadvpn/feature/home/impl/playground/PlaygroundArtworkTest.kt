@@ -27,7 +27,27 @@ class PlaygroundArtworkTest {
             mascotSlots.map { it.drawable }.toSet(),
         )
         assertEquals(R.string.playground_wireguard_error, ArtworkSlot.WireGuardError.label)
-        assertEquals(ArtworkSlot.WireGuardError.ordinal + 1, ArtworkSlot.Star.ordinal)
+        assertEquals(ArtworkSlot.entries.last(), ArtworkSlot.Star)
+    }
+
+    @Test
+    fun `combined artwork should have distinct labels and matching drawables`() {
+        assertEquals(
+            mapOf(
+                R.string.playground_artwork_mullvad_wireguard_error to
+                    MascotImage.MullvadWireGuardError.drawable,
+                R.string.playground_artwork_blocked_wireguard to
+                    MascotImage.FrozenWireGuard.drawable,
+                R.string.playground_artwork_blocked_wireguard_error to
+                    MascotImage.FrozenWireGuardError.drawable,
+            ),
+            listOf(
+                    ArtworkSlot.MullvadWireGuardError,
+                    ArtworkSlot.FrozenWireGuard,
+                    ArtworkSlot.FrozenWireGuardError,
+                )
+                .associate { it.label to it.drawable },
+        )
     }
 
     @Test
