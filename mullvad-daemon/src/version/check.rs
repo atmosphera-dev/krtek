@@ -31,11 +31,23 @@ const VERSION_INFO_FILENAME: &str = "version-info.json";
 static APP_VERSION: LazyLock<Version> =
     LazyLock::new(|| Version::from_str(mullvad_version::VERSION).unwrap());
 static CHECK_ENABLED: LazyLock<bool> = LazyLock::new(|| {
-    !APP_VERSION.is_dev()
-        || std::env::var("MULLVAD_ENABLE_DEV_UPDATES")
-            .map(|v| v != "0")
-            .unwrap_or(false)
+    version_check_enabled(
+        cfg!(target_os = "android"),
+        APP_VERSION.is_dev(),
+        std::env::var("MULLVAD_ENABLE_DEV_UPDATES").ok().as_deref(),
+    )
 });
+
+fn version_check_enabled(
+    is_android: bool,
+    is_dev: bool,
+    dev_updates_override: Option<&str>,
+) -> bool {
+    if is_android {
+        return false;
+    }
+    !is_dev || dev_updates_override.is_some_and(|value| value != "0")
+}
 
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -182,16 +194,19 @@ impl VersionUpdaterInner {
         update: UpdateContext,
         api: ApiContext,
     ) {
-        // If this is a dev build, there's no need to pester the API for version checks.
         if !*CHECK_ENABLED {
+            #[cfg(not(target_os = "android"))]
             log::warn!(
                 "Not checking for updates because this is a development build and MULLVAD_ENABLE_DEV_UPDATES is not set"
             );
-            // Send the initial dev cache so the router has a version immediately
-            let _ = update.update_sender.send(dev_version_cache());
-            // Respond to every refresh request with the same dev cache
+            // Publish local version information immediately and again on refresh.
+            let _ = update
+                .update_sender
+                .send(unchecked_version_cache(cfg!(target_os = "android")));
             while let Some(()) = refresh_rx.next().await {
-                let _ = update.update_sender.send(dev_version_cache());
+                let _ = update
+                    .update_sender
+                    .send(unchecked_version_cache(cfg!(target_os = "android")));
             }
             return;
         }
@@ -515,7 +530,7 @@ async fn load_cache(cache_path: &PathBuf) -> Option<VersionCache> {
 
 async fn try_load_cache(cache_path: &PathBuf) -> Result<VersionCache, Error> {
     if !*CHECK_ENABLED {
-        return Ok(dev_version_cache());
+        return Ok(unchecked_version_cache(cfg!(target_os = "android")));
     }
 
     log::debug!("Loading version check cache from {}", cache_path.display());
@@ -538,10 +553,11 @@ fn cache_is_stale(cache: &VersionCache, current_version: &Version) -> bool {
     &cache.cache_version != current_version
 }
 
-fn dev_version_cache() -> VersionCache {
+fn unchecked_version_cache(is_android: bool) -> VersionCache {
     VersionCache {
         cache_version: mullvad_version::VERSION.parse().unwrap(),
-        current_version_supported: false,
+        // Mullvad's version catalog does not describe Krtek's Android releases.
+        current_version_supported: is_android,
         #[cfg(not(target_os = "android"))]
         version_info: VersionInfo {
             stable: Metadata {
@@ -570,6 +586,33 @@ mod test {
     use futures::SinkExt;
 
     use super::*;
+
+    #[test]
+    fn android_version_check_is_disabled_even_with_override() {
+        for is_dev in [false, true] {
+            for override_value in [None, Some("0"), Some("1")] {
+                assert!(!version_check_enabled(true, is_dev, override_value));
+            }
+        }
+    }
+
+    #[test]
+    fn desktop_version_check_is_enabled_for_release_or_dev_opt_in() {
+        assert!(version_check_enabled(false, false, None));
+        assert!(version_check_enabled(false, false, Some("0")));
+        assert!(!version_check_enabled(false, true, None));
+        assert!(!version_check_enabled(false, true, Some("0")));
+        assert!(version_check_enabled(false, true, Some("1")));
+        assert!(version_check_enabled(false, true, Some("")));
+    }
+
+    #[test]
+    fn unchecked_android_version_is_reported_as_supported() {
+        let cache = unchecked_version_cache(true);
+        assert!(cache.current_version_supported);
+        assert_eq!(cache.cache_version, *APP_VERSION);
+        assert!(!unchecked_version_cache(false).current_version_supported);
+    }
 
     /// Test whether mismatching version caches are ignored.
     /// This prevents old versions from being suggested as updates,
@@ -638,7 +681,7 @@ mod test {
         let checker = VersionUpdaterInner {
             last_app_version_info: Some(VersionCache {
                 last_platform_header_check: SystemTime::now() + Duration::from_secs(1),
-                ..dev_version_cache()
+                ..unchecked_version_cache(false)
             }),
         };
         assert!(should_include_platform_headers(
@@ -653,7 +696,7 @@ mod test {
             last_app_version_info: Some(VersionCache {
                 last_platform_header_check: SystemTime::now() - PLATFORM_HEADER_INTERVAL
                     + Duration::from_secs(1),
-                ..dev_version_cache()
+                ..unchecked_version_cache(false)
             }),
         };
         assert!(!should_include_platform_headers(
@@ -667,7 +710,7 @@ mod test {
         let checker = VersionUpdaterInner {
             last_app_version_info: Some(VersionCache {
                 last_platform_header_check: SystemTime::now() - PLATFORM_HEADER_INTERVAL,
-                ..dev_version_cache()
+                ..unchecked_version_cache(false)
             }),
         };
         assert!(should_include_platform_headers(
@@ -685,14 +728,14 @@ mod test {
             last_platform_header_check: SystemTime::now() - PLATFORM_HEADER_INTERVAL,
             current_version_supported: true,
             metadata_version: 11,
-            ..dev_version_cache()
+            ..unchecked_version_cache(false)
         };
         let new_cache = VersionCache {
             last_platform_header_check: SystemTime::now(),
             etag: Some("etag2".to_owned()),
             current_version_supported: false,
             metadata_version: 11,
-            ..dev_version_cache()
+            ..unchecked_version_cache(false)
         };
 
         let mut checker = VersionUpdaterInner {
@@ -717,14 +760,14 @@ mod test {
             last_platform_header_check: SystemTime::now() - PLATFORM_HEADER_INTERVAL,
             current_version_supported: true,
             metadata_version: 11,
-            ..dev_version_cache()
+            ..unchecked_version_cache(false)
         };
         let new_cache = VersionCache {
             last_platform_header_check: SystemTime::now(),
             etag: Some("etag2".to_owned()),
             current_version_supported: false,
             metadata_version: 12,
-            ..dev_version_cache()
+            ..unchecked_version_cache(false)
         };
 
         let mut checker = VersionUpdaterInner {
@@ -741,7 +784,7 @@ mod test {
     #[tokio::test(start_paused = true)]
     async fn test_version_check_run() {
         let checker = VersionUpdaterInner {
-            last_app_version_info: Some(dev_version_cache()),
+            last_app_version_info: Some(unchecked_version_cache(false)),
         };
 
         let updated = Arc::new(AtomicBool::new(false));
@@ -783,7 +826,7 @@ mod test {
         let checker = VersionUpdaterInner {
             last_app_version_info: Some(VersionCache {
                 last_platform_header_check: SystemTime::now() - Duration::from_secs(1),
-                ..dev_version_cache()
+                ..unchecked_version_cache(false)
             }),
         };
 

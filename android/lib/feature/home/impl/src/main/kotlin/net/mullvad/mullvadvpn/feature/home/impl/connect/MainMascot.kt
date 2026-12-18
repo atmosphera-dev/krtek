@@ -28,10 +28,10 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.res.painterResource
+import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.BottomToTop
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeDirection.TopToBottom
 import net.mullvad.mullvadvpn.lib.ui.resource.R
@@ -42,11 +42,11 @@ private const val MaskFeather = 0.16f
 
 internal data class MascotMask(val start: Float, val end: Float)
 
-internal fun shouldApplyMascotHelmet(
-    image: MascotImage,
-    helmetRes: Int?,
-    hasCustomOverride: Boolean,
-): Boolean = helmetRes != null && !image.isFrozen && !hasCustomOverride
+internal fun shouldApplyMascotHelmet(image: MascotImage, helmetRes: Int?): Boolean =
+    helmetRes != null && !image.isFrozen
+
+internal fun remainingMascotWipeMillis(progress: Float): Int =
+    ((1f - progress) * RevealMillis).roundToInt()
 
 internal fun mascotRevealMask(
     progress: Float,
@@ -65,38 +65,28 @@ internal fun mascotRevealMask(
 }
 
 @Composable
-internal fun MainMascot(state: MascotState, preview: MascotPreview? = null) {
+internal fun MainMascot(state: MascotState) {
     val motion = remember { MascotMotion(state) }
-    val reduceMotion = preview?.reduceMotion
-    val speed = preview?.speed ?: 1f
-    LaunchedEffect(state, reduceMotion, speed) {
-        if (reduceMotion == null) {
-            val durationScale = currentCoroutineContext()[MotionDurationScale]
-            snapshotFlow { durationScale?.scaleFactor == 0f }
-                .collectLatest { motion.moveTo(state, it, speed) }
-        } else {
-            withContext(PreviewMotionDurationScale) { motion.moveTo(state, reduceMotion, speed) }
-        }
+    LaunchedEffect(state) {
+        val durationScale = currentCoroutineContext()[MotionDurationScale]
+        snapshotFlow { durationScale?.scaleFactor == 0f }.collectLatest { motion.moveTo(state, it) }
     }
     val artwork = painterResource(R.drawable.main_mascot_disconnected).intrinsicSize
     val helmetRes = LocalAppMascotHelmet.current
     val helmetPainter = helmetRes?.let { painterResource(it) }
     Box(Modifier.aspectRatio(artwork.width / artwork.height, matchHeightConstraintsFirst = true)) {
         val pass = motion.pass
-        val from = if (reduceMotion == true) state.destination else pass.spec.from
-        val to = if (reduceMotion == true) state.destination else pass.spec.to
-        val toLayer = mascotLayer(to, preview, helmetRes, helmetPainter)
+        val from = pass.spec.from
+        val to = pass.spec.to
+        val toLayer = mascotLayer(to, helmetRes, helmetPainter)
         MascotWipe(
-            if (from == to) toLayer else mascotLayer(from, preview, helmetRes, helmetPainter),
+            if (from == to) toLayer else mascotLayer(from, helmetRes, helmetPainter),
             toLayer,
             pass.spec.direction,
             pass.spec.band,
             Modifier.matchParentSize(),
         ) {
             if (from == to) 1f else pass.reveal.value
-        }
-        if (preview != null && showMascotStars(state, preview.showStars, preview.reduceMotion)) {
-            OrbitingStarsPlaceholder(Modifier.matchParentSize(), preview)
         }
     }
 }
@@ -106,16 +96,13 @@ private data class MascotLayer(val painter: Painter, val helmet: Painter?)
 @Composable
 private fun mascotLayer(
     image: MascotImage,
-    preview: MascotPreview?,
     helmetRes: Int?,
     helmetPainter: Painter?,
-): MascotLayer {
-    val customPainter = preview?.artwork?.painter(image.drawable)
-    return MascotLayer(
-        customPainter ?: painterResource(image.drawable),
-        helmetPainter.takeIf { shouldApplyMascotHelmet(image, helmetRes, customPainter != null) },
+): MascotLayer =
+    MascotLayer(
+        painterResource(image.drawable),
+        helmetPainter.takeIf { shouldApplyMascotHelmet(image, helmetRes) },
     )
-}
 
 @Composable
 private fun MascotWipe(
@@ -162,7 +149,7 @@ private class MascotMotion(initial: MascotState) {
         )
         private set
 
-    suspend fun moveTo(state: MascotState, reduceMotion: Boolean, speed: Float) {
+    suspend fun moveTo(state: MascotState, reduceMotion: Boolean) {
         val transition = transitionFor(previous, state)
         val looping = transition.mode == MascotWipeMode.Loop
         val keepPass = shouldKeepActivePass(pass.spec, transition, previous == state)
@@ -189,7 +176,7 @@ private class MascotMotion(initial: MascotState) {
                         )
                     )
             }
-            if (pass.spec.from != pass.spec.to) pass.play(looping, speed)
+            if (pass.spec.from != pass.spec.to) pass.play(looping)
         }
     }
 }
@@ -197,9 +184,9 @@ private class MascotMotion(initial: MascotState) {
 private class MascotPass(val spec: MascotPassSpec) {
     val reveal = Animatable(0f)
 
-    suspend fun play(looping: Boolean, speed: Float) {
+    suspend fun play(looping: Boolean) {
         do {
-            finishWipe(speed)
+            finishWipe()
             if (!looping) return
             // Keep even an immediately-completed pass frame-bound while motion settings change.
             withFrameNanos {}
@@ -207,8 +194,8 @@ private class MascotPass(val spec: MascotPassSpec) {
         } while (currentCoroutineContext().isActive)
     }
 
-    private suspend fun finishWipe(speed: Float) {
-        val remaining = scaledMillis((1f - reveal.value) * RevealMillis, speed)
+    private suspend fun finishWipe() {
+        val remaining = remainingMascotWipeMillis(reveal.value)
         if (remaining == 0) reveal.snapTo(1f)
         else reveal.animateTo(1f, tween(remaining, easing = LinearEasing))
     }
