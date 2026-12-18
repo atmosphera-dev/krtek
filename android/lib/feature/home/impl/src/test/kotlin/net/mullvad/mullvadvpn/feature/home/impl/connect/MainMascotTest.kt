@@ -14,7 +14,10 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Wai
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Both
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Disconnected as Idle
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Frozen
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.FrozenWireGuard
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.FrozenWireGuardError
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Mullvad
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.MullvadWireGuardError
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.WireGuard
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.WireGuardError
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotWipeBand.BottomHalf
@@ -25,13 +28,7 @@ import net.mullvad.mullvadvpn.lib.ui.resource.R
 import org.junit.jupiter.api.Test
 
 class MainMascotTest {
-    private val settled =
-        mapOf(
-            (Disconnected to Disconnected) to Idle,
-            (Connected to Disconnected) to Mullvad,
-            (Disconnected to Connected) to WireGuard,
-            (Connected to Connected) to Both,
-        )
+    private val frozen = setOf(Frozen, FrozenWireGuard, FrozenWireGuardError)
 
     private val connecting =
         mapOf(
@@ -40,19 +37,19 @@ class MainMascotTest {
             (Connecting to Connecting) to (Idle to Both),
             (Connected to Connecting) to (Mullvad to Both),
             (Connecting to Connected) to (WireGuard to Both),
+            (Connecting to Error) to (WireGuardError to MullvadWireGuardError),
+            (Blocked to Connecting) to (Frozen to FrozenWireGuard),
         )
 
     @Test
     fun `should apply the helmet only to normal built-in artwork`() {
         val helmet = R.drawable.main_mascot_helmet_sky_blue
-        for (image in listOf(Idle, Mullvad, WireGuard, Both, WireGuardError)) {
-            assertTrue(
+        for (image in MascotImage.entries) {
+            assertEquals(
+                image !in frozen,
                 shouldApplyMascotHelmet(image, helmet, hasCustomOverride = false),
                 image.name,
             )
-        }
-        assertFalse(shouldApplyMascotHelmet(Frozen, helmet, hasCustomOverride = false))
-        for (image in MascotImage.entries) {
             assertFalse(
                 shouldApplyMascotHelmet(image, helmet, hasCustomOverride = true),
                 image.name,
@@ -64,40 +61,56 @@ class MainMascotTest {
 
     @Test
     fun `should pick established and destination artwork for every state`() {
-        for ((links, image) in settled) {
-            assertEquals(MascotState(image, image), mascotFor(links.first, links.second))
-        }
-        for ((links, images) in connecting) {
-            assertEquals(
-                MascotState(images.first, images.second),
-                mascotFor(links.first, links.second),
+        val off = listOf(Idle, WireGuard, WireGuardError)
+        val connected = listOf(Mullvad, Both, MullvadWireGuardError)
+        val blocked = listOf(Frozen, FrozenWireGuard, FrozenWireGuardError)
+        val mullvadRows =
+            mapOf(
+                Disconnected to (off to off),
+                Disconnecting to (off to off),
+                WaitingForMullvad to (off to off),
+                Connecting to (off to connected),
+                Connected to (connected to connected),
+                Blocked to (blocked to blocked),
+                Blocking to (blocked to blocked),
+                Error to (blocked to blocked),
             )
-        }
-    }
-
-    @Test
-    fun `should freeze when Mullvad blocks or fails regardless of WireGuard status`() {
-        for (mullvad in listOf(Blocked, Blocking, Error)) {
+        val wireGuardColumns =
+            mapOf(
+                Disconnected to (0 to 0),
+                Disconnecting to (0 to 0),
+                Blocking to (0 to 0),
+                Blocked to (0 to 0),
+                Connecting to (0 to 1),
+                Connected to (1 to 1),
+                Error to (2 to 2),
+                WaitingForMullvad to (2 to 2),
+            )
+        for (mullvad in MainConnectionStatus.entries) {
+            val (established, destination) = mullvadRows.getValue(mullvad)
             for (wireGuard in MainConnectionStatus.entries) {
-                assertEquals(MascotState(Frozen, Frozen), mascotFor(mullvad, wireGuard))
+                val (from, to) = wireGuardColumns.getValue(wireGuard)
+                assertEquals(
+                    MascotState(established[from], destination[to]),
+                    mascotFor(mullvad, wireGuard),
+                    "$mullvad / $wireGuard",
+                )
             }
         }
     }
 
     @Test
-    fun `should show dead flowers for a WireGuard error or wait with Mullvad off`() {
-        for (wireGuard in listOf(Error, WaitingForMullvad)) {
-            assertEquals(
-                MascotState(WireGuardError, WireGuardError),
-                mascotFor(Disconnected, wireGuard),
-            )
-            assertEquals(
-                MascotState(WireGuardError, WireGuardError),
-                mascotFor(Disconnecting, wireGuard),
-            )
-            assertEquals(MascotState(Mullvad, Mullvad), mascotFor(Connected, wireGuard))
-            assertEquals(MascotState(Idle, Mullvad), mascotFor(Connecting, wireGuard))
-        }
+    fun `should have one image per visual pair`() {
+        val visualPairs =
+            MullvadVisual.entries.flatMap { mullvad ->
+                WireGuardVisual.entries.map { wireGuard -> mullvad to wireGuard }
+            }
+        assertEquals(visualPairs.size, MascotImage.entries.size)
+        assertEquals(
+            visualPairs.toSet(),
+            MascotImage.entries.map { it.mullvad to it.wireGuard }.toSet(),
+        )
+        assertEquals(frozen, MascotImage.entries.filter { it.isFrozen }.toSet())
     }
 
     @Test
@@ -182,16 +195,13 @@ class MainMascotTest {
     }
 
     @Test
-    fun `should limit normal wipes to the bottom half and keep frozen wipes full height`() {
-        val normal = listOf(Idle, Mullvad, WireGuard, Both, WireGuardError)
-        for (from in normal) {
-            for (to in normal) {
-                assertWipeBand(from, to, BottomHalf)
+    fun `should wipe the full height only across the frozen boundary`() {
+        for (from in MascotImage.entries) {
+            for (to in MascotImage.entries) {
+                val band = if ((from in frozen) == (to in frozen)) BottomHalf else FullHeight
+                assertWipeBand(from, to, band)
             }
-            assertWipeBand(from, Frozen, FullHeight)
-            assertWipeBand(Frozen, from, FullHeight)
         }
-        assertWipeBand(Frozen, Frozen, FullHeight)
         assertEquals(0.5f, BottomHalf.startY)
         assertEquals(1f, BottomHalf.endY)
         assertEquals(0f, FullHeight.startY)
@@ -200,27 +210,25 @@ class MainMascotTest {
 
     @Test
     fun `should wipe down when dropping a connection or wilting flowers`() {
-        val dropping =
-            setOf(
-                Both to Mullvad,
-                Both to WireGuard,
-                Both to WireGuardError,
-                Both to Idle,
-                Both to Frozen,
-                Mullvad to Idle,
-                Mullvad to Frozen,
-                Mullvad to WireGuardError,
-                WireGuard to Idle,
-                WireGuard to Frozen,
-                WireGuard to WireGuardError,
-                Idle to WireGuardError,
-                Frozen to WireGuardError,
-                WireGuardError to Idle,
-                WireGuardError to WireGuardError,
+        val wilt = setOf(WireGuardError, FrozenWireGuardError)
+        val loseOne = wilt + setOf(Idle, Frozen, MullvadWireGuardError)
+        val clearError = wilt + setOf(Idle, Frozen)
+        val downwardTargets =
+            mapOf(
+                Idle to wilt,
+                WireGuard to loseOne,
+                WireGuardError to clearError,
+                Mullvad to loseOne,
+                Both to (MascotImage.entries.toSet() - Both),
+                MullvadWireGuardError to (loseOne + Mullvad),
+                Frozen to wilt,
+                FrozenWireGuard to loseOne,
+                FrozenWireGuardError to clearError,
             )
         for (from in MascotImage.entries) {
             for (to in MascotImage.entries) {
-                val direction = if ((from to to) in dropping) TopToBottom else BottomToTop
+                val direction =
+                    if (to in downwardTargets.getValue(from)) TopToBottom else BottomToTop
                 assertEquals(direction, wipeDirection(from, to), "$from to $to")
                 assertEquals(
                     direction,

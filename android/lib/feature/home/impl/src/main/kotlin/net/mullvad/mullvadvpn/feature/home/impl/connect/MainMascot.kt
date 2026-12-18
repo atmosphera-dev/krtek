@@ -46,7 +46,7 @@ internal fun shouldApplyMascotHelmet(
     image: MascotImage,
     helmetRes: Int?,
     hasCustomOverride: Boolean,
-): Boolean = helmetRes != null && image != MascotImage.Frozen && !hasCustomOverride
+): Boolean = helmetRes != null && !image.isFrozen && !hasCustomOverride
 
 internal fun mascotRevealMask(
     progress: Float,

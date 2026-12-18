@@ -5,20 +5,58 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Blo
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Blocking
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connecting
-import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnected
-import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Error
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.WaitingForMullvad
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 
-internal enum class MascotImage(@DrawableRes val drawable: Int) {
-    Disconnected(R.drawable.main_mascot_disconnected),
-    Mullvad(R.drawable.main_mascot_mullvad),
-    WireGuard(R.drawable.main_mascot_wireguard),
-    Both(R.drawable.main_mascot_both),
-    Frozen(R.drawable.main_mascot_frozen),
-    WireGuardError(R.drawable.main_mascot_wireguard_error),
+internal enum class MullvadVisual {
+    Off,
+    Connected,
+    Frozen,
 }
+
+internal enum class WireGuardVisual {
+    Off,
+    Connected,
+    Error,
+}
+
+internal enum class MascotImage(
+    val mullvad: MullvadVisual,
+    val wireGuard: WireGuardVisual,
+    @DrawableRes val drawable: Int,
+) {
+    Disconnected(MullvadVisual.Off, WireGuardVisual.Off, R.drawable.main_mascot_disconnected),
+    WireGuard(MullvadVisual.Off, WireGuardVisual.Connected, R.drawable.main_mascot_wireguard),
+    WireGuardError(
+        MullvadVisual.Off,
+        WireGuardVisual.Error,
+        R.drawable.main_mascot_wireguard_error,
+    ),
+    Mullvad(MullvadVisual.Connected, WireGuardVisual.Off, R.drawable.main_mascot_mullvad),
+    Both(MullvadVisual.Connected, WireGuardVisual.Connected, R.drawable.main_mascot_both),
+    MullvadWireGuardError(
+        MullvadVisual.Connected,
+        WireGuardVisual.Error,
+        R.drawable.main_mascot_mullvad_wireguard_error,
+    ),
+    Frozen(MullvadVisual.Frozen, WireGuardVisual.Off, R.drawable.main_mascot_frozen),
+    FrozenWireGuard(
+        MullvadVisual.Frozen,
+        WireGuardVisual.Connected,
+        R.drawable.main_mascot_frozen_wireguard,
+    ),
+    FrozenWireGuardError(
+        MullvadVisual.Frozen,
+        WireGuardVisual.Error,
+        R.drawable.main_mascot_frozen_wireguard_error,
+    );
+
+    val isFrozen: Boolean
+        get() = mullvad == MullvadVisual.Frozen
+}
+
+private val mascotImages = MascotImage.entries.associateBy { it.mullvad to it.wireGuard }
 
 internal data class MascotState(val established: MascotImage, val destination: MascotImage) {
     val connecting: Boolean
@@ -49,55 +87,65 @@ internal data class MascotTransition(
 )
 
 internal fun wipeBand(from: MascotImage, to: MascotImage): MascotWipeBand =
-    if (from == MascotImage.Frozen || to == MascotImage.Frozen) MascotWipeBand.FullHeight
-    else MascotWipeBand.BottomHalf
+    if (from.isFrozen != to.isFrozen) MascotWipeBand.FullHeight else MascotWipeBand.BottomHalf
 
-internal fun wipeDirection(from: MascotImage, to: MascotImage): MascotWipeDirection =
-    when {
-        to == MascotImage.WireGuardError -> MascotWipeDirection.TopToBottom
-        from == MascotImage.WireGuardError && to == MascotImage.Disconnected ->
+internal fun wipeDirection(from: MascotImage, to: MascotImage): MascotWipeDirection {
+    val change = connectionCount(to) - connectionCount(from)
+    return when {
+        change < 0 -> MascotWipeDirection.TopToBottom
+        change > 0 -> MascotWipeDirection.BottomToTop
+        to.wireGuard == WireGuardVisual.Error -> MascotWipeDirection.TopToBottom
+        from.wireGuard == WireGuardVisual.Error && to.wireGuard == WireGuardVisual.Off ->
             MascotWipeDirection.TopToBottom
-        connectionCount(to) < connectionCount(from) -> MascotWipeDirection.TopToBottom
         else -> MascotWipeDirection.BottomToTop
     }
+}
 
 private fun connectionCount(image: MascotImage): Int =
-    when (image) {
-        MascotImage.Both -> 2
-        MascotImage.Mullvad,
-        MascotImage.WireGuard -> 1
-        MascotImage.Disconnected,
-        MascotImage.Frozen,
-        MascotImage.WireGuardError -> 0
+    (if (image.mullvad == MullvadVisual.Connected) 1 else 0) +
+        (if (image.wireGuard == WireGuardVisual.Connected) 1 else 0)
+
+private fun mullvadVisual(status: MainConnectionStatus, includeConnecting: Boolean): MullvadVisual =
+    when (status) {
+        Connected -> MullvadVisual.Connected
+        Connecting -> if (includeConnecting) MullvadVisual.Connected else MullvadVisual.Off
+        Blocked,
+        Blocking,
+        Error -> MullvadVisual.Frozen
+        else -> MullvadVisual.Off
     }
+
+private fun wireGuardVisual(
+    status: MainConnectionStatus,
+    includeConnecting: Boolean,
+): WireGuardVisual =
+    when (status) {
+        Connected -> WireGuardVisual.Connected
+        Connecting -> if (includeConnecting) WireGuardVisual.Connected else WireGuardVisual.Off
+        Error,
+        WaitingForMullvad -> WireGuardVisual.Error
+        else -> WireGuardVisual.Off
+    }
+
+private fun mascotImage(mullvad: MullvadVisual, wireGuard: WireGuardVisual): MascotImage =
+    mascotImages.getValue(mullvad to wireGuard)
 
 internal fun mascotFor(
     mullvad: MainConnectionStatus,
     wireGuard: MainConnectionStatus,
-): MascotState {
-    val errorImage =
-        when (mullvad) {
-            Blocked,
-            Blocking,
-            Error -> MascotImage.Frozen
-            Disconnected,
-            Disconnecting ->
-                if (wireGuard == Error || wireGuard == WaitingForMullvad) MascotImage.WireGuardError
-                else null
-            else -> null
-        }
-    if (errorImage != null) {
-        return MascotState(errorImage, errorImage)
-    }
-    return MascotState(
-        established = mascotImage(mullvad == Connected, wireGuard == Connected),
+): MascotState =
+    MascotState(
+        established =
+            mascotImage(
+                mullvadVisual(mullvad, includeConnecting = false),
+                wireGuardVisual(wireGuard, includeConnecting = false),
+            ),
         destination =
             mascotImage(
-                mullvad == Connected || mullvad == Connecting,
-                wireGuard == Connected || wireGuard == Connecting,
+                mullvadVisual(mullvad, includeConnecting = true),
+                wireGuardVisual(wireGuard, includeConnecting = true),
             ),
     )
-}
 
 internal fun transitionFor(previous: MascotState, next: MascotState): MascotTransition {
     val from =
@@ -121,11 +169,3 @@ internal fun showMascotStars(
     previewEnabled: Boolean,
     reduceMotion: Boolean,
 ): Boolean = state.connecting && previewEnabled && !reduceMotion
-
-private fun mascotImage(mullvad: Boolean, wireGuard: Boolean): MascotImage =
-    when {
-        mullvad && wireGuard -> MascotImage.Both
-        mullvad -> MascotImage.Mullvad
-        wireGuard -> MascotImage.WireGuard
-        else -> MascotImage.Disconnected
-    }
