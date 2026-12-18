@@ -10,6 +10,9 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotState
 import net.mullvad.mullvadvpn.feature.home.impl.connect.mascotFor
 import net.mullvad.mullvadvpn.feature.home.impl.connect.mullvadStatus
 import net.mullvad.mullvadvpn.feature.home.impl.connect.wireGuardStatus
+import net.mullvad.mullvadvpn.feature.home.impl.playground.PreviewLink.Blocked
+import net.mullvad.mullvadvpn.feature.home.impl.playground.PreviewLink.Connected
+import net.mullvad.mullvadvpn.feature.home.impl.playground.PreviewLink.Connecting
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -18,12 +21,75 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaygroundSimulationTest {
     @Test
+    fun `should toggle one tunnel without clearing the other`() = runTest {
+        val sim = PlaygroundSimulation(backgroundScope)
+        sim.select(PreviewPreset.WireGuardConnected)
+        sim.select(PreviewPreset.MullvadConnected)
+        assertEquals(
+            PreviewConnections(PreviewLink.Connected, PreviewLink.Connected),
+            sim.state.value.connections,
+        )
+        sim.select(PreviewPreset.MullvadConnected)
+        assertEquals(PreviewConnections(wireGuard = Connected), sim.state.value.connections)
+        sim.select(PreviewPreset.WireGuardConnected)
+        assertEquals(PreviewConnections(), sim.state.value.connections)
+    }
+
+    @Test
+    fun `should replace only the selected tunnel and preserve its peer timer`() = runTest {
+        val sim = PlaygroundSimulation(backgroundScope)
+        sim.setConnectingSeconds(0.5f)
+        sim.toggle(PreviewTunnel.Mullvad, true)
+        sim.toggle(PreviewTunnel.WireGuard, true)
+        runCurrent()
+        sim.select(PreviewPreset.WireGuardConnected)
+        sim.select(PreviewPreset.WireGuardError)
+        assertEquals(
+            PreviewConnections(PreviewLink.Connecting, PreviewLink.Blocked),
+            sim.state.value.connections,
+        )
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals(
+            PreviewConnections(PreviewLink.Connected, PreviewLink.Blocked),
+            sim.state.value.connections,
+        )
+    }
+
+    @Test
+    fun `every preview option should toggle its own link and report whether it is active`() {
+        val options =
+            mapOf(
+                PreviewPreset.MullvadConnecting to PreviewConnections(mullvad = Connecting),
+                PreviewPreset.MullvadConnected to PreviewConnections(mullvad = Connected),
+                PreviewPreset.MullvadBlocked to PreviewConnections(mullvad = Blocked),
+                PreviewPreset.WireGuardConnecting to PreviewConnections(wireGuard = Connecting),
+                PreviewPreset.WireGuardConnected to PreviewConnections(wireGuard = Connected),
+                PreviewPreset.WireGuardError to PreviewConnections(wireGuard = Blocked),
+            )
+        val off = PreviewConnections()
+        assertEquals(PreviewPreset.entries.toSet(), options.keys)
+        for ((preset, expected) in options) {
+            assertFalse(isPreviewOptionActive(off, preset))
+            val on = togglePreviewOption(off, preset)
+            assertEquals(expected, on)
+            assertEquals(
+                listOf(preset),
+                PreviewPreset.entries.filter { isPreviewOptionActive(on, it) },
+            )
+            assertEquals(off, togglePreviewOption(on, preset))
+        }
+    }
+
+    @Test
     fun `presets should hold until manually replaced`() = runTest {
         val sim = PlaygroundSimulation(backgroundScope)
         for (preset in PreviewPreset.entries) {
             sim.select(preset)
             advanceTimeBy(20_000)
-            assertEquals(preset.connections, sim.state.value.connections)
+            assertTrue(isPreviewOptionActive(sim.state.value.connections, preset))
+            sim.select(preset)
+            assertEquals(PreviewConnections(), sim.state.value.connections)
         }
     }
 
@@ -78,31 +144,32 @@ class PlaygroundSimulationTest {
         val sim = PlaygroundSimulation(backgroundScope)
         sim.setConnectingSeconds(0.5f)
         sim.setAutoCycle(true)
-        assertEquals(PreviewPreset.Disconnected.connections, sim.state.value.connections)
+        assertEquals(PreviewConnections(), sim.state.value.connections)
         advanceTimeBy(2000)
         runCurrent()
-        assertEquals(PreviewPreset.MullvadConnecting.connections, sim.state.value.connections)
+        assertEquals(PreviewConnections(mullvad = Connecting), sim.state.value.connections)
         advanceTimeBy(499)
-        assertEquals(PreviewPreset.MullvadConnecting.connections, sim.state.value.connections)
+        assertEquals(PreviewConnections(mullvad = Connecting), sim.state.value.connections)
         advanceTimeBy(1)
         runCurrent()
-        assertEquals(PreviewPreset.MullvadConnected.connections, sim.state.value.connections)
+        assertEquals(PreviewConnections(mullvad = Connected), sim.state.value.connections)
         advanceTimeBy(2000)
         runCurrent()
-        assertEquals(PreviewPreset.Disconnected.connections, sim.state.value.connections)
+        assertEquals(PreviewConnections(), sim.state.value.connections)
         advanceTimeBy(2000)
         runCurrent()
-        assertEquals(PreviewPreset.MullvadConnecting.connections, sim.state.value.connections)
-        sim.select(PreviewPreset.BothConnected)
+        assertEquals(PreviewConnections(mullvad = Connecting), sim.state.value.connections)
+        sim.select(PreviewPreset.WireGuardConnected)
         advanceTimeBy(10_000)
-        assertEquals(PreviewPreset.BothConnected.connections, sim.state.value.connections)
+        assertEquals(PreviewConnections(Connecting, Connected), sim.state.value.connections)
         assertFalse(sim.state.value.autoCycle)
     }
 
     @Test
     fun `fake policy and location should render without runtime connection data`() = runTest {
         val sim = PlaygroundSimulation(backgroundScope)
-        sim.select(PreviewPreset.BothConnected)
+        sim.select(PreviewPreset.MullvadConnected)
+        sim.select(PreviewPreset.WireGuardConnected)
         sim.setLockdown(false)
         sim.setShowStars(true)
         sim.setReduceMotion(true)
@@ -126,11 +193,15 @@ class PlaygroundSimulationTest {
 
     @Test
     fun `connecting banner should follow simulated blocking for either link`() {
-        for (preset in listOf(PreviewPreset.MullvadConnecting, PreviewPreset.WireGuardConnecting)) {
-            assertTrue(preset.connections.showsConnectingBanner(true))
-            assertFalse(preset.connections.showsConnectingBanner(false))
+        for (connections in
+            listOf(
+                PreviewConnections(mullvad = Connecting),
+                PreviewConnections(wireGuard = Connecting),
+            )) {
+            assertTrue(connections.showsConnectingBanner(true))
+            assertFalse(connections.showsConnectingBanner(false))
         }
-        assertFalse(PreviewPreset.BothConnected.connections.showsConnectingBanner(true))
+        assertFalse(PreviewConnections(Connected, Connected).showsConnectingBanner(true))
     }
 
     @Test

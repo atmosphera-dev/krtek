@@ -101,11 +101,11 @@ class MainMascotTest {
     }
 
     @Test
-    fun `should wipe dead flowers in from below and out from above within the bottom half`() {
+    fun `should wipe dead flowers in and out from above within the bottom half`() {
         val disconnected = mascotFor(Disconnected, Disconnected)
         val waiting = mascotFor(Disconnected, WaitingForMullvad)
         assertEquals(
-            MascotTransition(Idle, WireGuardError, MascotWipeMode.Once, BottomToTop, BottomHalf),
+            MascotTransition(Idle, WireGuardError, MascotWipeMode.Once, TopToBottom, BottomHalf),
             transitionFor(disconnected, waiting),
         )
         assertEquals(
@@ -199,7 +199,7 @@ class MainMascotTest {
     }
 
     @Test
-    fun `should wipe down when dropping a connection and up otherwise`() {
+    fun `should wipe down when dropping a connection or wilting flowers`() {
         val dropping =
             setOf(
                 Both to Mullvad,
@@ -209,10 +209,14 @@ class MainMascotTest {
                 Both to Frozen,
                 Mullvad to Idle,
                 Mullvad to Frozen,
+                Mullvad to WireGuardError,
                 WireGuard to Idle,
                 WireGuard to Frozen,
+                WireGuard to WireGuardError,
+                Idle to WireGuardError,
+                Frozen to WireGuardError,
                 WireGuardError to Idle,
-                WireGuardError to Frozen,
+                WireGuardError to WireGuardError,
             )
         for (from in MascotImage.entries) {
             for (to in MascotImage.entries) {

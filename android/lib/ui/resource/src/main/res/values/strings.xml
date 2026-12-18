@@ -50,12 +50,10 @@
     <string name="main_blocked_while_connecting_detail">Internet traffic waits until Mullvad is up.</string>
     <string name="playground">Playground</string>
     <string name="playground_states">Preview states</string>
-    <string name="playground_simulation_only">Preview only. This does not change your VPN.</string>
     <string name="playground_mullvad_connecting">Connecting (Mullvad)</string>
     <string name="playground_mullvad_connected">Connected (Mullvad)</string>
     <string name="playground_wireguard_connecting">Connecting (WireGuard)</string>
     <string name="playground_wireguard_connected">Connected (WireGuard)</string>
-    <string name="playground_both_connected">Connected (both)</string>
     <string name="playground_error_blocked">Error/Blocked</string>
     <string name="playground_wireguard_error">WireGuard error</string>
     <string name="playground_block_without_vpn">Block connections without VPN</string>

@@ -19,6 +19,12 @@ internal data class PreviewConnections(
     val mullvad: PreviewLink = PreviewLink.Off,
     val wireGuard: PreviewLink = PreviewLink.Off,
 ) {
+    fun link(tunnel: PreviewTunnel): PreviewLink =
+        when (tunnel) {
+            PreviewTunnel.Mullvad -> mullvad
+            PreviewTunnel.WireGuard -> wireGuard
+        }
+
     fun withLink(tunnel: PreviewTunnel, link: PreviewLink): PreviewConnections =
         when (tunnel) {
             PreviewTunnel.Mullvad -> copy(mullvad = link)
@@ -29,34 +35,52 @@ internal data class PreviewConnections(
         lockdown && (mullvad == PreviewLink.Connecting || wireGuard == PreviewLink.Connecting)
 }
 
-internal enum class PreviewPreset(@StringRes val label: Int, val connections: PreviewConnections) {
-    Disconnected(R.string.disconnected, PreviewConnections()),
+internal enum class PreviewPreset(
+    @StringRes val label: Int,
+    val tunnel: PreviewTunnel,
+    val link: PreviewLink,
+) {
     MullvadConnecting(
         R.string.playground_mullvad_connecting,
-        PreviewConnections(mullvad = PreviewLink.Connecting),
+        PreviewTunnel.Mullvad,
+        PreviewLink.Connecting,
     ),
     MullvadConnected(
         R.string.playground_mullvad_connected,
-        PreviewConnections(mullvad = PreviewLink.Connected),
+        PreviewTunnel.Mullvad,
+        PreviewLink.Connected,
     ),
+    MullvadBlocked(R.string.playground_error_blocked, PreviewTunnel.Mullvad, PreviewLink.Blocked),
     WireGuardConnecting(
         R.string.playground_wireguard_connecting,
-        PreviewConnections(wireGuard = PreviewLink.Connecting),
+        PreviewTunnel.WireGuard,
+        PreviewLink.Connecting,
     ),
     WireGuardConnected(
         R.string.playground_wireguard_connected,
-        PreviewConnections(wireGuard = PreviewLink.Connected),
+        PreviewTunnel.WireGuard,
+        PreviewLink.Connected,
     ),
-    BothConnected(
-        R.string.playground_both_connected,
-        PreviewConnections(PreviewLink.Connected, PreviewLink.Connected),
-    ),
-    Blocked(R.string.playground_error_blocked, PreviewConnections(mullvad = PreviewLink.Blocked)),
     WireGuardError(
         R.string.playground_wireguard_error,
-        PreviewConnections(wireGuard = PreviewLink.Blocked),
+        PreviewTunnel.WireGuard,
+        PreviewLink.Blocked,
     ),
 }
+
+internal fun isPreviewOptionActive(
+    connections: PreviewConnections,
+    option: PreviewPreset,
+): Boolean = connections.link(option.tunnel) == option.link
+
+internal fun togglePreviewOption(
+    connections: PreviewConnections,
+    option: PreviewPreset,
+): PreviewConnections =
+    connections.withLink(
+        option.tunnel,
+        if (isPreviewOptionActive(connections, option)) PreviewLink.Off else option.link,
+    )
 
 internal const val MinConnectingSeconds = 0.5f
 internal const val MaxConnectingSeconds = 10f
