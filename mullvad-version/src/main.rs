@@ -29,17 +29,14 @@ mod inner {
         }
     }
 
-    /// Takes a version without a patch number and adds the patch (set to zero).
-    ///
-    /// Converts `x.y[-z]` into `x.y.0[-z]` to make the version semver compatible.
+    /// Convert CalVer to SemVer with a zero patch, retaining an existing patch.
     fn to_semver(version: &str) -> String {
-        let mut parts = version.splitn(2, '-');
-
-        let version = parts.next().expect("Year component");
-        let remainder = parts.next().map(|s| format!("-{s}")).unwrap_or_default();
-        assert_eq!(parts.next(), None);
-
-        format!("{version}.0{remainder}")
+        let release = version.split('-').next().unwrap();
+        if release.split('.').nth(2).is_some() {
+            version.to_owned()
+        } else {
+            format!("{release}.0{}", &version[release.len()..])
+        }
     }
 
     /// Takes a version in the normal Mullvad VPN app version format and returns the Android
@@ -62,10 +59,27 @@ mod inner {
     /// Version: 2021.34
     /// versionCode: 21349000
     ///
-    /// Version: 2021.34-dev
+    /// Version: 2021.34-dev-abc
     /// versionCode: 21349000
+    ///
+    /// SemVer uses two digits per component, followed by a two-digit release slot:
+    /// alpha up to 49, beta from 50 up to 89, and 90 for stable and dev builds.
     fn to_android_version_code(version: &str) -> String {
         let version: Version = version.parse().unwrap();
+
+        if let Some(patch) = version.patch {
+            let slot = if version.is_dev() {
+                90
+            } else {
+                match version.pre_stable {
+                    Some(PreStableType::Alpha(number)) => number.min(49),
+                    Some(PreStableType::Beta(number)) => (50 + number).min(89),
+                    None => 90,
+                }
+            };
+            return (((version.year * 100 + version.incremental) * 100 + patch) * 100 + slot)
+                .to_string();
+        }
 
         let (build_type, build_number) = if version.dev.is_some() {
             ("9", "000".to_string())
@@ -123,6 +137,39 @@ mod inner {
         #[test]
         fn test_version_code_dev() {
             assert_eq!("21349000", to_android_version_code("2021.34-dev-be846a5f0"));
+        }
+
+        #[test]
+        fn test_semver_version_code() {
+            for (version, code) in [
+                ("0.1.0-alpha1", "10001"),
+                ("0.1.0-alpha999", "10049"),
+                ("0.1.0-beta1", "10051"),
+                ("0.1.0-beta999", "10089"),
+                ("0.1.0", "10090"),
+                ("0.1.0-dev-abc123", "10090"),
+                ("0.1.0-beta1-dev-abc123", "10090"),
+                ("0.1.1", "10190"),
+                ("0.2.0", "20090"),
+                ("1.0.0", "1000090"),
+                ("29.99.99", "29999990"),
+            ] {
+                assert_eq!(to_android_version_code(version), code, "{version}");
+            }
+        }
+
+        #[test]
+        fn test_to_semver() {
+            assert_eq!(to_semver("2025.4"), "2025.4.0");
+            assert_eq!(
+                to_semver("2025.4-beta2-dev-abcdef"),
+                "2025.4.0-beta2-dev-abcdef"
+            );
+            assert_eq!(to_semver("0.1.0"), "0.1.0");
+            assert_eq!(
+                to_semver("0.1.2-beta2-dev-abcdef"),
+                "0.1.2-beta2-dev-abcdef"
+            );
         }
 
         #[test]

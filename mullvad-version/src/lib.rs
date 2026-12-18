@@ -13,6 +13,8 @@ pub const VERSION: &str = include_str!(concat!(env!("OUT_DIR"), "/product-versio
 pub struct Version {
     pub year: u32,
     pub incremental: u32,
+    /// The third component of a SemVer version; absent in Mullvad CalVer.
+    pub patch: Option<u32>,
     /// A version can have an optional pre-stable type, e.g. alpha or beta.
     pub pre_stable: Option<PreStableType>,
     /// All versions may have an optional -dev-[commit hash] suffix.
@@ -94,6 +96,7 @@ impl PartialOrd for Version {
 
         let release_ordering = (self.year.cmp(&other.year))
             .then(self.incremental.cmp(&other.incremental))
+            .then(self.patch.cmp(&other.patch))
             .then(type_ordering);
 
         match release_ordering {
@@ -104,16 +107,20 @@ impl PartialOrd for Version {
 }
 
 impl Display for Version {
-    /// Format Version as a string: year.incremental-{alpha|beta}-{dev}
+    /// Format either YYYY.N or X.Y.Z with any pre-stable and dev suffixes.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let Version {
             year,
             incremental,
+            patch,
             pre_stable,
             dev,
         } = &self;
 
         write!(f, "{year}.{incremental}")?;
+        if let Some(patch) = patch {
+            write!(f, ".{patch}")?;
+        }
 
         match pre_stable {
             Some(PreStableType::Alpha(version)) => write!(f, "-alpha{version}")?,
@@ -132,9 +139,11 @@ impl Display for Version {
 static VERSION_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?x)                                     # enable insignificant whitespace mode
-                ^(?<year>\d{4})\.                  # the year
-                (?<incremental>[1-9]\d?)           # the incrementing version number
-                (?:                                # (optional) alpha or beta or dev
+                ^(?:
+                  (?<year>\d{4})\.(?<incremental>[1-9]\d?) |
+                  (?<major>[0-9]|[12][0-9])\.(?<minor>0|[1-9][0-9]?)\.(?<patch>0|[1-9][0-9]?)
+                )
+                (?:                                # (optional) alpha or beta
                   -alpha(?<alpha>[1-9]\d?\d?)|
                   -beta(?<beta>[1-9]\d?\d?)
                 )?
@@ -150,40 +159,31 @@ impl FromStr for Version {
     type Err = String;
 
     fn from_str(version: &str) -> Result<Self, Self::Err> {
-        let captures = VERSION_REGEX
-            .captures(version)
-            .ok_or_else(|| format!("Version does not match expected format: {version}"))?;
-
-        let year = captures.name("year").unwrap().as_str().parse().unwrap();
-
-        let incremental = captures
-            .name("incremental")
-            .unwrap()
-            .as_str()
-            .parse()
-            .unwrap();
-
-        let alpha = captures.name("alpha").map(|m| m.as_str().parse().unwrap());
-        let beta = captures.name("beta").map(|m| m.as_str().parse().unwrap());
-        let dev = captures
-            .name("dev")
-            .map(|m| m.as_str().to_owned())
-            .map(Hash);
-
-        let pre_stable = match (alpha, beta) {
-            (None, None) => None,
-            (Some(v), None) => Some(PreStableType::Alpha(v)),
-            (None, Some(v)) => Some(PreStableType::Beta(v)),
-            _ => return Err(format!("Invalid version: {version}")),
-        };
-
-        Ok(Version {
-            year,
-            incremental,
-            pre_stable,
-            dev,
-        })
+        parse_semver_or_calver(version)
     }
+}
+
+fn parse_semver_or_calver(version: &str) -> Result<Version, String> {
+    let captures = VERSION_REGEX
+        .captures(version)
+        .ok_or_else(|| format!("Version does not match expected format: {version}"))?;
+    let number = |name| {
+        captures
+            .name(name)
+            .map(|part| part.as_str().parse().unwrap())
+    };
+
+    Ok(Version {
+        year: number("year").or_else(|| number("major")).unwrap(),
+        incremental: number("incremental").or_else(|| number("minor")).unwrap(),
+        patch: number("patch"),
+        pre_stable: number("alpha")
+            .map(PreStableType::Alpha)
+            .or_else(|| number("beta").map(PreStableType::Beta)),
+        dev: captures
+            .name("dev")
+            .map(|part| Hash(part.as_str().to_owned())),
+    })
 }
 
 #[cfg(feature = "serde")]
@@ -218,10 +218,26 @@ pub mod arbitrary {
     prop_compose! {
         /// Generate an arbitrary [Version].
         pub fn arb_version()
-            (year in arb_year(), incremental in arb_incremental(), pre_stable in option::of(arb_pre_stable()), dev in option::of(arb_hash()))
+            (release in arb_release(), pre_stable in option::of(arb_pre_stable()), dev in option::of(arb_hash()))
             -> Version {
-                Version { year, incremental, pre_stable, dev }
+                let (year, incremental, patch) = release;
+                Version { year, incremental, patch, pre_stable, dev }
         }
+    }
+
+    fn arb_release() -> impl Strategy<Value = (u32, u32, Option<u32>)> {
+        prop_oneof![
+            (arb_year(), arb_incremental()).prop_map(|(year, incremental)| (
+                year,
+                incremental,
+                None
+            )),
+            (0u32..30, 0u32..100, 0u32..100).prop_map(|(major, minor, patch)| (
+                major,
+                minor,
+                Some(patch)
+            )),
+        ]
     }
 
     /// Generate an arbitrary Mullvad App version year.
@@ -334,6 +350,7 @@ mod tests {
             Version {
                 year: 2021,
                 incremental: 34,
+                patch: None,
                 pre_stable: None,
                 dev: None,
             }
@@ -347,6 +364,7 @@ mod tests {
             Version {
                 year: 2023,
                 incremental: 1,
+                patch: None,
                 pre_stable: Some(PreStableType::Alpha(77)),
                 dev: None,
             }
@@ -357,6 +375,7 @@ mod tests {
             Version {
                 year: 2021,
                 incremental: 34,
+                patch: None,
                 pre_stable: Some(PreStableType::Alpha(777)),
                 dev: None,
             }
@@ -370,6 +389,7 @@ mod tests {
             Version {
                 year: 2021,
                 incremental: 34,
+                patch: None,
                 pre_stable: Some(PreStableType::Beta(5)),
                 dev: None,
             }
@@ -380,6 +400,7 @@ mod tests {
             Version {
                 year: 2021,
                 incremental: 34,
+                patch: None,
                 pre_stable: Some(PreStableType::Beta(453)),
                 dev: None,
             }
@@ -393,6 +414,7 @@ mod tests {
             Version {
                 year: 2021,
                 incremental: 34,
+                patch: None,
                 pre_stable: None,
                 dev: Some(Hash("0b60e4d87".to_string())),
             }
@@ -406,6 +428,7 @@ mod tests {
             Version {
                 year: 2024,
                 incremental: 8,
+                patch: None,
                 pre_stable: Some(PreStableType::Beta(1)),
                 dev: Some(Hash("e5483d".to_string())),
             }
@@ -446,6 +469,55 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_semver() {
+        assert_eq!(
+            parse("0.1.0-beta2-dev-e5483d"),
+            Version {
+                year: 0,
+                incremental: 1,
+                patch: Some(0),
+                pre_stable: Some(PreStableType::Beta(2)),
+                dev: Some(Hash("e5483d".to_owned())),
+            }
+        );
+        assert_eq!(parse("29.99.99").patch, Some(99));
+        assert_eq!(parse("0.0.0").patch, Some(0));
+    }
+
+    #[test]
+    fn test_reject_invalid_semver() {
+        for version in [
+            "0.1",
+            "00.1.0",
+            "0.01.0",
+            "0.1.00",
+            "30.0.0",
+            "0.100.0",
+            "0.1.100",
+            "2026.12.0",
+            "0.1.0-dev-ABC",
+            "0.1.0-alpha001",
+        ] {
+            assert!(version.parse::<Version>().is_err(), "{version}");
+        }
+    }
+
+    #[test]
+    fn test_semver_ordering() {
+        assert!(parse("0.1.0-alpha1") < parse("0.1.0-beta1"));
+        assert!(parse("0.1.0-beta1") < parse("0.1.0"));
+        assert!(parse("0.1.0") < parse("0.1.0-dev-abc"));
+        assert!(parse("0.1.0-dev-abc") < parse("0.1.1-alpha1"));
+        assert!(parse("0.1.99") < parse("0.2.0"));
+        assert!(parse("0.99.99") < parse("1.0.0"));
+        assert!(
+            parse("0.1.0-dev-abc")
+                .partial_cmp(&parse("0.1.0-dev-def"))
+                .is_none()
+        );
+    }
+
+    #[test]
     fn test_version_display() {
         let assert_same_display = |version: &str| {
             let parsed = Version::from_str(version).unwrap();
@@ -457,12 +529,20 @@ mod tests {
         assert_same_display("2024.8-alpha77-dev-85483d");
         assert_same_display("2024.12");
         assert_same_display("2045.2-dev-123");
+        assert_same_display("0.1.0");
+        assert_same_display("0.1.0-alpha1");
+        assert_same_display("0.1.0-beta2-dev-e5483d");
+        assert_same_display("0.1.0-dev-123");
     }
 
     proptest! {
         #[test]
         fn parse_all_version_numbers(version in arb_version()) {
-            parse(&version.to_string());
+            assert_eq!(parse(&version.to_string()), version);
         }
     }
 }
+
+#[cfg(test)]
+#[path = "release_tags.rs"]
+mod release_tags;
