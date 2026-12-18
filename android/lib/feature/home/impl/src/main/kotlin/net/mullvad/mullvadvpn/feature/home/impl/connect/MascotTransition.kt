@@ -53,17 +53,22 @@ internal fun wipeBand(from: MascotImage, to: MascotImage): MascotWipeBand =
     else MascotWipeBand.BottomHalf
 
 internal fun wipeDirection(from: MascotImage, to: MascotImage): MascotWipeDirection =
-    if (connectionCount(to) < connectionCount(from)) MascotWipeDirection.TopToBottom
-    else MascotWipeDirection.BottomToTop
+    when {
+        to == MascotImage.WireGuardError -> MascotWipeDirection.TopToBottom
+        from == MascotImage.WireGuardError && to == MascotImage.Disconnected ->
+            MascotWipeDirection.TopToBottom
+        connectionCount(to) < connectionCount(from) -> MascotWipeDirection.TopToBottom
+        else -> MascotWipeDirection.BottomToTop
+    }
 
 private fun connectionCount(image: MascotImage): Int =
     when (image) {
         MascotImage.Both -> 2
         MascotImage.Mullvad,
-        MascotImage.WireGuard,
-        MascotImage.WireGuardError -> 1
+        MascotImage.WireGuard -> 1
         MascotImage.Disconnected,
-        MascotImage.Frozen -> 0
+        MascotImage.Frozen,
+        MascotImage.WireGuardError -> 0
     }
 
 internal fun mascotFor(

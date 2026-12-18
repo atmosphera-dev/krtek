@@ -20,8 +20,8 @@ internal class PlaygroundSimulation(private val scope: CoroutineScope) {
 
     fun select(preset: PreviewPreset) {
         stopCycle()
-        cancelPending()
-        show(preset)
+        pending.remove(preset.tunnel)?.cancel()
+        mutableState.update { it.copy(connections = togglePreviewOption(it.connections, preset)) }
     }
 
     fun toggle(tunnel: PreviewTunnel, enabled: Boolean) {
@@ -41,15 +41,15 @@ internal class PlaygroundSimulation(private val scope: CoroutineScope) {
         if (!enabled) return
         cancelPending()
         mutableState.update { it.copy(autoCycle = true) }
-        show(PreviewPreset.Disconnected)
+        show(PreviewConnections())
         cycle = scope.launch {
             while (isActive) {
                 delay(CycleHoldMillis)
-                show(PreviewPreset.MullvadConnecting)
+                show(PreviewConnections(mullvad = PreviewLink.Connecting))
                 delay(connectingMillis(state.value.connectingSeconds))
-                show(PreviewPreset.MullvadConnected)
+                show(PreviewConnections(mullvad = PreviewLink.Connected))
                 delay(CycleHoldMillis)
-                show(PreviewPreset.Disconnected)
+                show(PreviewConnections())
             }
         }
     }
@@ -70,8 +70,8 @@ internal class PlaygroundSimulation(private val scope: CoroutineScope) {
         it.copy(connections = it.connections.withLink(tunnel, link))
     }
 
-    private fun show(preset: PreviewPreset) = mutableState.update {
-        it.copy(connections = preset.connections)
+    private fun show(connections: PreviewConnections) = mutableState.update {
+        it.copy(connections = connections)
     }
 
     private fun stopCycle() {

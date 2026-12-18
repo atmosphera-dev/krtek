@@ -11,24 +11,24 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
-import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainBlockedWhileConnecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionHero
@@ -43,7 +43,10 @@ import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
 import org.koin.androidx.compose.koinViewModel
+
+private const val ActiveChipTintAlpha = 0.16f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,8 +56,6 @@ internal fun Playground(navigator: Navigator) {
     val artwork by viewModel.artwork.collectAsStateWithLifecycle()
     val launchPicker = rememberArtworkPicker(viewModel)
     val error by viewModel.loadError.collectAsStateWithLifecycle()
-    val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
     val onBack = dropUnlessResumed { navigator.goBack() }
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(R.string.playground),
@@ -65,7 +66,7 @@ internal fun Playground(navigator: Navigator) {
                 modifier =
                     Modifier.widthIn(max = Dimens.connectionCardMaxWidth)
                         .fillMaxWidth()
-                        .verticalScroll(scroll)
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = Dimens.mediumPadding)
                         .padding(bottom = Dimens.mediumPadding),
                 verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
@@ -80,10 +81,6 @@ internal fun Playground(navigator: Navigator) {
                     ),
                     viewModel.simulation,
                 )
-                StateButtons { preset ->
-                    viewModel.simulation.select(preset)
-                    scope.launch { scroll.scrollTo(0) }
-                }
                 PlaygroundControls(state, viewModel.simulation)
                 ArtworkControls(artwork, error, launchPicker, viewModel::resetArtwork)
             }
@@ -102,7 +99,7 @@ private fun PlaygroundHero(
     val wireGuardEnabled = state.connections.wireGuard != PreviewLink.Off
     val wireGuard = wireGuardStatus(wireGuardEnabled, fake.wireGuard.carrier)
     val mullvadEnabled = state.connections.mullvad != PreviewLink.Off
-    MainConnectionHero(fake, mullvad, wireGuard, compact = false, preview = preview)
+    MainConnectionHero(fake, mullvad, wireGuard, compact = true, preview = preview)
     if (state.connections.showsConnectingBanner(state.lockdown)) {
         MainBlockedWhileConnecting(
             detail =
@@ -112,6 +109,7 @@ private fun PlaygroundHero(
             reduceMotion = state.reduceMotion,
         )
     }
+    StateButtons(state.connections, simulation::select)
     var expanded by rememberSaveable(mullvadEnabled) { mutableStateOf(false) }
     MainMullvadGroup(
         fake,
@@ -134,8 +132,10 @@ private fun PlaygroundHero(
 }
 
 @Composable
-private fun StateButtons(onSelect: (PreviewPreset) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+private fun StateButtons(connections: PreviewConnections, onSelect: (PreviewPreset) -> Unit) {
+    val accent = PaletteTokens.HatYellow
+    val colorScheme = MaterialTheme.colorScheme
+    Column {
         SectionHeading(
             stringResource(R.string.playground_states),
             style = MaterialTheme.typography.titleMedium,
@@ -143,15 +143,28 @@ private fun StateButtons(onSelect: (PreviewPreset) -> Unit) {
             color = LocalContentColor.current,
             announceHeading = false,
         )
-        Text(
-            stringResource(R.string.playground_simulation_only),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.tinyPadding)) {
             PreviewPreset.entries.forEach { preset ->
-                OutlinedButton(onClick = { onSelect(preset) }) {
-                    PlaygroundLabel(stringResource(preset.label))
-                }
+                val active = isPreviewOptionActive(connections, preset)
+                FilterChip(
+                    modifier = Modifier.testTag("playground_preset_${preset.name}"),
+                    selected = active,
+                    onClick = { onSelect(preset) },
+                    label = { PlaygroundLabel(stringResource(preset.label)) },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            labelColor = colorScheme.onSurfaceVariant,
+                            selectedContainerColor = accent.copy(alpha = ActiveChipTintAlpha),
+                            selectedLabelColor = accent,
+                        ),
+                    border =
+                        FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = active,
+                            borderColor = colorScheme.outlineVariant,
+                            selectedBorderColor = accent,
+                        ),
+                )
             }
         }
     }
