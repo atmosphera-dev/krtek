@@ -47,7 +47,8 @@ Line wrap the file at 100 chars.                                              Th
   paste import.
 - Add local network sharing with per-Wi-Fi CIDR rules and an excluded-apps toggle.
 - Add split DNS over Local or WireGuard resolvers.
-- Add app icon theme colors, light disguises, and Weather, Notes, and Quote of the Day decoy screens.
+- Add app icon theme colors, light disguises, and Weather, Notes, and Quote of the Day decoy
+  screens.
 
 ### Changed
 - Redesign the app with the Lamplight dark UI, dual Mullvad and WireGuard controls, and a 9-state
