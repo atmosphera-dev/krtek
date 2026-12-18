@@ -41,6 +41,19 @@ Line wrap the file at 100 chars.                                              Th
 - Add workaround for Android failing to restart the VPN app after app upgrade.
 
 
+## [android/0.1.0] - 2026-12-18
+### Added
+- Add an independent WireGuard tunnel with direct or Route through Mullvad mode and QR, file, or
+  paste import.
+- Add local network sharing with per-Wi-Fi CIDR rules and an excluded-apps toggle.
+- Add split DNS over Local or WireGuard resolvers.
+- Add app icon theme colors, light disguises, and Weather, Notes, and Quote of the Day decoy screens.
+
+### Changed
+- Redesign the app with the Lamplight dark UI, dual Mullvad and WireGuard controls, and a 9-state
+  mole mascot.
+
+
 ## [android/2026.12] - 2026-09-30
 ### Fixed
 - Use English instead of empty Arabic and Persian translations.
