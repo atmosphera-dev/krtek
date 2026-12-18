@@ -752,6 +752,7 @@ mod test {
             &mullvad_version::Version {
                 year: 2042,
                 incremental: 1337,
+                patch: None,
                 pre_stable: None,
                 dev: None,
             }

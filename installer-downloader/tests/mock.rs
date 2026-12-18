@@ -182,6 +182,7 @@ impl<const EXE_SUCCEED: bool, const VERIFY_SUCCEED: bool, const LAUNCH_SUCCEED: 
         &Version {
             year: 2042,
             incremental: 1337,
+            patch: None,
             pre_stable: None,
             dev: None,
         }

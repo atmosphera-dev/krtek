@@ -4,6 +4,11 @@ use std::{
     process::Command,
 };
 
+#[path = "src/release_tags.rs"]
+mod release_tags;
+
+use release_tags::{android_release_tag_refs, matches_release_tag};
+
 /// How many characters of the git commit that should be added to the version name
 /// in dev builds.
 const GIT_HASH_DEV_SUFFIX_LEN: usize = 6;
@@ -72,31 +77,33 @@ fn get_product_version(target: Target) -> String {
         .trim()
         .to_owned();
 
-    // Compute the expected tag name for the release named `product_version`
-    let release_tag = match target {
-        Target::Android => format!("android/{release_version}"),
-        Target::Desktop => release_version.clone(),
+    let suffix = match target {
+        Target::Android => get_suffix(&android_release_tag_refs(&release_version)),
+        Target::Desktop => get_suffix(&[format!("refs/tags/{release_version}")]),
     };
 
-    format!("{release_version}{}", get_suffix(&release_tag))
+    format!("{release_version}{suffix}")
 }
 
-/// Returns the suffix for the current build. If the build is done on a git tag named
-/// `product_version` or a git repository cannot be found, the suffix is empty. Otherwise,
+/// Returns the suffix for the current build. If the build is done on any candidate release
+/// tag or a git repository cannot be found, the suffix is empty. Otherwise,
 /// `-dev-$hash` is appended to the release version.
-fn get_suffix(release_tag: &str) -> String {
+fn get_suffix(release_tags: &[String]) -> String {
     let Some((git_dir, git_common_dir)) = git_dirs() else {
         return String::new();
     };
     // Rerun this build script on changes to the git ref that affects the build version.
     // NOTE: This must be kept up to date with the behavior of `git_rev_parse_commit_hash`.
-    rerun_if_git_ref_changed(&git_dir, &git_common_dir, release_tag);
+    rerun_if_git_ref_changed(&git_dir, &git_common_dir, release_tags);
     let head_commit_hash =
         git_rev_parse_commit_hash("HEAD").expect("Failed to run `git rev-parse HEAD^{{commit}}`");
-    let product_version_commit_hash = git_rev_parse_commit_hash(release_tag);
+    let candidate_commits: Vec<_> = release_tags
+        .iter()
+        .map(|tag| git_rev_parse_commit_hash(tag))
+        .collect();
 
     // If we are currently building the release tag, there is no dev suffix
-    if Some(&head_commit_hash) == product_version_commit_hash.as_ref() {
+    if matches_release_tag(&head_commit_hash, &candidate_commits) {
         String::new()
     } else {
         format!("-dev-{}", &head_commit_hash[..GIT_HASH_DEV_SUFFIX_LEN])
@@ -113,9 +120,8 @@ fn git_dirs() -> Option<(PathBuf, PathBuf)> {
 }
 
 /// Trigger rebuild of `mullvad-version` on changing branch (`HEAD`), on changes to the ref of
-/// the current branch (`refs/heads/$current_branch`) and on changes to the ref of the current
-/// release tag (`refs/tags/$current_release_tag`).
-fn rerun_if_git_ref_changed(git_dir: &Path, git_common_dir: &Path, release_tag: &str) {
+/// the current branch (`refs/heads/$current_branch`) and on changes to candidate release tag refs.
+fn rerun_if_git_ref_changed(git_dir: &Path, git_common_dir: &Path, release_tags: &[String]) {
     // Track HEAD to detect branch switches and detached HEAD changes (commits, rebases).
     // HEAD lives in the worktree-specific git_dir.
     let head_path = git_dir.join("HEAD");
@@ -142,19 +148,19 @@ fn rerun_if_git_ref_changed(git_dir: &Path, git_common_dir: &Path, release_tag: 
         }
     }
 
-    // Since the product version depends on if the build is done on the commit with the
-    // corresponding release tag or not, we must track creation of/changes to said tag
-    let git_release_tag_ref = git_common_dir.join("refs").join("tags").join(release_tag);
-    if git_release_tag_ref.exists() {
-        println!("cargo:rerun-if-changed={}", git_release_tag_ref.display());
-    };
+    // Watch each release tag. Cargo treats missing paths as changed every time,
+    // so watch an existing parent for the creation of a loose ref instead.
+    for tag in release_tags {
+        let tag_path = git_common_dir.join(tag);
+        if let Some(watch_path) = tag_path.ancestors().find(|path| path.exists()) {
+            println!("cargo:rerun-if-changed={}", watch_path.display());
+        }
+    }
 
-    // NOTE: As the repository has gotten quite large, you may find the contents of the
-    // `refs/heads` and `refs/tags` directories empty. This happens because `git pack-refs`
-    // compresses and moves the information into the `packed-refs` file to save storage. We do not
-    // have to track this file, however, as any changes to the current branch, 'detached HEAD'
-    // state or tags will update the corresponding `refs` file we are tracking, even if it had
-    // previously been pruned.
+    let packed_refs = git_common_dir.join("packed-refs");
+    if packed_refs.exists() {
+        println!("cargo:rerun-if-changed={}", packed_refs.display());
+    }
 }
 
 /// Returns the commit hash for the commit that `git_ref` is pointing to.
