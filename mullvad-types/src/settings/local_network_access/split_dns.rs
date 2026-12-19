@@ -126,6 +126,14 @@ impl SuffixMatcher {
         }
     }
 
+    pub fn matching_suffix(&self, question: &Name) -> Option<String> {
+        self.0
+            .iter()
+            .filter(|suffix| suffix.matches(question))
+            .max_by_key(|suffix| suffix.0.iter().count())
+            .map(DomainSuffix::canonical)
+    }
+
     pub fn classify(&self, message: &Message) -> Result<DnsLane, QuestionError> {
         if message.metadata.message_type != MessageType::Query || message.queries.is_empty() {
             return Err(QuestionError::Malformed);

@@ -81,6 +81,11 @@ impl FrontendFactory for PlatformFactory {
     }
 }
 impl DeliveryOwner for PlatformOwner {
+    #[cfg(target_os = "android")]
+    fn home_dns_path(&self) -> Arc<dyn HomeDnsPath> {
+        self.home.clone()
+    }
+
     fn handover(&mut self, config: DeliveryConfig) -> io::Result<()> {
         self.owner
             .handover(config.into_frontend(self.authority.clone())?)

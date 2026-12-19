@@ -129,12 +129,25 @@ internal class SystemDnsAuthority(
     @Synchronized fun snapshot(): SystemDnsSnapshot? = if (supported) ownSnapshot() else null
 
     @Synchronized
-    fun ownSnapshot(): SystemDnsSnapshot? {
+    fun ownSnapshot(forProbe: Boolean = false): SystemDnsSnapshot? {
         refresh()
         return selected?.let {
-            SystemDnsSnapshot(token, ArrayList(it.resolvers), it.interfaceIndex)
+            SystemDnsSnapshot(
+                token,
+                ArrayList(it.resolvers),
+                it.interfaceIndex,
+                forProbe && permitsPlaintextProbe(connectivity, it.network, requirePhysical = true),
+                it.network.networkHandle,
+                if (forProbe)
+                    runCatching { transportName(connectivity?.getNetworkCapabilities(it.network)) }
+                        .getOrNull()
+                else null,
+            )
         }
     }
+
+    internal val selectedNetwork: Network?
+        @Synchronized get() = selected?.network
 
     /** Reply-only capability: no selected network, no protect/bind permission. */
     @Synchronized
@@ -258,6 +271,33 @@ internal class SystemDnsAuthority(
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
     }
 }
+
+internal fun permitsPlaintextProbe(properties: LinkProperties?): Boolean =
+    properties != null && !properties.isPrivateDnsActive && properties.privateDnsServerName == null
+
+/** Re-read policy for diagnostic I/O; stale link callbacks cannot permit plaintext. */
+internal fun permitsPlaintextProbe(
+    manager: ConnectivityManager?,
+    physical: Network?,
+    requirePhysical: Boolean,
+): Boolean = runCatching {
+    val active = manager?.activeNetwork
+    val activeLinks = active?.let { manager.getLinkProperties(it) }
+    permitsPlaintextProbe(activeLinks) &&
+        (!requirePhysical ||
+            physical != null &&
+                (physical == active || permitsPlaintextProbe(manager?.getLinkProperties(physical))))
+}
+    .getOrDefault(false)
+
+internal fun transportName(capabilities: NetworkCapabilities?): String? =
+    when {
+        capabilities == null -> null
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+        else -> null
+    }
 
 @Suppress("DEPRECATION") // Only use the inventory to prove absence or a definite mismatch.
 private fun ConnectivityManager.startupMatch(

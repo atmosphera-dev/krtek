@@ -20,6 +20,9 @@ impl FrontendPlatform for SystemPlatform {
             token: 7,
             dns_servers: vec!["127.77.10.54".parse().unwrap()],
             interface_index: 1,
+            probe_plaintext_allowed: true,
+            network_handle: 7,
+            transport: None,
         })
     }
     fn system_dns_current(&self, token: i64) -> bool {

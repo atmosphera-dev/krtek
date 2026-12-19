@@ -10,13 +10,73 @@ import "google/protobuf/descriptor.proto";
 
 // Wire recognizes field options ending in .redacted. Prost uses skip_debug
 // for the same messages (see build.rs).
-extend google.protobuf.FieldOptions {
-  bool redacted = 50001;
-}
+extend google.protobuf.FieldOptions { bool redacted = 50001; }
 
 message WeatherRequest { string url = 1 [ (redacted) = true ]; }
 
 message WeatherResponse { string body = 1 [ (redacted) = true ]; }
+
+message PingRouteRequest { string destination = 1 [ (redacted) = true ]; }
+
+message DnsCheckRequest { string domain = 1 [ (redacted) = true ]; }
+
+message ToolRouteInfo {
+  enum Kind {
+    ROUTE_UNKNOWN = 0;
+    WIREGUARD_TUNNEL = 1;
+    LOCAL_WIFI_DIRECT = 2;
+    MULLVAD_VPN = 3;
+    DIRECT_NO_VPN = 4;
+    BLOCKED = 5;
+    MULLVAD_VPN_DNS = 6;
+    SYSTEM_DNS_DIRECT = 7;
+  }
+
+  enum BlockReason {
+    BLOCK_REASON_UNSPECIFIED = 0;
+    KILL_SWITCH = 1;
+    WAITING_FOR_MULLVAD = 2;
+    WIREGUARD_OFF = 3;
+    WIREGUARD_UNAVAILABLE = 4;
+    LOCAL_ICMP_UNSUPPORTED = 5;
+    MULLVAD_CONNECTING = 6;
+    MULLVAD_BLOCKED = 7;
+    SPLIT_DNS_UNAVAILABLE = 8;
+    PRIVATE_DNS = 9;
+  }
+
+  Kind kind = 1;
+  BlockReason block_reason = 2;
+  optional string range = 3 [ (redacted) = true ];
+  optional string rule = 4 [ (redacted) = true ];
+  optional string suffix = 5 [ (redacted) = true ];
+  optional string relay = 6;
+  optional string interface_name = 7 [ (redacted) = true ];
+  optional string wifi_name = 8 [ (redacted) = true ];
+  optional string transport = 9;
+  uint64 capture_epoch = 10;
+  int64 network_handle = 11;
+}
+
+message DnsCheckAnswer {
+  enum Outcome {
+    UNAVAILABLE = 0;
+    RESPONSE = 1;
+    TIMEOUT = 2;
+    BLOCKED = 3;
+  }
+
+  // A and AAAA can see different answers or lose route authority independently.
+  bool ipv6 = 1;
+  Outcome outcome = 2;
+  optional uint32 response_code = 3;
+  repeated string addresses = 4 [ (redacted) = true ];
+  uint64 latency_ms = 5;
+  optional string server = 6 [ (redacted) = true ];
+  ToolRouteInfo route = 7;
+}
+
+message DnsCheckResponse { repeated DnsCheckAnswer answers = 1; }
 
 service ManagementService {
   // Control and get tunnel state
@@ -27,6 +87,10 @@ service ManagementService {
 
   // Android only; uses the current daemon-owned DNS and HTTPS route.
   rpc FetchWeather(WeatherRequest) returns (WeatherResponse) {}
+  // Android only; inspect the route to a literal destination.
+  rpc InspectPingRoute(PingRouteRequest) returns (ToolRouteInfo) {}
+  // Android only; query A and AAAA under the current DNS admission.
+  rpc RunDnsCheck(DnsCheckRequest) returns (DnsCheckResponse) {}
 
   // Control the daemon and receive events
   rpc EventsListen(google.protobuf.Empty) returns (stream DaemonEvent) {}
@@ -606,9 +670,7 @@ enum SplitDnsPathMode {
   SPLIT_DNS_PATH_MODE_AUTOMATIC = 2;
 }
 
-message TunnelDnsAssociation {
-  optional string profile_id = 1;
-}
+message TunnelDnsAssociation { optional string profile_id = 1; }
 
 message LocalNetworkAccess {
   bool enabled = 1;
@@ -641,36 +703,30 @@ message HomeTunnel {
 
 message HomeImportRequest {
   oneof source {
-    HomeImportConfiguration configuration = 1 [(redacted) = true];
-    HomeImportManual manual = 2 [(redacted) = true];
+    HomeImportConfiguration configuration = 1 [ (redacted) = true ];
+    HomeImportManual manual = 2 [ (redacted) = true ];
   }
 }
 
 // Wire's sealed oneof variants stringify their value. Keep raw bytes in a
 // message whose own debug representation is redacted.
-message HomeImportConfiguration {
-  bytes utf8 = 1 [(redacted) = true];
-}
+message HomeImportConfiguration { bytes utf8 = 1 [ (redacted) = true ]; }
 
 message HomeImportManual {
-  string private_key = 1 [(redacted) = true];
-  string addresses = 2 [(redacted) = true];
-  string dns = 3 [(redacted) = true];
-  string mtu = 4 [(redacted) = true];
-  string public_key = 5 [(redacted) = true];
-  string preshared_key = 6 [(redacted) = true];
-  string allowed_ips = 7 [(redacted) = true];
-  string endpoint = 8 [(redacted) = true];
-  string keepalive = 9 [(redacted) = true];
+  string private_key = 1 [ (redacted) = true ];
+  string addresses = 2 [ (redacted) = true ];
+  string dns = 3 [ (redacted) = true ];
+  string mtu = 4 [ (redacted) = true ];
+  string public_key = 5 [ (redacted) = true ];
+  string preshared_key = 6 [ (redacted) = true ];
+  string allowed_ips = 7 [ (redacted) = true ];
+  string endpoint = 8 [ (redacted) = true ];
+  string keepalive = 9 [ (redacted) = true ];
 }
 
-message HomeImportDraft {
-  string id = 1 [(redacted) = true];
-}
+message HomeImportDraft { string id = 1 [ (redacted) = true ]; }
 
-message HomeImportRoutes {
-  repeated string prefixes = 1 [(redacted) = true];
-}
+message HomeImportRoutes { repeated string prefixes = 1 [ (redacted) = true ]; }
 
 message HomeImportConfirm {
   HomeImportDraft draft = 1;

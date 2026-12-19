@@ -3,6 +3,7 @@ package net.mullvad.talpid
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.annotation.CallSuper
@@ -500,6 +501,22 @@ open class TalpidVpnService : LifecycleVpnService() {
         }
 
     @Suppress("Unused") fun ownWeatherLockdown(): Int = weatherLockdown()
+
+    @Suppress("Unused")
+    fun dnsProbePlaintextAllowed(requirePhysical: Boolean, expectedNetwork: Long): Boolean {
+        val physical =
+            if (expectedNetwork == 0L) systemDnsAuthority.selectedNetwork
+            else runCatching { Network.fromNetworkHandle(expectedNetwork) }.getOrNull()
+        return permitsPlaintextProbe(
+            getSystemService<ConnectivityManager>(),
+            physical,
+            requirePhysical,
+        )
+    }
+
+    @Suppress("Unused")
+    fun dnsProbeSystemSnapshot(): net.mullvad.talpid.model.SystemDnsSnapshot? =
+        systemDnsAuthority.ownSnapshot(forProbe = true)
 
     @Suppress("Unused")
     fun ownSystemDnsSnapshot(): net.mullvad.talpid.model.SystemDnsSnapshot? =

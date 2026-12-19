@@ -83,6 +83,16 @@ pub(crate) trait HomeDnsPath: Send + Sync {
 }
 
 pub(crate) trait HomeDnsQuery: Send + Sync {
+    #[cfg(target_os = "android")]
+    fn probe_path(
+        &self,
+    ) -> Option<(
+        SocketAddr,
+        Option<&mullvad_types::settings::local_network_access::eligibility::NetworkLease>,
+    )> {
+        None
+    }
+
     fn output_fence(&self) -> Option<(&RelaySocketContext, &ReceiveScope)> {
         None
     }

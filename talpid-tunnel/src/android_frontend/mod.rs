@@ -106,6 +106,9 @@ pub struct SystemDnsSnapshot {
     pub token: i64,
     pub dns_servers: Vec<std::net::IpAddr>,
     pub interface_index: i32,
+    pub probe_plaintext_allowed: bool,
+    pub network_handle: i64,
+    pub transport: Option<String>,
 }
 
 pub struct CaptureHandover {

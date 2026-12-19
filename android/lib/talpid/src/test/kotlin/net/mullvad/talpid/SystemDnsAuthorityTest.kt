@@ -1,5 +1,6 @@
 package net.mullvad.talpid
 
+import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -27,6 +28,55 @@ class SystemDnsAuthorityTest {
         )
     private val network = mockk<Network> { every { networkHandle } returns 7L }
     private val dns = InetAddress.getByName("10.77.10.54")
+
+    @Test
+    fun `should verify both the app default and the exact physical network for local probes`() {
+        val physical = mockk<Network>()
+        val links = mockk<LinkProperties>(relaxed = true)
+        val manager = mockk<ConnectivityManager>()
+        every { links.isPrivateDnsActive } returns false
+        every { links.privateDnsServerName } returns null
+        every { manager.activeNetwork } returns network
+        every { manager.getLinkProperties(network) } returns links
+        every { manager.getLinkProperties(physical) } returns null
+        assertTrue(permitsPlaintextProbe(manager, physical, requirePhysical = false))
+        assertFalse(permitsPlaintextProbe(manager, physical, requirePhysical = true))
+
+        every { manager.getLinkProperties(physical) } returns links
+        assertTrue(permitsPlaintextProbe(manager, physical, requirePhysical = true))
+        every { links.isPrivateDnsActive } returns true
+        assertFalse(permitsPlaintextProbe(manager, physical, requirePhysical = true))
+    }
+
+    @Test
+    fun `should identify observed physical transports`() {
+        val caps = mockk<NetworkCapabilities>(relaxed = true)
+        assertNull(transportName(null))
+        assertNull(transportName(caps))
+        every { caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) } returns true
+        assertEquals("cellular", transportName(caps))
+        every { caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) } returns true
+        assertEquals("wifi", transportName(caps))
+    }
+
+    @Test
+    fun `should allow probe plaintext only when Private DNS is verified off`() {
+        val links = mockk<LinkProperties>()
+        every { links.isPrivateDnsActive } returns false
+        every { links.privateDnsServerName } returns null
+
+        assertTrue(permitsPlaintextProbe(links))
+        assertFalse(permitsPlaintextProbe(null))
+
+        every { links.privateDnsServerName } returns "private.example"
+        assertFalse(permitsPlaintextProbe(links))
+
+        every { links.isPrivateDnsActive } returns true
+        assertFalse(permitsPlaintextProbe(links))
+
+        every { links.privateDnsServerName } returns null
+        assertFalse(permitsPlaintextProbe(links))
+    }
 
     private fun ready(physical: Boolean = true, authority: SystemDnsAuthority = this.authority) {
         val capabilities = mockk<NetworkCapabilities>(relaxed = true)

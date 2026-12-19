@@ -240,6 +240,28 @@ function deserialize_mullvad_daemon_management_interface_DeviceState(buffer_arg)
   return management_interface_pb.DeviceState.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
+function serialize_mullvad_daemon_management_interface_DnsCheckRequest(arg) {
+  if (!(arg instanceof management_interface_pb.DnsCheckRequest)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.DnsCheckRequest');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_DnsCheckRequest(buffer_arg) {
+  return management_interface_pb.DnsCheckRequest.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_DnsCheckResponse(arg) {
+  if (!(arg instanceof management_interface_pb.DnsCheckResponse)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.DnsCheckResponse');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_DnsCheckResponse(buffer_arg) {
+  return management_interface_pb.DnsCheckResponse.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
 function serialize_mullvad_daemon_management_interface_DnsOptions(arg) {
   if (!(arg instanceof management_interface_pb.DnsOptions)) {
     throw new Error('Expected argument of type mullvad_daemon.management_interface.DnsOptions');
@@ -416,6 +438,17 @@ function deserialize_mullvad_daemon_management_interface_ObfuscationSettings(buf
   return management_interface_pb.ObfuscationSettings.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
+function serialize_mullvad_daemon_management_interface_PingRouteRequest(arg) {
+  if (!(arg instanceof management_interface_pb.PingRouteRequest)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.PingRouteRequest');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_PingRouteRequest(buffer_arg) {
+  return management_interface_pb.PingRouteRequest.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
 function serialize_mullvad_daemon_management_interface_PlayExternalObfuscatedAccountId(arg) {
   if (!(arg instanceof management_interface_pb.PlayExternalObfuscatedAccountId)) {
     throw new Error('Expected argument of type mullvad_daemon.management_interface.PlayExternalObfuscatedAccountId');
@@ -559,6 +592,17 @@ function deserialize_mullvad_daemon_management_interface_SplitFilterMigration(bu
   return management_interface_pb.SplitFilterMigration.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
+function serialize_mullvad_daemon_management_interface_ToolRouteInfo(arg) {
+  if (!(arg instanceof management_interface_pb.ToolRouteInfo)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.ToolRouteInfo');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_ToolRouteInfo(buffer_arg) {
+  return management_interface_pb.ToolRouteInfo.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
 function serialize_mullvad_daemon_management_interface_TunnelState(arg) {
   if (!(arg instanceof management_interface_pb.TunnelState)) {
     throw new Error('Expected argument of type mullvad_daemon.management_interface.TunnelState');
@@ -672,6 +716,30 @@ fetchWeather: {
     requestDeserialize: deserialize_mullvad_daemon_management_interface_WeatherRequest,
     responseSerialize: serialize_mullvad_daemon_management_interface_WeatherResponse,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_WeatherResponse,
+  },
+  // Android only; inspect the route to a literal destination.
+inspectPingRoute: {
+    path: '/mullvad_daemon.management_interface.ManagementService/InspectPingRoute',
+    requestStream: false,
+    responseStream: false,
+    requestType: management_interface_pb.PingRouteRequest,
+    responseType: management_interface_pb.ToolRouteInfo,
+    requestSerialize: serialize_mullvad_daemon_management_interface_PingRouteRequest,
+    requestDeserialize: deserialize_mullvad_daemon_management_interface_PingRouteRequest,
+    responseSerialize: serialize_mullvad_daemon_management_interface_ToolRouteInfo,
+    responseDeserialize: deserialize_mullvad_daemon_management_interface_ToolRouteInfo,
+  },
+  // Android only; query A and AAAA under the current DNS admission.
+runDnsCheck: {
+    path: '/mullvad_daemon.management_interface.ManagementService/RunDnsCheck',
+    requestStream: false,
+    responseStream: false,
+    requestType: management_interface_pb.DnsCheckRequest,
+    responseType: management_interface_pb.DnsCheckResponse,
+    requestSerialize: serialize_mullvad_daemon_management_interface_DnsCheckRequest,
+    requestDeserialize: deserialize_mullvad_daemon_management_interface_DnsCheckRequest,
+    responseSerialize: serialize_mullvad_daemon_management_interface_DnsCheckResponse,
+    responseDeserialize: deserialize_mullvad_daemon_management_interface_DnsCheckResponse,
   },
   // Control the daemon and receive events
 eventsListen: {

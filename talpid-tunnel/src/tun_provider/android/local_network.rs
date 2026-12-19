@@ -221,6 +221,12 @@ impl LocalNetworkPlatform {
         self.read_dns_snapshot("ownSystemDnsSnapshot")
     }
 
+    pub fn dns_probe_system_snapshot(
+        &self,
+    ) -> Result<Option<crate::android_frontend::SystemDnsSnapshot>, Error> {
+        self.read_dns_snapshot("dnsProbeSystemSnapshot")
+    }
+
     fn read_dns_snapshot(
         &self,
         name: &'static str,
@@ -289,6 +295,32 @@ impl LocalNetworkPlatform {
                     _ => None,
                 })
                 .map_err(|e| Error::CallMethod(name, e))
+        })
+    }
+
+    pub fn dns_probe_plaintext_allowed(
+        &self,
+        require_physical: bool,
+        expected_network: i64,
+    ) -> Result<bool, Error> {
+        let env = self
+            .context
+            .jvm
+            .attach_current_thread_as_daemon()
+            .map_err(Error::AttachJvmToThread)?;
+        let name = "dnsProbePlaintextAllowed";
+        handled(&env, name, || {
+            env.call_method(
+                self.context.vpn_service.as_obj(),
+                name,
+                "(ZJ)Z",
+                &[
+                    JValue::Bool(require_physical.into()),
+                    JValue::Long(expected_network),
+                ],
+            )
+            .and_then(|value| value.z())
+            .map_err(|error| Error::CallMethod(name, error))
         })
     }
 

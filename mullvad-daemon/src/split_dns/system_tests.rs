@@ -62,6 +62,9 @@ impl FrontendPlatform for Platform {
             token: self.token.load(Ordering::Acquire),
             dns_servers: vec!["10.77.10.54".parse().unwrap(), "fe80::54".parse().unwrap()],
             interface_index: 17,
+            probe_plaintext_allowed: true,
+            network_handle: 17,
+            transport: None,
         })
     }
     fn system_dns_current(&self, token: i64) -> bool {
