@@ -2265,16 +2265,24 @@ class LocalNetworkDeliveryInstrumentedTest {
         try {
             assertTrue(repository.setLocalNetworkAccess(policy, original).isRight())
             withTimeout(10_000) {
-                repository.settingsUpdates.first { it?.localNetworkAccess == policy }
+                repository.settingsUpdates.first {
+                    policy.hasSameConfigurationAs(it?.localNetworkAccess)
+                }
             }
             block()
         } finally {
             val current = checkNotNull(repository.settingsUpdates.value?.localNetworkAccess)
-            check(current == original || current == policy) { "Concurrent configuration retained" }
-            if (current != original)
+            check(
+                current.hasSameConfigurationAs(original) || current.hasSameConfigurationAs(policy)
+            ) {
+                "Concurrent configuration retained"
+            }
+            if (!current.hasSameConfigurationAs(original))
                 assertTrue(repository.setLocalNetworkAccess(original, current).isRight())
             withTimeout(10_000) {
-                repository.settingsUpdates.first { it?.localNetworkAccess == original }
+                repository.settingsUpdates.first {
+                    original.hasSameConfigurationAs(it?.localNetworkAccess)
+                }
             }
             report("policy_restored", true)
         }
@@ -2893,7 +2901,9 @@ class LocalNetworkDeliveryInstrumentedTest {
             val current = checkNotNull(repository.settingsUpdates.value?.localNetworkAccess)
             assertTrue(repository.setLocalNetworkAccess(policy, current).isRight())
             withTimeout(10_000) {
-                repository.settingsUpdates.first { it?.localNetworkAccess == policy }
+                repository.settingsUpdates.first {
+                    policy.hasSameConfigurationAs(it?.localNetworkAccess)
+                }
             }
             // Status revisions describe semantic status, not every policy edit.
             // A covered CIDR edit can leave the same rule rows and ready capture.

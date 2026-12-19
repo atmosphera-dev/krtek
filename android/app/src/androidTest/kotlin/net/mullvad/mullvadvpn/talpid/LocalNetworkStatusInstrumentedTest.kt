@@ -3,7 +3,6 @@ package net.mullvad.mullvadvpn.talpid
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -49,7 +48,10 @@ class LocalNetworkStatusInstrumentedTest {
                         )
                         .localNetworkAccess
                         .let { checkNotNull(it) }
-                assertEquals(LocalNetworkAccess(), original, "Preserve unexpected policy")
+                assertTrue(
+                    LocalNetworkAccess().hasSameConfigurationAs(original),
+                    "Preserve unexpected policy",
+                )
                 driver.clickTag(
                     "local_access_add_rule",
                     target.getString(R.string.local_access_add_rule),
@@ -89,27 +91,42 @@ class LocalNetworkStatusInstrumentedTest {
                 try {
                     assertTrue(repository.setLocalNetworkAccess(configured, original).isRight())
                     withTimeout(10_000) {
-                        repository.settingsUpdates.first { it?.localNetworkAccess == configured }
+                        repository.settingsUpdates.first {
+                            configured.hasSameConfigurationAs(it?.localNetworkAccess)
+                        }
                     }
                     driver.requireRenderedText(forwardingText())
                     // Supplemental external fault only. Activity stays visible; no settings
                     // navigation, onResume, Refresh click or status read after the fault.
                     shell("settings put secure location_mode 0")
                     driver.requireRenderedText(target.getString(R.string.local_access_location_off))
-                    assertEquals(configured, repository.settingsUpdates.value?.localNetworkAccess)
+                    assertTrue(
+                        configured.hasSameConfigurationAs(
+                            repository.settingsUpdates.value?.localNetworkAccess
+                        )
+                    )
                     shell("settings put secure location_mode $location")
                     driver.requireRenderedText(forwardingText())
-                    assertEquals(configured, repository.settingsUpdates.value?.localNetworkAccess)
+                    assertTrue(
+                        configured.hasSameConfigurationAs(
+                            repository.settingsUpdates.value?.localNetworkAccess
+                        )
+                    )
                 } finally {
                     shell("settings put secure location_mode $location")
                     val current = checkNotNull(repository.settingsUpdates.value?.localNetworkAccess)
-                    check(current == original || current == configured) {
+                    check(
+                        current.hasSameConfigurationAs(original) ||
+                            current.hasSameConfigurationAs(configured)
+                    ) {
                         "Concurrent configuration retained"
                     }
-                    if (current != original)
+                    if (!current.hasSameConfigurationAs(original))
                         assertTrue(repository.setLocalNetworkAccess(original, current).isRight())
                     withTimeout(10_000) {
-                        repository.settingsUpdates.first { it?.localNetworkAccess == original }
+                        repository.settingsUpdates.first {
+                            original.hasSameConfigurationAs(it?.localNetworkAccess)
+                        }
                     }
                 }
             }

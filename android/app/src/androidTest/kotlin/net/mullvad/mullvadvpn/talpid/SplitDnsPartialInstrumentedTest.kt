@@ -98,7 +98,11 @@ class SplitDnsPartialInstrumentedTest {
                             vectors.getValue(name),
                             generation,
                         )
-                    assertEquals(policy, repository.settingsUpdates.value?.localNetworkAccess)
+                    assertTrue(
+                        policy.hasSameConfigurationAs(
+                            repository.settingsUpdates.value?.localNetworkAccess
+                        )
+                    )
                     harness.report("split_dns_partial_leg_passed", name)
                 }
             } catch (error: Throwable) {

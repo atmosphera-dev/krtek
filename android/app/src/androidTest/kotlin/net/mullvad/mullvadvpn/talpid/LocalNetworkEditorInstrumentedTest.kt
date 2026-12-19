@@ -735,9 +735,8 @@ class LocalNetworkEditorInstrumentedTest {
                     val original =
                         withTimeout(10_000) { repository.settingsUpdates.first { it != null } }
                             ?.localNetworkAccess
-                    assertEquals(
-                        LocalNetworkAccess(),
-                        original,
+                    assertTrue(
+                        LocalNetworkAccess().hasSameConfigurationAs(original),
                         "Preserve unexpected configured policy",
                     )
                     val beforePermissions =

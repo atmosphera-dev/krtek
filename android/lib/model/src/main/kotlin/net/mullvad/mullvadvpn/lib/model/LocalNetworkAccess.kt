@@ -11,6 +11,10 @@ data class LocalNetworkAccess(
     val homeTunnels: List<HomeTunnel> = emptyList(),
     val supportsSplitDnsPathModes: Boolean = false,
 ) {
+    /** Compare the writable policy while keeping capabilities in settings snapshot equality. */
+    fun hasSameConfigurationAs(other: LocalNetworkAccess?): Boolean =
+        this == other?.copy(supportsSplitDnsPathModes = supportsSplitDnsPathModes)
+
     fun validationError(): LocalPolicyValidationError? =
         when {
             rules.size > MAX_RULES -> LocalPolicyValidationError.TooManyRules

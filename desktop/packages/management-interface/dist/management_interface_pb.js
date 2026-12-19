@@ -29,6 +29,8 @@ var google_protobuf_wrappers_pb = require('google-protobuf/google/protobuf/wrapp
 goog.object.extend(proto, google_protobuf_wrappers_pb);
 var google_protobuf_duration_pb = require('google-protobuf/google/protobuf/duration_pb.js');
 goog.object.extend(proto, google_protobuf_duration_pb);
+var google_protobuf_descriptor_pb = require('google-protobuf/google/protobuf/descriptor_pb.js');
+goog.object.extend(proto, google_protobuf_descriptor_pb);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.AccessMethod', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.AccessMethod.AccessMethodCase', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.AccessMethod.Bridges', null, global);
@@ -55,6 +57,9 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.AppVersionInfo', nu
 goog.exportSymbol('proto.mullvad_daemon.management_interface.Bridge', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.BridgeEndpointData', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.BridgeList', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.ConnectedWifi', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.ConnectedWifi.IdentityCase', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.ConnectedWifi.UnknownReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.CustomDnsOptions', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.CustomList', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.CustomListSettings', null, global);
@@ -65,6 +70,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.DaemonEvent', null,
 goog.exportSymbol('proto.mullvad_daemon.management_interface.DaemonEvent.EventCase', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.DaitaSettings', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.DefaultDnsOptions', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.Device', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.DeviceEvent', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.DeviceEvent.Cause', null, global);
@@ -93,8 +99,29 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.FeatureIndicator', 
 goog.exportSymbol('proto.mullvad_daemon.management_interface.FeatureIndicators', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.GeoIpLocation', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.GeographicLocationConstraint', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportConfiguration', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportConfirm', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportDraft', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportManual', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportPreview', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRequest', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRequest.SourceCase', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeImportRoutes', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnel', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.HomeTunnelStatus.StateCase', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.IpVersion', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LeakInfo', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalBypassRule', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkAccess', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleInactiveReason', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleStatus', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleStatus.State', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.Location', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocationConstraint', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocationConstraint.TypeCase', null, global);
@@ -147,12 +174,15 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.ShadowsocksEndpoint
 goog.exportSymbol('proto.mullvad_daemon.management_interface.Socks5Local', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.Socks5Remote', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.SocksAuth', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitDnsPathMode', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitDnsPolicy', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitFilterMigration', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitFilterMigration.Scenario', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.SplitTunnelSettings', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.SuggestedUpgrade', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.TransportPort', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.TransportProtocol', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.TunnelDnsAssociation', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.TunnelEndpoint', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.TunnelMetadata', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.TunnelOptions', null, global);
@@ -166,12 +196,57 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.TunnelState.StateCa
 goog.exportSymbol('proto.mullvad_daemon.management_interface.TunnelStateRelayInfo', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.UUID', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.VoucherSubmission', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.WeatherRequest', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.WeatherResponse', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.WireguardConfig', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.WireguardConfig.PeerConfig', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.WireguardConfig.TunnelConfig', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.WireguardConstraints', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.WireguardConstraints.Multihop', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.WireguardEndpointData', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.redacted', null, global);
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.WeatherRequest = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.WeatherRequest, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.WeatherRequest.displayName = 'proto.mullvad_daemon.management_interface.WeatherRequest';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.WeatherResponse = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.WeatherResponse, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.WeatherResponse.displayName = 'proto.mullvad_daemon.management_interface.WeatherResponse';
+}
 /**
  * Generated by JsPbCodeGenerator.
  * @param {Array=} opt_data Optional initial data array, typically from a
@@ -1421,6 +1496,321 @@ if (goog.DEBUG && !COMPILED) {
  * @extends {jspb.Message}
  * @constructor
  */
+proto.mullvad_daemon.management_interface.LocalBypassRule = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.LocalBypassRule.repeatedFields_, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.LocalBypassRule, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.LocalBypassRule.displayName = 'proto.mullvad_daemon.management_interface.LocalBypassRule';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.SplitDnsPolicy.repeatedFields_, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.SplitDnsPolicy, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.SplitDnsPolicy.displayName = 'proto.mullvad_daemon.management_interface.SplitDnsPolicy';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.TunnelDnsAssociation, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.TunnelDnsAssociation.displayName = 'proto.mullvad_daemon.management_interface.TunnelDnsAssociation';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.LocalNetworkAccess.repeatedFields_, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.LocalNetworkAccess, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.LocalNetworkAccess.displayName = 'proto.mullvad_daemon.management_interface.LocalNetworkAccess';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.HomeTunnel.repeatedFields_, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeTunnel, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeTunnel.displayName = 'proto.mullvad_daemon.management_interface.HomeTunnel';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, proto.mullvad_daemon.management_interface.HomeImportRequest.oneofGroups_);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeImportRequest, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeImportRequest.displayName = 'proto.mullvad_daemon.management_interface.HomeImportRequest';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeImportConfiguration, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeImportConfiguration.displayName = 'proto.mullvad_daemon.management_interface.HomeImportConfiguration';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeImportManual, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeImportManual.displayName = 'proto.mullvad_daemon.management_interface.HomeImportManual';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.HomeImportDraft = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeImportDraft, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeImportDraft.displayName = 'proto.mullvad_daemon.management_interface.HomeImportDraft';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.HomeImportRoutes.repeatedFields_, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeImportRoutes, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeImportRoutes.displayName = 'proto.mullvad_daemon.management_interface.HomeImportRoutes';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeImportConfirm, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeImportConfirm.displayName = 'proto.mullvad_daemon.management_interface.HomeImportConfirm';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.HomeImportPreview.repeatedFields_, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeImportPreview, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeImportPreview.displayName = 'proto.mullvad_daemon.management_interface.HomeImportPreview';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.displayName = 'proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.displayName = 'proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.displayName = 'proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
 proto.mullvad_daemon.management_interface.Settings = function(opt_data) {
   jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.Settings.repeatedFields_, null);
 };
@@ -2114,6 +2504,90 @@ if (goog.DEBUG && !COMPILED) {
  * @extends {jspb.Message}
  * @constructor
  */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, proto.mullvad_daemon.management_interface.HomeTunnelStatus.oneofGroups_);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.HomeTunnelStatus, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.HomeTunnelStatus.displayName = 'proto.mullvad_daemon.management_interface.HomeTunnelStatus';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.LocalNetworkStatus.repeatedFields_, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.LocalNetworkStatus, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.LocalNetworkStatus.displayName = 'proto.mullvad_daemon.management_interface.LocalNetworkStatus';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, proto.mullvad_daemon.management_interface.ConnectedWifi.oneofGroups_);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.ConnectedWifi, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.ConnectedWifi.displayName = 'proto.mullvad_daemon.management_interface.ConnectedWifi';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus = function(opt_data) {
+  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+};
+goog.inherits(proto.mullvad_daemon.management_interface.LocalRuleStatus, jspb.Message);
+if (goog.DEBUG && !COMPILED) {
+  /**
+   * @public
+   * @override
+   */
+  proto.mullvad_daemon.management_interface.LocalRuleStatus.displayName = 'proto.mullvad_daemon.management_interface.LocalRuleStatus';
+}
+/**
+ * Generated by JsPbCodeGenerator.
+ * @param {Array=} opt_data Optional initial data array, typically from a
+ * server response, or constructed directly in Javascript. The array is used
+ * in place and becomes part of the constructed object. It is not cloned.
+ * If no data is provided, the constructed object will be empty, but still
+ * valid.
+ * @extends {jspb.Message}
+ * @constructor
+ */
 proto.mullvad_daemon.management_interface.RelayList = function(opt_data) {
   jspb.Message.initialize(this, opt_data, 0, -1, proto.mullvad_daemon.management_interface.RelayList.repeatedFields_, null);
 };
@@ -2566,6 +3040,266 @@ if (goog.DEBUG && !COMPILED) {
    */
   proto.mullvad_daemon.management_interface.SplitFilterMigration.displayName = 'proto.mullvad_daemon.management_interface.SplitFilterMigration';
 }
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.WeatherRequest.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.WeatherRequest.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.WeatherRequest} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.WeatherRequest.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    url: jspb.Message.getFieldWithDefault(msg, 1, "")
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.WeatherRequest}
+ */
+proto.mullvad_daemon.management_interface.WeatherRequest.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.WeatherRequest;
+  return proto.mullvad_daemon.management_interface.WeatherRequest.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.WeatherRequest} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.WeatherRequest}
+ */
+proto.mullvad_daemon.management_interface.WeatherRequest.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setUrl(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.WeatherRequest.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.WeatherRequest.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.WeatherRequest} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.WeatherRequest.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getUrl();
+  if (f.length > 0) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional string url = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.WeatherRequest.prototype.getUrl = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.WeatherRequest} returns this
+ */
+proto.mullvad_daemon.management_interface.WeatherRequest.prototype.setUrl = function(value) {
+  return jspb.Message.setProto3StringField(this, 1, value);
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.WeatherResponse.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.WeatherResponse.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.WeatherResponse} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.WeatherResponse.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    body: jspb.Message.getFieldWithDefault(msg, 1, "")
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.WeatherResponse}
+ */
+proto.mullvad_daemon.management_interface.WeatherResponse.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.WeatherResponse;
+  return proto.mullvad_daemon.management_interface.WeatherResponse.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.WeatherResponse} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.WeatherResponse}
+ */
+proto.mullvad_daemon.management_interface.WeatherResponse.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setBody(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.WeatherResponse.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.WeatherResponse.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.WeatherResponse} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.WeatherResponse.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getBody();
+  if (f.length > 0) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional string body = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.WeatherResponse.prototype.getBody = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.WeatherResponse} returns this
+ */
+proto.mullvad_daemon.management_interface.WeatherResponse.prototype.setBody = function(value) {
+  return jspb.Message.setProto3StringField(this, 1, value);
+};
+
+
 
 
 
@@ -14534,6 +15268,4305 @@ proto.mullvad_daemon.management_interface.ApiAccessMethodSettings.prototype.hasD
  * @private {!Array<number>}
  * @const
  */
+proto.mullvad_daemon.management_interface.LocalBypassRule.repeatedFields_ = [4,5];
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.LocalBypassRule.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.LocalBypassRule} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    id: jspb.Message.getFieldWithDefault(msg, 1, ""),
+    name: jspb.Message.getFieldWithDefault(msg, 2, ""),
+    enabled: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
+    cidrsList: (f = jspb.Message.getRepeatedField(msg, 4)) == null ? undefined : f,
+    ssidIdsList: msg.getSsidIdsList_asB64()
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.LocalBypassRule;
+  return proto.mullvad_daemon.management_interface.LocalBypassRule.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.LocalBypassRule} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setId(value);
+      break;
+    case 2:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setName(value);
+      break;
+    case 3:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setEnabled(value);
+      break;
+    case 4:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addCidrs(value);
+      break;
+    case 5:
+      var value = /** @type {!Uint8Array} */ (reader.readBytes());
+      msg.addSsidIds(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.LocalBypassRule.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.LocalBypassRule} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getId();
+  if (f.length > 0) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+  f = message.getName();
+  if (f.length > 0) {
+    writer.writeString(
+      2,
+      f
+    );
+  }
+  f = message.getEnabled();
+  if (f) {
+    writer.writeBool(
+      3,
+      f
+    );
+  }
+  f = message.getCidrsList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      4,
+      f
+    );
+  }
+  f = message.getSsidIdsList_asU8();
+  if (f.length > 0) {
+    writer.writeRepeatedBytes(
+      5,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional string id = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.getId = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.setId = function(value) {
+  return jspb.Message.setProto3StringField(this, 1, value);
+};
+
+
+/**
+ * optional string name = 2;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.getName = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 2, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.setName = function(value) {
+  return jspb.Message.setProto3StringField(this, 2, value);
+};
+
+
+/**
+ * optional bool enabled = 3;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.getEnabled = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 3, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.setEnabled = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 3, value);
+};
+
+
+/**
+ * repeated string cidrs = 4;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.getCidrsList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 4));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.setCidrsList = function(value) {
+  return jspb.Message.setField(this, 4, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.addCidrs = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 4, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.clearCidrsList = function() {
+  return this.setCidrsList([]);
+};
+
+
+/**
+ * repeated bytes ssid_ids = 5;
+ * @return {!(Array<!Uint8Array>|Array<string>)}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.getSsidIdsList = function() {
+  return /** @type {!(Array<!Uint8Array>|Array<string>)} */ (jspb.Message.getRepeatedField(this, 5));
+};
+
+
+/**
+ * repeated bytes ssid_ids = 5;
+ * This is a type-conversion wrapper around `getSsidIdsList()`
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.getSsidIdsList_asB64 = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.bytesListAsB64(
+      this.getSsidIdsList()));
+};
+
+
+/**
+ * repeated bytes ssid_ids = 5;
+ * Note that Uint8Array is not supported on all browsers.
+ * @see http://caniuse.com/Uint8Array
+ * This is a type-conversion wrapper around `getSsidIdsList()`
+ * @return {!Array<!Uint8Array>}
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.getSsidIdsList_asU8 = function() {
+  return /** @type {!Array<!Uint8Array>} */ (jspb.Message.bytesListAsU8(
+      this.getSsidIdsList()));
+};
+
+
+/**
+ * @param {!(Array<!Uint8Array>|Array<string>)} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.setSsidIdsList = function(value) {
+  return jspb.Message.setField(this, 5, value || []);
+};
+
+
+/**
+ * @param {!(string|Uint8Array)} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.addSsidIds = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 5, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalBypassRule.prototype.clearSsidIdsList = function() {
+  return this.setSsidIdsList([]);
+};
+
+
+
+/**
+ * List of repeated fields within this message type.
+ * @private {!Array<number>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.repeatedFields_ = [2];
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.SplitDnsPolicy.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    enabled: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
+    suffixesList: (f = jspb.Message.getRepeatedField(msg, 2)) == null ? undefined : f,
+    homeResolver: jspb.Message.getFieldWithDefault(msg, 3, ""),
+    localRuleId: jspb.Message.getFieldWithDefault(msg, 4, ""),
+    homeTunnel: (f = msg.getHomeTunnel()) && proto.mullvad_daemon.management_interface.TunnelDnsAssociation.toObject(includeInstance, f),
+    pathMode: jspb.Message.getFieldWithDefault(msg, 6, 0)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.SplitDnsPolicy;
+  return proto.mullvad_daemon.management_interface.SplitDnsPolicy.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setEnabled(value);
+      break;
+    case 2:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addSuffixes(value);
+      break;
+    case 3:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setHomeResolver(value);
+      break;
+    case 4:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setLocalRuleId(value);
+      break;
+    case 5:
+      var value = new proto.mullvad_daemon.management_interface.TunnelDnsAssociation;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.TunnelDnsAssociation.deserializeBinaryFromReader);
+      msg.setHomeTunnel(value);
+      break;
+    case 6:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.SplitDnsPathMode} */ (reader.readEnum());
+      msg.setPathMode(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.SplitDnsPolicy.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getEnabled();
+  if (f) {
+    writer.writeBool(
+      1,
+      f
+    );
+  }
+  f = message.getSuffixesList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      2,
+      f
+    );
+  }
+  f = /** @type {string} */ (jspb.Message.getField(message, 3));
+  if (f != null) {
+    writer.writeString(
+      3,
+      f
+    );
+  }
+  f = /** @type {string} */ (jspb.Message.getField(message, 4));
+  if (f != null) {
+    writer.writeString(
+      4,
+      f
+    );
+  }
+  f = message.getHomeTunnel();
+  if (f != null) {
+    writer.writeMessage(
+      5,
+      f,
+      proto.mullvad_daemon.management_interface.TunnelDnsAssociation.serializeBinaryToWriter
+    );
+  }
+  f = /** @type {!proto.mullvad_daemon.management_interface.SplitDnsPathMode} */ (jspb.Message.getField(message, 6));
+  if (f != null) {
+    writer.writeEnum(
+      6,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional bool enabled = 1;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.getEnabled = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 1, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.setEnabled = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 1, value);
+};
+
+
+/**
+ * repeated string suffixes = 2;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.getSuffixesList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 2));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.setSuffixesList = function(value) {
+  return jspb.Message.setField(this, 2, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.addSuffixes = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 2, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.clearSuffixesList = function() {
+  return this.setSuffixesList([]);
+};
+
+
+/**
+ * optional string home_resolver = 3;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.getHomeResolver = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 3, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.setHomeResolver = function(value) {
+  return jspb.Message.setField(this, 3, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.clearHomeResolver = function() {
+  return jspb.Message.setField(this, 3, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.hasHomeResolver = function() {
+  return jspb.Message.getField(this, 3) != null;
+};
+
+
+/**
+ * optional string local_rule_id = 4;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.getLocalRuleId = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 4, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.setLocalRuleId = function(value) {
+  return jspb.Message.setField(this, 4, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.clearLocalRuleId = function() {
+  return jspb.Message.setField(this, 4, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.hasLocalRuleId = function() {
+  return jspb.Message.getField(this, 4) != null;
+};
+
+
+/**
+ * optional TunnelDnsAssociation home_tunnel = 5;
+ * @return {?proto.mullvad_daemon.management_interface.TunnelDnsAssociation}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.getHomeTunnel = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.TunnelDnsAssociation} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.TunnelDnsAssociation, 5));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.TunnelDnsAssociation|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+*/
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.setHomeTunnel = function(value) {
+  return jspb.Message.setWrapperField(this, 5, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.clearHomeTunnel = function() {
+  return this.setHomeTunnel(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.hasHomeTunnel = function() {
+  return jspb.Message.getField(this, 5) != null;
+};
+
+
+/**
+ * optional SplitDnsPathMode path_mode = 6;
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPathMode}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.getPathMode = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.SplitDnsPathMode} */ (jspb.Message.getFieldWithDefault(this, 6, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.SplitDnsPathMode} value
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.setPathMode = function(value) {
+  return jspb.Message.setField(this, 6, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.SplitDnsPolicy} returns this
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.clearPathMode = function() {
+  return jspb.Message.setField(this, 6, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.SplitDnsPolicy.prototype.hasPathMode = function() {
+  return jspb.Message.getField(this, 6) != null;
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.TunnelDnsAssociation.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.TunnelDnsAssociation} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    profileId: jspb.Message.getFieldWithDefault(msg, 1, "")
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.TunnelDnsAssociation}
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.TunnelDnsAssociation;
+  return proto.mullvad_daemon.management_interface.TunnelDnsAssociation.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.TunnelDnsAssociation} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.TunnelDnsAssociation}
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setProfileId(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.TunnelDnsAssociation.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.TunnelDnsAssociation} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = /** @type {string} */ (jspb.Message.getField(message, 1));
+  if (f != null) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional string profile_id = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.prototype.getProfileId = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.TunnelDnsAssociation} returns this
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.prototype.setProfileId = function(value) {
+  return jspb.Message.setField(this, 1, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.TunnelDnsAssociation} returns this
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.prototype.clearProfileId = function() {
+  return jspb.Message.setField(this, 1, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.TunnelDnsAssociation.prototype.hasProfileId = function() {
+  return jspb.Message.getField(this, 1) != null;
+};
+
+
+
+/**
+ * List of repeated fields within this message type.
+ * @private {!Array<number>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.repeatedFields_ = [2,5];
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.LocalNetworkAccess.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    enabled: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
+    rulesList: jspb.Message.toObjectList(msg.getRulesList(),
+    proto.mullvad_daemon.management_interface.LocalBypassRule.toObject, includeInstance),
+    skipLocalRulesForExcludedApps: jspb.Message.getBooleanFieldWithDefault(msg, 3, false),
+    splitDns: (f = msg.getSplitDns()) && proto.mullvad_daemon.management_interface.SplitDnsPolicy.toObject(includeInstance, f),
+    homeTunnelsList: jspb.Message.toObjectList(msg.getHomeTunnelsList(),
+    proto.mullvad_daemon.management_interface.HomeTunnel.toObject, includeInstance),
+    supportsSplitDnsPathModes: jspb.Message.getBooleanFieldWithDefault(msg, 6, false)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.LocalNetworkAccess;
+  return proto.mullvad_daemon.management_interface.LocalNetworkAccess.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setEnabled(value);
+      break;
+    case 2:
+      var value = new proto.mullvad_daemon.management_interface.LocalBypassRule;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.LocalBypassRule.deserializeBinaryFromReader);
+      msg.addRules(value);
+      break;
+    case 3:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setSkipLocalRulesForExcludedApps(value);
+      break;
+    case 4:
+      var value = new proto.mullvad_daemon.management_interface.SplitDnsPolicy;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.SplitDnsPolicy.deserializeBinaryFromReader);
+      msg.setSplitDns(value);
+      break;
+    case 5:
+      var value = new proto.mullvad_daemon.management_interface.HomeTunnel;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeTunnel.deserializeBinaryFromReader);
+      msg.addHomeTunnels(value);
+      break;
+    case 6:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setSupportsSplitDnsPathModes(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.LocalNetworkAccess.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getEnabled();
+  if (f) {
+    writer.writeBool(
+      1,
+      f
+    );
+  }
+  f = message.getRulesList();
+  if (f.length > 0) {
+    writer.writeRepeatedMessage(
+      2,
+      f,
+      proto.mullvad_daemon.management_interface.LocalBypassRule.serializeBinaryToWriter
+    );
+  }
+  f = /** @type {boolean} */ (jspb.Message.getField(message, 3));
+  if (f != null) {
+    writer.writeBool(
+      3,
+      f
+    );
+  }
+  f = message.getSplitDns();
+  if (f != null) {
+    writer.writeMessage(
+      4,
+      f,
+      proto.mullvad_daemon.management_interface.SplitDnsPolicy.serializeBinaryToWriter
+    );
+  }
+  f = message.getHomeTunnelsList();
+  if (f.length > 0) {
+    writer.writeRepeatedMessage(
+      5,
+      f,
+      proto.mullvad_daemon.management_interface.HomeTunnel.serializeBinaryToWriter
+    );
+  }
+  f = message.getSupportsSplitDnsPathModes();
+  if (f) {
+    writer.writeBool(
+      6,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional bool enabled = 1;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.getEnabled = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 1, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.setEnabled = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 1, value);
+};
+
+
+/**
+ * repeated LocalBypassRule rules = 2;
+ * @return {!Array<!proto.mullvad_daemon.management_interface.LocalBypassRule>}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.getRulesList = function() {
+  return /** @type{!Array<!proto.mullvad_daemon.management_interface.LocalBypassRule>} */ (
+    jspb.Message.getRepeatedWrapperField(this, proto.mullvad_daemon.management_interface.LocalBypassRule, 2));
+};
+
+
+/**
+ * @param {!Array<!proto.mullvad_daemon.management_interface.LocalBypassRule>} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+*/
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.setRulesList = function(value) {
+  return jspb.Message.setRepeatedWrapperField(this, 2, value);
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalBypassRule=} opt_value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.LocalBypassRule}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.addRules = function(opt_value, opt_index) {
+  return jspb.Message.addToRepeatedWrapperField(this, 2, opt_value, proto.mullvad_daemon.management_interface.LocalBypassRule, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.clearRulesList = function() {
+  return this.setRulesList([]);
+};
+
+
+/**
+ * optional bool skip_local_rules_for_excluded_apps = 3;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.getSkipLocalRulesForExcludedApps = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 3, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.setSkipLocalRulesForExcludedApps = function(value) {
+  return jspb.Message.setField(this, 3, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.clearSkipLocalRulesForExcludedApps = function() {
+  return jspb.Message.setField(this, 3, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.hasSkipLocalRulesForExcludedApps = function() {
+  return jspb.Message.getField(this, 3) != null;
+};
+
+
+/**
+ * optional SplitDnsPolicy split_dns = 4;
+ * @return {?proto.mullvad_daemon.management_interface.SplitDnsPolicy}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.getSplitDns = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.SplitDnsPolicy} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.SplitDnsPolicy, 4));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.SplitDnsPolicy|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+*/
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.setSplitDns = function(value) {
+  return jspb.Message.setWrapperField(this, 4, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.clearSplitDns = function() {
+  return this.setSplitDns(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.hasSplitDns = function() {
+  return jspb.Message.getField(this, 4) != null;
+};
+
+
+/**
+ * repeated HomeTunnel home_tunnels = 5;
+ * @return {!Array<!proto.mullvad_daemon.management_interface.HomeTunnel>}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.getHomeTunnelsList = function() {
+  return /** @type{!Array<!proto.mullvad_daemon.management_interface.HomeTunnel>} */ (
+    jspb.Message.getRepeatedWrapperField(this, proto.mullvad_daemon.management_interface.HomeTunnel, 5));
+};
+
+
+/**
+ * @param {!Array<!proto.mullvad_daemon.management_interface.HomeTunnel>} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+*/
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.setHomeTunnelsList = function(value) {
+  return jspb.Message.setRepeatedWrapperField(this, 5, value);
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnel=} opt_value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.addHomeTunnels = function(opt_value, opt_index) {
+  return jspb.Message.addToRepeatedWrapperField(this, 5, opt_value, proto.mullvad_daemon.management_interface.HomeTunnel, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.clearHomeTunnelsList = function() {
+  return this.setHomeTunnelsList([]);
+};
+
+
+/**
+ * optional bool supports_split_dns_path_modes = 6;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.getSupportsSplitDnsPathModes = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 6, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkAccess} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkAccess.prototype.setSupportsSplitDnsPathModes = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 6, value);
+};
+
+
+
+/**
+ * List of repeated fields within this message type.
+ * @private {!Array<number>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.repeatedFields_ = [3,4,5,11];
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeTunnel.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnel} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    id: jspb.Message.getFieldWithDefault(msg, 1, ""),
+    enabled: jspb.Message.getBooleanFieldWithDefault(msg, 2, false),
+    routedPrefixesList: (f = jspb.Message.getRepeatedField(msg, 3)) == null ? undefined : f,
+    peerAllowedIpsList: (f = jspb.Message.getRepeatedField(msg, 4)) == null ? undefined : f,
+    addressesList: (f = jspb.Message.getRepeatedField(msg, 5)) == null ? undefined : f,
+    endpointHost: jspb.Message.getFieldWithDefault(msg, 6, ""),
+    endpointPort: jspb.Message.getFieldWithDefault(msg, 7, 0),
+    peerPublicKey: msg.getPeerPublicKey_asB64(),
+    persistentKeepalive: jspb.Message.getFieldWithDefault(msg, 9, 0),
+    mtu: jspb.Message.getFieldWithDefault(msg, 10, 0),
+    dnsServersList: (f = jspb.Message.getRepeatedField(msg, 11)) == null ? undefined : f,
+    secretRef: jspb.Message.getFieldWithDefault(msg, 12, ""),
+    routeThroughMullvad: jspb.Message.getBooleanFieldWithDefault(msg, 13, false)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeTunnel;
+  return proto.mullvad_daemon.management_interface.HomeTunnel.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnel} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setId(value);
+      break;
+    case 2:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setEnabled(value);
+      break;
+    case 3:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addRoutedPrefixes(value);
+      break;
+    case 4:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addPeerAllowedIps(value);
+      break;
+    case 5:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addAddresses(value);
+      break;
+    case 6:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setEndpointHost(value);
+      break;
+    case 7:
+      var value = /** @type {number} */ (reader.readUint32());
+      msg.setEndpointPort(value);
+      break;
+    case 8:
+      var value = /** @type {!Uint8Array} */ (reader.readBytes());
+      msg.setPeerPublicKey(value);
+      break;
+    case 9:
+      var value = /** @type {number} */ (reader.readUint32());
+      msg.setPersistentKeepalive(value);
+      break;
+    case 10:
+      var value = /** @type {number} */ (reader.readUint32());
+      msg.setMtu(value);
+      break;
+    case 11:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addDnsServers(value);
+      break;
+    case 12:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setSecretRef(value);
+      break;
+    case 13:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setRouteThroughMullvad(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeTunnel.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnel} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getId();
+  if (f.length > 0) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+  f = message.getEnabled();
+  if (f) {
+    writer.writeBool(
+      2,
+      f
+    );
+  }
+  f = message.getRoutedPrefixesList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      3,
+      f
+    );
+  }
+  f = message.getPeerAllowedIpsList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      4,
+      f
+    );
+  }
+  f = message.getAddressesList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      5,
+      f
+    );
+  }
+  f = message.getEndpointHost();
+  if (f.length > 0) {
+    writer.writeString(
+      6,
+      f
+    );
+  }
+  f = message.getEndpointPort();
+  if (f !== 0) {
+    writer.writeUint32(
+      7,
+      f
+    );
+  }
+  f = message.getPeerPublicKey_asU8();
+  if (f.length > 0) {
+    writer.writeBytes(
+      8,
+      f
+    );
+  }
+  f = /** @type {number} */ (jspb.Message.getField(message, 9));
+  if (f != null) {
+    writer.writeUint32(
+      9,
+      f
+    );
+  }
+  f = /** @type {number} */ (jspb.Message.getField(message, 10));
+  if (f != null) {
+    writer.writeUint32(
+      10,
+      f
+    );
+  }
+  f = message.getDnsServersList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      11,
+      f
+    );
+  }
+  f = message.getSecretRef();
+  if (f.length > 0) {
+    writer.writeString(
+      12,
+      f
+    );
+  }
+  f = message.getRouteThroughMullvad();
+  if (f) {
+    writer.writeBool(
+      13,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional string id = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getId = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setId = function(value) {
+  return jspb.Message.setProto3StringField(this, 1, value);
+};
+
+
+/**
+ * optional bool enabled = 2;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getEnabled = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 2, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setEnabled = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 2, value);
+};
+
+
+/**
+ * repeated string routed_prefixes = 3;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getRoutedPrefixesList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 3));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setRoutedPrefixesList = function(value) {
+  return jspb.Message.setField(this, 3, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.addRoutedPrefixes = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 3, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.clearRoutedPrefixesList = function() {
+  return this.setRoutedPrefixesList([]);
+};
+
+
+/**
+ * repeated string peer_allowed_ips = 4;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getPeerAllowedIpsList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 4));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setPeerAllowedIpsList = function(value) {
+  return jspb.Message.setField(this, 4, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.addPeerAllowedIps = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 4, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.clearPeerAllowedIpsList = function() {
+  return this.setPeerAllowedIpsList([]);
+};
+
+
+/**
+ * repeated string addresses = 5;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getAddressesList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 5));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setAddressesList = function(value) {
+  return jspb.Message.setField(this, 5, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.addAddresses = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 5, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.clearAddressesList = function() {
+  return this.setAddressesList([]);
+};
+
+
+/**
+ * optional string endpoint_host = 6;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getEndpointHost = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 6, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setEndpointHost = function(value) {
+  return jspb.Message.setProto3StringField(this, 6, value);
+};
+
+
+/**
+ * optional uint32 endpoint_port = 7;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getEndpointPort = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 7, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setEndpointPort = function(value) {
+  return jspb.Message.setProto3IntField(this, 7, value);
+};
+
+
+/**
+ * optional bytes peer_public_key = 8;
+ * @return {!(string|Uint8Array)}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getPeerPublicKey = function() {
+  return /** @type {!(string|Uint8Array)} */ (jspb.Message.getFieldWithDefault(this, 8, ""));
+};
+
+
+/**
+ * optional bytes peer_public_key = 8;
+ * This is a type-conversion wrapper around `getPeerPublicKey()`
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getPeerPublicKey_asB64 = function() {
+  return /** @type {string} */ (jspb.Message.bytesAsB64(
+      this.getPeerPublicKey()));
+};
+
+
+/**
+ * optional bytes peer_public_key = 8;
+ * Note that Uint8Array is not supported on all browsers.
+ * @see http://caniuse.com/Uint8Array
+ * This is a type-conversion wrapper around `getPeerPublicKey()`
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getPeerPublicKey_asU8 = function() {
+  return /** @type {!Uint8Array} */ (jspb.Message.bytesAsU8(
+      this.getPeerPublicKey()));
+};
+
+
+/**
+ * @param {!(string|Uint8Array)} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setPeerPublicKey = function(value) {
+  return jspb.Message.setProto3BytesField(this, 8, value);
+};
+
+
+/**
+ * optional uint32 persistent_keepalive = 9;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getPersistentKeepalive = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 9, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setPersistentKeepalive = function(value) {
+  return jspb.Message.setField(this, 9, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.clearPersistentKeepalive = function() {
+  return jspb.Message.setField(this, 9, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.hasPersistentKeepalive = function() {
+  return jspb.Message.getField(this, 9) != null;
+};
+
+
+/**
+ * optional uint32 mtu = 10;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getMtu = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 10, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setMtu = function(value) {
+  return jspb.Message.setField(this, 10, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.clearMtu = function() {
+  return jspb.Message.setField(this, 10, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.hasMtu = function() {
+  return jspb.Message.getField(this, 10) != null;
+};
+
+
+/**
+ * repeated string dns_servers = 11;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getDnsServersList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 11));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setDnsServersList = function(value) {
+  return jspb.Message.setField(this, 11, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.addDnsServers = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 11, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.clearDnsServersList = function() {
+  return this.setDnsServersList([]);
+};
+
+
+/**
+ * optional string secret_ref = 12;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getSecretRef = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 12, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setSecretRef = function(value) {
+  return jspb.Message.setProto3StringField(this, 12, value);
+};
+
+
+/**
+ * optional bool route_through_mullvad = 13;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.getRouteThroughMullvad = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 13, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnel} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnel.prototype.setRouteThroughMullvad = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 13, value);
+};
+
+
+
+/**
+ * Oneof group definitions for this message. Each group defines the field
+ * numbers belonging to that group. When of these fields' value is set, all
+ * other fields in the group are cleared. During deserialization, if multiple
+ * fields are encountered for a group, only the last value seen will be kept.
+ * @private {!Array<!Array<number>>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.oneofGroups_ = [[1,2]];
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.SourceCase = {
+  SOURCE_NOT_SET: 0,
+  CONFIGURATION: 1,
+  MANUAL: 2
+};
+
+/**
+ * @return {proto.mullvad_daemon.management_interface.HomeImportRequest.SourceCase}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.getSourceCase = function() {
+  return /** @type {proto.mullvad_daemon.management_interface.HomeImportRequest.SourceCase} */(jspb.Message.computeOneofCase(this, proto.mullvad_daemon.management_interface.HomeImportRequest.oneofGroups_[0]));
+};
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeImportRequest.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportRequest} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    configuration: (f = msg.getConfiguration()) && proto.mullvad_daemon.management_interface.HomeImportConfiguration.toObject(includeInstance, f),
+    manual: (f = msg.getManual()) && proto.mullvad_daemon.management_interface.HomeImportManual.toObject(includeInstance, f)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRequest}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeImportRequest;
+  return proto.mullvad_daemon.management_interface.HomeImportRequest.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportRequest} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRequest}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = new proto.mullvad_daemon.management_interface.HomeImportConfiguration;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeImportConfiguration.deserializeBinaryFromReader);
+      msg.setConfiguration(value);
+      break;
+    case 2:
+      var value = new proto.mullvad_daemon.management_interface.HomeImportManual;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeImportManual.deserializeBinaryFromReader);
+      msg.setManual(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeImportRequest.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportRequest} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getConfiguration();
+  if (f != null) {
+    writer.writeMessage(
+      1,
+      f,
+      proto.mullvad_daemon.management_interface.HomeImportConfiguration.serializeBinaryToWriter
+    );
+  }
+  f = message.getManual();
+  if (f != null) {
+    writer.writeMessage(
+      2,
+      f,
+      proto.mullvad_daemon.management_interface.HomeImportManual.serializeBinaryToWriter
+    );
+  }
+};
+
+
+/**
+ * optional HomeImportConfiguration configuration = 1;
+ * @return {?proto.mullvad_daemon.management_interface.HomeImportConfiguration}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.getConfiguration = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.HomeImportConfiguration} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.HomeImportConfiguration, 1));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.HomeImportConfiguration|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRequest} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.setConfiguration = function(value) {
+  return jspb.Message.setOneofWrapperField(this, 1, proto.mullvad_daemon.management_interface.HomeImportRequest.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRequest} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.clearConfiguration = function() {
+  return this.setConfiguration(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.hasConfiguration = function() {
+  return jspb.Message.getField(this, 1) != null;
+};
+
+
+/**
+ * optional HomeImportManual manual = 2;
+ * @return {?proto.mullvad_daemon.management_interface.HomeImportManual}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.getManual = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.HomeImportManual} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.HomeImportManual, 2));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.HomeImportManual|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRequest} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.setManual = function(value) {
+  return jspb.Message.setOneofWrapperField(this, 2, proto.mullvad_daemon.management_interface.HomeImportRequest.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRequest} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.clearManual = function() {
+  return this.setManual(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRequest.prototype.hasManual = function() {
+  return jspb.Message.getField(this, 2) != null;
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeImportConfiguration.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportConfiguration} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    utf8: msg.getUtf8_asB64()
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfiguration}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeImportConfiguration;
+  return proto.mullvad_daemon.management_interface.HomeImportConfiguration.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportConfiguration} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfiguration}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {!Uint8Array} */ (reader.readBytes());
+      msg.setUtf8(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeImportConfiguration.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportConfiguration} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getUtf8_asU8();
+  if (f.length > 0) {
+    writer.writeBytes(
+      1,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional bytes utf8 = 1;
+ * @return {!(string|Uint8Array)}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.prototype.getUtf8 = function() {
+  return /** @type {!(string|Uint8Array)} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * optional bytes utf8 = 1;
+ * This is a type-conversion wrapper around `getUtf8()`
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.prototype.getUtf8_asB64 = function() {
+  return /** @type {string} */ (jspb.Message.bytesAsB64(
+      this.getUtf8()));
+};
+
+
+/**
+ * optional bytes utf8 = 1;
+ * Note that Uint8Array is not supported on all browsers.
+ * @see http://caniuse.com/Uint8Array
+ * This is a type-conversion wrapper around `getUtf8()`
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.prototype.getUtf8_asU8 = function() {
+  return /** @type {!Uint8Array} */ (jspb.Message.bytesAsU8(
+      this.getUtf8()));
+};
+
+
+/**
+ * @param {!(string|Uint8Array)} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfiguration} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfiguration.prototype.setUtf8 = function(value) {
+  return jspb.Message.setProto3BytesField(this, 1, value);
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeImportManual.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportManual} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    privateKey: jspb.Message.getFieldWithDefault(msg, 1, ""),
+    addresses: jspb.Message.getFieldWithDefault(msg, 2, ""),
+    dns: jspb.Message.getFieldWithDefault(msg, 3, ""),
+    mtu: jspb.Message.getFieldWithDefault(msg, 4, ""),
+    publicKey: jspb.Message.getFieldWithDefault(msg, 5, ""),
+    presharedKey: jspb.Message.getFieldWithDefault(msg, 6, ""),
+    allowedIps: jspb.Message.getFieldWithDefault(msg, 7, ""),
+    endpoint: jspb.Message.getFieldWithDefault(msg, 8, ""),
+    keepalive: jspb.Message.getFieldWithDefault(msg, 9, "")
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeImportManual;
+  return proto.mullvad_daemon.management_interface.HomeImportManual.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportManual} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setPrivateKey(value);
+      break;
+    case 2:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setAddresses(value);
+      break;
+    case 3:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setDns(value);
+      break;
+    case 4:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setMtu(value);
+      break;
+    case 5:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setPublicKey(value);
+      break;
+    case 6:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setPresharedKey(value);
+      break;
+    case 7:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setAllowedIps(value);
+      break;
+    case 8:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setEndpoint(value);
+      break;
+    case 9:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setKeepalive(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeImportManual.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportManual} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getPrivateKey();
+  if (f.length > 0) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+  f = message.getAddresses();
+  if (f.length > 0) {
+    writer.writeString(
+      2,
+      f
+    );
+  }
+  f = message.getDns();
+  if (f.length > 0) {
+    writer.writeString(
+      3,
+      f
+    );
+  }
+  f = message.getMtu();
+  if (f.length > 0) {
+    writer.writeString(
+      4,
+      f
+    );
+  }
+  f = message.getPublicKey();
+  if (f.length > 0) {
+    writer.writeString(
+      5,
+      f
+    );
+  }
+  f = message.getPresharedKey();
+  if (f.length > 0) {
+    writer.writeString(
+      6,
+      f
+    );
+  }
+  f = message.getAllowedIps();
+  if (f.length > 0) {
+    writer.writeString(
+      7,
+      f
+    );
+  }
+  f = message.getEndpoint();
+  if (f.length > 0) {
+    writer.writeString(
+      8,
+      f
+    );
+  }
+  f = message.getKeepalive();
+  if (f.length > 0) {
+    writer.writeString(
+      9,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional string private_key = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.getPrivateKey = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.setPrivateKey = function(value) {
+  return jspb.Message.setProto3StringField(this, 1, value);
+};
+
+
+/**
+ * optional string addresses = 2;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.getAddresses = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 2, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.setAddresses = function(value) {
+  return jspb.Message.setProto3StringField(this, 2, value);
+};
+
+
+/**
+ * optional string dns = 3;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.getDns = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 3, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.setDns = function(value) {
+  return jspb.Message.setProto3StringField(this, 3, value);
+};
+
+
+/**
+ * optional string mtu = 4;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.getMtu = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 4, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.setMtu = function(value) {
+  return jspb.Message.setProto3StringField(this, 4, value);
+};
+
+
+/**
+ * optional string public_key = 5;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.getPublicKey = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 5, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.setPublicKey = function(value) {
+  return jspb.Message.setProto3StringField(this, 5, value);
+};
+
+
+/**
+ * optional string preshared_key = 6;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.getPresharedKey = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 6, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.setPresharedKey = function(value) {
+  return jspb.Message.setProto3StringField(this, 6, value);
+};
+
+
+/**
+ * optional string allowed_ips = 7;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.getAllowedIps = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 7, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.setAllowedIps = function(value) {
+  return jspb.Message.setProto3StringField(this, 7, value);
+};
+
+
+/**
+ * optional string endpoint = 8;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.getEndpoint = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 8, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.setEndpoint = function(value) {
+  return jspb.Message.setProto3StringField(this, 8, value);
+};
+
+
+/**
+ * optional string keepalive = 9;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.getKeepalive = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 9, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportManual} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportManual.prototype.setKeepalive = function(value) {
+  return jspb.Message.setProto3StringField(this, 9, value);
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeImportDraft.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeImportDraft.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportDraft} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportDraft.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    id: jspb.Message.getFieldWithDefault(msg, 1, "")
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportDraft}
+ */
+proto.mullvad_daemon.management_interface.HomeImportDraft.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeImportDraft;
+  return proto.mullvad_daemon.management_interface.HomeImportDraft.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportDraft} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportDraft}
+ */
+proto.mullvad_daemon.management_interface.HomeImportDraft.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setId(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeImportDraft.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeImportDraft.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportDraft} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportDraft.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getId();
+  if (f.length > 0) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional string id = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportDraft.prototype.getId = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportDraft} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportDraft.prototype.setId = function(value) {
+  return jspb.Message.setProto3StringField(this, 1, value);
+};
+
+
+
+/**
+ * List of repeated fields within this message type.
+ * @private {!Array<number>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.repeatedFields_ = [1];
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeImportRoutes.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportRoutes} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    prefixesList: (f = jspb.Message.getRepeatedField(msg, 1)) == null ? undefined : f
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRoutes}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeImportRoutes;
+  return proto.mullvad_daemon.management_interface.HomeImportRoutes.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportRoutes} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRoutes}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addPrefixes(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeImportRoutes.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportRoutes} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getPrefixesList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      1,
+      f
+    );
+  }
+};
+
+
+/**
+ * repeated string prefixes = 1;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.prototype.getPrefixesList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 1));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRoutes} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.prototype.setPrefixesList = function(value) {
+  return jspb.Message.setField(this, 1, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRoutes} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.prototype.addPrefixes = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 1, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportRoutes} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportRoutes.prototype.clearPrefixesList = function() {
+  return this.setPrefixesList([]);
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeImportConfirm.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportConfirm} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    draft: (f = msg.getDraft()) && proto.mullvad_daemon.management_interface.HomeImportDraft.toObject(includeInstance, f),
+    routes: (f = msg.getRoutes()) && proto.mullvad_daemon.management_interface.HomeImportRoutes.toObject(includeInstance, f),
+    splitDns: (f = msg.getSplitDns()) && proto.mullvad_daemon.management_interface.SplitDnsPolicy.toObject(includeInstance, f)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfirm}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeImportConfirm;
+  return proto.mullvad_daemon.management_interface.HomeImportConfirm.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportConfirm} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfirm}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = new proto.mullvad_daemon.management_interface.HomeImportDraft;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeImportDraft.deserializeBinaryFromReader);
+      msg.setDraft(value);
+      break;
+    case 2:
+      var value = new proto.mullvad_daemon.management_interface.HomeImportRoutes;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeImportRoutes.deserializeBinaryFromReader);
+      msg.setRoutes(value);
+      break;
+    case 3:
+      var value = new proto.mullvad_daemon.management_interface.SplitDnsPolicy;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.SplitDnsPolicy.deserializeBinaryFromReader);
+      msg.setSplitDns(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeImportConfirm.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportConfirm} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getDraft();
+  if (f != null) {
+    writer.writeMessage(
+      1,
+      f,
+      proto.mullvad_daemon.management_interface.HomeImportDraft.serializeBinaryToWriter
+    );
+  }
+  f = message.getRoutes();
+  if (f != null) {
+    writer.writeMessage(
+      2,
+      f,
+      proto.mullvad_daemon.management_interface.HomeImportRoutes.serializeBinaryToWriter
+    );
+  }
+  f = message.getSplitDns();
+  if (f != null) {
+    writer.writeMessage(
+      3,
+      f,
+      proto.mullvad_daemon.management_interface.SplitDnsPolicy.serializeBinaryToWriter
+    );
+  }
+};
+
+
+/**
+ * optional HomeImportDraft draft = 1;
+ * @return {?proto.mullvad_daemon.management_interface.HomeImportDraft}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.getDraft = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.HomeImportDraft} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.HomeImportDraft, 1));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.HomeImportDraft|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfirm} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.setDraft = function(value) {
+  return jspb.Message.setWrapperField(this, 1, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfirm} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.clearDraft = function() {
+  return this.setDraft(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.hasDraft = function() {
+  return jspb.Message.getField(this, 1) != null;
+};
+
+
+/**
+ * optional HomeImportRoutes routes = 2;
+ * @return {?proto.mullvad_daemon.management_interface.HomeImportRoutes}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.getRoutes = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.HomeImportRoutes} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.HomeImportRoutes, 2));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.HomeImportRoutes|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfirm} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.setRoutes = function(value) {
+  return jspb.Message.setWrapperField(this, 2, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfirm} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.clearRoutes = function() {
+  return this.setRoutes(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.hasRoutes = function() {
+  return jspb.Message.getField(this, 2) != null;
+};
+
+
+/**
+ * optional SplitDnsPolicy split_dns = 3;
+ * @return {?proto.mullvad_daemon.management_interface.SplitDnsPolicy}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.getSplitDns = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.SplitDnsPolicy} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.SplitDnsPolicy, 3));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.SplitDnsPolicy|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfirm} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.setSplitDns = function(value) {
+  return jspb.Message.setWrapperField(this, 3, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportConfirm} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.clearSplitDns = function() {
+  return this.setSplitDns(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeImportConfirm.prototype.hasSplitDns = function() {
+  return jspb.Message.getField(this, 3) != null;
+};
+
+
+
+/**
+ * List of repeated fields within this message type.
+ * @private {!Array<number>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.repeatedFields_ = [2,3,4,9,10,11];
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeImportPreview.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportPreview} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    draft: (f = msg.getDraft()) && proto.mullvad_daemon.management_interface.HomeImportDraft.toObject(includeInstance, f),
+    routedPrefixesList: (f = jspb.Message.getRepeatedField(msg, 2)) == null ? undefined : f,
+    peerAllowedIpsList: (f = jspb.Message.getRepeatedField(msg, 3)) == null ? undefined : f,
+    addressesList: (f = jspb.Message.getRepeatedField(msg, 4)) == null ? undefined : f,
+    endpointHost: jspb.Message.getFieldWithDefault(msg, 5, ""),
+    endpointPort: jspb.Message.getFieldWithDefault(msg, 6, 0),
+    persistentKeepalive: jspb.Message.getFieldWithDefault(msg, 7, 0),
+    mtu: jspb.Message.getFieldWithDefault(msg, 8, 0),
+    dnsServersList: (f = jspb.Message.getRepeatedField(msg, 9)) == null ? undefined : f,
+    dnsSearchList: (f = jspb.Message.getRepeatedField(msg, 10)) == null ? undefined : f,
+    ignoredList: jspb.Message.toObjectList(msg.getIgnoredList(),
+    proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.toObject, includeInstance)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeImportPreview;
+  return proto.mullvad_daemon.management_interface.HomeImportPreview.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportPreview} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = new proto.mullvad_daemon.management_interface.HomeImportDraft;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeImportDraft.deserializeBinaryFromReader);
+      msg.setDraft(value);
+      break;
+    case 2:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addRoutedPrefixes(value);
+      break;
+    case 3:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addPeerAllowedIps(value);
+      break;
+    case 4:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addAddresses(value);
+      break;
+    case 5:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setEndpointHost(value);
+      break;
+    case 6:
+      var value = /** @type {number} */ (reader.readUint32());
+      msg.setEndpointPort(value);
+      break;
+    case 7:
+      var value = /** @type {number} */ (reader.readUint32());
+      msg.setPersistentKeepalive(value);
+      break;
+    case 8:
+      var value = /** @type {number} */ (reader.readUint32());
+      msg.setMtu(value);
+      break;
+    case 9:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addDnsServers(value);
+      break;
+    case 10:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addDnsSearch(value);
+      break;
+    case 11:
+      var value = new proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.deserializeBinaryFromReader);
+      msg.addIgnored(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeImportPreview.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportPreview} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getDraft();
+  if (f != null) {
+    writer.writeMessage(
+      1,
+      f,
+      proto.mullvad_daemon.management_interface.HomeImportDraft.serializeBinaryToWriter
+    );
+  }
+  f = message.getRoutedPrefixesList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      2,
+      f
+    );
+  }
+  f = message.getPeerAllowedIpsList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      3,
+      f
+    );
+  }
+  f = message.getAddressesList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      4,
+      f
+    );
+  }
+  f = message.getEndpointHost();
+  if (f.length > 0) {
+    writer.writeString(
+      5,
+      f
+    );
+  }
+  f = message.getEndpointPort();
+  if (f !== 0) {
+    writer.writeUint32(
+      6,
+      f
+    );
+  }
+  f = /** @type {number} */ (jspb.Message.getField(message, 7));
+  if (f != null) {
+    writer.writeUint32(
+      7,
+      f
+    );
+  }
+  f = /** @type {number} */ (jspb.Message.getField(message, 8));
+  if (f != null) {
+    writer.writeUint32(
+      8,
+      f
+    );
+  }
+  f = message.getDnsServersList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      9,
+      f
+    );
+  }
+  f = message.getDnsSearchList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      10,
+      f
+    );
+  }
+  f = message.getIgnoredList();
+  if (f.length > 0) {
+    writer.writeRepeatedMessage(
+      11,
+      f,
+      proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.serializeBinaryToWriter
+    );
+  }
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    section: jspb.Message.getFieldWithDefault(msg, 1, ""),
+    key: jspb.Message.getFieldWithDefault(msg, 2, ""),
+    line: jspb.Message.getFieldWithDefault(msg, 3, 0)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective;
+  return proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setSection(value);
+      break;
+    case 2:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setKey(value);
+      break;
+    case 3:
+      var value = /** @type {number} */ (reader.readUint32());
+      msg.setLine(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getSection();
+  if (f.length > 0) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+  f = message.getKey();
+  if (f.length > 0) {
+    writer.writeString(
+      2,
+      f
+    );
+  }
+  f = message.getLine();
+  if (f !== 0) {
+    writer.writeUint32(
+      3,
+      f
+    );
+  }
+};
+
+
+/**
+ * optional string section = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.prototype.getSection = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.prototype.setSection = function(value) {
+  return jspb.Message.setProto3StringField(this, 1, value);
+};
+
+
+/**
+ * optional string key = 2;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.prototype.getKey = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 2, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.prototype.setKey = function(value) {
+  return jspb.Message.setProto3StringField(this, 2, value);
+};
+
+
+/**
+ * optional uint32 line = 3;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.prototype.getLine = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 3, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.prototype.setLine = function(value) {
+  return jspb.Message.setProto3IntField(this, 3, value);
+};
+
+
+/**
+ * optional HomeImportDraft draft = 1;
+ * @return {?proto.mullvad_daemon.management_interface.HomeImportDraft}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getDraft = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.HomeImportDraft} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.HomeImportDraft, 1));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.HomeImportDraft|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setDraft = function(value) {
+  return jspb.Message.setWrapperField(this, 1, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearDraft = function() {
+  return this.setDraft(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.hasDraft = function() {
+  return jspb.Message.getField(this, 1) != null;
+};
+
+
+/**
+ * repeated string routed_prefixes = 2;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getRoutedPrefixesList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 2));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setRoutedPrefixesList = function(value) {
+  return jspb.Message.setField(this, 2, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.addRoutedPrefixes = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 2, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearRoutedPrefixesList = function() {
+  return this.setRoutedPrefixesList([]);
+};
+
+
+/**
+ * repeated string peer_allowed_ips = 3;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getPeerAllowedIpsList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 3));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setPeerAllowedIpsList = function(value) {
+  return jspb.Message.setField(this, 3, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.addPeerAllowedIps = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 3, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearPeerAllowedIpsList = function() {
+  return this.setPeerAllowedIpsList([]);
+};
+
+
+/**
+ * repeated string addresses = 4;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getAddressesList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 4));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setAddressesList = function(value) {
+  return jspb.Message.setField(this, 4, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.addAddresses = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 4, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearAddressesList = function() {
+  return this.setAddressesList([]);
+};
+
+
+/**
+ * optional string endpoint_host = 5;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getEndpointHost = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 5, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setEndpointHost = function(value) {
+  return jspb.Message.setProto3StringField(this, 5, value);
+};
+
+
+/**
+ * optional uint32 endpoint_port = 6;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getEndpointPort = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 6, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setEndpointPort = function(value) {
+  return jspb.Message.setProto3IntField(this, 6, value);
+};
+
+
+/**
+ * optional uint32 persistent_keepalive = 7;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getPersistentKeepalive = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 7, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setPersistentKeepalive = function(value) {
+  return jspb.Message.setField(this, 7, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearPersistentKeepalive = function() {
+  return jspb.Message.setField(this, 7, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.hasPersistentKeepalive = function() {
+  return jspb.Message.getField(this, 7) != null;
+};
+
+
+/**
+ * optional uint32 mtu = 8;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getMtu = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 8, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setMtu = function(value) {
+  return jspb.Message.setField(this, 8, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearMtu = function() {
+  return jspb.Message.setField(this, 8, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.hasMtu = function() {
+  return jspb.Message.getField(this, 8) != null;
+};
+
+
+/**
+ * repeated string dns_servers = 9;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getDnsServersList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 9));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setDnsServersList = function(value) {
+  return jspb.Message.setField(this, 9, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.addDnsServers = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 9, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearDnsServersList = function() {
+  return this.setDnsServersList([]);
+};
+
+
+/**
+ * repeated string dns_search = 10;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getDnsSearchList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 10));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setDnsSearchList = function(value) {
+  return jspb.Message.setField(this, 10, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.addDnsSearch = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 10, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearDnsSearchList = function() {
+  return this.setDnsSearchList([]);
+};
+
+
+/**
+ * repeated IgnoredDirective ignored = 11;
+ * @return {!Array<!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective>}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getIgnoredList = function() {
+  return /** @type{!Array<!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective>} */ (
+    jspb.Message.getRepeatedWrapperField(this, proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective, 11));
+};
+
+
+/**
+ * @param {!Array<!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective>} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setIgnoredList = function(value) {
+  return jspb.Message.setRepeatedWrapperField(this, 11, value);
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective=} opt_value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.addIgnored = function(opt_value, opt_index) {
+  return jspb.Message.addToRepeatedWrapperField(this, 11, opt_value, proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearIgnoredList = function() {
+  return this.setIgnoredList([]);
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    policy: (f = msg.getPolicy()) && proto.mullvad_daemon.management_interface.LocalNetworkAccess.toObject(includeInstance, f),
+    expected: (f = msg.getExpected()) && proto.mullvad_daemon.management_interface.LocalNetworkAccess.toObject(includeInstance, f)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate;
+  return proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = new proto.mullvad_daemon.management_interface.LocalNetworkAccess;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.LocalNetworkAccess.deserializeBinaryFromReader);
+      msg.setPolicy(value);
+      break;
+    case 2:
+      var value = new proto.mullvad_daemon.management_interface.LocalNetworkAccess;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.LocalNetworkAccess.deserializeBinaryFromReader);
+      msg.setExpected(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getPolicy();
+  if (f != null) {
+    writer.writeMessage(
+      1,
+      f,
+      proto.mullvad_daemon.management_interface.LocalNetworkAccess.serializeBinaryToWriter
+    );
+  }
+  f = message.getExpected();
+  if (f != null) {
+    writer.writeMessage(
+      2,
+      f,
+      proto.mullvad_daemon.management_interface.LocalNetworkAccess.serializeBinaryToWriter
+    );
+  }
+};
+
+
+/**
+ * optional LocalNetworkAccess policy = 1;
+ * @return {?proto.mullvad_daemon.management_interface.LocalNetworkAccess}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.getPolicy = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.LocalNetworkAccess} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.LocalNetworkAccess, 1));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.LocalNetworkAccess|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate} returns this
+*/
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.setPolicy = function(value) {
+  return jspb.Message.setWrapperField(this, 1, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.clearPolicy = function() {
+  return this.setPolicy(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.hasPolicy = function() {
+  return jspb.Message.getField(this, 1) != null;
+};
+
+
+/**
+ * optional LocalNetworkAccess expected = 2;
+ * @return {?proto.mullvad_daemon.management_interface.LocalNetworkAccess}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.getExpected = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.LocalNetworkAccess} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.LocalNetworkAccess, 2));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.LocalNetworkAccess|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate} returns this
+*/
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.setExpected = function(value) {
+  return jspb.Message.setWrapperField(this, 2, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.clearExpected = function() {
+  return this.setExpected(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate.prototype.hasExpected = function() {
+  return jspb.Message.getField(this, 2) != null;
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    expected: (f = msg.getExpected()) && proto.mullvad_daemon.management_interface.LocalNetworkAccess.toObject(includeInstance, f)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest}
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest;
+  return proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest}
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = new proto.mullvad_daemon.management_interface.LocalNetworkAccess;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.LocalNetworkAccess.deserializeBinaryFromReader);
+      msg.setExpected(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getExpected();
+  if (f != null) {
+    writer.writeMessage(
+      1,
+      f,
+      proto.mullvad_daemon.management_interface.LocalNetworkAccess.serializeBinaryToWriter
+    );
+  }
+};
+
+
+/**
+ * optional LocalNetworkAccess expected = 1;
+ * @return {?proto.mullvad_daemon.management_interface.LocalNetworkAccess}
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.prototype.getExpected = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.LocalNetworkAccess} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.LocalNetworkAccess, 1));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.LocalNetworkAccess|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest} returns this
+*/
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.prototype.setExpected = function(value) {
+  return jspb.Message.setWrapperField(this, 1, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest} returns this
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.prototype.clearExpected = function() {
+  return this.setExpected(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.DeleteHomeTunnelRequest.prototype.hasExpected = function() {
+  return jspb.Message.getField(this, 1) != null;
+};
+
+
+
+/**
+ * List of repeated fields within this message type.
+ * @private {!Array<number>}
+ * @const
+ */
 proto.mullvad_daemon.management_interface.Settings.repeatedFields_ = [12];
 
 
@@ -14580,7 +19613,8 @@ proto.mullvad_daemon.management_interface.Settings.toObject = function(includeIn
     relayOverridesList: jspb.Message.toObjectList(msg.getRelayOverridesList(),
     proto.mullvad_daemon.management_interface.RelayOverride.toObject, includeInstance),
     recents: (f = msg.getRecents()) && proto.mullvad_daemon.management_interface.Recents.toObject(includeInstance, f),
-    updateDefaultLocation: jspb.Message.getBooleanFieldWithDefault(msg, 14, false)
+    updateDefaultLocation: jspb.Message.getBooleanFieldWithDefault(msg, 14, false),
+    localNetworkAccess: (f = msg.getLocalNetworkAccess()) && proto.mullvad_daemon.management_interface.LocalNetworkAccess.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -14676,6 +19710,11 @@ proto.mullvad_daemon.management_interface.Settings.deserializeBinaryFromReader =
     case 14:
       var value = /** @type {boolean} */ (reader.readBool());
       msg.setUpdateDefaultLocation(value);
+      break;
+    case 15:
+      var value = new proto.mullvad_daemon.management_interface.LocalNetworkAccess;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.LocalNetworkAccess.deserializeBinaryFromReader);
+      msg.setLocalNetworkAccess(value);
       break;
     default:
       reader.skipField();
@@ -14803,6 +19842,14 @@ proto.mullvad_daemon.management_interface.Settings.serializeBinaryToWriter = fun
     writer.writeBool(
       14,
       f
+    );
+  }
+  f = message.getLocalNetworkAccess();
+  if (f != null) {
+    writer.writeMessage(
+      15,
+      f,
+      proto.mullvad_daemon.management_interface.LocalNetworkAccess.serializeBinaryToWriter
     );
   }
 };
@@ -15192,6 +20239,43 @@ proto.mullvad_daemon.management_interface.Settings.prototype.getUpdateDefaultLoc
  */
 proto.mullvad_daemon.management_interface.Settings.prototype.setUpdateDefaultLocation = function(value) {
   return jspb.Message.setProto3BooleanField(this, 14, value);
+};
+
+
+/**
+ * optional LocalNetworkAccess local_network_access = 15;
+ * @return {?proto.mullvad_daemon.management_interface.LocalNetworkAccess}
+ */
+proto.mullvad_daemon.management_interface.Settings.prototype.getLocalNetworkAccess = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.LocalNetworkAccess} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.LocalNetworkAccess, 15));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.LocalNetworkAccess|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.Settings} returns this
+*/
+proto.mullvad_daemon.management_interface.Settings.prototype.setLocalNetworkAccess = function(value) {
+  return jspb.Message.setWrapperField(this, 15, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.Settings} returns this
+ */
+proto.mullvad_daemon.management_interface.Settings.prototype.clearLocalNetworkAccess = function() {
+  return this.setLocalNetworkAccess(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.Settings.prototype.hasLocalNetworkAccess = function() {
+  return jspb.Message.getField(this, 15) != null;
 };
 
 
@@ -22421,7 +27505,7 @@ proto.mullvad_daemon.management_interface.Location.prototype.setLongitude = func
  * @private {!Array<!Array<number>>}
  * @const
  */
-proto.mullvad_daemon.management_interface.DaemonEvent.oneofGroups_ = [[1,2,3,4,5,6,7,8]];
+proto.mullvad_daemon.management_interface.DaemonEvent.oneofGroups_ = [[1,2,3,4,5,6,7,8,9,10]];
 
 /**
  * @enum {number}
@@ -22435,7 +27519,9 @@ proto.mullvad_daemon.management_interface.DaemonEvent.EventCase = {
   DEVICE: 5,
   REMOVE_DEVICE: 6,
   NEW_ACCESS_METHOD: 7,
-  LEAK_INFO: 8
+  LEAK_INFO: 8,
+  LOCAL_NETWORK_STATUS: 9,
+  HOME_TUNNEL_STATUS: 10
 };
 
 /**
@@ -22483,7 +27569,9 @@ proto.mullvad_daemon.management_interface.DaemonEvent.toObject = function(includ
     device: (f = msg.getDevice()) && proto.mullvad_daemon.management_interface.DeviceEvent.toObject(includeInstance, f),
     removeDevice: (f = msg.getRemoveDevice()) && proto.mullvad_daemon.management_interface.RemoveDeviceEvent.toObject(includeInstance, f),
     newAccessMethod: (f = msg.getNewAccessMethod()) && proto.mullvad_daemon.management_interface.AccessMethodSetting.toObject(includeInstance, f),
-    leakInfo: (f = msg.getLeakInfo()) && proto.mullvad_daemon.management_interface.LeakInfo.toObject(includeInstance, f)
+    leakInfo: (f = msg.getLeakInfo()) && proto.mullvad_daemon.management_interface.LeakInfo.toObject(includeInstance, f),
+    localNetworkStatus: (f = msg.getLocalNetworkStatus()) && proto.mullvad_daemon.management_interface.LocalNetworkStatus.toObject(includeInstance, f),
+    homeTunnelStatus: (f = msg.getHomeTunnelStatus()) && proto.mullvad_daemon.management_interface.HomeTunnelStatus.toObject(includeInstance, f)
   };
 
   if (includeInstance) {
@@ -22559,6 +27647,16 @@ proto.mullvad_daemon.management_interface.DaemonEvent.deserializeBinaryFromReade
       var value = new proto.mullvad_daemon.management_interface.LeakInfo;
       reader.readMessage(value,proto.mullvad_daemon.management_interface.LeakInfo.deserializeBinaryFromReader);
       msg.setLeakInfo(value);
+      break;
+    case 9:
+      var value = new proto.mullvad_daemon.management_interface.LocalNetworkStatus;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinaryFromReader);
+      msg.setLocalNetworkStatus(value);
+      break;
+    case 10:
+      var value = new proto.mullvad_daemon.management_interface.HomeTunnelStatus;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeTunnelStatus.deserializeBinaryFromReader);
+      msg.setHomeTunnelStatus(value);
       break;
     default:
       reader.skipField();
@@ -22651,6 +27749,22 @@ proto.mullvad_daemon.management_interface.DaemonEvent.serializeBinaryToWriter = 
       8,
       f,
       proto.mullvad_daemon.management_interface.LeakInfo.serializeBinaryToWriter
+    );
+  }
+  f = message.getLocalNetworkStatus();
+  if (f != null) {
+    writer.writeMessage(
+      9,
+      f,
+      proto.mullvad_daemon.management_interface.LocalNetworkStatus.serializeBinaryToWriter
+    );
+  }
+  f = message.getHomeTunnelStatus();
+  if (f != null) {
+    writer.writeMessage(
+      10,
+      f,
+      proto.mullvad_daemon.management_interface.HomeTunnelStatus.serializeBinaryToWriter
     );
   }
 };
@@ -22949,6 +28063,1262 @@ proto.mullvad_daemon.management_interface.DaemonEvent.prototype.clearLeakInfo = 
  */
 proto.mullvad_daemon.management_interface.DaemonEvent.prototype.hasLeakInfo = function() {
   return jspb.Message.getField(this, 8) != null;
+};
+
+
+/**
+ * optional LocalNetworkStatus local_network_status = 9;
+ * @return {?proto.mullvad_daemon.management_interface.LocalNetworkStatus}
+ */
+proto.mullvad_daemon.management_interface.DaemonEvent.prototype.getLocalNetworkStatus = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.LocalNetworkStatus} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.LocalNetworkStatus, 9));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.LocalNetworkStatus|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.DaemonEvent} returns this
+*/
+proto.mullvad_daemon.management_interface.DaemonEvent.prototype.setLocalNetworkStatus = function(value) {
+  return jspb.Message.setOneofWrapperField(this, 9, proto.mullvad_daemon.management_interface.DaemonEvent.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.DaemonEvent} returns this
+ */
+proto.mullvad_daemon.management_interface.DaemonEvent.prototype.clearLocalNetworkStatus = function() {
+  return this.setLocalNetworkStatus(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.DaemonEvent.prototype.hasLocalNetworkStatus = function() {
+  return jspb.Message.getField(this, 9) != null;
+};
+
+
+/**
+ * optional HomeTunnelStatus home_tunnel_status = 10;
+ * @return {?proto.mullvad_daemon.management_interface.HomeTunnelStatus}
+ */
+proto.mullvad_daemon.management_interface.DaemonEvent.prototype.getHomeTunnelStatus = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.HomeTunnelStatus} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.HomeTunnelStatus, 10));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.HomeTunnelStatus|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.DaemonEvent} returns this
+*/
+proto.mullvad_daemon.management_interface.DaemonEvent.prototype.setHomeTunnelStatus = function(value) {
+  return jspb.Message.setOneofWrapperField(this, 10, proto.mullvad_daemon.management_interface.DaemonEvent.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.DaemonEvent} returns this
+ */
+proto.mullvad_daemon.management_interface.DaemonEvent.prototype.clearHomeTunnelStatus = function() {
+  return this.setHomeTunnelStatus(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.DaemonEvent.prototype.hasHomeTunnelStatus = function() {
+  return jspb.Message.getField(this, 10) != null;
+};
+
+
+
+/**
+ * Oneof group definitions for this message. Each group defines the field
+ * numbers belonging to that group. When of these fields' value is set, all
+ * other fields in the group are cleared. During deserialization, if multiple
+ * fields are encountered for a group, only the last value seen will be kept.
+ * @private {!Array<!Array<number>>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.oneofGroups_ = [[2,3,4,5]];
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.StateCase = {
+  STATE_NOT_SET: 0,
+  INACTIVE: 2,
+  CONNECTING: 3,
+  LAST_HANDSHAKE_UNIX_SECONDS: 4,
+  ERROR: 5
+};
+
+/**
+ * @return {proto.mullvad_daemon.management_interface.HomeTunnelStatus.StateCase}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.getStateCase = function() {
+  return /** @type {proto.mullvad_daemon.management_interface.HomeTunnelStatus.StateCase} */(jspb.Message.computeOneofCase(this, proto.mullvad_daemon.management_interface.HomeTunnelStatus.oneofGroups_[0]));
+};
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.HomeTunnelStatus.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    revision: jspb.Message.getFieldWithDefault(msg, 1, 0),
+    inactive: (f = msg.getInactive()) && google_protobuf_empty_pb.Empty.toObject(includeInstance, f),
+    connecting: (f = msg.getConnecting()) && google_protobuf_empty_pb.Empty.toObject(includeInstance, f),
+    lastHandshakeUnixSeconds: jspb.Message.getFieldWithDefault(msg, 4, 0),
+    error: jspb.Message.getFieldWithDefault(msg, 5, 0)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.HomeTunnelStatus;
+  return proto.mullvad_daemon.management_interface.HomeTunnelStatus.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {number} */ (reader.readUint64());
+      msg.setRevision(value);
+      break;
+    case 2:
+      var value = new google_protobuf_empty_pb.Empty;
+      reader.readMessage(value,google_protobuf_empty_pb.Empty.deserializeBinaryFromReader);
+      msg.setInactive(value);
+      break;
+    case 3:
+      var value = new google_protobuf_empty_pb.Empty;
+      reader.readMessage(value,google_protobuf_empty_pb.Empty.deserializeBinaryFromReader);
+      msg.setConnecting(value);
+      break;
+    case 4:
+      var value = /** @type {number} */ (reader.readInt64());
+      msg.setLastHandshakeUnixSeconds(value);
+      break;
+    case 5:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error} */ (reader.readEnum());
+      msg.setError(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.HomeTunnelStatus.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getRevision();
+  if (f !== 0) {
+    writer.writeUint64(
+      1,
+      f
+    );
+  }
+  f = message.getInactive();
+  if (f != null) {
+    writer.writeMessage(
+      2,
+      f,
+      google_protobuf_empty_pb.Empty.serializeBinaryToWriter
+    );
+  }
+  f = message.getConnecting();
+  if (f != null) {
+    writer.writeMessage(
+      3,
+      f,
+      google_protobuf_empty_pb.Empty.serializeBinaryToWriter
+    );
+  }
+  f = /** @type {number} */ (jspb.Message.getField(message, 4));
+  if (f != null) {
+    writer.writeInt64(
+      4,
+      f
+    );
+  }
+  f = /** @type {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error} */ (jspb.Message.getField(message, 5));
+  if (f != null) {
+    writer.writeEnum(
+      5,
+      f
+    );
+  }
+};
+
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error = {
+  UNSPECIFIED: 0,
+  CREDENTIALS_UNAVAILABLE: 1,
+  CARRIER_FAILED: 2,
+  WAITING_FOR_MULLVAD: 3
+};
+
+/**
+ * optional uint64 revision = 1;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.getRevision = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 1, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.setRevision = function(value) {
+  return jspb.Message.setProto3IntField(this, 1, value);
+};
+
+
+/**
+ * optional google.protobuf.Empty inactive = 2;
+ * @return {?proto.google.protobuf.Empty}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.getInactive = function() {
+  return /** @type{?proto.google.protobuf.Empty} */ (
+    jspb.Message.getWrapperField(this, google_protobuf_empty_pb.Empty, 2));
+};
+
+
+/**
+ * @param {?proto.google.protobuf.Empty|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.setInactive = function(value) {
+  return jspb.Message.setOneofWrapperField(this, 2, proto.mullvad_daemon.management_interface.HomeTunnelStatus.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.clearInactive = function() {
+  return this.setInactive(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.hasInactive = function() {
+  return jspb.Message.getField(this, 2) != null;
+};
+
+
+/**
+ * optional google.protobuf.Empty connecting = 3;
+ * @return {?proto.google.protobuf.Empty}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.getConnecting = function() {
+  return /** @type{?proto.google.protobuf.Empty} */ (
+    jspb.Message.getWrapperField(this, google_protobuf_empty_pb.Empty, 3));
+};
+
+
+/**
+ * @param {?proto.google.protobuf.Empty|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+*/
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.setConnecting = function(value) {
+  return jspb.Message.setOneofWrapperField(this, 3, proto.mullvad_daemon.management_interface.HomeTunnelStatus.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.clearConnecting = function() {
+  return this.setConnecting(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.hasConnecting = function() {
+  return jspb.Message.getField(this, 3) != null;
+};
+
+
+/**
+ * optional int64 last_handshake_unix_seconds = 4;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.getLastHandshakeUnixSeconds = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 4, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.setLastHandshakeUnixSeconds = function(value) {
+  return jspb.Message.setOneofField(this, 4, proto.mullvad_daemon.management_interface.HomeTunnelStatus.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.clearLastHandshakeUnixSeconds = function() {
+  return jspb.Message.setOneofField(this, 4, proto.mullvad_daemon.management_interface.HomeTunnelStatus.oneofGroups_[0], undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.hasLastHandshakeUnixSeconds = function() {
+  return jspb.Message.getField(this, 4) != null;
+};
+
+
+/**
+ * optional Error error = 5;
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.getError = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error} */ (jspb.Message.getFieldWithDefault(this, 5, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.HomeTunnelStatus.Error} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.setError = function(value) {
+  return jspb.Message.setOneofField(this, 5, proto.mullvad_daemon.management_interface.HomeTunnelStatus.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.HomeTunnelStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.clearError = function() {
+  return jspb.Message.setOneofField(this, 5, proto.mullvad_daemon.management_interface.HomeTunnelStatus.oneofGroups_[0], undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeTunnelStatus.prototype.hasError = function() {
+  return jspb.Message.getField(this, 5) != null;
+};
+
+
+
+/**
+ * List of repeated fields within this message type.
+ * @private {!Array<number>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.repeatedFields_ = [5];
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.LocalNetworkStatus.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    revision: jspb.Message.getFieldWithDefault(msg, 1, 0),
+    observerAvailable: jspb.Message.getBooleanFieldWithDefault(msg, 2, false),
+    forwarding: jspb.Message.getFieldWithDefault(msg, 3, 0),
+    currentWifi: (f = msg.getCurrentWifi()) && proto.mullvad_daemon.management_interface.ConnectedWifi.toObject(includeInstance, f),
+    rulesList: jspb.Message.toObjectList(msg.getRulesList(),
+    proto.mullvad_daemon.management_interface.LocalRuleStatus.toObject, includeInstance),
+    observationSequence: jspb.Message.getFieldWithDefault(msg, 6, 0)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.LocalNetworkStatus;
+  return proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {number} */ (reader.readUint64());
+      msg.setRevision(value);
+      break;
+    case 2:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setObserverAvailable(value);
+      break;
+    case 3:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability} */ (reader.readEnum());
+      msg.setForwarding(value);
+      break;
+    case 4:
+      var value = new proto.mullvad_daemon.management_interface.ConnectedWifi;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.ConnectedWifi.deserializeBinaryFromReader);
+      msg.setCurrentWifi(value);
+      break;
+    case 5:
+      var value = new proto.mullvad_daemon.management_interface.LocalRuleStatus;
+      reader.readMessage(value,proto.mullvad_daemon.management_interface.LocalRuleStatus.deserializeBinaryFromReader);
+      msg.addRules(value);
+      break;
+    case 6:
+      var value = /** @type {number} */ (reader.readUint64());
+      msg.setObservationSequence(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.LocalNetworkStatus.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getRevision();
+  if (f !== 0) {
+    writer.writeUint64(
+      1,
+      f
+    );
+  }
+  f = message.getObserverAvailable();
+  if (f) {
+    writer.writeBool(
+      2,
+      f
+    );
+  }
+  f = message.getForwarding();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      3,
+      f
+    );
+  }
+  f = message.getCurrentWifi();
+  if (f != null) {
+    writer.writeMessage(
+      4,
+      f,
+      proto.mullvad_daemon.management_interface.ConnectedWifi.serializeBinaryToWriter
+    );
+  }
+  f = message.getRulesList();
+  if (f.length > 0) {
+    writer.writeRepeatedMessage(
+      5,
+      f,
+      proto.mullvad_daemon.management_interface.LocalRuleStatus.serializeBinaryToWriter
+    );
+  }
+  f = message.getObservationSequence();
+  if (f !== 0) {
+    writer.writeUint64(
+      6,
+      f
+    );
+  }
+};
+
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability = {
+  NOT_AVAILABLE: 0,
+  OFF: 1,
+  ACTIVE: 2,
+  PAUSED_WHILE_CONNECTED: 3,
+  FAILED: 4
+};
+
+/**
+ * optional uint64 revision = 1;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getRevision = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 1, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setRevision = function(value) {
+  return jspb.Message.setProto3IntField(this, 1, value);
+};
+
+
+/**
+ * optional bool observer_available = 2;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getObserverAvailable = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 2, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setObserverAvailable = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 2, value);
+};
+
+
+/**
+ * optional ForwardingAvailability forwarding = 3;
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getForwarding = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability} */ (jspb.Message.getFieldWithDefault(this, 3, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setForwarding = function(value) {
+  return jspb.Message.setProto3EnumField(this, 3, value);
+};
+
+
+/**
+ * optional ConnectedWifi current_wifi = 4;
+ * @return {?proto.mullvad_daemon.management_interface.ConnectedWifi}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getCurrentWifi = function() {
+  return /** @type{?proto.mullvad_daemon.management_interface.ConnectedWifi} */ (
+    jspb.Message.getWrapperField(this, proto.mullvad_daemon.management_interface.ConnectedWifi, 4));
+};
+
+
+/**
+ * @param {?proto.mullvad_daemon.management_interface.ConnectedWifi|undefined} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+*/
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setCurrentWifi = function(value) {
+  return jspb.Message.setWrapperField(this, 4, value);
+};
+
+
+/**
+ * Clears the message field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.clearCurrentWifi = function() {
+  return this.setCurrentWifi(undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.hasCurrentWifi = function() {
+  return jspb.Message.getField(this, 4) != null;
+};
+
+
+/**
+ * repeated LocalRuleStatus rules = 5;
+ * @return {!Array<!proto.mullvad_daemon.management_interface.LocalRuleStatus>}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getRulesList = function() {
+  return /** @type{!Array<!proto.mullvad_daemon.management_interface.LocalRuleStatus>} */ (
+    jspb.Message.getRepeatedWrapperField(this, proto.mullvad_daemon.management_interface.LocalRuleStatus, 5));
+};
+
+
+/**
+ * @param {!Array<!proto.mullvad_daemon.management_interface.LocalRuleStatus>} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+*/
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setRulesList = function(value) {
+  return jspb.Message.setRepeatedWrapperField(this, 5, value);
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalRuleStatus=} opt_value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.LocalRuleStatus}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.addRules = function(opt_value, opt_index) {
+  return jspb.Message.addToRepeatedWrapperField(this, 5, opt_value, proto.mullvad_daemon.management_interface.LocalRuleStatus, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.clearRulesList = function() {
+  return this.setRulesList([]);
+};
+
+
+/**
+ * optional uint64 observation_sequence = 6;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getObservationSequence = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 6, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setObservationSequence = function(value) {
+  return jspb.Message.setProto3IntField(this, 6, value);
+};
+
+
+
+/**
+ * Oneof group definitions for this message. Each group defines the field
+ * numbers belonging to that group. When of these fields' value is set, all
+ * other fields in the group are cleared. During deserialization, if multiple
+ * fields are encountered for a group, only the last value seen will be kept.
+ * @private {!Array<!Array<number>>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.oneofGroups_ = [[1,2]];
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.IdentityCase = {
+  IDENTITY_NOT_SET: 0,
+  SSID: 1,
+  UNKNOWN: 2
+};
+
+/**
+ * @return {proto.mullvad_daemon.management_interface.ConnectedWifi.IdentityCase}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.getIdentityCase = function() {
+  return /** @type {proto.mullvad_daemon.management_interface.ConnectedWifi.IdentityCase} */(jspb.Message.computeOneofCase(this, proto.mullvad_daemon.management_interface.ConnectedWifi.oneofGroups_[0]));
+};
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.ConnectedWifi.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.ConnectedWifi} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    ssid: msg.getSsid_asB64(),
+    unknown: jspb.Message.getFieldWithDefault(msg, 2, 0)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.ConnectedWifi}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.ConnectedWifi;
+  return proto.mullvad_daemon.management_interface.ConnectedWifi.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.ConnectedWifi} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.ConnectedWifi}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {!Uint8Array} */ (reader.readBytes());
+      msg.setSsid(value);
+      break;
+    case 2:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.ConnectedWifi.UnknownReason} */ (reader.readEnum());
+      msg.setUnknown(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.ConnectedWifi.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.ConnectedWifi} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = /** @type {!(string|Uint8Array)} */ (jspb.Message.getField(message, 1));
+  if (f != null) {
+    writer.writeBytes(
+      1,
+      f
+    );
+  }
+  f = /** @type {!proto.mullvad_daemon.management_interface.ConnectedWifi.UnknownReason} */ (jspb.Message.getField(message, 2));
+  if (f != null) {
+    writer.writeEnum(
+      2,
+      f
+    );
+  }
+};
+
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.UnknownReason = {
+  PERMISSION_MISSING: 0,
+  LOCATION_OFF: 1,
+  NOT_ON_WIFI: 2,
+  MULTIPLE_WIFI: 3,
+  PENDING: 4
+};
+
+/**
+ * optional bytes ssid = 1;
+ * @return {!(string|Uint8Array)}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.getSsid = function() {
+  return /** @type {!(string|Uint8Array)} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * optional bytes ssid = 1;
+ * This is a type-conversion wrapper around `getSsid()`
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.getSsid_asB64 = function() {
+  return /** @type {string} */ (jspb.Message.bytesAsB64(
+      this.getSsid()));
+};
+
+
+/**
+ * optional bytes ssid = 1;
+ * Note that Uint8Array is not supported on all browsers.
+ * @see http://caniuse.com/Uint8Array
+ * This is a type-conversion wrapper around `getSsid()`
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.getSsid_asU8 = function() {
+  return /** @type {!Uint8Array} */ (jspb.Message.bytesAsU8(
+      this.getSsid()));
+};
+
+
+/**
+ * @param {!(string|Uint8Array)} value
+ * @return {!proto.mullvad_daemon.management_interface.ConnectedWifi} returns this
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.setSsid = function(value) {
+  return jspb.Message.setOneofField(this, 1, proto.mullvad_daemon.management_interface.ConnectedWifi.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.ConnectedWifi} returns this
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.clearSsid = function() {
+  return jspb.Message.setOneofField(this, 1, proto.mullvad_daemon.management_interface.ConnectedWifi.oneofGroups_[0], undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.hasSsid = function() {
+  return jspb.Message.getField(this, 1) != null;
+};
+
+
+/**
+ * optional UnknownReason unknown = 2;
+ * @return {!proto.mullvad_daemon.management_interface.ConnectedWifi.UnknownReason}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.getUnknown = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.ConnectedWifi.UnknownReason} */ (jspb.Message.getFieldWithDefault(this, 2, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.ConnectedWifi.UnknownReason} value
+ * @return {!proto.mullvad_daemon.management_interface.ConnectedWifi} returns this
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.setUnknown = function(value) {
+  return jspb.Message.setOneofField(this, 2, proto.mullvad_daemon.management_interface.ConnectedWifi.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.ConnectedWifi} returns this
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.clearUnknown = function() {
+  return jspb.Message.setOneofField(this, 2, proto.mullvad_daemon.management_interface.ConnectedWifi.oneofGroups_[0], undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.ConnectedWifi.prototype.hasUnknown = function() {
+  return jspb.Message.getField(this, 2) != null;
+};
+
+
+
+
+
+if (jspb.Message.GENERATE_TO_OBJECT) {
+/**
+ * Creates an object representation of this proto.
+ * Field names that are reserved in JavaScript and will be renamed to pb_name.
+ * Optional fields that are not set will be set to undefined.
+ * To access a reserved field use, foo.pb_<name>, eg, foo.pb_default.
+ * For the list of reserved names please see:
+ *     net/proto2/compiler/js/internal/generator.cc#kKeyword.
+ * @param {boolean=} opt_includeInstance Deprecated. whether to include the
+ *     JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @return {!Object}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.toObject = function(opt_includeInstance) {
+  return proto.mullvad_daemon.management_interface.LocalRuleStatus.toObject(opt_includeInstance, this);
+};
+
+
+/**
+ * Static version of the {@see toObject} method.
+ * @param {boolean|undefined} includeInstance Deprecated. Whether to include
+ *     the JSPB instance for transitional soy proto support:
+ *     http://goto/soy-param-migration
+ * @param {!proto.mullvad_daemon.management_interface.LocalRuleStatus} msg The msg instance to transform.
+ * @return {!Object}
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.toObject = function(includeInstance, msg) {
+  var f, obj = {
+    id: jspb.Message.getFieldWithDefault(msg, 1, ""),
+    state: jspb.Message.getFieldWithDefault(msg, 2, 0),
+    reason: jspb.Message.getFieldWithDefault(msg, 3, 0)
+  };
+
+  if (includeInstance) {
+    obj.$jspbMessageInstance = msg;
+  }
+  return obj;
+};
+}
+
+
+/**
+ * Deserializes binary data (in protobuf wire format).
+ * @param {jspb.ByteSource} bytes The bytes to deserialize.
+ * @return {!proto.mullvad_daemon.management_interface.LocalRuleStatus}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.deserializeBinary = function(bytes) {
+  var reader = new jspb.BinaryReader(bytes);
+  var msg = new proto.mullvad_daemon.management_interface.LocalRuleStatus;
+  return proto.mullvad_daemon.management_interface.LocalRuleStatus.deserializeBinaryFromReader(msg, reader);
+};
+
+
+/**
+ * Deserializes binary data (in protobuf wire format) from the
+ * given reader into the given message object.
+ * @param {!proto.mullvad_daemon.management_interface.LocalRuleStatus} msg The message object to deserialize into.
+ * @param {!jspb.BinaryReader} reader The BinaryReader to use.
+ * @return {!proto.mullvad_daemon.management_interface.LocalRuleStatus}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.deserializeBinaryFromReader = function(msg, reader) {
+  while (reader.nextField()) {
+    if (reader.isEndGroup()) {
+      break;
+    }
+    var field = reader.getFieldNumber();
+    switch (field) {
+    case 1:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setId(value);
+      break;
+    case 2:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalRuleStatus.State} */ (reader.readEnum());
+      msg.setState(value);
+      break;
+    case 3:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalRuleInactiveReason} */ (reader.readEnum());
+      msg.setReason(value);
+      break;
+    default:
+      reader.skipField();
+      break;
+    }
+  }
+  return msg;
+};
+
+
+/**
+ * Serializes the message to binary data (in protobuf wire format).
+ * @return {!Uint8Array}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.serializeBinary = function() {
+  var writer = new jspb.BinaryWriter();
+  proto.mullvad_daemon.management_interface.LocalRuleStatus.serializeBinaryToWriter(this, writer);
+  return writer.getResultBuffer();
+};
+
+
+/**
+ * Serializes the given message to binary data (in protobuf wire
+ * format), writing to the given BinaryWriter.
+ * @param {!proto.mullvad_daemon.management_interface.LocalRuleStatus} message
+ * @param {!jspb.BinaryWriter} writer
+ * @suppress {unusedLocalVariables} f is only used for nested messages
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.serializeBinaryToWriter = function(message, writer) {
+  var f = undefined;
+  f = message.getId();
+  if (f.length > 0) {
+    writer.writeString(
+      1,
+      f
+    );
+  }
+  f = message.getState();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      2,
+      f
+    );
+  }
+  f = /** @type {!proto.mullvad_daemon.management_interface.LocalRuleInactiveReason} */ (jspb.Message.getField(message, 3));
+  if (f != null) {
+    writer.writeEnum(
+      3,
+      f
+    );
+  }
+};
+
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.State = {
+  INACTIVE: 0,
+  CONDITIONS_MET: 1,
+  FORWARDING: 2
+};
+
+/**
+ * optional string id = 1;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.getId = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 1, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalRuleStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.setId = function(value) {
+  return jspb.Message.setProto3StringField(this, 1, value);
+};
+
+
+/**
+ * optional State state = 2;
+ * @return {!proto.mullvad_daemon.management_interface.LocalRuleStatus.State}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.getState = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalRuleStatus.State} */ (jspb.Message.getFieldWithDefault(this, 2, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalRuleStatus.State} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalRuleStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.setState = function(value) {
+  return jspb.Message.setProto3EnumField(this, 2, value);
+};
+
+
+/**
+ * optional LocalRuleInactiveReason reason = 3;
+ * @return {!proto.mullvad_daemon.management_interface.LocalRuleInactiveReason}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.getReason = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalRuleInactiveReason} */ (jspb.Message.getFieldWithDefault(this, 3, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalRuleInactiveReason} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalRuleStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.setReason = function(value) {
+  return jspb.Message.setField(this, 3, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalRuleStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.clearReason = function() {
+  return jspb.Message.setField(this, 3, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleStatus.prototype.hasReason = function() {
+  return jspb.Message.getField(this, 3) != null;
 };
 
 
@@ -27190,6 +33560,15 @@ proto.mullvad_daemon.management_interface.Ownership = {
 /**
  * @enum {number}
  */
+proto.mullvad_daemon.management_interface.SplitDnsPathMode = {
+  SPLIT_DNS_PATH_MODE_LOCAL: 0,
+  SPLIT_DNS_PATH_MODE_TUNNEL: 1,
+  SPLIT_DNS_PATH_MODE_AUTOMATIC: 2
+};
+
+/**
+ * @enum {number}
+ */
 proto.mullvad_daemon.management_interface.SettingsKey = {
   RELAY_SETTINGS: 0,
   ALLOW_LAN: 1,
@@ -27203,7 +33582,8 @@ proto.mullvad_daemon.management_interface.SettingsKey = {
   API_ACCESS_METHODS: 9,
   RELAY_OVERRIDES: 10,
   RECENTS: 11,
-  UPDATE_DEFAULT_LOCATION: 12
+  UPDATE_DEFAULT_LOCATION: 12,
+  LOCAL_NETWORK_ACCESS: 13
 };
 
 /**
@@ -27221,5 +33601,48 @@ proto.mullvad_daemon.management_interface.TransportProtocol = {
   UDP: 0,
   TCP: 1
 };
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalRuleInactiveReason = {
+  POLICY_OFF: 0,
+  RULE_OFF: 1,
+  LOCAL_PERMISSION_MISSING: 2,
+  LOCATION_PERMISSION_MISSING: 3,
+  BACKGROUND_LOCATION_MISSING: 4,
+  LOCATION_OFF: 5,
+  NO_ELIGIBLE_NETWORK: 6,
+  WAITING_FOR_NETWORK_DETAILS: 7,
+  DIFFERENT_WIFI: 8,
+  WIFI_NAME_UNKNOWN: 9,
+  MULTIPLE_NETWORKS: 10,
+  OBSERVER_UNAVAILABLE: 11
+};
+
+
+/**
+ * A tuple of {field number, class constructor} for the extension
+ * field named `redacted`.
+ * @type {!jspb.ExtensionFieldInfo<boolean>}
+ */
+proto.mullvad_daemon.management_interface.redacted = new jspb.ExtensionFieldInfo(
+    50001,
+    {redacted: 0},
+    null,
+     /** @type {?function((boolean|undefined),!jspb.Message=): !Object} */ (
+         null),
+    0);
+
+google_protobuf_descriptor_pb.FieldOptions.extensionsBinary[50001] = new jspb.ExtensionFieldBinaryInfo(
+    proto.mullvad_daemon.management_interface.redacted,
+    jspb.BinaryReader.prototype.readBool,
+    jspb.BinaryWriter.prototype.writeBool,
+    undefined,
+    undefined,
+    false);
+// This registers the extension field with the extended class, so that
+// toObject() will function correctly.
+google_protobuf_descriptor_pb.FieldOptions.extensions[50001] = proto.mullvad_daemon.management_interface.redacted;
 
 goog.object.extend(exports, proto.mullvad_daemon.management_interface);

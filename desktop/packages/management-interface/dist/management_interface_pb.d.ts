@@ -9,6 +9,47 @@ import * as google_protobuf_empty_pb from "google-protobuf/google/protobuf/empty
 import * as google_protobuf_timestamp_pb from "google-protobuf/google/protobuf/timestamp_pb";
 import * as google_protobuf_wrappers_pb from "google-protobuf/google/protobuf/wrappers_pb";
 import * as google_protobuf_duration_pb from "google-protobuf/google/protobuf/duration_pb";
+import * as google_protobuf_descriptor_pb from "google-protobuf/google/protobuf/descriptor_pb";
+
+export class WeatherRequest extends jspb.Message { 
+    getUrl(): string;
+    setUrl(value: string): WeatherRequest;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): WeatherRequest.AsObject;
+    static toObject(includeInstance: boolean, msg: WeatherRequest): WeatherRequest.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: WeatherRequest, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): WeatherRequest;
+    static deserializeBinaryFromReader(message: WeatherRequest, reader: jspb.BinaryReader): WeatherRequest;
+}
+
+export namespace WeatherRequest {
+    export type AsObject = {
+        url: string,
+    }
+}
+
+export class WeatherResponse extends jspb.Message { 
+    getBody(): string;
+    setBody(value: string): WeatherResponse;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): WeatherResponse.AsObject;
+    static toObject(includeInstance: boolean, msg: WeatherResponse): WeatherResponse.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: WeatherResponse, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): WeatherResponse;
+    static deserializeBinaryFromReader(message: WeatherResponse, reader: jspb.BinaryReader): WeatherResponse;
+}
+
+export namespace WeatherResponse {
+    export type AsObject = {
+        body: string,
+    }
+}
 
 export class LogLevel extends jspb.Message { 
     getLevel(): LogLevelValue;
@@ -1799,6 +1840,565 @@ export namespace ApiAccessMethodSettings {
     }
 }
 
+export class LocalBypassRule extends jspb.Message { 
+    getId(): string;
+    setId(value: string): LocalBypassRule;
+    getName(): string;
+    setName(value: string): LocalBypassRule;
+    getEnabled(): boolean;
+    setEnabled(value: boolean): LocalBypassRule;
+    clearCidrsList(): void;
+    getCidrsList(): Array<string>;
+    setCidrsList(value: Array<string>): LocalBypassRule;
+    addCidrs(value: string, index?: number): string;
+    clearSsidIdsList(): void;
+    getSsidIdsList(): Array<Uint8Array | string>;
+    getSsidIdsList_asU8(): Array<Uint8Array>;
+    getSsidIdsList_asB64(): Array<string>;
+    setSsidIdsList(value: Array<Uint8Array | string>): LocalBypassRule;
+    addSsidIds(value: Uint8Array | string, index?: number): Uint8Array | string;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): LocalBypassRule.AsObject;
+    static toObject(includeInstance: boolean, msg: LocalBypassRule): LocalBypassRule.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: LocalBypassRule, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): LocalBypassRule;
+    static deserializeBinaryFromReader(message: LocalBypassRule, reader: jspb.BinaryReader): LocalBypassRule;
+}
+
+export namespace LocalBypassRule {
+    export type AsObject = {
+        id: string,
+        name: string,
+        enabled: boolean,
+        cidrsList: Array<string>,
+        ssidIdsList: Array<Uint8Array | string>,
+    }
+}
+
+export class SplitDnsPolicy extends jspb.Message { 
+    getEnabled(): boolean;
+    setEnabled(value: boolean): SplitDnsPolicy;
+    clearSuffixesList(): void;
+    getSuffixesList(): Array<string>;
+    setSuffixesList(value: Array<string>): SplitDnsPolicy;
+    addSuffixes(value: string, index?: number): string;
+
+    hasHomeResolver(): boolean;
+    clearHomeResolver(): void;
+    getHomeResolver(): string | undefined;
+    setHomeResolver(value: string): SplitDnsPolicy;
+
+    hasLocalRuleId(): boolean;
+    clearLocalRuleId(): void;
+    getLocalRuleId(): string | undefined;
+    setLocalRuleId(value: string): SplitDnsPolicy;
+
+    hasHomeTunnel(): boolean;
+    clearHomeTunnel(): void;
+    getHomeTunnel(): TunnelDnsAssociation | undefined;
+    setHomeTunnel(value?: TunnelDnsAssociation): SplitDnsPolicy;
+
+    hasPathMode(): boolean;
+    clearPathMode(): void;
+    getPathMode(): SplitDnsPathMode | undefined;
+    setPathMode(value: SplitDnsPathMode): SplitDnsPolicy;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): SplitDnsPolicy.AsObject;
+    static toObject(includeInstance: boolean, msg: SplitDnsPolicy): SplitDnsPolicy.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: SplitDnsPolicy, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): SplitDnsPolicy;
+    static deserializeBinaryFromReader(message: SplitDnsPolicy, reader: jspb.BinaryReader): SplitDnsPolicy;
+}
+
+export namespace SplitDnsPolicy {
+    export type AsObject = {
+        enabled: boolean,
+        suffixesList: Array<string>,
+        homeResolver?: string,
+        localRuleId?: string,
+        homeTunnel?: TunnelDnsAssociation.AsObject,
+        pathMode?: SplitDnsPathMode,
+    }
+}
+
+export class TunnelDnsAssociation extends jspb.Message { 
+
+    hasProfileId(): boolean;
+    clearProfileId(): void;
+    getProfileId(): string | undefined;
+    setProfileId(value: string): TunnelDnsAssociation;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): TunnelDnsAssociation.AsObject;
+    static toObject(includeInstance: boolean, msg: TunnelDnsAssociation): TunnelDnsAssociation.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: TunnelDnsAssociation, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): TunnelDnsAssociation;
+    static deserializeBinaryFromReader(message: TunnelDnsAssociation, reader: jspb.BinaryReader): TunnelDnsAssociation;
+}
+
+export namespace TunnelDnsAssociation {
+    export type AsObject = {
+        profileId?: string,
+    }
+}
+
+export class LocalNetworkAccess extends jspb.Message { 
+    getEnabled(): boolean;
+    setEnabled(value: boolean): LocalNetworkAccess;
+    clearRulesList(): void;
+    getRulesList(): Array<LocalBypassRule>;
+    setRulesList(value: Array<LocalBypassRule>): LocalNetworkAccess;
+    addRules(value?: LocalBypassRule, index?: number): LocalBypassRule;
+
+    hasSkipLocalRulesForExcludedApps(): boolean;
+    clearSkipLocalRulesForExcludedApps(): void;
+    getSkipLocalRulesForExcludedApps(): boolean | undefined;
+    setSkipLocalRulesForExcludedApps(value: boolean): LocalNetworkAccess;
+
+    hasSplitDns(): boolean;
+    clearSplitDns(): void;
+    getSplitDns(): SplitDnsPolicy | undefined;
+    setSplitDns(value?: SplitDnsPolicy): LocalNetworkAccess;
+    clearHomeTunnelsList(): void;
+    getHomeTunnelsList(): Array<HomeTunnel>;
+    setHomeTunnelsList(value: Array<HomeTunnel>): LocalNetworkAccess;
+    addHomeTunnels(value?: HomeTunnel, index?: number): HomeTunnel;
+    getSupportsSplitDnsPathModes(): boolean;
+    setSupportsSplitDnsPathModes(value: boolean): LocalNetworkAccess;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): LocalNetworkAccess.AsObject;
+    static toObject(includeInstance: boolean, msg: LocalNetworkAccess): LocalNetworkAccess.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: LocalNetworkAccess, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): LocalNetworkAccess;
+    static deserializeBinaryFromReader(message: LocalNetworkAccess, reader: jspb.BinaryReader): LocalNetworkAccess;
+}
+
+export namespace LocalNetworkAccess {
+    export type AsObject = {
+        enabled: boolean,
+        rulesList: Array<LocalBypassRule.AsObject>,
+        skipLocalRulesForExcludedApps?: boolean,
+        splitDns?: SplitDnsPolicy.AsObject,
+        homeTunnelsList: Array<HomeTunnel.AsObject>,
+        supportsSplitDnsPathModes: boolean,
+    }
+}
+
+export class HomeTunnel extends jspb.Message { 
+    getId(): string;
+    setId(value: string): HomeTunnel;
+    getEnabled(): boolean;
+    setEnabled(value: boolean): HomeTunnel;
+    clearRoutedPrefixesList(): void;
+    getRoutedPrefixesList(): Array<string>;
+    setRoutedPrefixesList(value: Array<string>): HomeTunnel;
+    addRoutedPrefixes(value: string, index?: number): string;
+    clearPeerAllowedIpsList(): void;
+    getPeerAllowedIpsList(): Array<string>;
+    setPeerAllowedIpsList(value: Array<string>): HomeTunnel;
+    addPeerAllowedIps(value: string, index?: number): string;
+    clearAddressesList(): void;
+    getAddressesList(): Array<string>;
+    setAddressesList(value: Array<string>): HomeTunnel;
+    addAddresses(value: string, index?: number): string;
+    getEndpointHost(): string;
+    setEndpointHost(value: string): HomeTunnel;
+    getEndpointPort(): number;
+    setEndpointPort(value: number): HomeTunnel;
+    getPeerPublicKey(): Uint8Array | string;
+    getPeerPublicKey_asU8(): Uint8Array;
+    getPeerPublicKey_asB64(): string;
+    setPeerPublicKey(value: Uint8Array | string): HomeTunnel;
+
+    hasPersistentKeepalive(): boolean;
+    clearPersistentKeepalive(): void;
+    getPersistentKeepalive(): number | undefined;
+    setPersistentKeepalive(value: number): HomeTunnel;
+
+    hasMtu(): boolean;
+    clearMtu(): void;
+    getMtu(): number | undefined;
+    setMtu(value: number): HomeTunnel;
+    clearDnsServersList(): void;
+    getDnsServersList(): Array<string>;
+    setDnsServersList(value: Array<string>): HomeTunnel;
+    addDnsServers(value: string, index?: number): string;
+    getSecretRef(): string;
+    setSecretRef(value: string): HomeTunnel;
+    getRouteThroughMullvad(): boolean;
+    setRouteThroughMullvad(value: boolean): HomeTunnel;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeTunnel.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeTunnel): HomeTunnel.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeTunnel, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeTunnel;
+    static deserializeBinaryFromReader(message: HomeTunnel, reader: jspb.BinaryReader): HomeTunnel;
+}
+
+export namespace HomeTunnel {
+    export type AsObject = {
+        id: string,
+        enabled: boolean,
+        routedPrefixesList: Array<string>,
+        peerAllowedIpsList: Array<string>,
+        addressesList: Array<string>,
+        endpointHost: string,
+        endpointPort: number,
+        peerPublicKey: Uint8Array | string,
+        persistentKeepalive?: number,
+        mtu?: number,
+        dnsServersList: Array<string>,
+        secretRef: string,
+        routeThroughMullvad: boolean,
+    }
+}
+
+export class HomeImportRequest extends jspb.Message { 
+
+    hasConfiguration(): boolean;
+    clearConfiguration(): void;
+    getConfiguration(): HomeImportConfiguration | undefined;
+    setConfiguration(value?: HomeImportConfiguration): HomeImportRequest;
+
+    hasManual(): boolean;
+    clearManual(): void;
+    getManual(): HomeImportManual | undefined;
+    setManual(value?: HomeImportManual): HomeImportRequest;
+
+    getSourceCase(): HomeImportRequest.SourceCase;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeImportRequest.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeImportRequest): HomeImportRequest.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeImportRequest, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeImportRequest;
+    static deserializeBinaryFromReader(message: HomeImportRequest, reader: jspb.BinaryReader): HomeImportRequest;
+}
+
+export namespace HomeImportRequest {
+    export type AsObject = {
+        configuration?: HomeImportConfiguration.AsObject,
+        manual?: HomeImportManual.AsObject,
+    }
+
+    export enum SourceCase {
+        SOURCE_NOT_SET = 0,
+        CONFIGURATION = 1,
+        MANUAL = 2,
+    }
+
+}
+
+export class HomeImportConfiguration extends jspb.Message { 
+    getUtf8(): Uint8Array | string;
+    getUtf8_asU8(): Uint8Array;
+    getUtf8_asB64(): string;
+    setUtf8(value: Uint8Array | string): HomeImportConfiguration;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeImportConfiguration.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeImportConfiguration): HomeImportConfiguration.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeImportConfiguration, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeImportConfiguration;
+    static deserializeBinaryFromReader(message: HomeImportConfiguration, reader: jspb.BinaryReader): HomeImportConfiguration;
+}
+
+export namespace HomeImportConfiguration {
+    export type AsObject = {
+        utf8: Uint8Array | string,
+    }
+}
+
+export class HomeImportManual extends jspb.Message { 
+    getPrivateKey(): string;
+    setPrivateKey(value: string): HomeImportManual;
+    getAddresses(): string;
+    setAddresses(value: string): HomeImportManual;
+    getDns(): string;
+    setDns(value: string): HomeImportManual;
+    getMtu(): string;
+    setMtu(value: string): HomeImportManual;
+    getPublicKey(): string;
+    setPublicKey(value: string): HomeImportManual;
+    getPresharedKey(): string;
+    setPresharedKey(value: string): HomeImportManual;
+    getAllowedIps(): string;
+    setAllowedIps(value: string): HomeImportManual;
+    getEndpoint(): string;
+    setEndpoint(value: string): HomeImportManual;
+    getKeepalive(): string;
+    setKeepalive(value: string): HomeImportManual;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeImportManual.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeImportManual): HomeImportManual.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeImportManual, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeImportManual;
+    static deserializeBinaryFromReader(message: HomeImportManual, reader: jspb.BinaryReader): HomeImportManual;
+}
+
+export namespace HomeImportManual {
+    export type AsObject = {
+        privateKey: string,
+        addresses: string,
+        dns: string,
+        mtu: string,
+        publicKey: string,
+        presharedKey: string,
+        allowedIps: string,
+        endpoint: string,
+        keepalive: string,
+    }
+}
+
+export class HomeImportDraft extends jspb.Message { 
+    getId(): string;
+    setId(value: string): HomeImportDraft;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeImportDraft.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeImportDraft): HomeImportDraft.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeImportDraft, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeImportDraft;
+    static deserializeBinaryFromReader(message: HomeImportDraft, reader: jspb.BinaryReader): HomeImportDraft;
+}
+
+export namespace HomeImportDraft {
+    export type AsObject = {
+        id: string,
+    }
+}
+
+export class HomeImportRoutes extends jspb.Message { 
+    clearPrefixesList(): void;
+    getPrefixesList(): Array<string>;
+    setPrefixesList(value: Array<string>): HomeImportRoutes;
+    addPrefixes(value: string, index?: number): string;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeImportRoutes.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeImportRoutes): HomeImportRoutes.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeImportRoutes, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeImportRoutes;
+    static deserializeBinaryFromReader(message: HomeImportRoutes, reader: jspb.BinaryReader): HomeImportRoutes;
+}
+
+export namespace HomeImportRoutes {
+    export type AsObject = {
+        prefixesList: Array<string>,
+    }
+}
+
+export class HomeImportConfirm extends jspb.Message { 
+
+    hasDraft(): boolean;
+    clearDraft(): void;
+    getDraft(): HomeImportDraft | undefined;
+    setDraft(value?: HomeImportDraft): HomeImportConfirm;
+
+    hasRoutes(): boolean;
+    clearRoutes(): void;
+    getRoutes(): HomeImportRoutes | undefined;
+    setRoutes(value?: HomeImportRoutes): HomeImportConfirm;
+
+    hasSplitDns(): boolean;
+    clearSplitDns(): void;
+    getSplitDns(): SplitDnsPolicy | undefined;
+    setSplitDns(value?: SplitDnsPolicy): HomeImportConfirm;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeImportConfirm.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeImportConfirm): HomeImportConfirm.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeImportConfirm, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeImportConfirm;
+    static deserializeBinaryFromReader(message: HomeImportConfirm, reader: jspb.BinaryReader): HomeImportConfirm;
+}
+
+export namespace HomeImportConfirm {
+    export type AsObject = {
+        draft?: HomeImportDraft.AsObject,
+        routes?: HomeImportRoutes.AsObject,
+        splitDns?: SplitDnsPolicy.AsObject,
+    }
+}
+
+export class HomeImportPreview extends jspb.Message { 
+
+    hasDraft(): boolean;
+    clearDraft(): void;
+    getDraft(): HomeImportDraft | undefined;
+    setDraft(value?: HomeImportDraft): HomeImportPreview;
+    clearRoutedPrefixesList(): void;
+    getRoutedPrefixesList(): Array<string>;
+    setRoutedPrefixesList(value: Array<string>): HomeImportPreview;
+    addRoutedPrefixes(value: string, index?: number): string;
+    clearPeerAllowedIpsList(): void;
+    getPeerAllowedIpsList(): Array<string>;
+    setPeerAllowedIpsList(value: Array<string>): HomeImportPreview;
+    addPeerAllowedIps(value: string, index?: number): string;
+    clearAddressesList(): void;
+    getAddressesList(): Array<string>;
+    setAddressesList(value: Array<string>): HomeImportPreview;
+    addAddresses(value: string, index?: number): string;
+    getEndpointHost(): string;
+    setEndpointHost(value: string): HomeImportPreview;
+    getEndpointPort(): number;
+    setEndpointPort(value: number): HomeImportPreview;
+
+    hasPersistentKeepalive(): boolean;
+    clearPersistentKeepalive(): void;
+    getPersistentKeepalive(): number | undefined;
+    setPersistentKeepalive(value: number): HomeImportPreview;
+
+    hasMtu(): boolean;
+    clearMtu(): void;
+    getMtu(): number | undefined;
+    setMtu(value: number): HomeImportPreview;
+    clearDnsServersList(): void;
+    getDnsServersList(): Array<string>;
+    setDnsServersList(value: Array<string>): HomeImportPreview;
+    addDnsServers(value: string, index?: number): string;
+    clearDnsSearchList(): void;
+    getDnsSearchList(): Array<string>;
+    setDnsSearchList(value: Array<string>): HomeImportPreview;
+    addDnsSearch(value: string, index?: number): string;
+    clearIgnoredList(): void;
+    getIgnoredList(): Array<HomeImportPreview.IgnoredDirective>;
+    setIgnoredList(value: Array<HomeImportPreview.IgnoredDirective>): HomeImportPreview;
+    addIgnored(value?: HomeImportPreview.IgnoredDirective, index?: number): HomeImportPreview.IgnoredDirective;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeImportPreview.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeImportPreview): HomeImportPreview.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeImportPreview, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeImportPreview;
+    static deserializeBinaryFromReader(message: HomeImportPreview, reader: jspb.BinaryReader): HomeImportPreview;
+}
+
+export namespace HomeImportPreview {
+    export type AsObject = {
+        draft?: HomeImportDraft.AsObject,
+        routedPrefixesList: Array<string>,
+        peerAllowedIpsList: Array<string>,
+        addressesList: Array<string>,
+        endpointHost: string,
+        endpointPort: number,
+        persistentKeepalive?: number,
+        mtu?: number,
+        dnsServersList: Array<string>,
+        dnsSearchList: Array<string>,
+        ignoredList: Array<HomeImportPreview.IgnoredDirective.AsObject>,
+    }
+
+
+    export class IgnoredDirective extends jspb.Message { 
+        getSection(): string;
+        setSection(value: string): IgnoredDirective;
+        getKey(): string;
+        setKey(value: string): IgnoredDirective;
+        getLine(): number;
+        setLine(value: number): IgnoredDirective;
+
+        serializeBinary(): Uint8Array;
+        toObject(includeInstance?: boolean): IgnoredDirective.AsObject;
+        static toObject(includeInstance: boolean, msg: IgnoredDirective): IgnoredDirective.AsObject;
+        static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+        static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+        static serializeBinaryToWriter(message: IgnoredDirective, writer: jspb.BinaryWriter): void;
+        static deserializeBinary(bytes: Uint8Array): IgnoredDirective;
+        static deserializeBinaryFromReader(message: IgnoredDirective, reader: jspb.BinaryReader): IgnoredDirective;
+    }
+
+    export namespace IgnoredDirective {
+        export type AsObject = {
+            section: string,
+            key: string,
+            line: number,
+        }
+    }
+
+}
+
+export class LocalNetworkPolicyUpdate extends jspb.Message { 
+
+    hasPolicy(): boolean;
+    clearPolicy(): void;
+    getPolicy(): LocalNetworkAccess | undefined;
+    setPolicy(value?: LocalNetworkAccess): LocalNetworkPolicyUpdate;
+
+    hasExpected(): boolean;
+    clearExpected(): void;
+    getExpected(): LocalNetworkAccess | undefined;
+    setExpected(value?: LocalNetworkAccess): LocalNetworkPolicyUpdate;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): LocalNetworkPolicyUpdate.AsObject;
+    static toObject(includeInstance: boolean, msg: LocalNetworkPolicyUpdate): LocalNetworkPolicyUpdate.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: LocalNetworkPolicyUpdate, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): LocalNetworkPolicyUpdate;
+    static deserializeBinaryFromReader(message: LocalNetworkPolicyUpdate, reader: jspb.BinaryReader): LocalNetworkPolicyUpdate;
+}
+
+export namespace LocalNetworkPolicyUpdate {
+    export type AsObject = {
+        policy?: LocalNetworkAccess.AsObject,
+        expected?: LocalNetworkAccess.AsObject,
+    }
+}
+
+export class DeleteHomeTunnelRequest extends jspb.Message { 
+
+    hasExpected(): boolean;
+    clearExpected(): void;
+    getExpected(): LocalNetworkAccess | undefined;
+    setExpected(value?: LocalNetworkAccess): DeleteHomeTunnelRequest;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): DeleteHomeTunnelRequest.AsObject;
+    static toObject(includeInstance: boolean, msg: DeleteHomeTunnelRequest): DeleteHomeTunnelRequest.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: DeleteHomeTunnelRequest, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): DeleteHomeTunnelRequest;
+    static deserializeBinaryFromReader(message: DeleteHomeTunnelRequest, reader: jspb.BinaryReader): DeleteHomeTunnelRequest;
+}
+
+export namespace DeleteHomeTunnelRequest {
+    export type AsObject = {
+        expected?: LocalNetworkAccess.AsObject,
+    }
+}
+
 export class Settings extends jspb.Message { 
 
     hasRelaySettings(): boolean;
@@ -1850,6 +2450,11 @@ export class Settings extends jspb.Message {
     getUpdateDefaultLocation(): boolean;
     setUpdateDefaultLocation(value: boolean): Settings;
 
+    hasLocalNetworkAccess(): boolean;
+    clearLocalNetworkAccess(): void;
+    getLocalNetworkAccess(): LocalNetworkAccess | undefined;
+    setLocalNetworkAccess(value?: LocalNetworkAccess): Settings;
+
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): Settings.AsObject;
     static toObject(includeInstance: boolean, msg: Settings): Settings.AsObject;
@@ -1875,6 +2480,7 @@ export namespace Settings {
         relayOverridesList: Array<RelayOverride.AsObject>,
         recents?: Recents.AsObject,
         updateDefaultLocation: boolean,
+        localNetworkAccess?: LocalNetworkAccess.AsObject,
     }
 }
 
@@ -2912,6 +3518,16 @@ export class DaemonEvent extends jspb.Message {
     getLeakInfo(): LeakInfo | undefined;
     setLeakInfo(value?: LeakInfo): DaemonEvent;
 
+    hasLocalNetworkStatus(): boolean;
+    clearLocalNetworkStatus(): void;
+    getLocalNetworkStatus(): LocalNetworkStatus | undefined;
+    setLocalNetworkStatus(value?: LocalNetworkStatus): DaemonEvent;
+
+    hasHomeTunnelStatus(): boolean;
+    clearHomeTunnelStatus(): void;
+    getHomeTunnelStatus(): HomeTunnelStatus | undefined;
+    setHomeTunnelStatus(value?: HomeTunnelStatus): DaemonEvent;
+
     getEventCase(): DaemonEvent.EventCase;
 
     serializeBinary(): Uint8Array;
@@ -2934,6 +3550,8 @@ export namespace DaemonEvent {
         removeDevice?: RemoveDeviceEvent.AsObject,
         newAccessMethod?: AccessMethodSetting.AsObject,
         leakInfo?: LeakInfo.AsObject,
+        localNetworkStatus?: LocalNetworkStatus.AsObject,
+        homeTunnelStatus?: HomeTunnelStatus.AsObject,
     }
 
     export enum EventCase {
@@ -2946,6 +3564,205 @@ export namespace DaemonEvent {
         REMOVE_DEVICE = 6,
         NEW_ACCESS_METHOD = 7,
         LEAK_INFO = 8,
+        LOCAL_NETWORK_STATUS = 9,
+        HOME_TUNNEL_STATUS = 10,
+    }
+
+}
+
+export class HomeTunnelStatus extends jspb.Message { 
+    getRevision(): number;
+    setRevision(value: number): HomeTunnelStatus;
+
+    hasInactive(): boolean;
+    clearInactive(): void;
+    getInactive(): google_protobuf_empty_pb.Empty | undefined;
+    setInactive(value?: google_protobuf_empty_pb.Empty): HomeTunnelStatus;
+
+    hasConnecting(): boolean;
+    clearConnecting(): void;
+    getConnecting(): google_protobuf_empty_pb.Empty | undefined;
+    setConnecting(value?: google_protobuf_empty_pb.Empty): HomeTunnelStatus;
+
+    hasLastHandshakeUnixSeconds(): boolean;
+    clearLastHandshakeUnixSeconds(): void;
+    getLastHandshakeUnixSeconds(): number;
+    setLastHandshakeUnixSeconds(value: number): HomeTunnelStatus;
+
+    hasError(): boolean;
+    clearError(): void;
+    getError(): HomeTunnelStatus.Error;
+    setError(value: HomeTunnelStatus.Error): HomeTunnelStatus;
+
+    getStateCase(): HomeTunnelStatus.StateCase;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeTunnelStatus.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeTunnelStatus): HomeTunnelStatus.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeTunnelStatus, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeTunnelStatus;
+    static deserializeBinaryFromReader(message: HomeTunnelStatus, reader: jspb.BinaryReader): HomeTunnelStatus;
+}
+
+export namespace HomeTunnelStatus {
+    export type AsObject = {
+        revision: number,
+        inactive?: google_protobuf_empty_pb.Empty.AsObject,
+        connecting?: google_protobuf_empty_pb.Empty.AsObject,
+        lastHandshakeUnixSeconds: number,
+        error: HomeTunnelStatus.Error,
+    }
+
+    export enum Error {
+    UNSPECIFIED = 0,
+    CREDENTIALS_UNAVAILABLE = 1,
+    CARRIER_FAILED = 2,
+    WAITING_FOR_MULLVAD = 3,
+    }
+
+
+    export enum StateCase {
+        STATE_NOT_SET = 0,
+        INACTIVE = 2,
+        CONNECTING = 3,
+        LAST_HANDSHAKE_UNIX_SECONDS = 4,
+        ERROR = 5,
+    }
+
+}
+
+export class LocalNetworkStatus extends jspb.Message { 
+    getRevision(): number;
+    setRevision(value: number): LocalNetworkStatus;
+    getObserverAvailable(): boolean;
+    setObserverAvailable(value: boolean): LocalNetworkStatus;
+    getForwarding(): LocalNetworkStatus.ForwardingAvailability;
+    setForwarding(value: LocalNetworkStatus.ForwardingAvailability): LocalNetworkStatus;
+
+    hasCurrentWifi(): boolean;
+    clearCurrentWifi(): void;
+    getCurrentWifi(): ConnectedWifi | undefined;
+    setCurrentWifi(value?: ConnectedWifi): LocalNetworkStatus;
+    clearRulesList(): void;
+    getRulesList(): Array<LocalRuleStatus>;
+    setRulesList(value: Array<LocalRuleStatus>): LocalNetworkStatus;
+    addRules(value?: LocalRuleStatus, index?: number): LocalRuleStatus;
+    getObservationSequence(): number;
+    setObservationSequence(value: number): LocalNetworkStatus;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
+    static toObject(includeInstance: boolean, msg: LocalNetworkStatus): LocalNetworkStatus.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: LocalNetworkStatus, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): LocalNetworkStatus;
+    static deserializeBinaryFromReader(message: LocalNetworkStatus, reader: jspb.BinaryReader): LocalNetworkStatus;
+}
+
+export namespace LocalNetworkStatus {
+    export type AsObject = {
+        revision: number,
+        observerAvailable: boolean,
+        forwarding: LocalNetworkStatus.ForwardingAvailability,
+        currentWifi?: ConnectedWifi.AsObject,
+        rulesList: Array<LocalRuleStatus.AsObject>,
+        observationSequence: number,
+    }
+
+    export enum ForwardingAvailability {
+    NOT_AVAILABLE = 0,
+    OFF = 1,
+    ACTIVE = 2,
+    PAUSED_WHILE_CONNECTED = 3,
+    FAILED = 4,
+    }
+
+}
+
+export class ConnectedWifi extends jspb.Message { 
+
+    hasSsid(): boolean;
+    clearSsid(): void;
+    getSsid(): Uint8Array | string;
+    getSsid_asU8(): Uint8Array;
+    getSsid_asB64(): string;
+    setSsid(value: Uint8Array | string): ConnectedWifi;
+
+    hasUnknown(): boolean;
+    clearUnknown(): void;
+    getUnknown(): ConnectedWifi.UnknownReason;
+    setUnknown(value: ConnectedWifi.UnknownReason): ConnectedWifi;
+
+    getIdentityCase(): ConnectedWifi.IdentityCase;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): ConnectedWifi.AsObject;
+    static toObject(includeInstance: boolean, msg: ConnectedWifi): ConnectedWifi.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: ConnectedWifi, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): ConnectedWifi;
+    static deserializeBinaryFromReader(message: ConnectedWifi, reader: jspb.BinaryReader): ConnectedWifi;
+}
+
+export namespace ConnectedWifi {
+    export type AsObject = {
+        ssid: Uint8Array | string,
+        unknown: ConnectedWifi.UnknownReason,
+    }
+
+    export enum UnknownReason {
+    PERMISSION_MISSING = 0,
+    LOCATION_OFF = 1,
+    NOT_ON_WIFI = 2,
+    MULTIPLE_WIFI = 3,
+    PENDING = 4,
+    }
+
+
+    export enum IdentityCase {
+        IDENTITY_NOT_SET = 0,
+        SSID = 1,
+        UNKNOWN = 2,
+    }
+
+}
+
+export class LocalRuleStatus extends jspb.Message { 
+    getId(): string;
+    setId(value: string): LocalRuleStatus;
+    getState(): LocalRuleStatus.State;
+    setState(value: LocalRuleStatus.State): LocalRuleStatus;
+
+    hasReason(): boolean;
+    clearReason(): void;
+    getReason(): LocalRuleInactiveReason | undefined;
+    setReason(value: LocalRuleInactiveReason): LocalRuleStatus;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): LocalRuleStatus.AsObject;
+    static toObject(includeInstance: boolean, msg: LocalRuleStatus): LocalRuleStatus.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: LocalRuleStatus, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): LocalRuleStatus;
+    static deserializeBinaryFromReader(message: LocalRuleStatus, reader: jspb.BinaryReader): LocalRuleStatus;
+}
+
+export namespace LocalRuleStatus {
+    export type AsObject = {
+        id: string,
+        state: LocalRuleStatus.State,
+        reason?: LocalRuleInactiveReason,
+    }
+
+    export enum State {
+    INACTIVE = 0,
+    CONDITIONS_MET = 1,
+    FORWARDING = 2,
     }
 
 }
@@ -3553,6 +4370,8 @@ export namespace SplitFilterMigration {
 
 }
 
+export const redacted: jspb.ExtensionFieldInfo<boolean>;
+
 export enum LogLevelValue {
     OFF = 0,
     ERROR = 1,
@@ -3593,6 +4412,12 @@ export enum Ownership {
     RENTED = 2,
 }
 
+export enum SplitDnsPathMode {
+    SPLIT_DNS_PATH_MODE_LOCAL = 0,
+    SPLIT_DNS_PATH_MODE_TUNNEL = 1,
+    SPLIT_DNS_PATH_MODE_AUTOMATIC = 2,
+}
+
 export enum SettingsKey {
     RELAY_SETTINGS = 0,
     ALLOW_LAN = 1,
@@ -3607,6 +4432,7 @@ export enum SettingsKey {
     RELAY_OVERRIDES = 10,
     RECENTS = 11,
     UPDATE_DEFAULT_LOCATION = 12,
+    LOCAL_NETWORK_ACCESS = 13,
 }
 
 export enum IpVersion {
@@ -3617,4 +4443,19 @@ export enum IpVersion {
 export enum TransportProtocol {
     UDP = 0,
     TCP = 1,
+}
+
+export enum LocalRuleInactiveReason {
+    POLICY_OFF = 0,
+    RULE_OFF = 1,
+    LOCAL_PERMISSION_MISSING = 2,
+    LOCATION_PERMISSION_MISSING = 3,
+    BACKGROUND_LOCATION_MISSING = 4,
+    LOCATION_OFF = 5,
+    NO_ELIGIBLE_NETWORK = 6,
+    WAITING_FOR_NETWORK_DETAILS = 7,
+    DIFFERENT_WIFI = 8,
+    WIFI_NAME_UNKNOWN = 9,
+    MULTIPLE_NETWORKS = 10,
+    OBSERVER_UNAVAILABLE = 11,
 }

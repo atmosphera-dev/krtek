@@ -678,7 +678,7 @@ message HomeImportConfirm {
   HomeImportRoutes routes = 2;
   // Presence opts into replacing Split DNS in the same settings transaction.
   // The daemon binds the tunnel association to the committed profile ID.
-  SplitDnsPolicy split_dns = 3 [(redacted) = true];
+  SplitDnsPolicy split_dns = 3 [ (redacted) = true ];
 }
 
 // Deliberately not HomeTunnel: no key, secret reference, or stored profile ID.
