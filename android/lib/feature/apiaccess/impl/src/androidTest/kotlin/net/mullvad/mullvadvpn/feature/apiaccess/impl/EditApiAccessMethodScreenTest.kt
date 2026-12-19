@@ -1,6 +1,8 @@
 package net.mullvad.mullvadvpn.feature.apiaccess.impl
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -55,6 +57,41 @@ class EditApiAccessMethodScreenTest {
                 onNavigateBack = onNavigateBack,
             )
         }
+    }
+
+    @Test
+    fun passwordToggleUsesPasswordLabels() = composeExtension.use {
+        initScreen(
+            state =
+                EditApiAccessMethodUiState.Content(
+                    editMode = false,
+                    formData = EditApiAccessFormData.empty(),
+                    hasChanges = false,
+                    isTestingApiAccessMethod = false,
+                    shadowSocksCiphers = emptyList(),
+                )
+        )
+
+        onNodeWithContentDescription("Show account number").assertDoesNotExist()
+        onNodeWithContentDescription("Show password").performClick()
+        onNodeWithContentDescription("Hide password").performClick()
+        onNodeWithContentDescription("Show password").assertExists()
+    }
+
+    @Test
+    fun passwordToggleIsDisabledWhileTesting() = composeExtension.use {
+        initScreen(
+            state =
+                EditApiAccessMethodUiState.Content(
+                    editMode = false,
+                    formData = EditApiAccessFormData.empty(),
+                    hasChanges = false,
+                    isTestingApiAccessMethod = true,
+                    shadowSocksCiphers = emptyList(),
+                )
+        )
+
+        onNodeWithContentDescription("Show password").assertIsNotEnabled()
     }
 
     @Test

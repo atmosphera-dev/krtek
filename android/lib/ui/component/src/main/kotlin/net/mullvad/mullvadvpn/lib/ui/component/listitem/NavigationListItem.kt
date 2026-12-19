@@ -1,7 +1,6 @@
 package net.mullvad.mullvadvpn.lib.ui.component.listitem
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -165,10 +164,9 @@ private fun NavigationRowContent(
     } else {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.padding(end = Dimens.smallPadding)) {
+            Box(Modifier.weight(1f).padding(end = Dimens.smallPadding)) {
                 TitleAndSubtitle(
                     title,
                     subtitle,

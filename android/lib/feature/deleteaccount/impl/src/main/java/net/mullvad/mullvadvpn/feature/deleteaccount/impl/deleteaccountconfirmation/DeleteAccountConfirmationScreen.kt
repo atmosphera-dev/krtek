@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,12 +18,9 @@ import androidx.compose.foundation.text.input.byValue
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -65,13 +61,13 @@ import net.mullvad.mullvadvpn.lib.common.compose.accountNumberOutputTransformati
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.model.DeleteAccountError
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.VisibilityToggleIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.annotatedStringResource
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.mullvadDarkTextFieldColors
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionFooter
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorSmall
-import net.mullvad.mullvadvpn.lib.ui.designsystem.NegativeButton
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
@@ -149,14 +145,18 @@ fun DeleteAccountConfirmation(
             NavigateBackIconButton(onNavigateBack = onBackClick, enabled = !state.isLoading)
         },
         snackbarHostState = snackbarHostState,
+        bottomBar = {
+            ActionFooter(
+                confirmText = stringResource(R.string.delete),
+                canConfirm = true,
+                busy = state.isLoading,
+                destructive = true,
+                onCancel = onBackClick,
+                onConfirm = deleteAccount,
+            )
+        },
     ) { modifier ->
-        DeleteAccountConfirmationContent(
-            modifier,
-            state,
-            onAccountInputChanged,
-            deleteAccount,
-            onClickCancel = onBackClick,
-        )
+        DeleteAccountConfirmationContent(modifier, state, onAccountInputChanged)
     }
 }
 
@@ -165,8 +165,6 @@ private fun DeleteAccountConfirmationContent(
     modifier: Modifier,
     state: DeleteAccountConfirmationUiState,
     onAccountInputChanged: (String) -> Unit,
-    onClickDeleteAccount: () -> Unit,
-    onClickCancel: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
     Column(
@@ -179,8 +177,7 @@ private fun DeleteAccountConfirmationContent(
                 )
                 .verticalScroll(state = scrollState)
                 .animateContentSize()
-                .padding(horizontal = Dimens.sideMarginNew)
-                .imePadding(),
+                .padding(horizontal = Dimens.sideMarginNew),
     ) {
         Text(
             modifier = Modifier.fillMaxWidth(),
@@ -208,13 +205,6 @@ private fun DeleteAccountConfirmationContent(
         Spacer(modifier = Modifier.height(Dimens.mediumSpacer))
         AccountNumberInput(onAccountInputChanged, state)
         Spacer(modifier = Modifier.height(Dimens.mediumSpacer))
-
-        Spacer(Modifier.weight(1f))
-        DeleteAccountConfirmationBottomBar(
-            state.isLoading,
-            onClickDeleteAccount = onClickDeleteAccount,
-            onClickCancel = onClickCancel,
-        )
     }
 }
 
@@ -252,16 +242,13 @@ private fun AccountNumberInput(
         state = textFieldState,
         modifier = Modifier.semantics { contentDataType = ContentDataType.None }.fillMaxWidth(),
         trailingIcon = {
-            IconButton(onClick = { showPassword = !showPassword }) {
-                Icon(
-                    imageVector =
-                        if (showPassword) Icons.Outlined.VisibilityOff
-                        else Icons.Outlined.Visibility,
-                    contentDescription =
-                        if (showPassword) stringResource(id = R.string.hide_account_number)
-                        else stringResource(id = R.string.show_account_number),
-                )
-            }
+            VisibilityToggleIconButton(
+                visible = showPassword,
+                enabled = !state.isLoading,
+                showContentDescription = stringResource(R.string.show_account_number),
+                hideContentDescription = stringResource(R.string.hide_account_number),
+                onToggle = { showPassword = !showPassword },
+            )
         },
         placeholder = { Text(stringResource(R.string.account_delete_placeholder)) },
         keyboardOptions =
@@ -337,34 +324,5 @@ internal fun DaysLostWarning(daysLeft: DaysLeftState) {
         if (daysLeft is DaysLeftState.Loading) {
             MullvadCircularProgressIndicatorSmall()
         }
-    }
-}
-
-@Composable
-private fun DeleteAccountConfirmationBottomBar(
-    isLoading: Boolean,
-    onClickDeleteAccount: () -> Unit,
-    onClickCancel: () -> Unit,
-) {
-    Column(
-        modifier =
-            Modifier.padding(
-                start = Dimens.smallPadding,
-                end = Dimens.smallPadding,
-                bottom = Dimens.screenBottomMargin,
-            ),
-        verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-    ) {
-        NegativeButton(
-            text = stringResource(R.string.delete_account),
-            onClick = onClickDeleteAccount,
-            isEnabled = !isLoading,
-            isLoading = isLoading,
-        )
-        PrimaryButton(
-            onClick = onClickCancel,
-            text = stringResource(R.string.cancel),
-            isEnabled = !isLoading,
-        )
     }
 }

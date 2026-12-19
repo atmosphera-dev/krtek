@@ -3,7 +3,6 @@ package net.mullvad.mullvadvpn.feature.login.impl
 import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,19 +16,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -49,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -109,7 +101,10 @@ import net.mullvad.mullvadvpn.lib.common.compose.isDirectionCenter
 import net.mullvad.mullvadvpn.lib.common.compose.isDirectionRight
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
+import net.mullvad.mullvadvpn.lib.ui.component.VisibilityToggleIconButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
+import net.mullvad.mullvadvpn.lib.ui.designsystem.OutlinedPanel
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.VariantButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
@@ -475,7 +470,9 @@ private fun AccountNumberField(
                 }
                 .focusRequester(inputRequester)
                 .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type == KeyEventType.KeyDown && keyEvent.isDirectionRight) {
+                    if (
+                        idle && keyEvent.type == KeyEventType.KeyDown && keyEvent.isDirectionRight
+                    ) {
                         revealInputRequester.requestFocus()
                         true
                     } else {
@@ -569,30 +566,26 @@ private fun RevealAccountNumberButton(
     revealInputRequester: FocusRequester,
     onClick: () -> Unit,
 ) {
-    IconButton(
+    VisibilityToggleIconButton(
+        visible = showPassword,
+        showContentDescription = stringResource(R.string.show_account_number),
+        hideContentDescription = stringResource(R.string.hide_account_number),
         modifier =
             Modifier.padding(end = Dimens.smallPadding)
                 .focusRequester(revealInputRequester)
                 .focusProperties { start = inputRequester }
                 .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type == KeyEventType.KeyUp && keyEvent.isDirectionCenter) {
+                    if (
+                        enabled && keyEvent.type == KeyEventType.KeyUp && keyEvent.isDirectionCenter
+                    ) {
                         onClick()
                         true
                     } else false
                 }
                 .testTag(LOGIN_REVEAL_INPUT_BUTTON_TEST_TAG),
         enabled = enabled,
-        onClick = onClick,
-    ) {
-        Icon(
-            imageVector =
-                if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-            contentDescription =
-                stringResource(
-                    if (showPassword) R.string.hide_account_number else R.string.show_account_number
-                ),
-        )
-    }
+        onToggle = onClick,
+    )
 }
 
 @Composable
@@ -699,41 +692,35 @@ private fun AccountHistoryChip(
                 .text
         }
 
-    Row(
-        modifier =
-            Modifier.padding(top = Dimens.smallPadding)
-                .clip(CircleShape)
-                .border(Dimens.thinBorderWidth, MaterialTheme.colorScheme.outline, CircleShape),
-        verticalAlignment = Alignment.CenterVertically,
+    OutlinedPanel(
+        modifier = Modifier.padding(top = Dimens.smallPadding),
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Box(
-            modifier =
-                Modifier.weight(1f, fill = false)
-                    .clickable(role = Role.Button, onClick = onClick)
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = Dimens.mediumPadding),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = transformedText,
-                overflow = TextOverflow.Ellipsis,
-                style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                        fontFeatureSettings = "tnum",
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                maxLines = 1,
-            )
-        }
-        IconButton(
-            modifier = Modifier.testTag(LOGIN_SCREEN_DELETE_ACCOUNT_HISTORY_TEST_TAG),
-            onClick = onDeleteClick,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier =
+                    Modifier.weight(1f, fill = false)
+                        .clickable(role = Role.Button, onClick = onClick)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = Dimens.mediumPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = transformedText,
+                    overflow = TextOverflow.Ellipsis,
+                    style =
+                        MaterialTheme.typography.bodyMedium.copy(
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    maxLines = 1,
+                )
+            }
+            TopBarIconAction(
+                icon = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.forget_account_number),
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(LOGIN_SCREEN_DELETE_ACCOUNT_HISTORY_TEST_TAG),
+                onClick = onDeleteClick,
             )
         }
     }

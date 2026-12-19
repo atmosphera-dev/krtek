@@ -16,12 +16,9 @@ import androidx.compose.foundation.text.input.byValue
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecureTextField
 import androidx.compose.material3.SnackbarDuration
@@ -67,6 +64,7 @@ import net.mullvad.mullvadvpn.lib.model.ApiAccessMethodName
 import net.mullvad.mullvadvpn.lib.model.Cipher
 import net.mullvad.mullvadvpn.lib.model.InvalidDataError
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.VisibilityToggleIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateCloseIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.ErrorSupportingText
@@ -258,6 +256,7 @@ fun EditApiAccessMethodScreen(
                             ShadowsocksForm(
                                 formData = state.formData,
                                 ciphers = state.shadowSocksCiphers,
+                                visibilityToggleEnabled = !state.isTestingApiAccessMethod,
                                 onIpChanged = onIpChanged,
                                 onPortChanged = onPortChanged,
                                 onPasswordChanged = onPasswordChanged,
@@ -267,6 +266,7 @@ fun EditApiAccessMethodScreen(
                         ApiAccessMethodTypes.SOCKS5_REMOTE ->
                             Socks5RemoteForm(
                                 formData = state.formData,
+                                visibilityToggleEnabled = !state.isTestingApiAccessMethod,
                                 onIpChanged = onIpChanged,
                                 onPortChanged = onPortChanged,
                                 onToggleAuthenticationEnabled = onToggleAuthenticationEnabled,
@@ -362,6 +362,7 @@ private fun ApiAccessMethodTypeSelection(
 private fun ShadowsocksForm(
     formData: EditApiAccessFormData,
     ciphers: List<Cipher>,
+    visibilityToggleEnabled: Boolean,
     onIpChanged: (String) -> Unit,
     onPortChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
@@ -378,6 +379,7 @@ private fun ShadowsocksForm(
             initialPassword = formData.password,
             passwordError = formData.passwordError,
             optional = true,
+            visibilityToggleEnabled = visibilityToggleEnabled,
             onPasswordChanged = onPasswordChanged,
         )
         CipherSelection(
@@ -391,6 +393,7 @@ private fun ShadowsocksForm(
 @Composable
 private fun Socks5RemoteForm(
     formData: EditApiAccessFormData,
+    visibilityToggleEnabled: Boolean,
     onIpChanged: (String) -> Unit,
     onPortChanged: (String) -> Unit,
     onToggleAuthenticationEnabled: (Boolean) -> Unit,
@@ -419,6 +422,7 @@ private fun Socks5RemoteForm(
                 initialPassword = formData.password,
                 passwordError = formData.passwordError,
                 optional = false,
+                visibilityToggleEnabled = visibilityToggleEnabled,
                 onPasswordChanged = onPasswordChanged,
             )
         }
@@ -489,6 +493,7 @@ private fun PasswordInput(
     initialPassword: String,
     passwordError: InvalidDataError.PasswordError?,
     optional: Boolean,
+    visibilityToggleEnabled: Boolean,
     onPasswordChanged: (String) -> Unit,
 ) {
     val passwordState = rememberTextFieldState(initialPassword)
@@ -528,16 +533,13 @@ private fun PasswordInput(
             )
         },
         trailingIcon = {
-            IconButton(onClick = { showPassword = !showPassword }) {
-                Icon(
-                    imageVector =
-                        if (showPassword) Icons.Outlined.VisibilityOff
-                        else Icons.Outlined.Visibility,
-                    contentDescription =
-                        if (showPassword) stringResource(id = R.string.hide_account_number)
-                        else stringResource(id = R.string.show_account_number),
-                )
-            }
+            VisibilityToggleIconButton(
+                visible = showPassword,
+                enabled = visibilityToggleEnabled,
+                showContentDescription = stringResource(R.string.show_password),
+                hideContentDescription = stringResource(R.string.hide_password),
+                onToggle = { showPassword = !showPassword },
+            )
         },
         supportingText =
             passwordError?.let {

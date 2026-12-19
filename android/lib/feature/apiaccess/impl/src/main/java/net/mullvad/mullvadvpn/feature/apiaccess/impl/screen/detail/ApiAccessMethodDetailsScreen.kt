@@ -1,7 +1,6 @@
 package net.mullvad.mullvadvpn.feature.apiaccess.impl.screen.detail
 
 import android.content.res.Resources
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -11,12 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -24,10 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -51,11 +44,13 @@ import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.model.ApiAccessMethod
 import net.mullvad.mullvadvpn.lib.model.ApiAccessMethodId
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarOverflowMenu
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.ListItemInfo
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
@@ -68,7 +63,6 @@ import net.mullvad.mullvadvpn.lib.ui.tag.DELETE_DROPDOWN_MENU_ITEM_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
-import net.mullvad.mullvadvpn.lib.ui.theme.color.menuItemColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -251,35 +245,31 @@ private fun Content(
     onUseMethodClicked: () -> Unit,
     onNavigateToEncryptedDnsInfoDialog: () -> Unit,
 ) {
-    if (state.isEditable) {
-        NavigationListItem(
-            title = stringResource(id = R.string.edit_method),
-            onClick = onEditMethodClicked,
-            testTag = API_ACCESS_DETAILS_EDIT_BUTTON_TEST_TAG,
-            position = Position.Top,
+    ListGroup {
+        if (state.isEditable) {
+            NavigationListItem(
+                title = stringResource(id = R.string.edit_method),
+                onClick = onEditMethodClicked,
+                testTag = API_ACCESS_DETAILS_EDIT_BUTTON_TEST_TAG,
+                position = Position.Middle,
+            )
+        }
+        SwitchListItem(
+            isEnabled = state.isDisableable,
+            title = stringResource(id = R.string.enable_method),
+            isToggled = state.enabled,
+            onCellClicked = onEnableClicked,
+            onInfoClicked =
+                when (state.apiAccessMethod) {
+                    ApiAccessMethod.EncryptedDns -> onNavigateToEncryptedDnsInfoDialog
+                    ApiAccessMethod.Bridges,
+                    is ApiAccessMethod.CustomProxy,
+                    ApiAccessMethod.Direct,
+                    ApiAccessMethod.DomainFronting -> null
+                },
+            position = Position.Middle,
         )
-        HorizontalDivider()
     }
-    SwitchListItem(
-        isEnabled = state.isDisableable,
-        title = stringResource(id = R.string.enable_method),
-        isToggled = state.enabled,
-        onCellClicked = onEnableClicked,
-        onInfoClicked =
-            when (state.apiAccessMethod) {
-                ApiAccessMethod.EncryptedDns -> onNavigateToEncryptedDnsInfoDialog
-                ApiAccessMethod.Bridges,
-                is ApiAccessMethod.CustomProxy,
-                ApiAccessMethod.Direct,
-                ApiAccessMethod.DomainFronting -> null
-            },
-        position =
-            if (state.isEditable) {
-                Position.Bottom
-            } else {
-                Position.Single
-            },
-    )
     if (!state.isDisableable) {
         ListItemInfo(text = stringResource(id = R.string.at_least_on_method_needs_to_enabled))
     }
@@ -304,36 +294,19 @@ private fun Content(
 
 @Composable
 private fun Actions(onDeleteAccessMethod: () -> Unit) {
-    var showMenu by remember { mutableStateOf(false) }
-    IconButton(
-        onClick = { showMenu = true },
+    TopBarOverflowMenu(
+        contentDescription = stringResource(R.string.more_actions),
         modifier = Modifier.testTag(API_ACCESS_DETAILS_TOP_BAR_DROPDOWN_BUTTON_TEST_TAG),
-    ) {
-        Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = null)
-        if (showMenu) {
-            DropdownMenu(
-                expanded = true,
-                onDismissRequest = { showMenu = false },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(id = R.string.delete_method)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Delete,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            contentDescription = null,
-                        )
-                    },
-                    colors = menuItemColors,
-                    onClick = {
-                        onDeleteAccessMethod()
-                        showMenu = false
-                    },
-                    modifier = Modifier.testTag(DELETE_DROPDOWN_MENU_ITEM_TEST_TAG),
-                )
-            }
-        }
+    ) { close ->
+        DropdownMenuItem(
+            text = { Text(text = stringResource(R.string.delete_method)) },
+            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+            onClick = {
+                close()
+                onDeleteAccessMethod()
+            },
+            modifier = Modifier.testTag(DELETE_DROPDOWN_MENU_ITEM_TEST_TAG),
+        )
     }
 }
 

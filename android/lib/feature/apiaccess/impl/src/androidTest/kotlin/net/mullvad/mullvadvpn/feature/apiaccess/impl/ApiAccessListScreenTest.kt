@@ -1,6 +1,8 @@
 package net.mullvad.mullvadvpn.feature.apiaccess.impl
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -9,10 +11,13 @@ import io.mockk.mockk
 import io.mockk.verify
 import net.mullvad.mullvadvpn.feature.apiaccess.impl.screen.list.ApiAccessListScreen
 import net.mullvad.mullvadvpn.feature.apiaccess.impl.screen.list.ApiAccessListUiState
+import net.mullvad.mullvadvpn.lib.model.ApiAccessMethodName
 import net.mullvad.mullvadvpn.lib.model.ApiAccessMethodSetting
 import net.mullvad.mullvadvpn.lib.ui.tag.API_ACCESS_LIST_INFO_TEST_TAG
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 
@@ -36,6 +41,30 @@ class ApiAccessListScreenTest {
                 onBackClick = onBackClick,
             )
         }
+    }
+
+    @Test
+    fun longAccessMethodNameLeavesRoomForItsStatus() = composeExtension.use {
+        val name = ApiAccessMethodName.fromString("W".repeat(ApiAccessMethodName.MAX_LENGTH))
+        val disabled = CUSTOM_ACCESS_METHOD.copy(name = name, enabled = false)
+        initScreen(
+            state =
+                ApiAccessListUiState(
+                    apiAccessMethodSettings = listOf(DIRECT_ACCESS_METHOD, disabled)
+                )
+        )
+
+        val on =
+            onNodeWithText("On", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+        val off =
+            onNodeWithText("Off", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+        val title = onNodeWithText(name.value, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(on.right, off.right)
+        assertTrue(title.right <= off.left)
     }
 
     @Test

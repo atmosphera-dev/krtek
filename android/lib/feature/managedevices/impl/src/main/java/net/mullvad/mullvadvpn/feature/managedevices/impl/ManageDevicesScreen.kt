@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -41,8 +40,9 @@ import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.DeviceListItem
-import net.mullvad.mullvadvpn.lib.ui.component.positionForIndex
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorMedium
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.tag.MANAGE_DEVICES_SCREEN_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
@@ -195,17 +195,18 @@ private fun ManageDevicesItems(
     state: ManageDevicesUiState,
     navigateToRemoveDeviceConfirmationDialog: (Device) -> Unit,
 ) {
-    state.devices.forEachIndexed { index, (device, loading, isCurrentDevice) ->
-        DeviceListItem(
-            position = state.devices.positionForIndex(index),
-            device = device,
-            isLoading = loading,
-            isCurrentDevice = isCurrentDevice,
-        ) {
-            navigateToRemoveDeviceConfirmationDialog(device)
-        }
-        if (state.devices.lastIndex != index) {
-            HorizontalDivider()
+    if (state.devices.isNotEmpty()) {
+        ListGroup {
+            state.devices.forEach { (device, loading, isCurrentDevice) ->
+                DeviceListItem(
+                    position = Position.Middle,
+                    device = device,
+                    isLoading = loading,
+                    isCurrentDevice = isCurrentDevice,
+                ) {
+                    navigateToRemoveDeviceConfirmationDialog(device)
+                }
+            }
         }
     }
 }

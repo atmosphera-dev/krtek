@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -43,8 +42,9 @@ import net.mullvad.mullvadvpn.lib.model.Device
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.DeviceListItem
-import net.mullvad.mullvadvpn.lib.ui.component.positionForIndex
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.VariantButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
@@ -197,16 +197,13 @@ private fun DeviceListContent(
     state: DeviceListUiState.Content,
     navigateToRemoveDeviceConfirmationDialog: (Device) -> Unit,
 ) {
-    state.devices.forEachIndexed { index, (device, loading) ->
-        DeviceListItem(
-            position = state.devices.positionForIndex(index),
-            device = device,
-            isLoading = loading,
-        ) {
-            navigateToRemoveDeviceConfirmationDialog(device)
-        }
-        if (state.devices.lastIndex != index) {
-            HorizontalDivider()
+    if (state.devices.isNotEmpty()) {
+        ListGroup {
+            state.devices.forEach { (device, loading) ->
+                DeviceListItem(position = Position.Middle, device = device, isLoading = loading) {
+                    navigateToRemoveDeviceConfirmationDialog(device)
+                }
+            }
         }
     }
 }
