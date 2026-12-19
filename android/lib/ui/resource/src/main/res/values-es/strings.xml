@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">Si tiene algún problema</string>
     <string name="import_override_textfield_placeholder">Pegue o escriba las anulaciones que se deben importar</string>
     <string name="import_overrides_bottom_sheet_override_warning">Importar nuevas anulaciones podría reemplazar algunas anulaciones anteriormente importadas.</string>
-    <string name="import_overrides_empty_text_error">Escriba un texto de anulación de IP</string>
     <string name="import_overrides_import">Importar</string>
     <string name="import_overrides_text_title">Importación a través de texto</string>
     <string name="in_app_products_unavailable">Productos en la aplicación no disponibles. Asegúrese de tener la última versión de Google Play.</string>

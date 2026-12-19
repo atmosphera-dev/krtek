@@ -1,6 +1,5 @@
 package net.mullvad.mullvadvpn.feature.customlist.impl.screen.editlist
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -8,18 +7,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -40,9 +33,11 @@ import net.mullvad.mullvadvpn.lib.common.compose.dropUnlessResumed
 import net.mullvad.mullvadvpn.lib.model.CustomListId
 import net.mullvad.mullvadvpn.lib.model.CustomListName
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarOverflowMenu
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.EditCustomListListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.resource.R
@@ -151,25 +146,25 @@ fun EditCustomListScreen(
                     )
                 }
                 is EditCustomListUiState.Content -> {
-                    // Name cell
-                    EditCustomListListItem(
-                        title = stringResource(id = R.string.list_name),
-                        subtitle = state.name.value,
-                        position = Position.Top,
-                        onClick = { onNameClicked(state.id, state.name) },
-                    )
-                    // Locations cell
-                    EditCustomListListItem(
-                        title = stringResource(id = R.string.locations),
-                        subtitle =
-                            pluralStringResource(
-                                id = R.plurals.number_of_locations,
-                                state.locations.size,
-                                state.locations.size,
-                            ),
-                        position = Position.Bottom,
-                        onClick = { onLocationsClicked(state.id) },
-                    )
+                    ListGroup {
+                        EditCustomListListItem(
+                            title = stringResource(id = R.string.list_name),
+                            subtitle = state.name.value,
+                            position = Position.Middle,
+                            onClick = { onNameClicked(state.id, state.name) },
+                        )
+                        EditCustomListListItem(
+                            title = stringResource(id = R.string.locations),
+                            subtitle =
+                                pluralStringResource(
+                                    id = R.plurals.number_of_locations,
+                                    state.locations.size,
+                                    state.locations.size,
+                                ),
+                            position = Position.Middle,
+                            onClick = { onLocationsClicked(state.id) },
+                        )
+                    }
                 }
             }
         }
@@ -178,41 +173,25 @@ fun EditCustomListScreen(
 
 @Composable
 private fun Actions(enabled: Boolean, onDeleteList: () -> Unit) {
-    var showMenu by remember { mutableStateOf(false) }
-    IconButton(
-        onClick = { showMenu = true },
+    TopBarOverflowMenu(
+        contentDescription = stringResource(R.string.more_options),
         modifier = Modifier.testTag(TOP_BAR_DROPDOWN_BUTTON_TEST_TAG),
-    ) {
-        Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = null)
-        if (showMenu) {
-            DropdownMenu(
-                expanded = true,
-                onDismissRequest = { showMenu = false },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(id = R.string.delete_list),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Delete,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            contentDescription = null,
-                        )
-                    },
-                    colors = menuItemColors,
-                    onClick = {
-                        onDeleteList()
-                        showMenu = false
-                    },
-                    enabled = enabled,
-                    modifier = Modifier.testTag(DELETE_DROPDOWN_MENU_ITEM_TEST_TAG),
+    ) { close ->
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = stringResource(id = R.string.delete_list),
+                    style = MaterialTheme.typography.bodyLarge,
                 )
-            }
-        }
+            },
+            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+            colors = menuItemColors,
+            onClick = {
+                close()
+                onDeleteList()
+            },
+            enabled = enabled,
+            modifier = Modifier.testTag(DELETE_DROPDOWN_MENU_ITEM_TEST_TAG),
+        )
     }
 }

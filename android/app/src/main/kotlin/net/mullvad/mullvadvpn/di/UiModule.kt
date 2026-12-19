@@ -65,6 +65,7 @@ import net.mullvad.mullvadvpn.feature.problemreport.impl.ReportProblemViewModel
 import net.mullvad.mullvadvpn.feature.problemreport.impl.viewlogs.ViewLogsViewModel
 import net.mullvad.mullvadvpn.feature.redeemvoucher.impl.VoucherDialogViewModel
 import net.mullvad.mullvadvpn.feature.serveripoverride.impl.ServerIpOverridesViewModel
+import net.mullvad.mullvadvpn.feature.serveripoverride.impl.importbytext.ImportOverridesByTextViewModel
 import net.mullvad.mullvadvpn.feature.serveripoverride.impl.reset.ResetServerIpOverridesConfirmationViewModel
 import net.mullvad.mullvadvpn.feature.settings.impl.SettingsViewModel
 import net.mullvad.mullvadvpn.feature.splittunneling.impl.SplitTunnelingViewModel
@@ -459,6 +460,7 @@ val uiModule = module {
     viewModel { CustomListsViewModel(get(), get()) }
     viewModel { params -> DeleteCustomListConfirmationViewModel(navArgs = params.get(), get()) }
     viewModel { params -> ServerIpOverridesViewModel(navArgs = params.get(), get(), get()) }
+    viewModel { ImportOverridesByTextViewModel(get()) }
     viewModel { ResetServerIpOverridesConfirmationViewModel(get()) }
     viewModel { ApiAccessListViewModel(get()) }
     viewModel { params ->

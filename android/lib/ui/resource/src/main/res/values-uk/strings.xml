@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">Якщо у вас виникли проблеми</string>
     <string name="import_override_textfield_placeholder">Вставте або напишіть перевизначення для імпорту</string>
     <string name="import_overrides_bottom_sheet_override_warning">Імпорт нових перевизначень може замінити перевизначення, які імпортувалися раніше.</string>
-    <string name="import_overrides_empty_text_error">Введіть текст перевизначення IP</string>
     <string name="import_overrides_import">Імпортувати</string>
     <string name="import_overrides_text_title">Імпортувати через текст</string>
     <string name="in_app_products_unavailable">Покупки в застосунку недоступні. Перевірте, чи встановлено останню версію Google Play.</string>

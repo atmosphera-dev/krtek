@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">若遇到問題</string>
     <string name="import_override_textfield_placeholder">貼上或撰寫要匯入的覆寫設定</string>
     <string name="import_overrides_bottom_sheet_override_warning">匯入新的覆寫設定，可能會取代一部分先前已匯入的覆寫設定。</string>
-    <string name="import_overrides_empty_text_error">請輸入 IP 覆寫文字</string>
     <string name="import_overrides_import">匯入</string>
     <string name="import_overrides_text_title">透過文字匯入</string>
     <string name="in_app_products_unavailable">無法取得應用程式內產品，請確認您是否擁有最新版本的 Google Play。</string>

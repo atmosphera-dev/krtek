@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">Sollten Sie Probleme haben</string>
     <string name="import_override_textfield_placeholder">Zu importierende Überschreibungen einfügen oder eingeben</string>
     <string name="import_overrides_bottom_sheet_override_warning">Der Import neuer Überschreibungen kann einige zuvor importierte Überschreibungen ersetzen.</string>
-    <string name="import_overrides_empty_text_error">Geben Sie bitte einen IP-Überschreibungstext ein</string>
     <string name="import_overrides_import">Importieren</string>
     <string name="import_overrides_text_title">Import via Text</string>
     <string name="in_app_products_unavailable">In-App-Produkte nicht verfügbar, bitte vergewissern Sie sich, dass sie die neueste Version von Google Play haben.</string>

@@ -1,10 +1,5 @@
 package net.mullvad.mullvadvpn.feature.lansharing.impl
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,9 +10,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.CustomTextField
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionFooter
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
-import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 
 @Composable
 internal fun LocalRuleEditorControls(
@@ -82,32 +76,19 @@ internal fun LocalRuleEditorActions(
     actions: LocalPolicyActions,
 ) {
     val dns = state.splitDnsEditor.draft != null && state.editor.draft == null
-    Column(
-        Modifier.fillMaxWidth()
-            .padding(horizontal = Dimens.sideMarginNew, vertical = Dimens.smallPadding),
-        verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-    ) {
-        HorizontalDivider()
-        state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-        if (dns || state.policyEditable) {
-            PrimaryButton(
-                modifier = Modifier.testTag(if (dns) "split_dns_save" else "local_access_save"),
-                text =
-                    stringResource(
-                        if (dns) R.string.split_dns_save else R.string.local_access_save
-                    ),
-                onClick = if (dns) actions.splitDns.onSave else actions.onSave,
-            )
-        }
-        PrimaryTextButton(
-            modifier =
-                Modifier.testTag(
-                    if (dns) "split_dns_editor_cancel" else "local_access_editor_cancel"
-                ),
-            onClick = if (dns) actions.splitDns.onClose else actions.onClose,
-            text = stringResource(android.R.string.cancel),
-        )
-    }
+    ActionFooter(
+        confirmText =
+            stringResource(if (dns) R.string.split_dns_save else R.string.local_access_save),
+        cancelText = stringResource(android.R.string.cancel),
+        canConfirm = dns || state.policyEditable,
+        busy = state.saving,
+        onConfirm = if (dns) actions.splitDns.onSave else actions.onSave,
+        onCancel = if (dns) actions.splitDns.onClose else actions.onClose,
+        error = state.error?.let { stringResource(it) },
+        confirmModifier = Modifier.testTag(if (dns) "split_dns_save" else "local_access_save"),
+        cancelModifier =
+            Modifier.testTag(if (dns) "split_dns_editor_cancel" else "local_access_editor_cancel"),
+    )
 }
 
 @Composable

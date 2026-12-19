@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">如果您有任何问题</string>
     <string name="import_override_textfield_placeholder">粘贴或编写要导入的覆盖设置</string>
     <string name="import_overrides_bottom_sheet_override_warning">导入新覆盖设置可能会替换一些先前导入的覆盖设置。</string>
-    <string name="import_overrides_empty_text_error">请输入 IP 覆盖文本</string>
     <string name="import_overrides_import">导入</string>
     <string name="import_overrides_text_title">通过文本导入</string>
     <string name="in_app_products_unavailable">应用内商品不可用，请确保您的 Google Play 是最新版本。</string>

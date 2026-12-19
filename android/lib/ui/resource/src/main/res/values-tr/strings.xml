@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">Sorun yaşarsanız</string>
     <string name="import_override_textfield_placeholder">İçe aktarılacak geçersiz kılmaları yapıştırın veya yazın</string>
     <string name="import_overrides_bottom_sheet_override_warning">Yeni geçersiz kılmaların içe aktarılması, önceden içe aktarılan bazı geçersiz kılmaların yerine geçebilir.</string>
-    <string name="import_overrides_empty_text_error">Lütfen bir IP geçersiz kılma metni girin</string>
     <string name="import_overrides_import">İçe aktar</string>
     <string name="import_overrides_text_title">Metin yoluyla içe aktar</string>
     <string name="in_app_products_unavailable">Uygulama içi ürünler kullanılamıyor. Lütfen Google Play\'in en yeni sürümüne sahip olduğunuzdan emin olun.</string>

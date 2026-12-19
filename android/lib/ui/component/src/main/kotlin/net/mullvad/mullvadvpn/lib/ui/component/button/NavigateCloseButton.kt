@@ -10,7 +10,12 @@ import net.mullvad.mullvadvpn.lib.ui.component.R
 
 @Composable
 fun NavigateCloseIconButton(onNavigateClose: () -> Unit) {
-    IconButton(onClick = onNavigateClose) {
+    NavigateCloseIconButton(enabled = true, onNavigateClose = onNavigateClose)
+}
+
+@Composable
+fun NavigateCloseIconButton(enabled: Boolean, onNavigateClose: () -> Unit) {
+    IconButton(onClick = onNavigateClose, enabled = enabled) {
         Icon(
             imageVector = Icons.Rounded.Close,
             contentDescription = stringResource(id = R.string.close),

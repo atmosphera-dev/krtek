@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">Als u problemen ondervindt</string>
     <string name="import_override_textfield_placeholder">Plak of schrijf overschrijvingen om te importeren</string>
     <string name="import_overrides_bottom_sheet_override_warning">Het importeren van nieuwe overschrijvingen kan sommige eerder geïmporteerde overschrijvingen vervangen.</string>
-    <string name="import_overrides_empty_text_error">Voer een tekst voor de IP-overschrijving in</string>
     <string name="import_overrides_import">Importeren</string>
     <string name="import_overrides_text_title">Importeren via tekst</string>
     <string name="in_app_products_unavailable">Producten in de app zijn niet beschikbaar. Controleer dat u de nieuwste versie van Google Play heeft.</string>

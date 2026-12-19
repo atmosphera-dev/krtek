@@ -4,22 +4,22 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -40,11 +40,13 @@ import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
 import net.mullvad.mullvadvpn.lib.common.compose.animateScrollAndCentralizeItem
 import net.mullvad.mullvadvpn.lib.model.RelayItem
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.SearchField
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.relaylist.CheckableRelayListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
-import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.designsystem.TopBarTextAction
+import net.mullvad.mullvadvpn.lib.ui.designsystem.listGroup
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.CUSTOM_LIST_LOCATIONS_SEARCH_INPUT_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SAVE_BUTTON_TEST_TAG
@@ -115,6 +117,10 @@ fun CustomListLocationsScreen(
     onBackClick: () -> Unit,
 ) {
     BackHandler(onBack = onBackClick)
+    val keyboard = LocalSoftwareKeyboardController.current
+    var query by rememberSaveable {
+        mutableStateOf(state.content.contentOrNull()?.searchTerm.orEmpty())
+    }
 
     ScaffoldWithSmallTopBar(
         appBarTitle =
@@ -127,25 +133,28 @@ fun CustomListLocationsScreen(
             ),
         navigationIcon = { NavigateBackIconButton(onNavigateBack = onBackClick) },
         actions = {
-            Actions(
-                isSaveEnabled = state.content.contentOrNull()?.saveEnabled == true,
-                onSaveClick = onSaveClick,
+            TopBarTextAction(
+                text = stringResource(R.string.save),
+                enabled = state.content.contentOrNull()?.saveEnabled == true,
+                onClick = onSaveClick,
+                modifier = Modifier.testTag(SAVE_BUTTON_TEST_TAG),
             )
         },
     ) { modifier ->
         Column(modifier = modifier) {
-            SearchTextField(
+            SearchField(
+                query = query,
+                placeholder = stringResource(R.string.search_locations),
                 modifier =
-                    Modifier.fillMaxWidth()
-                        .height(Dimens.searchFieldHeight)
-                        .testTag(CUSTOM_LIST_LOCATIONS_SEARCH_INPUT_TEST_TAG)
-                        .padding(horizontal = Dimens.mediumPadding),
-                backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ) { searchString ->
-                onSearchTermInput.invoke(searchString)
-            }
-            Spacer(modifier = Modifier.height(Dimens.verticalSpace))
+                    Modifier.padding(horizontal = Dimens.sideMarginNew)
+                        .testTag(CUSTOM_LIST_LOCATIONS_SEARCH_INPUT_TEST_TAG),
+                onChange = {
+                    query = it
+                    onSearchTermInput(it)
+                },
+                onSearch = { keyboard?.hide() },
+            )
+            Spacer(modifier = Modifier.height(Dimens.sideMarginNew))
             val lazyListState = rememberLazyListState()
 
             LazyColumn(
@@ -156,7 +165,7 @@ fun CustomListLocationsScreen(
                             color =
                                 MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
                         )
-                        .padding(horizontal = Dimens.mediumPadding)
+                        .padding(horizontal = Dimens.sideMarginNew)
                         .fillMaxSize(),
                 state = lazyListState,
             ) {
@@ -192,20 +201,6 @@ fun CustomListLocationsScreen(
     }
 }
 
-@Composable
-private fun Actions(isSaveEnabled: Boolean, onSaveClick: () -> Unit) {
-    TextButton(
-        onClick = onSaveClick,
-        enabled = isSaveEnabled,
-        colors =
-            ButtonDefaults.textButtonColors()
-                .copy(contentColor = MaterialTheme.colorScheme.onPrimary),
-        modifier = Modifier.testTag(SAVE_BUTTON_TEST_TAG),
-    ) {
-        Text(text = stringResource(R.string.save), style = MaterialTheme.typography.labelLarge)
-    }
-}
-
 private fun LazyListScope.loading() {
     item(key = ContentKey.PROGRESS, contentType = ContentType.PROGRESS) {
         MullvadCircularProgressIndicatorLarge()
@@ -223,12 +218,16 @@ private fun LazyListScope.content(
 ) {
     if (uiState.locations.isEmpty()) {
         item(key = ContentKey.EMPTY, contentType = ContentType.EMPTY_TEXT) {
-            LocationsEmptyText(searchTerm = uiState.searchTerm)
+            LocationsEmptyText()
         }
     } else {
-        items(uiState.locations, key = { listItem -> listItem.item.id }) { listItem ->
+        listGroup(
+            sectionKey = "locations",
+            rows = uiState.locations,
+            key = { it.item.id.toString() },
+            contentType = { ContentType.ITEM },
+        ) { listItem ->
             CheckableRelayListItem(
-                modifier = Modifier.animateItem().positionalPadding(listItem.itemPosition),
                 item = listItem,
                 onRelayCheckedChange = { isChecked ->
                     onRelaySelectedChanged(listItem.item, isChecked)
@@ -240,9 +239,9 @@ private fun LazyListScope.content(
 }
 
 @Composable
-private fun LocationsEmptyText(searchTerm: String) {
+private fun LocationsEmptyText() {
     Text(
-        text = stringResource(R.string.search_no_matches_for_text, searchTerm),
+        text = stringResource(R.string.no_locations_found),
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -251,13 +250,3 @@ private fun LocationsEmptyText(searchTerm: String) {
         modifier = Modifier.padding(Dimens.cellVerticalSpacing),
     )
 }
-
-// TODO Should maybe be in design system? Maybe if we use the correct composable we have it already?
-@Composable
-fun Modifier.positionalPadding(itemPosition: Position): Modifier =
-    when (itemPosition) {
-        Position.Top,
-        Position.Single -> padding(top = Dimens.miniPadding)
-        Position.Middle -> padding(top = Dimens.listItemDivider)
-        Position.Bottom -> padding(top = Dimens.listItemDivider, bottom = Dimens.miniPadding)
-    }

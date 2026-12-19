@@ -4,18 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,7 +38,8 @@ import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.ErrorSupportingText
-import net.mullvad.mullvadvpn.lib.ui.component.textfield.mullvadDarkTextFieldColors
+import net.mullvad.mullvadvpn.lib.ui.component.textfield.MultilinePanelField
+import net.mullvad.mullvadvpn.lib.ui.designsystem.OutlinedPanel
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.VariantButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
@@ -136,16 +133,15 @@ private fun ReportProblemScreen(
         val scrollState = rememberScrollState()
         Column(
             modifier =
-                Modifier.imePadding() // imePadding needs to be applied before the parent modifier.
-                    .then(modifier)
+                modifier
                     .drawVerticalScrollbar(
                         state = scrollState,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
                     )
                     .verticalScroll(state = scrollState)
                     .padding(
-                        start = Dimens.sideMargin,
-                        end = Dimens.sideMargin,
+                        start = Dimens.sideMarginNew,
+                        end = Dimens.sideMarginNew,
                         bottom = Dimens.screenBottomMargin,
                     ),
             verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
@@ -205,20 +201,20 @@ private fun SupportIssueReview(
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
     )
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.onPrimary)) {
+    OutlinedPanel(color = MaterialTheme.colorScheme.surfaceContainer) {
         SelectionContainer {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(Dimens.mediumPadding),
-                verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+                modifier = Modifier.fillMaxWidth().padding(Dimens.sideMarginNew),
+                verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
             ) {
                 Text(
                     issue.title,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
                     issue.body,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -242,31 +238,27 @@ private fun SupportIssueReview(
     fallbackUrl?.let { CopyableLink(url = it, onCopy = { onCopyIssueLink(issue) }) }
 }
 
-// Upstream's editor and localized validation, without email or account attachments.
 @Composable
 private fun ProblemMessageTextField(
     value: String,
     isError: Boolean,
     onDescriptionChanged: (String) -> Unit,
 ) {
-    TextField(
-        modifier =
-            Modifier.fillMaxWidth()
-                .defaultMinSize(minHeight = Dimens.problemReportTextFieldMinHeight),
-        value = value,
-        onValueChange = onDescriptionChanged,
-        placeholder = { Text(stringResource(R.string.problem_report_message_hint)) },
-        isError = isError,
-        supportingText =
-            if (isError) {
-                { ErrorSupportingText(stringResource(R.string.report_problem_message_is_empty)) }
-            } else null,
-        colors = mullvadDarkTextFieldColors(),
-        keyboardOptions =
-            KeyboardOptions(
-                capitalization = KeyboardCapitalization.Sentences,
-                keyboardType = KeyboardType.Text,
-                imeAction = if (isTv()) ImeAction.Next else ImeAction.Unspecified,
-            ),
-    )
+    val error = if (isError) stringResource(R.string.describe_problem_first) else null
+    Column {
+        MultilinePanelField(
+            modifier = Modifier.defaultMinSize(minHeight = Dimens.problemReportTextFieldMinHeight),
+            text = value,
+            onChange = onDescriptionChanged,
+            placeholder = stringResource(R.string.problem_report_message_hint),
+            errorMessage = error,
+            keyboardOptions =
+                KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    keyboardType = KeyboardType.Text,
+                    imeAction = if (isTv()) ImeAction.Next else ImeAction.Unspecified,
+                ),
+        )
+        error?.let { ErrorSupportingText(it) }
+    }
 }

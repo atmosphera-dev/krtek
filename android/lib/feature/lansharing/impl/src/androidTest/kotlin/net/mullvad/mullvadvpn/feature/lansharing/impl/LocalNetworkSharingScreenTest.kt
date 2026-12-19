@@ -13,22 +13,28 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import de.mannodermaus.junit5.compose.ComposeContext
 import io.mockk.MockKAnnotations
 import java.util.UUID
+import kotlin.math.abs
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.toLc
 import net.mullvad.mullvadvpn.lib.model.ConnectedWifi
@@ -139,9 +145,17 @@ class LocalNetworkSharingScreenTest {
             policyActions = LocalPolicyActions(home = { actions.add(it) }),
             page = PolicySettingsPage.WireGuard,
         )
-        onNodeWithTag("home_tunnel_route_0.0.0.0/0").assertIsOff().assertIsNotEnabled()
-        onNodeWithTag("home_tunnel_route_::/0").assertIsOff().assertIsNotEnabled()
-        onNodeWithTag("home_tunnel_route_$prefix").performScrollTo().assertIsOn().performClick()
+        listOf("0.0.0.0/0", "::/0").forEach { defaultRoute ->
+            val tag = "home_tunnel_route_$defaultRoute"
+            onNodeWithTag(tag).assertIsNotEnabled()
+            onNode(hasTestTag(tag) and hasClickAction()).assertDoesNotExist()
+        }
+        onNodeWithTag("home_tunnel_range_input_0").performScrollTo().assertTextContains(prefix)
+        val removeRange =
+            InstrumentationRegistry.getInstrumentation()
+                .targetContext
+                .getString(R.string.home_tunnel_range_remove, 1)
+        onNodeWithContentDescription(removeRange).performScrollTo().performClick()
         onNodeWithTag("home_tunnel_save").performClick()
         assertEquals(
             listOf(
@@ -543,10 +557,38 @@ class LocalNetworkSharingScreenTest {
                 .getString(R.string.split_dns_domain_preview, "home")
         onNodeWithText(preview).performScrollTo().assertExists()
         onNodeWithText("Home - " + copy(R.string.local_access_any_network)).assertExists()
+        onNode(hasTestTag("split_dns_home_network") and hasClickAction()).assertDoesNotExist()
+        val cancel = onNodeWithTag("split_dns_editor_cancel").getUnclippedBoundsInRoot()
+        val save = onNodeWithTag("split_dns_save").getUnclippedBoundsInRoot()
+        assertTrue(cancel.right < save.left)
+        assertEquals(cancel.top, save.top)
+        assertEquals(cancel.bottom, save.bottom)
+        val cancelWidth = cancel.right - cancel.left
+        val saveWidth = save.right - save.left
+        assertTrue(abs((cancelWidth - saveWidth).value) <= 1f)
+        assertTrue(save.bottom - save.top >= 48.dp)
+        onNodeWithTag("home_dns_path").performScrollTo().performClick()
+        onNodeWithTag("home_dns_path_tunnel").assertIsDisplayed()
+        onNodeWithTag("home_dns_path_direct").performClick()
+        onNodeWithTag("home_dns_path_tunnel").assertDoesNotExist()
         onNodeWithTag("split_dns_save").performClick()
         onNodeWithTag("split_dns_editor_cancel").performClick()
         assertEquals(1 to 1, saves to closes)
         assertEquals(0, localSaves)
+    }
+
+    @Test
+    fun splitDnsPickerWithNoLocalRulesHasNoMenuAction() = composeExtension.use {
+        val empty = SplitDnsDraft.from(SplitDnsPolicy())
+        initScreen(
+            page = PolicySettingsPage.SplitDns,
+            state =
+                createDefaultUiState()
+                    .copy(splitDnsEditor = SplitDnsEditorState(empty, empty))
+                    .toLc(),
+        )
+        onNodeWithTag("split_dns_home_network").performScrollTo().assertIsDisplayed()
+        onNode(hasTestTag("split_dns_home_network") and hasClickAction()).assertDoesNotExist()
     }
 
     @Test

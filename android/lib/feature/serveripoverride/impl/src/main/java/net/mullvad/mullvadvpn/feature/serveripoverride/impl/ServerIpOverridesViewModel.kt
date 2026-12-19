@@ -55,8 +55,6 @@ class ServerIpOverridesViewModel(
         }
     }
 
-    fun importText(json: String) = viewModelScope.launch { applySettingsPatch(json) }
-
     private fun applySettingsPatch(json: String) {
         // Since we are currently using waitForReady this will just wait to apply until gRPC is
         // ready

@@ -1,8 +1,8 @@
 package net.mullvad.mullvadvpn.feature.login.impl.apiunreachable
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -19,9 +19,11 @@ import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
 import net.mullvad.mullvadvpn.lib.common.compose.safeOpenUri
 import net.mullvad.mullvadvpn.lib.ui.component.CopyableLink
 import net.mullvad.mullvadvpn.lib.ui.component.dialog.InfoDialog
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.VariantButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
+import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -110,25 +112,28 @@ fun ApiUnreachableInfoDialog(
         additionalInfo = stringResource(id = R.string.unable_to_reach_api_github_message),
         showIcon = false,
         confirmButton = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
                 if (state.showEnableAllAccessMethodsButton) {
-                    PrimaryButton(
-                        modifier = Modifier.wrapContentHeight().fillMaxWidth(),
+                    VariantButton(
                         text = stringResource(R.string.enable_all_methods),
                         onClick = onEnableAllApiMethods,
                     )
                 }
-                PrimaryButton(
-                    modifier = Modifier.wrapContentHeight().fillMaxWidth(),
+                PrimaryTextButton(
+                    modifier = Modifier.fillMaxWidth(),
                     text = stringResource(R.string.report_on_github),
                     onClick = onOpenIssue,
                 )
                 state.fallbackUrl?.let { CopyableLink(url = it) }
-                PrimaryButton(
-                    modifier = Modifier.wrapContentHeight().fillMaxWidth(),
-                    text = stringResource(R.string.got_it),
-                    onClick = onDismiss,
-                )
+                if (state.showEnableAllAccessMethodsButton) {
+                    PrimaryTextButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        text = stringResource(R.string.got_it),
+                        onClick = onDismiss,
+                    )
+                } else {
+                    VariantButton(text = stringResource(R.string.got_it), onClick = onDismiss)
+                }
             }
         },
         onDismiss = onDismiss,

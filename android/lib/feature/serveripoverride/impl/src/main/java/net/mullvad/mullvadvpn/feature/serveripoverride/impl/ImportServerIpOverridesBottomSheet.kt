@@ -1,6 +1,9 @@
 package net.mullvad.mullvadvpn.feature.serveripoverride.impl
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
@@ -26,10 +29,10 @@ import net.mullvad.mullvadvpn.feature.serveripoverride.api.ImportOverrideByFileN
 import net.mullvad.mullvadvpn.feature.serveripoverride.api.ImportOverrideByTextNavKey
 import net.mullvad.mullvadvpn.lib.common.compose.navigateReplaceTop
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
-import net.mullvad.mullvadvpn.lib.ui.component.listitem.BottomSheetListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.SERVER_IP_OVERRIDES_IMPORT_BY_FILE_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SERVER_IP_OVERRIDES_IMPORT_BY_TEXT_TEST_TAG
@@ -72,12 +75,19 @@ private fun BottomSheetContent(
     onImportByFile: () -> Unit,
     onImportByText: () -> Unit,
 ) {
-    BottomSheetListItem(
-        title = stringResource(id = R.string.server_ip_overrides_import_by),
-        backgroundColor = backgroundColor,
-        onBackgroundColor = onBackgroundColor,
-    )
-    HorizontalDivider(color = onBackgroundColor)
+    Column(Modifier.fillMaxWidth().background(backgroundColor)) {
+        SectionHeading(
+            text = stringResource(R.string.server_ip_overrides_import_by),
+            modifier =
+                Modifier.padding(
+                    horizontal = Dimens.sideMarginNew,
+                    vertical = Dimens.mediumPadding,
+                ),
+            color = onBackgroundColor,
+            inset = Dimens.miniPadding,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
     IconListItem(
         leadingIcon = Icons.Rounded.UploadFile,
         title = stringResource(id = R.string.server_ip_overrides_import_by_file),
@@ -103,7 +113,7 @@ private fun BottomSheetContent(
             ),
     )
     if (overridesActive) {
-        HorizontalDivider(color = onBackgroundColor)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 modifier = Modifier.padding(Dimens.mediumPadding),

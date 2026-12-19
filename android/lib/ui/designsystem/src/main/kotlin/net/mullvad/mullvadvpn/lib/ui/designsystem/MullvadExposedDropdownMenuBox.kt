@@ -82,7 +82,9 @@ fun MullvadExposedDropdownMenuBox(
     enabled: Boolean = true,
     placeholder: String = "",
 ) {
-    val canOpen = canOpenDropdown(enabled, options.any { it.enabled })
+    val selected = options.firstOrNull { it.id == selectedId }
+    val fixedSelection = selected != null && options.size == 1
+    val canOpen = canOpenDropdown(enabled && !fixedSelection, options.any { it.enabled })
     var requested by remember(canOpen, selectedId, options.map { it.id }) { mutableStateOf(false) }
     val expanded = canOpen && requested
     val focus = remember { FocusRequester() }
@@ -102,7 +104,7 @@ fun MullvadExposedDropdownMenuBox(
             )
         DropdownAnchor(
             label = label,
-            value = options.firstOrNull { it.id == selectedId }?.title ?: placeholder,
+            value = selected?.title ?: placeholder,
             canOpen = canOpen,
             expanded = expanded,
             modifier =

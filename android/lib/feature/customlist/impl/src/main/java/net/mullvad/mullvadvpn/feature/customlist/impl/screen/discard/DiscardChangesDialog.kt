@@ -6,8 +6,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import net.mullvad.mullvadvpn.core.EmptyNavigator
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.customlist.api.DiscardCustomListChangesConfirmedNavResult
-import net.mullvad.mullvadvpn.lib.ui.component.dialog.InfoConfirmationDialog
-import net.mullvad.mullvadvpn.lib.ui.component.dialog.InfoConfirmationDialogTitleType
+import net.mullvad.mullvadvpn.lib.ui.component.dialog.TextActionDialog
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 
@@ -19,17 +18,12 @@ private fun PreviewDiscardChangesDialog() {
 
 @Composable
 fun DiscardChanges(navigator: Navigator) {
-    InfoConfirmationDialog(
-        onResult = {
-            if (it != null) {
-                navigator.goBack(result = DiscardCustomListChangesConfirmedNavResult)
-            } else {
-                navigator.goBack()
-            }
-        },
-        titleType =
-            InfoConfirmationDialogTitleType.TitleOnly(stringResource(R.string.discard_changes)),
-        confirmButtonTitle = stringResource(R.string.discard),
-        cancelButtonTitle = stringResource(R.string.cancel),
+    TextActionDialog(
+        title = stringResource(R.string.discard_changes),
+        confirmLabel = stringResource(R.string.discard),
+        dismissLabel = stringResource(R.string.keep_editing),
+        onConfirm = { navigator.goBack(result = DiscardCustomListChangesConfirmedNavResult) },
+        onDismiss = { navigator.goBack() },
+        destructive = true,
     )
 }

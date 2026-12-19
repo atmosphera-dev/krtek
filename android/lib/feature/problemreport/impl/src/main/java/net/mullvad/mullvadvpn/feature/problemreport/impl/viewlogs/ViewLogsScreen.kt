@@ -1,20 +1,16 @@
 package net.mullvad.mullvadvpn.feature.problemreport.impl.viewlogs
 
 import android.content.Context
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -41,9 +37,11 @@ import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.createCopyToClipboardHandle
 import net.mullvad.mullvadvpn.lib.common.provider.getLogsShareIntent
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorMedium
+import net.mullvad.mullvadvpn.lib.ui.designsystem.OutlinedPanel
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
@@ -72,7 +70,7 @@ fun ViewLogsScreen(state: Lc<Unit, ViewLogsUiState>, onBackClick: () -> Unit) {
     val clipboardHandle =
         createCopyToClipboardHandle(snackbarHostState = snackbarHostState, isSensitive = false)
     ScaffoldWithSmallTopBar(
-        appBarTitle = stringResource(id = R.string.view_logs),
+        appBarTitle = stringResource(id = R.string.view_logs_title),
         navigationIcon = {
             NavigateBackIconButton(
                 onNavigateBack = onBackClick,
@@ -83,30 +81,24 @@ fun ViewLogsScreen(state: Lc<Unit, ViewLogsUiState>, onBackClick: () -> Unit) {
             val clipboardToastMessage = stringResource(R.string.copied_logs_to_clipboard)
             val scope = rememberCoroutineScope()
             val context = LocalContext.current
-            IconButton(
+            TopBarIconAction(
+                icon = Icons.Rounded.ContentCopy,
+                contentDescription = stringResource(R.string.copy),
                 onClick = {
                     clipboardHandle(state.contentOrNull()?.text().orEmpty(), clipboardToastMessage)
                 },
                 modifier = Modifier.focusProperties { down = FocusRequester.Cancel },
                 enabled = state is Lc.Content,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
-                    contentDescription = stringResource(id = R.string.copy),
-                )
-            }
-            IconButton(
+            )
+            TopBarIconAction(
+                icon = Icons.Rounded.Share,
+                contentDescription = stringResource(R.string.share),
                 onClick = {
                     scope.launch { shareText(context, state.contentOrNull()?.text().orEmpty()) }
                 },
                 modifier = Modifier.focusProperties { down = FocusRequester.Cancel },
                 enabled = state is Lc.Content,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Share,
-                    contentDescription = stringResource(id = R.string.share),
-                )
-            }
+            )
         },
         snackbarHostState = snackbarHostState,
     ) { modifier ->
@@ -116,53 +108,62 @@ fun ViewLogsScreen(state: Lc<Unit, ViewLogsUiState>, onBackClick: () -> Unit) {
 
 @Composable
 private fun Content(state: Lc<Unit, ViewLogsUiState>, modifier: Modifier) {
-    Card(
+    OutlinedPanel(
         modifier =
             modifier
                 .fillMaxSize()
                 .padding(
-                    start = Dimens.sideMargin,
-                    end = Dimens.sideMargin,
+                    start = Dimens.sideMarginNew,
+                    end = Dimens.sideMarginNew,
                     bottom = Dimens.screenBottomMargin,
                 ),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.onPrimary),
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         when (state) {
             is Lc.Loading -> Loading()
-            is Lc.Content -> Content(state.value.allLines)
+            is Lc.Content -> LogLines(state.value.allLines)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.Loading() {
-    MullvadCircularProgressIndicatorMedium(
-        modifier = Modifier.padding(Dimens.mediumPadding).align(Alignment.CenterHorizontally),
-        color = MaterialTheme.colorScheme.primary,
-    )
+private fun Loading() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        MullvadCircularProgressIndicatorMedium()
+    }
 }
 
 @Composable
-private fun Content(allLines: List<String>) {
+private fun LogLines(allLines: List<String>) {
+    if (allLines.isEmpty()) {
+        Text(
+            stringResource(R.string.no_logs_available),
+            modifier = Modifier.padding(Dimens.sideMarginNew),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
     val listState = rememberLazyListState()
     // Logs are always in English and should be Ltr
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        LazyColumn(
-            state = listState,
-            modifier =
-                Modifier.fillMaxWidth()
-                    .drawVerticalScrollbar(
-                        listState,
-                        MaterialTheme.colorScheme.primary.copy(alpha = AlphaScrollbar),
+        SelectionContainer {
+            LazyColumn(
+                state = listState,
+                modifier =
+                    Modifier.fillMaxSize()
+                        .drawVerticalScrollbar(
+                            listState,
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
+                        )
+                        .padding(Dimens.sideMarginNew),
+            ) {
+                items(allLines) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    .padding(horizontal = Dimens.smallPadding),
-        ) {
-            items(allLines) { text ->
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                }
             }
         }
     }

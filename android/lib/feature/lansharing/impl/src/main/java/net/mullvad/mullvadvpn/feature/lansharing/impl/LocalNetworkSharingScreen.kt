@@ -224,6 +224,7 @@ fun LocalNetworkSharingScreen(
 ) {
     val content = (state as? Lc.Content)?.value
     val editing = content?.editing == true
+    val saving = content?.saving == true
     val homeEditor = content?.homeEditor
     val closeEditor: () -> Unit =
         when (homeEditor) {
@@ -236,16 +237,25 @@ fun LocalNetworkSharingScreen(
                 else policyActions.onClose
         }
     val onBack = { if (editing) closeEditor() else onBackClick() }
-    BackHandler(enabled = editing, onBack = closeEditor)
+    BackHandler(enabled = editing) {
+        if (!saving) closeEditor()
+    }
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(homeEditor.titleFor(page)),
         snackbarHostState = snackbarHostState,
         modifier = modifier,
         navigationIcon = {
             if (state.isModal()) {
-                NavigateCloseIconButton { onBack() }
+                NavigateCloseIconButton(enabled = !saving, onNavigateClose = onBack)
             } else {
-                unlessIsDetail { NavigateBackIconButton { onBack() } }
+                unlessIsDetail {
+                    NavigateBackIconButton(enabled = !saving, onNavigateBack = onBack)
+                }
+            }
+        },
+        bottomBar = {
+            if (content != null && editing && homeEditor == null) {
+                LocalRuleEditorActions(content, policyActions)
             }
         },
     ) { contentModifier ->
@@ -258,40 +268,53 @@ fun LocalNetworkSharingScreen(
                 onBack,
                 contentModifier,
             )
-            return@ScaffoldWithSmallTopBar
+        } else {
+            PolicySettingsBody(
+                state,
+                page,
+                policyActions,
+                sdkInt,
+                onLocalNetworkSharingEnable,
+                contentModifier,
+            )
         }
-        val scrollState = rememberScrollState()
-        Column(modifier = contentModifier) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier =
-                    Modifier.weight(1f)
-                        .drawVerticalScrollbar(
-                            state = scrollState,
-                            color =
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
+    }
+}
+
+@Composable
+private fun PolicySettingsBody(
+    state: Lc<Boolean, LocalNetworkSharingUiState>,
+    page: PolicySettingsPage,
+    policyActions: LocalPolicyActions,
+    sdkInt: Int,
+    onLocalNetworkSharingEnable: (Boolean) -> Unit,
+    modifier: Modifier,
+) {
+    val scrollState = rememberScrollState()
+    Column(modifier = modifier) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier =
+                Modifier.weight(1f)
+                    .drawVerticalScrollbar(
+                        state = scrollState,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
+                    )
+                    .verticalScroll(state = scrollState),
+        ) {
+            when (state) {
+                is Lc.Loading -> Loading()
+                is Lc.Content -> {
+                    if (page == PolicySettingsPage.Local) {
+                        LocalNetworkSharingContent(
+                            state.value,
+                            onLocalNetworkSharingEnable,
+                            policyActions,
                         )
-                        .verticalScroll(state = scrollState),
-            ) {
-                when (state) {
-                    is Lc.Loading -> {
-                        Loading()
-                    }
-                    is Lc.Content -> {
-                        if (page == PolicySettingsPage.Local) {
-                            LocalNetworkSharingContent(
-                                state.value,
-                                onLocalNetworkSharingEnable,
-                                policyActions,
-                            )
-                        } else {
-                            TunnelPolicyContent(page, state.value, policyActions, sdkInt)
-                        }
+                    } else {
+                        TunnelPolicyContent(page, state.value, policyActions, sdkInt)
                     }
                 }
-            }
-            if (state is Lc.Content && editing && !state.value.saving) {
-                LocalRuleEditorActions(state.value, policyActions)
             }
         }
     }

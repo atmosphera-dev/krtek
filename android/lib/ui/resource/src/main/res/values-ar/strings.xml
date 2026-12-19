@@ -252,7 +252,6 @@
     <string name="if_you_have_any_issues">إذا كانت لديك أي مشكلات</string>
     <string name="import_override_textfield_placeholder">الصق أو اكتب التجاوزات المراد استيرادها</string>
     <string name="import_overrides_bottom_sheet_override_warning">قد يحل استيراد التجاوزات الجديدة محل بعض التجاوزات التي تم استيرادها سابقًا.</string>
-    <string name="import_overrides_empty_text_error">الرجاء إدخال نص تجاوز عنوان IP</string>
     <string name="import_overrides_import">استيراد</string>
     <string name="import_overrides_text_title">الاستيراد عبر النص</string>
     <string name="in_app_products_unavailable">المنتجات داخل التطبيق غير متاحة، يُرجى التأكد من تثبيت أحدث إصدار من Google Play.</string>
