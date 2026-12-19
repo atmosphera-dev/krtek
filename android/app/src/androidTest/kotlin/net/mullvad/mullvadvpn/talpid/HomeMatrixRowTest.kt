@@ -14,6 +14,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalCidrError
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalRuleState
 import net.mullvad.mullvadvpn.lib.model.ParameterGenerationError
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
@@ -71,6 +72,51 @@ internal class HomeMatrixRowTest(
         probes.ordinary("nested-ordinary-control", ordinaryAllowed)
     }
 
+    fun verifyAutomaticSplitDns() {
+        start()
+        policy.awaitConnectedAfter()
+        val homeRoutes = readiness.captureRoutes()
+        val resolver = checkNotNull(original.splitDns.homeResolver).numericAddress
+        val rule = ruleFor(listOf(resolver))
+        val automatic =
+            original.copy(
+                enabled = true,
+                rules = original.rules + rule,
+                splitDns =
+                    original.splitDns.copy(
+                        pathMode = SplitDnsPathMode.Automatic,
+                        localRuleId = rule.id,
+                    ),
+            )
+        replaceRule(automatic, rule, active = true)
+        readiness.awaitLocalCapture(rule)
+        dnsPair("automatic-local", suffix, "local")
+
+        replaceRule(automatic, rule.copy(enabled = false), active = false)
+        readiness.awaitRestoredHome(homeRoutes)
+        dnsPair("automatic-tunnel", suffix, "home")
+
+        val connected = policy.awaitConnectedAfter()
+        policy.setHomeEnabled(false)
+        policy.awaitHomeStatus {
+            it.revision > connected.revision && it.state == HomeTunnelState.Inactive
+        }
+        probes.dns("automatic-unavailable-udp", suffix, "servfail", managedHome = false)
+        probes.dns("automatic-unavailable-tcp", suffix, "servfail", tcp = true, managedHome = false)
+        probes.dns(
+            "automatic-ordinary-control",
+            row.ordinarySuffix,
+            "ordinary",
+            managedHome = false,
+        )
+
+        policy.setHomeEnabled(true)
+        policy.awaitConnectedAfter(connected)
+        replaceRule(automatic, rule, active = true)
+        readiness.awaitLocalCapture(rule)
+        dnsPair("automatic-local-restored", suffix, "local")
+    }
+
     private fun start() {
         check(profile.enabled && original.splitDns.enabled)
         check(original.splitDns.homeTunnel?.profileId == profile.id)
@@ -125,7 +171,12 @@ internal class HomeMatrixRowTest(
             original.copy(
                 enabled = true,
                 rules = original.rules + rule,
-                splitDns = original.splitDns.copy(homeTunnel = null, localRuleId = rule.id),
+                splitDns =
+                    original.splitDns.copy(
+                        pathMode = SplitDnsPathMode.Local,
+                        homeTunnel = null,
+                        localRuleId = rule.id,
+                    ),
             )
         replaceRule(local, rule, active = true)
         readiness.awaitLocalCapture(rule)

@@ -81,6 +81,13 @@ class HomeTunnelInstrumentedTest {
     }
 
     @Test
+    fun automaticSplitDns() {
+        val token = challenge()
+        withMatrixRow(token, HomeMatrixRowTest::verifyAutomaticSplitDns)
+        harness.report("home_automatic_split_dns_passed", token)
+    }
+
+    @Test
     fun nestedModeSettings() {
         val token = challenge()
         withHomeImportUi { ui ->

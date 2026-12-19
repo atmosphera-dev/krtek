@@ -8,7 +8,9 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -21,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +45,8 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import kotlin.text.appendLine
 import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.core.Navigator
+import net.mullvad.mullvadvpn.feature.lansharing.api.LocalNetworkSharingNavKey
+import net.mullvad.mullvadvpn.feature.lansharing.api.SplitDnsNavKey
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
@@ -117,6 +122,8 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
             onCancelDelete = { viewModel.requestDelete(null) },
             onConnectedWifi = viewModel::useConnectedWifi,
             onRequestAccess = requestAccess,
+            onOpenSplitDns = { navigator.navigate(SplitDnsNavKey) },
+            onEditLocalRules = { navigator.navigate(LocalNetworkSharingNavKey()) },
             home = viewModel::onHomeTunnel,
             splitDns =
                 SplitDnsActions(
@@ -128,6 +135,7 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
                     onDiscard = { viewModel.onSplitDns(SplitDnsAction.Discard) },
                     onKeep = { viewModel.onSplitDns(SplitDnsAction.Keep) },
                     onPrivateDnsSettings = { context.openNetworkSettings() },
+                    onRetry = { viewModel.onSplitDns(SplitDnsAction.Retry) },
                 ),
         )
 
@@ -226,6 +234,15 @@ fun LocalNetworkSharingScreen(
     val editing = content?.editing == true
     val saving = content?.saving == true
     val homeEditor = content?.homeEditor
+    val localDraft = content?.editor?.draft
+    val splitEditor = content?.splitDnsEditor
+    val freshSplitDns =
+        page == PolicySettingsPage.SplitDns && content?.needsFreshSplitDnsEditor == true
+    LaunchedEffect(freshSplitDns) {
+        if (freshSplitDns) policyActions.splitDns.onEdit()
+    }
+    val screenActions =
+        policyActions.copy(splitDns = policyActions.splitDns.withExit(splitEditor, onBackClick))
     val closeEditor: () -> Unit =
         when (homeEditor) {
             is HomeTunnelEditor.Import -> ({
@@ -233,15 +250,14 @@ fun LocalNetworkSharingScreen(
                 })
             is HomeTunnelEditor.Routes -> ({ policyActions.home(HomeTunnelAction.CloseRoutes) })
             null ->
-                if (content?.editor?.draft == null) policyActions.splitDns.onClose
-                else policyActions.onClose
+                if (localDraft == null) screenActions.splitDns.onClose else policyActions.onClose
         }
     val onBack = { if (editing) closeEditor() else onBackClick() }
     BackHandler(enabled = editing) {
         if (!saving) closeEditor()
     }
     ScaffoldWithSmallTopBar(
-        appBarTitle = stringResource(homeEditor.titleFor(page)),
+        appBarTitle = stringResource(homeEditor.titleFor(page, splitEditor)),
         snackbarHostState = snackbarHostState,
         modifier = modifier,
         navigationIcon = {
@@ -255,7 +271,7 @@ fun LocalNetworkSharingScreen(
         },
         bottomBar = {
             if (content != null && editing && homeEditor == null) {
-                LocalRuleEditorActions(content, policyActions)
+                LocalRuleEditorActions(content, screenActions)
             }
         },
     ) { contentModifier ->
@@ -267,12 +283,13 @@ fun LocalNetworkSharingScreen(
                 policyActions.home,
                 onBack,
                 contentModifier,
+                content.policy,
             )
         } else {
             PolicySettingsBody(
                 state,
                 page,
-                policyActions,
+                screenActions,
                 sdkInt,
                 onLocalNetworkSharingEnable,
                 contentModifier,
@@ -280,6 +297,21 @@ fun LocalNetworkSharingScreen(
         }
     }
 }
+
+private fun SplitDnsActions.withExit(
+    editor: SplitDnsEditorState?,
+    onBack: () -> Unit,
+): SplitDnsActions =
+    copy(
+        onClose = {
+            onClose()
+            if (editor?.fresh == true && !editor.dirty) onBack()
+        },
+        onDiscard = {
+            onDiscard()
+            if (editor?.fresh == true) onBack()
+        },
+    )
 
 @Composable
 private fun PolicySettingsBody(
@@ -290,6 +322,17 @@ private fun PolicySettingsBody(
     onLocalNetworkSharingEnable: (Boolean) -> Unit,
     modifier: Modifier,
 ) {
+    val content = (state as? Lc.Content)?.value
+    if (page == PolicySettingsPage.SplitDns && content?.showSplitDnsSetup == true) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (content.policyReadable) {
+                SplitDnsEmptyState(content, policyActions)
+            } else {
+                SplitDnsLoadFailed(content.saving, policyActions.splitDns.onRetry)
+            }
+        }
+        return
+    }
     val scrollState = rememberScrollState()
     Column(modifier = modifier) {
         Column(
@@ -400,21 +443,13 @@ private fun TunnelPolicyContent(
         verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
     ) {
         when {
-            state.saving -> Text(stringResource(R.string.local_access_saving))
             page == PolicySettingsPage.WireGuard -> {
                 PolicyStatusMessage(state)
                 if (state.policyEditable || state.splitDnsRepairable)
-                    HomeTunnelSection(state, actions.home)
+                    HomeTunnelSection(state, actions.home, actions.onOpenSplitDns)
             }
             page == PolicySettingsPage.SplitDns -> {
-                val draft = state.splitDnsEditor.draft
-                if (draft != null) {
-                    SplitDnsEditorControls(draft, state.policy, true, actions.splitDns.onUpdate)
-                } else {
-                    PolicyStatusMessage(state)
-                    if (state.policyEditable || state.splitDnsRepairable)
-                        SplitDnsSection(state, actions.splitDns, sdkInt)
-                }
+                SplitDnsScreenContent(state, actions, sdkInt)
             }
         }
     }
@@ -426,12 +461,17 @@ private fun Loading() {
     MullvadCircularProgressIndicatorLarge()
 }
 
-private fun HomeTunnelEditor?.titleFor(page: PolicySettingsPage): Int =
+private fun HomeTunnelEditor?.titleFor(
+    page: PolicySettingsPage,
+    splitEditor: SplitDnsEditorState?,
+): Int =
     when (this) {
         is HomeTunnelEditor.Import ->
             if (preview != null) R.string.home_tunnel_review else page.title
         is HomeTunnelEditor.Routes -> R.string.home_tunnel_edit_ranges
-        null -> page.title
+        null ->
+            if (splitEditor?.draft != null && !splitEditor.fresh) R.string.split_dns_edit
+            else page.title
     }
 
 private fun Lc<Boolean, LocalNetworkSharingUiState>.isModal() =

@@ -3,15 +3,18 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import net.mullvad.mullvadvpn.lib.model.LocalCidr
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.CustomTextField
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionFooter
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
+import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 
 @Composable
 internal fun LocalRuleEditorControls(
@@ -31,13 +34,30 @@ internal fun LocalRuleEditorControls(
     LocalDraftField(draft.name, R.string.local_access_name, "local_access_name", enabled) { value ->
         actions.onUpdate { it.copy(name = value) }
     }
-    LocalDraftField(
-        draft.addresses,
-        R.string.local_access_addresses,
-        "local_access_addresses",
-        enabled,
-    ) { value ->
-        actions.onUpdate { it.copy(addresses = value) }
+    key(draft.id) {
+        RepeatedTextFields(
+            values = draft.addresses.split(',').map(String::trim).filter(String::isNotEmpty),
+            labels =
+                RepeatedFieldLabels(
+                    R.string.home_tunnel_local_range_input,
+                    R.string.home_tunnel_range_example,
+                    R.string.home_tunnel_range_add,
+                    R.string.home_tunnel_range_remove,
+                    { if (it == 0) "local_access_addresses" else "local_access_addresses_$it" },
+                    "local_access_add_range",
+                    { "local_access_remove_range_$it" },
+                ),
+            enabled = enabled,
+            onUpdate = { ranges ->
+                actions.onUpdate { it.copy(addresses = ranges.joinToString(", ")) }
+            },
+            rowError = { row ->
+                R.string.home_tunnel_range_invalid.takeIf {
+                    row.text.isNotEmpty() && LocalCidr.parse(row.text.trim()).isLeft()
+                }
+            },
+            splitInput = ::splitLocalRanges,
+        )
     }
     Text(
         stringResource(R.string.local_access_addresses_help),
@@ -69,18 +89,36 @@ internal fun LocalRuleEditorControls(
     )
 }
 
+internal fun splitLocalRanges(input: String): List<String> =
+    if (',' in input || '\n' in input) input.split(',', '\n').map(String::trim) else listOf(input)
+
 /** Save and Cancel for whichever editor is open: a Local rule or the split DNS settings. */
 @Composable
 internal fun LocalRuleEditorActions(
     state: LocalNetworkSharingUiState,
     actions: LocalPolicyActions,
 ) {
-    val dns = state.splitDnsEditor.draft != null && state.editor.draft == null
+    val editor = state.splitDnsEditor
+    val draft = editor.draft?.takeIf { state.editor.draft == null }
+    val candidate = editor.policyWithStagedRule(state.policy)
+    val dns = draft != null
     ActionFooter(
         confirmText =
-            stringResource(if (dns) R.string.split_dns_save else R.string.local_access_save),
+            stringResource(
+                when {
+                    dns -> R.string.split_dns_save
+                    state.editor.repairingSplitDns -> CommonR.string.next
+                    else -> R.string.local_access_save
+                }
+            ),
         cancelText = stringResource(android.R.string.cancel),
-        canConfirm = dns || state.policyEditable,
+        canConfirm =
+            if (draft != null) {
+                editor.dirty &&
+                    candidate != null &&
+                    draft.copy(enabled = true).problem(candidate) == null &&
+                    draft.replacement(candidate) != null
+            } else state.policyEditable || (state.editor.repairingSplitDns && state.policyReadable),
         busy = state.saving,
         onConfirm = if (dns) actions.splitDns.onSave else actions.onSave,
         onCancel = if (dns) actions.splitDns.onClose else actions.onClose,

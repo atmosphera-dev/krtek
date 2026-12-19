@@ -9,6 +9,7 @@ data class LocalNetworkAccess(
     val skipLocalRulesForExcludedApps: Boolean = true,
     val splitDns: SplitDnsPolicy = SplitDnsPolicy(),
     val homeTunnels: List<HomeTunnel> = emptyList(),
+    val supportsSplitDnsPathModes: Boolean = false,
 ) {
     fun validationError(): LocalPolicyValidationError? =
         when {

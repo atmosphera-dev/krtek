@@ -10,6 +10,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.mockk.verify
 import java.io.InputStream
 import java.util.UUID
@@ -48,6 +50,8 @@ import net.mullvad.mullvadvpn.lib.model.PrepareError
 import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.model.Settings
+import net.mullvad.mullvadvpn.lib.model.SplitDnsDomain
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
 import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import org.junit.jupiter.api.AfterEach
@@ -496,6 +500,59 @@ class HomeTunnelSettingsViewModelTest {
             }
             coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `should send valid opted-in DNS only in the WireGuard import confirmation`() = runTest {
+        publish(policy.copy(supportsSplitDnsPathModes = true))
+        coEvery { repository.previewHomeImport("fixture") } returns preview.right()
+        coEvery { repository.confirmHomeImport(any()) } returns Unit.right()
+        mockkObject(SplitDnsDomain)
+        try {
+            every { SplitDnsDomain.normalize("home") } returns "home."
+            viewModel.uiState.test {
+                awaitItem()
+                val request = begin(HomeImportMode.Paste)
+                action(HomeTunnelAction.PreviewText(request, "fixture"))
+                runCurrent()
+                action(HomeTunnelAction.UseSplitDns(request, true))
+                runCurrent()
+                assertEquals("10.0.0.1", importEditor().splitDns?.homeResolver)
+                assertFalse(
+                    canSaveHomeImport(importEditor(), policy.copy(supportsSplitDnsPathModes = true))
+                )
+                action(HomeTunnelAction.ConfirmImport(request))
+                runCurrent()
+                coVerify(exactly = 0) { repository.confirmHomeImport(any()) }
+                action(
+                    HomeTunnelAction.EditSplitDns(request) {
+                        it.copy(domains = listOf(SplitDnsDomainDraft("row", "home")))
+                    }
+                )
+                action(HomeTunnelAction.UseSplitDns(request, false))
+                runCurrent()
+                assertFalse(importEditor().useSplitDns)
+                action(HomeTunnelAction.UseSplitDns(request, true))
+                runCurrent()
+                assertEquals("home", importEditor().splitDns?.domains?.single()?.text)
+                action(HomeTunnelAction.ConfirmImport(request))
+                runCurrent()
+                coVerify(exactly = 1) {
+                    repository.confirmHomeImport(
+                        match {
+                            it.draft == preview.draft &&
+                                it.splitDns?.pathMode == SplitDnsPathMode.Tunnel &&
+                                it.splitDns?.suffixes == listOf("home.") &&
+                                it.splitDns?.homeTunnel?.profileId == null
+                        }
+                    )
+                }
+                coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+                cancelAndIgnoreRemainingEvents()
+            }
+        } finally {
+            unmockkObject(SplitDnsDomain)
         }
     }
 
@@ -1061,9 +1118,20 @@ class HomeTunnelSettingsViewModelTest {
 
             viewModel.onSplitDns(SplitDnsAction.Edit)
             assertNull(beginOrNull(HomeImportMode.Document))
-            viewModel.onSplitDns(SplitDnsAction.SelectHome(null))
-            viewModel.onSplitDns(SplitDnsAction.Save)
-            runCurrent()
+            mockkObject(SplitDnsDomain)
+            try {
+                every { SplitDnsDomain.normalize("home") } returns "home."
+                every { SplitDnsDomain.normalize("home.") } returns "home."
+                viewModel.onSplitDns(
+                    SplitDnsAction.Update {
+                        it.copy(domains = listOf(SplitDnsDomainDraft("entry", "home")))
+                    }
+                )
+                viewModel.onSplitDns(SplitDnsAction.Save)
+                runCurrent()
+            } finally {
+                unmockkObject(SplitDnsDomain)
+            }
             coVerify(exactly = 1) {
                 repository.setLocalNetworkAccess(
                     match {

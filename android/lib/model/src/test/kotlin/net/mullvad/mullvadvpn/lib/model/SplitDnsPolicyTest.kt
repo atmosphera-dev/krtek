@@ -6,6 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 class SplitDnsPolicyTest {
@@ -56,6 +57,50 @@ class SplitDnsPolicyTest {
             SplitDnsPolicyError.MissingSuffix,
             incomplete.copy(enabled = true).validationError(emptyList()),
         )
+    }
+
+    @Test
+    fun `should check peer coverage assigned address and resolver family`() {
+        val allowed = listOf("0.0.0.0/0", "fd00::/64")
+        val assigned = listOf("10.0.0.2/32")
+        assertTrue(
+            checkNotNull(HomeDnsResolver.parse("10.0.0.1")).isUsableThrough(allowed, assigned)
+        )
+        for (ip in
+            listOf(
+                "0.0.0.0",
+                "127.0.0.1",
+                "224.0.0.1",
+                "255.255.255.255",
+                "fd00::53",
+                "10.0.0.2",
+            )) {
+            assertFalse(checkNotNull(HomeDnsResolver.parse(ip)).isUsableThrough(allowed, assigned))
+        }
+        assertFalse(
+            checkNotNull(HomeDnsResolver.parse("10.0.0.1"))
+                .isUsableThrough(listOf("192.168.1.0/24"), assigned)
+        )
+    }
+
+    @Test
+    fun `should never infer automatic from legacy dual associations`() {
+        val legacy =
+            SplitDnsPolicy(
+                localRuleId = UUID(0, 1),
+                homeTunnel = HomeTunnelDnsAssociation(UUID(0, 2)),
+            )
+        assertNull(legacy.effectivePathMode())
+        assertEquals(
+            SplitDnsPolicyError.ConflictingAssociations,
+            legacy.validationError(emptyList()),
+        )
+        assertEquals(
+            SplitDnsPathMode.Automatic,
+            legacy.copy(pathMode = SplitDnsPathMode.Automatic).effectivePathMode(),
+        )
+        assertEquals(SplitDnsPathMode.Tunnel, legacy.copy(localRuleId = null).effectivePathMode())
+        assertEquals(SplitDnsPathMode.Local, legacy.copy(homeTunnel = null).effectivePathMode())
     }
 
     @Test

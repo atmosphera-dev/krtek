@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.lib.model.DeleteHomeTunnelError
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import net.mullvad.mullvadvpn.lib.repository.VpnPermissionGate
 
@@ -54,7 +55,13 @@ internal class HomeTunnelSettings(
 
     private fun beginImport(action: HomeTunnelAction.BeginImport) {
         val current = policy
-        if (!occupied && current != null && current.validationError() == null) {
+        // Inline confirmation can replace invalid DNS and install its missing
+        // connection in the same transaction. Other invalid policy stays locked.
+        if (
+            !occupied &&
+                current != null &&
+                current.copy(splitDns = SplitDnsPolicy()).validationError() == null
+        ) {
             imports.begin(action.mode)
         }
     }

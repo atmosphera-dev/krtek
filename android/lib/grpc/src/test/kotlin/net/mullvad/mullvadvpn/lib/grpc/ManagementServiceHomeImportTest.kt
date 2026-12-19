@@ -30,8 +30,11 @@ import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportSource
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.RelayList
 import net.mullvad.mullvadvpn.lib.model.Settings
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import org.junit.jupiter.api.Test
 
@@ -106,6 +109,33 @@ class ManagementServiceHomeImportTest {
 
         assertTrue(preview.isCancelled)
         assertEquals(DRAFT, draft)
+    }
+
+    @Test
+    fun `should never send opted-in DNS to a daemon that would ignore it`() = runTest {
+        for (supported in listOf(false, true)) {
+            val fixture = Fixture(this)
+            coEvery { fixture.service["getSettings"]() } returns
+                mockk<Settings> {
+                    every { localNetworkAccess } returns
+                        LocalNetworkAccess(supportsSplitDnsPathModes = supported)
+                }
+            fixture.service.start()
+            runCurrent()
+            val confirmation =
+                HomeImportConfirmation(
+                    DRAFT,
+                    splitDns = SplitDnsPolicy(pathMode = SplitDnsPathMode.Tunnel),
+                )
+            val expected =
+                if (supported) Either.Right(Unit) else Either.Left(HomeImportError.Unexpected)
+            assertEquals(expected, fixture.service.confirmHomeImport(confirmation))
+            coVerify(exactly = if (supported) 1 else 0) {
+                fixture.rpc.ConfirmHomeImport().execute(confirmation.toHomeImportConfirm())
+            }
+            fixture.service.stop()
+            runCurrent()
+        }
     }
 
     @Test

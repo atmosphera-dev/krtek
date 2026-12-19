@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelDnsAssociation
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -33,6 +34,7 @@ import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.model.Settings
 import net.mullvad.mullvadvpn.lib.model.SplitDnsDomain
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
 import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import org.junit.jupiter.api.AfterEach
@@ -116,9 +118,7 @@ class SplitDnsSettingsViewModelTest {
             assertTrue(content().editing)
             dns(SplitDnsAction.Close)
             runCurrent()
-            assertTrue(content().splitDnsEditor.confirmDiscard)
-            dns(SplitDnsAction.Discard)
-            runCurrent()
+            assertFalse(content().splitDnsEditor.confirmDiscard)
             assertNull(content().splitDnsEditor.draft)
             coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
             cancelAndIgnoreRemainingEvents()
@@ -141,7 +141,10 @@ class SplitDnsSettingsViewModelTest {
             dns(SplitDnsAction.Save)
             runCurrent()
             coVerify(exactly = 1) {
-                repository.setLocalNetworkAccess(policy.copy(splitDns = configured), policy)
+                repository.setLocalNetworkAccess(
+                    policy.copy(splitDns = configured.copy(enabled = true)),
+                    policy,
+                )
             }
             assertNull(content().splitDnsEditor.draft)
             assertNull(content().error)
@@ -169,7 +172,11 @@ class SplitDnsSettingsViewModelTest {
                         )
                     } to R.string.split_dns_invalid_home_ip,
                     { d: SplitDnsDraft ->
-                        d.copy(homeResolver = "192.168.1.1")
+                        d.copy(
+                            homeResolver = "192.168.1.1",
+                            localRuleId = null,
+                            explicitLocalRule = true,
+                        )
                     } to R.string.split_dns_missing_home_network,
                     { d: SplitDnsDraft ->
                         d.copy(homeResolver = "10.0.0.1", localRuleId = rule.id.toString())
@@ -257,7 +264,10 @@ class SplitDnsSettingsViewModelTest {
             awaitItem()
             dns(SplitDnsAction.Edit)
             update {
-                it.copy(domains = listOf(SplitDnsDomainDraft("a", "home")))
+                it.copy(
+                    domains = listOf(SplitDnsDomainDraft("a", "home")),
+                    homeResolver = "192.168.1.1",
+                )
             }
             runCurrent()
             val draft = content().splitDnsEditor.draft
@@ -272,7 +282,7 @@ class SplitDnsSettingsViewModelTest {
             runCurrent()
             coVerify(exactly = 1) {
                 repository.setLocalNetworkAccess(
-                    concurrent.copy(splitDns = SplitDnsPolicy(suffixes = listOf("home."))),
+                    concurrent.copy(splitDns = configured.copy(enabled = true)),
                     concurrent,
                 )
             }
@@ -329,6 +339,83 @@ class SplitDnsSettingsViewModelTest {
                     invalid,
                 )
             }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `should save the new Local rule and repaired DNS in one transaction`() = runTest {
+        val invalid =
+            policy.copy(
+                rules = emptyList(),
+                splitDns =
+                    configured.copy(
+                        enabled = true,
+                        homeTunnel = HomeTunnelDnsAssociation(UUID.randomUUID()),
+                        pathMode = SplitDnsPathMode.Automatic,
+                    ),
+                supportsSplitDnsPathModes = true,
+            )
+        publish(invalid)
+        viewModel.uiState.test {
+            awaitItem()
+            assertNotNull(invalid.validationError())
+            viewModel.edit(null)
+            viewModel.ruleEditor.updateDraft {
+                it.copy(name = rule.name, addresses = "192.168.2.0/24")
+            }
+            runCurrent()
+            val newRule = assertNotNull(content().editor.draft?.rule())
+            assertNotNull(invalid.copy(rules = listOf(newRule)).validationError())
+
+            viewModel.save()
+            runCurrent()
+            assertNull(content().editor.draft)
+            assertEquals(invalid, content().policy)
+            val draft = assertNotNull(content().splitDnsEditor.draft)
+            assertEquals(SplitDnsPathMode.Local, draft.path)
+            assertEquals(newRule.id.toString(), draft.localRuleId)
+            dns(SplitDnsAction.Save)
+            runCurrent()
+            assertEquals(R.string.split_dns_home_ip_not_covered, content().error)
+            viewModel.edit(null)
+            dns(SplitDnsAction.Save)
+            runCurrent()
+            assertNull(content().error)
+            viewModel.ruleEditor.updateDraft { it.copy(addresses = "192.168.1.0/24") }
+            viewModel.save()
+            runCurrent()
+            assertEquals(draft, content().splitDnsEditor.draft)
+            dns(SplitDnsAction.Close)
+            runCurrent()
+            assertTrue(content().splitDnsEditor.confirmDiscard)
+            dns(SplitDnsAction.Keep)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+
+            val repaired =
+                invalid.copy(
+                    rules = listOf(newRule.copy(cidrs = rule.cidrs)),
+                    splitDns =
+                        configured.copy(
+                            enabled = true,
+                            localRuleId = newRule.id,
+                            pathMode = SplitDnsPathMode.Local,
+                        ),
+                )
+            coEvery { repository.setLocalNetworkAccess(repaired, invalid) } coAnswers
+                {
+                    assertEquals(invalid, settings.value?.localNetworkAccess)
+                    assertNull(repaired.validationError())
+                    publish(repaired)
+                    Unit.right()
+                }
+            dns(SplitDnsAction.Save)
+            runCurrent()
+            coVerify(exactly = 1) { repository.setLocalNetworkAccess(any(), any()) }
+            coVerify(exactly = 1) { repository.setLocalNetworkAccess(repaired, invalid) }
+            assertEquals(repaired, content().policy)
+            assertNull(content().splitDnsEditor.draft)
+            assertNull(content().error)
             cancelAndIgnoreRemainingEvents()
         }
     }
