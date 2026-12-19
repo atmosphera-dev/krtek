@@ -60,9 +60,11 @@ import mullvad_daemon.relay_selector.RelaySelectorServiceClient
 import net.mullvad.mullvadvpn.lib.grpc.mapper.asExpected
 import net.mullvad.mullvadvpn.lib.grpc.mapper.fromDomain
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toDeleteHomeTunnelError
+import net.mullvad.mullvadvpn.lib.grpc.mapper.toDnsCheckAnswer
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toDomain
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toDomainOrNull
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toSetLocalNetworkAccessError
+import net.mullvad.mullvadvpn.lib.grpc.mapper.toToolRoute
 import net.mullvad.mullvadvpn.lib.grpc.util.GrpcEventListener
 import net.mullvad.mullvadvpn.lib.grpc.util.UnixDomainSocketFactory
 import net.mullvad.mullvadvpn.lib.model.AccountData
@@ -557,6 +559,27 @@ class ManagementService(
                 .execute(mullvad_daemon.management_interface.WeatherRequest(url))
                 .body
         }
+    }
+
+    suspend fun inspectPingRoute(
+        ip: String
+    ): Either<Throwable, net.mullvad.mullvadvpn.lib.model.ToolRoute> = Either.catch {
+        check(awaitManagementReady()) { "Ping route unavailable" }
+        grpc
+            .InspectPingRoute()
+            .execute(mullvad_daemon.management_interface.PingRouteRequest(ip))
+            .toToolRoute()
+    }
+
+    suspend fun runDnsCheck(
+        domain: String
+    ): Either<Throwable, List<net.mullvad.mullvadvpn.lib.model.DnsCheckAnswer>> = Either.catch {
+        check(awaitManagementReady()) { "DNS check unavailable" }
+        grpc
+            .RunDnsCheck()
+            .execute(mullvad_daemon.management_interface.DnsCheckRequest(domain))
+            .answers
+            .map { it.toDnsCheckAnswer() }
     }
 
     private fun readSettings(wire: mullvad_daemon.management_interface.Settings): ModelSettings =
