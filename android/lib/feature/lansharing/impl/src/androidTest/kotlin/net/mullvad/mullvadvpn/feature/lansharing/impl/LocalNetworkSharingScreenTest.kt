@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
@@ -49,6 +51,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
 import net.mullvad.mullvadvpn.lib.model.LocalRuleState
 import net.mullvad.mullvadvpn.lib.model.LocalRuleStatus
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
 import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.model.WifiUnknownReason
 import net.mullvad.mullvadvpn.lib.ui.tag.CIRCULAR_PROGRESS_INDICATOR_TEST_TAG
@@ -567,10 +570,9 @@ class LocalNetworkSharingScreenTest {
         val saveWidth = save.right - save.left
         assertTrue(abs((cancelWidth - saveWidth).value) <= 1f)
         assertTrue(save.bottom - save.top >= 48.dp)
-        onNodeWithTag("home_dns_path").performScrollTo().performClick()
-        onNodeWithTag("home_dns_path_tunnel").assertIsDisplayed()
-        onNodeWithTag("home_dns_path_direct").performClick()
-        onNodeWithTag("home_dns_path_tunnel").assertDoesNotExist()
+        onNodeWithTag("home_dns_path").performScrollTo()
+        onNodeWithText(copy(R.string.home_dns_path_direct)).assertIsDisplayed()
+        onNode(hasTestTag("home_dns_path") and hasClickAction()).assertDoesNotExist()
         onNodeWithTag("split_dns_save").performClick()
         onNodeWithTag("split_dns_editor_cancel").performClick()
         assertEquals(1 to 1, saves to closes)
@@ -578,17 +580,19 @@ class LocalNetworkSharingScreenTest {
     }
 
     @Test
-    fun splitDnsPickerWithNoLocalRulesHasNoMenuAction() = composeExtension.use {
-        val empty = SplitDnsDraft.from(SplitDnsPolicy())
+    fun splitDnsWithoutConnectionsOffersSetupActionsOnly() = composeExtension.use {
+        var newRule = false
         initScreen(
             page = PolicySettingsPage.SplitDns,
-            state =
-                createDefaultUiState()
-                    .copy(splitDnsEditor = SplitDnsEditorState(empty, empty))
-                    .toLc(),
+            policyActions = LocalPolicyActions(onEdit = { newRule = it == null }),
         )
-        onNodeWithTag("split_dns_home_network").performScrollTo().assertIsDisplayed()
-        onNode(hasTestTag("split_dns_home_network") and hasClickAction()).assertDoesNotExist()
+        onNodeWithTag("split_dns_setup").assertIsDisplayed()
+        onNodeWithTag("home_dns_path").assertDoesNotExist()
+        onNodeWithTag("split_dns_save").assertDoesNotExist()
+        onNodeWithTag("split_dns_add_local_rule").performClick()
+        assertTrue(newRule)
+        onNodeWithTag("split_dns_import_wireguard").performClick()
+        onNodeWithText(copy(R.string.home_tunnel_paste)).assertIsDisplayed()
     }
 
     @Test
@@ -608,7 +612,6 @@ class LocalNetworkSharingScreenTest {
                     .toLc(),
             policyActions = LocalPolicyActions(splitDns = SplitDnsActions(onEdit = { edits++ })),
         )
-        onNodeWithText(copy(R.string.local_access_policy_invalid)).assertExists()
         onNodeWithText(copy(R.string.split_dns_policy_invalid)).assertExists()
         onNodeWithTag("local_policy_enabled").assertDoesNotExist()
         onNodeWithTag("local_access_add_rule").assertDoesNotExist()
@@ -619,6 +622,149 @@ class LocalNetworkSharingScreenTest {
             .assertIsNotEnabled()
         onNodeWithTag("split_dns_edit").performScrollTo().performClick()
         assertEquals(1, edits)
+    }
+
+    @Test
+    fun splitDnsFreshTunnelNeedsOnlyADomain() = composeExtension.use {
+        assertFreshSplitDns(listOf(), SplitDnsPathMode.Tunnel)
+    }
+
+    @Test
+    fun splitDnsFreshLocalPreselectsTheOnlyRule() = composeExtension.use {
+        assertFreshSplitDns(listOf(homeRule), SplitDnsPathMode.Local)
+        onNodeWithTag("split_dns_home_network").performScrollTo().assertIsDisplayed()
+        onNode(hasTestTag("split_dns_home_network") and hasClickAction()).assertDoesNotExist()
+    }
+
+    @Test
+    fun splitDnsFreshBothShowsAutomaticAndAvailablePaths() = composeExtension.use {
+        assertFreshSplitDns(listOf(homeRule), SplitDnsPathMode.Automatic)
+        onNodeWithTag("home_dns_path").performScrollTo().performClick()
+        onNodeWithTag("home_dns_path_automatic").assertIsDisplayed()
+        onNodeWithTag("home_dns_path_tunnel").assertIsDisplayed()
+        onNodeWithTag("home_dns_path_direct").assertIsDisplayed()
+    }
+
+    private fun ComposeContext.assertFreshSplitDns(
+        rules: List<LocalBypassRule>,
+        path: SplitDnsPathMode,
+    ) {
+        val tunnel =
+            HomeTunnel(
+                id = UUID.randomUUID(),
+                enabled = false,
+                routedPrefixes = emptyList(),
+                peer =
+                    HomeTunnel.Peer(
+                        listOf("192.168.1.0/24"),
+                        "router.example",
+                        51820,
+                        List(32) { 1 },
+                        null,
+                    ),
+                network = HomeTunnel.Network(listOf("10.5.0.2/32"), null, listOf("192.168.1.1")),
+                secretRef = UUID.randomUUID(),
+            )
+        val policy =
+            LocalNetworkAccess(
+                rules = rules,
+                homeTunnels =
+                    listOf(tunnel).takeUnless { path == SplitDnsPathMode.Local }.orEmpty(),
+                supportsSplitDnsPathModes = true,
+            )
+        val initial =
+            SplitDnsDraft(
+                enabled = true,
+                path = path,
+                homeResolver = "192.168.1.1".takeIf { path.usesTunnel }.orEmpty(),
+                localRuleId = rules.singleOrNull()?.id?.toString(),
+                homeTunnelId = tunnel.id.toString().takeIf { path.usesTunnel },
+                explicitPathMode = true,
+            )
+        val draft = mutableStateOf(initial)
+        setContentWithTheme {
+            LocalNetworkSharingScreen(
+                state =
+                    createDefaultUiState()
+                        .copy(
+                            policy = policy,
+                            splitDnsEditor =
+                                SplitDnsEditorState(draft.value, initial, fresh = true),
+                        )
+                        .toLc(),
+                onBackClick = {},
+                onLocalNetworkSharingEnable = {},
+                page = PolicySettingsPage.SplitDns,
+                policyActions =
+                    LocalPolicyActions(
+                        splitDns = SplitDnsActions(onUpdate = { draft.value = it(draft.value) })
+                    ),
+            )
+        }
+        onNodeWithTag("split_dns_domain_0").assertIsDisplayed()
+        onNodeWithTag("split_dns_save").assertIsNotEnabled()
+        onNodeWithTag("split_dns_domain_0").performTextInput("home.arpa")
+        if (path == SplitDnsPathMode.Local) {
+            onNodeWithTag("split_dns_save").assertIsNotEnabled()
+            onNodeWithTag("split_dns_home_ip").performScrollTo().performTextInput("192.168.1.1")
+        }
+        onNodeWithTag("split_dns_home_ip").performScrollTo().assertTextContains("192.168.1.1")
+        val label =
+            when (path) {
+                SplitDnsPathMode.Local -> R.string.home_dns_path_direct
+                SplitDnsPathMode.Tunnel -> R.string.home_dns_path_tunnel
+                SplitDnsPathMode.Automatic -> R.string.split_dns_path_automatic
+            }
+        onNodeWithText(copy(label)).performScrollTo().assertIsDisplayed()
+        onNodeWithTag("split_dns_save").assertIsEnabled()
+    }
+
+    @Test
+    fun splitDnsInlineImportHasEditableResolverAndOneFooter() = composeExtension.use {
+        val preview =
+            HomeImportPreview(
+                HomeImportDraft(UUID.randomUUID().toString()),
+                listOf("192.168.1.0/24"),
+                HomeImportPreview.Peer(listOf("192.168.1.0/24"), "router.example", 51820, null),
+                HomeImportPreview.Network(
+                    listOf("10.0.0.2/32"),
+                    null,
+                    listOf("192.168.1.1"),
+                    emptyList(),
+                ),
+                emptyList(),
+            )
+        val policy = LocalNetworkAccess(supportsSplitDnsPathModes = true)
+        initScreen(
+            page = PolicySettingsPage.WireGuard,
+            state =
+                createDefaultUiState()
+                    .copy(
+                        policy = policy,
+                        homeEditor =
+                            HomeTunnelEditor.Import(
+                                UUID.randomUUID(),
+                                HomeImportMode.Paste,
+                                preview = preview,
+                                routedPrefixes = preview.routedPrefixes,
+                                useSplitDns = true,
+                                splitDns =
+                                    SplitDnsDraft(
+                                        enabled = true,
+                                        path = SplitDnsPathMode.Tunnel,
+                                        homeResolver = "192.168.1.1",
+                                        homeTunnelId = preview.draft.id,
+                                        explicitPathMode = true,
+                                    ),
+                            ),
+                    )
+                    .toLc(),
+        )
+        onNodeWithTag("home_tunnel_use_split_dns").performScrollTo()
+        onNodeWithTag("split_dns_domain_0").performScrollTo().assertIsDisplayed()
+        onNodeWithTag("split_dns_home_ip").performScrollTo().assertTextContains("192.168.1.1")
+        onNodeWithTag("split_dns_save").assertDoesNotExist()
+        onNodeWithTag("home_tunnel_save").assertIsNotEnabled()
     }
 
     private class CameraPermissionRegistry : ActivityResultRegistry(), ActivityResultRegistryOwner {

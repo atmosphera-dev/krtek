@@ -184,7 +184,7 @@ async fn replacement_preview_defers_split_dns_validation_to_confirmation() {
     let vault = TestVault::default();
     assert!(matches!(
         imports
-            .confirm(preview.id, None, &mut settings, &vault)
+            .confirm(preview.id, None, None, &mut settings, &vault)
             .await,
         Err(ConfirmError::Save(_))
     ));
@@ -225,6 +225,7 @@ async fn invalid_candidate_routes_leave_the_preview_available_to_retry() {
             .confirm(
                 preview.id,
                 Some(vec!["192.168.45.0/24".into()]),
+                None,
                 &mut settings,
                 &vault,
             )
@@ -239,6 +240,7 @@ async fn invalid_candidate_routes_leave_the_preview_available_to_retry() {
         .confirm(
             preview.id,
             Some(vec!["192.168.46.0/24".into()]),
+            None,
             &mut settings,
             &vault,
         )
@@ -254,6 +256,99 @@ async fn invalid_candidate_routes_leave_the_preview_available_to_retry() {
 
 #[derive(Default)]
 struct TestVault(Mutex<Option<(CredentialRef, Credentials)>>, AtomicUsize);
+
+#[tokio::test]
+async fn inline_split_dns_and_home_import_publish_and_persist_one_policy() {
+    use mullvad_types::settings::local_network_access::{
+        LocalBypassRule, split_dns::SplitDnsPathMode,
+    };
+    use std::sync::Arc;
+
+    let dir = TestSettingsDir::new();
+    let mut settings = SettingsPersister::load(&dir.0).await;
+    let rule = LocalBypassRule {
+        id: Uuid::new_v4(),
+        name: "Home".into(),
+        enabled: false,
+        cidrs: vec!["10.0.0.0/24".parse().unwrap()],
+        ssid_ids: vec![],
+    };
+    settings
+        .update(|settings| settings.local_network_access.rules = vec![rule.clone()])
+        .await
+        .unwrap();
+    let before = settings.local_network_access.clone();
+    let bytes = std::fs::read(&settings.path).unwrap();
+    let mut imports = Imports::default();
+    let preview = imports
+        .preview(text(config().as_bytes()).unwrap(), &before)
+        .unwrap();
+    let valid = SplitDnsPolicy {
+        suffixes: vec![".HOME.EXAMPLE.".into()],
+        home_resolver: Some("10.0.0.1".parse().unwrap()),
+        local_rule_id: Some(rule.id),
+        path_mode: Some(SplitDnsPathMode::Automatic),
+        ..Default::default()
+    };
+    let invalid = SplitDnsPolicy {
+        home_resolver: Some("10.0.0.2".parse().unwrap()),
+        ..valid.clone()
+    };
+    let vault = TestVault::default();
+    let publications = Arc::new(Mutex::new(Vec::new()));
+    settings.register_change_listener({
+        let publications = publications.clone();
+        move |settings| {
+            publications
+                .lock()
+                .unwrap()
+                .push(settings.local_network_access.clone())
+        }
+    });
+    assert!(
+        imports
+            .confirm(preview.id, None, Some(invalid), &mut settings, &vault)
+            .await
+            .is_err()
+    );
+    assert_eq!(vault.1.load(Ordering::Relaxed), 0);
+    let path = settings.path.clone();
+    settings.path = dir.0.join("missing/settings.json");
+    assert!(
+        imports
+            .confirm(preview.id, None, Some(valid.clone()), &mut settings, &vault)
+            .await
+            .is_err()
+    );
+    settings.path = path;
+    assert_eq!(settings.local_network_access, before);
+    assert_eq!(std::fs::read(&settings.path).unwrap(), bytes);
+    assert!(vault.0.lock().unwrap().is_none());
+    assert!(publications.lock().unwrap().is_empty());
+
+    imports
+        .confirm(preview.id, None, Some(valid), &mut settings, &vault)
+        .await
+        .unwrap();
+    let committed = SettingsPersister::read_only(&dir.0)
+        .await
+        .local_network_access;
+    assert_eq!(
+        publications.lock().unwrap().as_slice(),
+        std::slice::from_ref(&committed)
+    );
+    assert_eq!(committed, settings.local_network_access);
+    let saved = &committed.home_tunnels[0];
+    assert!(!saved.enabled);
+    assert!(!committed.enabled);
+    assert_eq!(committed.rules, [rule]);
+    assert!(committed.split_dns.enabled);
+    assert_eq!(committed.split_dns.suffixes, ["home.example."]);
+    assert_eq!(
+        committed.split_dns.tunnel_association().unwrap().profile_id,
+        Some(saved.id)
+    );
+}
 
 impl Vault for TestVault {
     fn stage(&self, r: CredentialRef, c: &Credentials) -> Result<(), Unavailable> {
@@ -319,7 +414,7 @@ async fn colliding_preview_can_be_corrected_but_unchanged_collision_never_stages
         policy.rules[0].cidrs[0].network()
     );
     assert!(matches!(
-        imports.confirm(preview.id, None, &mut settings, &vault).await,
+        imports.confirm(preview.id, None, None, &mut settings, &vault).await,
         Err(ConfirmError::Save(super::super::Error::UpdateFailed(error)))
             if error.downcast_ref::<LocalPolicyError>() == Some(&PolicyError::LocalCollision.into())
     ));
@@ -328,7 +423,7 @@ async fn colliding_preview_can_be_corrected_but_unchanged_collision_never_stages
     assert_eq!(vault.1.load(Ordering::Relaxed), 0);
     assert!(matches!(
         imports
-            .confirm(preview.id, None, &mut settings, &vault)
+            .confirm(preview.id, None, None, &mut settings, &vault)
             .await,
         Err(ConfirmError::Save(super::super::Error::UpdateFailed(error)))
             if error.downcast_ref::<LocalPolicyError>() == Some(&PolicyError::LocalCollision.into())
@@ -341,6 +436,7 @@ async fn colliding_preview_can_be_corrected_but_unchanged_collision_never_stages
         .confirm(
             preview.id,
             Some(vec!["192.168.1.0/28".into()]),
+            None,
             &mut settings,
             &vault,
         )
@@ -359,7 +455,7 @@ async fn colliding_preview_can_be_corrected_but_unchanged_collision_never_stages
     assert_eq!(vault.1.load(Ordering::Relaxed), 1);
     assert!(matches!(
         imports
-            .confirm(preview.id, None, &mut settings, &vault)
+            .confirm(preview.id, None, None, &mut settings, &vault)
             .await,
         Err(ConfirmError::Import(ImportError::NoDraft))
     ));
@@ -388,6 +484,11 @@ async fn edited_routes_do_not_rebase_preview_expected_policy() {
         imports.confirm(
             preview.id,
             Some(vec!["192.168.1.0/28".into()]),
+            Some(SplitDnsPolicy {
+                suffixes: vec!["home.example".into()],
+                home_resolver: Some("10.0.0.1".parse().unwrap()),
+                ..Default::default()
+            }),
             &mut settings,
             &vault,
         ).await,
@@ -414,7 +515,7 @@ async fn cancel_and_invalid_routes_do_not_write_confirm_does_and_keeps_allowed_i
     imports.cancel(preview.id);
     assert!(matches!(
         imports
-            .confirm(preview.id, None, &mut settings, &vault)
+            .confirm(preview.id, None, None, &mut settings, &vault)
             .await,
         Err(ConfirmError::Import(ImportError::NoDraft))
     ));
@@ -425,7 +526,13 @@ async fn cancel_and_invalid_routes_do_not_write_confirm_does_and_keeps_allowed_i
     for default in ["::/0", "0.0.0.0/0"] {
         assert!(matches!(
             imports
-                .confirm(next.id, Some(vec![default.into()]), &mut settings, &vault)
+                .confirm(
+                    next.id,
+                    Some(vec![default.into()]),
+                    None,
+                    &mut settings,
+                    &vault
+                )
                 .await,
             Err(ConfirmError::Import(ImportError::Route))
         ));
@@ -438,6 +545,7 @@ async fn cancel_and_invalid_routes_do_not_write_confirm_does_and_keeps_allowed_i
         .confirm(
             next.id,
             Some(vec!["192.168.1.4/28".into()]),
+            None,
             &mut settings,
             &vault,
         )
@@ -458,7 +566,9 @@ async fn cancel_and_invalid_routes_do_not_write_confirm_does_and_keeps_allowed_i
         [1; 32]
     );
     assert!(matches!(
-        imports.confirm(next.id, None, &mut settings, &vault).await,
+        imports
+            .confirm(next.id, None, None, &mut settings, &vault)
+            .await,
         Err(ConfirmError::Import(ImportError::NoDraft))
     ));
 }

@@ -37,7 +37,11 @@ data class HomeImportDraft(val id: String) {
 }
 
 /** A missing [routes] accepts the preview; an empty list explicitly clears routes. */
-data class HomeImportConfirmation(val draft: HomeImportDraft, val routes: List<String>? = null) {
+data class HomeImportConfirmation(
+    val draft: HomeImportDraft,
+    val routes: List<String>? = null,
+    val splitDns: SplitDnsPolicy? = null,
+) {
     override fun toString() = "HomeImportConfirmation(redacted)"
 }
 

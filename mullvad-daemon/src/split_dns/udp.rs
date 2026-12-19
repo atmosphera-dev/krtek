@@ -387,20 +387,21 @@ impl UdpQuery {
             .try_reserve(2 * (usize::from(u16::MAX) + 1) + BUFFER_OVERHEAD)
             .map_err(|_| ExchangeError::Io(std::io::ErrorKind::OutOfMemory.into()))?;
         let client = self.client;
-        let fixed = pinned.is_some();
+        let pinned_udp = pinned.is_some();
         let mut leases: [Option<Arc<dyn HomeDnsQuery>>; 2] = [None, None];
         let reply = self
             .answer_with(
                 |protocol, message| {
                     let previous = leases[0].clone();
-                    let retry_pinned = fixed && protocol == Protocol::Tcp;
+                    let retry_pinned = pinned_udp
+                        && protocol == Protocol::Tcp
+                        && previous
+                            .as_ref()
+                            .is_some_and(|lease| lease.retry_on_pinned_lease());
                     let query = if retry_pinned {
                         previous.clone().ok_or(ExchangeError::Closed)
-                    } else if fixed {
-                        pinned
-                            .take()
-                            .unwrap_or(Err(ExchangeError::Closed))
-                            .map(Arc::<dyn HomeDnsQuery>::from)
+                    } else if let Some(query) = pinned.take() {
+                        query.map(Arc::<dyn HomeDnsQuery>::from)
                     } else if leases.iter().flatten().all(|lease| lease.current()) {
                         path.ok_or(ExchangeError::Closed)
                             .and_then(|path| path.authorize(&self.context, client, protocol))

@@ -20,6 +20,8 @@ data class LocalPolicyActions(
     val onRequestAccess: (Boolean) -> Unit = {},
     val splitDns: SplitDnsActions = SplitDnsActions(),
     val home: (HomeTunnelAction) -> Unit = {},
+    val onOpenSplitDns: () -> Unit = {},
+    val onEditLocalRules: () -> Unit = {},
 )
 
 /** Split DNS callbacks; the section never reaches the repository or Android settings itself. */
@@ -32,4 +34,5 @@ data class SplitDnsActions(
     val onDiscard: () -> Unit = {},
     val onKeep: () -> Unit = {},
     val onPrivateDnsSettings: () -> Unit = {},
+    val onRetry: () -> Unit = {},
 )

@@ -3,12 +3,31 @@ package net.mullvad.mullvadvpn.lib.grpc.mapper
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import mullvad_daemon.management_interface.LocalNetworkAccess
 import mullvad_daemon.management_interface.LocalNetworkPolicyUpdate
+import mullvad_daemon.management_interface.SplitDnsPathMode
 import mullvad_daemon.management_interface.SplitDnsPolicy
 import org.junit.jupiter.api.Test
 
 class SplitDnsPolicyMapperTest {
+    @Test
+    fun `should preserve absence and every explicit mode through the wire codec`() {
+        for (mode in listOf(null) + SplitDnsPathMode.entries) {
+            val wire =
+                LocalNetworkAccess(
+                    split_dns = SplitDnsPolicy(path_mode = mode),
+                    supports_split_dns_path_modes = true,
+                )
+            val read =
+                LocalNetworkAccess.ADAPTER.decode(LocalNetworkAccess.ADAPTER.encode(wire))
+                    .toDomain()
+            assertTrue(read.supportsSplitDnsPathModes)
+            assertEquals(mode, read.asExpected().split_dns?.path_mode)
+            assertFalse(read.asExpected().supports_split_dns_path_modes)
+        }
+    }
+
     @Test
     fun `should read absent and default nested DNS off without dropping A fields`() {
         for (dns in listOf(null, SplitDnsPolicy())) {

@@ -7,6 +7,7 @@ var google_protobuf_empty_pb = require('google-protobuf/google/protobuf/empty_pb
 var google_protobuf_timestamp_pb = require('google-protobuf/google/protobuf/timestamp_pb.js');
 var google_protobuf_wrappers_pb = require('google-protobuf/google/protobuf/wrappers_pb.js');
 var google_protobuf_duration_pb = require('google-protobuf/google/protobuf/duration_pb.js');
+var google_protobuf_descriptor_pb = require('google-protobuf/google/protobuf/descriptor_pb.js');
 
 function serialize_google_protobuf_BoolValue(arg) {
   if (!(arg instanceof google_protobuf_wrappers_pb.BoolValue)) {
@@ -195,6 +196,17 @@ function deserialize_mullvad_daemon_management_interface_DaitaSettings(buffer_ar
   return management_interface_pb.DaitaSettings.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
+function serialize_mullvad_daemon_management_interface_DeleteHomeTunnelRequest(arg) {
+  if (!(arg instanceof management_interface_pb.DeleteHomeTunnelRequest)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.DeleteHomeTunnelRequest');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_DeleteHomeTunnelRequest(buffer_arg) {
+  return management_interface_pb.DeleteHomeTunnelRequest.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
 function serialize_mullvad_daemon_management_interface_DeviceList(arg) {
   if (!(arg instanceof management_interface_pb.DeviceList)) {
     throw new Error('Expected argument of type mullvad_daemon.management_interface.DeviceList');
@@ -259,6 +271,83 @@ function serialize_mullvad_daemon_management_interface_FeatureIndicators(arg) {
 
 function deserialize_mullvad_daemon_management_interface_FeatureIndicators(buffer_arg) {
   return management_interface_pb.FeatureIndicators.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_HomeImportConfirm(arg) {
+  if (!(arg instanceof management_interface_pb.HomeImportConfirm)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.HomeImportConfirm');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_HomeImportConfirm(buffer_arg) {
+  return management_interface_pb.HomeImportConfirm.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_HomeImportDraft(arg) {
+  if (!(arg instanceof management_interface_pb.HomeImportDraft)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.HomeImportDraft');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_HomeImportDraft(buffer_arg) {
+  return management_interface_pb.HomeImportDraft.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_HomeImportPreview(arg) {
+  if (!(arg instanceof management_interface_pb.HomeImportPreview)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.HomeImportPreview');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_HomeImportPreview(buffer_arg) {
+  return management_interface_pb.HomeImportPreview.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_HomeImportRequest(arg) {
+  if (!(arg instanceof management_interface_pb.HomeImportRequest)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.HomeImportRequest');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_HomeImportRequest(buffer_arg) {
+  return management_interface_pb.HomeImportRequest.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_HomeTunnelStatus(arg) {
+  if (!(arg instanceof management_interface_pb.HomeTunnelStatus)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.HomeTunnelStatus');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_HomeTunnelStatus(buffer_arg) {
+  return management_interface_pb.HomeTunnelStatus.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_LocalNetworkPolicyUpdate(arg) {
+  if (!(arg instanceof management_interface_pb.LocalNetworkPolicyUpdate)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.LocalNetworkPolicyUpdate');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_LocalNetworkPolicyUpdate(buffer_arg) {
+  return management_interface_pb.LocalNetworkPolicyUpdate.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_LocalNetworkStatus(arg) {
+  if (!(arg instanceof management_interface_pb.LocalNetworkStatus)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.LocalNetworkStatus');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_LocalNetworkStatus(buffer_arg) {
+  return management_interface_pb.LocalNetworkStatus.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
 function serialize_mullvad_daemon_management_interface_LogFilter(arg) {
@@ -503,6 +592,28 @@ function deserialize_mullvad_daemon_management_interface_VoucherSubmission(buffe
   return management_interface_pb.VoucherSubmission.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
+function serialize_mullvad_daemon_management_interface_WeatherRequest(arg) {
+  if (!(arg instanceof management_interface_pb.WeatherRequest)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.WeatherRequest');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_WeatherRequest(buffer_arg) {
+  return management_interface_pb.WeatherRequest.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_WeatherResponse(arg) {
+  if (!(arg instanceof management_interface_pb.WeatherResponse)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.WeatherResponse');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_WeatherResponse(buffer_arg) {
+  return management_interface_pb.WeatherResponse.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
 
 var ManagementServiceService = exports.ManagementServiceService = {
   // Control and get tunnel state
@@ -549,6 +660,18 @@ connectTunnel: {
     requestDeserialize: deserialize_google_protobuf_Empty,
     responseSerialize: serialize_mullvad_daemon_management_interface_TunnelState,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_TunnelState,
+  },
+  // Android only; uses the current daemon-owned DNS and HTTPS route.
+fetchWeather: {
+    path: '/mullvad_daemon.management_interface.ManagementService/FetchWeather',
+    requestStream: false,
+    responseStream: false,
+    requestType: management_interface_pb.WeatherRequest,
+    responseType: management_interface_pb.WeatherResponse,
+    requestSerialize: serialize_mullvad_daemon_management_interface_WeatherRequest,
+    requestDeserialize: deserialize_mullvad_daemon_management_interface_WeatherRequest,
+    responseSerialize: serialize_mullvad_daemon_management_interface_WeatherResponse,
+    responseDeserialize: deserialize_mullvad_daemon_management_interface_WeatherResponse,
   },
   // Control the daemon and receive events
 eventsListen: {
@@ -690,6 +813,39 @@ getSettings: {
     responseSerialize: serialize_mullvad_daemon_management_interface_Settings,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_Settings,
   },
+  previewHomeImport: {
+    path: '/mullvad_daemon.management_interface.ManagementService/PreviewHomeImport',
+    requestStream: false,
+    responseStream: false,
+    requestType: management_interface_pb.HomeImportRequest,
+    responseType: management_interface_pb.HomeImportPreview,
+    requestSerialize: serialize_mullvad_daemon_management_interface_HomeImportRequest,
+    requestDeserialize: deserialize_mullvad_daemon_management_interface_HomeImportRequest,
+    responseSerialize: serialize_mullvad_daemon_management_interface_HomeImportPreview,
+    responseDeserialize: deserialize_mullvad_daemon_management_interface_HomeImportPreview,
+  },
+  confirmHomeImport: {
+    path: '/mullvad_daemon.management_interface.ManagementService/ConfirmHomeImport',
+    requestStream: false,
+    responseStream: false,
+    requestType: management_interface_pb.HomeImportConfirm,
+    responseType: google_protobuf_empty_pb.Empty,
+    requestSerialize: serialize_mullvad_daemon_management_interface_HomeImportConfirm,
+    requestDeserialize: deserialize_mullvad_daemon_management_interface_HomeImportConfirm,
+    responseSerialize: serialize_google_protobuf_Empty,
+    responseDeserialize: deserialize_google_protobuf_Empty,
+  },
+  cancelHomeImport: {
+    path: '/mullvad_daemon.management_interface.ManagementService/CancelHomeImport',
+    requestStream: false,
+    responseStream: false,
+    requestType: management_interface_pb.HomeImportDraft,
+    responseType: google_protobuf_empty_pb.Empty,
+    requestSerialize: serialize_mullvad_daemon_management_interface_HomeImportDraft,
+    requestDeserialize: deserialize_mullvad_daemon_management_interface_HomeImportDraft,
+    responseSerialize: serialize_google_protobuf_Empty,
+    responseDeserialize: deserialize_google_protobuf_Empty,
+  },
   // SettingsKeyList contains a list of settings to preserve during reset.
 resetSettings: {
     path: '/mullvad_daemon.management_interface.ManagementService/ResetSettings',
@@ -710,6 +866,50 @@ resetSettings: {
     responseType: google_protobuf_empty_pb.Empty,
     requestSerialize: serialize_google_protobuf_BoolValue,
     requestDeserialize: deserialize_google_protobuf_BoolValue,
+    responseSerialize: serialize_google_protobuf_Empty,
+    responseDeserialize: deserialize_google_protobuf_Empty,
+  },
+  setLocalNetworkAccess: {
+    path: '/mullvad_daemon.management_interface.ManagementService/SetLocalNetworkAccess',
+    requestStream: false,
+    responseStream: false,
+    requestType: management_interface_pb.LocalNetworkPolicyUpdate,
+    responseType: google_protobuf_empty_pb.Empty,
+    requestSerialize: serialize_mullvad_daemon_management_interface_LocalNetworkPolicyUpdate,
+    requestDeserialize: deserialize_mullvad_daemon_management_interface_LocalNetworkPolicyUpdate,
+    responseSerialize: serialize_google_protobuf_Empty,
+    responseDeserialize: deserialize_google_protobuf_Empty,
+  },
+  getLocalNetworkStatus: {
+    path: '/mullvad_daemon.management_interface.ManagementService/GetLocalNetworkStatus',
+    requestStream: false,
+    responseStream: false,
+    requestType: google_protobuf_empty_pb.Empty,
+    responseType: management_interface_pb.LocalNetworkStatus,
+    requestSerialize: serialize_google_protobuf_Empty,
+    requestDeserialize: deserialize_google_protobuf_Empty,
+    responseSerialize: serialize_mullvad_daemon_management_interface_LocalNetworkStatus,
+    responseDeserialize: deserialize_mullvad_daemon_management_interface_LocalNetworkStatus,
+  },
+  getHomeTunnelStatus: {
+    path: '/mullvad_daemon.management_interface.ManagementService/GetHomeTunnelStatus',
+    requestStream: false,
+    responseStream: false,
+    requestType: google_protobuf_empty_pb.Empty,
+    responseType: management_interface_pb.HomeTunnelStatus,
+    requestSerialize: serialize_google_protobuf_Empty,
+    requestDeserialize: deserialize_google_protobuf_Empty,
+    responseSerialize: serialize_mullvad_daemon_management_interface_HomeTunnelStatus,
+    responseDeserialize: deserialize_mullvad_daemon_management_interface_HomeTunnelStatus,
+  },
+  deleteHomeTunnel: {
+    path: '/mullvad_daemon.management_interface.ManagementService/DeleteHomeTunnel',
+    requestStream: false,
+    responseStream: false,
+    requestType: management_interface_pb.DeleteHomeTunnelRequest,
+    responseType: google_protobuf_empty_pb.Empty,
+    requestSerialize: serialize_mullvad_daemon_management_interface_DeleteHomeTunnelRequest,
+    requestDeserialize: deserialize_mullvad_daemon_management_interface_DeleteHomeTunnelRequest,
     responseSerialize: serialize_google_protobuf_Empty,
     responseDeserialize: deserialize_google_protobuf_Empty,
   },

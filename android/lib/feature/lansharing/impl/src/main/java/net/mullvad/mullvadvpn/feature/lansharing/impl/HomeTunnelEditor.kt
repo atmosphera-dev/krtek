@@ -24,9 +24,14 @@ sealed interface HomeTunnelEditor {
         val preview: HomeImportPreview? = null,
         val routedPrefixes: List<String> = emptyList(),
         val failure: HomeImportError? = null,
+        val useSplitDns: Boolean = false,
+        val splitDns: SplitDnsDraft? = null,
     ) : HomeTunnelEditor {
         val canConfirm: Boolean
-            get() = preview != null && (failure == null || failure == HomeImportError.InvalidInput)
+            get() =
+                preview != null &&
+                    failure != HomeImportError.PreviewExpired &&
+                    failure != HomeImportError.PolicyChanged
 
         override fun toString() = "HomeTunnelEditor.Import(mode=$mode, failure=$failure)"
     }
@@ -74,6 +79,10 @@ sealed interface HomeTunnelAction {
     class PreviewManual(val requestId: UUID, val source: HomeImportSource.Manual) : Import
 
     data class ConfirmImport(val requestId: UUID) : Import
+
+    data class UseSplitDns(val requestId: UUID, val enabled: Boolean) : Import
+
+    class EditSplitDns(val requestId: UUID, val update: (SplitDnsDraft) -> SplitDnsDraft) : Import
 
     data class CancelImport(val requestId: UUID) : Import
 }

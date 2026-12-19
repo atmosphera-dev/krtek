@@ -2,6 +2,10 @@
 //! No resolver selection, fallback or ordinary physical bypass lives here.
 
 use super::*;
+#[cfg(any(target_os = "android", test))]
+use mullvad_types::settings::local_network_access::split_dns::{
+    SplitDnsPathMode, TunnelDnsAssociation, resolve_effective_split_dns_mode,
+};
 
 /// The classifier and its revocable capture registration are acquired together.
 #[derive(Clone)]
@@ -10,21 +14,13 @@ pub(crate) struct DnsInput {
     scope: ReceiveScope,
     mullvad: bool,
     system: bool,
-    #[cfg(target_os = "android")]
-    tunnel: Option<(
-        mullvad_types::settings::local_network_access::split_dns::TunnelDnsAssociation,
-        Option<IpAddr>,
-    )>,
+    #[cfg(any(target_os = "android", test))]
+    tunnel: Option<(SplitDnsPathMode, TunnelDnsAssociation, IpAddr)>,
 }
 
 impl DnsInput {
-    #[cfg(target_os = "android")]
-    pub(crate) fn tunnel(
-        &self,
-    ) -> Option<(
-        mullvad_types::settings::local_network_access::split_dns::TunnelDnsAssociation,
-        Option<IpAddr>,
-    )> {
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn tunnel(&self) -> Option<(SplitDnsPathMode, TunnelDnsAssociation, IpAddr)> {
         self.tunnel
     }
 
@@ -51,7 +47,7 @@ impl DnsInput {
             scope,
             mullvad: false,
             system: false,
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", test))]
             tunnel: None,
         }
     }
@@ -156,19 +152,22 @@ impl DeliveryAuthority {
             }
             None => return Err(Refused::Denied),
         };
-        #[cfg(target_os = "android")]
-        let tunnel = inputs
-            .policy
-            .split_dns
-            .home_tunnel
-            .map(|association| (association, inputs.policy.split_dns.home_resolver));
+        #[cfg(any(target_os = "android", test))]
+        let tunnel = {
+            let policy = &inputs.policy.split_dns;
+            resolve_effective_split_dns_mode(policy)
+                .ok()
+                .zip(policy.tunnel_association())
+                .zip(policy.home_resolver)
+                .map(|((mode, association), resolver)| (mode, association, resolver))
+        };
         if let Some(scope) = current {
             return Ok(DnsInput {
                 matcher,
                 scope,
                 mullvad: inputs.dns_mullvad,
                 system: inputs.dns_system,
-                #[cfg(target_os = "android")]
+                #[cfg(any(target_os = "android", test))]
                 tunnel,
             });
         }
@@ -194,7 +193,7 @@ impl DeliveryAuthority {
             scope,
             mullvad: inputs.dns_mullvad,
             system: inputs.dns_system,
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", test))]
             tunnel,
         })
     }

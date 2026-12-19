@@ -90,6 +90,12 @@ pub(crate) trait HomeDnsQuery: Send + Sync {
     fn retired(&self) -> PathFuture<'_, ()>;
     fn exchange(&self, message: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>>;
 
+    /// A pinned Local UDP query still needs a separate Local TCP grant. A
+    /// tunnel retry must stay on the very same carrier lease.
+    fn retry_on_pinned_lease(&self) -> bool {
+        true
+    }
+
     /// Only a pinned UDP lease can start TCP recovery without a new admission.
     fn retry_tcp(&self, _: Message) -> PathFuture<'_, Result<DnsResponse, ExchangeError>> {
         Box::pin(std::future::ready(Err(ExchangeError::Closed)))

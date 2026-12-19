@@ -360,6 +360,7 @@ pub enum DaemonCommand {
         ResponseTx<(), settings::home_import::ConfirmError>,
         uuid::Uuid,
         Option<Vec<String>>,
+        Option<mullvad_types::settings::local_network_access::split_dns::SplitDnsPolicy>,
     ),
     #[cfg(target_os = "android")]
     CancelHomeImport(oneshot::Sender<()>, uuid::Uuid),
@@ -820,7 +821,13 @@ impl Daemon {
         expected: &LocalNetworkAccess,
     ) -> Result<settings::MadeChanges, settings::Error> {
         self.settings
-            .save_home_tunnel(self.home_vault.as_ref(), profile, credentials, expected)
+            .save_home_tunnel(
+                self.home_vault.as_ref(),
+                profile,
+                &credentials,
+                expected,
+                None,
+            )
             .await
     }
 
@@ -1936,10 +1943,16 @@ impl Daemon {
                 Self::oneshot_send(tx, result, "preview_home_import response");
             }
             #[cfg(target_os = "android")]
-            ConfirmHomeImport(tx, id, routes) => {
+            ConfirmHomeImport(tx, id, routes, split_dns) => {
                 let result = self
                     .home_imports
-                    .confirm(id, routes, &mut self.settings, self.home_vault.as_ref())
+                    .confirm(
+                        id,
+                        routes,
+                        split_dns,
+                        &mut self.settings,
+                        self.home_vault.as_ref(),
+                    )
                     .await;
                 Self::oneshot_send(tx, result, "confirm_home_import response");
             }

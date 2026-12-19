@@ -9,6 +9,7 @@ import mullvad_daemon.management_interface.HomeImportManual
 import mullvad_daemon.management_interface.HomeImportPreview as WireHomeImportPreview
 import mullvad_daemon.management_interface.HomeImportRequest
 import mullvad_daemon.management_interface.HomeImportRoutes
+import net.mullvad.mullvadvpn.lib.grpc.mapper.toWireSplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
@@ -47,7 +48,11 @@ internal fun HomeImportSource.toHomeImportRequest(): HomeImportRequest =
 internal fun HomeImportDraft.toWireDraft() = WireHomeImportDraft(id = id)
 
 internal fun HomeImportConfirmation.toHomeImportConfirm() =
-    HomeImportConfirm(draft = draft.toWireDraft(), routes = routes?.let { HomeImportRoutes(it) })
+    HomeImportConfirm(
+        draft = draft.toWireDraft(),
+        routes = routes?.let { HomeImportRoutes(it) },
+        split_dns = splitDns?.toWireSplitDnsPolicy(),
+    )
 
 internal fun WireHomeImportPreview.toHomeImportPreview() =
     HomeImportPreview(

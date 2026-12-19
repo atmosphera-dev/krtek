@@ -10,10 +10,13 @@ import kotlin.test.assertTrue
 import mullvad_daemon.management_interface.HomeImportConfirm
 import mullvad_daemon.management_interface.HomeImportPreview as WireHomeImportPreview
 import mullvad_daemon.management_interface.HomeImportRequest
+import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportSource
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import org.junit.jupiter.api.Test
 
 class HomeImportGrpcTest {
@@ -71,11 +74,31 @@ class HomeImportGrpcTest {
         val edit =
             HomeImportConfirmation(draft, listOf("route-canary")).toHomeImportConfirm().roundTrip()
         assertNull(preserve.routes)
+        assertNull(preserve.split_dns)
         assertEquals(emptyList(), assertNotNull(clear.routes).prefixes)
         assertEquals(listOf("route-canary"), edit.routes?.prefixes)
         assertEquals(draft.id, preserve.draft?.id)
         assertFalse("-canary" in edit.toString())
         assertFalse("-canary" in draft.toWireDraft().toString())
+    }
+
+    @Test
+    fun `ensure inline DNS and draft travel together without exposing resolver or suffix`() {
+        val draft = HomeImportDraft("opaque-canary")
+        val policy =
+            SplitDnsPolicy(
+                enabled = true,
+                suffixes = listOf("private-canary.home."),
+                homeResolver = HomeDnsResolver.parse("192.168.99.1"),
+                pathMode = SplitDnsPathMode.Tunnel,
+            )
+        val wire =
+            HomeImportConfirmation(draft, splitDns = policy).toHomeImportConfirm().roundTrip()
+        assertEquals(draft.id, wire.draft?.id)
+        assertEquals(policy.suffixes, wire.split_dns?.suffixes)
+        assertEquals("192.168.99.1", wire.split_dns?.home_resolver)
+        assertFalse("192.168.99.1" in wire.toString())
+        assertFalse("private-canary" in wire.toString())
     }
 
     @Test

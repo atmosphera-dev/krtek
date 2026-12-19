@@ -110,6 +110,7 @@ fn dns_policy() -> LocalNetworkAccess {
         home_resolver: Some("192.168.240.10".parse().unwrap()),
         local_rule_id: Some(policy.rules[0].id),
         home_tunnel: None,
+        path_mode: None,
     };
     policy
 }

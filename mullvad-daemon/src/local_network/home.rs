@@ -112,9 +112,8 @@ impl HomePolicy {
         let dns = &policy.split_dns;
         let resolver = enabled.and_then(|profile| {
             (dns.enabled
-                && dns.local_rule_id.is_none()
                 && dns
-                    .home_tunnel
+                    .tunnel_association()
                     .is_some_and(|a| a.profile_id == Some(profile.id)))
             .then_some(dns.home_resolver)
             .flatten()

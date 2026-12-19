@@ -1,25 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="split_dns_title">Split DNS</string>
-    <string name="split_dns_enable">Use split DNS for listed domains</string>
+    <string name="split_dns_enable">Use Split DNS</string>
     <string name="split_dns_used_on">Used on %1$s</string>
     <string name="split_dns_used_on_any_network">Used on any Wi-Fi or wired network</string>
     <string name="split_dns_android_9_pause">On Android 9, split DNS pauses while Mullvad is
     off.</string>
     <string name="split_dns_domains">Domains</string>
-    <string name="split_dns_edit">Edit split DNS</string>
+    <string name="split_dns_edit">Edit Split DNS</string>
     <string name="split_dns_save">Save</string>
     <string name="split_dns_domain">Domain</string>
     <string name="split_dns_add_domain">Add domain</string>
-    <string name="split_dns_remove_domain">Remove domain</string>
-    <string name="split_dns_domain_preview">Matches %1$s and everything under it, like
-    nas.%1$s</string>
+    <string name="split_dns_remove_domain">Remove domain %1$d</string>
+    <string name="split_dns_domain_example">home.arpa</string>
+    <string name="split_dns_domain_preview">Includes subdomains, like nas.%1$s.</string>
+    <string name="split_dns_server">DNS server</string>
+    <string name="split_dns_resolver_example">192.168.1.1</string>
     <string name="split_dns_home_ip">DNS server IP</string>
-    <string name="split_dns_home_ip_help">Your router\'s or DNS server\'s IP address, for example 192.168.1.1 (not 172.27.1.1).</string>
+    <string name="split_dns_home_ip_help">Enter the IP address of your router or DNS server.</string>
+    <string name="split_dns_imported_resolver">From your WireGuard profile.</string>
+    <string name="split_dns_connection">Connection</string>
+    <string name="split_dns_path_automatic">Automatic</string>
+    <string name="split_dns_path_automatic_help">Use home Wi-Fi at home and WireGuard when away.</string>
+    <string name="split_dns_path_automatic_any">Use this rule wherever it applies, otherwise use WireGuard.</string>
+    <string name="split_dns_path_direct_help">Use your local network only when this rule applies.</string>
+    <string name="split_dns_tunnel_off">WireGuard is off.</string>
+    <string name="split_dns_local_off">This local rule is off.</string>
     <string name="split_dns_home_network">Local network</string>
     <string name="split_dns_choose_home_network">Choose a local network</string>
     <string name="split_dns_rule_network">%1$s - %2$s</string>
-    <string name="split_dns_no_fallback">If your split DNS server can\'t be reached, listed domains fail instead of asking another server. Other domains work as before.</string>
+    <string name="split_dns_no_fallback">If the server can\'t be reached, Krtek won\'t ask another DNS server.</string>
+    <string name="split_dns_save_turns_on">Save turns on Split DNS.</string>
     <string name="split_dns_route_help">DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded.</string>
     <string name="split_dns_private_dns">Android\'s Private DNS and apps with their own secure DNS
     (for example Chrome) skip split DNS. Turn them off to use it. While the WireGuard tunnel is
@@ -29,11 +40,25 @@
     <string name="split_dns_policy_invalid">The saved split DNS settings are invalid. Edit them to
     fix this.</string>
     <string name="split_dns_invalid">Check the domains, DNS server IP and network.</string>
-    <string name="split_dns_invalid_domain">Fix or remove the domain that is not valid.</string>
-    <string name="split_dns_invalid_home_ip">Enter the DNS server\'s IP address, for example 192.168.1.1.</string>
+    <string name="split_dns_invalid_domain">Enter a domain, like home.arpa.</string>
+    <string name="split_dns_duplicate_domain">This domain is already listed.</string>
+    <string name="split_dns_invalid_home_ip">Enter a DNS server IP, like 192.168.1.1.</string>
     <string name="split_dns_missing_domain">Add at least one domain.</string>
     <string name="split_dns_missing_home_network">Choose a local network.</string>
     <string name="split_dns_missing_home_tunnel">Choose a WireGuard tunnel.</string>
     <string name="split_dns_conflicting_paths">Choose one DNS path.</string>
-    <string name="split_dns_home_ip_not_covered">The selected local network rule doesn\'t include this address. Add the address to that rule first.</string>
+    <string name="split_dns_home_ip_not_covered">No local rule includes this IP.</string>
+    <string name="split_dns_selected_rule_not_covered">The selected local rule doesn\'t include this IP.</string>
+    <string name="split_dns_tunnel_ip_not_covered">This tunnel can\'t reach that DNS server. Check the IP or AllowedIPs.</string>
+    <string name="split_dns_enter_ip_for_rule">Enter the DNS server IP to find a local rule.</string>
+    <string name="split_dns_edit_local_rules">Edit local rules</string>
+    <string name="split_dns_set_up_connection">Set up a connection</string>
+    <string name="split_dns_needs_connection">Split DNS needs a WireGuard tunnel or a local network rule first.</string>
+    <string name="split_dns_repair_needs_connection">Your saved Split DNS settings need a connection.</string>
+    <string name="split_dns_repair_saves_rule">Saving adds the local network rule and updates Split DNS together.</string>
+    <string name="split_dns_import_wireguard">Import WireGuard tunnel</string>
+    <string name="split_dns_add_local_rule">Add local network rule</string>
+    <string name="split_dns_load_failed">Couldn\'t load Split DNS.</string>
+    <string name="split_dns_retry">Retry</string>
+    <string name="split_dns_needs_attention">Needs attention</string>
 </resources>

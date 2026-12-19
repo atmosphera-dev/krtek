@@ -3,6 +3,8 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 import androidx.lifecycle.SavedStateHandle
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
+import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
 import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 
@@ -11,10 +13,6 @@ sealed interface SplitDnsAction {
     data class Enabled(val enabled: Boolean) : SplitDnsAction
 
     data object Edit : SplitDnsAction
-
-    data object SelectLocal : SplitDnsAction
-
-    data class SelectHome(val profileId: UUID?) : SplitDnsAction
 
     class Update(val update: (SplitDnsDraft) -> SplitDnsDraft) : SplitDnsAction
 
@@ -25,6 +23,8 @@ sealed interface SplitDnsAction {
     data object Discard : SplitDnsAction
 
     data object Keep : SplitDnsAction
+
+    data object Retry : SplitDnsAction
 }
 
 /** Owns the DNS draft; persistence shares the Local screen's one whole-policy transaction. */
@@ -33,8 +33,8 @@ internal class SplitDnsSettings(
     private val savedState: SavedStateHandle,
     private val saving: MutableStateFlow<Boolean>,
     private val error: MutableStateFlow<Int?>,
-    private val otherEditorOpen: () -> Boolean,
     private val changes: LocalPolicyChanges,
+    private val onRuleSaved: suspend (LocalBypassRule) -> Unit,
 ) {
     private val editor = savedState.getStateFlow(SPLIT_DNS_EDITOR_KEY, SplitDnsEditorState())
 
@@ -42,39 +42,60 @@ internal class SplitDnsSettings(
         when (action) {
             is SplitDnsAction.Enabled -> enabled(action.enabled)
             SplitDnsAction.Edit -> edit()
-            SplitDnsAction.SelectLocal -> update(SplitDnsDraft::selectLocal)
-            is SplitDnsAction.SelectHome -> selectHome(action.profileId)
             is SplitDnsAction.Update -> update(action.update)
             SplitDnsAction.Save -> save()
             SplitDnsAction.Close -> close()
             SplitDnsAction.Discard -> discard()
             SplitDnsAction.Keep -> keep()
+            SplitDnsAction.Retry -> changes.save { repository.retryLocalNetworkPolicy() }
         }
     }
 
     private fun edit() {
-        val policy = repository.settingsUpdates.value?.localNetworkAccess ?: return
         // Allow repair of DNS-invalid represented reads, never invent missing Local settings.
-        val repairable = policy.copy(splitDns = SplitDnsPolicy()).validationError() == null
-        if (saving.value || otherEditorOpen() || editor.value.draft != null || !repairable) return
-        val draft = SplitDnsDraft.from(policy.splitDns)
-        setEditor(SplitDnsEditorState(draft, draft))
+        if (saving.value || editor.value.draft != null) return
+        val policy =
+            repository.settingsUpdates.value?.localNetworkAccess?.takeIf {
+                val canEdit = it.copy(splitDns = SplitDnsPolicy()).validationError() == null
+                val hasSettings =
+                    it.splitDns != SplitDnsPolicy() ||
+                        it.rules.isNotEmpty() ||
+                        it.homeTunnels.isNotEmpty()
+                canEdit && hasSettings
+            } ?: return
+        val fresh = policy.splitDns == SplitDnsPolicy()
+        val draft = if (fresh) initialSplitDnsDraft(policy) else SplitDnsDraft.from(policy.splitDns)
+        setEditor(SplitDnsEditorState(draft, draft, fresh = fresh))
         error.value = null
+    }
+
+    fun stageLocalRule(rule: LocalRuleDraft, id: UUID): Boolean {
+        val policy = repository.settingsUpdates.value?.localNetworkAccess
+        val state = editor.value
+        if (
+            policy == null ||
+                (state.stagedLocalRule == null && !policy.needsSplitDnsConnectionRepair)
+        ) {
+            error.value = R.string.local_access_conflict
+            return false
+        }
+        val baseline = SplitDnsDraft.from(policy.splitDns)
+        val draft =
+            state.draft
+                ?: baseline
+                    .selectPath(SplitDnsPathMode.Local, null, policy.supportsSplitDnsPathModes)
+                    .copy(localRuleId = id.toString(), explicitLocalRule = true)
+        setEditor(
+            state.copy(draft = draft, baseline = state.baseline ?: baseline, stagedLocalRule = rule)
+        )
+        error.value = null
+        return true
     }
 
     private fun update(update: (SplitDnsDraft) -> SplitDnsDraft) {
         if (saving.value) return
         editor.value.draft?.let { setEditor(editor.value.copy(draft = update(it))) }
         error.value = null
-    }
-
-    private fun selectHome(profileId: UUID?) {
-        val profiles = repository.settingsUpdates.value?.localNetworkAccess?.homeTunnels ?: return
-        // On explicit selection use the saved identity; never silently repair/retarget a draft.
-        val selected = profileId ?: profiles.singleOrNull()?.id
-        if (selected == null || profiles.any { it.id == selected }) {
-            update { it.selectHomeTunnel(selected) }
-        }
     }
 
     /** Turning on an incomplete policy opens its editor; nothing is saved until Save. */
@@ -96,20 +117,28 @@ internal class SplitDnsSettings(
         val draft = state.draft
         if (current == null || draft == null || saving.value) return
         val stored = SplitDnsDraft.from(current.splitDns)
-        val problem = draft.problem(current)
-        val replacement = draft.replacement(current)
+        val candidate = state.policyWithStagedRule(current)
+        val problem = candidate?.let { draft.copy(enabled = true).problem(it) }
+        val replacement = candidate?.let(draft::replacement)
+        val savedChanged =
+            if (state.fresh) current.splitDns != SplitDnsPolicy()
+            else state.baseline?.let { !stored.sameContent(it) } == true
         when {
-            state.baseline != null && !stored.sameContent(state.baseline) -> {
+            savedChanged -> {
                 // Saved DNS changed behind this draft: keep the draft; a second Save decides.
-                setEditor(state.copy(baseline = stored))
+                setEditor(state.copy(baseline = stored, fresh = false))
                 error.value = R.string.local_access_conflict
             }
+            candidate == null -> error.value = R.string.local_access_conflict
             problem != null || replacement == null ->
                 error.value = problem ?: R.string.split_dns_invalid
             else ->
                 changes.change(
                     current = current,
-                    onEditorSaved = { setEditor(SplitDnsEditorState()) },
+                    onEditorSaved = {
+                        setEditor(SplitDnsEditorState())
+                        state.stagedLocalRule?.rule()?.let { onRuleSaved(it) }
+                    },
                 ) {
                     replacement
                 }

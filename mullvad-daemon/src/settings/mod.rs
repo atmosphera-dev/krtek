@@ -833,6 +833,85 @@ mod test {
         let _ = SettingsPersister::load_from_bytes(settings).unwrap();
     }
 
+    #[tokio::test]
+    async fn repair_missing_dns_connections_commits_the_rule_and_dns_together() {
+        use mullvad_management_interface::types::{self, LocalNetworkAccess as WirePolicy};
+        use mullvad_types::settings::local_network_access::{
+            LocalBypassRule,
+            split_dns::{SplitDnsPathMode, SplitDnsPolicy, TunnelDnsAssociation},
+        };
+
+        let directory = local_fixture_directory("split-dns-repair");
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join(SETTINGS_FILE);
+        let lost = LocalNetworkAccess {
+            enabled: true,
+            split_dns: SplitDnsPolicy {
+                enabled: true,
+                suffixes: vec!["home.arpa.".into()],
+                home_resolver: Some("192.168.1.1".parse().unwrap()),
+                path_mode: Some(SplitDnsPathMode::Automatic),
+                local_rule_id: Some(uuid::Uuid::from_u128(1)),
+                home_tunnel: Some(TunnelDnsAssociation {
+                    profile_id: Some(uuid::Uuid::from_u128(2)),
+                }),
+            },
+            ..LocalNetworkAccess::default()
+        };
+        let original = Settings {
+            local_network_access: lost.clone(),
+            ..Settings::default()
+        };
+        let bytes = serde_json::to_vec_pretty(&original).unwrap();
+        std::fs::write(&path, &bytes).unwrap();
+        let mut loaded = SettingsPersister::load(&directory).await;
+        let expected = types::local_policy_for_compare_set(WirePolicy::from(&lost)).unwrap();
+        let rule = LocalBypassRule {
+            id: uuid::Uuid::from_u128(3),
+            enabled: true,
+            name: "Home".into(),
+            cidrs: vec!["192.168.1.0/24".parse().unwrap()],
+            ssid_ids: vec![],
+        };
+        let rule_only = LocalNetworkAccess {
+            rules: vec![rule.clone()],
+            ..lost.clone()
+        };
+        assert!(
+            loaded
+                .set_local_network_access(rule_only.clone(), Some(expected.clone()))
+                .await
+                .is_err()
+        );
+        assert_eq!(loaded.settings, original);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+
+        let repaired = LocalNetworkAccess {
+            split_dns: SplitDnsPolicy {
+                path_mode: Some(SplitDnsPathMode::Local),
+                local_rule_id: Some(rule.id),
+                home_tunnel: None,
+                ..lost.split_dns
+            },
+            ..rule_only
+        };
+        let replacement = LocalNetworkAccess::try_from(WirePolicy::from(&repaired)).unwrap();
+        assert!(
+            loaded
+                .set_local_network_access(replacement, Some(expected))
+                .await
+                .unwrap()
+        );
+        let saved = Settings {
+            local_network_access: repaired,
+            ..original
+        };
+        assert_eq!(loaded.settings, saved);
+        assert_eq!(SettingsPersister::read_only(&directory).await, saved);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(directory).unwrap();
+    }
+
     /// The [`SettingsPersister`] should always succeed when deserializing a
     /// [`Settings`] object from disk. However, there is a distinction between
     /// different error cases.

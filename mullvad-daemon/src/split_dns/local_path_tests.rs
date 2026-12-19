@@ -6,6 +6,7 @@ use hickory_proto::{
 };
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
+    home_tunnel::HomeTunnel,
     split_dns::{SplitDnsPolicy, SuffixMatcher},
 };
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -21,6 +22,7 @@ fn configured() -> LocalNetworkAccess {
         home_resolver: Some("10.0.2.2".parse().unwrap()),
         local_rule_id: Some(on.rules[0].id),
         home_tunnel: None,
+        path_mode: None,
     };
     on
 }
@@ -238,6 +240,113 @@ async fn split_dns_home_path_local_denial_or_resource_failure_never_prepares_a_s
 // production path or a claim of home WireGuard support.
 struct MemoryPath;
 struct MemoryQuery;
+
+#[tokio::test]
+async fn automatic_split_dns_prefers_current_local_then_pins_only_the_associated_tunnel() {
+    use super::super::udp::{UdpDecision, inspect};
+    use hickory_proto::op::ResponseCode;
+
+    let mut on = configured();
+    let profile = HomeTunnel {
+        id: uuid::Uuid::from_u128(20),
+        enabled: true,
+        route_through_mullvad: false,
+        routed_prefixes: vec![],
+        peer_allowed_ips: vec!["10.0.2.0/24".parse().unwrap()],
+        addresses: vec!["10.0.2.3/32".parse().unwrap()],
+        endpoint_host: "home.example".into(),
+        endpoint_port: 51820,
+        peer_public_key: [2; 32],
+        persistent_keepalive: None,
+        mtu: None,
+        dns_servers: vec![],
+        secret_ref: uuid::Uuid::from_u128(21),
+    };
+    let association = TunnelDnsAssociation {
+        profile_id: Some(profile.id),
+    };
+    on.home_tunnels.push(profile);
+    on.split_dns.path_mode = Some(SplitDnsPathMode::Automatic);
+    on.split_dns.home_tunnel = Some(association);
+    on.validate().unwrap();
+
+    let authority = authority(&on);
+    let budget = Arc::new(BufferBudget::new(512 * 1024));
+    let path = LocalHomeDnsPath::new(authority.clone(), budget.clone());
+    let original = input(&authority);
+    let at_home = path
+        .pin_configured(&original, client(), Protocol::Udp, |_, _| {
+            panic!("authorized Local should not touch the tunnel")
+        })
+        .unwrap()
+        .unwrap();
+    assert!(at_home.current());
+    assert!(!at_home.retry_on_pinned_lease());
+    authority.update(&on, None);
+    assert!(!at_home.current());
+
+    let request = message();
+    let bytes = request.to_vec().unwrap();
+    let destination = resolver();
+    for (tunnel_up, expected) in [
+        (true, ResponseCode::NoError),
+        (false, ResponseCode::ServFail),
+    ] {
+        let calls = AtomicUsize::new(0);
+        let away = input(&authority);
+        let pinned = path.pin_configured(&away, client(), Protocol::Udp, |id, resolver| {
+            calls.fetch_add(1, SeqCst);
+            assert_eq!(id.profile_id, association.profile_id);
+            assert_eq!(Some(resolver), on.split_dns.home_resolver);
+            if tunnel_up {
+                Ok(Box::new(MemoryQuery))
+            } else {
+                Err(ExchangeError::Closed)
+            }
+        });
+        let UdpDecision::Intercept(query) = inspect(
+            Some(&away),
+            &[destination.ip()],
+            client(),
+            destination,
+            &bytes,
+        ) else {
+            panic!("a listed suffix must stay intercepted");
+        };
+        let reply = query
+            .answer_admitted(
+                Some(&path),
+                pinned,
+                super::super::home_path::HomeDeadline::new(),
+                false,
+                65507,
+                &*budget,
+            )
+            .await
+            .unwrap();
+        reply
+            .with_current(|from, to, reply| {
+                assert_eq!((from, to), (destination, client()));
+                assert_eq!(
+                    Message::from_vec(reply).unwrap().metadata.response_code,
+                    expected
+                );
+            })
+            .unwrap();
+        assert_eq!(calls.load(SeqCst), 1);
+    }
+    authority.update(&on, Some(observation()));
+    assert!(
+        path.pin_configured(&input(&authority), client(), Protocol::Tcp, |_, _| {
+            panic!("eligible Local must preempt a tunnel on the next query")
+        })
+        .unwrap()
+        .unwrap()
+        .current()
+    );
+    assert!(!at_home.current());
+    path.close().await.unwrap();
+}
 
 impl HomeDnsPath for MemoryPath {
     fn authorize(
