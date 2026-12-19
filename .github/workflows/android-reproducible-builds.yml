@@ -29,6 +29,7 @@ on:
   push:
     tags:
       - 'android/**'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -66,7 +67,7 @@ jobs:
 
       - name: Fetch tags
         run: |
-          git fetch --no-tags origin 'refs/tags/android/*:refs/tags/android/*'
+          git fetch --tags origin
 
       - id: version
         name: Resolve app version
@@ -92,7 +93,7 @@ jobs:
 
       - name: Fetch tags
         run: |
-          git fetch --no-tags origin 'refs/tags/android/*:refs/tags/android/*'
+          git fetch --tags origin
 
       - name: Build app
         env:
@@ -159,9 +160,10 @@ jobs:
       - name: Check out metadata
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
+          ref: ${{ needs.set-up-env.outputs.COMMIT_HASH }}
           path: app-metadata
           sparse-checkout: |
-            android/fdroid-build/metadata/net.mullvad.mullvadvpn.yml
+            android/fdroid-build/metadata/io.github.alexindigo.krtek.yml
           sparse-checkout-cone-mode: false
 
       - name: Prepare metadata
@@ -171,27 +173,31 @@ jobs:
           VERSION_CODE: ${{ needs.resolve-app-version.outputs.VERSION_CODE }}
         run: |
           mkdir metadata
-          cp app-metadata/android/fdroid-build/metadata/net.mullvad.mullvadvpn.yml metadata/net.mullvad.mullvadvpn.yml
-          sed -i \
-            -e "s/commit-hash/$COMMIT_HASH/" \
-            -e "s/app-version-name/$VERSION_NAME/" \
-            -e "s/app-version-code/$VERSION_CODE/" \
-            metadata/net.mullvad.mullvadvpn.yml
-          cat metadata/net.mullvad.mullvadvpn.yml
+          app_metadata=metadata/io.github.alexindigo.krtek.yml
+          # This job compares unsigned builds, including commits with no published APK.
+          sed \
+            -e '/^Binaries: /d' \
+            -e "s/^  - versionName: .*/  - versionName: '$VERSION_NAME'/" \
+            -e "s/^    versionCode: .*/    versionCode: $VERSION_CODE/" \
+            -e "s/^    commit: .*/    commit: $COMMIT_HASH/" \
+            -e "s/^CurrentVersion: .*/CurrentVersion: '$VERSION_NAME'/" \
+            -e "s/^CurrentVersionCode: .*/CurrentVersionCode: $VERSION_CODE/" \
+            "app-metadata/android/fdroid-build/$app_metadata" > "$app_metadata"
+          cat "$app_metadata"
 
       - name: Build app
         env:
           VERSION_CODE: ${{ needs.resolve-app-version.outputs.VERSION_CODE }}
         run: |
           export PATH=$PATH:/opt/gradle/gradle-${{ env.gradle_version }}/bin
-          fdroid build --stop "net.mullvad.mullvadvpn:$VERSION_CODE"
+          fdroid build --stop "io.github.alexindigo.krtek:$VERSION_CODE"
 
       - name: Upload apks
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
           name: apk-fdroidserver
           path: |
-            build/net\.mullvad\.mullvadvpn/android/app/build/outputs/apk/ossProd/release/app-oss-prod-release-unsigned.apk
+            build/io.github.alexindigo.krtek/android/app/build/outputs/apk/ossProd/release/app-oss-prod-release-unsigned.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -214,7 +220,7 @@ jobs:
 
       - name: Fetch tags
         run: |
-          git fetch --no-tags origin 'refs/tags/android/*:refs/tags/android/*'
+          git fetch --tags origin
 
       - uses: cachix/install-nix-action@ab739621df7a23f52766f9ccc97f38da6b7af14f  # v31.10.5
 

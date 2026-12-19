@@ -92,7 +92,7 @@ class ReleaseScriptsTest(unittest.TestCase):
         self.repo = self.root / "fixture checkout"
         self.scripts = self.repo / "android/scripts"
         shutil.copytree(SCRIPTS / "release", self.scripts / "release")
-        for name in ("android-sdk.sh", "apk-manifest.py"):
+        for name in ("android-sdk.sh", "apk-manifest.py", "check-changelog.sh"):
             shutil.copy2(SCRIPTS / name, self.scripts / name)
         self.version_file = self.repo / "dist-assets/android-version-name.txt"
         self.version_file.parent.mkdir()
@@ -185,6 +185,40 @@ class ReleaseScriptsTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("--prerelease", next(c for c in self.calls() if c[0] == "gh"))
 
+    def test_semver_drafts_use_v_tags_and_plain_apk_basenames(self):
+        for version, prerelease in (("0.1.0", False), ("0.1.0-alpha1", True), ("0.1.0-beta1", True)):
+            with self.subTest(version=version):
+                tag_name = f"v{version}"
+                self.version_file.write_text(version)
+                self.tag.with_name(version).write_text("b" * 40)
+                (self.tag.parent.parent / tag_name).write_text("a" * 40)
+                apk = self.apk.with_name(f"Krtek-{version}.apk")
+                apk.write_text("synthetic signed APK")
+                self.env["APK_VERSION"] = version
+
+                result = self.run_script("github-release", apk)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                calls = self.calls()
+                self.assertEqual([call[-1] for call in calls if call[0] == "git"],
+                                 [f"refs/tags/{tag_name}^{{commit}}", "HEAD^{commit}"])
+                command = next(call for call in calls if call[0] == "gh")
+                self.assertEqual(command[:4], ["gh", "release", "create", tag_name])
+                self.assertEqual(command[command.index("--title") + 1], tag_name)
+                self.assertEqual(command.count("--prerelease"), int(prerelease))
+                self.assertEqual(json.loads(self.receipt.read_text())["name"], apk.name)
+
+    def test_semver_guard_rejects_missing_or_mismatched_v_tag(self):
+        self.version_file.write_text("0.1.0")
+        self.tag.with_name("0.1.0").write_text("a" * 40)
+        self.assert_no_public_call(self.run_script("verify-version-is-release"))
+
+        semver_tag = self.tag.parent.parent / "v0.1.0"
+        semver_tag.write_text("b" * 40)
+        self.assert_no_public_call(self.run_script("verify-version-is-release"))
+        semver_tag.write_text("a" * 40)
+        result = self.run_script("verify-version-is-release")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_missing_or_wrong_tag_refused_before_publication(self):
         self.tag.unlink()
         self.assert_no_public_call(self.run_script("github-release", self.apk))
@@ -198,10 +232,16 @@ class ReleaseScriptsTest(unittest.TestCase):
         self.assert_no_public_call(self.run_script("verify-version-is-release"))
 
     def test_invalid_versions_and_artifact_names_refused(self):
-        for version in ("2026.12-dev-abc", "../escape", "2026.12\n2026.13", "", "--help"):
+        for version in (
+            "2026.12-dev-abc", "2026.0", "2026.01", "2026.12-beta0",
+            "0.1.0-dev-abcdef", "01.0.0", "0.01.0", "0.1.00", "0.1.0-rc1",
+            "0.1.0-alpha0", "0.1.0-beta01", "0.1.0+metadata", "v0.1.0",
+            "../escape", "2026.12\n2026.13", "", "--help",
+        ):
             with self.subTest(version=version):
                 self.version_file.write_text(version)
                 self.assert_no_public_call(self.run_script("github-release", self.apk))
+                self.assertEqual(self.calls(), [])
         self.version_file.write_text("2026.12")
         for name in ("MullvadVPN-2026.12.apk", "Krtek-2026.12.play.apk",
                      "Krtek-2026.12.stagemole.apk", "Krtek-2026.12.debug.apk"):
@@ -276,6 +316,36 @@ class ReleaseScriptsTest(unittest.TestCase):
         self.assertEqual([p.name for p in destination.iterdir()], [self.apk.name])
         self.assertEqual((destination / self.apk.name).read_text(), "synthetic signed APK")
         self.assertLess(calls.index(command), next(i for i, c in enumerate(calls) if c[0] == "apksigner"))
+
+    def test_semver_download_uses_v_tag_with_plain_basename(self):
+        for version in ("0.1.0", "0.1.0-beta1"):
+            with self.subTest(version=version):
+                destination = self.root / f"download {version}"
+                self.env["APK_VERSION"] = version
+                result = self.run_script("download-release-artifacts", version, destination)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                name = f"Krtek-{version}.apk"
+                command = next(call for call in self.calls() if call[0] == "gh")
+                self.assertEqual(command[:9], ["gh", "release", "download", f"v{version}", "--repo",
+                                               REPO, "--pattern", name, "--dir"])
+                self.assertEqual((destination / name).read_text(), "synthetic signed APK")
+
+    def test_changelog_requires_an_exact_semver_or_legacy_heading(self):
+        changelog = self.repo / "android/CHANGELOG.md"
+        for version, heading, exit_code in (
+            ("0.1.0", "## [v0.1.0]", 0),
+            ("0.1.0", "## [android/0.1.0]", 0),
+            ("2026.12", "## [android/2026.12]", 0),
+            ("0.1.0", "## [v0x1x0]", 1),
+            ("0.1.0", "text ## [v0.1.0]", 1),
+        ):
+            with self.subTest(version=version, heading=heading):
+                changelog.write_text(f"{heading} - 2026-12-18\n")
+                result = subprocess.run(
+                    ["bash", str(self.scripts / "check-changelog.sh"), version],
+                    cwd=self.root, env=self.env, text=True, capture_output=True, timeout=5,
+                )
+                self.assertEqual(result.returncode, exit_code, result.stdout + result.stderr)
 
     def test_download_never_reuses_or_overwrites_existing_asset(self):
         destination = self.root / "downloads"

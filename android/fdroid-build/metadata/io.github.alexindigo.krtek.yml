@@ -7,21 +7,20 @@ Categories:
   - Security
   - System
 License: GPL-3.0-or-later
-WebSite: https://mullvad.net
-SourceCode: https://github.com/mullvad/mullvadvpn-app
-IssueTracker: https://github.com/mullvad/mullvadvpn-app/issues
-Translation: https://github.com/mullvad/mullvadvpn-app/blob/HEAD/CONTRIBUTING.md#localization--translations
-Changelog: https://github.com/mullvad/mullvadvpn-app/blob/HEAD/android/CHANGELOG.md
+SourceCode: https://github.com/atmosphera-dev/krtek
+IssueTracker: https://github.com/atmosphera-dev/krtek/issues
+Changelog: https://github.com/atmosphera-dev/krtek/blob/HEAD/android/CHANGELOG.md
 
-AutoName: Mullvad VPN
+AutoName: Krtek
 
 RepoType: git
-Repo: https://github.com/mullvad/mullvadvpn-app.git
+Repo: https://github.com/atmosphera-dev/krtek.git
+Binaries: https://github.com/atmosphera-dev/krtek/releases/download/v%v/Krtek-%v.apk
 
 Builds:
-  - versionName: 'app-version-name'
-    versionCode: app-version-code
-    commit: commit-hash
+  - versionName: '0.1.0'
+    versionCode: 10090
+    commit: v0.1.0
     timeout: 10800
     subdir: android/app
     sudo:
@@ -52,8 +51,9 @@ Builds:
       - gradle --console plain fdroidRelease
     ndk: 27.3.13750724
 
+AllowedAPKSigningKeys: 93375f9a0b9519d89b6523063b6a94521a9a2aad91c057d1813f2e75f7c057d3
 AutoUpdateMode: Version
-UpdateCheckMode: Tags ^android/[0-9]{4}\.[0-9]+$
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
 UpdateCheckData: dist-assets/android-version-code.txt|(\d+)|dist-assets/android-version-name.txt|(.+)
-CurrentVersion: 'app-version-name'
-CurrentVersionCode: app-version-code
+CurrentVersion: '0.1.0'
+CurrentVersionCode: 10090
