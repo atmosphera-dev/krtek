@@ -14,8 +14,21 @@ release_error() {
 
 validate_release_version() {
     # Release versions may be stable, alpha or beta, never a dev suffix or path.
-    [[ "$1" =~ ^[0-9]{4}\.[0-9]+(-(alpha|beta)[0-9]+)?$ ]] ||
+    local semver='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+    local calver='[0-9]{4}\.[1-9][0-9]*'
+    local prerelease='(-(alpha|beta)[1-9][0-9]*)?'
+    [[ "$1" =~ ^($semver|$calver)$prerelease$ ]] ||
         release_error "Invalid release version: $1"
+}
+
+release_tag_name() {
+    local version="$1"
+    validate_release_version "$version" || return 1
+    if [[ "$version" == *.*.* ]]; then
+        printf 'v%s\n' "$version"
+    else
+        printf 'android/%s\n' "$version"
+    fi
 }
 
 checkout_release_version() {
@@ -31,14 +44,14 @@ release_apk_name() {
 }
 
 validate_release_tag() {
-    local version="$1" tag_commit head_commit
-    validate_release_version "$version" || return 1
+    local tag tag_commit head_commit
+    tag=$(release_tag_name "$1") || return 1
     tag_commit=$(git -C "$RELEASE_REPO_ROOT" rev-parse --verify --end-of-options \
-        "refs/tags/android/$version^{commit}") || return 1
+        "refs/tags/$tag^{commit}") || return 1
     head_commit=$(git -C "$RELEASE_REPO_ROOT" rev-parse --verify --end-of-options \
         'HEAD^{commit}') || return 1
     [[ "$tag_commit" == "$head_commit" ]] ||
-        release_error "Existing android/$version tag must resolve to this checkout's HEAD."
+        release_error "Existing $tag tag must resolve to this checkout's HEAD."
 }
 
 validate_release_apk_name() {

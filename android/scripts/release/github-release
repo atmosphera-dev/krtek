@@ -12,8 +12,9 @@ main() {
         return 1
     fi
     local apk="$1" notes="${2:-$RELEASE_REPO_ROOT/android/src/main/play/release-notes/en-US/default.txt}"
-    local version filename body=""
+    local version tag filename body=""
     version=$(checkout_release_version)
+    tag=$(release_tag_name "$version")
     validate_release_tag "$version"
     validate_release_apk_name "$apk" "$version"
     [[ -f "$notes" ]] || { release_error "Notes file does not exist: $notes"; return 1; }
@@ -29,11 +30,11 @@ main() {
     body=$(cat -- "$notes")
     printf '%s\n' "$body" > "$RELEASE_TEMP_DIR/notes.md"
     local flags=(--repo "$KRTEK_RELEASE_REPO" --verify-tag --draft
-        --title "android/$version" --notes-file "$RELEASE_TEMP_DIR/notes.md")
+        --title "$tag" --notes-file "$RELEASE_TEMP_DIR/notes.md")
     if [[ "$version" == *-alpha* || "$version" == *-beta* ]]; then
         flags+=(--prerelease)
     fi
-    release_gh release create "android/$version" "$RELEASE_TEMP_DIR/$filename" "${flags[@]}"
+    release_gh release create "$tag" "$RELEASE_TEMP_DIR/$filename" "${flags[@]}"
 }
 
 main "$@"

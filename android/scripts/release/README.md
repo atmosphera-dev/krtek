@@ -22,8 +22,10 @@ android/scripts/release/github-release /path/to/Krtek-<version>.apk [notes-file]
 
 Supply the already-signed **OSS production release** APK with exactly that
 basename. The version comes from `dist-assets/android-version-name.txt`.
-The existing local `android/<version>` tag must resolve to the checkout's HEAD;
-the same tag must already exist in the destination repository (`--verify-tag`).
+Krtek SemVer releases use `v<version>` tags (for example, `v0.1.0` or
+`v0.1.0-beta1`). Legacy CalVer releases use `android/<version>` tags.
+The local tag must resolve to the checkout's HEAD, and the same tag must already
+exist in the destination repository (`--verify-tag`).
 An inherited tag at a different commit is rejected. These checks do not prove
 that an arbitrary APK was built from that commit: the release operator remains
 responsible for artifact provenance and matching local/remote tag contents.
@@ -49,8 +51,8 @@ building or signing anything.
 android/scripts/release/download-release-artifacts <version> /path/to/downloads
 ```
 
-This downloads only `Krtek-<version>.apk` from `android/<version>` in the same
-Krtek repository. It validates the same package, version and APK signature before
+This downloads only `Krtek-<version>.apk` from the corresponding release tag in
+the same Krtek repository. It validates the same package, version and APK signature before
 placing the file in the destination. It refuses an existing destination file;
 it does not reuse an unchecked cached artifact. Failed downloads/validation leave
 no final APK, and owned temporary files are removed on exit.

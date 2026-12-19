@@ -11,7 +11,8 @@ main() {
         release_error "Usage: download-release-artifacts <version> <destination-directory>"
         return 1
     fi
-    local version="$1" destination="$2" filename
+    local version="$1" destination="$2" tag filename
+    tag=$(release_tag_name "$version")
     filename=$(release_apk_name "$version")
     [[ ! -e "$destination/$filename" && ! -L "$destination/$filename" ]] || {
         release_error "Destination already exists: $destination/$filename"
@@ -26,7 +27,7 @@ main() {
     trap cleanup_release_temp EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    release_gh release download "android/$version" --repo "$KRTEK_RELEASE_REPO" \
+    release_gh release download "$tag" --repo "$KRTEK_RELEASE_REPO" \
         --pattern "$filename" --dir "$RELEASE_TEMP_DIR"
     validate_release_apk "$RELEASE_TEMP_DIR/$filename" "$version"
     # Same filesystem; fail atomically if another writer created the destination.

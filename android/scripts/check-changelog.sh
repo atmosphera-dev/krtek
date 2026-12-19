@@ -15,9 +15,18 @@ if [[ -z ${VERSION_NAME+x} ]]; then
     exit 1
 fi
 
-if [[ $VERSION_NAME != *"alpha"* && $VERSION_NAME != *"-dev-"* &&
-    $(grep "^## \\[android/$VERSION_NAME\\] - " android/CHANGELOG.md) == "" ]]; then
+has_release_heading() {
+    local heading
+    while IFS= read -r heading; do
+        case "$heading" in
+            "## [v$1] - "*|"## [android/$1] - "*) return 0 ;;
+        esac
+    done < android/CHANGELOG.md
+    return 1
+}
 
+if [[ $VERSION_NAME != *"alpha"* && $VERSION_NAME != *"-dev-"* ]] &&
+    ! has_release_heading "$VERSION_NAME"; then
     echo "It looks like you did not add $VERSION_NAME to the changelog?"
     echo "Please make sure the changelog is up to date and correct before you proceed."
     exit 1
