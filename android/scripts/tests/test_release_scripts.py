@@ -24,6 +24,16 @@ def main():
     with open(os.environ["CALL_LOG"], "a") as log:
         log.write(json.dumps([tool, *args]) + "\n")
     if tool == "git":
+        if args == ["status", "--porcelain"]:
+            return 0
+        if args[:3] == ["show-ref", "--verify", "--quiet"]:
+            return 0 if (Path.cwd().parents[1] / ".git" / args[3]).is_file() else 1
+        if args[:2] == ["diff", "--name-only"]:
+            if not os.environ.get("VERSION_UNCHANGED"):
+                print("dist-assets/android-version-name.txt")
+            return 0
+        if args[:2] in (["commit", "-S"], ["tag", "-s"]):
+            return 0
         root = Path(args[1])
         if args[2:5] != ["rev-parse", "--verify", "--end-of-options"]:
             return 98
@@ -76,6 +86,10 @@ def main():
                 (destination.parent / name).write_text("concurrent writer")
         else:
             return 98
+    elif tool == "cargo" and args == ["run", "-q", "--bin", "mullvad-version", "versionCode"]:
+        print(os.environ["VERSION_CODE"])
+    elif tool == "commit-relay-list":
+        return 0
     else:
         return 99  # Tripwire for old network/signing/metadata paths.
     return 0
@@ -92,7 +106,7 @@ class ReleaseScriptsTest(unittest.TestCase):
         self.repo = self.root / "fixture checkout"
         self.scripts = self.repo / "android/scripts"
         shutil.copytree(SCRIPTS / "release", self.scripts / "release")
-        for name in ("android-sdk.sh", "apk-manifest.py", "check-changelog.sh"):
+        for name in ("android-sdk.sh", "apk-manifest.py", "check-changelog.sh", "prepare-release.sh"):
             shutil.copy2(SCRIPTS / name, self.scripts / name)
         self.version_file = self.repo / "dist-assets/android-version-name.txt"
         self.version_file.parent.mkdir()
@@ -100,7 +114,7 @@ class ReleaseScriptsTest(unittest.TestCase):
         self.notes = self.repo / "android/src/main/play/release-notes/en-US/default.txt"
         self.notes.parent.mkdir(parents=True)
         self.notes.write_text("Krtek release notes.\n")
-        # Read-only git stub consumes fixture refs. No commits, tags or signing.
+        # Git calls are recorded against fixture refs. No commits, tags or signing.
         self.tag = self.repo / ".git/refs/tags/android/2026.12"
         self.tag.parent.mkdir(parents=True)
         self.tag.write_text("a" * 40)
@@ -108,10 +122,14 @@ class ReleaseScriptsTest(unittest.TestCase):
         self.bin = self.root / "bin"
         self.bin.mkdir()
         for name in ("git", "apkanalyzer", "apksigner", "gh", "direnv", "curl",
-                     "ssh", "rsync", "cargo", "sq", "sqv"):
+                      "ssh", "rsync", "cargo", "sq", "sqv"):
             tool = self.bin / name
             tool.write_text(FAKE_TOOL)
             tool.chmod(0o755)
+        relay_tool = self.repo / "scripts/commit-relay-list"
+        relay_tool.parent.mkdir()
+        relay_tool.write_text(FAKE_TOOL)
+        relay_tool.chmod(0o755)
         self.log = self.root / "calls.jsonl"
         self.receipt = self.root / "upload.json"
         self.scratch = self.root / "scratch"
@@ -139,6 +157,57 @@ class ReleaseScriptsTest(unittest.TestCase):
         self.assertFalse(any(call[0] in ("gh", "direnv", "curl", "ssh", "rsync", "cargo", "sq", "sqv")
                              for call in self.calls()), self.calls())
         self.assertEqual(list(self.scratch.iterdir()), [])
+
+    def prepare_release(self, version, code):
+        changelog = self.repo / "android/CHANGELOG.md"
+        changelog.write_text(f"## [android/{version}] - 2026-12-18\n")
+        self.env["VERSION_CODE"] = code
+        self.log.unlink(missing_ok=True)
+        return subprocess.run(
+            ["bash", str(self.scripts / "prepare-release.sh"), version],
+            cwd=self.root, env=self.env, text=True, capture_output=True, timeout=15,
+        )
+
+    def test_prepare_release_uses_the_same_tag_as_the_release_scripts(self):
+        for version, code, tag in (
+            ("0.1.1-beta1", "10151", "v0.1.1-beta1"),
+            ("2026.13", "26139000", "android/2026.13"),
+        ):
+            with self.subTest(version=version):
+                result = self.prepare_release(version, code)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(["git", "tag", "-s", tag, "-m", tag], self.calls())
+                self.assertIn(["commit-relay-list", version], self.calls())
+                self.assertIn(f"git push origin {tag}", result.stdout)
+                self.assertEqual(self.version_file.read_text(), f"{version}\n")
+                self.assertEqual(self.version_file.with_name("android-version-code.txt").read_text(),
+                                 f"{code}\n")
+
+    def test_prepare_release_can_tag_an_already_pinned_release(self):
+        self.version_file.write_text("0.1.0\n")
+        self.version_file.with_name("android-version-code.txt").write_text("10090\n")
+        relays = self.version_file.parent / "relays/relays.json"
+        relays.parent.mkdir()
+        relays.write_text('{"snapshot": "pinned"}\n')
+        self.env["VERSION_UNCHANGED"] = "1"
+
+        result = self.prepare_release("0.1.0", "10090")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(["git", "tag", "-s", "v0.1.0", "-m", "v0.1.0"], self.calls())
+        self.assertFalse(any(call[:2] == ["git", "commit"] or call[0] == "commit-relay-list"
+                             for call in self.calls()), self.calls())
+        self.assertEqual(relays.read_text(), '{"snapshot": "pinned"}\n')
+
+    def test_prepare_release_rejects_an_existing_tag_before_changes(self):
+        (self.tag.parent.parent / "v0.1.0").write_text("a" * 40)
+        result = self.prepare_release("0.1.0", "10090")
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Tag v0.1.0 already exists", result.stderr)
+        self.assertEqual(self.version_file.read_text(), "2026.12\n")
+        self.assertEqual(self.calls(), [
+            ["git", "status", "--porcelain"],
+            ["git", "show-ref", "--verify", "--quiet", "refs/tags/v0.1.0"],
+        ])
 
     def test_draft_exact_asset_and_validated_tag_from_arbitrary_working_directory(self):
         result = self.run_script("github-release", self.apk)

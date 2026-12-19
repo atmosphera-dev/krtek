@@ -175,13 +175,14 @@ down the used passwords:
 
 ## Creating an alpha release
 
-Run the [prepare-release.sh](../scripts/prepare-release.sh) script with the desired version you wish
-to release as an argument. The prepare script will download the latest relay list and update the
-version files, and add as commits.
+Run [prepare-release.sh](../scripts/prepare-release.sh) with the version you want to release.
+It prepares the relay list and version files, commits changes, and creates the signed tag.
+If the checkout already has that version and a bundled relay list, it keeps the pinned list.
+Krtek SemVer releases use `v<version>` tags; legacy CalVer releases use `android/<version>`.
 
 ```bash
-# Replace `202X.X-alphaX` with the alpha version you intend to create.
-./scripts/prepare-release.sh 202X.X-alphaX
+# Replace `0.1.1-alpha1` with the alpha version you intend to create.
+./scripts/prepare-release.sh 0.1.1-alpha1
 ```
 
 Continue by following the instructions provided by the script.

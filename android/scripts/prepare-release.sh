@@ -3,59 +3,55 @@
 # This script prepares for a release. Run it with the release version as the first argument and it
 # will update version numbers, commit and add a signed tag.
 
-set -eu
+set -euo pipefail
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-cd "$SCRIPT_DIR"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=release/release-helpers.sh
+source "$SCRIPT_DIR/release/release-helpers.sh"
 
-for argument in "$@"; do
-    case "$argument" in
-        -*)
-            echo "Unknown option \"$argument\""
-            exit 1
-            ;;
-        *)
-            PRODUCT_VERSION="$argument"
-            ;;
-    esac
-done
+prepare_release_inputs() {
+    local version="$1" assets="$RELEASE_REPO_ROOT/dist-assets"
+    local version_name_file="$assets/android-version-name.txt"
+    local version_code_file="$assets/android-version-code.txt"
+    local version_code changed
 
-if [[ -z ${PRODUCT_VERSION+x} ]]; then
-    echo "Please give the release version as an argument to this script."
-    echo "For example: '2018.1-beta3' for a beta release, or '2018.6' for a stable one."
-    exit 1
-fi
+    version_code=$(ANDROID_VERSION="$version" cargo run -q --bin mullvad-version versionCode)
+    if [[ "$(< "$version_name_file")" != "$version" || ! -s "$assets/relays/relays.json" ]]; then
+        "$RELEASE_REPO_ROOT/scripts/commit-relay-list" "$version"
+    fi
 
-if [[ -n "$(git status --porcelain)" ]]; then
-    echo "Dirty working directory! Will not accept that for an official release."
-    exit 1
-fi
+    printf '%s\n' "$version" > "$version_name_file"
+    printf '%s\n' "$version_code" > "$version_code_file"
+    changed=$(git diff --name-only -- "$version_name_file" "$version_code_file")
+    if [[ -n "$changed" ]]; then
+        git commit -S -m "Update Android app version to $version" \
+            -- "$version_name_file" "$version_code_file"
+    fi
+}
 
-./check-changelog.sh "$PRODUCT_VERSION"
+main() {
+    if [[ $# -ne 1 ]]; then
+        release_error "Usage: prepare-release.sh <version> (for example, 0.1.0 or 0.1.0-beta1)"
+        return 1
+    fi
+    local version="$1" tag status
+    tag=$(release_tag_name "$version")
+    cd "$SCRIPT_DIR"
+    status=$(git status --porcelain)
+    if [[ -n "$status" ]]; then
+        release_error "Release preparation requires a clean checkout."
+        return 1
+    fi
+    if git show-ref --verify --quiet "refs/tags/$tag"; then
+        release_error "Tag $tag already exists."
+        return 1
+    fi
 
-../../scripts/commit-relay-list "$PRODUCT_VERSION"
-echo ""
+    ./check-changelog.sh "$version"
+    prepare_release_inputs "$version"
+    git tag -s "$tag" -m "$tag"
+    printf 'Verify the prepared release, then push the tag with:\n  git push origin %s\n' "$tag"
+}
 
-echo "### Generating version information ###"
-echo "$PRODUCT_VERSION" > ../../dist-assets/android-version-name.txt
-ANDROID_VERSION="$PRODUCT_VERSION" cargo run -q --bin mullvad-version versionCode > \
-    ../../dist-assets/android-version-code.txt
-if git diff --quiet ../../dist-assets/android-version-*; then
-    echo "Error: Version information unchanged."
-    exit 1
-fi
-git commit -S -m "Update android app version to $PRODUCT_VERSION" \
-    ../../dist-assets/android-version-name.txt \
-    ../../dist-assets/android-version-code.txt
-echo ""
-
-echo "### Tagging release as android/$PRODUCT_VERSION ###"
-git tag -s "android/$PRODUCT_VERSION" -m "android/$PRODUCT_VERSION"
-echo ""
-
-echo "===================================================="
-echo "| DONE preparing for a release!                    |"
-echo "|    Now push the tag created by this script       |"
-echo "|    after you have verified it is correct:        |"
-echo "|        $ git push origin android/$PRODUCT_VERSION "
-echo "===================================================="
+main "$@"
