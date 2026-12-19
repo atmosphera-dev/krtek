@@ -333,8 +333,6 @@
     <string name="authentication">Authentication</string>
     <string name="username">Username</string>
     <string name="password">Password</string>
-    <string name="show_password">Show password</string>
-    <string name="hide_password">Hide password</string>
     <string name="test_method">Test method</string>
     <string name="api_reachable">API reachable</string>
     <string name="api_unreachable">API unreachable</string>
@@ -660,7 +658,6 @@
     <string name="multihop_migration_in_app_message_title">Settings Migrated</string>
     <string name="multihop_migration_in_app_message_description">Some of your settings have been migrated, please review the changes.</string>
     <string name="click_here_to_read_more">Click here to read more</string>
-    <string name="previous">Previous</string>
     <string name="next">Next</string>
     <string name="next_with_icon">Next %1$s</string>
     <string name="new_multihop_modes_title">New multihop modes</string>
