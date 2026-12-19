@@ -330,6 +330,7 @@ async fn home_dns_api28_mullvad_off_pauses_direct_local_and_routes_home() {
         home_resolver: Some("10.0.2.2".parse().unwrap()),
         local_rule_id: Some(policy.rules[0].id),
         home_tunnel: None,
+        path_mode: None,
     };
     assert_api28_dns_paused_with_home_routing(policy).await;
 }
@@ -345,6 +346,7 @@ async fn home_dns_api28_mullvad_off_pauses_home_tunnel_dns_and_routes_home() {
         home_tunnel: Some(TunnelDnsAssociation {
             profile_id: Some(policy.home_tunnels[0].id),
         }),
+        path_mode: None,
     };
     assert_api28_dns_paused_with_home_routing(policy).await;
 }
@@ -536,6 +538,7 @@ async fn home_admission_lockdown_connecting_retains_live_home() {
         home_tunnel: Some(TunnelDnsAssociation {
             profile_id: Some(policy.home_tunnels[0].id),
         }),
+        path_mode: None,
     };
     let mut h = Handover::new(policy);
     h.platform.managed_home_dns.store(true, SeqCst);

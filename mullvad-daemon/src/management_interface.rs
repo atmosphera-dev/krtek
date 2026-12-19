@@ -305,8 +305,11 @@ impl ManagementService for ManagementServiceImpl {
             let request = request.into_inner();
             let id = home_import::draft_id(request.draft)?;
             let routes = request.routes.map(|routes| routes.prefixes);
+            let split_dns = request.split_dns.map(TryInto::try_into).transpose()?;
             let (tx, rx) = oneshot::channel();
-            self.send_command_to_daemon(DaemonCommand::ConfirmHomeImport(tx, id, routes))?;
+            self.send_command_to_daemon(DaemonCommand::ConfirmHomeImport(
+                tx, id, routes, split_dns,
+            ))?;
             self.wait_for_result(rx).await??;
             Ok(Response::new(()))
         }

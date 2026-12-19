@@ -2,12 +2,13 @@
 
 use super::{
     SettingsPersister,
-    home_tunnel::{Credentials, Vault, validate_import_candidate},
+    home_tunnel::{Credentials, Vault},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ipnetwork::IpNetwork;
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, PolicyError as LocalPolicyError, home_tunnel::HomeTunnel,
+    split_dns::SplitDnsPolicy,
 };
 use std::{
     collections::HashSet,
@@ -450,6 +451,7 @@ impl Imports {
         &mut self,
         id: Uuid,
         routes: Option<Vec<String>>,
+        split_dns: Option<SplitDnsPolicy>,
         settings: &mut SettingsPersister,
         vault: &dyn Vault,
     ) -> Result<(), ConfirmError> {
@@ -479,14 +481,18 @@ impl Imports {
             dedup(&mut routes);
             profile.routed_prefixes = routes;
         }
-        // Candidate errors are retryable. Keep the reviewed preview and its credentials until
-        // this exact policy can accept the edited profile.
-        validate_import_candidate(current, profile.clone())
-            .map_err(|error| super::Error::UpdateFailed(Box::new(error)))?;
-        let pending = self.0.take().expect("draft was just checked");
+        // Keep the reviewed preview on failed writes or validation. The
+        // persister checks the complete candidate and stages the secret once.
         settings
-            .save_home_tunnel(vault, profile, pending.credentials, &pending.expected)
+            .save_home_tunnel(
+                vault,
+                profile,
+                &pending.credentials,
+                &pending.expected,
+                split_dns,
+            )
             .await?;
+        self.0 = None;
         Ok(())
     }
 }
