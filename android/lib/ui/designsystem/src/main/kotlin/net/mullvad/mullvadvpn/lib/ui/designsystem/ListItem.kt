@@ -87,13 +87,9 @@ val Position.cornerSize: CornerSize
     }
 
 val Hierarchy.paddingStart: Dp
-    get() =
-        when (this) {
-            Hierarchy.Parent -> 0.dp
-            Hierarchy.Child1 -> ListTokens.listItemPaddingStart
-            Hierarchy.Child2 -> ListTokens.listItemPaddingStart * 2
-            Hierarchy.Child3 -> ListTokens.listItemPaddingStart * 3
-        }
+    get() = paddingStart(ListTokens.listItemPaddingStart)
+
+fun Hierarchy.paddingStart(step: Dp): Dp = step * ordinal
 
 fun Hierarchy.nextDown(): Hierarchy =
     when (this) {
@@ -134,6 +130,7 @@ fun MullvadListItem(
     leadingContent: @Composable (BoxScope.() -> Unit)? = null,
     trailingContent: @Composable (BoxScope.() -> Unit)? = null,
     trailingContentMinWidth: Dp = ListTokens.listItemButtonWidth,
+    hierarchyIndent: Dp = hierarchy.paddingStart,
     content: @Composable (BoxScope.() -> Unit),
 ) {
     val size = position.cornerSize
@@ -190,7 +187,7 @@ fun MullvadListItem(
                                 onLongClick = onLongClick,
                             )
                         }
-                        .padding(start = ListTokens.listItemPaddingStart + hierarchy.paddingStart)
+                        .padding(start = ListTokens.listItemPaddingStart + hierarchyIndent)
             ) {
                 if (leadingContent != null) {
                     Box(

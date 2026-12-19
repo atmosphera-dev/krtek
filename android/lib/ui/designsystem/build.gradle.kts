@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.mullvad.android.library)
+    alias(libs.plugins.mullvad.unit.test)
     alias(libs.plugins.compose)
 }
 
@@ -11,6 +12,7 @@ android {
 
 dependencies {
     implementation(projects.lib.model)
+    implementation(projects.lib.ui.resource)
     implementation(projects.lib.ui.tag)
     implementation(projects.lib.ui.theme)
     implementation(projects.lib.ui.util)

@@ -12,18 +12,14 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
-import net.mullvad.mullvadvpn.lib.ui.designsystem.NegativeButton
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionButtonPair
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
@@ -115,15 +111,15 @@ fun NegativeConfirmationDialog(
                 }
             }
         },
-        dismissButton = {
-            val focusRequester = remember { FocusRequester() }
-            PrimaryButton(
-                modifier = Modifier.focusRequester(focusRequester),
-                onClick = onBack,
-                text = cancelText,
+        confirmButton = {
+            ActionButtonPair(
+                confirmText = confirmationText,
+                cancelText = cancelText,
+                onConfirm = onConfirm,
+                onCancel = onBack,
+                destructive = true,
             )
         },
-        confirmButton = { NegativeButton(onClick = onConfirm, text = confirmationText) },
         containerColor = MaterialTheme.colorScheme.surface,
     )
 }

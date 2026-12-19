@@ -19,9 +19,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -98,6 +101,8 @@ fun NegativeButton(
         ),
     isEnabled: Boolean = true,
     isLoading: Boolean = false,
+    contentPadding: PaddingValues? = null,
+    fillHeight: Boolean = false,
     content: @Composable (() -> Unit)? = null,
 ) {
     BaseButton(
@@ -108,6 +113,8 @@ fun NegativeButton(
         isEnabled = isEnabled,
         isLoading = isLoading,
         trailingIcon = content,
+        contentPadding = contentPadding,
+        fillHeight = fillHeight,
     )
 }
 
@@ -154,6 +161,8 @@ fun PrimaryButton(
         ),
     isEnabled: Boolean = true,
     isLoading: Boolean = false,
+    contentPadding: PaddingValues? = null,
+    fillHeight: Boolean = false,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
@@ -166,6 +175,8 @@ fun PrimaryButton(
         isLoading = isLoading,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
+        contentPadding = contentPadding,
+        fillHeight = fillHeight,
     )
 }
 
@@ -184,6 +195,8 @@ fun PrimaryButton(
         ),
     isEnabled: Boolean = true,
     isLoading: Boolean = false,
+    contentPadding: PaddingValues? = null,
+    fillHeight: Boolean = false,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
@@ -197,6 +210,8 @@ fun PrimaryButton(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         inlineContent = inlineContent,
+        contentPadding = contentPadding,
+        fillHeight = fillHeight,
     )
 }
 
@@ -208,11 +223,12 @@ fun PrimaryTextButton(
     colors: ButtonColors =
         ButtonDefaults.textButtonColors(
             contentColor = MaterialTheme.colorScheme.positive,
-            disabledContentColor = MaterialTheme.colorScheme.positive.copy(alpha = Alpha20),
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
     textDecoration: TextDecoration = TextDecoration.None,
     isEnabled: Boolean = true,
     isLoading: Boolean = false,
+    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
@@ -220,9 +236,9 @@ fun PrimaryTextButton(
         onClick = onClick,
         modifier = modifier.wrapContentHeight().width(IntrinsicSize.Max),
         colors = colors,
-        enabled = isEnabled,
+        enabled = isEnabled && !isLoading,
         shape = CircleShape,
-        contentPadding = ButtonDefaults.TextButtonContentPadding,
+        contentPadding = contentPadding,
     ) {
         TextButtonContent(text, textDecoration, isLoading, leadingIcon, trailingIcon)
     }
@@ -236,18 +252,24 @@ private fun TextButtonContent(
     leadingIcon: @Composable (() -> Unit)?,
     trailingIcon: @Composable (() -> Unit)?,
 ) {
-    if (isLoading) {
-        MullvadCircularProgressIndicatorSmall()
-    } else {
-        leadingIcon?.let { Box(Modifier.padding(end = Dimens.smallPadding)) { it() } }
+    leadingIcon?.let {
+        Box(Modifier.padding(end = Dimens.smallPadding).alpha(if (isLoading) 0f else 1f)) { it() }
+    }
+    Box(contentAlignment = Alignment.Center) {
         Text(
             text,
+            modifier = Modifier.alpha(if (isLoading) 0f else 1f),
             style = MaterialTheme.typography.titleMedium,
             textDecoration = textDecoration,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        trailingIcon?.let { Box(Modifier.padding(start = Dimens.smallPadding)) { it() } }
+        if (isLoading) {
+            MullvadCircularProgressIndicatorSmall()
+        }
+    }
+    trailingIcon?.let {
+        Box(Modifier.padding(start = Dimens.smallPadding).alpha(if (isLoading) 0f else 1f)) { it() }
     }
 }
 
@@ -309,27 +331,34 @@ fun ColoredOutlinedButton(
     inlineContent: Map<String, InlineTextContent> = mapOf(),
     isEnabled: Boolean = true,
     isLoading: Boolean = false,
+    contentPadding: PaddingValues? = null,
+    fillHeight: Boolean = false,
+    disabledTextColor: Color = textColor.copy(alpha = Alpha20),
+    disabledContainerColor: Color = Color.Transparent,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
     val hasIcon = leadingIcon != null || trailingIcon != null
+    val heightModifier = if (fillHeight) modifier else modifier.wrapContentHeight()
     OutlinedButton(
         onClick = onClick,
         shape = CircleShape,
-        modifier = modifier.wrapContentHeight().width(IntrinsicSize.Max),
+        modifier = heightModifier.width(IntrinsicSize.Max),
         colors =
             ButtonDefaults.outlinedButtonColors(
                 contentColor = textColor,
-                disabledContentColor = textColor.copy(alpha = Alpha20),
+                disabledContentColor = disabledTextColor,
+                disabledContainerColor = disabledContainerColor,
             ),
         enabled = !isLoading && isEnabled,
         border = BorderStroke(width = Dimens.outLineButtonBorderWidth, color = outlineColor),
         contentPadding =
-            if (hasIcon) {
-                PaddingValues(vertical = Dimens.buttonSpacing)
-            } else {
-                ButtonDefaults.TextButtonContentPadding
-            },
+            contentPadding
+                ?: if (hasIcon) {
+                    PaddingValues(vertical = Dimens.buttonSpacing)
+                } else {
+                    ButtonDefaults.TextButtonContentPadding
+                },
     ) {
         BaseButtonContent(
             text = text,
@@ -353,20 +382,30 @@ private fun BaseButton(
     isLoading: Boolean = false,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
+    contentPadding: PaddingValues? = null,
+    fillHeight: Boolean = false,
 ) {
     val hasIcon = leadingIcon != null || trailingIcon != null
+    val heightModifier = if (fillHeight) modifier else modifier.wrapContentHeight()
     Button(
         onClick = onClick,
         shape = CircleShape,
         colors = colors,
-        enabled = isEnabled,
+        enabled = isEnabled && !isLoading,
         contentPadding =
-            if (hasIcon) {
-                PaddingValues(vertical = Dimens.buttonSpacing)
-            } else {
-                ButtonDefaults.ContentPadding
-            },
-        modifier = modifier.wrapContentHeight().fillMaxWidth(),
+            contentPadding
+                ?: if (hasIcon) {
+                    PaddingValues(vertical = Dimens.buttonSpacing)
+                } else {
+                    ButtonDefaults.ContentPadding
+                },
+        modifier =
+            heightModifier
+                .fillMaxWidth()
+                .then(
+                    if (isLoading) Modifier.semantics { contentDescription = text.text }
+                    else Modifier
+                ),
     ) {
         BaseButtonContent(
             text = text,

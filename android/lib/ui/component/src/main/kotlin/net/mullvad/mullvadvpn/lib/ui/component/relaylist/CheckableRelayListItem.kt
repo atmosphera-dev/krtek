@@ -1,9 +1,9 @@
 package net.mullvad.mullvadvpn.lib.ui.component.relaylist
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -12,10 +12,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import net.mullvad.mullvadvpn.lib.model.RelayItem
-import net.mullvad.mullvadvpn.lib.ui.component.ExpandChevronDivider
+import net.mullvad.mullvadvpn.lib.ui.component.ExpandChevron
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.CheckableListItem
 import net.mullvad.mullvadvpn.lib.ui.component.toAnnotatedString
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemClickArea
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.designsystem.paddingStart
 import net.mullvad.mullvadvpn.lib.ui.tag.EXPAND_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.LOCATION_CELL_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
@@ -28,9 +32,8 @@ private fun PreviewCheckableRelayListItem(
     relayItems: List<RelayItem.Location.Country>
 ) {
     AppTheme {
-        Column(Modifier.background(color = MaterialTheme.colorScheme.surface)) {
+        ListGroup(Modifier.background(color = MaterialTheme.colorScheme.surface)) {
             relayItems.forEach {
-                Spacer(Modifier.size(1.dp))
                 CheckableRelayListItem(
                     item = CheckableRelayListItem(item = it, itemPosition = Position.Single),
                     onExpand = {},
@@ -48,24 +51,37 @@ fun CheckableRelayListItem(
     onRelayCheckedChange: (isChecked: Boolean) -> Unit = { _ -> },
     onExpand: (Boolean) -> Unit,
 ) {
+    val panel = MaterialTheme.colorScheme.surfaceContainer
     CheckableListItem(
         modifier = modifier,
         hierarchy = item.hierarchy,
-        position = item.itemPosition,
+        position = Position.Middle,
+        colors =
+            ListItemDefaults.colors(
+                containerColorParent = panel,
+                containerColorChild1 = panel,
+                containerColorChild2 = panel,
+                containerColorChild3 = panel,
+            ),
+        mainClickArea = ListItemClickArea.LeadingAndMain,
+        hierarchyIndent = item.hierarchy.paddingStart(24.dp),
         title =
             item.searchMatch?.toAnnotatedString(
                 highlightColor = MaterialTheme.colorScheme.highlight
             ) ?: item.item.name.toAnnotatedString(),
         isChecked = item.checked,
         onCheckedChange = { onRelayCheckedChange(!item.checked) },
-        trailingContent = {
+        trailingContent =
             if (item.item.hasChildren) {
-                ExpandChevronDivider(
-                    isExpanded = item.expanded,
-                    modifier = Modifier.testTag(EXPAND_BUTTON_TEST_TAG),
-                    onClick = { onExpand(!item.expanded) },
-                )
-            }
-        },
+                {
+                    IconButton(
+                        modifier =
+                            Modifier.width(56.dp).fillMaxHeight().testTag(EXPAND_BUTTON_TEST_TAG),
+                        onClick = { onExpand(!item.expanded) },
+                    ) {
+                        ExpandChevron(isExpanded = item.expanded)
+                    }
+                }
+            } else null,
     )
 }

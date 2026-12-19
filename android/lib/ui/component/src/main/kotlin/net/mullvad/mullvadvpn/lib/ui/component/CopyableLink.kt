@@ -4,11 +4,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import net.mullvad.mullvadvpn.lib.common.compose.createCopyToClipboardHandle
+import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 
 @Composable
@@ -22,8 +22,9 @@ fun CopyableLink(url: String, modifier: Modifier = Modifier, onCopy: (() -> Unit
         SelectionContainer {
             Text(text = url, color = MaterialTheme.colorScheme.onSurface)
         }
-        TextButton(onClick = onCopy ?: { copyToClipboard(url, null) }) {
-            Text(text = stringResource(R.string.copy))
-        }
+        PrimaryTextButton(
+            text = stringResource(R.string.copy),
+            onClick = onCopy ?: { copyToClipboard(url, null) },
+        )
     }
 }

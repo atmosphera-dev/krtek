@@ -1,7 +1,6 @@
 package net.mullvad.mullvadvpn.lib.ui.component.dialog
 
 import android.os.Parcelable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.parcelize.Parcelize
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionButtonPair
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
@@ -147,19 +146,12 @@ fun <T> InfoConfirmationDialog(
                 null
             },
         confirmButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing)) {
-                PrimaryButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    text = confirmButtonTitle,
-                    onClick = { onResult(confirmValue) },
-                )
-
-                PrimaryButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    text = cancelButtonTitle,
-                    onClick = { onResult(null) },
-                )
-            }
+            ActionButtonPair(
+                confirmText = confirmButtonTitle,
+                cancelText = cancelButtonTitle,
+                onConfirm = { onResult(confirmValue) },
+                onCancel = { onResult(null) },
+            )
         },
         containerColor = MaterialTheme.colorScheme.surface,
         titleContentColor = MaterialTheme.colorScheme.onSurface,

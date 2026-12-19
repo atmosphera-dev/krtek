@@ -223,6 +223,8 @@
     <string name="on">On</string>
     <string name="wireguard_port_title">WireGuard port</string>
     <string name="search_placeholder">Search for...</string>
+    <string name="dropdown_expanded">Expanded</string>
+    <string name="dropdown_collapsed">Collapsed</string>
     <string name="search_no_matches_for_text">No result for \"%s\", please try a different search</string>
     <string name="wireguard_custom_port_title">Custom</string>
     <string name="port">Port</string>
@@ -397,7 +399,7 @@
     <string name="country_comma_city_comma_relay">%1$s, %2$s, %3$s</string>
     <string name="entry">Entry</string>
     <string name="exit">Exit</string>
-    <string name="clear_input">Clear input</string>
+    <string name="clear_input">Clear search</string>
     <string name="x_entry">%s (Entry)</string>
     <string name="x_exit">%s (Exit)</string>
     <string name="removed_provider">%s (removed)</string>
