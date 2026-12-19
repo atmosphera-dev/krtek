@@ -3,7 +3,7 @@ use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, MAX_CIDRS_PER_RULE, MAX_RULE_NAME_CHARS, MAX_RULES,
     MAX_SSIDS_PER_RULE, SsidIdentity,
-    split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
+    split_dns::{SplitDnsPathMode, SplitDnsPolicy, TunnelDnsAssociation},
 };
 
 impl From<&LocalNetworkAccess> for proto::LocalNetworkAccess {
@@ -23,6 +23,7 @@ impl From<&LocalNetworkAccess> for proto::LocalNetworkAccess {
                 .iter()
                 .map(proto::HomeTunnel::from)
                 .collect(),
+            supports_split_dns_path_modes: true,
         }
     }
 }
@@ -78,7 +79,7 @@ fn local_policy_for_update(
             .unwrap_or(true),
         split_dns: policy
             .split_dns
-            .map(read_split_dns)
+            .map(SplitDnsPolicy::try_from)
             .transpose()?
             .unwrap_or_default(),
         rules: policy
@@ -108,7 +109,7 @@ pub(super) fn read_local_policy(
             .unwrap_or(true),
         split_dns: policy
             .split_dns
-            .map(read_split_dns)
+            .map(SplitDnsPolicy::try_from)
             .transpose()?
             .unwrap_or_default(),
         rules: policy
@@ -208,24 +209,48 @@ impl From<&SplitDnsPolicy> for proto::SplitDnsPolicy {
                 .map(|association| proto::TunnelDnsAssociation {
                     profile_id: association.profile_id.map(|id| id.to_string()),
                 }),
+            path_mode: policy.path_mode.map(|mode| {
+                let wire = match mode {
+                    SplitDnsPathMode::Local => proto::SplitDnsPathMode::Local,
+                    SplitDnsPathMode::Tunnel => proto::SplitDnsPathMode::Tunnel,
+                    SplitDnsPathMode::Automatic => proto::SplitDnsPathMode::Automatic,
+                };
+                wire as i32
+            }),
         }
     }
 }
 
-fn read_split_dns(policy: proto::SplitDnsPolicy) -> Result<SplitDnsPolicy, FromProtobufTypeError> {
-    Ok(SplitDnsPolicy {
-        enabled: policy.enabled,
-        suffixes: policy.suffixes,
-        home_resolver: policy
-            .home_resolver
-            .map(|text| super::arg_from_str(&text, "invalid Home resolver address"))
-            .transpose()?,
-        local_rule_id: policy
-            .local_rule_id
-            .map(|text| super::arg_from_str(&text, "invalid Home Local rule identifier"))
-            .transpose()?,
-        home_tunnel: policy.home_tunnel.map(read_tunnel_dns).transpose()?,
-    })
+impl TryFrom<proto::SplitDnsPolicy> for SplitDnsPolicy {
+    type Error = FromProtobufTypeError;
+
+    fn try_from(policy: proto::SplitDnsPolicy) -> Result<Self, Self::Error> {
+        Ok(Self {
+            enabled: policy.enabled,
+            suffixes: policy.suffixes,
+            home_resolver: policy
+                .home_resolver
+                .map(|text| super::arg_from_str(&text, "invalid Home resolver address"))
+                .transpose()?,
+            local_rule_id: policy
+                .local_rule_id
+                .map(|text| super::arg_from_str(&text, "invalid Home Local rule identifier"))
+                .transpose()?,
+            home_tunnel: policy.home_tunnel.map(read_tunnel_dns).transpose()?,
+            path_mode: policy.path_mode.map(read_split_dns_mode).transpose()?,
+        })
+    }
+}
+
+fn read_split_dns_mode(mode: i32) -> Result<SplitDnsPathMode, FromProtobufTypeError> {
+    match proto::SplitDnsPathMode::try_from(mode) {
+        Ok(proto::SplitDnsPathMode::Local) => Ok(SplitDnsPathMode::Local),
+        Ok(proto::SplitDnsPathMode::Tunnel) => Ok(SplitDnsPathMode::Tunnel),
+        Ok(proto::SplitDnsPathMode::Automatic) => Ok(SplitDnsPathMode::Automatic),
+        Err(_) => Err(FromProtobufTypeError::invalid_argument(
+            "unknown split DNS path mode",
+        )),
+    }
 }
 
 fn read_tunnel_dns(
@@ -283,6 +308,35 @@ fn read_local_rule(rule: proto::LocalBypassRule) -> Result<LocalBypassRule, From
 mod tests {
     use super::*;
     use prost::Message;
+
+    #[test]
+    fn split_dns_mode_round_trips_absence_and_all_explicit_values() {
+        for mode in [
+            None,
+            Some(SplitDnsPathMode::Local),
+            Some(SplitDnsPathMode::Tunnel),
+            Some(SplitDnsPathMode::Automatic),
+        ] {
+            let policy = SplitDnsPolicy {
+                path_mode: mode,
+                ..SplitDnsPolicy::default()
+            };
+            let bytes = proto::SplitDnsPolicy::from(&policy).encode_to_vec();
+            let wire = proto::SplitDnsPolicy::decode(bytes.as_slice()).unwrap();
+            assert_eq!(SplitDnsPolicy::try_from(wire).unwrap(), policy);
+        }
+        assert!(
+            SplitDnsPolicy::try_from(proto::SplitDnsPolicy {
+                path_mode: Some(99),
+                ..Default::default()
+            })
+            .is_err()
+        );
+        assert!(
+            proto::LocalNetworkAccess::from(&LocalNetworkAccess::default())
+                .supports_split_dns_path_modes
+        );
+    }
 
     #[test]
     fn home_tunnel_round_trip_preserves_exact_compare_token() {
@@ -579,6 +633,7 @@ mod tests {
             home_resolver: Some("192.168.240.10".parse().unwrap()),
             local_rule_id: Some(stored.rules[0].id),
             home_tunnel: None,
+            path_mode: None,
         };
         let wire = proto::LocalNetworkAccess::from(&stored);
         let decoded = proto::LocalNetworkAccess::decode(wire.encode_to_vec().as_slice()).unwrap();
@@ -634,6 +689,7 @@ mod tests {
         for (enabled, local_rule_id, profile_id) in [
             (false, None, None),
             (false, None, Some(home_id)),
+            (false, Some(local_id), Some(home_id)),
             (true, Some(local_id), Some(home_id)),
             (true, None, Some(local_id)),
             (true, None, Some(home_id)),
@@ -644,6 +700,7 @@ mod tests {
                 home_resolver: resolver,
                 local_rule_id,
                 home_tunnel: Some(TunnelDnsAssociation { profile_id }),
+                path_mode: None,
             };
             let wire = proto::LocalNetworkAccess::from(&stored);
             let bytes = wire.encode_to_vec();
@@ -655,7 +712,7 @@ mod tests {
                 stored
             );
             let replacement = LocalNetworkAccess::try_from(decoded);
-            if enabled && (local_rule_id.is_some() || profile_id != Some(home_id)) {
+            if local_rule_id.is_some() || (enabled && profile_id != Some(home_id)) {
                 // The Local id is not a tunnel profile id, and both associations are invalid.
                 assert!(replacement.is_err());
             } else {

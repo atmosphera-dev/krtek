@@ -595,9 +595,15 @@ message SplitDnsPolicy {
   repeated string suffixes = 2;
   optional string home_resolver = 3;
   optional string local_rule_id = 4;
-  // Absence selects the legacy direct path. Presence selects the tunnel even
-  // when a disabled draft does not yet have a profile ID.
+  // Without an explicit mode, presence selects the legacy tunnel path.
   optional TunnelDnsAssociation home_tunnel = 5;
+  optional SplitDnsPathMode path_mode = 6;
+}
+
+enum SplitDnsPathMode {
+  SPLIT_DNS_PATH_MODE_LOCAL = 0;
+  SPLIT_DNS_PATH_MODE_TUNNEL = 1;
+  SPLIT_DNS_PATH_MODE_AUTOMATIC = 2;
 }
 
 message TunnelDnsAssociation {
@@ -612,6 +618,8 @@ message LocalNetworkAccess {
   // Absent in old settings/clients means disabled, with no configured authority.
   SplitDnsPolicy split_dns = 4;
   repeated HomeTunnel home_tunnels = 5;
+  // Read-only capability. A legacy daemon ignores new settings fields.
+  bool supports_split_dns_path_modes = 6;
 }
 
 // Public policy/CAS record. No private key or preshared key fields.
@@ -668,6 +676,9 @@ message HomeImportConfirm {
   HomeImportDraft draft = 1;
   // Absent = accept prefill; present with zero prefixes = explicitly no routes.
   HomeImportRoutes routes = 2;
+  // Presence opts into replacing Split DNS in the same settings transaction.
+  // The daemon binds the tunnel association to the committed profile ID.
+  SplitDnsPolicy split_dns = 3 [ (redacted) = true ];
 }
 
 // Deliberately not HomeTunnel: no key, secret reference, or stored profile ID.

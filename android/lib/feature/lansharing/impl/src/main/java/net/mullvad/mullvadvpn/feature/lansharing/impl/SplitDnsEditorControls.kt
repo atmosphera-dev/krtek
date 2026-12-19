@@ -3,35 +3,28 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import java.util.UUID
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
-import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.SplitDnsDomain
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
-import net.mullvad.mullvadvpn.lib.ui.component.textfield.CustomTextField
 import net.mullvad.mullvadvpn.lib.ui.designsystem.DropdownOption
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadExposedDropdownMenuBox
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 
-/** Saved split DNS summary. Callbacks decide what each control does. */
 @Composable
 internal fun SplitDnsSection(
     state: LocalNetworkSharingUiState,
@@ -39,76 +32,52 @@ internal fun SplitDnsSection(
     sdkInt: Int,
 ) {
     val split = state.policy.splitDns
-    val rule = state.policy.rules.find { it.id == split.localRuleId && split.homeTunnel == null }
+    val mode = split.effectivePathMode()
+    val rule = state.policy.rules.find { it.id == split.localRuleId && mode?.usesLocal == true }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
-            SplitDnsSummary(state, actions, sdkInt, rule)
+        if (state.splitDnsRepairable) {
+            Text(
+                stringResource(R.string.split_dns_policy_invalid),
+                color = MaterialTheme.colorScheme.error,
+            )
         }
-        SplitDnsNotes(actions)
-    }
-}
-
-@Composable
-private fun SplitDnsSummary(
-    state: LocalNetworkSharingUiState,
-    actions: SplitDnsActions,
-    sdkInt: Int,
-    rule: LocalBypassRule?,
-) {
-    val split = state.policy.splitDns
-    if (state.splitDnsRepairable) {
-        Text(
-            stringResource(R.string.split_dns_policy_invalid),
-            color = MaterialTheme.colorScheme.error,
+        ListGroup {
+            SwitchListItem(
+                title = stringResource(R.string.split_dns_enable),
+                position = Position.Middle,
+                isToggled = split.enabled,
+                isEnabled = state.policyEditable,
+                testTag = "split_dns_enabled",
+                onCellClicked = actions.onEnabled,
+            )
+        }
+        if (split.suffixes.isNotEmpty()) {
+            SplitDnsSummaryValue(
+                R.string.split_dns_domains,
+                split.suffixes.map { SplitDnsDomainDraft.from(it).text },
+            )
+        }
+        split.homeResolver?.let {
+            SplitDnsSummaryValue(R.string.split_dns_home_ip, listOf(it.numericAddress))
+        }
+        mode?.let {
+            SplitDnsSummaryValue(R.string.home_dns_path, listOf(stringResource(it.title())))
+        }
+        rule?.let {
+            SplitDnsSummaryValue(R.string.split_dns_home_network, listOf(it.networkLabel()))
+            if (split.enabled) SplitDnsHint(it.usedOn())
+        }
+        if (sdkInt == Build.VERSION_CODES.P)
+            SplitDnsHint(stringResource(R.string.split_dns_android_9_pause))
+        PrimaryButton(
+            modifier = Modifier.testTag("split_dns_edit"),
+            text = stringResource(R.string.split_dns_edit),
+            colors = policyButtonColors(),
+            onClick = actions.onEdit,
         )
-    }
-    SwitchListItem(
-        title = stringResource(R.string.split_dns_enable),
-        isToggled = split.enabled,
-        isEnabled = state.policyEditable,
-        testTag = "split_dns_enabled",
-        onCellClicked = actions.onEnabled,
-    )
-    if (split.enabled && rule != null) {
-        Text(rule.usedOn(), style = MaterialTheme.typography.bodyMedium)
-    }
-    if (sdkInt == Build.VERSION_CODES.P) {
-        Text(
-            stringResource(R.string.split_dns_android_9_pause),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
-    split.homeResolver?.let {
-        SplitDnsSummaryValue(R.string.split_dns_home_ip, listOf(it.numericAddress))
-    }
-    if (split.homeTunnel != null) {
-        SplitDnsSummaryValue(
-            R.string.home_dns_path,
-            listOf(stringResource(R.string.home_dns_path_tunnel)),
-        )
-    }
-    rule?.let { SplitDnsSummaryValue(R.string.split_dns_home_network, listOf(it.networkLabel())) }
-    if (split.suffixes.isNotEmpty()) {
-        SplitDnsSummaryValue(
-            R.string.split_dns_domains,
-            split.suffixes.map { SplitDnsDomainDraft.from(it).text },
-        )
-    }
-    PrimaryButton(
-        modifier = Modifier.testTag("split_dns_edit"),
-        text = stringResource(R.string.split_dns_edit),
-        colors = policyButtonColors(),
-        onClick = actions.onEdit,
-    )
-}
-
-@Composable
-private fun SplitDnsNotes(actions: SplitDnsActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
-        val bodyStyle = MaterialTheme.typography.bodyMedium
-        ScreenDescription(stringResource(R.string.split_dns_no_fallback), style = bodyStyle)
-        ScreenDescription(stringResource(R.string.split_dns_route_help), style = bodyStyle)
-        ScreenDescription(stringResource(R.string.split_dns_private_dns), style = bodyStyle)
+        SplitDnsHint(stringResource(R.string.split_dns_no_fallback))
+        SplitDnsHint(stringResource(R.string.split_dns_route_help))
+        SplitDnsHint(stringResource(R.string.split_dns_private_dns))
         PrimaryTextButton(
             modifier = Modifier.testTag("split_dns_private_dns_settings"),
             text = stringResource(R.string.split_dns_open_private_dns),
@@ -119,187 +88,258 @@ private fun SplitDnsNotes(actions: SplitDnsActions) {
 
 @Composable
 private fun SplitDnsSummaryValue(label: Int, values: List<String>) {
-    Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
+    SectionHeading(stringResource(label))
     values.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
 }
 
-/** Callback-only editor body; Save and Cancel live in the screen's editor action bar. */
+@Composable
+private fun SplitDnsHint(text: String) {
+    ScreenDescription(text, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** Shared form body for standalone setup and WireGuard import review. */
 @Composable
 internal fun SplitDnsEditorControls(
     draft: SplitDnsDraft,
-    policy: LocalNetworkAccess,
+    rules: List<LocalBypassRule>,
+    tunnel: SplitDnsTunnel?,
+    options: List<SplitDnsPathMode>,
+    enabled: Boolean,
+    onUpdate: ((SplitDnsDraft) -> SplitDnsDraft) -> Unit,
+    onEditRules: (() -> Unit)? = null,
+    explicitPathMode: Boolean = true,
+    turnsOn: Boolean = false,
+) {
+    val resolver = HomeDnsResolver.parse(draft.homeResolver)
+    val selectedLocal = draft.selectedLocalRuleId(rules)
+    val rule = rules.find { it.id.toString() == selectedLocal }
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+    ) {
+        SplitDnsDomainFields(draft, enabled, onUpdate)
+        SplitDnsResolverField(draft, tunnel, resolver, enabled, onUpdate)
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+            SectionHeading(stringResource(R.string.split_dns_connection))
+            SplitDnsPathPicker(
+                draft.path,
+                options,
+                rule,
+                enabled,
+                draft.needsPathSelection(tunnel),
+            ) { mode ->
+                onUpdate { it.selectPath(mode, tunnel?.id, explicitPathMode) }
+            }
+            if (draft.path.usesTunnel && (tunnel == null || tunnel.id != draft.homeTunnelId)) {
+                SplitDnsHint(stringResource(R.string.split_dns_missing_home_tunnel))
+            } else if (draft.path.usesTunnel && tunnel?.enabled == false) {
+                SplitDnsHint(stringResource(R.string.split_dns_tunnel_off))
+            }
+            if (draft.path.usesLocal) {
+                SplitDnsHomeNetworkPicker(
+                    selectedLocal,
+                    matchingLocalRulesForResolver(rules, resolver),
+                    resolver,
+                    enabled,
+                    onEditRules,
+                ) { id ->
+                    onUpdate { it.copy(localRuleId = id, explicitLocalRule = true) }
+                }
+            }
+        }
+        SplitDnsHint(stringResource(R.string.split_dns_no_fallback))
+        if (turnsOn) SplitDnsHint(stringResource(R.string.split_dns_save_turns_on))
+    }
+}
+
+@Composable
+private fun SplitDnsDomainFields(
+    draft: SplitDnsDraft,
     enabled: Boolean,
     onUpdate: ((SplitDnsDraft) -> SplitDnsDraft) -> Unit,
 ) {
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-    ) {
-        Text(stringResource(R.string.split_dns_edit), style = MaterialTheme.typography.titleMedium)
-        draft.domains.forEachIndexed { index, row ->
-            key(row.id) { SplitDnsDomainField(row, index, enabled, onUpdate) }
-        }
-        PrimaryButton(
-            modifier = Modifier.testTag("split_dns_add_domain"),
-            text = stringResource(R.string.split_dns_add_domain),
-            isEnabled = enabled,
-            onClick = {
+    val labels =
+        RepeatedFieldLabels(
+            R.string.split_dns_domain,
+            R.string.split_dns_domain_example,
+            R.string.split_dns_add_domain,
+            R.string.split_dns_remove_domain,
+            { "split_dns_domain_$it" },
+            "split_dns_add_domain",
+            { "split_dns_remove_$it" },
+        )
+    val duplicates = draft.domains.mapNotNull { it.canonical() }.groupingBy { it }.eachCount()
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+        SectionHeading(stringResource(R.string.split_dns_domains))
+        RepeatedFields(
+            rows = draft.domains.map { RepeatedFieldRow(it.id, it.text) },
+            labels = labels,
+            enabled = enabled,
+            onUpdate = { rows ->
                 onUpdate {
-                    it.copy(
-                        domains = it.domains + SplitDnsDomainDraft(UUID.randomUUID().toString(), "")
+                    it.copy(domains = rows.map { row -> SplitDnsDomainDraft(row.id, row.text) })
+                }
+            },
+            rowError = { row ->
+                val domain = SplitDnsDomain.normalize(row.text)
+                when {
+                    row.text.isEmpty() -> null
+                    domain == null -> R.string.split_dns_invalid_domain
+                    (duplicates[domain] ?: 0) > 1 -> R.string.split_dns_duplicate_domain
+                    else -> null
+                }
+            },
+            rowSupportingText = { row ->
+                val name = SplitDnsDomain.normalize(row.text)?.removeSuffix(".")
+                if (row.text.isEmpty() || name != null) {
+                    SplitDnsHint(
+                        stringResource(R.string.split_dns_domain_preview, name ?: "home.arpa")
                     )
                 }
             },
         )
-        CustomTextField(
-            value = draft.homeResolver,
-            labelText = stringResource(R.string.split_dns_home_ip),
-            modifier = Modifier.testTag("split_dns_home_ip"),
-            keyboardType = KeyboardType.Uri,
-            isEnabled = enabled,
-            isValidValue =
-                draft.homeResolver.isEmpty() || HomeDnsResolver.parse(draft.homeResolver) != null,
-            isDigitsOnlyAllowed = false,
-            onValueChanged = { value -> onUpdate { it.copy(homeResolver = value) } },
-            onSubmit = {},
-        )
-        Text(
-            stringResource(R.string.split_dns_home_ip_help),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        SplitDnsPathPicker(draft.viaHomeTunnel, enabled) { viaTunnel ->
-            onUpdate {
-                if (viaTunnel) it.selectHomeTunnel(policy.homeTunnels.singleOrNull()?.id)
-                else it.selectLocal()
-            }
-        }
-        if (draft.viaHomeTunnel) {
-            Text(
-                stringResource(R.string.home_dns_path_tunnel_help),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (policy.homeTunnels.none { it.id.toString() == draft.homeTunnelId }) {
-                Text(
-                    stringResource(R.string.split_dns_missing_home_tunnel),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        } else {
-            SplitDnsHomeNetworkPicker(draft.localRuleId, policy.rules, enabled) { id ->
-                onUpdate { it.copy(localRuleId = id) }
-            }
-        }
     }
 }
 
 @Composable
-private fun SplitDnsPathPicker(viaTunnel: Boolean, enabled: Boolean, onSelect: (Boolean) -> Unit) {
-    val direct = "home_dns_path_direct"
-    val tunnel = "home_dns_path_tunnel"
+private fun SplitDnsResolverField(
+    draft: SplitDnsDraft,
+    tunnel: SplitDnsTunnel?,
+    resolver: HomeDnsResolver?,
+    enabled: Boolean,
+    onUpdate: ((SplitDnsDraft) -> SplitDnsDraft) -> Unit,
+) {
+    val error =
+        when {
+            draft.homeResolver.isNotEmpty() && resolver == null ->
+                R.string.split_dns_invalid_home_ip
+            resolver != null && draft.path.usesTunnel && tunnel?.canReach(resolver) == false ->
+                R.string.split_dns_tunnel_ip_not_covered
+            else -> null
+        }
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+        SectionHeading(stringResource(R.string.split_dns_server))
+        PolicyTextField(
+            text = draft.homeResolver,
+            label = R.string.split_dns_home_ip,
+            placeholder = R.string.split_dns_resolver_example,
+            modifier = Modifier.testTag("split_dns_home_ip"),
+            enabled = enabled,
+            error = error,
+            onChange = { value ->
+                onUpdate { it.copy(homeResolver = value, importedResolver = false) }
+            },
+        )
+        SplitDnsHint(
+            stringResource(
+                if (draft.importedResolver) R.string.split_dns_imported_resolver
+                else R.string.split_dns_home_ip_help
+            )
+        )
+    }
+}
+
+@Composable
+private fun SplitDnsPathPicker(
+    path: SplitDnsPathMode,
+    options: List<SplitDnsPathMode>,
+    rule: LocalBypassRule?,
+    enabled: Boolean,
+    needsSelection: Boolean,
+    onSelect: (SplitDnsPathMode) -> Unit,
+) {
+    val unrestricted = rule?.ssidIds?.isEmpty() == true
     MullvadExposedDropdownMenuBox(
         modifier = Modifier.testTag("home_dns_path"),
         label = stringResource(R.string.home_dns_path),
         options =
-            listOf(
+            options.map { mode ->
                 DropdownOption(
-                    direct,
-                    stringResource(R.string.home_dns_path_direct),
-                    testTag = direct,
-                ),
-                DropdownOption(
-                    tunnel,
-                    stringResource(R.string.home_dns_path_tunnel),
-                    testTag = tunnel,
-                ),
-            ),
-        selectedId = if (viaTunnel) tunnel else direct,
+                    mode.name,
+                    stringResource(mode.title()),
+                    subtitle = stringResource(mode.subtitle(unrestricted)),
+                    testTag =
+                        when (mode) {
+                            SplitDnsPathMode.Automatic -> "home_dns_path_automatic"
+                            SplitDnsPathMode.Tunnel -> "home_dns_path_tunnel"
+                            SplitDnsPathMode.Local -> "home_dns_path_direct"
+                        },
+                )
+            },
+        selectedId = path.name.takeUnless { needsSelection },
+        placeholder = stringResource(path.title()),
         enabled = enabled,
-        onSelect = { onSelect(it == tunnel) },
+        onSelect = { onSelect(SplitDnsPathMode.valueOf(it)) },
     )
+    SplitDnsHint(stringResource(path.subtitle(unrestricted)))
 }
 
 @Composable
-private fun SplitDnsDomainField(
-    row: SplitDnsDomainDraft,
-    index: Int,
+private fun SplitDnsHomeNetworkPicker(
+    selectedId: String?,
+    matches: List<LocalBypassRule>,
+    resolver: HomeDnsResolver?,
     enabled: Boolean,
-    onUpdate: ((SplitDnsDraft) -> SplitDnsDraft) -> Unit,
+    onEditRules: (() -> Unit)?,
+    onSelect: (String) -> Unit,
 ) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CustomTextField(
-                value = row.text,
-                labelText = stringResource(R.string.split_dns_domain),
-                modifier = Modifier.weight(1f).testTag("split_dns_domain_$index"),
-                keyboardType = KeyboardType.Uri,
-                isEnabled = enabled,
-                isValidValue = row.text.isEmpty() || row.canonical() != null,
-                isDigitsOnlyAllowed = false,
-                onValueChanged = { value ->
-                    onUpdate { draft ->
-                        draft.copy(
-                            domains =
-                                draft.domains.map {
-                                    if (it.id == row.id) it.copy(text = value) else it
-                                }
-                        )
-                    }
+    SectionHeading(stringResource(R.string.split_dns_home_network))
+    val selected = matches.find { it.id.toString() == selectedId }
+    if (matches.isNotEmpty()) {
+        MullvadExposedDropdownMenuBox(
+            modifier = Modifier.testTag("split_dns_home_network"),
+            label = stringResource(R.string.split_dns_home_network),
+            options =
+                matches.map {
+                    DropdownOption(
+                        it.id.toString(),
+                        it.networkLabel(),
+                        testTag = "split_dns_home_network_${it.id}",
+                    )
                 },
-                onSubmit = {},
+            selectedId = selectedId,
+            enabled = enabled && resolver != null,
+            placeholder = stringResource(R.string.split_dns_choose_home_network),
+            onSelect = onSelect,
+        )
+        if (selected?.enabled == false) SplitDnsHint(stringResource(R.string.split_dns_local_off))
+    }
+    when {
+        resolver == null && matches.isEmpty() ->
+            SplitDnsHint(stringResource(R.string.split_dns_enter_ip_for_rule))
+        resolver != null && (matches.isEmpty() || selectedId != null && selected == null) -> {
+            SplitDnsHint(
+                stringResource(
+                    if (matches.isEmpty()) R.string.split_dns_home_ip_not_covered
+                    else R.string.split_dns_selected_rule_not_covered
+                )
             )
-            IconButton(
-                enabled = enabled,
-                modifier = Modifier.testTag("split_dns_remove_$index"),
-                onClick = {
-                    onUpdate { draft ->
-                        draft.copy(domains = draft.domains.filterNot { it.id == row.id })
-                    }
-                },
-            ) {
-                Icon(
-                    Icons.Rounded.Delete,
-                    contentDescription = stringResource(R.string.split_dns_remove_domain),
+            if (onEditRules != null) {
+                PrimaryTextButton(
+                    text = stringResource(R.string.split_dns_edit_local_rules),
+                    onClick = onEditRules,
+                    isEnabled = enabled,
                 )
             }
-        }
-        row.preview()?.let {
-            Text(
-                stringResource(R.string.split_dns_domain_preview, it),
-                style = MaterialTheme.typography.bodyMedium,
-            )
         }
     }
 }
 
-/** Lists the existing Local rules only; choosing one never edits or enables that rule. */
-@Composable
-private fun SplitDnsHomeNetworkPicker(
-    selectedId: String?,
-    rules: List<LocalBypassRule>,
-    enabled: Boolean,
-    onSelect: (String) -> Unit,
-) {
-    MullvadExposedDropdownMenuBox(
-        modifier = Modifier.testTag("split_dns_home_network"),
-        label = stringResource(R.string.split_dns_home_network),
-        options =
-            rules.map { rule ->
-                DropdownOption(
-                    id = rule.id.toString(),
-                    title = rule.networkLabel(),
-                    testTag = "split_dns_home_network_${rule.id}",
-                )
-            },
-        selectedId = selectedId,
-        enabled = enabled,
-        placeholder =
-            stringResource(
-                if (rules.isEmpty()) R.string.split_dns_no_local_networks
-                else R.string.split_dns_choose_home_network
-            ),
-        onSelect = onSelect,
-    )
-}
+internal fun SplitDnsPathMode.title(): Int =
+    when (this) {
+        SplitDnsPathMode.Automatic -> R.string.split_dns_path_automatic
+        SplitDnsPathMode.Tunnel -> R.string.home_dns_path_tunnel
+        SplitDnsPathMode.Local -> R.string.home_dns_path_direct
+    }
+
+internal fun SplitDnsPathMode.subtitle(unrestricted: Boolean): Int =
+    when (this) {
+        SplitDnsPathMode.Automatic ->
+            if (unrestricted) R.string.split_dns_path_automatic_any
+            else R.string.split_dns_path_automatic_help
+        SplitDnsPathMode.Tunnel -> R.string.home_dns_path_tunnel_help
+        SplitDnsPathMode.Local -> R.string.split_dns_path_direct_help
+    }
 
 @Composable
 private fun LocalBypassRule.networkText(): String? =
@@ -309,7 +349,6 @@ private fun LocalBypassRule.networkText(): String? =
             stringResource(R.string.local_access_wifi, ids.joinToString(", ") { it.displayText() })
         }
 
-/** The rule as the Local rules list shows it: its name and the network it applies to. */
 @Composable
 internal fun LocalBypassRule.networkLabel(): String =
     stringResource(

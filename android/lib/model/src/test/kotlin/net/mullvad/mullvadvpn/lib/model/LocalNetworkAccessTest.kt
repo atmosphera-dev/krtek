@@ -179,6 +179,17 @@ class LocalNetworkAccessTest {
     }
 
     @Test
+    fun `should compare saved configuration independently from read-only capabilities`() {
+        val fixture = LocalNetworkAccess(enabled = true, rules = listOf(rule()))
+        val observed = fixture.copy(supportsSplitDnsPathModes = true)
+        assertFalse(fixture == observed)
+        assertTrue(fixture.hasSameConfigurationAs(observed))
+        assertTrue(observed.hasSameConfigurationAs(fixture))
+        assertFalse(observed.hasSameConfigurationAs(fixture.copy(enabled = false)))
+        assertFalse(observed.hasSameConfigurationAs(null))
+    }
+
+    @Test
     fun `should reject ambiguous rules without leaking policy contents`() {
         val rule = rule()
         assertEquals(

@@ -52,6 +52,9 @@ class LocalNetworkSharingViewModel(
 
     private val effects = Channel<LocalNetworkSharingSideEffect>(Channel.BUFFERED)
     val uiSideEffect = effects.receiveAsFlow()
+    private val onRuleSaved: suspend (LocalBypassRule) -> Unit = { rule ->
+        effects.send(LocalNetworkSharingSideEffect.RequestLocalAccess(rule.ssidIds.isNotEmpty()))
+    }
     private val permissionGate =
         VpnPermissionGate(
             connectionProxy::prepare,
@@ -84,8 +87,8 @@ class LocalNetworkSharingViewModel(
             savedStateHandle,
             saving,
             error,
-            { localEditorOpen || home.state.value != null },
             policyChanges,
+            onRuleSaved,
         )
 
     private val wifi =
@@ -145,11 +148,22 @@ class LocalNetworkSharingViewModel(
     }
 
     fun edit(rule: LocalBypassRule?) {
-        val policy = settingsRepository.settingsUpdates.value?.localNetworkAccess
-        if (occupied || policy == null || policy.validationError() != null) return
+        val policy = settingsRepository.settingsUpdates.value?.localNetworkAccess ?: return
+        val staged = dnsEditor.value.stagedLocalRule.takeIf { rule == null }
+        val repairing = rule == null && (staged != null || policy.needsSplitDnsConnectionRepair)
+        val blocked =
+            if (staged == null) occupied || (!repairing && policy.validationError() != null)
+            else
+                saving.value ||
+                    permissionGate.isLaunched ||
+                    localEditorOpen ||
+                    home.state.value != null
+        if (blocked) return
         val original = rule?.let(LocalRuleDraft::from)
-        val draft = original ?: LocalRuleDraft(UUID.randomUUID().toString())
-        ruleEditor.setState(LocalEditorState(draft, draft, original = original))
+        val draft = staged ?: original ?: LocalRuleDraft(UUID.randomUUID().toString())
+        ruleEditor.setState(
+            LocalEditorState(draft, draft, original = original, repairingSplitDns = repairing)
+        )
         error.value = null
     }
 
@@ -157,10 +171,14 @@ class LocalNetworkSharingViewModel(
         val state = editor.value
         val draft = state.draft?.takeUnless { saving.value } ?: return
         val rule = draft.rule()
-        if (rule == null) {
-            error.value = R.string.local_access_invalid_rule
-        } else {
-            saveRule(state, rule)
+        when {
+            rule == null -> error.value = R.string.local_access_invalid_rule
+            state.repairingSplitDns -> {
+                if (splitDns.stageLocalRule(draft, rule.id)) {
+                    ruleEditor.setState(LocalEditorState())
+                }
+            }
+            else -> saveRule(state, rule)
         }
     }
 
@@ -175,9 +193,7 @@ class LocalNetworkSharingViewModel(
             current = current,
             onEditorSaved = {
                 ruleEditor.setState(LocalEditorState())
-                effects.send(
-                    LocalNetworkSharingSideEffect.RequestLocalAccess(rule.ssidIds.isNotEmpty())
-                )
+                onRuleSaved(rule)
             },
         ) {
             replacement
@@ -195,7 +211,9 @@ class LocalNetworkSharingViewModel(
     }
 
     fun onSplitDns(action: SplitDnsAction) {
-        if (!permissionGate.isLaunched) splitDns.handle(action)
+        if (!permissionGate.isLaunched && !localEditorOpen && home.state.value == null) {
+            splitDns.handle(action)
+        }
     }
 
     fun onHomeTunnel(action: HomeTunnelAction) {

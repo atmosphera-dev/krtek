@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,6 +37,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
+import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
@@ -50,6 +52,7 @@ import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 internal fun HomeTunnelSection(
     state: LocalNetworkSharingUiState,
     onAction: (HomeTunnelAction) -> Unit,
+    onSplitDns: () -> Unit,
 ) {
     val profile = state.policy.homeTunnels.singleOrNull()
     if (profile == null && !state.policyEditable) return
@@ -59,9 +62,17 @@ internal fun HomeTunnelSection(
                 stringResource(R.string.home_tunnel_empty),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            AddHomeTunnel { mode -> onAction(HomeTunnelAction.BeginImport(mode)) }
+            HomeImportPicker(onSelect = { mode -> onAction(HomeTunnelAction.BeginImport(mode)) }) {
+                open ->
+                PrimaryButton(
+                    modifier = Modifier.testTag("home_tunnel_add"),
+                    text = stringResource(CommonR.string.home_tunnel_add),
+                    colors = policyButtonColors(),
+                    onClick = open,
+                )
+            }
         } else {
-            HomeTunnelControls(profile, state, onAction)
+            HomeTunnelControls(profile, state, onAction, onSplitDns)
         }
     }
 }
@@ -71,6 +82,7 @@ private fun HomeTunnelControls(
     profile: HomeTunnel,
     state: LocalNetworkSharingUiState,
     onAction: (HomeTunnelAction) -> Unit,
+    onSplitDns: () -> Unit,
 ) {
     SwitchListItem(
         testTag = "home_tunnel_enabled",
@@ -96,7 +108,17 @@ private fun HomeTunnelControls(
         },
     )
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
-        ListGroup { HomeDetails(CommonR.string.home_tunnel_routed_ranges, profile.routedPrefixes) }
+        ListGroup {
+            HomeDetails(CommonR.string.home_tunnel_routed_ranges, profile.routedPrefixes)
+            NavigationListItem(
+                title = stringResource(R.string.split_dns_title),
+                leadingIcon = Icons.Rounded.Storage,
+                position = Position.Middle,
+                trailingValue = stringResource(splitDnsRowState(state)),
+                testTag = "home_tunnel_split_dns",
+                onClick = onSplitDns,
+            )
+        }
         ScreenDescription(
             stringResource(R.string.home_tunnel_scope),
             Modifier.padding(horizontal = Dimens.mediumPadding),
@@ -116,6 +138,13 @@ private fun HomeTunnelControls(
         }
     }
 }
+
+internal fun splitDnsRowState(state: LocalNetworkSharingUiState): Int =
+    when {
+        !state.policyReadable || state.splitDnsRepairable -> R.string.split_dns_needs_attention
+        state.policy.splitDns.enabled -> CommonR.string.on
+        else -> CommonR.string.off
+    }
 
 @Composable
 private fun HomeDeleteButton(
@@ -148,18 +177,16 @@ private fun HomeDeleteButton(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddHomeTunnel(onSelect: (HomeImportMode) -> Unit) {
+internal fun HomeImportPicker(
+    onSelect: (HomeImportMode) -> Unit,
+    trigger: @Composable (open: () -> Unit) -> Unit,
+) {
     var showMethods by remember { mutableStateOf(false) }
     val requestCamera =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) onSelect(HomeImportMode.Scan)
         }
-    PrimaryButton(
-        modifier = Modifier.testTag("home_tunnel_add"),
-        text = stringResource(CommonR.string.home_tunnel_add),
-        colors = policyButtonColors(),
-        onClick = { showMethods = true },
-    )
+    trigger { showMethods = true }
     if (showMethods) {
         MullvadModalBottomSheet(
             backgroundColor = MaterialTheme.colorScheme.surfaceContainerHighest,

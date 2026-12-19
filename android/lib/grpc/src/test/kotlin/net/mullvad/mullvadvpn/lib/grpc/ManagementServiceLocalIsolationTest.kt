@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -538,6 +539,44 @@ class ManagementServiceLocalIsolationTest {
             read.localNetworkAccess,
         )
         assertTrue(checkNotNull(read.localNetworkAccess).skipLocalRulesForExcludedApps)
+    }
+
+    @Test
+    fun `should retry a Local read and preserve a later settings event`() = runTest {
+        val rpc = mockk<ManagementServiceClient>(relaxed = true)
+        coEvery { rpc.GetLocalNetworkStatus().execute(Unit) } returns status(1)
+        val events = Channel<DaemonEvent>(Channel.UNLIMITED)
+        val service = service(rpc, events)
+        val reads = mutableListOf<ModelSettings>()
+        val invalid =
+            wireSettings(
+                LocalNetworkAccess(rules = listOf(LocalBypassRule(id = "invalid-fixture")))
+            )
+        val valid = wireSettings(LocalNetworkAccess(enabled = true))
+        coEvery { service["getSettings"]() } returns invalid.toDomain()
+        backgroundScope.launch { service.settings.collect { reads += it } }
+        service.start()
+        runCurrent()
+        assertNull(reads.last().localNetworkAccess)
+
+        coEvery { rpc.GetSettings().execute(Unit) } returns valid
+        assertTrue(service.retryLocalNetworkPolicy().isRight())
+        runCurrent()
+        assertEquals(true, reads.last().localNetworkAccess?.enabled)
+
+        val reply = CompletableDeferred<Settings>()
+        coEvery { rpc.GetSettings().execute(Unit) } coAnswers { reply.await() }
+        val retry = async { service.retryLocalNetworkPolicy() }
+        runCurrent()
+        events.send(
+            DaemonEvent(event = DaemonEvent.Event.Settings(wireSettings(LocalNetworkAccess())))
+        )
+        runCurrent()
+        reply.complete(valid)
+        assertTrue(retry.await().isRight())
+        runCurrent()
+        assertEquals(false, reads.last().localNetworkAccess?.enabled)
+        service.stop()
     }
 
     @Test

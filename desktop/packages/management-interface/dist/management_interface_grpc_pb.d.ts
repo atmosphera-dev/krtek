@@ -10,12 +10,14 @@ import * as google_protobuf_empty_pb from "google-protobuf/google/protobuf/empty
 import * as google_protobuf_timestamp_pb from "google-protobuf/google/protobuf/timestamp_pb";
 import * as google_protobuf_wrappers_pb from "google-protobuf/google/protobuf/wrappers_pb";
 import * as google_protobuf_duration_pb from "google-protobuf/google/protobuf/duration_pb";
+import * as google_protobuf_descriptor_pb from "google-protobuf/google/protobuf/descriptor_pb";
 
 interface IManagementServiceService extends grpc.ServiceDefinition<grpc.UntypedServiceImplementation> {
     connectTunnel: IManagementServiceService_IConnectTunnel;
     disconnectTunnel: IManagementServiceService_IDisconnectTunnel;
     reconnectTunnel: IManagementServiceService_IReconnectTunnel;
     getTunnelState: IManagementServiceService_IGetTunnelState;
+    fetchWeather: IManagementServiceService_IFetchWeather;
     eventsListen: IManagementServiceService_IEventsListen;
     prepareRestart: IManagementServiceService_IPrepareRestart;
     prepareRestartV2: IManagementServiceService_IPrepareRestartV2;
@@ -28,8 +30,15 @@ interface IManagementServiceService extends grpc.ServiceDefinition<grpc.UntypedS
     setRelaySettings: IManagementServiceService_ISetRelaySettings;
     setObfuscationSettings: IManagementServiceService_ISetObfuscationSettings;
     getSettings: IManagementServiceService_IGetSettings;
+    previewHomeImport: IManagementServiceService_IPreviewHomeImport;
+    confirmHomeImport: IManagementServiceService_IConfirmHomeImport;
+    cancelHomeImport: IManagementServiceService_ICancelHomeImport;
     resetSettings: IManagementServiceService_IResetSettings;
     setAllowLan: IManagementServiceService_ISetAllowLan;
+    setLocalNetworkAccess: IManagementServiceService_ISetLocalNetworkAccess;
+    getLocalNetworkStatus: IManagementServiceService_IGetLocalNetworkStatus;
+    getHomeTunnelStatus: IManagementServiceService_IGetHomeTunnelStatus;
+    deleteHomeTunnel: IManagementServiceService_IDeleteHomeTunnel;
     setShowBetaReleases: IManagementServiceService_ISetShowBetaReleases;
     setLockdownMode: IManagementServiceService_ISetLockdownMode;
     setAutoConnect: IManagementServiceService_ISetAutoConnect;
@@ -144,6 +153,15 @@ interface IManagementServiceService_IGetTunnelState extends grpc.MethodDefinitio
     responseSerialize: grpc.serialize<management_interface_pb.TunnelState>;
     responseDeserialize: grpc.deserialize<management_interface_pb.TunnelState>;
 }
+interface IManagementServiceService_IFetchWeather extends grpc.MethodDefinition<management_interface_pb.WeatherRequest, management_interface_pb.WeatherResponse> {
+    path: "/mullvad_daemon.management_interface.ManagementService/FetchWeather";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<management_interface_pb.WeatherRequest>;
+    requestDeserialize: grpc.deserialize<management_interface_pb.WeatherRequest>;
+    responseSerialize: grpc.serialize<management_interface_pb.WeatherResponse>;
+    responseDeserialize: grpc.deserialize<management_interface_pb.WeatherResponse>;
+}
 interface IManagementServiceService_IEventsListen extends grpc.MethodDefinition<google_protobuf_empty_pb.Empty, management_interface_pb.DaemonEvent> {
     path: "/mullvad_daemon.management_interface.ManagementService/EventsListen";
     requestStream: false;
@@ -252,6 +270,33 @@ interface IManagementServiceService_IGetSettings extends grpc.MethodDefinition<g
     responseSerialize: grpc.serialize<management_interface_pb.Settings>;
     responseDeserialize: grpc.deserialize<management_interface_pb.Settings>;
 }
+interface IManagementServiceService_IPreviewHomeImport extends grpc.MethodDefinition<management_interface_pb.HomeImportRequest, management_interface_pb.HomeImportPreview> {
+    path: "/mullvad_daemon.management_interface.ManagementService/PreviewHomeImport";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<management_interface_pb.HomeImportRequest>;
+    requestDeserialize: grpc.deserialize<management_interface_pb.HomeImportRequest>;
+    responseSerialize: grpc.serialize<management_interface_pb.HomeImportPreview>;
+    responseDeserialize: grpc.deserialize<management_interface_pb.HomeImportPreview>;
+}
+interface IManagementServiceService_IConfirmHomeImport extends grpc.MethodDefinition<management_interface_pb.HomeImportConfirm, google_protobuf_empty_pb.Empty> {
+    path: "/mullvad_daemon.management_interface.ManagementService/ConfirmHomeImport";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<management_interface_pb.HomeImportConfirm>;
+    requestDeserialize: grpc.deserialize<management_interface_pb.HomeImportConfirm>;
+    responseSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
+    responseDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
+}
+interface IManagementServiceService_ICancelHomeImport extends grpc.MethodDefinition<management_interface_pb.HomeImportDraft, google_protobuf_empty_pb.Empty> {
+    path: "/mullvad_daemon.management_interface.ManagementService/CancelHomeImport";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<management_interface_pb.HomeImportDraft>;
+    requestDeserialize: grpc.deserialize<management_interface_pb.HomeImportDraft>;
+    responseSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
+    responseDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
+}
 interface IManagementServiceService_IResetSettings extends grpc.MethodDefinition<management_interface_pb.SettingsKeyList, google_protobuf_empty_pb.Empty> {
     path: "/mullvad_daemon.management_interface.ManagementService/ResetSettings";
     requestStream: false;
@@ -267,6 +312,42 @@ interface IManagementServiceService_ISetAllowLan extends grpc.MethodDefinition<g
     responseStream: false;
     requestSerialize: grpc.serialize<google_protobuf_wrappers_pb.BoolValue>;
     requestDeserialize: grpc.deserialize<google_protobuf_wrappers_pb.BoolValue>;
+    responseSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
+    responseDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
+}
+interface IManagementServiceService_ISetLocalNetworkAccess extends grpc.MethodDefinition<management_interface_pb.LocalNetworkPolicyUpdate, google_protobuf_empty_pb.Empty> {
+    path: "/mullvad_daemon.management_interface.ManagementService/SetLocalNetworkAccess";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<management_interface_pb.LocalNetworkPolicyUpdate>;
+    requestDeserialize: grpc.deserialize<management_interface_pb.LocalNetworkPolicyUpdate>;
+    responseSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
+    responseDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
+}
+interface IManagementServiceService_IGetLocalNetworkStatus extends grpc.MethodDefinition<google_protobuf_empty_pb.Empty, management_interface_pb.LocalNetworkStatus> {
+    path: "/mullvad_daemon.management_interface.ManagementService/GetLocalNetworkStatus";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
+    requestDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
+    responseSerialize: grpc.serialize<management_interface_pb.LocalNetworkStatus>;
+    responseDeserialize: grpc.deserialize<management_interface_pb.LocalNetworkStatus>;
+}
+interface IManagementServiceService_IGetHomeTunnelStatus extends grpc.MethodDefinition<google_protobuf_empty_pb.Empty, management_interface_pb.HomeTunnelStatus> {
+    path: "/mullvad_daemon.management_interface.ManagementService/GetHomeTunnelStatus";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
+    requestDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
+    responseSerialize: grpc.serialize<management_interface_pb.HomeTunnelStatus>;
+    responseDeserialize: grpc.deserialize<management_interface_pb.HomeTunnelStatus>;
+}
+interface IManagementServiceService_IDeleteHomeTunnel extends grpc.MethodDefinition<management_interface_pb.DeleteHomeTunnelRequest, google_protobuf_empty_pb.Empty> {
+    path: "/mullvad_daemon.management_interface.ManagementService/DeleteHomeTunnel";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<management_interface_pb.DeleteHomeTunnelRequest>;
+    requestDeserialize: grpc.deserialize<management_interface_pb.DeleteHomeTunnelRequest>;
     responseSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
     responseDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
 }
@@ -962,6 +1043,7 @@ export interface IManagementServiceServer extends grpc.UntypedServiceImplementat
     disconnectTunnel: grpc.handleUnaryCall<google_protobuf_wrappers_pb.StringValue, google_protobuf_wrappers_pb.BoolValue>;
     reconnectTunnel: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, google_protobuf_wrappers_pb.BoolValue>;
     getTunnelState: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, management_interface_pb.TunnelState>;
+    fetchWeather: grpc.handleUnaryCall<management_interface_pb.WeatherRequest, management_interface_pb.WeatherResponse>;
     eventsListen: grpc.handleServerStreamingCall<google_protobuf_empty_pb.Empty, management_interface_pb.DaemonEvent>;
     prepareRestart: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, google_protobuf_empty_pb.Empty>;
     prepareRestartV2: grpc.handleUnaryCall<google_protobuf_wrappers_pb.BoolValue, google_protobuf_empty_pb.Empty>;
@@ -974,8 +1056,15 @@ export interface IManagementServiceServer extends grpc.UntypedServiceImplementat
     setRelaySettings: grpc.handleUnaryCall<management_interface_pb.RelaySettings, google_protobuf_empty_pb.Empty>;
     setObfuscationSettings: grpc.handleUnaryCall<management_interface_pb.ObfuscationSettings, google_protobuf_empty_pb.Empty>;
     getSettings: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, management_interface_pb.Settings>;
+    previewHomeImport: grpc.handleUnaryCall<management_interface_pb.HomeImportRequest, management_interface_pb.HomeImportPreview>;
+    confirmHomeImport: grpc.handleUnaryCall<management_interface_pb.HomeImportConfirm, google_protobuf_empty_pb.Empty>;
+    cancelHomeImport: grpc.handleUnaryCall<management_interface_pb.HomeImportDraft, google_protobuf_empty_pb.Empty>;
     resetSettings: grpc.handleUnaryCall<management_interface_pb.SettingsKeyList, google_protobuf_empty_pb.Empty>;
     setAllowLan: grpc.handleUnaryCall<google_protobuf_wrappers_pb.BoolValue, google_protobuf_empty_pb.Empty>;
+    setLocalNetworkAccess: grpc.handleUnaryCall<management_interface_pb.LocalNetworkPolicyUpdate, google_protobuf_empty_pb.Empty>;
+    getLocalNetworkStatus: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, management_interface_pb.LocalNetworkStatus>;
+    getHomeTunnelStatus: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, management_interface_pb.HomeTunnelStatus>;
+    deleteHomeTunnel: grpc.handleUnaryCall<management_interface_pb.DeleteHomeTunnelRequest, google_protobuf_empty_pb.Empty>;
     setShowBetaReleases: grpc.handleUnaryCall<google_protobuf_wrappers_pb.BoolValue, google_protobuf_empty_pb.Empty>;
     setLockdownMode: grpc.handleUnaryCall<google_protobuf_wrappers_pb.BoolValue, google_protobuf_empty_pb.Empty>;
     setAutoConnect: grpc.handleUnaryCall<google_protobuf_wrappers_pb.BoolValue, google_protobuf_empty_pb.Empty>;
@@ -1067,6 +1156,9 @@ export interface IManagementServiceClient {
     getTunnelState(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.TunnelState) => void): grpc.ClientUnaryCall;
     getTunnelState(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.TunnelState) => void): grpc.ClientUnaryCall;
     getTunnelState(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.TunnelState) => void): grpc.ClientUnaryCall;
+    fetchWeather(request: management_interface_pb.WeatherRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
+    fetchWeather(request: management_interface_pb.WeatherRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
+    fetchWeather(request: management_interface_pb.WeatherRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
     eventsListen(request: google_protobuf_empty_pb.Empty, options?: Partial<grpc.CallOptions>): grpc.ClientReadableStream<management_interface_pb.DaemonEvent>;
     eventsListen(request: google_protobuf_empty_pb.Empty, metadata?: grpc.Metadata, options?: Partial<grpc.CallOptions>): grpc.ClientReadableStream<management_interface_pb.DaemonEvent>;
     prepareRestart(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
@@ -1102,12 +1194,33 @@ export interface IManagementServiceClient {
     getSettings(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
     getSettings(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
     getSettings(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
+    previewHomeImport(request: management_interface_pb.HomeImportRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
+    previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
+    previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
+    confirmHomeImport(request: management_interface_pb.HomeImportConfirm, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    confirmHomeImport(request: management_interface_pb.HomeImportConfirm, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    confirmHomeImport(request: management_interface_pb.HomeImportConfirm, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    cancelHomeImport(request: management_interface_pb.HomeImportDraft, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    cancelHomeImport(request: management_interface_pb.HomeImportDraft, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    cancelHomeImport(request: management_interface_pb.HomeImportDraft, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     resetSettings(request: management_interface_pb.SettingsKeyList, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     resetSettings(request: management_interface_pb.SettingsKeyList, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     resetSettings(request: management_interface_pb.SettingsKeyList, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     setAllowLan(request: google_protobuf_wrappers_pb.BoolValue, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     setAllowLan(request: google_protobuf_wrappers_pb.BoolValue, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     setAllowLan(request: google_protobuf_wrappers_pb.BoolValue, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    setLocalNetworkAccess(request: management_interface_pb.LocalNetworkPolicyUpdate, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    setLocalNetworkAccess(request: management_interface_pb.LocalNetworkPolicyUpdate, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    setLocalNetworkAccess(request: management_interface_pb.LocalNetworkPolicyUpdate, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    getLocalNetworkStatus(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.LocalNetworkStatus) => void): grpc.ClientUnaryCall;
+    getLocalNetworkStatus(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.LocalNetworkStatus) => void): grpc.ClientUnaryCall;
+    getLocalNetworkStatus(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.LocalNetworkStatus) => void): grpc.ClientUnaryCall;
+    getHomeTunnelStatus(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeTunnelStatus) => void): grpc.ClientUnaryCall;
+    getHomeTunnelStatus(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeTunnelStatus) => void): grpc.ClientUnaryCall;
+    getHomeTunnelStatus(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeTunnelStatus) => void): grpc.ClientUnaryCall;
+    deleteHomeTunnel(request: management_interface_pb.DeleteHomeTunnelRequest, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    deleteHomeTunnel(request: management_interface_pb.DeleteHomeTunnelRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    deleteHomeTunnel(request: management_interface_pb.DeleteHomeTunnelRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     setShowBetaReleases(request: google_protobuf_wrappers_pb.BoolValue, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     setShowBetaReleases(request: google_protobuf_wrappers_pb.BoolValue, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     setShowBetaReleases(request: google_protobuf_wrappers_pb.BoolValue, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
@@ -1349,6 +1462,9 @@ export class ManagementServiceClient extends grpc.Client implements IManagementS
     public getTunnelState(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.TunnelState) => void): grpc.ClientUnaryCall;
     public getTunnelState(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.TunnelState) => void): grpc.ClientUnaryCall;
     public getTunnelState(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.TunnelState) => void): grpc.ClientUnaryCall;
+    public fetchWeather(request: management_interface_pb.WeatherRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
+    public fetchWeather(request: management_interface_pb.WeatherRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
+    public fetchWeather(request: management_interface_pb.WeatherRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
     public eventsListen(request: google_protobuf_empty_pb.Empty, options?: Partial<grpc.CallOptions>): grpc.ClientReadableStream<management_interface_pb.DaemonEvent>;
     public eventsListen(request: google_protobuf_empty_pb.Empty, metadata?: grpc.Metadata, options?: Partial<grpc.CallOptions>): grpc.ClientReadableStream<management_interface_pb.DaemonEvent>;
     public prepareRestart(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
@@ -1384,12 +1500,33 @@ export class ManagementServiceClient extends grpc.Client implements IManagementS
     public getSettings(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
     public getSettings(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
     public getSettings(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
+    public previewHomeImport(request: management_interface_pb.HomeImportRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
+    public previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
+    public previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
+    public confirmHomeImport(request: management_interface_pb.HomeImportConfirm, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public confirmHomeImport(request: management_interface_pb.HomeImportConfirm, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public confirmHomeImport(request: management_interface_pb.HomeImportConfirm, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public cancelHomeImport(request: management_interface_pb.HomeImportDraft, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public cancelHomeImport(request: management_interface_pb.HomeImportDraft, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public cancelHomeImport(request: management_interface_pb.HomeImportDraft, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public resetSettings(request: management_interface_pb.SettingsKeyList, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public resetSettings(request: management_interface_pb.SettingsKeyList, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public resetSettings(request: management_interface_pb.SettingsKeyList, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public setAllowLan(request: google_protobuf_wrappers_pb.BoolValue, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public setAllowLan(request: google_protobuf_wrappers_pb.BoolValue, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public setAllowLan(request: google_protobuf_wrappers_pb.BoolValue, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public setLocalNetworkAccess(request: management_interface_pb.LocalNetworkPolicyUpdate, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public setLocalNetworkAccess(request: management_interface_pb.LocalNetworkPolicyUpdate, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public setLocalNetworkAccess(request: management_interface_pb.LocalNetworkPolicyUpdate, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public getLocalNetworkStatus(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.LocalNetworkStatus) => void): grpc.ClientUnaryCall;
+    public getLocalNetworkStatus(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.LocalNetworkStatus) => void): grpc.ClientUnaryCall;
+    public getLocalNetworkStatus(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.LocalNetworkStatus) => void): grpc.ClientUnaryCall;
+    public getHomeTunnelStatus(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeTunnelStatus) => void): grpc.ClientUnaryCall;
+    public getHomeTunnelStatus(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeTunnelStatus) => void): grpc.ClientUnaryCall;
+    public getHomeTunnelStatus(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeTunnelStatus) => void): grpc.ClientUnaryCall;
+    public deleteHomeTunnel(request: management_interface_pb.DeleteHomeTunnelRequest, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public deleteHomeTunnel(request: management_interface_pb.DeleteHomeTunnelRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public deleteHomeTunnel(request: management_interface_pb.DeleteHomeTunnelRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public setShowBetaReleases(request: google_protobuf_wrappers_pb.BoolValue, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public setShowBetaReleases(request: google_protobuf_wrappers_pb.BoolValue, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public setShowBetaReleases(request: google_protobuf_wrappers_pb.BoolValue, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;

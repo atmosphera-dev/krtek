@@ -112,7 +112,10 @@ class LocalNetworkPermissionInstrumentedTest {
                 val original =
                     withTimeout(10_000) { repository.settingsUpdates.first { it != null } }
                         ?.localNetworkAccess
-                assertEquals(LocalNetworkAccess(), original, "Preserve unexpected policy")
+                assertTrue(
+                    LocalNetworkAccess().hasSameConfigurationAs(original),
+                    "Preserve unexpected policy",
+                )
                 val rule =
                     LocalBypassRule(
                         UUID.randomUUID(),
@@ -123,7 +126,9 @@ class LocalNetworkPermissionInstrumentedTest {
                 val staged = LocalNetworkAccess(true, listOf(rule))
                 assertTrue(repository.setLocalNetworkAccess(staged, original).isRight())
                 withTimeout(10_000) {
-                    repository.settingsUpdates.first { it?.localNetworkAccess == staged }
+                    repository.settingsUpdates.first {
+                        staged.hasSameConfigurationAs(it?.localNetworkAccess)
+                    }
                 }
                 var primaryFailure: Throwable? = null
                 try {
@@ -307,7 +312,7 @@ class LocalNetworkPermissionInstrumentedTest {
                 val original =
                     withTimeout(10_000) { repository.settingsUpdates.first { it != null } }
                         ?.localNetworkAccess
-                assertEquals(LocalNetworkAccess(), original)
+                assertTrue(LocalNetworkAccess().hasSameConfigurationAs(original))
                 check(granted("ACCESS_FINE_LOCATION") && granted("ACCESS_BACKGROUND_LOCATION"))
                 // Rules off and no draft: no Local observation, so no Wi-Fi name yet.
                 assertTrue(repository.localNetworkStatus.value?.currentWifi !is ConnectedWifi.Known)

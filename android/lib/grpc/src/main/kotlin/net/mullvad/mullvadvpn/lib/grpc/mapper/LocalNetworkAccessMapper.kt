@@ -3,6 +3,7 @@ package net.mullvad.mullvadvpn.lib.grpc.mapper
 import java.util.UUID
 import mullvad_daemon.management_interface.LocalBypassRule
 import mullvad_daemon.management_interface.LocalNetworkAccess
+import mullvad_daemon.management_interface.SplitDnsPathMode as WireSplitDnsPathMode
 import mullvad_daemon.management_interface.SplitDnsPolicy as WireSplitDnsPolicy
 import mullvad_daemon.management_interface.TunnelDnsAssociation
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
@@ -10,6 +11,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeTunnelDnsAssociation
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule as ModelLocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess as ModelLocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
 import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import okio.ByteString.Companion.toByteString
@@ -19,10 +21,11 @@ internal fun LocalNetworkAccess.toDomain(): ModelLocalNetworkAccess {
     // Only mutation serialization validates and normalizes policy.
     return ModelLocalNetworkAccess(
         enabled = enabled,
-        rules = rules.map(LocalBypassRule::toDomain),
+        rules = rules.map(LocalBypassRule::toLocalBypassRule),
         skipLocalRulesForExcludedApps = skip_local_rules_for_excluded_apps ?: true,
         splitDns = split_dns?.toSplitDnsPolicy() ?: SplitDnsPolicy(),
         homeTunnels = home_tunnels.map { it.toDomainHomeTunnel() },
+        supportsSplitDnsPathModes = supports_split_dns_path_modes,
     )
 }
 
@@ -37,18 +40,34 @@ private fun WireSplitDnsPolicy.toSplitDnsPolicy(): SplitDnsPolicy =
             },
         localRuleId = local_rule_id?.let(::localRuleId),
         homeTunnel = home_tunnel?.let { HomeTunnelDnsAssociation(it.profile_id?.let(::homeId)) },
+        pathMode = path_mode?.toSplitDnsPathMode(),
     )
 
-private fun SplitDnsPolicy.toWireSplitDnsPolicy(): WireSplitDnsPolicy =
+internal fun SplitDnsPolicy.toWireSplitDnsPolicy(): WireSplitDnsPolicy =
     WireSplitDnsPolicy(
         enabled = enabled,
         suffixes = suffixes,
         home_resolver = homeResolver?.numericAddress,
         local_rule_id = localRuleId?.toString(),
         home_tunnel = homeTunnel?.let { TunnelDnsAssociation(it.profileId?.toString()) },
+        path_mode = pathMode?.toWire(),
     )
 
-private fun LocalBypassRule.toDomain(): ModelLocalBypassRule {
+private fun WireSplitDnsPathMode.toSplitDnsPathMode() =
+    when (this) {
+        WireSplitDnsPathMode.SPLIT_DNS_PATH_MODE_LOCAL -> SplitDnsPathMode.Local
+        WireSplitDnsPathMode.SPLIT_DNS_PATH_MODE_TUNNEL -> SplitDnsPathMode.Tunnel
+        WireSplitDnsPathMode.SPLIT_DNS_PATH_MODE_AUTOMATIC -> SplitDnsPathMode.Automatic
+    }
+
+private fun SplitDnsPathMode.toWire() =
+    when (this) {
+        SplitDnsPathMode.Local -> WireSplitDnsPathMode.SPLIT_DNS_PATH_MODE_LOCAL
+        SplitDnsPathMode.Tunnel -> WireSplitDnsPathMode.SPLIT_DNS_PATH_MODE_TUNNEL
+        SplitDnsPathMode.Automatic -> WireSplitDnsPathMode.SPLIT_DNS_PATH_MODE_AUTOMATIC
+    }
+
+private fun LocalBypassRule.toLocalBypassRule(): ModelLocalBypassRule {
     return ModelLocalBypassRule(
         id = localRuleId(id),
         name = name,

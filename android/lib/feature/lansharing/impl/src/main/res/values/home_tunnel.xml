@@ -44,32 +44,34 @@
     <string name="home_tunnel_keepalive">Persistent keepalive (optional)</string>
     <string name="home_tunnel_reading">Reading configuration...</string>
     <string name="home_tunnel_review_action">Review configuration</string>
-    <string name="home_tunnel_review">Review WireGuard tunnel</string>
+    <string name="home_tunnel_review">Import WireGuard</string>
     <string name="home_tunnel_endpoint">Peer endpoint</string>
     <string name="home_tunnel_addresses">Tunnel addresses</string>
     <string name="home_tunnel_keys_hidden">Keys are hidden.</string>
     <string name="home_tunnel_imported_dns">Imported DNS</string>
-    <string name="home_tunnel_imported_dns_help">Imported DNS does not change split DNS.</string>
-    <string name="home_tunnel_route_choices">Ranges to route</string>
+    <string name="home_tunnel_use_split_dns">Use for Split DNS</string>
+    <string name="home_tunnel_update_split_dns">Saving will update your Split DNS settings.</string>
+    <string name="home_tunnel_save_settings_failed">Couldn\'t save your settings. Review them and try again.</string>
+    <string name="home_tunnel_route_choices">Routed ranges</string>
     <string name="home_tunnel_default_routes">Default routes can\'t be selected. Choose specific
     ranges.</string>
     <string name="home_tunnel_profile_default_route">From the profile. Default routes can\'t be
     selected.</string>
     <string name="home_tunnel_range_suggestion">Suggested from your tunnel address</string>
-    <string name="home_tunnel_range_input">Routed range %1$d</string>
+    <string name="home_tunnel_range_input">Routed range</string>
+    <string name="home_tunnel_local_range_input">Local range</string>
+    <string name="home_tunnel_range_example">192.168.1.0/24</string>
     <string name="home_tunnel_range_remove">Remove range %1$d</string>
     <string name="home_tunnel_range_add">Add range</string>
     <string name="home_tunnel_range_save">Save ranges</string>
-    <string name="home_tunnel_range_invalid">Enter a network address and prefix length, such as
-    10.0.0.0/24.</string>
+    <string name="home_tunnel_range_invalid">Enter a network and prefix length, like 192.168.1.0/24.</string>
     <string name="home_tunnel_range_duplicate">Remove the duplicate routed range.</string>
     <string name="home_tunnel_range_local_collision">A routed range is already used by a local
     network rule.</string>
     <string name="home_tunnel_unsupported">Unsupported settings</string>
     <string name="home_tunnel_ignored">These settings are ignored.</string>
-    <string name="home_tunnel_saved_off">The WireGuard tunnel stays off until you turn it
-    on.</string>
-    <string name="home_tunnel_save">Save WireGuard tunnel</string>
+    <string name="home_tunnel_saved_off">WireGuard stays off until you turn it on.</string>
+    <string name="home_tunnel_save">Save</string>
     <string name="home_tunnel_invalid_config">Check your WireGuard configuration and try
     again.</string>
     <string name="home_tunnel_config_too_large">This WireGuard configuration is too large.</string>
@@ -79,9 +81,8 @@
     configuration again.</string>
     <string name="home_tunnel_import_unavailable">Couldn\'t import the WireGuard tunnel. Try
     again.</string>
-    <string name="home_dns_path">Split DNS path</string>
-    <string name="home_dns_path_direct">Local network directly</string>
+    <string name="home_dns_path">DNS path</string>
+    <string name="home_dns_path_direct">Home Wi-Fi directly</string>
     <string name="home_dns_path_tunnel">WireGuard tunnel</string>
-    <string name="home_dns_path_tunnel_help">Listed domains use the WireGuard tunnel. If it is
-    unavailable, those lookups fail.</string>
+    <string name="home_dns_path_tunnel_help">Use WireGuard for these domains, even at home.</string>
 </resources>

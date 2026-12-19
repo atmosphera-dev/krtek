@@ -568,6 +568,14 @@ class ManagementService(
     private suspend fun getSettings(): ModelSettings =
         readSettings(grpc.GetSettings().execute(Unit))
 
+    suspend fun retryLocalNetworkPolicy(): Either<Throwable, Unit> = Either.catch {
+        check(awaitManagementReady()) { "Local policy read unavailable" }
+        val before = _mutableSettings.value
+        val read = grpc.GetSettings().execute(Unit).toDomain()
+        requireNotNull(read.localNetworkAccess) { "Local policy read unavailable" }
+        _mutableSettings.compareAndSet(before, read)
+    }
+
     private suspend fun getDeviceState(): ModelDeviceState =
         grpc.GetDevice().execute(Unit).toDomain()
 
@@ -902,8 +910,12 @@ class ManagementService(
         expected: LocalNetworkAccess? = null,
     ): Either<SetLocalNetworkAccessError, Unit> =
         Either.catch {
-                requireNotNull(_mutableSettings.value?.localNetworkAccess) {
-                    "Local policy read unavailable"
+                val current =
+                    requireNotNull(_mutableSettings.value?.localNetworkAccess) {
+                        "Local policy read unavailable"
+                    }
+                require(policy.splitDns.pathMode == null || current.supportsSplitDnsPathModes) {
+                    "Split DNS path modes unavailable"
                 }
                 grpc
                     .SetLocalNetworkAccess()
@@ -947,6 +959,12 @@ class ManagementService(
     suspend fun confirmHomeImport(
         confirmation: HomeImportConfirmation
     ): Either<HomeImportError, Unit> = callHomeImport {
+        require(
+            confirmation.splitDns == null ||
+                _mutableSettings.value?.localNetworkAccess?.supportsSplitDnsPathModes == true
+        ) {
+            "Inline Split DNS unavailable"
+        }
         grpc.ConfirmHomeImport().execute(confirmation.toHomeImportConfirm())
     }
 

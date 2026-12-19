@@ -642,6 +642,7 @@ mod tests {
             home_resolver: Some("192.168.240.10".parse().unwrap()),
             local_rule_id: Some(local_rule.id),
             home_tunnel: None,
+            path_mode: None,
         };
         assert!(configured.validate().is_err());
         assert_eq!(configured.validate_local_rules(), Ok(()));
@@ -667,6 +668,7 @@ mod tests {
             home_resolver: Some("192.168.240.10".parse().unwrap()),
             local_rule_id: Some(configured.rules[0].id),
             home_tunnel: None,
+            path_mode: None,
         };
         let before = configured.clone();
         configured.normalize().unwrap();

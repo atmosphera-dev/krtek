@@ -151,6 +151,8 @@ class SettingsRepository(
     suspend fun setLocalNetworkSharing(isEnabled: Boolean) =
         managementService.setAllowLan(isEnabled)
 
+    suspend fun retryLocalNetworkPolicy() = managementService.retryLocalNetworkPolicy()
+
     suspend fun setLocalNetworkAccess(
         policy: LocalNetworkAccess,
         expected: LocalNetworkAccess? = null,

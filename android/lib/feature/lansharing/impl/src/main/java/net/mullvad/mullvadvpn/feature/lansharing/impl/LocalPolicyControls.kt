@@ -111,7 +111,7 @@ private fun LocalRuleList(state: LocalNetworkSharingUiState, actions: LocalPolic
 }
 
 @Composable
-private fun LocalPolicyEditConfirmations(
+internal fun LocalPolicyEditConfirmations(
     state: LocalNetworkSharingUiState,
     actions: LocalPolicyActions,
 ) {

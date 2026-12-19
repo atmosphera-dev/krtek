@@ -3,7 +3,9 @@
 use super::{Error, MadeChanges, SettingsPersister};
 pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
 use mullvad_types::settings::local_network_access::{
-    LocalNetworkAccess, PolicyError as LocalPolicyError, home_tunnel::HomeTunnel,
+    LocalNetworkAccess, PolicyError as LocalPolicyError,
+    home_tunnel::HomeTunnel,
+    split_dns::{SplitDnsPolicy, SplitDnsPolicyError, TunnelDnsAssociation},
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -143,15 +145,25 @@ pub(super) fn allows_policy_update(
     }
 }
 
-pub(super) fn validate_import_candidate(
+fn validate_import_candidate(
     current: &LocalNetworkAccess,
     mut profile: HomeTunnel,
+    split_dns: Option<SplitDnsPolicy>,
 ) -> Result<LocalNetworkAccess, LocalPolicyError> {
     // Replacing the one profile must not orphan policy references to its ID.
     if let Some(existing) = current.home_tunnels.first() {
         profile.id = existing.id;
     }
     let mut next = current.clone();
+    if let Some(mut dns) = split_dns {
+        dns.enabled = true;
+        dns.home_tunnel = Some(TunnelDnsAssociation {
+            profile_id: Some(profile.id),
+        });
+        dns.normalize_suffixes()
+            .map_err(|_| SplitDnsPolicyError::InvalidDomain)?;
+        next.split_dns = dns;
+    }
     next.home_tunnels = vec![profile];
     next.validate()?;
     Ok(next)
@@ -164,8 +176,9 @@ impl SettingsPersister {
         &mut self,
         vault: &dyn Vault,
         mut profile: HomeTunnel,
-        credentials: Credentials,
+        credentials: &Credentials,
         expected: &LocalNetworkAccess,
+        split_dns: Option<SplitDnsPolicy>,
     ) -> Result<MadeChanges, Error> {
         let current = &self.settings.local_network_access;
         if expected != current {
@@ -173,11 +186,11 @@ impl SettingsPersister {
         }
         profile.id = Uuid::new_v4();
         profile.secret_ref = Uuid::new_v4();
-        let next = validate_import_candidate(current, profile)
+        let next = validate_import_candidate(current, profile, split_dns)
             .map_err(|err| Error::UpdateFailed(Box::new(err)))?;
         let reference = CredentialRef::from(&next.home_tunnels[0]);
         vault
-            .stage(reference, &credentials)
+            .stage(reference, credentials)
             .map_err(|err| Error::UpdateFailed(Box::new(err)))?;
         let result = self
             .update(|settings| settings.local_network_access = next)
@@ -285,10 +298,7 @@ impl SettingsPersister {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mullvad_types::settings::local_network_access::{
-        LocalBypassRule,
-        split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
-    };
+    use mullvad_types::settings::local_network_access::LocalBypassRule;
     use std::{
         collections::HashMap,
         sync::{
@@ -396,8 +406,9 @@ mod tests {
             .save_home_tunnel(
                 vault,
                 profile(),
-                Credentials::new(&[42; 32], None),
+                &Credentials::new(&[42; 32], None),
                 &expected,
+                None,
             )
             .await
             .unwrap();
@@ -453,6 +464,7 @@ mod tests {
                 home_tunnel: (!direct_dns_enabled).then_some(TunnelDnsAssociation {
                     profile_id: Some(first.profile),
                 }),
+                path_mode: None,
             };
             let confirmed = save_and_read_policy(&mut settings, policy).await;
             let mut removed = confirmed.clone();
@@ -508,6 +520,7 @@ mod tests {
             home_tunnel: Some(TunnelDnsAssociation {
                 profile_id: Some(reference.profile),
             }),
+            path_mode: None,
         };
         let using_dns = save_and_read_policy(&mut settings, using_dns).await;
         let persisted = tokio::fs::read(&settings.path).await.unwrap();
@@ -592,7 +605,7 @@ mod tests {
         let credentials = || Credentials::new(&key, None);
         assert!(
             persister
-                .save_home_tunnel(&vault, profile(), credentials(), &empty)
+                .save_home_tunnel(&vault, profile(), &credentials(), &empty, None)
                 .await
                 .unwrap()
         );
@@ -616,14 +629,14 @@ mod tests {
         );
         assert!(
             persister
-                .save_home_tunnel(&vault, profile(), credentials(), &empty)
+                .save_home_tunnel(&vault, profile(), &credentials(), &empty, None)
                 .await
                 .is_err()
         );
         persister.path = work.0.join("does-not-exist/settings.json");
         assert!(
             persister
-                .save_home_tunnel(&vault, profile(), credentials(), &first)
+                .save_home_tunnel(&vault, profile(), &credentials(), &first, None)
                 .await
                 .is_err()
         );
@@ -633,7 +646,7 @@ mod tests {
         persister.path = path;
         assert!(
             persister
-                .save_home_tunnel(&vault, profile(), credentials(), &first)
+                .save_home_tunnel(&vault, profile(), &credentials(), &first, None)
                 .await
                 .unwrap()
         );
@@ -662,7 +675,7 @@ mod tests {
         let credentials = || Credentials::new(&[42; 32], Some(&[43; 32]));
         let empty = persister.local_network_access.clone();
         persister
-            .save_home_tunnel(&vault, profile(), credentials(), &empty)
+            .save_home_tunnel(&vault, profile(), &credentials(), &empty, None)
             .await
             .unwrap();
         let current = persister.local_network_access.clone();
@@ -728,7 +741,7 @@ mod tests {
         );
         let creds = || Credentials::new(&[42; 32], None);
         let attempt = persister
-            .save_home_tunnel(&vault, profile(), creds(), &local)
+            .save_home_tunnel(&vault, profile(), &creds(), &local, None)
             .await;
         assert!(
             matches!(attempt, Err(Error::UpdateFailed(error)) if error.downcast_ref::<LocalPolicyError>() == Some(&PolicyError::LocalCollision.into()))
@@ -742,7 +755,7 @@ mod tests {
         );
         assert!(
             persister
-                .save_home_tunnel(&vault, profile(), creds(), &empty)
+                .save_home_tunnel(&vault, profile(), &creds(), &empty, None)
                 .await
                 .unwrap()
         );

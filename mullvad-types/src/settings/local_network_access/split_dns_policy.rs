@@ -15,9 +15,29 @@ pub struct SplitDnsPolicy {
     pub suffixes: Vec<String>,
     pub home_resolver: Option<IpAddr>,
     pub local_rule_id: Option<Uuid>,
-    /// Absent on legacy policies, which select the direct Local path.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home_tunnel: Option<TunnelDnsAssociation>,
+    /// Old policies selected a single path by the presence of a tunnel association.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path_mode: Option<SplitDnsPathMode>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SplitDnsPathMode {
+    Local,
+    Tunnel,
+    Automatic,
+}
+
+impl SplitDnsPathMode {
+    pub fn uses_local(self) -> bool {
+        matches!(self, Self::Local | Self::Automatic)
+    }
+
+    pub fn uses_tunnel(self) -> bool {
+        matches!(self, Self::Tunnel | Self::Automatic)
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
@@ -47,7 +67,7 @@ pub enum SplitDnsPolicyError {
     MissingResolver,
     #[error("enabled split DNS has no association for its selected path")]
     MissingAssociation,
-    #[error("split DNS contains associations for both paths")]
+    #[error("split DNS contains an association outside its selected path")]
     ConflictingAssociations,
     #[error("split DNS references an absent rule or profile")]
     UnknownAssociation,
@@ -57,13 +77,36 @@ pub enum SplitDnsPolicyError {
     UnusableTunnelResolver,
 }
 
+pub fn resolve_effective_split_dns_mode(
+    policy: &SplitDnsPolicy,
+) -> Result<SplitDnsPathMode, SplitDnsPolicyError> {
+    let mode = policy.path_mode.unwrap_or(if policy.home_tunnel.is_some() {
+        SplitDnsPathMode::Tunnel
+    } else {
+        SplitDnsPathMode::Local
+    });
+    if (!mode.uses_local() && policy.local_rule_id.is_some())
+        || (!mode.uses_tunnel() && policy.home_tunnel.is_some())
+    {
+        return Err(SplitDnsPolicyError::ConflictingAssociations);
+    }
+    Ok(mode)
+}
+
 impl SplitDnsPolicy {
-    /// Never grants direct Local authority to a tunnel selection, even for an invalid read.
+    /// An invalid read cannot grant authority to either path.
     pub fn local_association(&self) -> Option<Uuid> {
-        if self.home_tunnel.is_some() {
-            return None;
-        }
-        self.local_rule_id
+        resolve_effective_split_dns_mode(self)
+            .ok()
+            .filter(|mode| mode.uses_local())
+            .and(self.local_rule_id)
+    }
+
+    pub fn tunnel_association(&self) -> Option<TunnelDnsAssociation> {
+        resolve_effective_split_dns_mode(self)
+            .ok()
+            .filter(|mode| mode.uses_tunnel())
+            .and(self.home_tunnel)
     }
 
     pub fn validate(
@@ -75,6 +118,7 @@ impl SplitDnsPolicy {
         // strict normalization contract; loading never replaces invalid strings.
         SuffixMatcher::compile(self.suffixes.iter().map(String::as_str))
             .map_err(|_| SplitDnsPolicyError::InvalidDomain)?;
+        let mode = resolve_effective_split_dns_mode(self)?;
         if !self.enabled {
             return Ok(());
         }
@@ -84,52 +128,60 @@ impl SplitDnsPolicy {
         let resolver = self
             .home_resolver
             .ok_or(SplitDnsPolicyError::MissingResolver)?;
-        if let Some(association) = self.home_tunnel {
-            if self.local_rule_id.is_some() {
-                return Err(SplitDnsPolicyError::ConflictingAssociations);
-            }
-            let id = association
-                .profile_id
+        if mode.uses_local() {
+            let id = self
+                .local_rule_id
                 .ok_or(SplitDnsPolicyError::MissingAssociation)?;
-            let tunnel = tunnels
+            let rule = rules
                 .iter()
-                .find(|tunnel| tunnel.id == id)
+                .find(|rule| rule.id == id)
                 .ok_or(SplitDnsPolicyError::UnknownAssociation)?;
-            // DNS is sent on the private plaintext side, not through the app route classifier.
-            if !tunnel
-                .peer_allowed_ips
-                .iter()
-                .any(|cidr| cidr.contains(resolver))
-            {
+            if !rule.cidrs.iter().any(|cidr| cidr.contains(resolver)) {
                 return Err(SplitDnsPolicyError::ResolverNotCovered);
             }
-            let addresses = &tunnel.addresses;
-            if resolver.is_unspecified()
-                || resolver.is_loopback()
-                || resolver.is_multicast()
-                || resolver == IpAddr::V4(std::net::Ipv4Addr::BROADCAST)
-                || addresses.iter().any(|addr| addr.ip() == resolver)
-                || !addresses
-                    .iter()
-                    .any(|addr| addr.ip().is_ipv4() == resolver.is_ipv4())
-            {
-                return Err(SplitDnsPolicyError::UnusableTunnelResolver);
-            }
-            return Ok(());
         }
-        let id = self
-            .local_rule_id
-            .ok_or(SplitDnsPolicyError::MissingAssociation)?;
-        let rule = rules
-            .iter()
-            .find(|rule| rule.id == id)
-            .ok_or(SplitDnsPolicyError::UnknownAssociation)?;
-        if !rule.cidrs.iter().any(|cidr| cidr.contains(resolver)) {
-            return Err(SplitDnsPolicyError::ResolverNotCovered);
+        if mode.uses_tunnel() {
+            self.validate_tunnel_resolver(tunnels, resolver)?;
         }
         // Rule/master enablement, network identity, permissions and current
         // target/interface collisions are availability/authority checks. Saving
         // a policy never switches a Local rule on or broadens its prefixes.
+        Ok(())
+    }
+
+    fn validate_tunnel_resolver(
+        &self,
+        tunnels: &[HomeTunnel],
+        resolver: IpAddr,
+    ) -> Result<(), SplitDnsPolicyError> {
+        let id = self
+            .home_tunnel
+            .and_then(|association| association.profile_id)
+            .ok_or(SplitDnsPolicyError::MissingAssociation)?;
+        let tunnel = tunnels
+            .iter()
+            .find(|tunnel| tunnel.id == id)
+            .ok_or(SplitDnsPolicyError::UnknownAssociation)?;
+        // DNS is sent on the private plaintext side, not through the app route classifier.
+        if !tunnel
+            .peer_allowed_ips
+            .iter()
+            .any(|cidr| cidr.contains(resolver))
+        {
+            return Err(SplitDnsPolicyError::ResolverNotCovered);
+        }
+        let addresses = &tunnel.addresses;
+        if resolver.is_unspecified()
+            || resolver.is_loopback()
+            || resolver.is_multicast()
+            || resolver == IpAddr::V4(std::net::Ipv4Addr::BROADCAST)
+            || addresses.iter().any(|addr| addr.ip() == resolver)
+            || !addresses
+                .iter()
+                .any(|addr| addr.ip().is_ipv4() == resolver.is_ipv4())
+        {
+            return Err(SplitDnsPolicyError::UnusableTunnelResolver);
+        }
         Ok(())
     }
 
@@ -163,6 +215,7 @@ mod tests {
             home_resolver: Some("10.77.10.53".parse().unwrap()),
             local_rule_id: Some(rule.id),
             home_tunnel: None,
+            path_mode: None,
         }
     }
 
@@ -263,7 +316,51 @@ mod tests {
             dns.validate(rules, std::slice::from_ref(&profile)),
             Err(SplitDnsPolicyError::ConflictingAssociations)
         );
+        assert_eq!(
+            SplitDnsPolicy {
+                enabled: false,
+                ..dns.clone()
+            }
+            .validate(rules, std::slice::from_ref(&profile)),
+            Err(SplitDnsPolicyError::ConflictingAssociations)
+        );
+        for mode in [SplitDnsPathMode::Local, SplitDnsPathMode::Tunnel] {
+            dns.path_mode = Some(mode);
+            assert_eq!(
+                resolve_effective_split_dns_mode(&dns),
+                Err(SplitDnsPolicyError::ConflictingAssociations)
+            );
+            assert_eq!(dns.local_association(), None);
+            assert_eq!(dns.tunnel_association().map(|a| a.profile_id), None);
+        }
+        dns.path_mode = Some(SplitDnsPathMode::Automatic);
+        assert_eq!(dns.local_association(), Some(rules[0].id));
+        assert_eq!(dns.tunnel_association().unwrap().profile_id, Some(id));
+        assert_eq!(dns.validate(rules, std::slice::from_ref(&profile)), Ok(()));
+        assert_eq!(
+            serde_json::from_str::<SplitDnsPolicy>(&serde_json::to_string(&dns).unwrap()).unwrap(),
+            dns
+        );
+        dns.home_resolver = Some("fd77::53".parse().unwrap());
+        assert_eq!(
+            dns.validate(rules, std::slice::from_ref(&profile)),
+            Err(SplitDnsPolicyError::ResolverNotCovered)
+        );
+        dns.home_resolver = Some("10.77.10.53".parse().unwrap());
+        assert_eq!(
+            dns.validate(rules, &[]),
+            Err(SplitDnsPolicyError::UnknownAssociation)
+        );
         dns.local_rule_id = None;
+        assert_eq!(
+            dns.validate(rules, std::slice::from_ref(&profile)),
+            Err(SplitDnsPolicyError::MissingAssociation)
+        );
+        dns.path_mode = None;
+        assert_eq!(
+            resolve_effective_split_dns_mode(&dns),
+            Ok(SplitDnsPathMode::Tunnel)
+        );
         assert_eq!(
             dns.validate(rules, &[]),
             Err(SplitDnsPolicyError::UnknownAssociation)

@@ -15,6 +15,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 
 /** Owns the preview handle from receipt until confirmation, dismissal or teardown. */
@@ -47,6 +48,8 @@ internal class HomeImportSettings(
                 }
             is HomeTunnelAction.ConfirmImport -> confirm(action.requestId)
             is HomeTunnelAction.CancelImport -> cancel(action.requestId)
+            is HomeTunnelAction.UseSplitDns -> useSplitDns(action)
+            is HomeTunnelAction.EditSplitDns -> editSplitDns(action)
         }
     }
 
@@ -87,7 +90,7 @@ internal class HomeImportSettings(
         result: Either<HomeImportError, HomeImportPreview>,
         job: Job,
     ) {
-        val accepts = job.isActive && acceptsPreview(loading.requestId)
+        val accepts = job.isActive && scope.isActive && currentImport(loading.requestId) != null
         result.fold(
             { failure ->
                 if (accepts) editor.value = loading.copy(previewLoading = false, failure = failure)
@@ -116,25 +119,58 @@ internal class HomeImportSettings(
     private fun currentImport(requestId: UUID): HomeTunnelEditor.Import? =
         (editor.value as? HomeTunnelEditor.Import)?.takeIf { it.requestId == requestId }
 
-    private fun acceptsPreview(requestId: UUID) = scope.isActive && currentImport(requestId) != null
+    private fun useSplitDns(action: HomeTunnelAction.UseSplitDns) {
+        val policy =
+            repository.settingsUpdates.value?.localNetworkAccess?.takeIf {
+                it.supportsSplitDnsPathModes && !saving.value
+            } ?: return
+        val current = currentImport(action.requestId)?.takeIf { it.preview != null } ?: return
+        val preview = checkNotNull(current.preview)
+        val draft =
+            current.splitDns
+                ?: if (action.enabled) {
+                    initialSplitDnsDraft(policy, SplitDnsTunnel.from(preview))
+                        .copy(domains = policy.splitDns.suffixes.map(SplitDnsDomainDraft::from))
+                } else null
+        editor.value = current.copy(useSplitDns = action.enabled, splitDns = draft)
+        error.value = null
+    }
+
+    private fun editSplitDns(action: HomeTunnelAction.EditSplitDns) {
+        val current =
+            currentImport(action.requestId)?.takeIf { it.useSplitDns && !saving.value } ?: return
+        val draft = current.splitDns ?: return
+        editor.value = current.copy(splitDns = action.update(draft))
+        error.value = null
+    }
 
     private fun confirm(requestId: UUID) {
         val current = currentImport(requestId)?.takeIf { it.canConfirm && !saving.value } ?: return
         val policy = repository.settingsUpdates.value?.localNetworkAccess ?: return
-        val problem = homeRangeProblem(current.routedPrefixes, policy.rules.flatMap { it.cidrs })
-        if (problem == null) {
-            saveImport(current, checkNotNull(current.preview))
-        } else {
-            error.value = problem.message
+        val preview = checkNotNull(current.preview)
+        val rangeProblem =
+            homeRangeProblem(current.routedPrefixes, policy.rules.flatMap { it.cidrs })
+        val splitDns =
+            current.splitDns?.inlinePolicy(policy.rules, SplitDnsTunnel.from(preview)).takeIf {
+                current.useSplitDns && policy.supportsSplitDnsPathModes
+            }
+        when {
+            rangeProblem != null -> error.value = rangeProblem.message
+            current.useSplitDns && splitDns == null -> error.value = R.string.split_dns_invalid
+            else -> saveImport(current, preview, splitDns)
         }
     }
 
-    private fun saveImport(current: HomeTunnelEditor.Import, preview: HomeImportPreview) {
+    private fun saveImport(
+        current: HomeTunnelEditor.Import,
+        preview: HomeImportPreview,
+        splitDns: SplitDnsPolicy?,
+    ) {
         val routes = current.routedPrefixes.takeUnless { it == preview.routedPrefixes }
         val job =
             changes.save {
                 repository
-                    .confirmHomeImport(HomeImportConfirmation(preview.draft, routes))
+                    .confirmHomeImport(HomeImportConfirmation(preview.draft, routes, splitDns))
                     .fold(
                         { failure ->
                             if (currentImport(current.requestId) != null) {

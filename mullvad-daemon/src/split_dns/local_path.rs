@@ -3,7 +3,11 @@
 use std::{io, net::SocketAddr, sync::Arc};
 
 use hickory_proto::op::{DnsResponse, Message};
-use talpid_lan_forwarder::Transport;
+#[cfg(any(target_os = "android", test))]
+use mullvad_types::settings::local_network_access::split_dns::{
+    SplitDnsPathMode, TunnelDnsAssociation,
+};
+use talpid_lan_forwarder::{Refused, Transport};
 use talpid_types::relay_flow::RelayBufferAllocator;
 
 use crate::local_delivery::{
@@ -47,23 +51,44 @@ impl LocalHomeDnsPath {
         self.tunnel = Some(tunnel);
         self
     }
+
+    #[cfg(any(target_os = "android", test))]
+    fn pin_configured(
+        &self,
+        input: &DnsInput,
+        client: SocketAddr,
+        protocol: Protocol,
+        pin_tunnel: impl FnOnce(
+            TunnelDnsAssociation,
+            std::net::IpAddr,
+        ) -> Result<Box<dyn HomeDnsQuery>, ExchangeError>,
+    ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
+        let (mode, association, resolver) = input.tunnel()?;
+        if mode == SplitDnsPathMode::Automatic {
+            match self.local_grant(input, client, protocol) {
+                Ok(grant) => return Some(self.local_query(grant)),
+                Err(Refused::Denied) => {}
+                Err(error) => return Some(Err(local_refusal(error))),
+            }
+        }
+        Some(pin_tunnel(association, resolver))
+    }
+
     #[cfg(target_os = "android")]
-    fn pin_tunnel(
+    fn pin(
         &self,
         input: &DnsInput,
         client: SocketAddr,
         capture: &talpid_types::relay_flow::RelayCapture,
         protocol: Protocol,
     ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
-        let (association, resolver) = input.tunnel()?;
-        Some((|| {
+        self.pin_configured(input, client, protocol, |association, resolver| {
             let scope = input.scope();
             if !scope.current() || scope.source() != client.ip() {
                 return Err(ExchangeError::Closed);
             }
             // Do not take Home intent while holding DeliveryAuthority inputs
             // or the scope fence: committed publication takes the reverse order.
-            let resolver = resolver.ok_or(ExchangeError::Closed)?;
             let lease = self
                 .tunnel
                 .as_ref()
@@ -84,8 +109,38 @@ impl LocalHomeDnsPath {
                 buffers: self.buffers.clone(),
                 _storage: storage,
             }) as Box<dyn HomeDnsQuery>)
-        })())
+        })
     }
+
+    fn local_grant(
+        &self,
+        input: &DnsInput,
+        client: SocketAddr,
+        protocol: Protocol,
+    ) -> Result<HomeDnsGrant, Refused> {
+        let transport = match protocol {
+            Protocol::Udp => Transport::Udp,
+            Protocol::Tcp => Transport::Tcp,
+        };
+        self.authority
+            .home_dns_authorize_configured(input, client, transport, &*self.buffers)
+    }
+
+    fn local_query(&self, grant: HomeDnsGrant) -> Result<Box<dyn HomeDnsQuery>, ExchangeError> {
+        // Owner closure and resource admission are checked before issuing a lease,
+        // not delayed until the consumer first polls its exchange future.
+        let runtime = self.io.runtime(self.authority.clone(), grant.clone())?;
+        Ok(Box::new(LocalQuery {
+            authority: self.authority.clone(),
+            grant,
+            io: self.io.clone(),
+            runtime,
+        }))
+    }
+}
+
+fn local_refusal(error: Refused) -> ExchangeError {
+    io::Error::other(format!("Home path refused: {error:?}")).into()
 }
 
 impl HomeDnsPath for LocalHomeDnsPath {
@@ -96,7 +151,7 @@ impl HomeDnsPath for LocalHomeDnsPath {
         client: SocketAddr,
         capture: &talpid_types::relay_flow::RelayCapture,
     ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
-        self.pin_tunnel(input, client, capture, Protocol::Udp)
+        self.pin(input, client, capture, Protocol::Udp)
     }
 
     #[cfg(target_os = "android")]
@@ -106,7 +161,7 @@ impl HomeDnsPath for LocalHomeDnsPath {
         client: SocketAddr,
         capture: &talpid_types::relay_flow::RelayCapture,
     ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
-        self.pin_tunnel(input, client, capture, Protocol::Tcp)
+        self.pin(input, client, capture, Protocol::Tcp)
     }
 
     fn authorize(
@@ -115,23 +170,10 @@ impl HomeDnsPath for LocalHomeDnsPath {
         client: SocketAddr,
         protocol: Protocol,
     ) -> Result<Box<dyn HomeDnsQuery>, ExchangeError> {
-        let transport = match protocol {
-            Protocol::Udp => Transport::Udp,
-            Protocol::Tcp => Transport::Tcp,
-        };
         let grant = self
-            .authority
-            .home_dns_authorize_configured(input, client, transport, &*self.buffers)
-            .map_err(|error| io::Error::other(format!("Home path refused: {error:?}")))?;
-        // Owner closure and resource admission are checked before issuing a lease,
-        // not delayed until the consumer first polls its exchange future.
-        let runtime = self.io.runtime(self.authority.clone(), grant.clone())?;
-        Ok(Box::new(LocalQuery {
-            authority: self.authority.clone(),
-            grant,
-            io: self.io.clone(),
-            runtime,
-        }))
+            .local_grant(input, client, protocol)
+            .map_err(local_refusal)?;
+        self.local_query(grant)
     }
 
     fn close(&self) -> PathFuture<'_, io::Result<()>> {
@@ -212,6 +254,10 @@ struct LocalQuery {
 }
 
 impl HomeDnsQuery for LocalQuery {
+    fn retry_on_pinned_lease(&self) -> bool {
+        false
+    }
+
     fn current(&self) -> bool {
         self.runtime.current() && self.authority.home_dns_current(&self.grant)
     }

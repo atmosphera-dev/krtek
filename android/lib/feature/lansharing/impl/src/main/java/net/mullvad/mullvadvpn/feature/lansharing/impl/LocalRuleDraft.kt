@@ -105,6 +105,7 @@ data class LocalEditorState(
      * Exact displayed rule; null means this editor creates a new rule. Never rebased on conflict.
      */
     val original: LocalRuleDraft? = null,
+    val repairingSplitDns: Boolean = false,
 ) : Parcelable {
     val dirty: Boolean
         get() = draft != null && draft != baseline

@@ -17,6 +17,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.SplitDnsDomain
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
 import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import org.junit.jupiter.api.AfterEach
@@ -77,17 +78,27 @@ class SplitDnsDraftTest {
     }
 
     @Test
-    fun `should deduplicate advisory canonical identities without removing overlaps`() {
+    fun `should flag repeated canonical identities without rejecting overlaps`() {
         val draft =
             SplitDnsDraft.from(policy).copy(domains = rows("HOME.", ".home", "nas.home", "home"))
-        assertEquals(listOf("home.", "nas.home."), draft.policy(listOf(rule))?.suffixes)
+        assertEquals(
+            R.string.split_dns_duplicate_domain,
+            draft.problem(LocalNetworkAccess(rules = listOf(rule))),
+        )
+        assertNull(draft.policy(listOf(rule)))
+        assertEquals(
+            listOf("home.", "nas.home."),
+            draft.copy(domains = rows(".home", "nas.home")).policy(listOf(rule))?.suffixes,
+        )
         assertEquals(listOf("HOME.", ".home", "nas.home", "home"), draft.domains.map { it.text })
     }
 
     @Test
-    fun `should reject empty and invalid rows rather than silently drop them`() {
+    fun `should omit presentation blank and retain invalid text for correction`() {
         val draft = SplitDnsDraft.from(policy)
-        for (invalid in listOf("", " ", "*.home", "https://home/")) {
+        assertEquals(policy, draft.copy(domains = rows("home", "")).policy(listOf(rule)))
+        assertFalse(SplitDnsEditorState(draft.copy(domains = rows("home", "")), draft).dirty)
+        for (invalid in listOf(" ", "*.home", "https://home/")) {
             assertNull(draft.copy(domains = rows("home", invalid)).policy(listOf(rule)))
         }
     }
@@ -170,7 +181,9 @@ class SplitDnsDraftTest {
         val current = LocalNetworkAccess(homeTunnels = listOf(home))
         val homePolicy =
             policy.copy(localRuleId = null, homeTunnel = HomeTunnelDnsAssociation(home.id))
-        val draft = SplitDnsDraft.from(policy).selectHomeTunnel(home.id)
+        val draft =
+            SplitDnsDraft.from(policy)
+                .selectPath(SplitDnsPathMode.Tunnel, home.id.toString(), false)
 
         assertNull(draft.localRuleId)
         assertEquals(homePolicy, draft.replacement(current)?.splitDns)
@@ -187,9 +200,12 @@ class SplitDnsDraftTest {
         val current = LocalNetworkAccess(splitDns = saved)
         val draft = SplitDnsDraft.from(saved)
 
-        assertTrue(draft.viaHomeTunnel)
+        assertEquals(SplitDnsPathMode.Tunnel, draft.path)
         assertEquals(saved, draft.replacement(current)?.splitDns)
-        assertNotEquals(saved, draft.selectLocal().replacement(current)?.splitDns)
+        assertNotEquals(
+            saved,
+            draft.selectPath(SplitDnsPathMode.Local, null, false).replacement(current)?.splitDns,
+        )
     }
 
     @Test
@@ -201,16 +217,86 @@ class SplitDnsDraftTest {
             LocalNetworkAccess(rules = listOf(rule), splitDns = saved, homeTunnels = listOf(home))
         val draft = SplitDnsDraft.from(saved)
 
-        assertTrue(draft.viaHomeTunnel)
+        assertEquals(SplitDnsPathMode.Tunnel, draft.path)
         assertEquals(home.id.toString(), draft.homeTunnelId)
         assertEquals(rule.id.toString(), draft.localRuleId)
         assertNull(draft.replacement(current))
         assertEquals(R.string.split_dns_conflicting_paths, draft.problem(current))
-        assertEquals(policy, draft.selectLocal().replacement(current)?.splitDns)
+        assertEquals(
+            policy,
+            draft.selectPath(SplitDnsPathMode.Local, null, false).replacement(current)?.splitDns,
+        )
         assertEquals(
             saved.copy(localRuleId = null),
-            draft.selectHomeTunnel(home.id).replacement(current)?.splitDns,
+            draft
+                .selectPath(SplitDnsPathMode.Tunnel, home.id.toString(), false)
+                .replacement(current)
+                ?.splitDns,
         )
+    }
+
+    @Test
+    fun `should initialize each setup and prefer a resolver covered by both paths`() {
+        val home =
+            homeTunnel().let {
+                it.copy(
+                    peer = it.peer.copy(allowedIps = listOf("0.0.0.0/0")),
+                    network =
+                        it.network.copy(
+                            dnsServers =
+                                listOf("router.home", "10.0.0.2", "10.0.0.1", "192.168.1.1")
+                        ),
+                )
+            }
+        val empty = LocalNetworkAccess(supportsSplitDnsPathModes = true)
+        val onlyLocal = empty.copy(rules = listOf(rule))
+        val onlyTunnel = empty.copy(homeTunnels = listOf(home))
+        val both = onlyLocal.copy(homeTunnels = listOf(home))
+        assertEquals(emptyList(), splitDnsPaths(false, false))
+        assertFalse(initialSplitDnsDraft(empty).enabled)
+        assertEquals(SplitDnsPathMode.Local, initialSplitDnsDraft(onlyLocal).path)
+        assertEquals(rule.id.toString(), initialSplitDnsDraft(onlyLocal).localRuleId)
+        assertEquals(SplitDnsPathMode.Tunnel, initialSplitDnsDraft(onlyTunnel).path)
+        assertEquals("10.0.0.1", initialSplitDnsDraft(onlyTunnel).homeResolver)
+        val automatic = initialSplitDnsDraft(both)
+        assertEquals(SplitDnsPathMode.Automatic, automatic.path)
+        assertEquals("192.168.1.1", automatic.homeResolver)
+        assertEquals(rule.id.toString(), automatic.selectedLocalRuleId(both.rules))
+        assertEquals(emptyList(), automatic.domains)
+        assertEquals(
+            listOf(SplitDnsPathMode.Automatic, SplitDnsPathMode.Tunnel),
+            splitDnsPaths(true, true, importing = true),
+        )
+    }
+
+    @Test
+    fun `should require a choice when rules overlap and retain an explicit unmatched rule`() {
+        val second = rule.copy(id = UUID.randomUUID())
+        val resolver = HomeDnsResolver.parse("192.168.1.1")
+        val rules = listOf(rule, second)
+        assertEquals(emptyList(), matchingLocalRulesForResolver(rules, null))
+        assertEquals(rules, matchingLocalRulesForResolver(rules, resolver))
+        val initial =
+            initialSplitDnsDraft(LocalNetworkAccess(rules = rules))
+                .copy(homeResolver = "192.168.1.1", domains = rows("home"))
+        assertNull(initial.selectedLocalRuleId(rules))
+        val explicit = initial.copy(localRuleId = second.id.toString(), explicitLocalRule = true)
+        assertEquals(second.id.toString(), explicit.selectedLocalRuleId(listOf(rule)))
+        assertNull(explicit.policy(listOf(rule)))
+    }
+
+    @Test
+    fun `should keep existing range row identity when pasting multiple CIDRs`() {
+        val original = RepeatedFieldRow("original", "")
+        val tail = RepeatedFieldRow("tail", "10.0.0.0/24")
+        val pasted = splitLocalRanges("192.168.1.0/24, bad\n172.16.4.0/24")
+        val values = replaceRepeatedField(listOf(original, tail), 0, pasted)
+        assertEquals(
+            listOf("192.168.1.0/24", "bad", "172.16.4.0/24", tail.text),
+            values.map { it.text },
+        )
+        assertEquals(original.id, values.first().id)
+        assertEquals(tail, values.last())
     }
 
     @Test

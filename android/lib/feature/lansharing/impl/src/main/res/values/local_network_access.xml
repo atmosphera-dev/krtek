@@ -56,7 +56,6 @@
     <string name="local_access_any_network">Any Wi-Fi or wired network</string>
     <string name="local_access_wifi">Wi-Fi: %s</string>
     <string name="local_access_name">Name</string>
-    <string name="local_access_addresses">Local addresses</string>
     <string name="local_access_addresses_help">Use local ranges such as 192.168.1.0/24. Separate
     ranges with commas.</string>
     <string name="local_access_wifi_names">Wi-Fi names (optional)</string>

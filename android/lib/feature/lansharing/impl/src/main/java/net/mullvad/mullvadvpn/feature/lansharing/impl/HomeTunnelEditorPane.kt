@@ -18,6 +18,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
+import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionFooter
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
@@ -33,6 +36,7 @@ internal fun HomeTunnelEditorPane(
     onAction: (HomeTunnelAction) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier,
+    policy: LocalNetworkAccess = LocalNetworkAccess(),
 ) {
     when (editor) {
         is HomeTunnelEditor.Import ->
@@ -45,8 +49,10 @@ internal fun HomeTunnelEditorPane(
                         modifier = modifier,
                         title = null,
                         save = R.string.home_tunnel_save,
-                        error = editor.failure?.message() ?: error,
-                        canSave = editor.canConfirm && !saving,
+                        error =
+                            editor.failure?.let { R.string.home_tunnel_save_settings_failed }
+                                ?: error,
+                        canSave = canSaveHomeImport(editor, policy),
                         canCancel = !saving,
                         onSave = { onAction(HomeTunnelAction.ConfirmImport(editor.requestId)) },
                         onCancel = onClose,
@@ -62,6 +68,7 @@ internal fun HomeTunnelEditorPane(
                                     preview.routedPrefixes.isEmpty()
                                 },
                         )
+                        HomeImportSplitDns(editor, policy, !saving, onAction)
                         if (preview.ignored.isNotEmpty()) {
                             HomeDetails(
                                 R.string.home_tunnel_unsupported,
@@ -109,6 +116,55 @@ internal fun HomeTunnelEditorPane(
             }
         }
     }
+}
+
+internal fun canSaveHomeImport(
+    editor: HomeTunnelEditor.Import,
+    policy: LocalNetworkAccess,
+): Boolean {
+    val preview = editor.preview ?: return false
+    return editor.canConfirm &&
+        homeRangeProblem(editor.routedPrefixes, policy.rules.flatMap { it.cidrs }) == null &&
+        (!editor.useSplitDns ||
+            policy.supportsSplitDnsPathModes &&
+                editor.splitDns?.inlinePolicy(policy.rules, SplitDnsTunnel.from(preview)) != null)
+}
+
+@Composable
+private fun HomeImportSplitDns(
+    editor: HomeTunnelEditor.Import,
+    policy: LocalNetworkAccess,
+    enabled: Boolean,
+    onAction: (HomeTunnelAction) -> Unit,
+) {
+    val preview = editor.preview?.takeIf { policy.supportsSplitDnsPathModes } ?: return
+    ListGroup {
+        SwitchListItem(
+            title = stringResource(R.string.home_tunnel_use_split_dns),
+            position = Position.Middle,
+            isToggled = editor.useSplitDns,
+            isEnabled = enabled,
+            testTag = "home_tunnel_use_split_dns",
+            onCellClicked = { onAction(HomeTunnelAction.UseSplitDns(editor.requestId, it)) },
+        )
+    }
+    val draft = editor.splitDns?.takeIf { editor.useSplitDns } ?: return
+    if (policy.splitDns != SplitDnsPolicy()) {
+        ScreenDescription(
+            stringResource(R.string.home_tunnel_update_split_dns),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    SplitDnsEditorControls(
+        draft = draft,
+        rules = policy.rules,
+        tunnel = SplitDnsTunnel.from(preview),
+        options =
+            splitDnsPaths(hasTunnel = true, hasLocal = policy.rules.isNotEmpty(), importing = true),
+        enabled = enabled,
+        turnsOn = true,
+        onUpdate = { onAction(HomeTunnelAction.EditSplitDns(editor.requestId, it)) },
+    )
 }
 
 @Composable
@@ -177,11 +233,6 @@ private fun HomeReviewDetails(preview: HomeImportPreview) {
                 preview.network.dnsServers + preview.network.dnsSearch,
             )
         }
-        ScreenDescription(
-            stringResource(R.string.home_tunnel_imported_dns_help),
-            Modifier.padding(horizontal = Dimens.mediumPadding),
-            style = MaterialTheme.typography.bodyMedium,
-        )
     }
 }
 
