@@ -100,7 +100,7 @@ class ToolRunnersTest {
     }
 
     @Test
-    fun `DNS status should distinguish a local refusal from a wire SERVFAIL`() {
+    fun `dns status should distinguish a local refusal from a wire SERVFAIL`() {
         val route = ToolRoute(kind = ToolRouteKind.SYSTEM_DNS)
         val answer =
             DnsCheckAnswer(
