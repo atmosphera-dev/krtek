@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">หากคุณมีปัญหาใดๆ</string>
     <string name="import_override_textfield_placeholder">วางหรือพิมพ์โอเวอร์ไรด์เพื่อนำเข้า</string>
     <string name="import_overrides_bottom_sheet_override_warning">การนำเข้าโอเวอร์ไรด์ใหม่ อาจแทนที่โอเวอร์ไรด์ที่นำเข้าก่อนหน้านี้</string>
-    <string name="import_overrides_empty_text_error">โปรดป้อนข้อความสำหรับแก้ไขที่อยู่ IP</string>
     <string name="import_overrides_import">นำเข้า</string>
     <string name="import_overrides_text_title">นำเข้าผ่านข้อความ</string>
     <string name="in_app_products_unavailable">ผลิตภัณฑ์ในแอปไม่พร้อมใช้งาน โปรดตรวจสอบให้แน่ใจว่าคุณมี Google Play เวอร์ชันล่าสุด</string>

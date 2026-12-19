@@ -252,7 +252,6 @@
     <string name="if_you_have_any_issues">اگر مشکلی دارید</string>
     <string name="import_override_textfield_placeholder">جایگزینی‌هایی را که می‌خواهید وارد کنید، جایگذاری کنید یا بنویسید</string>
     <string name="import_overrides_bottom_sheet_override_warning">وارد کردن جایگزین‌های جدید ممکن است جایگزین برخی از جایگزین‌های قبلاً وارد شده شود.</string>
-    <string name="import_overrides_empty_text_error">لطفاً متن جایگزین IP را وارد کنید</string>
     <string name="import_overrides_import">وارد کردن</string>
     <string name="import_overrides_text_title">وارد کردن از طریق متن</string>
     <string name="in_app_products_unavailable">محصولات درون‌اپلیکیشنی در دسترس نیستند، لطفاً مطمئن شوید آخرین نسخهٔ Google Play را نصب کرده‌اید.</string>

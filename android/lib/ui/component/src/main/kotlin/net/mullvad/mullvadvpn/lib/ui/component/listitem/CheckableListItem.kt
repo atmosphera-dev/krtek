@@ -8,12 +8,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import net.mullvad.mullvadvpn.lib.ui.component.preview.PreviewColumn
 import net.mullvad.mullvadvpn.lib.ui.component.toAnnotatedString
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Checkbox
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemClickArea
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemColors
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.designsystem.paddingStart
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 
 @Composable
@@ -87,10 +92,14 @@ fun CheckableListItem(
     isChecked: Boolean,
     isEnabled: Boolean = true,
     onCheckedChange: (isChecked: Boolean) -> Unit,
+    colors: ListItemColors = ListItemDefaults.colors(),
+    mainClickArea: ListItemClickArea = ListItemClickArea.All,
+    hierarchyIndent: Dp = hierarchy.paddingStart,
     trailingContent: @Composable ((BoxScope.() -> Unit))? = null,
 ) {
     MullvadListItem(
         modifier = modifier,
+        colors = colors,
         leadingContent = {
             Checkbox(
                 modifier = Modifier.padding(end = Dimens.smallPadding),
@@ -109,6 +118,8 @@ fun CheckableListItem(
         hierarchy = hierarchy,
         isEnabled = isEnabled,
         onClick = { onCheckedChange(!isChecked) },
+        mainClickArea = mainClickArea,
+        hierarchyIndent = hierarchyIndent,
         trailingContent = trailingContent,
     )
 }

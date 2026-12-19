@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">Jeśli napotkasz jakiekolwiek problemy</string>
     <string name="import_override_textfield_placeholder">Wklej lub wpisz zastąpienia do zaimportowania</string>
     <string name="import_overrides_bottom_sheet_override_warning">Wskutek importu nowych zastąpień zastąpione mogą zostać niektóre wcześniej zaimportowane zastąpienia.</string>
-    <string name="import_overrides_empty_text_error">Wprowadź tekst zastępujący adres IP</string>
     <string name="import_overrides_import">Importuj</string>
     <string name="import_overrides_text_title">Import tekstowy</string>
     <string name="in_app_products_unavailable">Produkty w aplikacji są niedostępne. Upewnij się, że masz najnowszą wersję Google Play.</string>

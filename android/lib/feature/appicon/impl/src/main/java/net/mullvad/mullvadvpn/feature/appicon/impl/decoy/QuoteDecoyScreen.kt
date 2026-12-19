@@ -46,6 +46,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.OutlinedPanel
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.TopBarTextAction
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
@@ -199,10 +200,11 @@ internal fun QuoteEditor(onBack: () -> Unit) {
         appBarTitle = stringResource(R.string.decoy_edit_quotes),
         navigationIcon = { NavigateBackIconButton(onNavigateBack = back, enabled = !state.saving) },
         actions = {
-            PrimaryTextButton(
+            TopBarTextAction(
                 text = stringResource(R.string.save),
                 onClick = { viewModel.save(onBack) },
-                isEnabled = state.dirty && !state.saving,
+                enabled = state.dirty,
+                busy = state.saving,
             )
         },
     ) { modifier ->
@@ -252,6 +254,7 @@ internal fun QuoteEditor(onBack: () -> Unit) {
                 onBack()
             },
             onDismiss = { confirmDiscard = false },
+            destructive = true,
         )
     }
 }

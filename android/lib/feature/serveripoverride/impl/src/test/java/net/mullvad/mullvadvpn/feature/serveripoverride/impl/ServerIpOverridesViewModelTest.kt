@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
-import arrow.core.left
 import arrow.core.right
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -23,7 +22,6 @@ import net.mullvad.mullvadvpn.feature.serveripoverride.api.ServerIpOverrideNavKe
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
 import net.mullvad.mullvadvpn.lib.model.RelayOverride
-import net.mullvad.mullvadvpn.lib.model.SettingsPatchError
 import net.mullvad.mullvadvpn.lib.repository.RelayOverridesRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -76,32 +74,6 @@ class ServerIpOverridesViewModelTest {
     }
 
     @Test
-    fun `when import is finished we should get side effect`() = runTest {
-        // Arrange
-        val mockkResult: SettingsPatchError = mockk()
-        coEvery { mockRelayOverridesRepository.applySettingsPatch(TEXT_INPUT) } returns
-            mockkResult.left()
-
-        // Act, Assert
-        viewModel.uiSideEffect.test {
-            viewModel.importText(TEXT_INPUT)
-            assertEquals(ServerIpOverridesUiSideEffect.ImportResult(mockkResult), awaitItem())
-        }
-    }
-
-    @Test
-    fun `ensure import text invokes repository`() = runTest {
-        // Arrange
-        coEvery { mockRelayOverridesRepository.applySettingsPatch(TEXT_INPUT) } returns Unit.right()
-
-        // Act
-        viewModel.importText(TEXT_INPUT)
-
-        // Assert
-        coVerify { mockRelayOverridesRepository.applySettingsPatch(TEXT_INPUT) }
-    }
-
-    @Test
     fun `ensure import file invokes repository`() = runTest {
         // Arrange
         val uri: Uri = mockk()
@@ -111,10 +83,11 @@ class ServerIpOverridesViewModelTest {
         coEvery { mockRelayOverridesRepository.applySettingsPatch(TEXT_INPUT) } returns Unit.right()
 
         // Act
-        viewModel.importFile(uri)
-
-        // Assert
-        coVerify { mockRelayOverridesRepository.applySettingsPatch(TEXT_INPUT) }
+        viewModel.uiSideEffect.test {
+            viewModel.importFile(uri)
+            assertEquals(ServerIpOverridesUiSideEffect.ImportResult(null), awaitItem())
+            coVerify { mockRelayOverridesRepository.applySettingsPatch(TEXT_INPUT) }
+        }
     }
 
     companion object {

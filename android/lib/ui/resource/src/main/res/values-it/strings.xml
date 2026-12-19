@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">In caso di problemi</string>
     <string name="import_override_textfield_placeholder">Incolla o scrivi le sovrascritture da importare</string>
     <string name="import_overrides_bottom_sheet_override_warning">L\'importazione di nuove sovrascritture potrebbe sostituire alcune sovrascritture precedentemente importate.</string>
-    <string name="import_overrides_empty_text_error">Inserisci un testo di sovrascrittura IP</string>
     <string name="import_overrides_import">Importa</string>
     <string name="import_overrides_text_title">Importa tramite testo</string>
     <string name="in_app_products_unavailable">Prodotti in-app non disponibili. Assicurati di disporre della versione più recente di Google Play.</string>

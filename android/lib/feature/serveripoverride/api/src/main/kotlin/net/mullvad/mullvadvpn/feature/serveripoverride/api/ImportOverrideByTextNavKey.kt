@@ -6,4 +6,4 @@ import net.mullvad.mullvadvpn.core.NavResult
 
 @Parcelize data object ImportOverrideByTextNavKey : NavKey2
 
-@Parcelize data class ImportOverrideByTextNavResult(val text: String) : NavResult
+@Parcelize data object ImportOverrideByTextNavResult : NavResult

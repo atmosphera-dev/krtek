@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">Если у вас возникают проблемы</string>
     <string name="import_override_textfield_placeholder">Вставьте или напишите переопределения для импорта</string>
     <string name="import_overrides_bottom_sheet_override_warning">Импорт новых переопределений может заменить некоторые ранее импортированные переопределения.</string>
-    <string name="import_overrides_empty_text_error">Введите текст для переопределения IP-адреса</string>
     <string name="import_overrides_import">Импортировать</string>
     <string name="import_overrides_text_title">Импортировать через текст</string>
     <string name="in_app_products_unavailable">Встроенные покупки недоступны — убедитесь, что у вас установлена последняя версия Google Play.</string>

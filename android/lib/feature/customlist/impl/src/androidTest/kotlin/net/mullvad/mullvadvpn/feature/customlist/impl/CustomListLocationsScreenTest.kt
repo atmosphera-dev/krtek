@@ -1,6 +1,8 @@
 package net.mullvad.mullvadvpn.feature.customlist.impl
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -180,6 +182,10 @@ class CustomListLocationsScreenTest {
 
         // Assert
         verify { mockedSearchTermInput.invoke(mockSearchString) }
+        onNodeWithContentDescription("Clear search").performClick()
+        verify(exactly = 1) { mockedSearchTermInput.invoke("") }
+        onNodeWithContentDescription("Clear search").assertDoesNotExist()
+        onNodeWithTag(CUSTOM_LIST_LOCATIONS_SEARCH_INPUT_TEST_TAG).assertIsFocused()
     }
 
     @Test
@@ -205,7 +211,7 @@ class CustomListLocationsScreenTest {
         )
 
         // Assert
-        onNodeWithText(EMPTY_SEARCH.format(mockSearchString)).assertExists()
+        onNodeWithText("No locations found").assertExists()
     }
 
     @Test
@@ -276,8 +282,6 @@ class CustomListLocationsScreenTest {
     companion object {
         const val ADD_LOCATIONS_TEXT = "Add locations"
         const val EDIT_LOCATIONS_TEXT = "Edit locations"
-        const val SEARCH_PLACEHOLDER = "Search for..."
-        const val EMPTY_SEARCH = "No result for \"%s\", please try a different search"
         const val NO_MATCHING_SERVERS_FOUNDS = "No matching servers found."
     }
 }

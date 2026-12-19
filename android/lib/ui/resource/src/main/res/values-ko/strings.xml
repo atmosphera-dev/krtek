@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">문제가 있는 경우</string>
     <string name="import_override_textfield_placeholder">가져올 재정의를 붙여넣거나 작성하세요</string>
     <string name="import_overrides_bottom_sheet_override_warning">새로운 재정의를 가져오면 이전에 가져온 일부 재정의가 교체될 수 있습니다.</string>
-    <string name="import_overrides_empty_text_error">IP 재정의 텍스트를 입력하세요</string>
     <string name="import_overrides_import">가져오기</string>
     <string name="import_overrides_text_title">텍스트를 통해 가져오기</string>
     <string name="in_app_products_unavailable">인앱 제품을 사용할 수 없습니다. Google Play의 최신 버전을 사용 중인지 확인해 주세요.</string>

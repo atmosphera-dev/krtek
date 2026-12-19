@@ -6,34 +6,25 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,12 +50,13 @@ import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
 import net.mullvad.mullvadvpn.lib.model.FeatureIndicator
 import net.mullvad.mullvadvpn.lib.model.SettingsPatchError
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarOverflowMenu
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateCloseIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.ServerIpOverridesListItem
-import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadSnackbar
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.VariantButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.SERVER_IP_OVERRIDE_COLUMN_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SERVER_IP_OVERRIDE_IMPORT_TEST_TAG
@@ -73,8 +65,8 @@ import net.mullvad.mullvadvpn.lib.ui.tag.SERVER_IP_OVERRIDE_MORE_VERT_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SERVER_IP_OVERRIDE_RESET_OVERRIDES_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
-import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaDisabled
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
+import net.mullvad.mullvadvpn.lib.ui.theme.color.menuItemColors
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -114,7 +106,7 @@ fun SharedTransitionScope.ServerIpOverrides(
             is ServerIpOverridesUiSideEffect.ImportResult ->
                 launch {
                     snackbarHostState.showSnackbarImmediately(
-                        message = sideEffect.error.toString(resources),
+                        message = sideEffect.error.toMessage(resources),
                         actionLabel = null,
                     )
                 }
@@ -132,7 +124,14 @@ fun SharedTransitionScope.ServerIpOverrides(
 
     val scope = rememberCoroutineScope()
 
-    resultStore.consumeResult<ImportOverrideByTextNavResult> { vm.importText(it.text) }
+    resultStore.consumeResult<ImportOverrideByTextNavResult> {
+        scope.launch {
+            snackbarHostState.showSnackbarImmediately(
+                message = resources.getString(R.string.settings_patch_success),
+                actionLabel = null,
+            )
+        }
+    }
 
     resultStore.consumeResult<ImportOverrideByFileNavResult> {
         openFileLauncher.launch(SUPPORTED_SERVER_IP_OVERRIDE_FILE_TYPES)
@@ -188,7 +187,7 @@ fun ServerIpOverridesScreen(
         modifier = modifier,
         navigationIcon = {
             if (state.isModal()) {
-                NavigateCloseIconButton(onBackClick)
+                NavigateCloseIconButton(onNavigateClose = onBackClick)
             } else {
                 unlessIsDetail { NavigateBackIconButton(onNavigateBack = onBackClick) }
             }
@@ -198,6 +197,17 @@ fun ServerIpOverridesScreen(
                 overridesActive = state.contentOrNull()?.overridesActive,
                 onInfoClick = onInfoClick,
                 onResetOverridesClick = onResetOverridesClick,
+            )
+        },
+        snackbarHostState = snackbarHostState,
+        bottomBar = {
+            VariantButton(
+                onClick = { onImportClick(state.contentOrNull()?.overridesActive == true) },
+                text = stringResource(R.string.import_overrides_import),
+                modifier =
+                    Modifier.navigationBarsPadding()
+                        .padding(horizontal = Dimens.sideMarginNew, vertical = Dimens.mediumPadding)
+                        .testTag(SERVER_IP_OVERRIDE_IMPORT_TEST_TAG),
             )
         },
     ) { contentModifier ->
@@ -215,16 +225,6 @@ fun ServerIpOverridesScreen(
                     .padding(horizontal = Dimens.sideMarginNew)
         ) {
             ServerIpOverridesListItem(active = state.contentOrNull()?.overridesActive)
-
-            Spacer(modifier = Modifier.weight(1f))
-            SnackbarHost(hostState = snackbarHostState) { MullvadSnackbar(snackbarData = it) }
-            PrimaryButton(
-                onClick = { onImportClick(state.contentOrNull()?.overridesActive == true) },
-                text = stringResource(R.string.import_overrides_import),
-                modifier =
-                    Modifier.padding(bottom = Dimens.screenBottomMargin)
-                        .testTag(SERVER_IP_OVERRIDE_IMPORT_TEST_TAG),
-            )
         }
     }
 }
@@ -235,35 +235,24 @@ private fun TopBarActions(
     onInfoClick: () -> Unit,
     onResetOverridesClick: () -> Unit,
 ) {
-    var showMenu by remember { mutableStateOf(false) }
-    InfoIconButton(
+    TopBarIconAction(
+        icon = Icons.Rounded.Info,
+        contentDescription = stringResource(R.string.info),
         onClick = onInfoClick,
         modifier = Modifier.testTag(SERVER_IP_OVERRIDE_INFO_TEST_TAG),
     )
-    IconButton(
-        onClick = { showMenu = !showMenu },
+    TopBarOverflowMenu(
+        contentDescription = stringResource(R.string.more_options),
         modifier = Modifier.testTag(SERVER_IP_OVERRIDE_MORE_VERT_TEST_TAG),
-    ) {
-        Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = null)
-    }
-    DropdownMenu(
-        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer),
-        expanded = showMenu,
-        onDismissRequest = { showMenu = false },
-    ) {
+    ) { close ->
         DropdownMenuItem(
             text = { Text(text = stringResource(R.string.server_ip_overrides_reset)) },
             onClick = {
-                showMenu = false
+                close()
                 onResetOverridesClick()
             },
             enabled = overridesActive == true,
-            colors =
-                MenuDefaults.itemColors(
-                    leadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledLeadingIconColor =
-                        MaterialTheme.colorScheme.onPrimary.copy(alpha = AlphaDisabled),
-                ),
+            colors = menuItemColors,
             leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
             modifier = Modifier.testTag(SERVER_IP_OVERRIDE_RESET_OVERRIDES_TEST_TAG),
         )
@@ -276,7 +265,7 @@ private fun Lc<Boolean, ServerIpOverridesUiState>.isModal(): Boolean =
         is Lc.Content -> this.value.isModal
     }
 
-private fun SettingsPatchError?.toString(resources: Resources) =
+internal fun SettingsPatchError?.toMessage(resources: Resources) =
     when (this) {
         SettingsPatchError.DeserializePatched ->
             resources.getString(R.string.patch_not_matching_specification)
@@ -292,19 +281,3 @@ private fun SettingsPatchError?.toString(resources: Resources) =
             resources.getString(R.string.settings_patch_error_recursion_limit)
         null -> resources.getString(R.string.settings_patch_success)
     }
-
-@Composable
-private fun InfoIconButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    contentDescription: String? = null,
-    iconTint: Color = MaterialTheme.colorScheme.onPrimary,
-) {
-    IconButton(modifier = modifier, onClick = onClick) {
-        Icon(
-            imageVector = Icons.Rounded.Info,
-            contentDescription = contentDescription,
-            tint = iconTint,
-        )
-    }
-}

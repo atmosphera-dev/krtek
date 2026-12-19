@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">問題が発生した場合</string>
     <string name="import_override_textfield_placeholder">インポートするオーバーライドを貼り付けるか、または記入してください</string>
     <string name="import_overrides_bottom_sheet_override_warning">新しいオーバーライドをインポートすると、以前インポートしたオーバーライドが置き換えられる可能性があります。</string>
-    <string name="import_overrides_empty_text_error">IPオーバーライドテキストを入力してください</string>
     <string name="import_overrides_import">インポート</string>
     <string name="import_overrides_text_title">テキストでインポート</string>
     <string name="in_app_products_unavailable">アプリ内アイテムを利用できません。最新バージョンのGoogle Playを使用していることを確認してください。</string>

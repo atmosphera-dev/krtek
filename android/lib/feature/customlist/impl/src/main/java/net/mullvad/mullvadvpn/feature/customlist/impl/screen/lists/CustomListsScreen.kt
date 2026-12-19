@@ -7,8 +7,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -33,16 +31,17 @@ import net.mullvad.mullvadvpn.feature.customlist.api.CreateCustomListNavKey
 import net.mullvad.mullvadvpn.feature.customlist.api.EditCustomListNavKey
 import net.mullvad.mullvadvpn.feature.customlist.api.EditCustomListNavResult
 import net.mullvad.mullvadvpn.lib.common.compose.dropUnlessResumed
-import net.mullvad.mullvadvpn.lib.common.compose.itemsIndexedWithDivider
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.model.CustomList
 import net.mullvad.mullvadvpn.lib.model.communication.CustomListActionResultData
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
-import net.mullvad.mullvadvpn.lib.ui.component.positionForIndex
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.designsystem.listGroup
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.NEW_LIST_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
@@ -116,16 +115,12 @@ fun CustomListsScreen(
         appBarTitle = stringResource(id = R.string.edit_custom_lists),
         navigationIcon = { NavigateBackIconButton(onNavigateBack = onBackClick) },
         actions = {
-            IconButton(
+            TopBarIconAction(
+                icon = Icons.Rounded.Add,
+                contentDescription = stringResource(id = R.string.new_list),
                 onClick = addCustomList,
                 modifier = Modifier.testTag(NEW_LIST_BUTTON_TEST_TAG),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    contentDescription = stringResource(id = R.string.new_list),
-                )
-            }
+            )
         },
         snackbarHostState = snackbarHostState,
     ) { modifier: Modifier ->
@@ -165,14 +160,15 @@ private fun LazyListScope.content(
     customLists: List<CustomList>,
     openCustomList: (CustomList) -> Unit,
 ) {
-    itemsIndexedWithDivider(
-        items = customLists,
-        key = { _, item: CustomList -> item.id },
-        contentType = { _, _ -> ContentType.ITEM },
-    ) { index, customList ->
+    listGroup(
+        sectionKey = "customLists",
+        rows = customLists,
+        key = { it.id.value },
+        contentType = { ContentType.ITEM },
+    ) { customList ->
         NavigationListItem(
             title = customList.name.value,
-            position = customLists.positionForIndex(index),
+            position = Position.Middle,
             onClick = { openCustomList(customList) },
         )
     }

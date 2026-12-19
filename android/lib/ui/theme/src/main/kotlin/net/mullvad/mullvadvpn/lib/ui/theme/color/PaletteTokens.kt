@@ -6,6 +6,8 @@ object PaletteTokens {
     val Black = Color(0xFF000000)
     val Panel = Color(0xFF14120F)
     val Edge = Color(0xFF221F1B)
+    val MenuPanel = Color(0xFF1C1915)
+    val MenuEdge = Color(0xFF3A342C)
     val HatYellow = Color(0xFFF3C12E)
     val NosePink = Color(0xFFF2A79A)
     val Ink = Color(0xFFF5EFE6)

@@ -125,6 +125,7 @@ private fun LocalPolicyEditConfirmations(
                     actions.onDelete(UUID.fromString(target.id))
                 },
                 onCancel = actions.onCancelDelete,
+                destructive = true,
                 error = state.error,
                 description =
                     stringResource(
@@ -140,6 +141,7 @@ private fun LocalPolicyEditConfirmations(
             cancel = R.string.local_access_keep_editing,
             onConfirm = actions.onDiscard,
             onCancel = actions.onKeep,
+            destructive = true,
         )
     }
 }
@@ -156,6 +158,7 @@ internal fun SplitDnsDiscardConfirmation(
             cancel = R.string.local_access_keep_editing,
             onConfirm = actions.onDiscard,
             onCancel = actions.onKeep,
+            destructive = true,
         )
     }
 }
@@ -269,6 +272,7 @@ internal fun LocalPolicyConfirmation(
     cancel: Int = android.R.string.cancel,
     description: String? = null,
     error: Int? = null,
+    destructive: Boolean = false,
 ) {
     TextActionDialog(
         title = stringResource(title),
@@ -278,6 +282,7 @@ internal fun LocalPolicyConfirmation(
         onDismiss = onCancel,
         confirmTestTag = "local_access_dialog_confirm",
         dismissTestTag = "local_access_dialog_cancel",
+        destructive = destructive,
         body =
             if (description != null || error != null) {
                 { PolicyConfirmationBody(description, error) }

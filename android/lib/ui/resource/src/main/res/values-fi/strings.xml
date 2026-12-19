@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">Jos kohtaat ongelmia</string>
     <string name="import_override_textfield_placeholder">Liitä tai kirjoita ohitukset, jotka haluat tuoda</string>
     <string name="import_overrides_bottom_sheet_override_warning">Uusien ohitusten tuonti saattaa korvata joitain aiemmin tuotuja ohituksia.</string>
-    <string name="import_overrides_empty_text_error">Syötä IP:n korvausteksti</string>
     <string name="import_overrides_import">Tuo</string>
     <string name="import_overrides_text_title">Tuo tekstinä</string>
     <string name="in_app_products_unavailable">Sovelluksen sisäiset tuotteet eivät ole käytettävissä. Varmista, että sinulla on Google Playn uusin versio.</string>

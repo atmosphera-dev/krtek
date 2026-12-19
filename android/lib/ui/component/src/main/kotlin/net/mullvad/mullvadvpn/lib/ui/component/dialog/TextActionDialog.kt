@@ -5,7 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionButtonPair
 import net.mullvad.mullvadvpn.lib.ui.util.applyIfNotNull
 
 @Composable
@@ -18,6 +18,7 @@ fun TextActionDialog(
     onDismissRequest: () -> Unit = onDismiss,
     confirmTestTag: String? = null,
     dismissTestTag: String? = null,
+    destructive: Boolean = false,
     body: (@Composable () -> Unit)? = null,
 ) {
     AlertDialog(
@@ -25,17 +26,14 @@ fun TextActionDialog(
         title = { Text(title) },
         text = body,
         confirmButton = {
-            PrimaryTextButton(
-                modifier = Modifier.applyIfNotNull(confirmTestTag) { testTag(it) },
-                text = confirmLabel,
-                onClick = onConfirm,
-            )
-        },
-        dismissButton = {
-            PrimaryTextButton(
-                modifier = Modifier.applyIfNotNull(dismissTestTag) { testTag(it) },
-                text = dismissLabel,
-                onClick = onDismiss,
+            ActionButtonPair(
+                confirmText = confirmLabel,
+                cancelText = dismissLabel,
+                onConfirm = onConfirm,
+                onCancel = onDismiss,
+                confirmModifier = Modifier.applyIfNotNull(confirmTestTag) { testTag(it) },
+                cancelModifier = Modifier.applyIfNotNull(dismissTestTag) { testTag(it) },
+                destructive = destructive,
             )
         },
     )

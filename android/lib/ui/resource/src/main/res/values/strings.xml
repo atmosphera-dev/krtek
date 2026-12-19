@@ -98,7 +98,7 @@
     <string name="wireguard_mtu_footer">Set WireGuard MTU value. Valid range: %1$d - %2$d.</string>
     <string name="hint_default">Default</string>
     <string name="problem_report_github_description">%1$s support uses public GitHub issues. Opening the link shares the reviewed text with your browser and GitHub. Never include your account number.</string>
-    <string name="problem_report_message_hint">Message</string>
+    <string name="problem_report_message_hint">What happened?</string>
     <string name="open_github_issue">Open GitHub issue</string>
     <string name="problem_report_public_logs_notice">No logs or account data are attached automatically. Review logs before you choose to share them.</string>
     <string name="report_problem_message_is_empty">Please enter a message</string>
@@ -223,6 +223,8 @@
     <string name="on">On</string>
     <string name="wireguard_port_title">WireGuard port</string>
     <string name="search_placeholder">Search for...</string>
+    <string name="dropdown_expanded">Expanded</string>
+    <string name="dropdown_collapsed">Collapsed</string>
     <string name="search_no_matches_for_text">No result for \"%s\", please try a different search</string>
     <string name="wireguard_custom_port_title">Custom</string>
     <string name="port">Port</string>
@@ -296,8 +298,8 @@
     <string name="server_ip_overrides_import_by_file">File</string>
     <string name="server_ip_overrides_import_by_text">Text</string>
     <string name="import_overrides_import">Import</string>
-    <string name="import_override_textfield_placeholder">Paste or write overrides to be imported</string>
-    <string name="import_overrides_text_title">Import via text</string>
+    <string name="import_override_textfield_placeholder">Paste server IP overrides here</string>
+    <string name="import_overrides_text_title">Import overrides by text</string>
     <string name="import_overrides_bottom_sheet_override_warning">Importing new overrides might replace some previously imported overrides.</string>
     <string name="patch_not_matching_specification">Patch not matching specification</string>
     <string name="settings_patch_error_invalid_or_missing_value">Invalid or missing value \"%1$s\"</string>
@@ -397,7 +399,7 @@
     <string name="country_comma_city_comma_relay">%1$s, %2$s, %3$s</string>
     <string name="entry">Entry</string>
     <string name="exit">Exit</string>
-    <string name="clear_input">Clear input</string>
+    <string name="clear_input">Clear search</string>
     <string name="x_entry">%s (Entry)</string>
     <string name="x_exit">%s (Exit)</string>
     <string name="removed_provider">%s (removed)</string>
@@ -634,7 +636,6 @@
     <string name="mtu_input_error_blank">Please enter a value</string>
     <string name="custom_port_input_error_blank">Please enter a port</string>
     <string name="custom_port_input_error_out_of_range">Port is out of range</string>
-    <string name="import_overrides_empty_text_error">Please enter an IP override text</string>
     <string name="remove_a_device_before_logging_in">Please remove a device before continuing logging in</string>
     <string name="dns_settings">DNS settings</string>
     <string name="dns_settings_description_title"><b>DNS content blockers</b></string>

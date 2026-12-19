@@ -262,7 +262,6 @@
     <string name="if_you_have_any_issues">Hvis du erfarer problemer</string>
     <string name="import_override_textfield_placeholder">Lim eller skriv inn overstyringer som skal importeres</string>
     <string name="import_overrides_bottom_sheet_override_warning">Importering av nye overstyringer kan erstatte tidligere importerte overstyringer.</string>
-    <string name="import_overrides_empty_text_error">Skriv inn en tekst for IP-overstyring</string>
     <string name="import_overrides_import">Importer</string>
     <string name="import_overrides_text_title">Importer via tekst</string>
     <string name="in_app_products_unavailable">Produkter i appen er ikke tilgjengelige. Sørg for at du har den nyeste versjonen av Google Play.</string>

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -19,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import java.util.UUID
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
@@ -27,12 +25,11 @@ import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.component.textfield.CustomTextField
-import net.mullvad.mullvadvpn.lib.ui.component.textfield.mullvadDarkTextFieldColors
+import net.mullvad.mullvadvpn.lib.ui.designsystem.DropdownOption
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadExposedDropdownMenuBox
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
-import net.mullvad.mullvadvpn.lib.ui.theme.color.menuItemColors
 
 /** Saved split DNS summary. Callbacks decide what each control does. */
 @Composable
@@ -170,7 +167,7 @@ internal fun SplitDnsEditorControls(
             stringResource(R.string.split_dns_home_ip_help),
             style = MaterialTheme.typography.bodyMedium,
         )
-        SplitDnsPathPicker(draft.viaHomeTunnel) { viaTunnel ->
+        SplitDnsPathPicker(draft.viaHomeTunnel, enabled) { viaTunnel ->
             onUpdate {
                 if (viaTunnel) it.selectHomeTunnel(policy.homeTunnels.singleOrNull()?.id)
                 else it.selectLocal()
@@ -188,7 +185,7 @@ internal fun SplitDnsEditorControls(
                 )
             }
         } else {
-            SplitDnsHomeNetworkPicker(draft.localRuleId, policy.rules) { id ->
+            SplitDnsHomeNetworkPicker(draft.localRuleId, policy.rules, enabled) { id ->
                 onUpdate { it.copy(localRuleId = id) }
             }
         }
@@ -196,31 +193,29 @@ internal fun SplitDnsEditorControls(
 }
 
 @Composable
-private fun SplitDnsPathPicker(viaTunnel: Boolean, onSelect: (Boolean) -> Unit) {
-    val paths = listOf(R.string.home_dns_path_direct, R.string.home_dns_path_tunnel)
+private fun SplitDnsPathPicker(viaTunnel: Boolean, enabled: Boolean, onSelect: (Boolean) -> Unit) {
+    val direct = "home_dns_path_direct"
+    val tunnel = "home_dns_path_tunnel"
     MullvadExposedDropdownMenuBox(
         modifier = Modifier.testTag("home_dns_path"),
         label = stringResource(R.string.home_dns_path),
-        title = stringResource(paths[if (viaTunnel) 1 else 0]),
-        colors = mullvadDarkTextFieldColors(),
-    ) { close ->
-        paths.forEachIndexed { index, path ->
-            DropdownMenuItem(
-                modifier =
-                    Modifier.testTag(
-                        if (index == 1) "home_dns_path_tunnel" else "home_dns_path_direct"
-                    ),
-                colors = menuItemColors,
-                text = {
-                    Text(stringResource(path), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                onClick = {
-                    close()
-                    onSelect(index == 1)
-                },
-            )
-        }
-    }
+        options =
+            listOf(
+                DropdownOption(
+                    direct,
+                    stringResource(R.string.home_dns_path_direct),
+                    testTag = direct,
+                ),
+                DropdownOption(
+                    tunnel,
+                    stringResource(R.string.home_dns_path_tunnel),
+                    testTag = tunnel,
+                ),
+            ),
+        selectedId = if (viaTunnel) tunnel else direct,
+        enabled = enabled,
+        onSelect = { onSelect(it == tunnel) },
+    )
 }
 
 @Composable
@@ -281,27 +276,29 @@ private fun SplitDnsDomainField(
 private fun SplitDnsHomeNetworkPicker(
     selectedId: String?,
     rules: List<LocalBypassRule>,
+    enabled: Boolean,
     onSelect: (String) -> Unit,
 ) {
-    val selected = rules.find { it.id.toString() == selectedId }
     MullvadExposedDropdownMenuBox(
         modifier = Modifier.testTag("split_dns_home_network"),
         label = stringResource(R.string.split_dns_home_network),
-        title = selected?.networkLabel() ?: stringResource(R.string.split_dns_choose_home_network),
-        colors = mullvadDarkTextFieldColors(),
-    ) { close ->
-        rules.forEach { rule ->
-            DropdownMenuItem(
-                modifier = Modifier.testTag("split_dns_home_network_${rule.id}"),
-                colors = menuItemColors,
-                text = { Text(rule.networkLabel(), style = MaterialTheme.typography.bodyLarge) },
-                onClick = {
-                    close()
-                    onSelect(rule.id.toString())
-                },
-            )
-        }
-    }
+        options =
+            rules.map { rule ->
+                DropdownOption(
+                    id = rule.id.toString(),
+                    title = rule.networkLabel(),
+                    testTag = "split_dns_home_network_${rule.id}",
+                )
+            },
+        selectedId = selectedId,
+        enabled = enabled,
+        placeholder =
+            stringResource(
+                if (rules.isEmpty()) R.string.split_dns_no_local_networks
+                else R.string.split_dns_choose_home_network
+            ),
+        onSelect = onSelect,
+    )
 }
 
 @Composable

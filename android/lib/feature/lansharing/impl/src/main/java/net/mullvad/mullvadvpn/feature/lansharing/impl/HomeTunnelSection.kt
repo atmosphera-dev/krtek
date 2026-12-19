@@ -141,6 +141,7 @@ private fun HomeDeleteButton(
                 onDelete(policy)
             },
             onCancel = { confirming = false },
+            destructive = true,
         )
     }
 }

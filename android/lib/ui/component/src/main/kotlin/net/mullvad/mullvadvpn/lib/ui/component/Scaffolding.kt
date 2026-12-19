@@ -3,6 +3,7 @@ package net.mullvad.mullvadvpn.lib.ui.component
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -106,16 +107,21 @@ fun ScaffoldWithSmallTopBar(
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     floatingActionButtonPosition: FabPosition = FabPosition.End,
+    allowTitleBelowActions: Boolean = false,
     content: @Composable (modifier: Modifier) -> Unit,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize().imePadding(),
         topBar = {
-            MullvadSmallTopBar(
-                title = appBarTitle,
-                navigationIcon = navigationIcon,
-                actions = actions,
-            )
+            if (allowTitleBelowActions) {
+                AdaptiveActionTopBar(appBarTitle, navigationIcon, actions)
+            } else {
+                MullvadSmallTopBar(
+                    title = appBarTitle,
+                    navigationIcon = navigationIcon,
+                    actions = actions,
+                )
+            }
         },
         snackbarHost = {
             SnackbarHost(
@@ -126,7 +132,7 @@ fun ScaffoldWithSmallTopBar(
         bottomBar = bottomBar,
         floatingActionButton = floatingActionButton,
         floatingActionButtonPosition = floatingActionButtonPosition,
-        content = { content(Modifier.fillMaxSize().padding(it)) },
+        content = { content(Modifier.fillMaxSize().padding(it).consumeWindowInsets(it)) },
     )
 }
 
@@ -155,7 +161,7 @@ fun ScaffoldWithSmallTopBar(
                 snackbar = { snackbarData -> MullvadSnackbar(snackbarData = snackbarData) },
             )
         },
-        content = { content(Modifier.fillMaxSize().padding(it)) },
+        content = { content(Modifier.fillMaxSize().padding(it).consumeWindowInsets(it)) },
     )
 }
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,11 +19,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionFooter
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 
 @Composable
@@ -106,6 +104,7 @@ internal fun HomeTunnelEditorPane(
                     cancel = R.string.local_access_keep_editing,
                     onConfirm = { onAction(HomeTunnelAction.DiscardRoutes) },
                     onCancel = { onAction(HomeTunnelAction.KeepRoutes) },
+                    destructive = true,
                 )
             }
         }
@@ -124,39 +123,29 @@ internal fun HomeEditorLayout(
     onCancel: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    Column(modifier.fillMaxWidth().padding(horizontal = Dimens.sideMarginNew)) {
+    Column(modifier.fillMaxWidth()) {
         Column(
             modifier =
                 Modifier.weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = Dimens.smallPadding),
+                    .padding(horizontal = Dimens.sideMarginNew, vertical = Dimens.smallPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
         ) {
             title?.let { Text(stringResource(it), style = MaterialTheme.typography.titleMedium) }
             content()
         }
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.smallPadding),
-            verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (title != null) HorizontalDivider()
-            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            PrimaryButton(
-                modifier = Modifier.testTag("home_tunnel_save"),
-                text = stringResource(save),
-                colors = policyButtonColors(),
-                isEnabled = canSave,
-                onClick = onSave,
-            )
-            PrimaryTextButton(
-                modifier = Modifier.testTag("home_tunnel_cancel"),
-                text = stringResource(android.R.string.cancel),
-                isEnabled = canCancel,
-                onClick = onCancel,
-            )
-        }
+        ActionFooter(
+            confirmText = stringResource(save),
+            cancelText = stringResource(android.R.string.cancel),
+            canConfirm = canSave,
+            busy = !canCancel,
+            onConfirm = onSave,
+            onCancel = onCancel,
+            error = error?.let { stringResource(it) },
+            confirmModifier = Modifier.testTag("home_tunnel_save"),
+            cancelModifier = Modifier.testTag("home_tunnel_cancel"),
+        )
     }
 }
 
