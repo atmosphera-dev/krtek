@@ -28,7 +28,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +63,7 @@ import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
 import net.mullvad.mullvadvpn.lib.common.util.appendHideNavOnPlayBuild
 import net.mullvad.mullvadvpn.lib.common.util.openVpnSettings
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.toAnnotatedString
@@ -72,6 +72,7 @@ import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
+import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 import net.mullvad.mullvadvpn.lib.ui.util.visible
 import org.koin.androidx.compose.koinViewModel
 
@@ -169,7 +170,8 @@ fun AutoConnectAndLockdownModeScreen(
                                 pagerState.animateScrollToPage(pagerState.currentPage - 1)
                             }
                         },
-                        isEnabled = { pagerState.currentPage != 0 },
+                        isEnabled = pagerState.currentPage != 0,
+                        contentDescription = stringResource(R.string.previous),
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                     )
 
@@ -186,7 +188,8 @@ fun AutoConnectAndLockdownModeScreen(
                                 pagerState.animateScrollToPage(pagerState.currentPage + 1)
                             }
                         },
-                        isEnabled = { pagerState.currentPage != pagerState.pageCount - 1 },
+                        isEnabled = pagerState.currentPage != pagerState.pageCount - 1,
+                        contentDescription = stringResource(R.string.next),
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     )
 
@@ -265,16 +268,17 @@ private fun ConstraintLayoutScope.AutoConnectCarousel(
 private fun CarouselNavigationButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    isEnabled: () -> Boolean,
+    isEnabled: Boolean,
+    contentDescription: String,
     imageVector: ImageVector,
 ) {
-    IconButton(
-        modifier = modifier.visible(isEnabled.invoke()),
+    TopBarIconAction(
+        modifier = modifier.visible(isEnabled),
         onClick = onClick,
-        enabled = isEnabled.invoke(),
-    ) {
-        Icon(contentDescription = null, imageVector = imageVector)
-    }
+        enabled = isEnabled,
+        icon = imageVector,
+        contentDescription = contentDescription,
+    )
 }
 
 @Composable
@@ -296,8 +300,8 @@ private fun ConstraintLayoutScope.PageIndicator(
     ) {
         repeat(pagerState.pageCount) { iteration ->
             val color =
-                if (pagerState.currentPage == iteration) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.primary
+                if (pagerState.currentPage == iteration) MaterialTheme.colorScheme.positive
+                else MaterialTheme.colorScheme.outlineVariant
             Box(
                 modifier =
                     Modifier.padding(Dimens.indicatorPadding)

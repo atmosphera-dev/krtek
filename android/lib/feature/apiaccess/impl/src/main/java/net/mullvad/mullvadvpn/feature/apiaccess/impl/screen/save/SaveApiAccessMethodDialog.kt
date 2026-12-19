@@ -11,20 +11,24 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.apiaccess.api.SaveApiAccessMethodNavKey
 import net.mullvad.mullvadvpn.feature.apiaccess.api.SaveApiAccessMethodNavResult
 import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionButtonPair
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ColoredOutlinedButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
-import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.SAVE_API_ACCESS_METHOD_CANCEL_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SAVE_API_ACCESS_METHOD_LOADING_SPINNER_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SAVE_API_ACCESS_METHOD_SAVE_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
+import net.mullvad.mullvadvpn.lib.ui.theme.shape.GroupShape
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -81,29 +85,35 @@ fun SaveApiAccessMethodDialog(
             }
         },
         text = {
-            Text(text = state.descriptionText(), style = MaterialTheme.typography.labelLarge)
+            Text(text = state.descriptionText(), style = MaterialTheme.typography.bodyMedium)
         },
         onDismissRequest = { /*Should not be able to dismiss*/ },
         confirmButton = {
-            PrimaryButton(
-                onClick = onCancel,
-                text = stringResource(id = R.string.cancel),
-                isEnabled =
-                    state.testingState is TestApiAccessMethodState.Testing ||
-                        state.testingState is TestApiAccessMethodState.Result.Failure,
-                modifier = Modifier.testTag(SAVE_API_ACCESS_METHOD_CANCEL_BUTTON_TEST_TAG),
-            )
-        },
-        dismissButton = {
             if (state.testingState is TestApiAccessMethodState.Result.Failure) {
-                PrimaryButton(
-                    onClick = onSave,
-                    text = stringResource(id = R.string.save),
-                    modifier = Modifier.testTag(SAVE_API_ACCESS_METHOD_SAVE_BUTTON_TEST_TAG),
+                ActionButtonPair(
+                    confirmText = stringResource(R.string.save),
+                    cancelText = stringResource(R.string.cancel),
+                    onCancel = onCancel,
+                    onConfirm = onSave,
+                    busy = state.isSaving,
+                    cancelModifier =
+                        Modifier.testTag(SAVE_API_ACCESS_METHOD_CANCEL_BUTTON_TEST_TAG),
+                    confirmModifier = Modifier.testTag(SAVE_API_ACCESS_METHOD_SAVE_BUTTON_TEST_TAG),
+                )
+            } else {
+                ColoredOutlinedButton(
+                    text = AnnotatedString(stringResource(R.string.cancel)),
+                    onClick = onCancel,
+                    outlineColor = MaterialTheme.colorScheme.outline,
+                    textColor = MaterialTheme.colorScheme.onSurface,
+                    isEnabled = state.testingState is TestApiAccessMethodState.Testing,
+                    modifier = Modifier.testTag(SAVE_API_ACCESS_METHOD_CANCEL_BUTTON_TEST_TAG),
                 )
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = GroupShape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
         titleContentColor = MaterialTheme.colorScheme.onSurface,
         iconContentColor = Color.Unspecified,
     )

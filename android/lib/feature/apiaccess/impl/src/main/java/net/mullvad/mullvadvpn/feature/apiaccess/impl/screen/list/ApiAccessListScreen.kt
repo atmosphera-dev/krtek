@@ -9,8 +9,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,17 +25,17 @@ import net.mullvad.mullvadvpn.feature.apiaccess.api.ApiAccessMethodDetailsNavKey
 import net.mullvad.mullvadvpn.feature.apiaccess.api.ApiAccessMethodInfoNavKey
 import net.mullvad.mullvadvpn.feature.apiaccess.api.EditApiAccessMethodNavKey
 import net.mullvad.mullvadvpn.feature.apiaccess.impl.util.toDisplayName
-import net.mullvad.mullvadvpn.lib.common.compose.itemsIndexedWithDivider
 import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
 import net.mullvad.mullvadvpn.lib.model.ApiAccessMethodSetting
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
-import net.mullvad.mullvadvpn.lib.ui.component.positionForIndex
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
+import net.mullvad.mullvadvpn.lib.ui.designsystem.listGroup
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.API_ACCESS_LIST_INFO_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
@@ -134,6 +132,7 @@ private fun LazyListScope.currentAccessMethod(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
+                modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 text =
@@ -142,18 +141,12 @@ private fun LazyListScope.currentAccessMethod(
                         currentApiAccessMethodSetting.toDisplayName(),
                     ),
             )
-            IconButton(
+            TopBarIconAction(
+                icon = Icons.Rounded.Info,
+                contentDescription = stringResource(R.string.more_information),
                 onClick = onInfoClicked,
-                modifier =
-                    Modifier.align(Alignment.CenterVertically)
-                        .testTag(API_ACCESS_LIST_INFO_TEST_TAG),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+                modifier = Modifier.testTag(API_ACCESS_LIST_INFO_TEST_TAG),
+            )
         }
     }
 }
@@ -162,14 +155,14 @@ private fun LazyListScope.apiAccessMethodItems(
     apiAccessMethodSettings: List<ApiAccessMethodSetting>,
     onApiAccessMethodClick: (apiAccessMethodSetting: ApiAccessMethodSetting) -> Unit,
 ) {
-    itemsIndexedWithDivider(
-        items = apiAccessMethodSettings,
-        key = { _, item -> item.id },
-        contentType = { _, _ -> ContentType.ITEM },
-    ) { index, item ->
+    listGroup(
+        sectionKey = "apiAccessMethods",
+        rows = apiAccessMethodSettings,
+        key = { it.id.value.toString() },
+        contentType = { ContentType.ITEM },
+    ) { item ->
         ApiAccessMethodItem(
             apiAccessMethodSetting = item,
-            position = apiAccessMethodSettings.positionForIndex(index),
             onApiAccessMethodClick = onApiAccessMethodClick,
         )
     }
@@ -178,12 +171,11 @@ private fun LazyListScope.apiAccessMethodItems(
 @Composable
 private fun ApiAccessMethodItem(
     apiAccessMethodSetting: ApiAccessMethodSetting,
-    position: Position,
     onApiAccessMethodClick: (apiAccessMethodSetting: ApiAccessMethodSetting) -> Unit,
 ) {
     NavigationListItem(
         title = apiAccessMethodSetting.toDisplayName(),
-        subtitle =
+        trailingValue =
             stringResource(
                 id =
                     if (apiAccessMethodSetting.enabled) {
@@ -193,7 +185,7 @@ private fun ApiAccessMethodItem(
                     }
             ),
         onClick = { onApiAccessMethodClick(apiAccessMethodSetting) },
-        position = position,
+        position = Position.Middle,
     )
 }
 

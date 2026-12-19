@@ -2,6 +2,7 @@ package net.mullvad.mullvadvpn.feature.splittunneling.impl
 
 import android.graphics.drawable.Drawable
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import de.mannodermaus.junit5.compose.ComposeContext
@@ -15,6 +16,7 @@ import net.mullvad.mullvadvpn.lib.model.PackageName
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -55,6 +57,36 @@ class SplitTunnelingScreenTest {
                 navigateToSearch = navigateToSearch,
             )
         }
+    }
+
+    @Test
+    fun includedAppsShareAContinuousGroup() = composeExtension.use {
+        initScreen(
+            state =
+                SplitTunnelingUiState(
+                        enabled = true,
+                        excludedApps = emptyList(),
+                        includedApps =
+                            listOf(
+                                AppItem(
+                                    appName = "First app",
+                                    packageName = PackageName("test.first"),
+                                ),
+                                AppItem(
+                                    appName = "Second app",
+                                    packageName = PackageName("test.second"),
+                                ),
+                            ),
+                        showSystemApps = false,
+                    )
+                    .toLc()
+        )
+
+        val first = onNodeWithText("First app").getUnclippedBoundsInRoot()
+        val second = onNodeWithText("Second app").getUnclippedBoundsInRoot()
+        assertEquals(first.left, second.left)
+        assertEquals(first.right, second.right)
+        assertEquals(first.bottom, second.top)
     }
 
     @Test

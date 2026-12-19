@@ -1,6 +1,8 @@
 package net.mullvad.mullvadvpn.feature.location.impl.search
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
@@ -10,6 +12,7 @@ import io.mockk.mockk
 import io.mockk.unmockkAll
 import io.mockk.verify
 import net.mullvad.mullvadvpn.feature.location.api.LocationBottomSheetState
+import net.mullvad.mullvadvpn.feature.location.impl.data.DUMMY_RELAY_COUNTRIES
 import net.mullvad.mullvadvpn.feature.location.impl.data.DUMMY_RELAY_ITEM_CUSTOM_LISTS
 import net.mullvad.mullvadvpn.lib.common.Lce
 import net.mullvad.mullvadvpn.lib.model.CustomListId
@@ -18,11 +21,15 @@ import net.mullvad.mullvadvpn.lib.model.RelayItem
 import net.mullvad.mullvadvpn.lib.model.RelayItemId
 import net.mullvad.mullvadvpn.lib.model.RelayListType
 import net.mullvad.mullvadvpn.lib.ui.component.relaylist.RelayListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.tag.GEOLOCATION_ITEM_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_CUSTOM_LIST_HEADER_TEST_TAG
 import net.mullvad.mullvadvpn.lib.usecase.FilterChip
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -69,6 +76,37 @@ class SearchLocationScreenTest {
                 onFilterChipNavigate = onFilterChipNavigate,
             )
         }
+    }
+
+    @Test
+    fun searchResultsShareAContinuousGroup() = composeExtension.use {
+        initScreen(
+            state =
+                Lce.Content(
+                    SearchLocationUiState(
+                        searchTerm = "Relay",
+                        relayListType = RelayListType.Single,
+                        filterChips = emptyList(),
+                        relayListItems =
+                            listOf(RelayListItem.LocationHeader) +
+                                DUMMY_RELAY_COUNTRIES.take(2).map {
+                                    RelayListItem.GeoLocationItem(
+                                        item = it,
+                                        hierarchy = Hierarchy.Parent,
+                                        itemPosition = Position.Single,
+                                    )
+                                },
+                        customLists = emptyList(),
+                    )
+                )
+        )
+
+        val rows = onAllNodesWithTag(GEOLOCATION_ITEM_TAG, useUnmergedTree = true)
+        val first = rows[0].getUnclippedBoundsInRoot()
+        val second = rows[1].getUnclippedBoundsInRoot()
+        assertEquals(first.left, second.left)
+        assertEquals(first.right, second.right)
+        assertEquals(first.bottom, second.top)
     }
 
     @Test

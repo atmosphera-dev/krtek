@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,8 +36,8 @@ import net.mullvad.mullvadvpn.lib.model.MultihopMode
 import net.mullvad.mullvadvpn.lib.ui.component.Carousel
 import net.mullvad.mullvadvpn.lib.ui.component.CarouselPage
 import net.mullvad.mullvadvpn.lib.ui.component.CarouselParagraph
-import net.mullvad.mullvadvpn.lib.ui.component.DividerButton
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
 import net.mullvad.mullvadvpn.lib.ui.component.annotatedStringResource
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateCloseIconButton
@@ -47,6 +46,7 @@ import net.mullvad.mullvadvpn.lib.ui.component.listitem.InfoListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SelectableListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.FirstBaselineAlignedIconAndText
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.icon.MultihopWhenNeeded
@@ -170,7 +170,7 @@ private fun MultihopContent(
     val pagerState = rememberPagerState(pageCount = { MultihopPages.size })
     Carousel(pagerState = pagerState, pages = MultihopPages)
     MultihopOptionsList(
-        modifier = Modifier.padding(horizontal = Dimens.smallSpacer),
+        modifier = Modifier.padding(horizontal = Dimens.sideMarginNew),
         state = state,
         onMultihopModeSelected = onMultihopModeSelected,
         onWhenNeededInfoClick = onWhenNeededInfoClick,
@@ -184,13 +184,12 @@ private fun MultihopOptionsList(
     onMultihopModeSelected: (mode: MultihopMode) -> Unit,
     onWhenNeededInfoClick: () -> Unit,
 ) {
-    Column(modifier) {
+    ListGroup(modifier) {
         InfoListItem(
             hierarchy = Hierarchy.Parent,
-            position = Position.Top,
+            position = Position.Middle,
             title = stringResource(R.string.mode),
         )
-        HorizontalDivider()
         SelectableListItem(
             hierarchy = Hierarchy.Child1,
             position = Position.Middle,
@@ -198,10 +197,13 @@ private fun MultihopOptionsList(
             onClick = { onMultihopModeSelected(MultihopMode.WHEN_NEEDED) },
             title = stringResource(R.string.when_needed),
             trailingContent = {
-                DividerButton(onClick = onWhenNeededInfoClick, icon = Icons.Rounded.Info)
+                TopBarIconAction(
+                    icon = Icons.Rounded.Info,
+                    contentDescription = stringResource(R.string.more_information),
+                    onClick = onWhenNeededInfoClick,
+                )
             },
         )
-        HorizontalDivider()
         SelectableListItem(
             hierarchy = Hierarchy.Child1,
             position = Position.Middle,
@@ -209,10 +211,9 @@ private fun MultihopOptionsList(
             isSelected = state.mode == MultihopMode.ALWAYS,
             onClick = { onMultihopModeSelected(MultihopMode.ALWAYS) },
         )
-        HorizontalDivider()
         SelectableListItem(
             hierarchy = Hierarchy.Child1,
-            position = Position.Bottom,
+            position = Position.Middle,
             title = stringResource(R.string.never),
             isSelected = state.mode == MultihopMode.NEVER,
             onClick = { onMultihopModeSelected(MultihopMode.NEVER) },

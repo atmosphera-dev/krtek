@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -33,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -62,8 +60,6 @@ import net.mullvad.mullvadvpn.lib.common.compose.SETTINGS_HIGHLIGHT_REPEAT_COUNT
 import net.mullvad.mullvadvpn.lib.common.compose.clickableAnnotatedString
 import net.mullvad.mullvadvpn.lib.common.compose.dropUnlessResumed
 import net.mullvad.mullvadvpn.lib.common.compose.isTv
-import net.mullvad.mullvadvpn.lib.common.compose.itemWithDivider
-import net.mullvad.mullvadvpn.lib.common.compose.itemsIndexedWithDivider
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.common.util.openNetworkSettings
 import net.mullvad.mullvadvpn.lib.model.DefaultDnsOptions
@@ -81,6 +77,7 @@ import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.ListItemInfo
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Hierarchy
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
@@ -398,50 +395,46 @@ private fun Content(
             )
         }
 
-        itemWithDivider(key = ContentKey.ENABLE_CUSTOM_DNS) {
-            SwitchListItem(
-                modifier = Modifier.animateItem().focusRequester(focusCustomDnsRequester),
-                position = if (state.customDnsEnabled) Position.Top else Position.Single,
-                title = stringResource(R.string.enable_custom_dns),
-                isToggled = state.customDnsEnabled,
-                isEnabled = !state.defaultDnsOptions.isAnyBlockerEnabled,
-                onCellClicked = { newValue -> onToggleDnsClick(newValue) },
-                backgroundAlpha = highlightBackgroundAlpha(FeatureIndicator.CUSTOM_DNS),
-            )
-        }
-
-        if (state.customDnsEnabled) {
-            itemsIndexedWithDivider(
-                items = state.customDnsEntries,
-                key = { _, item -> item.address },
-            ) { index, item ->
-                DnsListItem(
-                    modifier =
-                        @Suppress("ImplicitDefaultLocale")
-                        Modifier.animateItem().testTag(CUSTOM_DNS_ITEM_X_TEST_TAG.format(index)),
-                    hierarchy = Hierarchy.Child1,
+        item(key = ContentKey.ENABLE_CUSTOM_DNS) {
+            ListGroup(Modifier.animateItem()) {
+                SwitchListItem(
+                    modifier = Modifier.focusRequester(focusCustomDnsRequester),
                     position = Position.Middle,
-                    address = item.address,
-                    isUnreachableLocalDnsWarningVisible =
-                        item.isLocal && state.showUnreachableLocalDnsWarning,
-                    isUnreachableIpv6DnsWarningVisible =
-                        item.isIpv6 && state.showUnreachableIpv6DnsWarning,
-                    onClick = { navigateToDns(index, item.address) },
+                    title = stringResource(R.string.enable_custom_dns),
+                    isToggled = state.customDnsEnabled,
+                    isEnabled = !state.defaultDnsOptions.isAnyBlockerEnabled,
+                    onCellClicked = { newValue -> onToggleDnsClick(newValue) },
+                    backgroundAlpha = highlightBackgroundAlpha(FeatureIndicator.CUSTOM_DNS),
                 )
-            }
+                if (state.customDnsEnabled) {
+                    state.customDnsEntries.forEachIndexed { index, item ->
+                        DnsListItem(
+                            modifier =
+                                @Suppress("ImplicitDefaultLocale")
+                                Modifier.testTag(CUSTOM_DNS_ITEM_X_TEST_TAG.format(index)),
+                            hierarchy = Hierarchy.Child1,
+                            position = Position.Middle,
+                            address = item.address,
+                            isUnreachableLocalDnsWarningVisible =
+                                item.isLocal && state.showUnreachableLocalDnsWarning,
+                            isUnreachableIpv6DnsWarningVisible =
+                                item.isIpv6 && state.showUnreachableIpv6DnsWarning,
+                            onClick = { navigateToDns(index, item.address) },
+                        )
+                    }
 
-            if (state.customDnsEntries.isNotEmpty()) {
-                item(key = ContentKey.CUSTOM_DNS_ADD) {
-                    MullvadListItem(
-                        modifier = Modifier.animateItem().testTag(CUSTOM_DNS_ADD_ITEM_TEST_TAG),
-                        hierarchy = Hierarchy.Child1,
-                        position = Position.Bottom,
-                        onClick = { navigateToDns(null, null) },
-                        content = { Text(text = stringResource(id = R.string.add_a_server)) },
-                        trailingContent = {
-                            Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
-                        },
-                    )
+                    if (state.customDnsEntries.isNotEmpty()) {
+                        MullvadListItem(
+                            modifier = Modifier.testTag(CUSTOM_DNS_ADD_ITEM_TEST_TAG),
+                            hierarchy = Hierarchy.Child1,
+                            position = Position.Middle,
+                            onClick = { navigateToDns(null, null) },
+                            content = { Text(text = stringResource(id = R.string.add_a_server)) },
+                            trailingContent = {
+                                Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -484,13 +477,12 @@ private fun LazyItemScope.Description() {
 }
 
 @Composable
-private fun LazyItemScope.ContentBlockersHeader(
+private fun ContentBlockersHeader(
     highlightBackgroundAlpha: @Composable (FeatureIndicator) -> Float,
     numberOfBlockersEnabled: Int,
 ) {
     InfoListItem(
-        modifier = Modifier.animateItem(),
-        position = Position.Top,
+        position = Position.Middle,
         content = {
             Row {
                 Text(
@@ -511,7 +503,6 @@ private fun LazyItemScope.ContentBlockersHeader(
         },
         backgroundAlpha = highlightBackgroundAlpha(FeatureIndicator.DNS_CONTENT_BLOCKERS),
     )
-    HorizontalDivider(modifier = Modifier.animateItem(), color = Color.Transparent)
 }
 
 @Suppress("LongMethod", "LongParameterList")
@@ -531,58 +522,59 @@ private fun LazyItemScope.ContentBlockers(
     onToggleBlockSocialMedia: (Boolean) -> Unit,
     navigateToMalwareInfo: () -> Unit,
 ) {
-    ContentBlockersHeader(
-        numberOfBlockersEnabled = numberOfBlockersEnabled,
-        highlightBackgroundAlpha = highlightBackgroundAlpha,
-    )
+    ListGroup(Modifier.animateItem()) {
+        ContentBlockersHeader(
+            numberOfBlockersEnabled = numberOfBlockersEnabled,
+            highlightBackgroundAlpha = highlightBackgroundAlpha,
+        )
 
-    ContentBlocker(
-        focusRequester = focusDnsBlockersRequester,
-        title = stringResource(R.string.all),
-        isToggled = defaultDnsOptions.isAllBlockersEnabled,
-        isEnabled = contentBlockersEnabled,
-        onClicked = onToggleAllBlockers,
-    )
+        ContentBlocker(
+            requester = focusDnsBlockersRequester,
+            title = stringResource(R.string.all),
+            isToggled = defaultDnsOptions.isAllBlockersEnabled,
+            isEnabled = contentBlockersEnabled,
+            onClicked = onToggleAllBlockers,
+        )
 
-    ContentBlocker(
-        title = stringResource(R.string.block_ads_title),
-        isToggled = defaultDnsOptions.blockAds,
-        isEnabled = contentBlockersEnabled,
-        onClicked = onToggleBlockAds,
-    )
-    ContentBlocker(
-        title = stringResource(R.string.block_trackers_title),
-        isToggled = defaultDnsOptions.blockTrackers,
-        isEnabled = contentBlockersEnabled,
-        onClicked = onToggleBlockTrackers,
-    )
+        ContentBlocker(
+            title = stringResource(R.string.block_ads_title),
+            isToggled = defaultDnsOptions.blockAds,
+            isEnabled = contentBlockersEnabled,
+            onClicked = onToggleBlockAds,
+        )
+        ContentBlocker(
+            title = stringResource(R.string.block_trackers_title),
+            isToggled = defaultDnsOptions.blockTrackers,
+            isEnabled = contentBlockersEnabled,
+            onClicked = onToggleBlockTrackers,
+        )
 
-    ContentBlocker(
-        title = stringResource(R.string.block_malware_title),
-        isToggled = defaultDnsOptions.blockMalware,
-        isEnabled = contentBlockersEnabled,
-        onClicked = onToggleBlockMalware,
-        onInfoClicked = navigateToMalwareInfo,
-    )
-    ContentBlocker(
-        title = stringResource(R.string.block_gambling_title),
-        isToggled = defaultDnsOptions.blockGambling,
-        isEnabled = contentBlockersEnabled,
-        onClicked = onToggleBlockGambling,
-    )
-    ContentBlocker(
-        title = stringResource(R.string.block_adult_content_title),
-        isToggled = defaultDnsOptions.blockAdultContent,
-        isEnabled = contentBlockersEnabled,
-        onClicked = onToggleBlockAdultContent,
-    )
-    ContentBlocker(
-        title = stringResource(R.string.block_social_media_title),
-        isToggled = defaultDnsOptions.blockSocialMedia,
-        isEnabled = contentBlockersEnabled,
-        onClicked = onToggleBlockSocialMedia,
-        position = Position.Bottom,
-    )
+        ContentBlocker(
+            title = stringResource(R.string.block_malware_title),
+            isToggled = defaultDnsOptions.blockMalware,
+            isEnabled = contentBlockersEnabled,
+            onClicked = onToggleBlockMalware,
+            onInfoClicked = navigateToMalwareInfo,
+        )
+        ContentBlocker(
+            title = stringResource(R.string.block_gambling_title),
+            isToggled = defaultDnsOptions.blockGambling,
+            isEnabled = contentBlockersEnabled,
+            onClicked = onToggleBlockGambling,
+        )
+        ContentBlocker(
+            title = stringResource(R.string.block_adult_content_title),
+            isToggled = defaultDnsOptions.blockAdultContent,
+            isEnabled = contentBlockersEnabled,
+            onClicked = onToggleBlockAdultContent,
+        )
+        ContentBlocker(
+            title = stringResource(R.string.block_social_media_title),
+            isToggled = defaultDnsOptions.blockSocialMedia,
+            isEnabled = contentBlockersEnabled,
+            onClicked = onToggleBlockSocialMedia,
+        )
+    }
 
     if (!contentBlockersEnabled) {
         ListItemInfo(
@@ -599,18 +591,17 @@ private fun LazyItemScope.ContentBlockers(
 }
 
 @Composable
-private fun LazyItemScope.ContentBlocker(
-    focusRequester: FocusRequester = FocusRequester(),
+private fun ContentBlocker(
+    requester: FocusRequester? = null,
     title: String,
     isToggled: Boolean,
     isEnabled: Boolean,
-    position: Position = Position.Middle,
     onClicked: (Boolean) -> Unit,
     onInfoClicked: (() -> Unit)? = null,
 ) {
     SwitchListItem(
-        modifier = Modifier.animateItem().focusRequester(focusRequester),
-        position = position,
+        modifier = Modifier.applyIfNotNull(requester) { focusRequester(it) },
+        position = Position.Middle,
         hierarchy = Hierarchy.Child1,
         title = title,
         isToggled = isToggled,
@@ -618,7 +609,6 @@ private fun LazyItemScope.ContentBlocker(
         onCellClicked = { onClicked(it) },
         onInfoClicked = onInfoClicked,
     )
-    HorizontalDivider(modifier = Modifier.animateItem(), color = Color.Transparent)
 }
 
 @Composable
@@ -632,7 +622,6 @@ private object ContentKey {
     const val EXTRA_INFORMATION = "extra_information"
     const val DNS_CONTENT_BLOCKERS = "dns_content_blockers"
     const val ENABLE_CUSTOM_DNS = "enable_custom_dns"
-    const val CUSTOM_DNS_ADD = "custom_dns_add"
     const val CUSTOM_DNS_DISABLE_INFO = "custom_dns_disable_info"
     const val SPACER = "spacer"
 }

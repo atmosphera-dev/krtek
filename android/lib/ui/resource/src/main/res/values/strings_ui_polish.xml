@@ -7,4 +7,7 @@
     <string name="describe_problem_first">Describe the problem first.</string>
     <string name="view_logs_title">View logs</string>
     <string name="no_logs_available">No logs available</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="previous">Previous</string>
 </resources>

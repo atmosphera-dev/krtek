@@ -1,25 +1,20 @@
 package net.mullvad.mullvadvpn.feature.addtime.impl
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Sell
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -29,9 +24,12 @@ import net.mullvad.mullvadvpn.lib.payment.ProductIds
 import net.mullvad.mullvadvpn.lib.payment.model.PaymentProduct
 import net.mullvad.mullvadvpn.lib.payment.model.PaymentStatus
 import net.mullvad.mullvadvpn.lib.payment.model.ProductId
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadLinearProgressIndicator
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.SmallPrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.tag.PLAY_PAYMENT_INFO_ICON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
@@ -49,7 +47,6 @@ private fun PreviewPlayPayment(
         Column(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
             PlayPayment(
                 billingPaymentState = state,
-                onBackgroundColor = MaterialTheme.colorScheme.onSurface,
                 onPurchaseBillingProductClick = {},
                 onRetryFetchProducts = {},
                 onInfoClick = {},
@@ -61,7 +58,6 @@ private fun PreviewPlayPayment(
 @Composable
 fun PlayPayment(
     billingPaymentState: PaymentState,
-    onBackgroundColor: Color,
     onPurchaseBillingProductClick: (ProductId) -> Unit,
     onRetryFetchProducts: () -> Unit,
     onInfoClick: (PaymentStatus) -> Unit,
@@ -99,7 +95,6 @@ fun PlayPayment(
             )
         }
     }
-    HorizontalDivider(color = onBackgroundColor, thickness = Dimens.thinBorderWidth)
 }
 
 @Composable
@@ -129,40 +124,28 @@ private fun PaymentAvailable(
     modifier: Modifier = Modifier,
 ) {
     val status = billingPaymentState.products.status()
-    Column(
-        modifier =
-            modifier
-                .clickable(
-                    enabled = status != null,
-                    onClick = { onInfoClick(status ?: PaymentStatus.PENDING) },
-                )
-                .testTag(PLAY_PAYMENT_INFO_ICON_TEST_TAG)
-    ) {
+    Column(modifier) {
         val enabled = status == null
-        status?.let {
+        if (status != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier.padding(
-                        start = Dimens.cellStartPadding,
-                        end = Dimens.cellStartPadding,
-                    ),
+                modifier = Modifier.fillMaxWidth().padding(start = Dimens.sideMarginNew),
             ) {
-                Icon(
-                    modifier = Modifier.size(Dimens.smallIconSize),
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
                 Text(
-                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     text = status.message(),
-                    modifier = Modifier.padding(start = Dimens.miniPadding),
+                )
+                TopBarIconAction(
+                    icon = Icons.Outlined.Info,
+                    contentDescription = stringResource(R.string.more_information),
+                    onClick = { onInfoClick(status) },
+                    modifier = Modifier.testTag(PLAY_PAYMENT_INFO_ICON_TEST_TAG),
                 )
             }
         }
-        Column {
+        ListGroup {
             billingPaymentState.products.forEach { product ->
                 IconListItem(
                     leadingIcon = Icons.Outlined.Sell,
@@ -188,6 +171,7 @@ private fun PaymentAvailable(
                             containerColorParent = MaterialTheme.colorScheme.surfaceContainer,
                             headlineColor = MaterialTheme.colorScheme.onSurface,
                         ),
+                    position = Position.Middle,
                     // Setting this to null if not enabled to fix a failing test due to performClick
                     // not respecting enabled for clickable
                     onClick =

@@ -1,6 +1,9 @@
 package net.mullvad.mullvadvpn.feature.home.impl.outoftime
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +18,7 @@ import net.mullvad.mullvadvpn.lib.payment.model.PaymentStatus
 import net.mullvad.mullvadvpn.lib.ui.tag.PLAY_PAYMENT_INFO_ICON_TEST_TAG
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 
@@ -41,6 +45,18 @@ class OutOfTimeScreenTest {
                 onAddMoreTimeClick = onAddMoreTimeClick,
             )
         }
+    }
+
+    @Test
+    fun topBarStaysBlackWhileConnecting() = composeExtension.use {
+        initScreen(
+            state =
+                OutOfTimeUiState(tunnelState = TunnelState.Connecting(null, null, emptyList()))
+                    .toLc()
+        )
+
+        val pixels = onNodeWithContentDescription("Account").captureToImage().toPixelMap()
+        assertEquals(Color.Black, pixels[0, pixels.height / 2])
     }
 
     @Test

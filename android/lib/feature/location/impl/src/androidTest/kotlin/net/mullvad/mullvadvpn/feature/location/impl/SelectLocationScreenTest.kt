@@ -5,9 +5,11 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import de.mannodermaus.junit5.compose.ComposeContext
@@ -45,6 +47,7 @@ import net.mullvad.mullvadvpn.lib.usecase.FilterChip
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -169,6 +172,13 @@ class SelectLocationScreenTest {
         onNodeWithText("Relay Country 2").assertExists()
         onNodeWithText("Relay City 2").assertDoesNotExist()
         onNodeWithText("Relay host 2").assertDoesNotExist()
+
+        val rows = onAllNodesWithTag(GEOLOCATION_ITEM_TAG, useUnmergedTree = true)
+        val first = rows[0].getUnclippedBoundsInRoot()
+        val second = rows[1].getUnclippedBoundsInRoot()
+        assertEquals(first.left, second.left)
+        assertEquals(first.right, second.right)
+        assertEquals(first.bottom, second.top)
     }
 
     @Test
