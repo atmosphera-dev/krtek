@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.IndeterminateCheckBox
@@ -16,7 +14,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +32,7 @@ import net.mullvad.mullvadvpn.lib.model.RelayItem
 import net.mullvad.mullvadvpn.lib.model.RelayItemId
 import net.mullvad.mullvadvpn.lib.model.RelayListType
 import net.mullvad.mullvadvpn.lib.ui.component.DividerButton
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
 import net.mullvad.mullvadvpn.lib.ui.component.applyHighlights
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.LeadingContentAnimatedVisibility
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SelectableListItem
@@ -49,6 +47,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
+import net.mullvad.mullvadvpn.lib.ui.designsystem.listGroup
 import net.mullvad.mullvadvpn.lib.ui.tag.EXPAND_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.LOCATION_CELL_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.RECENT_CELL_TEST_TAG
@@ -67,83 +66,121 @@ fun LazyListScope.relayListContent(
     onAutomaticInfoClick: () -> Unit,
     onToggleExpand: (RelayItemId, CustomListId?, Boolean) -> Unit,
     onUpdateBottomSheetState: (LocationBottomSheetState) -> Unit,
-    customListHeader:
-        @Composable
-        (LazyItemScope.(listItem: RelayListItem.CustomListHeader) -> Unit) =
-        {},
-    locationHeader: @Composable (LazyItemScope.() -> Unit) = { RelayLocationHeader() },
+    customListHeader: @Composable (RelayListItem.CustomListHeader) -> Unit = {},
+    locationHeader: @Composable () -> Unit = { RelayLocationHeader() },
 ) {
-    items(
-        items = relayListItems,
-        key = { item: RelayListItem -> item.key },
-        contentType = { item: RelayListItem -> item.contentType },
-        itemContent = { listItem: RelayListItem ->
-            Column(modifier = Modifier.animateItem()) {
-                when (listItem) {
-                    is RelayListItem.CustomListHeader -> customListHeader(listItem)
-                    is RelayListItem.CustomListItem ->
-                        CustomListItem(
-                            listItem = listItem,
-                            relayListType = relayListType,
-                            annotatedTitle =
-                                listItem.highlights?.applyHighlights(
-                                    listItem.item.name,
-                                    highlightColor = MaterialTheme.colorScheme.highlight,
-                                ),
-                            onSelect = onSelectRelayItem,
-                            onToggleExpand = onToggleExpand,
-                            onUpdateBottomSheetState = onUpdateBottomSheetState,
-                        )
+    val rowContent: @Composable (RelayListItem) -> Unit = { listItem ->
+        when (listItem) {
+            is RelayListItem.CustomListHeader -> customListHeader(listItem)
+            is RelayListItem.CustomListItem ->
+                CustomListItem(
+                    listItem = listItem,
+                    relayListType = relayListType,
+                    annotatedTitle =
+                        listItem.highlights?.applyHighlights(
+                            listItem.item.name,
+                            highlightColor = MaterialTheme.colorScheme.highlight,
+                        ),
+                    onSelect = onSelectRelayItem,
+                    onToggleExpand = onToggleExpand,
+                    onUpdateBottomSheetState = onUpdateBottomSheetState,
+                )
 
-                    is RelayListItem.CustomListEntryItem ->
-                        CustomListEntryItem(
-                            listItem = listItem,
-                            relayListType = relayListType,
-                            onSelect = onSelectRelayItem,
-                            onToggleExpand = onToggleExpand,
-                            onUpdateBottomSheetState = onUpdateBottomSheetState,
-                        )
+            is RelayListItem.CustomListEntryItem ->
+                CustomListEntryItem(
+                    listItem = listItem,
+                    relayListType = relayListType,
+                    onSelect = onSelectRelayItem,
+                    onToggleExpand = onToggleExpand,
+                    onUpdateBottomSheetState = onUpdateBottomSheetState,
+                )
 
-                    is RelayListItem.CustomListFooter -> CustomListFooter(listItem)
-                    RelayListItem.LocationHeader -> locationHeader()
-                    is RelayListItem.AutomaticEntryItem ->
-                        AutomaticItem(
-                            listItem,
-                            onSelectAutomaticEntry = onSelectAutomaticEntry,
-                            onAutomaticInfoClick = onAutomaticInfoClick,
-                        )
+            is RelayListItem.CustomListFooter -> CustomListFooter(listItem)
+            RelayListItem.LocationHeader -> locationHeader()
+            is RelayListItem.AutomaticEntryItem ->
+                AutomaticItem(
+                    listItem,
+                    onSelectAutomaticEntry = onSelectAutomaticEntry,
+                    onAutomaticInfoClick = onAutomaticInfoClick,
+                )
 
-                    is RelayListItem.GeoLocationItem ->
-                        GeoLocationItem(
-                            listItem = listItem,
-                            relayListType = relayListType,
-                            annotatedTitle =
-                                listItem.highlights?.applyHighlights(
-                                    listItem.item.name,
-                                    highlightColor = MaterialTheme.colorScheme.highlight,
-                                ),
-                            onSelect = onSelectRelayItem,
-                            onToggleExpand = onToggleExpand,
-                            onUpdateBottomSheetState = onUpdateBottomSheetState,
-                        )
+            is RelayListItem.GeoLocationItem ->
+                GeoLocationItem(
+                    listItem = listItem,
+                    relayListType = relayListType,
+                    annotatedTitle =
+                        listItem.highlights?.applyHighlights(
+                            listItem.item.name,
+                            highlightColor = MaterialTheme.colorScheme.highlight,
+                        ),
+                    onSelect = onSelectRelayItem,
+                    onToggleExpand = onToggleExpand,
+                    onUpdateBottomSheetState = onUpdateBottomSheetState,
+                )
 
-                    RelayListItem.RecentsListHeader -> RecentsListHeader()
-                    is RelayListItem.RecentListItem ->
-                        RecentListItem(
-                            listItem = listItem,
-                            relayListType = relayListType,
-                            onSelect = onSelectRelayItem,
-                            onUpdateBottomSheetState = onUpdateBottomSheetState,
-                        )
+            RelayListItem.RecentsListHeader -> RecentsListHeader()
+            is RelayListItem.RecentListItem ->
+                RecentListItem(
+                    listItem = listItem,
+                    relayListType = relayListType,
+                    onSelect = onSelectRelayItem,
+                    onUpdateBottomSheetState = onUpdateBottomSheetState,
+                )
 
-                    RelayListItem.RecentsListFooter -> RecentsListFooter()
-                    is RelayListItem.EmptyRelayList -> EmptyRelayListText()
-                    is RelayListItem.LocationsEmptyText -> LocationsEmptyText(listItem.searchTerm)
-                    is RelayListItem.SectionDivider -> SectionDivider()
-                }
+            RelayListItem.RecentsListFooter -> RecentsListFooter()
+            is RelayListItem.EmptyRelayList -> EmptyRelayListText()
+            is RelayListItem.LocationsEmptyText -> LocationsEmptyText(listItem.searchTerm)
+            is RelayListItem.SectionDivider -> SectionDivider()
+        }
+    }
+
+    relayListRows(relayListItems, rowContent)
+}
+
+private fun LazyListScope.relayListRows(
+    relayListItems: List<RelayListItem>,
+    rowContent: @Composable (RelayListItem) -> Unit,
+) {
+    relayListChunks(relayListItems).forEach { rows ->
+        val first = rows.first()
+        val section = first.groupKey()
+        if (section == null) {
+            item(key = first.key, contentType = first.contentType) {
+                Column(modifier = Modifier.animateItem()) { rowContent(first) }
             }
-        },
-    )
+        } else {
+            listGroup(
+                sectionKey = section,
+                rows = rows,
+                key = { it.key.toString() },
+                contentType = RelayListItem::contentType,
+                rowContent = rowContent,
+            )
+        }
+    }
+}
+
+private fun RelayListItem.groupKey(): String? =
+    when (this) {
+        is RelayListItem.CustomListItem,
+        is RelayListItem.CustomListEntryItem -> "customLists"
+        is RelayListItem.AutomaticEntryItem.RelayList,
+        is RelayListItem.GeoLocationItem -> "locations"
+        else -> null
+    }
+
+/** Keep one lazy item per input row so the list's scroll indices stay valid. */
+internal fun relayListChunks(items: List<RelayListItem>): List<List<RelayListItem>> = buildList {
+    var start = 0
+    while (start < items.size) {
+        val section = items[start].groupKey()
+        var end = start + 1
+        if (section != null) {
+            while (end < items.size && items[end].groupKey() == section) end += 1
+        }
+        add(items.subList(start, end))
+        start = end
+    }
 }
 
 @Composable
@@ -160,7 +197,7 @@ private fun LocationsEmptyText(searchTerm: String) {
 }
 
 @Composable
-fun Modifier.positionalPadding(itemPosition: Position): Modifier =
+private fun Modifier.positionalPadding(itemPosition: Position): Modifier =
     when (itemPosition) {
         Position.Top,
         Position.Single -> padding(top = Dimens.miniPadding)
@@ -176,10 +213,13 @@ private fun AutomaticItem(
     onAutomaticInfoClick: () -> Unit,
 ) {
     val colors = ListItemDefaults.colors()
+    val padding =
+        if (listItem is RelayListItem.AutomaticEntryItem.Recent) {
+            Modifier.positionalPadding(listItem.itemPosition)
+        } else Modifier
 
     MullvadListItem(
-        modifier =
-            Modifier.positionalPadding(listItem.itemPosition).testTag(LOCATION_CELL_TEST_TAG),
+        modifier = padding.testTag(LOCATION_CELL_TEST_TAG),
         isSelected = listItem.isSelected,
         isEnabled = true,
         onClick = onSelectAutomaticEntry,
@@ -227,6 +267,7 @@ private fun GeoLocationItem(
     val toggleLabel = stringResource(if (listItem.expanded) R.string.collapse else R.string.expand)
     SelectableRelayListItem(
         relayListItem = listItem,
+        position = Position.Middle,
         annotatedTitle =
             if (isAny) AnnotatedString(stringResource(R.string.any_location)) else annotatedTitle,
         onClick = { listItem.onPrimaryAction(toggle, onSelect) },
@@ -240,8 +281,7 @@ private fun GeoLocationItem(
         },
         onToggleExpand = toggle,
         modifier =
-            Modifier.positionalPadding(listItem.itemPosition)
-                .testTag(LOCATION_CELL_TEST_TAG)
+            Modifier.testTag(LOCATION_CELL_TEST_TAG)
                 .then(
                     if (isBranch) Modifier.semantics { stateDescription = toggleLabel }
                     else Modifier
@@ -326,6 +366,7 @@ private fun CustomListItem(
 ) {
     SelectableRelayListItem(
         relayListItem = listItem,
+        position = Position.Middle,
         annotatedTitle = annotatedTitle,
         onClick = { onSelect(listItem.item) },
         onLongClick = {
@@ -337,7 +378,6 @@ private fun CustomListItem(
             )
         },
         onToggleExpand = { onToggleExpand(listItem.item.id, null, it) },
-        modifier = Modifier.positionalPadding(listItem.itemPosition),
     )
 }
 
@@ -351,6 +391,7 @@ private fun CustomListEntryItem(
 ) {
     SelectableRelayListItem(
         relayListItem = listItem,
+        position = Position.Middle,
         onClick = { onSelect(listItem.item) },
         // Only direct children can be removed
         onLongClick =
@@ -371,7 +412,6 @@ private fun CustomListEntryItem(
             onToggleExpand(listItem.item.id, listItem.parentId, expand)
         },
         showMultihopWhenNeededIcon = listItem.needsOtherEntry,
-        modifier = Modifier.positionalPadding(listItem.itemPosition),
     )
 }
 
@@ -380,19 +420,17 @@ fun CustomListHeader(addCustomList: () -> Unit, editCustomLists: (() -> Unit)?) 
     ListHeader(
         { Text(stringResource(R.string.custom_lists), overflow = TextOverflow.Ellipsis) },
         actions = {
-            IconButton(onClick = addCustomList) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(id = R.string.new_list),
+            TopBarIconAction(
+                icon = Icons.Rounded.Add,
+                contentDescription = stringResource(R.string.new_list),
+                onClick = addCustomList,
+            )
+            if (editCustomLists != null) {
+                TopBarIconAction(
+                    icon = Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.edit_lists),
+                    onClick = editCustomLists,
                 )
-            }
-            editCustomLists?.run {
-                IconButton(onClick = editCustomLists) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = stringResource(id = R.string.edit_lists),
-                    )
-                }
             }
         },
         modifier = Modifier.testTag(SELECT_LOCATION_CUSTOM_LIST_HEADER_TEST_TAG),

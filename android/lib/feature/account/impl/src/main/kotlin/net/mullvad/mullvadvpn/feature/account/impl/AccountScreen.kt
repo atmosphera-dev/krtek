@@ -2,7 +2,6 @@ package net.mullvad.mullvadvpn.feature.account.impl
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,22 +13,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -66,14 +59,16 @@ import net.mullvad.mullvadvpn.lib.ui.component.CopyableObfuscationView
 import net.mullvad.mullvadvpn.lib.ui.component.InformationView
 import net.mullvad.mullvadvpn.lib.ui.component.MissingPolicy
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarOverflowMenu
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateCloseIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.NegativeOutlinedButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.tag.MANAGE_DEVICES_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
-import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaDisabled
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
 import org.koin.androidx.compose.koinViewModel
 
@@ -186,12 +181,11 @@ fun AccountScreen(
                     )
                     .verticalScroll(state = scrollState)
                     .animateContentSize()
-                    .padding(horizontal = Dimens.sideMargin)
+                    .padding(horizontal = Dimens.sideMarginNew)
                     .padding(bottom = Dimens.screenBottomMargin),
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(Dimens.accountRowSpacing),
-                modifier = Modifier.padding(bottom = Dimens.smallPadding).animateContentSize(),
+            ListGroup(
+                modifier = Modifier.padding(bottom = Dimens.smallPadding).animateContentSize()
             ) {
                 DeviceNameRow(
                     deviceName = state?.deviceName.orEmpty(),
@@ -225,33 +219,13 @@ fun AccountScreen(
 
 @Composable
 private fun AccountDropdownMenu(navigateToDeleteAccount: () -> Unit) {
-    var showMenu by remember { mutableStateOf(false) }
-
-    IconButton(onClick = { showMenu = !showMenu }) {
-        Icon(
-            imageVector = Icons.Rounded.MoreVert,
-            contentDescription = stringResource(R.string.more_actions),
-        )
-    }
-    DropdownMenu(
-        modifier = Modifier.background(MaterialTheme.colorScheme.tertiaryContainer),
-        expanded = showMenu,
-        onDismissRequest = { showMenu = false },
-    ) {
-        val colors =
-            MenuDefaults.itemColors(
-                leadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                disabledLeadingIconColor =
-                    MaterialTheme.colorScheme.onPrimary.copy(alpha = AlphaDisabled),
-            )
-
+    TopBarOverflowMenu(contentDescription = stringResource(R.string.more_actions)) { close ->
         DropdownMenuItem(
             text = { Text(text = stringResource(R.string.delete_account)) },
             onClick = {
-                showMenu = false
+                close()
                 navigateToDeleteAccount()
             },
-            colors = colors,
             leadingIcon = { Icon(Icons.Rounded.DeleteForever, contentDescription = null) },
         )
     }
@@ -259,7 +233,7 @@ private fun AccountDropdownMenu(navigateToDeleteAccount: () -> Unit) {
 
 @Composable
 private fun DeviceNameRow(deviceName: String, onManageDevicesClick: () -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.accountRow()) {
         Text(
             style = MaterialTheme.typography.labelLarge,
             text = stringResource(id = R.string.device_name),
@@ -287,7 +261,7 @@ private fun DeviceNameRow(deviceName: String, onManageDevicesClick: () -> Unit) 
 
 @Composable
 private fun AccountNumberRow(accountNumber: String, onCopyAccountNumber: (String) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.accountRow()) {
         Text(
             style = MaterialTheme.typography.labelLarge,
             text = stringResource(id = R.string.account_number),
@@ -311,7 +285,7 @@ private fun PaidUntilRow(
     onOpenPaymentScreen: () -> Unit,
     onInfoClick: (PaymentStatus) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.accountRow()) {
         Text(
             style = MaterialTheme.typography.labelLarge,
             text = stringResource(id = R.string.paid_until),
@@ -336,13 +310,11 @@ private fun PaidUntilRow(
 
         if (paymentStatus != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onInfoClick(paymentStatus) }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+                TopBarIconAction(
+                    icon = Icons.Rounded.Info,
+                    contentDescription = stringResource(R.string.more_information),
+                    onClick = { onInfoClick(paymentStatus) },
+                )
                 Text(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -360,3 +332,9 @@ private fun PaidUntilRow(
         }
     }
 }
+
+@Composable
+private fun Modifier.accountRow(): Modifier =
+    fillMaxWidth()
+        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .padding(horizontal = Dimens.sideMarginNew, vertical = Dimens.smallPadding)

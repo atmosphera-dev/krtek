@@ -2,10 +2,6 @@ package net.mullvad.mullvadvpn.feature.location.impl.bottomsheet
 
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,23 +15,18 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.mullvad.mullvadvpn.core.LocalResultStore
 import net.mullvad.mullvadvpn.core.Navigator
@@ -60,9 +51,10 @@ import net.mullvad.mullvadvpn.lib.model.communication.CustomListActionResultData
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.BottomSheetListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
-import net.mullvad.mullvadvpn.lib.ui.designsystem.RelayListHeaderTokens
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_CUSTOM_LIST_BOTTOM_SHEET_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_LOCATION_BOTTOM_SHEET_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
@@ -175,8 +167,8 @@ private fun LocationBottomSheets(
     onSetAsExit: (RelayItem) -> Unit,
     closeBottomSheet: (animate: Boolean) -> Unit,
 ) {
-    val backgroundColor: Color = MaterialTheme.colorScheme.secondaryContainer
-    val onBackgroundColor: Color = MaterialTheme.colorScheme.onSecondary
+    val backgroundColor = MaterialTheme.colorScheme.surfaceContainer
+    val onBackgroundColor = MaterialTheme.colorScheme.onSurface
 
     when (val state = locationBottomSheetUiState.contentOrNull()) {
         is LocationBottomSheetUiState.Location -> {
@@ -268,9 +260,13 @@ private fun LocationBottomSheet(
         modifier = Modifier.testTag(SELECT_LOCATION_LOCATION_BOTTOM_SHEET_TEST_TAG),
     ) { bottomPadding ->
         val scrollState = rememberScrollState()
-        Column(modifier = Modifier.verticalScroll(scrollState).padding(bottom = bottomPadding)) {
+        Column(
+            modifier =
+                Modifier.verticalScroll(scrollState)
+                    .padding(horizontal = Dimens.sideMarginNew)
+                    .padding(bottom = bottomPadding)
+        ) {
             Header(text = item.name, color = onBackgroundColor)
-            HorizontalDivider(color = onBackgroundColor)
             MultihopOptions(
                 item = item,
                 setAsEntryState = setAsEntryState,
@@ -283,19 +279,18 @@ private fun LocationBottomSheet(
                 onDisableMultihop = onDisableMultihop,
                 closeBottomSheet = closeBottomSheet,
             )
-            SubHeader(
-                text = stringResource(R.string.add_to_list),
-                onBackgroundColor = onBackgroundColor,
-            )
-            CustomLists(
-                customLists = customLists,
-                item = item,
-                onBackgroundColor = onBackgroundColor,
-                backgroundColor = backgroundColor,
-                onAddLocationToList = onAddLocationToList,
-                onCreateCustomList = onCreateCustomList,
-                closeBottomSheet = closeBottomSheet,
-            )
+            SubHeader(stringResource(R.string.add_to_list))
+            ListGroup {
+                CustomLists(
+                    customLists = customLists,
+                    item = item,
+                    onBackgroundColor = onBackgroundColor,
+                    backgroundColor = backgroundColor,
+                    onAddLocationToList = onAddLocationToList,
+                    onCreateCustomList = onCreateCustomList,
+                    closeBottomSheet = closeBottomSheet,
+                )
+            }
         }
     }
 }
@@ -324,55 +319,60 @@ private fun EditCustomListBottomSheet(
         sheetState = sheetState,
         onDismissRequest = { closeBottomSheet(false) },
         modifier = Modifier.testTag(SELECT_LOCATION_CUSTOM_LIST_BOTTOM_SHEET_TEST_TAG),
-    ) {
-        Header(text = customList.name, color = onBackgroundColor)
-        HorizontalDivider(color = onBackgroundColor)
-        MultihopOptions(
-            item = customList,
-            setAsEntryState = setAsEntryState,
-            setAsExitState = setAsExitState,
-            canBeRemovedAsEntry = canBeRemovedAsEntry,
-            backgroundColor = backgroundColor,
-            onBackgroundColor = onBackgroundColor,
-            onSetAsEntry = onSetAsEntry,
-            onSetAsExit = onSetAsExit,
-            onDisableMultihop = onDisableMultihop,
-            closeBottomSheet = closeBottomSheet,
-        )
-        SubHeader(text = stringResource(R.string.edit_list), onBackgroundColor = onBackgroundColor)
-        IconListItem(
-            leadingIcon = Icons.Rounded.Edit,
-            title = stringResource(id = R.string.edit_name),
-            colors =
-                ListItemDefaults.colors(
-                    headlineColor = onBackgroundColor,
-                    containerColorParent = backgroundColor,
-                ),
-            position = Position.Middle,
-            onClick = { onEditName(customList) },
-        )
-        IconListItem(
-            leadingIcon = Icons.Rounded.Add,
-            title = stringResource(id = R.string.edit_locations),
-            colors =
-                ListItemDefaults.colors(
-                    headlineColor = onBackgroundColor,
-                    containerColorParent = backgroundColor,
-                ),
-            position = Position.Middle,
-            onClick = { onEditLocations(customList) },
-        )
-        IconListItem(
-            leadingIcon = Icons.Rounded.Delete,
-            title = stringResource(id = R.string.delete),
-            colors =
-                ListItemDefaults.colors(
-                    headlineColor = onBackgroundColor,
-                    containerColorParent = backgroundColor,
-                ),
-            position = Position.Middle,
-            onClick = { onDeleteCustomList(customList) },
-        )
+    ) { bottomPadding ->
+        Column(
+            Modifier.padding(horizontal = Dimens.sideMarginNew).padding(bottom = bottomPadding)
+        ) {
+            Header(text = customList.name, color = onBackgroundColor)
+            MultihopOptions(
+                item = customList,
+                setAsEntryState = setAsEntryState,
+                setAsExitState = setAsExitState,
+                canBeRemovedAsEntry = canBeRemovedAsEntry,
+                backgroundColor = backgroundColor,
+                onBackgroundColor = onBackgroundColor,
+                onSetAsEntry = onSetAsEntry,
+                onSetAsExit = onSetAsExit,
+                onDisableMultihop = onDisableMultihop,
+                closeBottomSheet = closeBottomSheet,
+            )
+            SubHeader(stringResource(R.string.edit_list))
+            ListGroup {
+                IconListItem(
+                    leadingIcon = Icons.Rounded.Edit,
+                    title = stringResource(id = R.string.edit_name),
+                    colors =
+                        ListItemDefaults.colors(
+                            headlineColor = onBackgroundColor,
+                            containerColorParent = backgroundColor,
+                        ),
+                    position = Position.Middle,
+                    onClick = { onEditName(customList) },
+                )
+                IconListItem(
+                    leadingIcon = Icons.Rounded.Add,
+                    title = stringResource(id = R.string.edit_locations),
+                    colors =
+                        ListItemDefaults.colors(
+                            headlineColor = onBackgroundColor,
+                            containerColorParent = backgroundColor,
+                        ),
+                    position = Position.Middle,
+                    onClick = { onEditLocations(customList) },
+                )
+                IconListItem(
+                    leadingIcon = Icons.Rounded.Delete,
+                    title = stringResource(id = R.string.delete),
+                    colors =
+                        ListItemDefaults.colors(
+                            headlineColor = onBackgroundColor,
+                            containerColorParent = backgroundColor,
+                        ),
+                    position = Position.Middle,
+                    onClick = { onDeleteCustomList(customList) },
+                )
+            }
+        }
     }
 }
 
@@ -400,36 +400,45 @@ private fun CustomListEntryBottomSheet(
         onBackgroundColor = onBackgroundColor,
         onDismissRequest = { closeBottomSheet(false) },
         modifier = Modifier.testTag(SELECT_LOCATION_LOCATION_BOTTOM_SHEET_TEST_TAG),
-    ) {
-        Header(text = item.name, color = onBackgroundColor)
-        HorizontalDivider(color = onBackgroundColor)
-        MultihopOptions(
-            item = item,
-            setAsEntryState = setAsEntryState,
-            setAsExitState = setAsExitState,
-            canBeRemovedAsEntry = canBeRemovedAsEntry,
-            backgroundColor = backgroundColor,
-            onBackgroundColor = onBackgroundColor,
-            onSetAsEntry = onSetAsEntry,
-            onSetAsExit = onSetAsExit,
-            onDisableMultihop = onDisableMultihop,
-            closeBottomSheet = closeBottomSheet,
-        )
-        IconListItem(
-            leadingIcon = Icons.Rounded.Remove,
-            title =
-                stringResource(id = R.string.remove_location_from_list, item.name, customListName),
-            colors =
-                ListItemDefaults.colors(
-                    headlineColor = onBackgroundColor,
-                    containerColorParent = backgroundColor,
-                ),
-            position = Position.Middle,
-            onClick = {
-                onRemoveLocationFromList(item, customListId)
-                closeBottomSheet(true)
-            },
-        )
+    ) { bottomPadding ->
+        Column(
+            Modifier.padding(horizontal = Dimens.sideMarginNew).padding(bottom = bottomPadding)
+        ) {
+            Header(text = item.name, color = onBackgroundColor)
+            MultihopOptions(
+                item = item,
+                setAsEntryState = setAsEntryState,
+                setAsExitState = setAsExitState,
+                canBeRemovedAsEntry = canBeRemovedAsEntry,
+                backgroundColor = backgroundColor,
+                onBackgroundColor = onBackgroundColor,
+                onSetAsEntry = onSetAsEntry,
+                onSetAsExit = onSetAsExit,
+                onDisableMultihop = onDisableMultihop,
+                closeBottomSheet = closeBottomSheet,
+            )
+            ListGroup(Modifier.padding(top = Dimens.smallPadding)) {
+                IconListItem(
+                    leadingIcon = Icons.Rounded.Remove,
+                    title =
+                        stringResource(
+                            id = R.string.remove_location_from_list,
+                            item.name,
+                            customListName,
+                        ),
+                    colors =
+                        ListItemDefaults.colors(
+                            headlineColor = onBackgroundColor,
+                            containerColorParent = backgroundColor,
+                        ),
+                    position = Position.Middle,
+                    onClick = {
+                        onRemoveLocationFromList(item, customListId)
+                        closeBottomSheet(true)
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -475,33 +484,17 @@ private fun CustomLists(
 }
 
 @Composable
-private fun SubHeader(text: String, onBackgroundColor: Color) {
-    Row(
-        modifier =
-            Modifier.defaultMinSize(minHeight = SUB_HEADER_HEADER_MIN_HEIGHT)
-                .height(IntrinsicSize.Min)
-                .padding(horizontal = Dimens.mediumPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text = text, style = MaterialTheme.typography.labelLarge, color = onBackgroundColor)
-        HorizontalDivider(
-            Modifier.weight(1f, true).padding(start = Dimens.smallPadding),
-            color =
-                MaterialTheme.colorScheme.onBackground.copy(
-                    alpha = RelayListHeaderTokens.RelayListHeaderDividerAlpha
-                ),
-        )
-    }
+private fun SubHeader(text: String) {
+    SectionHeading(text, Modifier.padding(vertical = Dimens.smallPadding))
 }
 
 @Composable
 private fun Header(text: String, color: Color) {
-    Text(
+    SectionHeading(
         text = text,
         color = color,
-        style = MaterialTheme.typography.headlineSmall.merge(fontWeight = FontWeight.Normal),
-        modifier =
-            Modifier.padding(horizontal = Dimens.mediumPadding, vertical = Dimens.smallPadding),
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.padding(bottom = Dimens.mediumPadding),
     )
 }
 
@@ -518,82 +511,89 @@ private fun <T : RelayItem> MultihopOptions(
     onDisableMultihop: () -> Unit,
     closeBottomSheet: (Boolean) -> Unit,
 ) {
-    if (setAsExitState != SetAsState.HIDDEN) {
-        val enabled = setAsExitState == SetAsState.ENABLED
-        IconListItem(
-            leadingIcon =
-                if (setAsEntryState == SetAsState.HIDDEN) {
-                    Icons.Outlined.AddLocationAlt
-                } else {
-                    Icons.Outlined.LocationOn
-                },
-            title =
-                stringResource(
-                    if (enabled) {
-                        R.string.set_as_multihop_exit
+    if (!hasMultihopOptions(setAsEntryState, setAsExitState, canBeRemovedAsEntry)) return
+
+    ListGroup {
+        if (setAsExitState != SetAsState.HIDDEN) {
+            val enabled = setAsExitState == SetAsState.ENABLED
+            IconListItem(
+                leadingIcon =
+                    if (setAsEntryState == SetAsState.HIDDEN) {
+                        Icons.Outlined.AddLocationAlt
                     } else {
-                        R.string.set_as_multihop_exit_unavailable
-                    }
-                ),
-            colors =
-                ListItemDefaults.colors(
-                    headlineColor = onBackgroundColor,
-                    containerColorParent = backgroundColor,
-                ),
-            position = Position.Middle,
-            onClick = {
-                onSetAsExit(item)
-                closeBottomSheet(true)
-            },
-            isEnabled = enabled,
-        )
-    }
-    if (canBeRemovedAsEntry) {
-        IconListItem(
-            leadingIcon = Icons.Outlined.WrongLocation,
-            title = stringResource(R.string.disable_multihop),
-            colors =
-                ListItemDefaults.colors(
-                    headlineColor = onBackgroundColor,
-                    containerColorParent = backgroundColor,
-                ),
-            position = Position.Middle,
-            onClick = {
-                onDisableMultihop()
-                closeBottomSheet(true)
-            },
-        )
-    } else if (setAsEntryState != SetAsState.HIDDEN) {
-        val enabled = setAsEntryState == SetAsState.ENABLED
-        IconListItem(
-            leadingIcon =
-                if (setAsExitState == SetAsState.HIDDEN) {
-                    Icons.Outlined.AddLocationAlt
-                } else {
-                    Icons.Outlined.Dns
+                        Icons.Outlined.LocationOn
+                    },
+                title =
+                    stringResource(
+                        if (enabled) {
+                            R.string.set_as_multihop_exit
+                        } else {
+                            R.string.set_as_multihop_exit_unavailable
+                        }
+                    ),
+                colors =
+                    ListItemDefaults.colors(
+                        headlineColor = onBackgroundColor,
+                        containerColorParent = backgroundColor,
+                    ),
+                position = Position.Middle,
+                onClick = {
+                    onSetAsExit(item)
+                    closeBottomSheet(true)
                 },
-            title =
-                stringResource(
-                    if (enabled) {
-                        R.string.set_as_multihop_entry
+                isEnabled = enabled,
+            )
+        }
+        if (canBeRemovedAsEntry) {
+            IconListItem(
+                leadingIcon = Icons.Outlined.WrongLocation,
+                title = stringResource(R.string.disable_multihop),
+                colors =
+                    ListItemDefaults.colors(
+                        headlineColor = onBackgroundColor,
+                        containerColorParent = backgroundColor,
+                    ),
+                position = Position.Middle,
+                onClick = {
+                    onDisableMultihop()
+                    closeBottomSheet(true)
+                },
+            )
+        } else if (setAsEntryState != SetAsState.HIDDEN) {
+            val enabled = setAsEntryState == SetAsState.ENABLED
+            IconListItem(
+                leadingIcon =
+                    if (setAsExitState == SetAsState.HIDDEN) {
+                        Icons.Outlined.AddLocationAlt
                     } else {
-                        R.string.set_as_multihop_entry_unavailable
-                    }
-                ),
-            colors =
-                ListItemDefaults.colors(
-                    headlineColor = onBackgroundColor,
-                    containerColorParent = backgroundColor,
-                ),
-            position = Position.Middle,
-            onClick = {
-                onSetAsEntry(item)
-                closeBottomSheet(true)
-            },
-            isEnabled = enabled,
-        )
+                        Icons.Outlined.Dns
+                    },
+                title =
+                    stringResource(
+                        if (enabled) {
+                            R.string.set_as_multihop_entry
+                        } else {
+                            R.string.set_as_multihop_entry_unavailable
+                        }
+                    ),
+                colors =
+                    ListItemDefaults.colors(
+                        headlineColor = onBackgroundColor,
+                        containerColorParent = backgroundColor,
+                    ),
+                position = Position.Middle,
+                onClick = {
+                    onSetAsEntry(item)
+                    closeBottomSheet(true)
+                },
+                isEnabled = enabled,
+            )
+        }
     }
 }
+
+internal fun hasMultihopOptions(entry: SetAsState, exit: SetAsState, canDisable: Boolean): Boolean =
+    canDisable || entry != SetAsState.HIDDEN || exit != SetAsState.HIDDEN
 
 internal suspend fun SnackbarHostState.showResultSnackbar(
     resources: Resources,
@@ -651,5 +651,3 @@ private fun CustomListActionResultData.message(resources: Resources): String =
 
         CustomListActionResultData.GenericError -> resources.getString(R.string.error_occurred)
     }
-
-private val SUB_HEADER_HEADER_MIN_HEIGHT = 48.dp

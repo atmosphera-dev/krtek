@@ -22,16 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material.icons.outlined.WrongLocation
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarDuration
@@ -113,6 +109,9 @@ import net.mullvad.mullvadvpn.lib.ui.component.FilterState
 import net.mullvad.mullvadvpn.lib.ui.component.MultihopSelector
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.Singlehop
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarOverflowMenu
+import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateCloseIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.button.SearchButton
 import net.mullvad.mullvadvpn.lib.ui.component.relaylist.RelayListItemPreviewData
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
@@ -424,15 +423,7 @@ fun SelectLocationScreen(
 
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(id = R.string.select_location),
-        navigationIcon = {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    contentDescription = stringResource(id = R.string.back),
-                )
-            }
-        },
+        navigationIcon = { NavigateCloseIconButton(onNavigateClose = onBackClick) },
         modifier = Modifier.testTag(SELECT_LOCATION_SCREEN_TEST_TAG),
         snackbarHostState = snackbarHostState,
         actions = {
@@ -443,12 +434,12 @@ fun SelectLocationScreen(
                     onClick = { state.contentOrNull()?.let { onSearchClick(it.relayListType) } },
                 )
             } else if (state is Lc.Content && state.value.isSearchButtonEnabled) {
-                IconButton(
+                TopBarIconAction(
+                    icon = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.search),
                     modifier = Modifier.testTag(SELECT_LOCATION_SEARCH_BUTTON_TEST_TAG),
                     onClick = { onSearchClick(state.value.relayListType) },
-                ) {
-                    Icon(Icons.Rounded.Search, stringResource(R.string.search))
-                }
+                )
             }
             val recentsCurrentlyEnabled = state.contentOrNull()?.isRecentsEnabled == true
             val activeMultihopMode =
@@ -559,27 +550,15 @@ private fun SelectLocationDropdownMenu(
     onRefreshRelayList: () -> Unit,
     onSetMultihopMode: (MultihopMode) -> Unit,
 ) {
-    var showMenu by remember { mutableStateOf(false) }
-
-    IconButton(
+    TopBarOverflowMenu(
+        contentDescription = stringResource(R.string.more_actions),
         modifier = Modifier.testTag(SELECT_LOCATION_MENU_BUTTON_TEST_TAG),
-        onClick = { showMenu = !showMenu },
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.MoreVert,
-            contentDescription = stringResource(R.string.more_actions),
-        )
-    }
-    DropdownMenu(
-        modifier = Modifier.background(MaterialTheme.colorScheme.tertiaryContainer),
-        expanded = showMenu,
-        onDismissRequest = { showMenu = false },
-    ) {
+    ) { close ->
         val colors =
             MenuDefaults.itemColors(
                 leadingIconColor = MaterialTheme.colorScheme.onPrimary,
                 disabledLeadingIconColor =
-                    MaterialTheme.colorScheme.onPrimary.copy(alpha = AlphaDisabled),
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaDisabled),
             )
 
         // Keep these assets in remember so we don't change them as we animate away the dropdown
@@ -591,7 +570,7 @@ private fun SelectLocationDropdownMenu(
         DropdownMenuItem(
             text = { Text(text = stringResource(recentsItemTextId)) },
             onClick = {
-                showMenu = false
+                close()
                 onRecentsToggleEnableClick()
             },
             colors = colors,
@@ -600,7 +579,7 @@ private fun SelectLocationDropdownMenu(
         DropdownMenuItem(
             text = { Text(text = stringResource(R.string.refresh_server_list)) },
             onClick = {
-                showMenu = false
+                close()
                 onRefreshRelayList()
             },
             colors = colors,
@@ -608,7 +587,8 @@ private fun SelectLocationDropdownMenu(
         )
         HorizontalDivider(
             modifier = Modifier.padding(top = Dimens.smallPadding, bottom = Dimens.mediumPadding),
-            thickness = MenuDividerThickness,
+            color = MaterialTheme.colorScheme.outlineVariant,
+            thickness = Dimens.thinBorderWidth,
         )
         Text(
             modifier = Modifier.padding(horizontal = Dimens.sideMarginNew),
@@ -629,7 +609,7 @@ private fun SelectLocationDropdownMenu(
                     )
                 },
                 onClick = {
-                    showMenu = false
+                    close()
                     onSetMultihopMode(MultihopMode.WHEN_NEEDED)
                 },
                 colors = colors.copy(leadingIconColor = color),
@@ -651,7 +631,7 @@ private fun SelectLocationDropdownMenu(
                     )
                 },
                 onClick = {
-                    showMenu = false
+                    close()
                     onSetMultihopMode(MultihopMode.ALWAYS)
                 },
                 colors = colors.copy(leadingIconColor = color),
@@ -673,7 +653,7 @@ private fun SelectLocationDropdownMenu(
                     )
                 },
                 onClick = {
-                    showMenu = false
+                    close()
                     onSetMultihopMode(MultihopMode.NEVER)
                 },
                 colors = colors.copy(leadingIconColor = color),
@@ -691,7 +671,7 @@ private fun SelectLocationDropdownMenu(
 @Composable
 private fun MultihopMode.menuItem(activeMultihopMode: MultihopMode): Pair<ImageVector, Color> {
     val positiveColor = MaterialTheme.colorScheme.positive
-    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
 
     // This remember is used to "lock" the values of the icon and color to what they were when
     // we first show the menu, so that they won't change during the menu close animation.
@@ -709,7 +689,7 @@ private fun MultihopMode.menuItem(activeMultihopMode: MultihopMode): Pair<ImageV
                 }
             }
 
-        val color = if (isSelected) positiveColor else onPrimaryColor
+        val color = if (isSelected) positiveColor else onSurfaceColor
 
         icon to color
     }
@@ -975,5 +955,3 @@ private fun ErrorStateCause?.errorText(relayListType: RelayListType) =
 
         else -> null
     }
-
-private val MenuDividerThickness = 2.dp

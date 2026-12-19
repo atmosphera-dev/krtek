@@ -3,7 +3,6 @@ package net.mullvad.mullvadvpn.feature.home.impl.welcome
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,8 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -30,7 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +46,7 @@ import net.mullvad.mullvadvpn.feature.addtime.api.AddTimeNavKey
 import net.mullvad.mullvadvpn.feature.addtime.api.VerificationPendingNavKey
 import net.mullvad.mullvadvpn.feature.home.api.ConnectNavKey
 import net.mullvad.mullvadvpn.feature.home.api.DeviceNameInfoNavKey
+import net.mullvad.mullvadvpn.feature.home.impl.PaymentStatusRow
 import net.mullvad.mullvadvpn.feature.settings.api.SettingsNavKey
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
@@ -61,12 +58,13 @@ import net.mullvad.mullvadvpn.lib.common.util.groupWithSpaces
 import net.mullvad.mullvadvpn.lib.payment.model.PaymentStatus
 import net.mullvad.mullvadvpn.lib.ui.component.CopyAnimatedIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithTopBar
+import net.mullvad.mullvadvpn.lib.ui.component.TopBarIconAction
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorMedium
 import net.mullvad.mullvadvpn.lib.ui.designsystem.NegativeButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.VariantButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
-import net.mullvad.mullvadvpn.lib.ui.tag.PLAY_PAYMENT_INFO_ICON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
@@ -232,12 +230,12 @@ private fun WelcomeInfo(
                         )
                 )
             is Lc.Content -> {
-                // Content is English or numbers so we should keep Ltr direction.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    // Account number
-                    AccountNumberRow(snackbarHostState, state.value)
+                ListGroup(Modifier.padding(horizontal = Dimens.sideMarginNew)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        AccountNumberRow(snackbarHostState, state.value)
+                    }
+                    DeviceNameRow(deviceName = state.value.deviceName, navigateToDeviceInfoDialog)
                 }
-                DeviceNameRow(deviceName = state.value.deviceName, navigateToDeviceInfoDialog)
             }
         }
 
@@ -277,13 +275,8 @@ private fun AccountNumberRow(snackbarHostState: SnackbarHostState, state: Welcom
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier =
             Modifier.fillMaxWidth()
-                .clickable(onClick = onCopyToClipboard)
-                .padding(
-                    start = Dimens.sideMargin,
-                    end = Dimens.sideMargin,
-                    top = Dimens.cellVerticalSpacing,
-                    bottom = Dimens.mediumPadding,
-                ),
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = Dimens.sideMarginNew),
     ) {
         Text(
             text = state.accountNumber?.value?.groupWithSpaces().orEmpty(),
@@ -300,11 +293,14 @@ private fun AccountNumberRow(snackbarHostState: SnackbarHostState, state: Welcom
 @Composable
 fun DeviceNameRow(deviceName: String?, navigateToDeviceInfoDialog: () -> Unit) {
     Row(
-        modifier = Modifier.padding(horizontal = Dimens.sideMargin),
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = Dimens.sideMarginNew),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f),
             text =
                 buildString {
                     append(stringResource(id = R.string.device_name))
@@ -317,16 +313,11 @@ fun DeviceNameRow(deviceName: String?, navigateToDeviceInfoDialog: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
         )
 
-        IconButton(
-            modifier = Modifier.align(Alignment.CenterVertically),
+        TopBarIconAction(
+            icon = Icons.Rounded.Info,
+            contentDescription = stringResource(R.string.device_name),
             onClick = navigateToDeviceInfoDialog,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
+        )
     }
 }
 
@@ -356,31 +347,11 @@ private fun ButtonPanel(
             )
         }
         if (paymentStatus != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = { onInfoClick(paymentStatus) },
-                    modifier = Modifier.testTag(PLAY_PAYMENT_INFO_ICON_TEST_TAG),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Text(
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    text =
-                        stringResource(
-                            id =
-                                when (paymentStatus) {
-                                    PaymentStatus.PENDING -> R.string.payment_status_pending_short
-                                    PaymentStatus.PURCHASED_UNVERIFIED ->
-                                        R.string.payment_status_verification_failed
-                                }
-                        ),
-                )
-            }
+            PaymentStatusRow(
+                paymentStatus,
+                onInfoClick = { onInfoClick(paymentStatus) },
+                modifier = Modifier.padding(bottom = Dimens.buttonSpacing),
+            )
         }
         VariantButton(
             onClick = onAddMoreTimeClick,

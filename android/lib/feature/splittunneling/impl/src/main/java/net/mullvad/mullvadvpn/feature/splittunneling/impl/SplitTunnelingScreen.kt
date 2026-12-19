@@ -10,11 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -55,9 +51,11 @@ import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconState
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SplitTunnelingListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListHeader
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.designsystem.listGroup
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaDisabled
@@ -161,16 +159,16 @@ fun SplitTunnelingScreen(
                     loading()
                 }
                 is Lc.Content -> {
-                    enabledToggle(
-                        enabled = state.value.enabled,
-                        onEnableSplitTunneling = onEnableSplitTunneling,
-                    )
-                    item { HorizontalDivider(color = Color.Transparent) }
-                    systemAppsToggle(
-                        showSystemApps = state.value.showSystemApps,
-                        onShowSystemAppsClick = onShowSystemAppsClick,
-                        enabled = state.value.enabled,
-                    )
+                    item(key = SplitTunnelingContentKey.SHOW_SYSTEM_APPLICATIONS) {
+                        ListGroup {
+                            EnabledToggle(state.value.enabled, onEnableSplitTunneling)
+                            SystemAppsToggle(
+                                showSystemApps = state.value.showSystemApps,
+                                onShowSystemAppsClick = onShowSystemAppsClick,
+                                enabled = state.value.enabled,
+                            )
+                        }
+                    }
                     appList(
                         state = state.value,
                         focusManager = focusManager,
@@ -184,18 +182,17 @@ fun SplitTunnelingScreen(
     }
 }
 
-private fun LazyListScope.enabledToggle(
+@Composable
+private fun EnabledToggle(
     enabled: Boolean,
     onEnableSplitTunneling: (Boolean) -> Unit,
 ) {
-    item {
-        SwitchListItem(
-            title = stringResource(id = R.string.enable),
-            isToggled = enabled,
-            onCellClicked = onEnableSplitTunneling,
-            position = Position.Top,
-        )
-    }
+    SwitchListItem(
+        title = stringResource(id = R.string.enable),
+        isToggled = enabled,
+        onCellClicked = onEnableSplitTunneling,
+        position = Position.Middle,
+    )
 }
 
 private fun LazyListScope.description() {
@@ -234,6 +231,8 @@ private fun LazyListScope.appList(
         )
         appItems(
             apps = state.excludedApps,
+            packageNameOf = AppItem::packageName,
+            title = { AnnotatedString(it.appName) },
             focusManager = focusManager,
             onAppClick = onIncludeAppClick,
             onResolveIcon = onResolveIcon,
@@ -242,37 +241,46 @@ private fun LazyListScope.appList(
         )
     }
     spacer()
-    headerItem(
-        key = SplitTunnelingContentKey.INCLUDED_APPLICATIONS,
-        textId = R.string.all_applications,
-        enabled = state.enabled,
-    )
-    appItems(
-        apps = state.includedApps,
-        focusManager = focusManager,
-        onAppClick = onExcludeAppClick,
-        onResolveIcon = onResolveIcon,
-        enabled = state.enabled,
-        excluded = false,
-    )
-    spacer()
+    if (state.includedApps.isNotEmpty()) {
+        headerItem(
+            key = SplitTunnelingContentKey.INCLUDED_APPLICATIONS,
+            textId = R.string.all_applications,
+            enabled = state.enabled,
+        )
+        appItems(
+            apps = state.includedApps,
+            packageNameOf = AppItem::packageName,
+            title = { AnnotatedString(it.appName) },
+            focusManager = focusManager,
+            onAppClick = onExcludeAppClick,
+            onResolveIcon = onResolveIcon,
+            enabled = state.enabled,
+            excluded = false,
+        )
+        spacer()
+    }
 }
 
 @Suppress("LongParameterList")
-internal fun LazyListScope.appItems(
-    apps: List<AppItem>,
+internal fun <T> LazyListScope.appItems(
+    apps: List<T>,
+    packageNameOf: (T) -> PackageName,
+    title: @Composable (T) -> AnnotatedString,
     focusManager: FocusManager,
     onAppClick: (PackageName) -> Unit,
     onResolveIcon: (PackageName) -> Drawable?,
     enabled: Boolean,
     excluded: Boolean,
 ) {
-    itemsIndexedWithDivider(
-        items = apps,
-        key = { _, listItem -> listItem.packageName.value },
-        contentType = { _, _ -> ContentType.ITEM },
-    ) { index, listItem ->
-        val packageName = listItem.packageName
+    listGroup(
+        sectionKey =
+            if (excluded) SplitTunnelingContentKey.EXCLUDED_APPLICATIONS
+            else SplitTunnelingContentKey.INCLUDED_APPLICATIONS,
+        rows = apps.withIndex().toList(),
+        key = { packageNameOf(it.value).value },
+        contentType = { ContentType.ITEM },
+    ) { (index, listItem) ->
+        val packageName = packageNameOf(listItem)
         var icon by retain(packageName) { mutableStateOf<IconState>(IconState.Loading) }
         LaunchedEffect(packageName) {
             @Suppress("InjectDispatcher")
@@ -289,24 +297,11 @@ internal fun LazyListScope.appItems(
             }
         }
         SplitTunnelingListItem(
-            title = AnnotatedString(listItem.appName),
+            title = title(listItem),
             iconState = icon,
             isSelected = excluded,
             isEnabled = enabled,
-            modifier = Modifier.animateItem(),
-            position =
-                when (index) {
-                    0 if apps.size == 1 -> Position.Single
-                    0 -> Position.Top
-                    apps.lastIndex -> Position.Bottom
-                    else -> Position.Middle
-                },
-            backgroundAlpha =
-                if (enabled) {
-                    AlphaVisible
-                } else {
-                    AlphaDisabled
-                },
+            position = Position.Middle,
         ) {
             // Move focus down unless the clicked item was the last in this
             // section.
@@ -316,15 +311,16 @@ internal fun LazyListScope.appItems(
                 focusManager.moveFocus(FocusDirection.Up)
             }
 
-            onAppClick(listItem.packageName)
+            onAppClick(packageName)
         }
     }
 }
 
 internal fun LazyListScope.headerItem(key: String, textId: Int, enabled: Boolean) {
-    itemWithDivider(key = key, contentType = ContentType.HEADER) {
+    item(key = key, contentType = ContentType.HEADER) {
         ListHeader(
-            modifier = Modifier.animateItem().visible(enabled),
+            modifier =
+                Modifier.animateItem().visible(enabled).padding(bottom = Dimens.smallPadding),
             text = stringResource(id = textId),
         )
     }
@@ -337,9 +333,10 @@ internal fun LazyListScope.excludedAppsHeaderItem(
     excludedAppsCount: Int,
     includedAppsCount: Int,
 ) {
-    itemWithDivider(key = key, contentType = ContentType.HEADER) {
+    item(key = key, contentType = ContentType.HEADER) {
         ListHeader(
-            modifier = Modifier.animateItem().visible(enabled),
+            modifier =
+                Modifier.animateItem().visible(enabled).padding(bottom = Dimens.smallPadding),
             text = stringResource(id = textId),
             trailingText =
                 stringResource(
@@ -351,30 +348,20 @@ internal fun LazyListScope.excludedAppsHeaderItem(
     }
 }
 
-internal fun LazyListScope.systemAppsToggle(
+@Composable
+private fun SystemAppsToggle(
     showSystemApps: Boolean,
     onShowSystemAppsClick: (show: Boolean) -> Unit,
     enabled: Boolean,
 ) {
-    itemWithDivider(
-        key = SplitTunnelingContentKey.SHOW_SYSTEM_APPLICATIONS,
-        contentType = ContentType.OTHER_ITEM,
-    ) {
-        SwitchListItem(
-            title = stringResource(id = R.string.show_system_apps),
-            isToggled = showSystemApps,
-            onCellClicked = { newValue -> onShowSystemAppsClick(newValue) },
-            isEnabled = enabled,
-            modifier = Modifier.animateItem(),
-            backgroundAlpha =
-                if (enabled) {
-                    AlphaVisible
-                } else {
-                    AlphaDisabled
-                },
-            position = Position.Bottom,
-        )
-    }
+    SwitchListItem(
+        title = stringResource(id = R.string.show_system_apps),
+        isToggled = showSystemApps,
+        onCellClicked = onShowSystemAppsClick,
+        isEnabled = enabled,
+        backgroundAlpha = if (enabled) AlphaVisible else AlphaDisabled,
+        position = Position.Middle,
+    )
 }
 
 private fun LazyListScope.spacer() {
@@ -413,27 +400,6 @@ object CommonContentKey {
     const val DESCRIPTION = "description"
     const val PROGRESS = "progress"
 }
-
-private inline fun <T> LazyListScope.itemsIndexedWithDivider(
-    items: List<T>,
-    noinline key: ((index: Int, item: T) -> Any)? = null,
-    crossinline contentType: (index: Int, item: T) -> Any? = { _, _ -> null },
-    crossinline itemContent: @Composable LazyItemScope.(index: Int, item: T) -> Unit,
-) =
-    itemsIndexed(items = items, key = key, contentType = contentType) { index, item ->
-        itemContent(index, item)
-        HorizontalDivider(color = Color.Transparent)
-    }
-
-private inline fun LazyListScope.itemWithDivider(
-    key: Any? = null,
-    contentType: Any? = null,
-    crossinline itemContent: @Composable LazyItemScope.() -> Unit,
-) =
-    item(key = key, contentType = contentType) {
-        itemContent()
-        HorizontalDivider(color = Color.Transparent)
-    }
 
 internal object SplitTunnelingContentKey {
     const val EXCLUDED_APPLICATIONS = "excluded"

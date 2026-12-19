@@ -7,17 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -42,6 +37,7 @@ import net.mullvad.mullvadvpn.feature.addtime.api.AddTimeNavKey
 import net.mullvad.mullvadvpn.feature.addtime.api.VerificationPendingNavKey
 import net.mullvad.mullvadvpn.feature.home.api.ConnectNavKey
 import net.mullvad.mullvadvpn.feature.home.api.DeviceRevokedNavKey
+import net.mullvad.mullvadvpn.feature.home.impl.PaymentStatusRow
 import net.mullvad.mullvadvpn.feature.settings.api.SettingsNavKey
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
@@ -56,11 +52,9 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.NegativeButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.VariantButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.OUT_OF_TIME_SCREEN_TITLE_TEST_TAG
-import net.mullvad.mullvadvpn.lib.ui.tag.PLAY_PAYMENT_INFO_ICON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
-import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -134,18 +128,8 @@ fun OutOfTimeScreen(
     val scrollState = rememberScrollState()
     ScaffoldWithTopBarAndDeviceName(
         snackbarHostState = snackbarHostState,
-        topBarColor =
-            if (state.contentOrNull()?.tunnelState?.isSecured() == true) {
-                MaterialTheme.colorScheme.positive
-            } else {
-                MaterialTheme.colorScheme.error
-            },
-        iconTintColor =
-            if (state.contentOrNull()?.tunnelState?.isSecured() == true) {
-                MaterialTheme.colorScheme.onTertiary
-            } else {
-                MaterialTheme.colorScheme.onError
-            },
+        topBarColor = MaterialTheme.colorScheme.background,
+        iconTintColor = MaterialTheme.colorScheme.onSurface,
         onSettingsClicked = onSettingsClick,
         onAccountClicked = onAccountClick,
         deviceName = state.contentOrNull()?.deviceName,
@@ -202,7 +186,7 @@ private fun ColumnScope.Content(showSitePayment: Boolean) {
     Text(
         text = stringResource(id = R.string.out_of_time),
         style = MaterialTheme.typography.headlineSmall,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.error,
         modifier = Modifier.testTag(OUT_OF_TIME_SCREEN_TITLE_TEST_TAG),
     )
     Text(
@@ -234,32 +218,8 @@ private fun ButtonPanel(
                 text = stringResource(id = R.string.disconnect),
             )
         }
-        if (state.paymentStatus != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = { onInfoClick(state.paymentStatus) },
-                    modifier = Modifier.testTag(PLAY_PAYMENT_INFO_ICON_TEST_TAG),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Text(
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    text =
-                        stringResource(
-                            id =
-                                when (state.paymentStatus) {
-                                    PaymentStatus.PENDING -> R.string.payment_status_pending_short
-                                    PaymentStatus.PURCHASED_UNVERIFIED ->
-                                        R.string.payment_status_verification_failed
-                                }
-                        ),
-                )
-            }
+        state.paymentStatus?.let { status ->
+            PaymentStatusRow(status, onInfoClick = { onInfoClick(status) })
         }
         VariantButton(onClick = onAddMoreTimeClick, text = stringResource(id = R.string.add_time))
     }

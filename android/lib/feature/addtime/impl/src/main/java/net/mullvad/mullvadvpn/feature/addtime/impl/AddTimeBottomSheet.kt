@@ -2,6 +2,7 @@ package net.mullvad.mullvadvpn.feature.addtime.impl
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.rounded.Redeem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetState
@@ -50,13 +50,14 @@ import net.mullvad.mullvadvpn.lib.payment.ProductIds.ThreeMonths
 import net.mullvad.mullvadvpn.lib.payment.model.PaymentStatus
 import net.mullvad.mullvadvpn.lib.payment.model.ProductId
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
-import net.mullvad.mullvadvpn.lib.ui.component.listitem.BottomSheetListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.ExternalLinkListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadLinearProgressIndicator
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.designsystem.SmallPrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.tag.ADD_TIME_BOTTOM_SHEET_TITLE_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
@@ -511,66 +512,63 @@ private fun Products(
     )
     billingPaymentState?.let {
         PlayPayment(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.sideMarginNew),
             billingPaymentState = billingPaymentState,
-            onBackgroundColor = onBackgroundColor,
             onPurchaseBillingProductClick = onPurchaseBillingProductClick,
             onInfoClick = onPlayPaymentInfoClick,
             onRetryFetchProducts = onRetryFetchProducts,
         )
     }
-    if (showSitePayment) {
-        if (internetBlocked) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier.padding(
-                        start = Dimens.cellStartPadding,
-                        end = Dimens.cellStartPadding,
-                    ),
-            ) {
-                Icon(
-                    modifier = Modifier.size(Dimens.smallIconSize),
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    text = stringResource(R.string.app_is_blocking_internet),
-                    modifier = Modifier.padding(start = Dimens.miniPadding),
-                )
-            }
+    if (showSitePayment && internetBlocked) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier.padding(
+                    start = Dimens.cellStartPadding,
+                    end = Dimens.cellStartPadding,
+                ),
+        ) {
+            Icon(
+                modifier = Modifier.size(Dimens.smallIconSize),
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                text = stringResource(R.string.app_is_blocking_internet),
+                modifier = Modifier.padding(start = Dimens.miniPadding),
+            )
         }
-        ExternalLinkListItem(
-            leadingIcon = Icons.Outlined.Sell,
-            title = stringResource(id = R.string.buy_credit),
+    }
+    ListGroup(Modifier.padding(horizontal = Dimens.sideMarginNew, vertical = Dimens.smallPadding)) {
+        if (showSitePayment) {
+            ExternalLinkListItem(
+                leadingIcon = Icons.Outlined.Sell,
+                title = stringResource(id = R.string.buy_credit),
+                colors =
+                    ListItemDefaults.colors(
+                        headlineColor = onBackgroundColor,
+                        containerColorParent = backgroundColor,
+                    ),
+                onClick = { onSitePaymentClick() },
+                position = Position.Middle,
+                isRowEnabled = !internetBlocked,
+            )
+        }
+        IconListItem(
+            leadingIcon = Icons.Rounded.Redeem,
+            title = stringResource(id = R.string.redeem_voucher),
             colors =
                 ListItemDefaults.colors(
                     headlineColor = onBackgroundColor,
                     containerColorParent = backgroundColor,
                 ),
-            onClick = { onSitePaymentClick() },
             position = Position.Middle,
-            isRowEnabled = !internetBlocked,
-        )
-        HorizontalDivider(
-            modifier = Modifier.height(Dimens.thinBorderWidth),
-            color = onBackgroundColor,
+            onClick = onRedeemVoucherClick,
         )
     }
-    IconListItem(
-        leadingIcon = Icons.Rounded.Redeem,
-        title = stringResource(id = R.string.redeem_voucher),
-        colors =
-            ListItemDefaults.colors(
-                headlineColor = onBackgroundColor,
-                containerColorParent = backgroundColor,
-            ),
-        position = Position.Middle,
-        onClick = onRedeemVoucherClick,
-    )
 }
 
 @Composable
@@ -585,15 +583,14 @@ private fun ColumnScope.Loading(onBackgroundColor: Color, backgroundColor: Color
 
 @Composable
 private fun SheetTitle(title: String, onBackgroundColor: Color, backgroundColor: Color) {
-    BottomSheetListItem(
-        title = title,
-        backgroundColor = backgroundColor,
-        onBackgroundColor = onBackgroundColor,
-        modifier = Modifier.testTag(ADD_TIME_BOTTOM_SHEET_TITLE_TEST_TAG),
-    )
-    HorizontalDivider(
+    SectionHeading(
+        text = title,
         color = onBackgroundColor,
-        modifier = Modifier.padding(horizontal = Dimens.mediumPadding),
+        style = MaterialTheme.typography.titleLarge,
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(backgroundColor)
+                .padding(horizontal = Dimens.sideMarginNew, vertical = Dimens.smallPadding)
+                .testTag(ADD_TIME_BOTTOM_SHEET_TITLE_TEST_TAG),
     )
-    Spacer(modifier = Modifier.height(Dimens.cellVerticalSpacing))
 }

@@ -57,7 +57,7 @@ import net.mullvad.mullvadvpn.lib.model.RelayItem
 import net.mullvad.mullvadvpn.lib.model.RelayItemId
 import net.mullvad.mullvadvpn.lib.model.RelayListType
 import net.mullvad.mullvadvpn.lib.model.hopType
-import net.mullvad.mullvadvpn.lib.ui.component.MullvadSearchBar
+import net.mullvad.mullvadvpn.lib.ui.component.SearchField
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListHeader
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
@@ -229,16 +229,17 @@ fun SearchLocationScreen(
         Column(modifier = Modifier.testTag(SEARCH_LOCATION_SCREEN_TEST_TAG).padding(it)) {
             val focusRequester = remember { FocusRequester() }
             LaunchedEffect(state is Lce.Content) { focusRequester.requestFocus() }
-            MullvadSearchBar(
+            SearchField(
                 modifier =
                     Modifier.testTag(SEARCH_LOCATION_INPUT_TEST_TAG).focusRequester(focusRequester),
-                searchTerm = state.contentOrNull()?.searchTerm.orEmpty(),
+                query = state.contentOrNull()?.searchTerm.orEmpty(),
+                placeholder = stringResource(R.string.search_placeholder),
                 enabled = state is Lce.Content,
-                onSearchInputChanged = onSearchInputChanged,
-                hideKeyboard = { keyboardController?.hide() },
-                onGoBack = onGoBack,
+                onChange = onSearchInputChanged,
+                onSearch = { keyboardController?.hide() },
+                onBack = onGoBack,
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val lazyListState = rememberLazyListState()
             LazyColumn(
                 modifier =

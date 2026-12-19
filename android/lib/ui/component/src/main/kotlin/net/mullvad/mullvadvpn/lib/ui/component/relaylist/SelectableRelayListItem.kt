@@ -33,6 +33,7 @@ import net.mullvad.mullvadvpn.lib.ui.component.toAnnotatedString
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemClickArea
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListItemDefaults
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.icon.MultihopWhenNeeded
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.tag.CUSTOM_LIST_ENTRY_ITEM_TAG
@@ -76,6 +77,7 @@ fun SelectableRelayListItem(
     showMultihopWhenNeededIcon: Boolean = false,
     branchControl: (@Composable () -> Unit)? = null,
     subtitle: String? = null,
+    position: Position = relayListItem.itemPosition,
 ) {
     val active = relayListItem.item.active
     val selected = relayListItem.isSelected
@@ -85,7 +87,7 @@ fun SelectableRelayListItem(
     MullvadListItem(
         modifier = modifier,
         hierarchy = relayListItem.hierarchy,
-        position = relayListItem.itemPosition,
+        position = position,
         isSelected = selected,
         isEnabled = true,
         onClick = onClick,
