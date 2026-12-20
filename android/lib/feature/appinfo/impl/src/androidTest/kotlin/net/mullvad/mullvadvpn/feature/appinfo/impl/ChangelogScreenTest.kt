@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.feature.appinfo.impl
 
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.onNodeWithText
 import de.mannodermaus.junit5.compose.ComposeContext
 import io.mockk.MockKAnnotations
@@ -26,22 +27,31 @@ class ChangelogScreenTest {
     }
 
     @Test
-    fun testShowChangeLogWhenNeeded() = composeExtension.use {
-        // Arrange
+    fun showsVersionAndNonInteractiveEntries() = composeExtension.use {
         initScreen(
-            state = ChangelogUiState(changes = listOf(CHANGELOG_ITEM), version = CHANGELOG_VERSION),
-            onBackClick = {},
+            ChangelogUiState(
+                changes = listOf("Network tools: Check DNS and run Ping.", "An untitled change."),
+                version = CHANGELOG_VERSION,
+            )
         )
 
-        // Check changelog version shown
-        onNodeWithText(CHANGELOG_VERSION).assertExists()
+        onNodeWithText("Version $CHANGELOG_VERSION").assertExists()
+        onNodeWithText("Network tools").assertHasNoClickAction()
+        onNodeWithText("Check DNS and run Ping.").assertHasNoClickAction()
+        onNodeWithText("An untitled change.").assertHasNoClickAction()
+        onNodeWithText("Network tools: Check DNS and run Ping.").assertDoesNotExist()
+        onNodeWithText("\u2022").assertDoesNotExist()
+    }
 
-        // Check changelog content showed within dialog
-        onNodeWithText(CHANGELOG_ITEM).assertExists()
+    @Test
+    fun showsEmptyChangelogUnderVersion() = composeExtension.use {
+        initScreen(ChangelogUiState(changes = emptyList(), version = CHANGELOG_VERSION))
+
+        onNodeWithText("Version $CHANGELOG_VERSION").assertExists()
+        onNodeWithText("No changelog was added for this version").assertExists()
     }
 
     companion object {
-        private const val CHANGELOG_ITEM = "Changelog item"
         private const val CHANGELOG_VERSION = "1234.5"
     }
 }

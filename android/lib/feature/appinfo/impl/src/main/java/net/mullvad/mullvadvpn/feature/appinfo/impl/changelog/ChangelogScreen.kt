@@ -2,10 +2,8 @@ package net.mullvad.mullvadvpn.feature.appinfo.impl.changelog
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -13,28 +11,53 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import net.mullvad.mullvadvpn.core.Navigator
 import net.mullvad.mullvadvpn.feature.appinfo.api.ChangelogNavKey
+import net.mullvad.mullvadvpn.feature.appinfo.impl.R
 import net.mullvad.mullvadvpn.lib.ui.component.ScaffoldWithSmallTopBar
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateCloseIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
-import net.mullvad.mullvadvpn.lib.ui.resource.R
+import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
+import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
+import net.mullvad.mullvadvpn.lib.ui.designsystem.OutlinedPanel
+import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
+import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.AppTheme
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AlphaScrollbar
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+
+private const val MAX_CHANGELOG_TITLE_LENGTH = 40
+
+internal data class ChangelogEntry(val title: String?, val body: String)
+
+internal fun parseChangelogEntry(raw: String): ChangelogEntry {
+    val separator = raw.indexOf(": ")
+    if (separator < 0) return ChangelogEntry(null, raw)
+
+    val title = raw.substring(0, separator).trim()
+    val body = raw.substring(separator + 2).trim()
+    return if (
+        title.isNotEmpty() &&
+            title.length <= MAX_CHANGELOG_TITLE_LENGTH &&
+            title.none { it in ":\r\n" } &&
+            body.isNotEmpty()
+    ) {
+        ChangelogEntry(title, body)
+    } else {
+        ChangelogEntry(null, raw)
+    }
+}
 
 @Composable
 fun Changelog(navArgs: ChangelogNavKey, navigator: Navigator) {
@@ -51,7 +74,7 @@ fun Changelog(navArgs: ChangelogNavKey, navigator: Navigator) {
 fun ChangelogScreen(state: ChangelogUiState, onBackClick: () -> Unit) {
 
     ScaffoldWithSmallTopBar(
-        appBarTitle = stringResource(id = R.string.changelog_title),
+        appBarTitle = stringResource(id = CommonR.string.changelog_title),
         navigationIcon = {
             if (state.isModal) {
                 NavigateCloseIconButton(onBackClick)
@@ -72,23 +95,23 @@ fun ChangelogScreen(state: ChangelogUiState, onBackClick: () -> Unit) {
                     .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
             ) {
-                Text(
-                    text = state.version,
-                    style =
-                        MaterialTheme.typography.headlineSmall.copy(
-                            textDirection = TextDirection.Ltr
-                        ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                SectionHeading(stringResource(R.string.changelog_version_heading, state.version))
 
                 if (state.changes.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.changelog_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    OutlinedPanel(Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(CommonR.string.changelog_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(Dimens.mediumPadding),
+                        )
+                    }
                 } else {
-                    state.changes.forEach { changeItem -> ChangeListItem(text = changeItem) }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        ListGroup {
+                            state.changes.forEach { ChangeListItem(parseChangelogEntry(it)) }
+                        }
+                    }
                 }
             }
         }
@@ -96,21 +119,33 @@ fun ChangelogScreen(state: ChangelogUiState, onBackClick: () -> Unit) {
 }
 
 @Composable
-private fun ChangeListItem(text: String) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = AbsoluteAlignment.Left) {
-            Row {
+private fun ChangeListItem(entry: ChangelogEntry) {
+    MullvadListItem(modifier = Modifier.fillMaxWidth(), position = Position.Middle) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    top = Dimens.smallPadding,
+                    end = Dimens.mediumPadding,
+                    bottom = Dimens.smallPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.tinyPadding),
+        ) {
+            if (entry.title != null) {
                 Text(
-                    text = "•",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(Dimens.buttonSpacing),
-                    textAlign = TextAlign.Center,
+                    text = entry.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = text,
+                    text = entry.body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = entry.body,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -140,7 +175,7 @@ private fun PreviewChangelogDialogWithTwoLongItems() {
         ChangelogScreen(
             state =
                 ChangelogUiState(
-                    changes = listOf(longPreviewText, longPreviewText),
+                    changes = listOf("Network tools: $longPreviewText", longPreviewText),
                     version = "1111.1",
                 ),
             onBackClick = {},

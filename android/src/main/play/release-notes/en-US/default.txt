@@ -1,5 +1,6 @@
-- Lamplight dark UI redesign with dual Mullvad and WireGuard controls and 9-state mole mascot.
-- Independent WireGuard tunnel with direct or Route through Mullvad mode and QR/file/paste import.
-- Local network sharing with per-Wi-Fi CIDR rules and excluded-apps toggle.
-- Split DNS over Local or WireGuard resolvers.
-- App icon theme colors, light disguises, and Weather, Notes, and Quote of the Day decoy screens.
+- New dark design: Control Mullvad and WireGuard separately, with the mole showing your status.
+- WireGuard: Connect directly or through Mullvad, import via QR, file or paste, and auto-switch by Wi-Fi or IP range.
+- Local network sharing: Share local networks per Wi-Fi and control excluded apps.
+- Split DNS: Resolve chosen domains via home Wi-Fi or WireGuard.
+- Icons and disguises: Pick helmet colors or Weather, Notes and Quote screens.
+- Network tools: Built-in Ping and DNS check.
