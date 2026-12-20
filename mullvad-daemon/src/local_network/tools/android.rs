@@ -1,6 +1,7 @@
 use super::{
     BlockReason, DnsLane, Kind, PingLane, ToolRouteInfo, bounded_dns_exchange, classify_dns_route,
     classify_ping_route, dns_question,
+    physical::{attach_physical_egress, interface_name, observe_local_network, tunnel_dns_route},
 };
 use crate::{
     android_dns::AndroidDnsResolver,
@@ -88,9 +89,7 @@ impl LocalNetworkRuntime {
         }
         let mut result = classify_ping_route(route);
         result.capture_epoch = carrier.capture_generation.unwrap_or_default();
-        if let Some(snapshot) = &physical {
-            observe_physical(&mut result, snapshot, self.observation.as_ref());
-        }
+        attach_physical_egress(&mut result, physical.as_ref(), self.observation.as_ref());
         if route == PingLane::WireGuard
             || matches!(
                 route,
@@ -285,8 +284,13 @@ impl DnsCheck {
                 if !admission.current() {
                     return unanswered(ipv6, Outcome::Unavailable);
                 }
-                route.kind = Kind::MullvadVpnDns as i32;
-                route.relay = self.relay.clone();
+                let physical = probe_physical(&self.resolver);
+                route = tunnel_dns_route(
+                    Kind::MullvadVpnDns,
+                    self.relay.clone(),
+                    physical.as_ref(),
+                    self.observation.as_ref(),
+                );
                 (peer, result)
             }
             DnsLane::Direct => {
@@ -313,7 +317,7 @@ impl DnsCheck {
                     )
                     .await;
                 route.kind = Kind::SystemDnsDirect as i32;
-                observe_physical(&mut route, &snapshot, self.observation.as_ref());
+                attach_physical_egress(&mut route, Some(&snapshot), self.observation.as_ref());
                 (peer, result)
             }
         };
@@ -338,12 +342,24 @@ impl DnsCheck {
             .unwrap_or_else(|| home.authorize(&input, client, Protocol::Udp))
             .ok()?;
         let (peer, local) = query.probe_path()?;
-        let mut route = split_route(local.is_some(), self.nested_home, self.relay.clone());
-        if let Some(local) = local {
-            route.network_handle = local.network_handle;
-            route.interface_name = interface_name(local.interface_index);
+        let route = if let Some(local) = local {
+            let mut route = ToolRouteInfo {
+                kind: Kind::LocalWifiDirect as i32,
+                network_handle: local.network_handle,
+                interface_name: interface_name(local.interface_index),
+                ..Default::default()
+            };
             observe_local_network(&mut route, self.observation.as_ref());
-        }
+            route
+        } else {
+            let physical = probe_physical(&self.resolver);
+            tunnel_dns_route(
+                Kind::WireguardTunnel,
+                self.relay.clone().filter(|_| self.nested_home),
+                physical.as_ref(),
+                self.observation.as_ref(),
+            )
+        };
         Some((query, peer, route))
     }
 
@@ -452,59 +468,6 @@ fn probe_physical(resolver: &AndroidDnsResolver) -> Option<SystemDnsSnapshot> {
         .dns_probe_system_snapshot()
         .ok()
         .flatten()
-}
-
-fn observe_physical(
-    route: &mut ToolRouteInfo,
-    snapshot: &SystemDnsSnapshot,
-    observation: Option<&NetworkObservation>,
-) {
-    route.network_handle = snapshot.network_handle;
-    route.transport.clone_from(&snapshot.transport);
-    route.interface_name = interface_name(snapshot.interface_index);
-    observe_local_network(route, observation);
-}
-
-fn interface_name(index: i32) -> Option<String> {
-    nix::net::if_::if_indextoname(u32::try_from(index).ok()?)
-        .ok()
-        .and_then(|name| name.into_string().ok())
-}
-
-fn observe_local_network(route: &mut ToolRouteInfo, observation: Option<&NetworkObservation>) {
-    use mullvad_types::settings::local_network_access::eligibility::PhysicalTransport;
-
-    if let Some(network) = observation
-        .and_then(|observation| {
-            observation
-                .networks
-                .iter()
-                .find(|network| network.handle == route.network_handle)
-        })
-        .filter(|network| network.capabilities_fresh && network.links_fresh)
-    {
-        route.wifi_name = network
-            .ssid
-            .as_ref()
-            .and_then(|ssid| String::from_utf8(ssid.bytes().to_vec()).ok());
-        route.transport = match network.transport {
-            PhysicalTransport::Wifi => Some("wifi".into()),
-            PhysicalTransport::Ethernet => Some("ethernet".into()),
-            PhysicalTransport::Other => route.transport.take(),
-        };
-    }
-}
-
-fn split_route(physical: bool, nested: bool, relay: Option<String>) -> ToolRouteInfo {
-    ToolRouteInfo {
-        kind: if physical {
-            Kind::LocalWifiDirect
-        } else {
-            Kind::WireguardTunnel
-        } as i32,
-        relay: (!physical && nested).then_some(relay).flatten(),
-        ..Default::default()
-    }
 }
 
 fn mullvad_admission(broker: &AttachmentBroker) -> Option<MullvadCarrierAdmission> {

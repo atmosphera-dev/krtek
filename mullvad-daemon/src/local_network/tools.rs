@@ -21,6 +21,8 @@ use crate::split_dns::transport::ExchangeError;
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+mod physical;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PingLane {

@@ -68,6 +68,13 @@ class SplitDnsDraftTest {
     }
 
     @Test
+    fun `should strip only canonical root dots in the summary and editor`() {
+        assertEquals("home", splitDnsDomainDisplay("home."))
+        assertEquals("HOME.", splitDnsDomainDisplay("HOME."))
+        assertEquals("https://home.", splitDnsDomainDisplay("https://home."))
+    }
+
+    @Test
     fun `should retain exact invalid represented text for repair`() {
         val invalid = "  https://wrong.example/  "
         val draft = SplitDnsDraft.from(policy.copy(suffixes = listOf(invalid)))
