@@ -136,6 +136,47 @@ impl ManagementService for ManagementServiceImpl {
         }
     }
 
+    async fn inspect_ping_route(
+        &self,
+        _request: Request<types::PingRouteRequest>,
+    ) -> ServiceResult<types::ToolRouteInfo> {
+        #[cfg(not(target_os = "android"))]
+        return Err(Status::unimplemented(
+            "Ping route inspection is Android only",
+        ));
+
+        #[cfg(target_os = "android")]
+        {
+            let destination = _request
+                .into_inner()
+                .destination
+                .parse()
+                .map_err(|_| Status::invalid_argument("Expected a destination IP address"))?;
+            let (tx, rx) = oneshot::channel();
+            self.send_command_to_daemon(DaemonCommand::InspectPingRoute(tx, destination))?;
+            self.wait_for_result(rx).await.map(Response::new)
+        }
+    }
+
+    async fn run_dns_check(
+        &self,
+        _request: Request<types::DnsCheckRequest>,
+    ) -> ServiceResult<types::DnsCheckResponse> {
+        #[cfg(not(target_os = "android"))]
+        return Err(Status::unimplemented("DNS check is Android only"));
+
+        #[cfg(target_os = "android")]
+        {
+            let domain = crate::local_network::tools::dns_probe_name(&_request.into_inner().domain)
+                .map_err(|_| Status::invalid_argument("Expected a DNS domain name"))?;
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            self.send_command_to_daemon(DaemonCommand::RunDnsCheck(tx, domain))?;
+            rx.await
+                .map(Response::new)
+                .map_err(|_| Status::unavailable("DNS check unavailable"))
+        }
+    }
+
     // Control the daemon and receive events
     //
 

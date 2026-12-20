@@ -1096,6 +1096,14 @@ impl AttachmentBroker {
         self.inner.home_changes.borrow().clone()
     }
 
+    /// Borrow the existing observed capture for a diagnostic DNS query.
+    /// The DNS path must still admit the query against the live sink.
+    #[cfg(target_os = "android")]
+    pub fn diagnostic_capture(&self) -> Option<talpid_types::relay_flow::RelayCapture> {
+        let state = self.inner.state.lock().expect("attachment state");
+        Some(state.home_capture()?.owner.as_ref()?.capability())
+    }
+
     /// Classifier probe only; the packet lease independently checks exact admission.
     pub fn home_ready(&self) -> bool {
         self.inner

@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.platform.app.InstrumentationRegistry
 import net.mullvad.mullvadvpn.core.NavKey2
+import net.mullvad.mullvadvpn.feature.settings.api.DnsCheckNavKey
+import net.mullvad.mullvadvpn.feature.settings.api.PingNavKey
 import net.mullvad.mullvadvpn.feature.settings.api.PrivacyPolicyNavKey
 import net.mullvad.mullvadvpn.lib.common.toLc
 import net.mullvad.mullvadvpn.lib.model.MultihopMode
@@ -26,6 +28,23 @@ import org.junit.jupiter.api.extension.RegisterExtension
 @OptIn(ExperimentalTestApi::class)
 class SettingsScreenTest {
     @JvmField @RegisterExtension val composeExtension = createEdgeToEdgeComposeExtension()
+
+    @Test
+    fun loggedOutToolsOpenTheirOwnDestinations() = composeExtension.use {
+        val destinations = mutableListOf<NavKey2>()
+        setContentWithTheme {
+            SettingsScreen(
+                loggedInState().copy(isLoggedIn = false).toLc(),
+                { destinations.add(it) },
+                {},
+            )
+        }
+        for (label in listOf("Ping", "DNS check")) {
+            onNodeWithTag(LAZY_LIST_TEST_TAG).performScrollToNode(hasText(label))
+            onNodeWithText(label).performClick()
+        }
+        assertEquals(listOf(PingNavKey, DnsCheckNavKey), destinations)
+    }
 
     @Test
     fun settingsRowsOpenTheirOwnDestinationsAndBareExternalUrls() = composeExtension.use {

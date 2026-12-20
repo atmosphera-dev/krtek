@@ -14,6 +14,8 @@ use tokio::sync::watch;
 
 #[cfg(target_os = "android")]
 pub(crate) mod home;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod tools;
 
 #[cfg(any(target_os = "android", test))]
 fn ensure_home_worker(

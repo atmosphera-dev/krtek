@@ -48,6 +48,14 @@ pub(crate) enum DnsPhase {
 pub(super) enum RouteUse {
     GeoIp,
     Weather,
+    #[cfg(target_os = "android")]
+    Probe,
+}
+
+impl RouteUse {
+    fn needs_interface_pin(self) -> bool {
+        self != Self::GeoIp
+    }
 }
 
 /// Intent can withdraw a route. Only a matching observed phase can admit one.
@@ -107,6 +115,8 @@ pub(super) trait DnsPlatform: Clone + Send + Sync + Unpin + 'static {
     fn geoip_default(&self, vpn: bool) -> io::Result<Option<(i64, u32)>>;
     fn bind_geoip_interface(&self, fd: BorrowedFd<'_>, interface: u32) -> io::Result<()>;
     fn weather_lockdown(&self) -> io::Result<Option<bool>>;
+    #[cfg(target_os = "android")]
+    fn probe_plaintext_allowed(&self) -> bool;
 }
 
 fn with_capture<P: DnsPlatform, T>(
@@ -221,7 +231,7 @@ impl<P: DnsPlatform> DnsRuntime<P> {
     }
 
     fn check_weather_lockdown(platform: &P, purpose: RouteUse) -> io::Result<()> {
-        if purpose == RouteUse::Weather && platform.weather_lockdown()? != Some(false) {
+        if purpose.needs_interface_pin() && platform.weather_lockdown()? != Some(false) {
             return Err(unavailable());
         }
         Ok(())
@@ -233,10 +243,14 @@ impl<P: DnsPlatform> DnsRuntime<P> {
             return Err(unavailable());
         }
         let action = || {
+            #[cfg(target_os = "android")]
+            if self.purpose == RouteUse::Probe && !self.platform.probe_plaintext_allowed() {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
             if !matches!(self.route, Route::Upstream { .. }) {
                 Self::check_weather_lockdown(&self.platform, self.purpose)?;
             }
-            if self.purpose == RouteUse::Weather {
+            if self.purpose.needs_interface_pin() {
                 self.geoip_interface()?;
             }
             action()
@@ -296,7 +310,7 @@ impl<P: DnsPlatform> DnsRuntime<P> {
     fn scoped(&self, mut address: SocketAddr) -> SocketAddr {
         let interface = match self.route {
             Route::Physical { interface, .. } => Some(interface),
-            _ if self.purpose == RouteUse::Weather => self.geoip_default.map(|(_, index)| index),
+            _ if self.purpose.needs_interface_pin() => self.geoip_default.map(|(_, index)| index),
             _ => None,
         };
         if let (Some(interface), SocketAddr::V6(v6)) = (interface, &mut address)
@@ -331,6 +345,20 @@ impl<P: DnsPlatform> DnsRuntime<P> {
         }
     }
 
+    #[cfg(target_os = "android")]
+    pub(super) fn pins_physical_dns(&self, token: i64, network: i64, interface: u32) -> bool {
+        interface != 0
+            && match self.route {
+                Route::Physical {
+                    token: selected,
+                    interface: index,
+                    ..
+                } => selected == token && index == interface,
+                Route::Idle(_) => self.geoip_default == Some((network, interface)),
+                Route::Upstream { .. } => false,
+            }
+    }
+
     fn prepare_geoip(&self, socket: &TcpSocket) -> io::Result<()> {
         self.prepare_pinned_socket(socket.as_fd())
     }
@@ -350,7 +378,7 @@ impl<P: DnsPlatform> DnsRuntime<P> {
     }
 
     fn prepare_dns_socket(&self, fd: BorrowedFd<'_>) -> io::Result<()> {
-        if self.purpose == RouteUse::Weather {
+        if self.purpose.needs_interface_pin() {
             self.prepare_pinned_socket(fd)?;
         } else if let Route::Physical { epoch, token, .. } = self.route {
             self.check_socket(epoch, token, Some(fd))?;
@@ -359,7 +387,7 @@ impl<P: DnsPlatform> DnsRuntime<P> {
     }
 
     fn needs_dns_socket_preparation(&self) -> bool {
-        self.purpose == RouteUse::Weather || matches!(self.route, Route::Physical { .. })
+        self.purpose.needs_interface_pin() || matches!(self.route, Route::Physical { .. })
     }
 
     async fn wait_geoip_revoked(&self) {

@@ -55,6 +55,51 @@ fn query_flow(transport: Transport) -> Flow {
     flow
 }
 
+#[test]
+fn split_dns_probe_admission_matches_the_effective_resolver_family() {
+    use talpid_types::relay_flow::RelaySources;
+
+    let policy = configured();
+    let authority = DeliveryAuthority::new(&policy, Arc::new(|_, _| Ok(())));
+    authority.install(CaptureAuthority::partial());
+    let sources = RelaySources {
+        ipv4: Some(ROUTER_IPV4),
+        ipv6: Some(ROUTER_IPV6),
+    };
+    let ipv4_resolver = "192.0.2.53".parse().unwrap();
+    let ipv6_resolver = "2001:db8::53".parse().unwrap();
+    let budget = BufferBudget::new(65536);
+
+    let ipv4 = authority
+        .dns_probe_input(sources, &[ipv4_resolver], &budget)
+        .unwrap();
+    assert_eq!(ipv4.scope().source(), IpAddr::from(ROUTER_IPV4));
+
+    let ipv6 = authority
+        .dns_probe_input(sources, &[ipv6_resolver], &budget)
+        .expect("IPv6 resolver must admit the available IPv6 capture source");
+    assert_eq!(ipv6.scope().source(), IpAddr::from(ROUTER_IPV6));
+    assert_eq!(ipv6.scope().destination(), ipv6_resolver);
+
+    let ipv4_only = RelaySources {
+        ipv6: None,
+        ..sources
+    };
+    assert!(matches!(
+        authority.dns_probe_input(ipv4_only, &[ipv6_resolver], &budget),
+        Err(Refused::Denied)
+    ));
+
+    let mut capture = CaptureAuthority::partial();
+    capture.managed_home_alias = Some(ipv4_resolver);
+    authority.install(capture);
+    let managed = authority
+        .dns_probe_input(sources, &[ipv6_resolver], &budget)
+        .unwrap();
+    assert_eq!(managed.scope().source(), IpAddr::from(ROUTER_IPV4));
+    assert_eq!(managed.scope().destination(), ipv4_resolver);
+}
+
 #[cfg(any(target_os = "android", target_os = "linux"))]
 #[test]
 fn split_dns_admission_revalidates_only_its_key_against_the_current_capture() {

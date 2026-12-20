@@ -12,12 +12,14 @@ import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.ForkRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
@@ -51,6 +53,8 @@ import net.mullvad.mullvadvpn.feature.lansharing.api.SplitDnsNavKey
 import net.mullvad.mullvadvpn.feature.lansharing.api.WireGuardSettingsNavKey
 import net.mullvad.mullvadvpn.feature.multihop.api.MultihopNavKey
 import net.mullvad.mullvadvpn.feature.notification.api.NotificationSettingsNavKey
+import net.mullvad.mullvadvpn.feature.settings.api.DnsCheckNavKey
+import net.mullvad.mullvadvpn.feature.settings.api.PingNavKey
 import net.mullvad.mullvadvpn.feature.settings.api.PrivacyPolicyNavKey
 import net.mullvad.mullvadvpn.feature.settings.api.SettingsNavKey
 import net.mullvad.mullvadvpn.feature.splittunneling.api.SplitTunnelingNavKey
@@ -128,6 +132,8 @@ internal enum class SettingsRow(
         Icons.Rounded.PowerSettingsNew,
         AutoConnectNavKey,
     ),
+    Ping(R.string.tools_ping, Icons.Rounded.Radar, PingNavKey, tag = "tools_ping_entry"),
+    DnsCheck(R.string.tools_dns_check, Icons.Rounded.Dns, DnsCheckNavKey, tag = "tools_dns_entry"),
     Appearance(R.string.appearance, Icons.Rounded.Palette, AppearanceNavKey),
     Notifications(
         R.string.settings_notifications,
@@ -152,6 +158,7 @@ internal fun settingsGroups(state: SettingsUiState): List<SettingsGroup> = build
     )
     val vpnRows = vpnRows(state)
     if (vpnRows.isNotEmpty()) add(SettingsGroup(R.string.settings_vpn_section, vpnRows))
+    add(SettingsGroup(R.string.tools_section, listOf(SettingsRow.Ping, SettingsRow.DnsCheck)))
     add(
         SettingsGroup(
             R.string.settings_application_section,

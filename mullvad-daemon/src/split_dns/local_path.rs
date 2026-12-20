@@ -193,6 +193,15 @@ struct TunnelQuery {
 
 #[cfg(target_os = "android")]
 impl HomeDnsQuery for TunnelQuery {
+    fn probe_path(
+        &self,
+    ) -> Option<(
+        SocketAddr,
+        Option<&mullvad_types::settings::local_network_access::eligibility::NetworkLease>,
+    )> {
+        Some((self.lease.peer(), None))
+    }
+
     fn output_fence(
         &self,
     ) -> Option<(
@@ -254,6 +263,16 @@ struct LocalQuery {
 }
 
 impl HomeDnsQuery for LocalQuery {
+    #[cfg(target_os = "android")]
+    fn probe_path(
+        &self,
+    ) -> Option<(
+        SocketAddr,
+        Option<&mullvad_types::settings::local_network_access::eligibility::NetworkLease>,
+    )> {
+        Some((self.grant.destination(), Some(self.grant.physical())))
+    }
+
     fn retry_on_pinned_lease(&self) -> bool {
         false
     }

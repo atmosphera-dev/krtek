@@ -6,6 +6,8 @@ use super::*;
 use mullvad_types::settings::local_network_access::split_dns::{
     SplitDnsPathMode, TunnelDnsAssociation, resolve_effective_split_dns_mode,
 };
+#[cfg(any(target_os = "android", test))]
+use talpid_types::relay_flow::RelaySources;
 
 /// The classifier and its revocable capture registration are acquired together.
 #[derive(Clone)]
@@ -66,6 +68,11 @@ struct HomeQuery {
 }
 
 impl HomeDnsGrant {
+    #[cfg(target_os = "android")]
+    pub(crate) fn physical(&self) -> &NetworkLease {
+        &self.0.grant.physical
+    }
+
     pub(crate) fn transport(&self) -> talpid_lan_forwarder::Transport {
         self.0.flow.transport
     }
@@ -93,6 +100,46 @@ impl HomeDnsGrant {
 }
 
 impl DeliveryAuthority {
+    #[cfg(target_os = "android")]
+    pub(crate) fn dns_probe_policy(&self, name: &hickory_proto::rr::Name) -> (u64, Option<String>) {
+        let inputs = self.inputs.read().unwrap();
+        let suffix = inputs
+            .dns_matcher
+            .as_ref()
+            .and_then(|matcher| matcher.matching_suffix(name));
+        (inputs.dns_revision, suffix)
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn dns_probe_policy_current(&self, revision: u64) -> bool {
+        self.inputs.read().unwrap().dns_revision == revision
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn dns_probe_input(
+        &self,
+        sources: RelaySources,
+        advertised: &[IpAddr],
+        buffers: &dyn RelayBufferAllocator,
+    ) -> Result<DnsInput, Refused> {
+        let alias = self
+            .inputs
+            .read()
+            .unwrap()
+            .capture
+            .as_ref()
+            .and_then(|capture| capture.managed_home_alias);
+        let resolver = alias
+            .or_else(|| advertised.first().copied())
+            .ok_or(Refused::Denied)?;
+        let source = match resolver {
+            IpAddr::V4(_) => sources.ipv4.map(IpAddr::from),
+            IpAddr::V6(_) => sources.ipv6.map(IpAddr::from),
+        }
+        .ok_or(Refused::Denied)?;
+        self.admit_dns_input(source, resolver, buffers, alias.is_some())
+    }
+
     /// Non-authorizing input scope, also available for unavailable-Home SERVFAIL.
     /// The committed-policy publication revokes it before notification coalescing.
     pub(crate) fn dns_input(

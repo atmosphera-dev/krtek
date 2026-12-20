@@ -51,6 +51,221 @@ export namespace WeatherResponse {
     }
 }
 
+export class PingRouteRequest extends jspb.Message { 
+    getDestination(): string;
+    setDestination(value: string): PingRouteRequest;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): PingRouteRequest.AsObject;
+    static toObject(includeInstance: boolean, msg: PingRouteRequest): PingRouteRequest.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: PingRouteRequest, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): PingRouteRequest;
+    static deserializeBinaryFromReader(message: PingRouteRequest, reader: jspb.BinaryReader): PingRouteRequest;
+}
+
+export namespace PingRouteRequest {
+    export type AsObject = {
+        destination: string,
+    }
+}
+
+export class DnsCheckRequest extends jspb.Message { 
+    getDomain(): string;
+    setDomain(value: string): DnsCheckRequest;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): DnsCheckRequest.AsObject;
+    static toObject(includeInstance: boolean, msg: DnsCheckRequest): DnsCheckRequest.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: DnsCheckRequest, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): DnsCheckRequest;
+    static deserializeBinaryFromReader(message: DnsCheckRequest, reader: jspb.BinaryReader): DnsCheckRequest;
+}
+
+export namespace DnsCheckRequest {
+    export type AsObject = {
+        domain: string,
+    }
+}
+
+export class ToolRouteInfo extends jspb.Message { 
+    getKind(): ToolRouteInfo.Kind;
+    setKind(value: ToolRouteInfo.Kind): ToolRouteInfo;
+    getBlockReason(): ToolRouteInfo.BlockReason;
+    setBlockReason(value: ToolRouteInfo.BlockReason): ToolRouteInfo;
+
+    hasRange(): boolean;
+    clearRange(): void;
+    getRange(): string | undefined;
+    setRange(value: string): ToolRouteInfo;
+
+    hasRule(): boolean;
+    clearRule(): void;
+    getRule(): string | undefined;
+    setRule(value: string): ToolRouteInfo;
+
+    hasSuffix(): boolean;
+    clearSuffix(): void;
+    getSuffix(): string | undefined;
+    setSuffix(value: string): ToolRouteInfo;
+
+    hasRelay(): boolean;
+    clearRelay(): void;
+    getRelay(): string | undefined;
+    setRelay(value: string): ToolRouteInfo;
+
+    hasInterfaceName(): boolean;
+    clearInterfaceName(): void;
+    getInterfaceName(): string | undefined;
+    setInterfaceName(value: string): ToolRouteInfo;
+
+    hasWifiName(): boolean;
+    clearWifiName(): void;
+    getWifiName(): string | undefined;
+    setWifiName(value: string): ToolRouteInfo;
+
+    hasTransport(): boolean;
+    clearTransport(): void;
+    getTransport(): string | undefined;
+    setTransport(value: string): ToolRouteInfo;
+    getCaptureEpoch(): number;
+    setCaptureEpoch(value: number): ToolRouteInfo;
+    getNetworkHandle(): number;
+    setNetworkHandle(value: number): ToolRouteInfo;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): ToolRouteInfo.AsObject;
+    static toObject(includeInstance: boolean, msg: ToolRouteInfo): ToolRouteInfo.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: ToolRouteInfo, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): ToolRouteInfo;
+    static deserializeBinaryFromReader(message: ToolRouteInfo, reader: jspb.BinaryReader): ToolRouteInfo;
+}
+
+export namespace ToolRouteInfo {
+    export type AsObject = {
+        kind: ToolRouteInfo.Kind,
+        blockReason: ToolRouteInfo.BlockReason,
+        range?: string,
+        rule?: string,
+        suffix?: string,
+        relay?: string,
+        interfaceName?: string,
+        wifiName?: string,
+        transport?: string,
+        captureEpoch: number,
+        networkHandle: number,
+    }
+
+    export enum Kind {
+    ROUTE_UNKNOWN = 0,
+    WIREGUARD_TUNNEL = 1,
+    LOCAL_WIFI_DIRECT = 2,
+    MULLVAD_VPN = 3,
+    DIRECT_NO_VPN = 4,
+    BLOCKED = 5,
+    MULLVAD_VPN_DNS = 6,
+    SYSTEM_DNS_DIRECT = 7,
+    }
+
+    export enum BlockReason {
+    BLOCK_REASON_UNSPECIFIED = 0,
+    KILL_SWITCH = 1,
+    WAITING_FOR_MULLVAD = 2,
+    WIREGUARD_OFF = 3,
+    WIREGUARD_UNAVAILABLE = 4,
+    LOCAL_ICMP_UNSUPPORTED = 5,
+    MULLVAD_CONNECTING = 6,
+    MULLVAD_BLOCKED = 7,
+    SPLIT_DNS_UNAVAILABLE = 8,
+    PRIVATE_DNS = 9,
+    }
+
+}
+
+export class DnsCheckAnswer extends jspb.Message { 
+    getIpv6(): boolean;
+    setIpv6(value: boolean): DnsCheckAnswer;
+    getOutcome(): DnsCheckAnswer.Outcome;
+    setOutcome(value: DnsCheckAnswer.Outcome): DnsCheckAnswer;
+
+    hasResponseCode(): boolean;
+    clearResponseCode(): void;
+    getResponseCode(): number | undefined;
+    setResponseCode(value: number): DnsCheckAnswer;
+    clearAddressesList(): void;
+    getAddressesList(): Array<string>;
+    setAddressesList(value: Array<string>): DnsCheckAnswer;
+    addAddresses(value: string, index?: number): string;
+    getLatencyMs(): number;
+    setLatencyMs(value: number): DnsCheckAnswer;
+
+    hasServer(): boolean;
+    clearServer(): void;
+    getServer(): string | undefined;
+    setServer(value: string): DnsCheckAnswer;
+
+    hasRoute(): boolean;
+    clearRoute(): void;
+    getRoute(): ToolRouteInfo | undefined;
+    setRoute(value?: ToolRouteInfo): DnsCheckAnswer;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): DnsCheckAnswer.AsObject;
+    static toObject(includeInstance: boolean, msg: DnsCheckAnswer): DnsCheckAnswer.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: DnsCheckAnswer, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): DnsCheckAnswer;
+    static deserializeBinaryFromReader(message: DnsCheckAnswer, reader: jspb.BinaryReader): DnsCheckAnswer;
+}
+
+export namespace DnsCheckAnswer {
+    export type AsObject = {
+        ipv6: boolean,
+        outcome: DnsCheckAnswer.Outcome,
+        responseCode?: number,
+        addressesList: Array<string>,
+        latencyMs: number,
+        server?: string,
+        route?: ToolRouteInfo.AsObject,
+    }
+
+    export enum Outcome {
+    UNAVAILABLE = 0,
+    RESPONSE = 1,
+    TIMEOUT = 2,
+    BLOCKED = 3,
+    }
+
+}
+
+export class DnsCheckResponse extends jspb.Message { 
+    clearAnswersList(): void;
+    getAnswersList(): Array<DnsCheckAnswer>;
+    setAnswersList(value: Array<DnsCheckAnswer>): DnsCheckResponse;
+    addAnswers(value?: DnsCheckAnswer, index?: number): DnsCheckAnswer;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): DnsCheckResponse.AsObject;
+    static toObject(includeInstance: boolean, msg: DnsCheckResponse): DnsCheckResponse.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: DnsCheckResponse, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): DnsCheckResponse;
+    static deserializeBinaryFromReader(message: DnsCheckResponse, reader: jspb.BinaryReader): DnsCheckResponse;
+}
+
+export namespace DnsCheckResponse {
+    export type AsObject = {
+        answersList: Array<DnsCheckAnswer.AsObject>,
+    }
+}
+
 export class LogLevel extends jspb.Message { 
     getLevel(): LogLevelValue;
     setLevel(value: LogLevelValue): LogLevel;

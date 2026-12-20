@@ -68,6 +68,8 @@ import net.mullvad.mullvadvpn.feature.serveripoverride.impl.ServerIpOverridesVie
 import net.mullvad.mullvadvpn.feature.serveripoverride.impl.importbytext.ImportOverridesByTextViewModel
 import net.mullvad.mullvadvpn.feature.serveripoverride.impl.reset.ResetServerIpOverridesConfirmationViewModel
 import net.mullvad.mullvadvpn.feature.settings.impl.SettingsViewModel
+import net.mullvad.mullvadvpn.feature.settings.impl.tools.DnsCheckViewModel
+import net.mullvad.mullvadvpn.feature.settings.impl.tools.PingViewModel
 import net.mullvad.mullvadvpn.feature.splittunneling.impl.SplitTunnelingViewModel
 import net.mullvad.mullvadvpn.feature.splittunneling.impl.applist.ApplicationsProvider
 import net.mullvad.mullvadvpn.feature.splittunneling.impl.applist.SplitTunnelingUseCase
@@ -406,6 +408,18 @@ val uiModule = module {
             isPlayBuild = IS_PLAY_BUILD,
             systemVpnSettingsAvailableUseCase = get(),
         )
+    }
+    viewModel {
+        val management = get<ManagementService>()
+        PingViewModel(
+            inspect = { management.inspectPingRoute(it).getOrNull() },
+            lookup = { management.runDnsCheck(it).getOrNull() },
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+    viewModel {
+        val management = get<ManagementService>()
+        DnsCheckViewModel { management.runDnsCheck(it).getOrNull() }
     }
     viewModel { SplashViewModel(get(), get(), get()) }
     viewModel { VoucherDialogViewModel(get(), get()) }

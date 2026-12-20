@@ -133,7 +133,7 @@ fn home_request(message: Message) -> Result<(Message, u16, Vec<u8>), ExchangeErr
 
 /// Ordinary forwarding preserves the complete original wire message, including
 /// its ID and compression. No retry, alternate upstream or TC fallback.
-pub(super) async fn exchange_bytes<P: RuntimeProvider>(
+pub(crate) async fn exchange_bytes<P: RuntimeProvider>(
     provider: P,
     resolver: SocketAddr,
     protocol: Protocol,
@@ -227,7 +227,10 @@ fn minimum_section_bytes(counts: HeaderCounts) -> usize {
     usize::from(counts.queries) * MIN_QUESTION_BYTES + records * MIN_RECORD_BYTES
 }
 
-fn validate_reply(bytes: Vec<u8>, request: &Message) -> Result<DnsResponse, ExchangeError> {
+pub(crate) fn validate_reply(
+    bytes: Vec<u8>,
+    request: &Message,
+) -> Result<DnsResponse, ExchangeError> {
     let response = decode_message(&bytes)?;
     if response.metadata.message_type != MessageType::Response
         || response.metadata.id != request.metadata.id

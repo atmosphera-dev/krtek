@@ -18,6 +18,8 @@ interface IManagementServiceService extends grpc.ServiceDefinition<grpc.UntypedS
     reconnectTunnel: IManagementServiceService_IReconnectTunnel;
     getTunnelState: IManagementServiceService_IGetTunnelState;
     fetchWeather: IManagementServiceService_IFetchWeather;
+    inspectPingRoute: IManagementServiceService_IInspectPingRoute;
+    runDnsCheck: IManagementServiceService_IRunDnsCheck;
     eventsListen: IManagementServiceService_IEventsListen;
     prepareRestart: IManagementServiceService_IPrepareRestart;
     prepareRestartV2: IManagementServiceService_IPrepareRestartV2;
@@ -161,6 +163,24 @@ interface IManagementServiceService_IFetchWeather extends grpc.MethodDefinition<
     requestDeserialize: grpc.deserialize<management_interface_pb.WeatherRequest>;
     responseSerialize: grpc.serialize<management_interface_pb.WeatherResponse>;
     responseDeserialize: grpc.deserialize<management_interface_pb.WeatherResponse>;
+}
+interface IManagementServiceService_IInspectPingRoute extends grpc.MethodDefinition<management_interface_pb.PingRouteRequest, management_interface_pb.ToolRouteInfo> {
+    path: "/mullvad_daemon.management_interface.ManagementService/InspectPingRoute";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<management_interface_pb.PingRouteRequest>;
+    requestDeserialize: grpc.deserialize<management_interface_pb.PingRouteRequest>;
+    responseSerialize: grpc.serialize<management_interface_pb.ToolRouteInfo>;
+    responseDeserialize: grpc.deserialize<management_interface_pb.ToolRouteInfo>;
+}
+interface IManagementServiceService_IRunDnsCheck extends grpc.MethodDefinition<management_interface_pb.DnsCheckRequest, management_interface_pb.DnsCheckResponse> {
+    path: "/mullvad_daemon.management_interface.ManagementService/RunDnsCheck";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<management_interface_pb.DnsCheckRequest>;
+    requestDeserialize: grpc.deserialize<management_interface_pb.DnsCheckRequest>;
+    responseSerialize: grpc.serialize<management_interface_pb.DnsCheckResponse>;
+    responseDeserialize: grpc.deserialize<management_interface_pb.DnsCheckResponse>;
 }
 interface IManagementServiceService_IEventsListen extends grpc.MethodDefinition<google_protobuf_empty_pb.Empty, management_interface_pb.DaemonEvent> {
     path: "/mullvad_daemon.management_interface.ManagementService/EventsListen";
@@ -1044,6 +1064,8 @@ export interface IManagementServiceServer extends grpc.UntypedServiceImplementat
     reconnectTunnel: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, google_protobuf_wrappers_pb.BoolValue>;
     getTunnelState: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, management_interface_pb.TunnelState>;
     fetchWeather: grpc.handleUnaryCall<management_interface_pb.WeatherRequest, management_interface_pb.WeatherResponse>;
+    inspectPingRoute: grpc.handleUnaryCall<management_interface_pb.PingRouteRequest, management_interface_pb.ToolRouteInfo>;
+    runDnsCheck: grpc.handleUnaryCall<management_interface_pb.DnsCheckRequest, management_interface_pb.DnsCheckResponse>;
     eventsListen: grpc.handleServerStreamingCall<google_protobuf_empty_pb.Empty, management_interface_pb.DaemonEvent>;
     prepareRestart: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, google_protobuf_empty_pb.Empty>;
     prepareRestartV2: grpc.handleUnaryCall<google_protobuf_wrappers_pb.BoolValue, google_protobuf_empty_pb.Empty>;
@@ -1159,6 +1181,12 @@ export interface IManagementServiceClient {
     fetchWeather(request: management_interface_pb.WeatherRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
     fetchWeather(request: management_interface_pb.WeatherRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
     fetchWeather(request: management_interface_pb.WeatherRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
+    inspectPingRoute(request: management_interface_pb.PingRouteRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.ToolRouteInfo) => void): grpc.ClientUnaryCall;
+    inspectPingRoute(request: management_interface_pb.PingRouteRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.ToolRouteInfo) => void): grpc.ClientUnaryCall;
+    inspectPingRoute(request: management_interface_pb.PingRouteRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.ToolRouteInfo) => void): grpc.ClientUnaryCall;
+    runDnsCheck(request: management_interface_pb.DnsCheckRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.DnsCheckResponse) => void): grpc.ClientUnaryCall;
+    runDnsCheck(request: management_interface_pb.DnsCheckRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.DnsCheckResponse) => void): grpc.ClientUnaryCall;
+    runDnsCheck(request: management_interface_pb.DnsCheckRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.DnsCheckResponse) => void): grpc.ClientUnaryCall;
     eventsListen(request: google_protobuf_empty_pb.Empty, options?: Partial<grpc.CallOptions>): grpc.ClientReadableStream<management_interface_pb.DaemonEvent>;
     eventsListen(request: google_protobuf_empty_pb.Empty, metadata?: grpc.Metadata, options?: Partial<grpc.CallOptions>): grpc.ClientReadableStream<management_interface_pb.DaemonEvent>;
     prepareRestart(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
@@ -1465,6 +1493,12 @@ export class ManagementServiceClient extends grpc.Client implements IManagementS
     public fetchWeather(request: management_interface_pb.WeatherRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
     public fetchWeather(request: management_interface_pb.WeatherRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
     public fetchWeather(request: management_interface_pb.WeatherRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.WeatherResponse) => void): grpc.ClientUnaryCall;
+    public inspectPingRoute(request: management_interface_pb.PingRouteRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.ToolRouteInfo) => void): grpc.ClientUnaryCall;
+    public inspectPingRoute(request: management_interface_pb.PingRouteRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.ToolRouteInfo) => void): grpc.ClientUnaryCall;
+    public inspectPingRoute(request: management_interface_pb.PingRouteRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.ToolRouteInfo) => void): grpc.ClientUnaryCall;
+    public runDnsCheck(request: management_interface_pb.DnsCheckRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.DnsCheckResponse) => void): grpc.ClientUnaryCall;
+    public runDnsCheck(request: management_interface_pb.DnsCheckRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.DnsCheckResponse) => void): grpc.ClientUnaryCall;
+    public runDnsCheck(request: management_interface_pb.DnsCheckRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.DnsCheckResponse) => void): grpc.ClientUnaryCall;
     public eventsListen(request: google_protobuf_empty_pb.Empty, options?: Partial<grpc.CallOptions>): grpc.ClientReadableStream<management_interface_pb.DaemonEvent>;
     public eventsListen(request: google_protobuf_empty_pb.Empty, metadata?: grpc.Metadata, options?: Partial<grpc.CallOptions>): grpc.ClientReadableStream<management_interface_pb.DaemonEvent>;
     public prepareRestart(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;

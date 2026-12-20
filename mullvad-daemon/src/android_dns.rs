@@ -92,6 +92,12 @@ impl DnsPlatform for AndroidDnsPlatform {
     fn weather_lockdown(&self) -> io::Result<Option<bool>> {
         self.service.weather_lockdown().map_err(io::Error::other)
     }
+
+    fn probe_plaintext_allowed(&self) -> bool {
+        self.service
+            .dns_probe_plaintext_allowed(true, 0)
+            .unwrap_or(false)
+    }
 }
 
 /// A non-blocking DNS resolver. The default resolver uses `getaddrinfo`, which often prevents the
@@ -128,6 +134,44 @@ impl AndroidDnsResolver {
     }
     pub(crate) async fn resolve_weather(&self, host: String) -> io::Result<ResolvedDns> {
         self.resolve_with_purpose(host, RouteUse::Weather).await
+    }
+
+    pub(crate) fn probe_platform(&self) -> &LocalNetworkPlatform {
+        &self.platform.service
+    }
+
+    pub(crate) fn probe_default_interface(&self, vpn: bool) -> Option<(i64, u32)> {
+        self.platform.geoip_default(vpn).ok().flatten()
+    }
+
+    pub(crate) async fn exchange_direct_probe(
+        &self,
+        snapshot: &talpid_tunnel::android_frontend::SystemDnsSnapshot,
+        message: hickory_proto::op::Message,
+        peer: SocketAddr,
+        protocol: crate::split_dns::transport::Protocol,
+        timeout: std::time::Duration,
+    ) -> Result<hickory_proto::op::DnsResponse, crate::split_dns::transport::ExchangeError> {
+        use crate::split_dns::transport::{ExchangeError, exchange_bytes};
+
+        let (runtime, _) = DnsRuntime::select(
+            self.platform.clone(),
+            self.target.clone(),
+            RouteUse::Probe,
+            || Ok(snapshot.dns_servers.clone()),
+        )?;
+        if !snapshot.probe_plaintext_allowed
+            || !snapshot.dns_servers.contains(&peer.ip())
+            || !runtime.pins_physical_dns(
+                snapshot.token,
+                snapshot.network_handle,
+                snapshot.interface_index as u32,
+            )
+        {
+            return Err(ExchangeError::Closed);
+        }
+        let bytes = message.to_vec().map_err(|_| ExchangeError::Malformed)?;
+        exchange_bytes(runtime, peer, protocol, timeout, bytes).await
     }
 
     async fn resolve_with_purpose(

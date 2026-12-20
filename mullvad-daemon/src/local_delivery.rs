@@ -476,7 +476,7 @@ pub struct DeliveryAuthority {
 
 impl DeliveryAuthority {
     #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-    fn capture_destination(
+    pub(crate) fn capture_destination(
         &self,
         source: IpAddr,
         destination: IpAddr,
@@ -1006,6 +1006,8 @@ pub trait DeliveryOwner {
     fn state(&self) -> OwnerState;
     fn release_failed(&self) -> bool;
     fn changed(&mut self) -> impl Future<Output = ()> + Send;
+    #[cfg(target_os = "android")]
+    fn home_dns_path(&self) -> Arc<dyn crate::split_dns::platform::home_path::HomeDnsPath>;
 }
 
 pub trait FrontendFactory: Send + Sync {
@@ -1248,6 +1250,14 @@ enum Readiness {
 }
 
 impl<F: FrontendFactory> Delivery<F> {
+    #[cfg(target_os = "android")]
+    pub(crate) fn home_dns_path(
+        &self,
+    ) -> Option<Arc<dyn crate::split_dns::platform::home_path::HomeDnsPath>> {
+        let owner = self.owner.as_ref()?;
+        (owner.state() == OwnerState::Running).then(|| owner.home_dns_path())
+    }
+
     pub fn supports_managed_home_dns(&self) -> bool {
         self.factory.supports_managed_home_dns()
     }

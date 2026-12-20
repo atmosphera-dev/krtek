@@ -307,6 +307,16 @@ pub enum DaemonCommand {
     GetLocalNetworkStatus(
         oneshot::Sender<mullvad_types::settings::local_network_access::status::LocalNetworkStatus>,
     ),
+    #[cfg(target_os = "android")]
+    InspectPingRoute(
+        oneshot::Sender<mullvad_management_interface::types::ToolRouteInfo>,
+        std::net::IpAddr,
+    ),
+    #[cfg(target_os = "android")]
+    RunDnsCheck(
+        tokio::sync::oneshot::Sender<mullvad_management_interface::types::DnsCheckResponse>,
+        hickory_proto::rr::Name,
+    ),
     GetHomeTunnelStatus(
         oneshot::Sender<
             mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelStatus,
@@ -1892,6 +1902,33 @@ impl Daemon {
                     self.local_network.status().clone(),
                     "local network status response",
                 );
+            }
+            #[cfg(target_os = "android")]
+            InspectPingRoute(tx, destination) => {
+                let route = self.local_network.inspect_ping_route(
+                    destination,
+                    &self.settings.local_network_access,
+                    *self.target_state,
+                    &self.tunnel_state,
+                    &self.weather_resolver,
+                );
+                Self::oneshot_send(tx, route, "ping route response");
+            }
+            #[cfg(target_os = "android")]
+            RunDnsCheck(mut tx, domain) => {
+                let check = self.local_network.dns_check(
+                    domain,
+                    &self.settings.local_network_access,
+                    *self.target_state,
+                    &self.tunnel_state,
+                    self.weather_resolver.clone(),
+                );
+                tokio::spawn(async move {
+                    tokio::select! {
+                        _ = tx.closed() => {}
+                        response = check.run() => { let _ = tx.send(response); }
+                    }
+                });
             }
             GetHomeTunnelStatus(tx) => {
                 Self::oneshot_send(tx, self.home_tunnel_status(), "Home tunnel status response");

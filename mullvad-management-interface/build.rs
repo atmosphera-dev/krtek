@@ -11,6 +11,11 @@ fn main() {
             ".mullvad_daemon.management_interface.HomeImportRoutes",
             ".mullvad_daemon.management_interface.WeatherRequest",
             ".mullvad_daemon.management_interface.WeatherResponse",
+            ".mullvad_daemon.management_interface.PingRouteRequest",
+            ".mullvad_daemon.management_interface.ToolRouteInfo",
+            ".mullvad_daemon.management_interface.DnsCheckRequest",
+            ".mullvad_daemon.management_interface.DnsCheckAnswer",
+            ".mullvad_daemon.management_interface.DnsCheckResponse",
         ])
         .compile_protos(
             &[
