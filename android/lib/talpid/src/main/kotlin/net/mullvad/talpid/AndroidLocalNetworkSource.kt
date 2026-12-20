@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.location.LocationManager
 import android.net.ConnectivityManager
+import android.net.LinkAddress
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -263,11 +264,7 @@ internal class AndroidLocalNetworkSource(private val context: Context) : LocalNe
                 links.linkAddresses.map {
                     LocalPhysicalAddress(
                         InetNetwork(it.address, it.prefixLength.toShort()),
-                        it.flags and (OsConstants.IFA_F_TENTATIVE or OsConstants.IFA_F_DADFAILED) ==
-                            0 &&
-                            !it.address.isAnyLocalAddress &&
-                            !it.address.isLoopbackAddress &&
-                            !it.address.isMulticastAddress,
+                        usablePhysicalAddress(it),
                     )
                 }
             val routes =
@@ -302,5 +299,11 @@ internal class AndroidLocalNetworkSource(private val context: Context) : LocalNe
             } catch (_: SocketException) {
                 0
             }
+
+        internal fun usablePhysicalAddress(link: LinkAddress): Boolean =
+            link.flags and (OsConstants.IFA_F_TENTATIVE or OsConstants.IFA_F_DADFAILED) == 0 &&
+                !link.address.isAnyLocalAddress &&
+                !link.address.isLoopbackAddress &&
+                !link.address.isMulticastAddress
     }
 }

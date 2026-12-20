@@ -139,6 +139,16 @@ impl LocalNetworkPlatform {
         self.context.capture_network.home_network().subscribe()
     }
 
+    pub fn observe_home_network(
+        &self,
+        observer: talpid_types::home_network::HomeSelectionObserver,
+    ) {
+        self.context
+            .capture_network
+            .home_network()
+            .observe(observer);
+    }
+
     pub fn resolve_home_endpoint(
         &self,
         token: i64,

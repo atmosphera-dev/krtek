@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_tunnel_paused">Paused</string>
+    <string name="home_tunnel_waiting_for_network">Waiting for network</string>
+</resources>

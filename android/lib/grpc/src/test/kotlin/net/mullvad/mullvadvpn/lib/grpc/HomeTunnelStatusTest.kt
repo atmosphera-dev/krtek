@@ -21,12 +21,17 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mullvad_daemon.management_interface.ConnectedWifi
 import mullvad_daemon.management_interface.DaemonEvent
+import mullvad_daemon.management_interface.HomeConditionNetwork
+import mullvad_daemon.management_interface.HomeConditionPause
 import mullvad_daemon.management_interface.HomeTunnelStatus
 import mullvad_daemon.management_interface.LocalNetworkStatus
 import mullvad_daemon.management_interface.ManagementServiceClient
+import net.mullvad.mullvadvpn.lib.grpc.mapper.toDomainOrNull
 import net.mullvad.mullvadvpn.lib.model.ApiAccessMethodSetting
 import net.mullvad.mullvadvpn.lib.model.AppVersionInfo
 import net.mullvad.mullvadvpn.lib.model.DeviceState
+import net.mullvad.mullvadvpn.lib.model.HomeConditionTransport
+import net.mullvad.mullvadvpn.lib.model.HomePauseReason
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.RelayList
 import net.mullvad.mullvadvpn.lib.model.Settings
@@ -73,6 +78,29 @@ class HomeTunnelStatusTest {
                     identity = ConnectedWifi.Identity.Unknown(ConnectedWifi.UnknownReason.PENDING)
                 ),
         )
+
+    @Test
+    fun `should decode the pause reason and the live assigned address`() {
+        val state =
+            HomeTunnelStatus.State.PausedByCondition(
+                HomeConditionPause(HomeConditionPause.Reason.MatchingCidr("10.4.200.0/26"))
+            )
+        val underlay =
+            HomeConditionNetwork(
+                transport = HomeConditionNetwork.Transport.WIFI,
+                ssid_hex = "486f6d6557694669",
+                addresses = listOf("10.4.200.42/26"),
+            )
+        val observed = HomeTunnelStatus(1, state, underlay).toDomainOrNull()
+        assertEquals(
+            HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr("10.4.200.0/26")),
+            observed?.state,
+        )
+        assertEquals(HomeConditionTransport.Wifi, observed?.network?.transport)
+        assertEquals("HomeWiFi", observed?.network?.ssid?.displayText())
+        assertEquals(listOf("10.4.200.42/26"), observed?.network?.addresses)
+        assertNull(HomeTunnelStatus(1, state, underlay.copy(ssid_hex = "xyz")).toDomainOrNull())
+    }
 
     @Test
     fun `should validate before spending a revision and ignore conflicting samples`() = runTest {

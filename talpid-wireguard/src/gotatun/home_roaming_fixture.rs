@@ -7,9 +7,20 @@ use std::{
     sync::Mutex,
 };
 use talpid_tunnel::packet_attachment::{ConfigurationRequest, TransportPair};
-use talpid_types::{home_network::HomeNetworkFeed, relay_flow::RelayTargetId};
+use talpid_types::{
+    home_network::{HomeNetworkFeed, HomeNetworkObservation},
+    relay_flow::RelayTargetId,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(4);
+
+fn selected_network() -> Option<HomeNetworkObservation> {
+    Some(HomeNetworkObservation {
+        handle: 1,
+        transport: 1,
+        addresses: vec![],
+    })
+}
 
 struct Fixture {
     broker: AttachmentBroker,
@@ -430,7 +441,7 @@ async fn home_nested_hostname_handshake_payload_and_small_mtu() {
             feed.subscribe(),
             NoPhysicalNetwork,
         );
-        feed.publish(1, true);
+        feed.publish(1, selected_network());
         assert_eq!(owner.status(), HomeCarrierStatus::WaitingForMullvad);
         assert!(
             capture
@@ -507,7 +518,7 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
             unblock: Some(Mutex::new(blocked)),
         },
     );
-    feed.publish(1, true);
+    feed.publish(1, selected_network());
     step(&mut steps, Step::Resolve(1)).await;
     step(&mut steps, Step::Prepare(1)).await;
     started(&owner).await;
@@ -529,7 +540,7 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     )
     .await;
 
-    feed.publish(2, true);
+    feed.publish(2, selected_network());
     assert!(!old.current());
     assert_eq!(owner.status(), HomeCarrierStatus::Connecting);
     assert!(matches!(
@@ -538,7 +549,7 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     ));
     step(&mut steps, Step::Resolve(2)).await;
     // Loss and replacement are not delayed by joining a running resolver.
-    feed.publish(3, true);
+    feed.publish(3, selected_network());
     assert!(owner.attempt().is_none());
     assert!(steps.try_recv().is_err());
     let sibling = packet(&config, false, 17, b"sibling", false, false);
@@ -574,16 +585,16 @@ async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     assert!(!ordinary.control.current());
     assert!(replacement.current());
 
-    feed.publish(4, true);
+    feed.publish(4, selected_network());
     step(&mut steps, Step::Resolve(4)).await;
     assert!(owner.attempt().is_none());
     wait_for_status(&owner, |status| status == HomeCarrierStatus::Failed).await;
-    feed.publish(5, true);
+    feed.publish(5, selected_network());
     step(&mut steps, Step::Resolve(5)).await;
     step(&mut steps, Step::Prepare(5)).await;
     assert!(owner.attempt().is_none());
     wait_for_status(&owner, |status| status == HomeCarrierStatus::Failed).await;
-    feed.publish(6, false);
+    feed.publish(6, None);
     assert_eq!(owner.status(), HomeCarrierStatus::Connecting);
     owner.revoke();
     assert_eq!(owner.status(), HomeCarrierStatus::Connecting);
@@ -616,7 +627,7 @@ async fn home_tunnel_delete_revokes_running_attempt_and_joins_carrier() {
             unblock: None,
         },
     );
-    feed.publish(1, true);
+    feed.publish(1, selected_network());
     step(&mut steps, Step::Resolve(1)).await;
     step(&mut steps, Step::Prepare(1)).await;
     started(&owner).await;
@@ -683,7 +694,7 @@ async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() 
         );
         let mut frame = [0; 256];
         for (token, peer) in [(1, first), (3, second)] {
-            feed.publish(token, true);
+            feed.publish(token, selected_network());
             step(&mut steps, Step::Resolve(token)).await;
             step(&mut steps, Step::Prepare(token)).await;
             started(&owner).await;
@@ -717,7 +728,7 @@ async fn home_tunnel_roaming_partial_rollback_rebuilds_without_ordinary_change()
     let mut config = config();
     let (remote, mut seen) = remote(&mut config, false).await;
     let feed = HomeNetworkFeed::default();
-    feed.publish(1, true);
+    feed.publish(1, selected_network());
     let (tx, mut steps) = mpsc::unbounded_channel();
     let owner = HomeRoaming::spawn(
         broker.clone(),
@@ -806,7 +817,7 @@ async fn home_tunnel_roaming_revoked_policy_joins_late_resolver_without_admittin
             unblock: Some(Mutex::new(blocked)),
         },
     );
-    feed.publish(2, true);
+    feed.publish(2, selected_network());
     step(&mut steps, Step::Resolve(2)).await;
     owner.revoke();
     let mut joining = std::pin::pin!(owner.stop());

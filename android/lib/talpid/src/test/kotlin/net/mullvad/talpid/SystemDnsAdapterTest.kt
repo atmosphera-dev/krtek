@@ -361,7 +361,9 @@ class SystemDnsAdapterTest {
     fun `should report Home ready on restart despite a silent background network in allNetworks`() =
         runTest {
             val readiness = mutableListOf<Pair<Long, Boolean>>()
-            authority.homeSelectionObserver = { token, ready -> readiness += token to ready }
+            authority.homeSelectionObserver = { token, observed ->
+                readiness += token to (observed != null)
+            }
             register(arrayOf(wifi, cell), mapOf(cell to capabilities(foreground = false)))
             ready(wifi, "10.77.10.54")
 
@@ -374,7 +376,7 @@ class SystemDnsAdapterTest {
     fun `should publish Home readiness when a startup member disappears without callbacks`() =
         runTest {
             val readiness = mutableListOf<Boolean>()
-            authority.homeSelectionObserver = { _, ready -> readiness += ready }
+            authority.homeSelectionObserver = { _, observed -> readiness += (observed != null) }
             val manager = register(arrayOf(wifi, cell))
             ready(wifi, "10.77.10.54")
             assertEquals(listOf(false), readiness)
@@ -393,7 +395,7 @@ class SystemDnsAdapterTest {
     fun `should fail closed after the startup grace when a matching network stays silent`() =
         runTest {
             val readiness = mutableListOf<Boolean>()
-            authority.homeSelectionObserver = { _, ready -> readiness += ready }
+            authority.homeSelectionObserver = { _, observed -> readiness += (observed != null) }
             val manager = register(arrayOf(wifi, cell))
             ready(wifi, "10.77.10.54")
 

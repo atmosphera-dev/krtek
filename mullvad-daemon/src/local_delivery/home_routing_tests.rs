@@ -1,11 +1,14 @@
 use super::*;
 use futures::FutureExt;
 use mullvad_types::settings::local_network_access::{
-    home_tunnel::HomeTunnel,
+    home_tunnel::{HomeConditionDecision, HomeTunnel, evaluate_home_conditions},
     split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
 use talpid_tunnel::packet_attachment::TransportPair;
-use talpid_types::relay_flow::RelaySources;
+use talpid_types::{
+    home_network::HomeNetworkObservation, local_network::LocalPhysicalPrefix,
+    relay_flow::RelaySources,
+};
 
 fn home_policy() -> LocalNetworkAccess {
     let mut policy = policy();
@@ -13,6 +16,7 @@ fn home_policy() -> LocalNetworkAccess {
         id: uuid::Uuid::from_u128(2),
         enabled: true,
         route_through_mullvad: false,
+        conditions: Default::default(),
         routed_prefixes: vec![
             "10.0.2.0/24".parse().unwrap(),
             "fd00:1200::/48".parse().unwrap(),
@@ -670,6 +674,59 @@ async fn home_admission_disabled_and_down_do_not_fall_back() {
     assert!(home.receive.recv().now_or_never().is_none());
     home.control.detach();
     h.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn conditional_pause_retires_home_and_never_sends_routed_packets_to_ordinary() {
+    let mut policy = home_only_policy();
+    let conditions = &mut policy.home_tunnels[0].conditions;
+    conditions.enabled = true;
+    conditions.cidrs = vec!["10.4.200.0/24".parse().unwrap()];
+    let mut network = NetworkObservation {
+        selected_home: Some(HomeNetworkObservation {
+            handle: 1,
+            transport: HomeNetworkObservation::WIFI,
+            addresses: vec![LocalPhysicalPrefix {
+                address: "10.4.200.42".parse().unwrap(),
+                prefix_length: 24,
+            }],
+        }),
+        ..Default::default()
+    };
+    assert!(matches!(
+        evaluate_home_conditions(conditions, Some(&network)),
+        HomeConditionDecision::Pause(_)
+    ));
+
+    let mut handover = Handover::new(policy);
+    handover.advance().await.unwrap();
+    handover.connect_endpoint().await;
+    let original = attach_home(&handover);
+    let sender = peer(&handover);
+    let broker = handover.runtime.broker();
+    let coverage = broker.local_routes();
+
+    // A conditional pause retires Home without changing the capture policy.
+    original.control.detach();
+    assert!(!original.control.current() && !broker.home_ready());
+    assert!(handover.policy.home_tunnels[0].enabled);
+    let blocked = packet_to("10.0.2.9:443".parse().unwrap(), 48003, b"while-paused");
+    sender.send(&blocked).unwrap();
+    ordinary_control(&mut handover, &sender).await;
+    assert_eq!(broker.local_routes(), coverage);
+
+    network.selected_home.as_mut().unwrap().addresses[0].address = "10.4.201.42".parse().unwrap();
+    assert_eq!(
+        evaluate_home_conditions(&handover.policy.home_tunnels[0].conditions, Some(&network)),
+        HomeConditionDecision::Allow
+    );
+    let mut successor = attach_home(&handover);
+    let restored = packet_to("10.0.2.9:443".parse().unwrap(), 48003, b"after-resume");
+    sender.send(&restored).unwrap();
+    delivered(&mut successor, &restored).await;
+    assert!(!original.control.current());
+    successor.control.detach();
+    handover.close().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

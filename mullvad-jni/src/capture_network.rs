@@ -18,6 +18,7 @@ use std::{
 use talpid_types::{
     android::AndroidContext,
     capture_network::{CaptureNetworkFeed, CaptureNetworkObservation},
+    home_network::HomeNetworkObservation,
 };
 
 static NEXT: AtomicI64 = AtomicI64::new(1);
@@ -151,11 +152,11 @@ pub extern "system" fn Java_net_mullvad_talpid_LocalCaptureNetworkBridge_lockdow
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_net_mullvad_talpid_LocalCaptureNetworkBridge_homeNetworkChanged(
-    _: JNIEnv<'_>,
+    env: JNIEnv<'_>,
     _: JClass<'_>,
     registration: jlong,
     token: jlong,
-    available: jnix::jni::sys::jboolean,
+    observation: JObject<'_>,
 ) {
     let feed = ACTIVE
         .lock()
@@ -163,6 +164,17 @@ pub extern "system" fn Java_net_mullvad_talpid_LocalCaptureNetworkBridge_homeNet
         .as_ref()
         .and_then(Weak::upgrade);
     if let Some(feed) = feed.filter(|feed| feed.registration() == registration) {
-        feed.home_network().publish(token, available != 0);
+        let env = JnixEnv::from(env);
+        let observed = catch_unwind(AssertUnwindSafe(|| {
+            (!observation.is_null()).then(|| HomeNetworkObservation::from_java(&env, observation))
+        }));
+        match observed {
+            Ok(sample) => feed.home_network().publish(token, sample),
+            Err(_) => {
+                let _ = env.exception_clear();
+                feed.home_network().publish(token, None);
+                log::warn!("Home network conversion unavailable");
+            }
+        }
     }
 }

@@ -25,6 +25,8 @@ internal fun mullvadToggle(status: MainConnectionStatus): MullvadToggle =
         MainConnectionStatus.Disconnecting,
         MainConnectionStatus.Blocking -> MullvadToggle(true, MullvadToggleAction.Disconnect)
         MainConnectionStatus.Disconnected -> MullvadToggle(false, MullvadToggleAction.Connect)
+        MainConnectionStatus.Paused,
+        MainConnectionStatus.WaitingForNetwork,
         MainConnectionStatus.WaitingForMullvad -> MullvadToggle(false, null)
     }
 
@@ -37,6 +39,8 @@ internal enum class MainConnectionStatus(@StringRes val label: Int) {
     Blocked(R.string.main_connection_blocked),
     Error(R.string.error_state),
     WaitingForMullvad(R.string.home_tunnel_waiting_for_mullvad),
+    WaitingForNetwork(R.string.home_tunnel_waiting_for_network),
+    Paused(R.string.home_tunnel_paused),
 }
 
 internal fun mullvadStatus(state: TunnelState): MainConnectionStatus =
@@ -62,6 +66,8 @@ internal fun wireGuardStatus(enabled: Boolean, state: HomeTunnelState?): MainCon
             is HomeTunnelState.Connected -> MainConnectionStatus.Connected
             HomeTunnelState.Connecting -> MainConnectionStatus.Connecting
             HomeTunnelState.WaitingForMullvad -> MainConnectionStatus.WaitingForMullvad
+            HomeTunnelState.WaitingForNetwork -> MainConnectionStatus.WaitingForNetwork
+            is HomeTunnelState.PausedByCondition -> MainConnectionStatus.Paused
             HomeTunnelState.CarrierFailed,
             HomeTunnelState.CredentialsUnavailable -> MainConnectionStatus.Error
             HomeTunnelState.Inactive,
@@ -74,6 +80,8 @@ internal fun statusText(mullvad: MainConnectionStatus, wireGuard: MainConnection
         mullvad == MainConnectionStatus.Blocked -> mullvad.label
         MainConnectionStatus.Connecting in listOf(mullvad, wireGuard) -> R.string.connecting
         MainConnectionStatus.Connected in listOf(mullvad, wireGuard) -> R.string.connected
+        mullvad == MainConnectionStatus.Disconnected && wireGuard.isNeutralHomeWait() ->
+            wireGuard.label
         else -> mullvad.label
     }
 
@@ -90,9 +98,14 @@ internal fun connectionNames(mullvad: MainConnectionStatus, wireGuard: MainConne
         mullvad == namedStatus && wireGuard == namedStatus -> R.string.main_mullvad_and_wireguard
         mullvad == namedStatus -> R.string.settings_mullvad_section
         wireGuard == namedStatus -> R.string.settings_wireguard_section
+        mullvad == MainConnectionStatus.Disconnected && wireGuard.isNeutralHomeWait() ->
+            R.string.settings_wireguard_section
         else -> null
     }
 }
+
+private fun MainConnectionStatus.isNeutralHomeWait(): Boolean =
+    this == MainConnectionStatus.Paused || this == MainConnectionStatus.WaitingForNetwork
 
 @StringRes
 internal fun wireGuardTrafficNote(

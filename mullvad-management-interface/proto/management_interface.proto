@@ -699,6 +699,19 @@ message HomeTunnel {
   repeated string dns_servers = 11;
   string secret_ref = 12;
   bool route_through_mullvad = 13;
+  HomeConditions conditions = 14 [ (redacted) = true ];
+}
+
+message HomeConditions {
+  enum Mode {
+    PAUSE_ON_MATCH = 0;
+    CONNECT_ONLY_ON_MATCH = 1;
+  }
+
+  bool enabled = 1;
+  Mode mode = 2;
+  repeated string ssid_hex = 3 [ (redacted) = true ];
+  repeated string cidrs = 4 [ (redacted) = true ];
 }
 
 message HomeImportRequest {
@@ -1049,7 +1062,33 @@ message HomeTunnelStatus {
     google.protobuf.Empty connecting = 3;
     int64 last_handshake_unix_seconds = 4;
     Error error = 5;
+    HomeConditionPause paused_by_condition = 6 [ (redacted) = true ];
+    google.protobuf.Empty waiting_for_network = 7;
   }
+
+  HomeConditionNetwork network = 8 [ (redacted) = true ];
+}
+
+message HomeConditionPause {
+  oneof reason {
+    string matching_ssid_hex = 1 [ (redacted) = true ];
+    string matching_cidr = 2 [ (redacted) = true ];
+    google.protobuf.Empty no_match = 3;
+    google.protobuf.Empty unknown = 4;
+  }
+}
+
+message HomeConditionNetwork {
+  enum Transport {
+    OTHER = 0;
+    WIFI = 1;
+    ETHERNET = 2;
+    CELLULAR = 3;
+  }
+
+  Transport transport = 1;
+  optional string ssid_hex = 2 [ (redacted) = true ];
+  repeated string addresses = 3 [ (redacted) = true ];
 }
 
 // Observational readiness only; never a forwarding or admission grant.

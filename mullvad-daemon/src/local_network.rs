@@ -12,6 +12,9 @@ use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, BrokerS
 use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
 use tokio::sync::watch;
 
+#[cfg(any(target_os = "android", test))]
+use mullvad_types::settings::local_network_access::home_tunnel::HomeConditionDecision;
+
 #[cfg(target_os = "android")]
 pub(crate) mod home;
 #[cfg(any(target_os = "android", test))]
@@ -47,6 +50,28 @@ fn private_capture_routes(policy: &LocalNetworkAccess) -> Vec<ipnetwork::IpNetwo
     routes.sort_unstable_by_key(|route| (route.network(), route.prefix()));
     routes.dedup();
     routes
+}
+
+fn needs_policy_observation(policy: &LocalNetworkAccess) -> bool {
+    policy.split_dns.enabled
+        || !policy.announced_routes().is_empty()
+        || policy
+            .home_tunnels
+            .iter()
+            .any(|profile| profile.enabled && profile.conditions.enabled)
+}
+
+#[cfg(any(target_os = "android", test))]
+fn home_decision_after_observation(
+    previous: &HomeConditionDecision,
+    next: HomeConditionDecision,
+    wifi_identity_pending: bool,
+) -> HomeConditionDecision {
+    if wifi_identity_pending && next == HomeConditionDecision::Allow {
+        previous.clone()
+    } else {
+        next
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -181,11 +206,23 @@ impl LocalNetworkRuntime {
         );
         #[cfg(not(target_os = "android"))]
         let (factory, preparer) = (PlatformFactory, local_delivery::preparer());
-        let runtime = Self::with_factory(policy, feed, factory, preparer);
+        let runtime = Self::with_factory(
+            policy,
+            feed,
+            factory,
+            preparer,
+            #[cfg(target_os = "android")]
+            home.clone(),
+        );
         #[cfg(target_os = "android")]
         let runtime = {
             let mut runtime = runtime;
-            runtime.home_policy = home;
+            let observer = Arc::downgrade(&home);
+            platform.observe_home_network(Arc::new(move |selected| {
+                if let Some(home) = observer.upgrade() {
+                    home.observe_selected(selected);
+                }
+            }));
             runtime.home_platform = Some(platform);
             runtime
         };
@@ -199,6 +236,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         feed: Option<Arc<LocalNetworkFeed>>,
         factory: F,
         preparer: Arc<SocketPreparer>,
+        #[cfg(target_os = "android")] home_policy: Arc<home::HomePolicy>,
     ) -> Self {
         let receiver = feed.as_ref().and_then(|feed| feed.take_receiver());
         let buffers = DeliveryBuffers::new();
@@ -244,7 +282,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             blocking_config: None,
             excluded_packages: None,
             #[cfg(target_os = "android")]
-            home_policy: Arc::default(),
+            home_policy,
             #[cfg(target_os = "android")]
             home_worker: None,
             #[cfg(target_os = "android")]
@@ -253,14 +291,18 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         runtime.observation = runtime.observation();
         if let Some(feed) = &runtime.feed {
             let authority = Arc::downgrade(&runtime.delivery.authority);
+            #[cfg(target_os = "android")]
+            let home = Arc::downgrade(&runtime.home_policy);
             feed.observe_authority(Arc::new(move |event| {
+                #[cfg(target_os = "android")]
+                if let Some(home) = home.upgrade() {
+                    home.observe_local(&event);
+                }
                 if let Some(authority) = authority.upgrade() {
                     authority.observe(event);
                 }
             }));
-            feed.set_policy_demand(
-                policy.split_dns.enabled || !policy.announced_routes().is_empty(),
-            );
+            feed.set_policy_demand(needs_policy_observation(policy));
         }
         // Startup reconciles before exposing real delivery availability. Do not
         // project a failed/not-yet-started owner from the constructor.
@@ -410,10 +452,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         }
         self.delivery.authority.update_policy(policy);
         if let Some(feed) = &self.feed {
-            feed.set_policy_demand(
-                !self.shutting_down
-                    && (policy.split_dns.enabled || !policy.announced_routes().is_empty()),
-            );
+            feed.set_policy_demand(!self.shutting_down && needs_policy_observation(policy));
         }
         // The platform may synchronously withdraw its observation on the last
         // demand. Do not publish an old physical identity after that withdrawal.
@@ -928,6 +967,7 @@ mod tests {
         mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
             id: uuid::Uuid::from_u128(1),
             route_through_mullvad: false,
+            conditions: Default::default(),
             enabled,
             routed_prefixes: vec!["fd00:1200::/48".parse().unwrap()],
             peer_allowed_ips: vec!["fd00::/8".parse().unwrap()],
@@ -940,6 +980,44 @@ mod tests {
             dns_servers: vec![],
             secret_ref: uuid::Uuid::from_u128(2),
         }
+    }
+
+    #[test]
+    fn incomplete_wifi_observation_cannot_resume_a_conditionally_paused_worker() {
+        use mullvad_types::settings::local_network_access::home_tunnel::HomePauseReason;
+        let paused = HomeConditionDecision::Pause(HomePauseReason::NoMatch);
+        let allow = HomeConditionDecision::Allow;
+        assert_eq!(
+            home_decision_after_observation(&paused, allow.clone(), true),
+            paused
+        );
+        assert_eq!(
+            home_decision_after_observation(&paused, allow.clone(), false),
+            allow
+        );
+        assert_eq!(
+            home_decision_after_observation(&allow, paused.clone(), true),
+            paused
+        );
+    }
+
+    #[test]
+    fn enabled_home_conditions_request_feed_without_local_routes() {
+        let mut profile = home_profile(false);
+        profile.conditions.enabled = true;
+        profile.conditions.cidrs = vec!["10.0.0.0/8".parse().unwrap()];
+        let mut policy = LocalNetworkAccess {
+            home_tunnels: vec![profile],
+            ..Default::default()
+        };
+        let routes = private_capture_routes(&policy);
+        assert!(!routes.is_empty());
+        assert!(!needs_policy_observation(&policy));
+        policy.home_tunnels[0].enabled = true;
+        assert!(needs_policy_observation(&policy));
+        assert_eq!(routes, private_capture_routes(&policy));
+        policy.home_tunnels[0].conditions.enabled = false;
+        assert!(!needs_policy_observation(&policy));
     }
 
     #[test]

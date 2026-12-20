@@ -1,8 +1,13 @@
 package net.mullvad.mullvadvpn.lib.grpc.mapper
 
+import mullvad_daemon.management_interface.HomeConditions as WireHomeConditions
 import mullvad_daemon.management_interface.HomeTunnel as WireHomeTunnel
+import net.mullvad.mullvadvpn.lib.model.HomeConditionMode
+import net.mullvad.mullvadvpn.lib.model.HomeConditions
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
+import net.mullvad.mullvadvpn.lib.model.SsidIdentity
+import net.mullvad.mullvadvpn.lib.model.normalizeIpv4Cidr
 import okio.ByteString.Companion.toByteString
 
 internal fun WireHomeTunnel.toDomainHomeTunnel(): HomeTunnel {
@@ -17,6 +22,7 @@ internal fun WireHomeTunnel.toDomainHomeTunnel(): HomeTunnel {
         id = homeId(id),
         enabled = enabled,
         routeThroughMullvad = route_through_mullvad,
+        conditions = conditions?.toDomain() ?: HomeConditions(),
         routedPrefixes = routed_prefixes,
         peer =
             HomeTunnel.Peer(
@@ -36,6 +42,7 @@ internal fun HomeTunnel.toWireHomeTunnel(): WireHomeTunnel =
         id = id.toString(),
         enabled = enabled,
         route_through_mullvad = routeThroughMullvad,
+        conditions = conditions.takeIf { it != HomeConditions() }?.toWire(),
         routed_prefixes = routedPrefixes,
         peer_allowed_ips = peer.allowedIps,
         addresses = network.addresses,
@@ -47,6 +54,39 @@ internal fun HomeTunnel.toWireHomeTunnel(): WireHomeTunnel =
         dns_servers = network.dnsServers,
         secret_ref = secretRef.toString(),
     )
+
+private fun WireHomeConditions.toDomain(): HomeConditions {
+    require(cidrs.all { normalizeIpv4Cidr(it) != null }) { "Invalid Home condition prefix" }
+    val mode =
+        when (mode) {
+            WireHomeConditions.Mode.PAUSE_ON_MATCH -> HomeConditionMode.PauseOnMatch
+            WireHomeConditions.Mode.CONNECT_ONLY_ON_MATCH -> HomeConditionMode.ConnectOnlyOnMatch
+        }
+    return HomeConditions(
+        enabled = enabled,
+        mode = mode,
+        ssids = ssid_hex.map { requireNotNull(homeSsidFromHex(it)) { "Invalid Home Wi-Fi name" } },
+        cidrs = cidrs,
+    )
+}
+
+private fun HomeConditions.toWire(): WireHomeConditions =
+    WireHomeConditions(
+        enabled = enabled,
+        mode =
+            when (mode) {
+                HomeConditionMode.PauseOnMatch -> WireHomeConditions.Mode.PAUSE_ON_MATCH
+                HomeConditionMode.ConnectOnlyOnMatch ->
+                    WireHomeConditions.Mode.CONNECT_ONLY_ON_MATCH
+            },
+        ssid_hex = ssids.map(SsidIdentity::encodedBytes),
+        cidrs = cidrs,
+    )
+
+internal fun homeSsidFromHex(text: String): SsidIdentity? = runCatching {
+    SsidIdentity.fromBytes(text.hexToByteArray())
+}
+    .getOrNull()
 
 private fun isIpPrefix(text: String): Boolean {
     val address = LocalCidr.parseAddress(text.substringBefore('/')) ?: return false

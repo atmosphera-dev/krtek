@@ -94,6 +94,7 @@ pub(crate) fn partial_dns_authority() -> Arc<DeliveryAuthority> {
 
 pub(crate) fn observation() -> NetworkObservation {
     NetworkObservation {
+        selected_home: None,
         sequence: 9,
         permissions: Some(PermissionState {
             local_network: true,

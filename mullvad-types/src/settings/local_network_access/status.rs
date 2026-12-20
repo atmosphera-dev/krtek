@@ -212,6 +212,7 @@ mod tests {
     }
     fn observation() -> NetworkObservation {
         NetworkObservation {
+            selected_home: None,
             sequence: 0,
             permissions: Some(PermissionState {
                 local_network: true,

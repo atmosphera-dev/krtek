@@ -34,6 +34,10 @@ redacted_debug!(
     HomeImportManual,
     HomeImportDraft,
     HomeImportRoutes,
+    HomeConditions,
+    HomeConditionNetwork,
+    HomeConditionPause,
+    home_condition_pause::Reason,
 );
 
 pub use prost_types::{Duration, Timestamp};

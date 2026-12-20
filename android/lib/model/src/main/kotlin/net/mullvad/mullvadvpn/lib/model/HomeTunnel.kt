@@ -11,6 +11,7 @@ data class HomeTunnel(
     val network: Network,
     val secretRef: UUID,
     val routeThroughMullvad: Boolean = false,
+    val conditions: HomeConditions = HomeConditions(),
 ) {
     data class Peer(
         val allowedIps: List<String>,

@@ -225,6 +225,7 @@ impl Fields {
                 id: Uuid::nil(),
                 enabled: false,
                 route_through_mullvad: false,
+                conditions: Default::default(),
                 routed_prefixes: self
                     .allowed_ips
                     .iter()

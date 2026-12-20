@@ -10,6 +10,7 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Wai
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
 import net.mullvad.mullvadvpn.lib.model.ErrorState
 import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
+import net.mullvad.mullvadvpn.lib.model.HomePauseReason
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.TunnelState
@@ -92,6 +93,23 @@ class MainConnectionStatusTest {
             MainConnectionStatus.Error,
             wireGuardStatus(true, HomeTunnelState.CredentialsUnavailable),
         )
+    }
+
+    @Test
+    fun `should show a neutral conditional pause with or without Mullvad`() {
+        val carrier =
+            HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr("10.4.200.0/24"))
+        val paused = wireGuardStatus(true, carrier)
+        assertEquals(MainConnectionStatus.Paused, paused)
+        assertEquals(Disconnected, wireGuardStatus(false, carrier))
+        assertEquals(R.string.home_tunnel_paused, statusText(Disconnected, paused))
+        assertEquals(R.string.settings_wireguard_section, connectionNames(Disconnected, paused))
+        assertEquals(MascotImage.Disconnected, mascotFor(Disconnected, paused).destination)
+        assertEquals(R.string.connected, statusText(Connected, paused))
+        assertEquals(R.string.settings_mullvad_section, connectionNames(Connected, paused))
+        assertEquals(MascotImage.Mullvad, mascotFor(Connected, paused).destination)
+        assertEquals(R.string.error_state, statusText(MainConnectionStatus.Error, paused))
+        assertNull(wireGuardTrafficNote(Disconnected, paused, false))
     }
 
     @Test

@@ -485,9 +485,10 @@ malformed-file recovery are unchanged.
 
 The daemon owns policy observation demand through the Local registration, not
 through cached management settings. The editor contributes a separate demand
-lease. The Local bridge registration outlives its observation demand. With Local off
-or no enabled rules and no open editor, there are no Local source subscriptions
-or Wi-Fi identity reads. Policy or editor demand starts fresh observation; the
+lease. The Local bridge registration outlives its observation demand. Enabled
+conditional Home policy keeps observation active even without Local rules.
+Without policy or editor demand there are no Local source subscriptions or
+Wi-Fi identity reads. Policy or editor demand starts fresh observation; the
 last demand revokes published physical authority before stopping its source.
 Old callbacks and samples cannot restore it. Capture observation and the
 upstream default-network listener retain their independent lifetimes; Local
@@ -670,6 +671,12 @@ the exact displayed policy for compare-and-set; Android waits for persisted
 readback. Deletion refuses an enabled split DNS policy that selects the tunnel.
 The daemon revokes admission when it publishes the removal and retires the
 profile's sealed credentials through its restart-recoverable deletion journal.
+
+Conditional Home compares the current selected non-VPN network's assigned IPv4
+addresses and the permission-scoped Wi-Fi identity for that exact handle. A
+condition pause retires the carrier without changing saved enable intent or the
+selected routed ranges. The existing independent Local routes and Mullvad
+protection keep their own owners.
 
 ### iOS
 

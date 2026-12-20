@@ -289,6 +289,7 @@ mod tests {
             id,
             enabled: false,
             route_through_mullvad: false,
+            conditions: Default::default(),
             routed_prefixes: vec![],
             peer_allowed_ips: vec![
                 "10.77.10.0/24".parse().unwrap(),

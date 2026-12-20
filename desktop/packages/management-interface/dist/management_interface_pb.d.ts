@@ -2254,6 +2254,11 @@ export class HomeTunnel extends jspb.Message {
     getRouteThroughMullvad(): boolean;
     setRouteThroughMullvad(value: boolean): HomeTunnel;
 
+    hasConditions(): boolean;
+    clearConditions(): void;
+    getConditions(): HomeConditions | undefined;
+    setConditions(value?: HomeConditions): HomeTunnel;
+
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): HomeTunnel.AsObject;
     static toObject(includeInstance: boolean, msg: HomeTunnel): HomeTunnel.AsObject;
@@ -2279,7 +2284,47 @@ export namespace HomeTunnel {
         dnsServersList: Array<string>,
         secretRef: string,
         routeThroughMullvad: boolean,
+        conditions?: HomeConditions.AsObject,
     }
+}
+
+export class HomeConditions extends jspb.Message { 
+    getEnabled(): boolean;
+    setEnabled(value: boolean): HomeConditions;
+    getMode(): HomeConditions.Mode;
+    setMode(value: HomeConditions.Mode): HomeConditions;
+    clearSsidHexList(): void;
+    getSsidHexList(): Array<string>;
+    setSsidHexList(value: Array<string>): HomeConditions;
+    addSsidHex(value: string, index?: number): string;
+    clearCidrsList(): void;
+    getCidrsList(): Array<string>;
+    setCidrsList(value: Array<string>): HomeConditions;
+    addCidrs(value: string, index?: number): string;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeConditions.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeConditions): HomeConditions.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeConditions, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeConditions;
+    static deserializeBinaryFromReader(message: HomeConditions, reader: jspb.BinaryReader): HomeConditions;
+}
+
+export namespace HomeConditions {
+    export type AsObject = {
+        enabled: boolean,
+        mode: HomeConditions.Mode,
+        ssidHexList: Array<string>,
+        cidrsList: Array<string>,
+    }
+
+    export enum Mode {
+    PAUSE_ON_MATCH = 0,
+    CONNECT_ONLY_ON_MATCH = 1,
+    }
+
 }
 
 export class HomeImportRequest extends jspb.Message { 
@@ -3809,6 +3854,21 @@ export class HomeTunnelStatus extends jspb.Message {
     getError(): HomeTunnelStatus.Error;
     setError(value: HomeTunnelStatus.Error): HomeTunnelStatus;
 
+    hasPausedByCondition(): boolean;
+    clearPausedByCondition(): void;
+    getPausedByCondition(): HomeConditionPause | undefined;
+    setPausedByCondition(value?: HomeConditionPause): HomeTunnelStatus;
+
+    hasWaitingForNetwork(): boolean;
+    clearWaitingForNetwork(): void;
+    getWaitingForNetwork(): google_protobuf_empty_pb.Empty | undefined;
+    setWaitingForNetwork(value?: google_protobuf_empty_pb.Empty): HomeTunnelStatus;
+
+    hasNetwork(): boolean;
+    clearNetwork(): void;
+    getNetwork(): HomeConditionNetwork | undefined;
+    setNetwork(value?: HomeConditionNetwork): HomeTunnelStatus;
+
     getStateCase(): HomeTunnelStatus.StateCase;
 
     serializeBinary(): Uint8Array;
@@ -3828,6 +3888,9 @@ export namespace HomeTunnelStatus {
         connecting?: google_protobuf_empty_pb.Empty.AsObject,
         lastHandshakeUnixSeconds: number,
         error: HomeTunnelStatus.Error,
+        pausedByCondition?: HomeConditionPause.AsObject,
+        waitingForNetwork?: google_protobuf_empty_pb.Empty.AsObject,
+        network?: HomeConditionNetwork.AsObject,
     }
 
     export enum Error {
@@ -3844,6 +3907,99 @@ export namespace HomeTunnelStatus {
         CONNECTING = 3,
         LAST_HANDSHAKE_UNIX_SECONDS = 4,
         ERROR = 5,
+        PAUSED_BY_CONDITION = 6,
+        WAITING_FOR_NETWORK = 7,
+    }
+
+}
+
+export class HomeConditionPause extends jspb.Message { 
+
+    hasMatchingSsidHex(): boolean;
+    clearMatchingSsidHex(): void;
+    getMatchingSsidHex(): string;
+    setMatchingSsidHex(value: string): HomeConditionPause;
+
+    hasMatchingCidr(): boolean;
+    clearMatchingCidr(): void;
+    getMatchingCidr(): string;
+    setMatchingCidr(value: string): HomeConditionPause;
+
+    hasNoMatch(): boolean;
+    clearNoMatch(): void;
+    getNoMatch(): google_protobuf_empty_pb.Empty | undefined;
+    setNoMatch(value?: google_protobuf_empty_pb.Empty): HomeConditionPause;
+
+    hasUnknown(): boolean;
+    clearUnknown(): void;
+    getUnknown(): google_protobuf_empty_pb.Empty | undefined;
+    setUnknown(value?: google_protobuf_empty_pb.Empty): HomeConditionPause;
+
+    getReasonCase(): HomeConditionPause.ReasonCase;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeConditionPause.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeConditionPause): HomeConditionPause.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeConditionPause, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeConditionPause;
+    static deserializeBinaryFromReader(message: HomeConditionPause, reader: jspb.BinaryReader): HomeConditionPause;
+}
+
+export namespace HomeConditionPause {
+    export type AsObject = {
+        matchingSsidHex: string,
+        matchingCidr: string,
+        noMatch?: google_protobuf_empty_pb.Empty.AsObject,
+        unknown?: google_protobuf_empty_pb.Empty.AsObject,
+    }
+
+    export enum ReasonCase {
+        REASON_NOT_SET = 0,
+        MATCHING_SSID_HEX = 1,
+        MATCHING_CIDR = 2,
+        NO_MATCH = 3,
+        UNKNOWN = 4,
+    }
+
+}
+
+export class HomeConditionNetwork extends jspb.Message { 
+    getTransport(): HomeConditionNetwork.Transport;
+    setTransport(value: HomeConditionNetwork.Transport): HomeConditionNetwork;
+
+    hasSsidHex(): boolean;
+    clearSsidHex(): void;
+    getSsidHex(): string | undefined;
+    setSsidHex(value: string): HomeConditionNetwork;
+    clearAddressesList(): void;
+    getAddressesList(): Array<string>;
+    setAddressesList(value: Array<string>): HomeConditionNetwork;
+    addAddresses(value: string, index?: number): string;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeConditionNetwork.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeConditionNetwork): HomeConditionNetwork.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeConditionNetwork, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeConditionNetwork;
+    static deserializeBinaryFromReader(message: HomeConditionNetwork, reader: jspb.BinaryReader): HomeConditionNetwork;
+}
+
+export namespace HomeConditionNetwork {
+    export type AsObject = {
+        transport: HomeConditionNetwork.Transport,
+        ssidHex?: string,
+        addressesList: Array<string>,
+    }
+
+    export enum Transport {
+    OTHER = 0,
+    WIFI = 1,
+    ETHERNET = 2,
+    CELLULAR = 3,
     }
 
 }
