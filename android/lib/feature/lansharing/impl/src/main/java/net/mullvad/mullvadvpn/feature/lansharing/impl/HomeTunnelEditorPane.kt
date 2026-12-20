@@ -283,6 +283,7 @@ internal fun HomeDetails(label: Int, values: List<String>) {
             Text(
                 stringResource(label),
                 Modifier.weight(1f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -81,7 +81,6 @@
     configuration again.</string>
     <string name="home_tunnel_import_unavailable">Couldn\'t import the WireGuard tunnel. Try
     again.</string>
-    <string name="home_dns_path">DNS path</string>
     <string name="home_dns_path_direct">Home Wi-Fi directly</string>
     <string name="home_dns_path_tunnel">WireGuard tunnel</string>
     <string name="home_dns_path_tunnel_help">Use WireGuard for these domains, even at home.</string>

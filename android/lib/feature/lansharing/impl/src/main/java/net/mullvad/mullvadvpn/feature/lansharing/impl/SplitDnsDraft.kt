@@ -24,14 +24,14 @@ data class SplitDnsDomainDraft(val id: String, val text: String) : Parcelable {
 
     companion object {
         fun from(value: String): SplitDnsDomainDraft =
-            SplitDnsDomainDraft(
-                UUID.randomUUID().toString(),
-                // Invalid represented values remain exact and repairable. Only
-                // already canonical values lose the root dot for presentation.
-                if (SplitDnsDomain.normalize(value) == value) value.removeSuffix(".") else value,
-            )
+            SplitDnsDomainDraft(UUID.randomUUID().toString(), splitDnsDomainDisplay(value))
     }
 }
+
+// Invalid represented values remain exact and repairable. Only already canonical
+// values lose the root dot for presentation.
+internal fun splitDnsDomainDisplay(value: String): String =
+    if (SplitDnsDomain.normalize(value) == value) value.removeSuffix(".") else value
 
 /** Presentation only: no preference store, network lookup or Local-rule mutation. */
 @Parcelize

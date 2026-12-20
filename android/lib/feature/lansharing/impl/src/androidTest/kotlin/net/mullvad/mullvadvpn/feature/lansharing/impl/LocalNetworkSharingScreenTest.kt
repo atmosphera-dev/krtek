@@ -6,9 +6,14 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -28,8 +33,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
@@ -529,6 +536,53 @@ class LocalNetworkSharingScreenTest {
     }
 
     @Test
+    fun splitDnsSummaryGroupsDimLabelsWithBrightValues() = composeExtension.use {
+        val state =
+            createDefaultUiState()
+                .copy(policy = LocalNetworkAccess(rules = listOf(homeRule), splitDns = splitDns))
+        var expectedColors: Pair<Color, Color>? = null
+        setContentWithTheme {
+            val colors = MaterialTheme.colorScheme
+            SideEffect { expectedColors = colors.onSurfaceVariant to colors.onSurface }
+            LocalNetworkSharingScreen(
+                state = state.toLc(),
+                onBackClick = {},
+                onLocalNetworkSharingEnable = {},
+                sdkInt = 37,
+                page = PolicySettingsPage.SplitDns,
+            )
+        }
+        onNodeWithText("DNS path").assertDoesNotExist()
+        val (labelColor, valueColor) = checkNotNull(expectedColors)
+        val pairs =
+            listOf(
+                R.string.split_dns_domains to "home",
+                R.string.split_dns_home_ip to "192.168.1.1",
+                R.string.split_dns_connection to copy(R.string.home_dns_path_direct),
+                R.string.split_dns_home_network to
+                    "Home - " + copy(R.string.local_access_any_network),
+            )
+        val inSummary = hasAnyAncestor(hasTestTag("split_dns_summary"))
+        pairs.forEach { (labelId, value) ->
+            val label = onNode(hasText(copy(labelId)) and inSummary, useUnmergedTree = true)
+            val text = onNode(hasText(value) and inSummary, useUnmergedTree = true)
+            assertEquals(labelColor, label.renderedColor())
+            assertEquals(valueColor, text.renderedColor())
+            assertTrue(
+                label.getUnclippedBoundsInRoot().bottom <= text.getUnclippedBoundsInRoot().top
+            )
+        }
+    }
+
+    private fun SemanticsNodeInteraction.renderedColor(): Color {
+        val layouts = mutableListOf<TextLayoutResult>()
+        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+            assertTrue(action(layouts))
+        }
+        return layouts.single().layoutInput.style.color
+    }
+
+    @Test
     fun splitDnsEditorReplacesListsAndOwnsSaveAndCancel() = composeExtension.use {
         var saves = 0
         var closes = 0
@@ -573,6 +627,7 @@ class LocalNetworkSharingScreenTest {
         onNodeWithTag("home_dns_path").performScrollTo()
         onNodeWithText(copy(R.string.home_dns_path_direct)).assertIsDisplayed()
         onNode(hasTestTag("home_dns_path") and hasClickAction()).assertDoesNotExist()
+        assertConnectionAnchorCentered(R.string.home_dns_path_direct)
         onNodeWithTag("split_dns_save").performClick()
         onNodeWithTag("split_dns_editor_cancel").performClick()
         assertEquals(1 to 1, saves to closes)
@@ -639,10 +694,26 @@ class LocalNetworkSharingScreenTest {
     @Test
     fun splitDnsFreshBothShowsAutomaticAndAvailablePaths() = composeExtension.use {
         assertFreshSplitDns(listOf(homeRule), SplitDnsPathMode.Automatic)
+        assertConnectionAnchorCentered(R.string.split_dns_path_automatic)
         onNodeWithTag("home_dns_path").performScrollTo().performClick()
         onNodeWithTag("home_dns_path_automatic").assertIsDisplayed()
         onNodeWithTag("home_dns_path_tunnel").assertIsDisplayed()
         onNodeWithTag("home_dns_path_direct").assertIsDisplayed()
+    }
+
+    private fun ComposeContext.assertConnectionAnchorCentered(value: Int) {
+        val anchor = onNodeWithTag("home_dns_path").performScrollTo().getUnclippedBoundsInRoot()
+        val text =
+            onNode(
+                    hasText(copy(value)) and hasAnyAncestor(hasTestTag("home_dns_path")),
+                    useUnmergedTree = true,
+                )
+                .getUnclippedBoundsInRoot()
+        onNodeWithText(copy(R.string.split_dns_connection)).assertExists()
+        onNodeWithText("DNS path").assertDoesNotExist()
+        val anchorCenter = (anchor.top + anchor.bottom) / 2f
+        val textCenter = (text.top + text.bottom) / 2f
+        assertTrue(abs((anchorCenter - textCenter).value) <= 1f)
     }
 
     private fun ComposeContext.assertFreshSplitDns(

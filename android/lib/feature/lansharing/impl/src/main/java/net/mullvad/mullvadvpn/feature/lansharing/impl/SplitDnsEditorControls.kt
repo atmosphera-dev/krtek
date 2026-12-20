@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,11 +15,13 @@ import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.SplitDnsDomain
 import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
+import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.DropdownOption
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadExposedDropdownMenuBox
+import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
@@ -51,22 +54,8 @@ internal fun SplitDnsSection(
                 onCellClicked = actions.onEnabled,
             )
         }
-        if (split.suffixes.isNotEmpty()) {
-            SplitDnsSummaryValue(
-                R.string.split_dns_domains,
-                split.suffixes.map { SplitDnsDomainDraft.from(it).text },
-            )
-        }
-        split.homeResolver?.let {
-            SplitDnsSummaryValue(R.string.split_dns_home_ip, listOf(it.numericAddress))
-        }
-        mode?.let {
-            SplitDnsSummaryValue(R.string.home_dns_path, listOf(stringResource(it.title())))
-        }
-        rule?.let {
-            SplitDnsSummaryValue(R.string.split_dns_home_network, listOf(it.networkLabel()))
-            if (split.enabled) SplitDnsHint(it.usedOn())
-        }
+        SplitDnsSummary(split, mode, rule)
+        if (rule != null && split.enabled) SplitDnsHint(rule.usedOn())
         if (sdkInt == Build.VERSION_CODES.P)
             SplitDnsHint(stringResource(R.string.split_dns_android_9_pause))
         PrimaryButton(
@@ -87,14 +76,62 @@ internal fun SplitDnsSection(
 }
 
 @Composable
-private fun SplitDnsSummaryValue(label: Int, values: List<String>) {
-    SectionHeading(stringResource(label))
-    values.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
+private fun SplitDnsSummary(
+    split: SplitDnsPolicy,
+    mode: SplitDnsPathMode?,
+    rule: LocalBypassRule?,
+) {
+    if (split.suffixes.isEmpty() && split.homeResolver == null && mode == null && rule == null)
+        return
+    ListGroup(Modifier.testTag("split_dns_summary")) {
+        if (split.suffixes.isNotEmpty()) {
+            SplitDnsSummaryValue(
+                R.string.split_dns_domains,
+                split.suffixes.map(::splitDnsDomainDisplay),
+            )
+        }
+        split.homeResolver?.let {
+            SplitDnsSummaryValue(R.string.split_dns_home_ip, listOf(it.numericAddress))
+        }
+        mode?.let {
+            SplitDnsSummaryValue(R.string.split_dns_connection, listOf(stringResource(it.title())))
+        }
+        rule?.let {
+            SplitDnsSummaryValue(R.string.split_dns_home_network, listOf(it.networkLabel()))
+        }
+    }
 }
 
 @Composable
-private fun SplitDnsHint(text: String) {
-    ScreenDescription(text, style = MaterialTheme.typography.bodyMedium)
+private fun SplitDnsSummaryValue(label: Int, values: List<String>) {
+    MullvadListItem(position = Position.Middle) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(
+                    end = Dimens.mediumPadding,
+                    top = Dimens.smallPadding,
+                    bottom = Dimens.smallPadding,
+                )
+        ) {
+            Text(
+                stringResource(label),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            values.forEach {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitDnsHint(text: String, modifier: Modifier = Modifier) {
+    ScreenDescription(text, modifier = modifier, style = MaterialTheme.typography.bodyMedium)
 }
 
 /** Shared form body for standalone setup and WireGuard import review. */
@@ -148,7 +185,12 @@ internal fun SplitDnsEditorControls(
             }
         }
         SplitDnsHint(stringResource(R.string.split_dns_no_fallback))
-        if (turnsOn) SplitDnsHint(stringResource(R.string.split_dns_save_turns_on))
+        if (turnsOn) {
+            SplitDnsHint(
+                stringResource(R.string.split_dns_save_turns_on),
+                Modifier.padding(bottom = Dimens.mediumPadding),
+            )
+        }
     }
 }
 
@@ -251,7 +293,6 @@ private fun SplitDnsPathPicker(
     val unrestricted = rule?.ssidIds?.isEmpty() == true
     MullvadExposedDropdownMenuBox(
         modifier = Modifier.testTag("home_dns_path"),
-        label = stringResource(R.string.home_dns_path),
         options =
             options.map { mode ->
                 DropdownOption(

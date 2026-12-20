@@ -74,11 +74,11 @@ import net.mullvad.mullvadvpn.lib.ui.theme.shape.GroupShape
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MullvadExposedDropdownMenuBox(
-    label: String,
     options: List<DropdownOption>,
     selectedId: String?,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    label: String? = null,
     enabled: Boolean = true,
     placeholder: String = "",
 ) {
@@ -180,7 +180,7 @@ internal fun dropdownPosition(anchor: IntRect, window: IntSize, menu: IntSize): 
 
 @Composable
 private fun DropdownAnchor(
-    label: String,
+    label: String?,
     value: String,
     canOpen: Boolean,
     expanded: Boolean,
@@ -202,13 +202,15 @@ private fun DropdownAnchor(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (label != null) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     value,
                     style = MaterialTheme.typography.bodyLarge,
