@@ -43,16 +43,17 @@ Line wrap the file at 100 chars.                                              Th
 
 ## [android/0.1.0] - 2026-12-18
 ### Added
-- Add an independent WireGuard tunnel with direct or Route through Mullvad mode and QR, file, or
-  paste import.
-- Add local network sharing with per-Wi-Fi CIDR rules and an excluded-apps toggle.
-- Add split DNS over Local or WireGuard resolvers.
-- Add app icon theme colors, light disguises, and Weather, Notes, and Quote of the Day decoy
-  screens.
+- Add a separate WireGuard connection that works directly or through Mullvad. Import a setup by
+  scanning a QR code, opening a file, or pasting it. Auto-switch by Wi-Fi network or IP range.
+- Share devices on your local network using rules for each Wi-Fi network. Choose whether apps
+  excluded from the VPN skip those rules.
+- Automatically look up chosen domains through your home Wi-Fi or WireGuard with split DNS.
+- Pick helmet colors for the app icon, or disguise the app as Weather, Notes, or Quote of the Day.
+- Use the built-in Ping and DNS check to troubleshoot your connection.
 
 ### Changed
-- Redesign the app with the Lamplight dark UI, dual Mullvad and WireGuard controls, and a 9-state
-  mole mascot.
+- Use the new dark design to control Mullvad and WireGuard separately. The mole shows your
+  connection status.
 
 
 ## [android/2026.12] - 2026-09-30
