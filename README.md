@@ -6,10 +6,10 @@ Krtek is an independent, open-source Android fork of the [Mullvad VPN app](https
 
 ## How it works
 
-- **Dual Mullvad + WireGuard tunnels:** Run Mullvad VPN and your own WireGuard tunnel independently or at the same time. Import WireGuard configs by QR code, file, paste, or manual entry. Routes assigned to WireGuard stay blocked when WireGuard is off or unavailable -- they never leak to Mullvad or the open network.
+- **Dual Mullvad + WireGuard tunnels:** Run Mullvad VPN and your own WireGuard tunnel independently or at the same time. Import WireGuard configs by QR code, file, paste, or manual entry. Routes assigned to WireGuard stay blocked when WireGuard is off or unavailable -- they do not fall back to Mullvad or the open network (except where an eligible Local network rule explicitly overlaps the range on home Wi-Fi).
 - **Route through Mullvad & auto-switch:** Optionally route WireGuard traffic inside Mullvad's tunnel (failing closed whenever Mullvad is down), or configure **Auto-switch WireGuard** to automatically pause WireGuard on your home Wi-Fi / DHCP IP range and reconnect as soon as you leave.
 - **Local network sharing:** Allow access to specific local IP ranges only on chosen Wi-Fi networks, plus a switch controlling whether excluded apps skip local rules.
-- **Automatic Split DNS:** Send queries for your private domains (like `.home` or `.lan`) directly to your local DNS server when you are on home Wi-Fi and through your WireGuard tunnel when away, returning `SERVFAIL` if neither path is reachable instead of leaking to public DNS.
+- **Automatic Split DNS:** Send queries for your private domains (like `.home` or `.lan`) directly to your local DNS server when you are on home Wi-Fi and through your WireGuard tunnel when away, returning `SERVFAIL` if neither path is reachable instead of leaking to ordinary DNS. Note that Android Private DNS and apps with their own DNS over HTTPS bypass Split DNS and use their own resolver instead.
 - **Built-in network tools:** **Settings -> Tools** includes **Ping** and **DNS check**, showing the exact route each probe took out of the device, DNS server used, latency, and response code.
 - **App icon & disguises:** Pick from 10 helmet accent colors, light disguises, or full Weather, Notes, and Quote of the Day first-screen disguises (unlocking back to Krtek via the subtle top-right gear icon -> **Advanced settings**).
 
@@ -18,7 +18,7 @@ Krtek is an independent, open-source Android fork of the [Mullvad VPN app](https
 Download signed Android APKs (`Krtek-<version>.apk`, application ID `io.github.alexindigo.krtek`) from [Krtek Releases](https://github.com/atmosphera-dev/krtek/releases).
 
 - **Signing certificate SHA-256:** `93375f9a0b9519d89b6523063b6a94521a9a2aad91c057d1813f2e75f7c057d3`
-- Release APKs are built from tagged commits with `gradle fdroidRelease` and verified for byte-for-byte reproducibility. See the [Android release guide](android/scripts/release/README.md) for download and signature verification commands.
+- Release APKs are built from tagged commits via `:app:fdroidRelease` and manually signed. See the [Android release guide](android/scripts/release/README.md) for download and signature verification commands (and the distinction between APK signature validity and build provenance).
 - Upstream Mullvad store listings and signing keys are not Krtek distribution channels, and Mullvad's upstream Android version notices are disabled.
 
 ## Support and security
@@ -59,7 +59,7 @@ cd krtek
 git submodule update --init
 ```
 
-- **Android builds:** follow [android/docs/BuildInstructions.md](android/docs/BuildInstructions.md). For reproducible unsigned release builds matching F-Droid metadata (`android/fdroid-build/metadata/io.github.alexindigo.krtek.yml`), run `gradle --console plain fdroidRelease` inside `android/`.
+- **Android builds:** follow [android/docs/BuildInstructions.md](android/docs/BuildInstructions.md). Running `gradle --console plain fdroidRelease` inside `android/` builds an unsigned OSS release APK; for the full F-Droid preparation and environment steps, see `android/fdroid-build/metadata/io.github.alexindigo.krtek.yml` (and the containerized build guide in `android/docs/BuildInstructions.md`).
 - **Manual signing & release checks:** see [android/scripts/release/README.md](android/scripts/release/README.md).
 - **Android data paths:** settings and logs live under Android's app-private `getFilesDir()`, cache under `getCacheDir()`, and management socket under `getNoBackupFilesDir()`.
 
