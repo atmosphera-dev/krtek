@@ -23,6 +23,8 @@ internal class HomeTunnelSettings(
     private val editor = MutableStateFlow<HomeTunnelEditor?>(null)
     val state = editor.asStateFlow()
     private val imports = HomeImportSettings(repository, scope, saving, error, editor, changes)
+    private val conditions =
+        HomeConditionsSettings({ policy }, { !occupied }, saving, error, editor, changes)
 
     private val policy: LocalNetworkAccess?
         get() = repository.settingsUpdates.value?.localNetworkAccess
@@ -39,6 +41,7 @@ internal class HomeTunnelSettings(
             is HomeTunnelAction.Enabled -> toggleEnabled(action, permissionGate, enableExpected)
             is HomeTunnelAction.RouteThroughMullvad -> routeThroughMullvad(action)
             is HomeTunnelAction.EditRoutes -> editRoutes(action.profile)
+            is HomeTunnelAction.Condition -> conditions.handle(action)
             is HomeTunnelAction.Delete -> delete(action.expected)
             is HomeTunnelAction.UpdateRoutes -> updateRoutes(action.prefixes)
             HomeTunnelAction.SaveRoutes -> saveRoutes()
@@ -146,6 +149,7 @@ internal class HomeTunnelSettings(
             is HomeTunnelEditor.Import -> imports.updateRoutes(prefixes)
             is HomeTunnelEditor.Routes ->
                 editRouteState { it.copy(routedPrefixes = prefixes.toList()) }
+            is HomeTunnelEditor.Conditions,
             null -> Unit
         }
     }
@@ -173,6 +177,58 @@ internal class HomeTunnelSettings(
         if (!saving.value) {
             editor.value = edit(current)
             error.value = null
+        }
+    }
+}
+
+private class HomeConditionsSettings(
+    private val policy: () -> LocalNetworkAccess?,
+    private val canOpen: () -> Boolean,
+    private val saving: MutableStateFlow<Boolean>,
+    private val error: MutableStateFlow<Int?>,
+    private val editor: MutableStateFlow<HomeTunnelEditor?>,
+    private val changes: LocalPolicyChanges,
+) {
+    fun handle(action: HomeTunnelAction.Condition) {
+        when (action) {
+            is HomeTunnelAction.EditConditions -> open(action.profile)
+            is HomeTunnelAction.UpdateConditions ->
+                update {
+                    error.value = null
+                    it.copy(draft = action.update(it.draft))
+                }
+            HomeTunnelAction.SaveConditions -> save()
+            HomeTunnelAction.CloseConditions ->
+                update { if (it.dirty) it.copy(confirmDiscard = true) else null }
+            HomeTunnelAction.DiscardConditions -> update { null }
+            HomeTunnelAction.KeepConditions -> update { it.copy(confirmDiscard = false) }
+        }
+    }
+
+    private fun open(profile: HomeTunnel) {
+        val expected = policy() ?: return
+        if (canOpen() && expected.matches(profile) && expected.validationError() == null) {
+            editor.value =
+                HomeTunnelEditor.Conditions(expected, HomeConditionsDraft(profile.conditions))
+            error.value = null
+        }
+    }
+
+    private fun update(edit: (HomeTunnelEditor.Conditions) -> HomeTunnelEditor.Conditions?) {
+        val current = editor.value as? HomeTunnelEditor.Conditions ?: return
+        if (!saving.value) editor.value = edit(current)
+    }
+
+    private fun save() {
+        val current = editor.value as? HomeTunnelEditor.Conditions ?: return
+        if (saving.value || current.confirmDiscard || current.draft.saveProblem != null) return
+        if (current.expected != policy()) {
+            error.value = R.string.local_access_conflict
+        } else {
+            val profile = current.expected.homeTunnels.single()
+            changes.change(current.expected, onEditorSaved = { editor.value = null }) {
+                it.withHome(profile.copy(conditions = current.draft.conditions))
+            }
         }
     }
 }

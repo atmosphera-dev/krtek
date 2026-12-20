@@ -31,13 +31,16 @@ import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 @Composable
 internal fun HomeTunnelEditorPane(
     editor: HomeTunnelEditor,
-    saving: Boolean,
-    error: Int?,
+    state: LocalNetworkSharingUiState,
     onAction: (HomeTunnelAction) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier,
-    policy: LocalNetworkAccess = LocalNetworkAccess(),
+    locationMissing: Boolean,
+    onRequestLocation: () -> Unit,
 ) {
+    val saving = state.saving
+    val error = state.error
+    val policy = state.policy
     when (editor) {
         is HomeTunnelEditor.Import ->
             key(editor.requestId) {
@@ -86,35 +89,56 @@ internal fun HomeTunnelEditorPane(
                     }
                 }
             }
-        is HomeTunnelEditor.Routes -> {
-            HomeEditorLayout(
-                modifier = modifier,
-                title = null,
-                save = R.string.home_tunnel_range_save,
-                error = error,
-                canSave = !saving,
-                canCancel = !saving,
-                onSave = { onAction(HomeTunnelAction.SaveRoutes) },
-                onCancel = onClose,
-            ) {
-                HomeRangeEditor(
-                    editor.installed.peer.allowedIps,
-                    editor.routedPrefixes,
-                    enabled = !saving,
-                    onUpdate = { onAction(HomeTunnelAction.UpdateRoutes(it)) },
-                )
-            }
-            if (editor.confirmDiscard) {
-                LocalPolicyConfirmation(
-                    title = R.string.local_access_discard_title,
-                    confirm = R.string.local_access_discard,
-                    cancel = R.string.local_access_keep_editing,
-                    onConfirm = { onAction(HomeTunnelAction.DiscardRoutes) },
-                    onCancel = { onAction(HomeTunnelAction.KeepRoutes) },
-                    destructive = true,
-                )
-            }
-        }
+        is HomeTunnelEditor.Routes ->
+            HomeRoutesEditorPane(editor, saving, error, onAction, onClose, modifier)
+        is HomeTunnelEditor.Conditions ->
+            AutoSwitchWireGuardScreen(
+                editor,
+                state,
+                locationMissing,
+                onRequestLocation,
+                onAction,
+                onClose,
+                modifier,
+            )
+    }
+}
+
+@Composable
+private fun HomeRoutesEditorPane(
+    editor: HomeTunnelEditor.Routes,
+    saving: Boolean,
+    error: Int?,
+    onAction: (HomeTunnelAction) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) {
+    HomeEditorLayout(
+        modifier = modifier,
+        title = null,
+        save = R.string.home_tunnel_range_save,
+        error = error,
+        canSave = !saving,
+        canCancel = !saving,
+        onSave = { onAction(HomeTunnelAction.SaveRoutes) },
+        onCancel = onClose,
+    ) {
+        HomeRangeEditor(
+            editor.installed.peer.allowedIps,
+            editor.routedPrefixes,
+            enabled = !saving,
+            onUpdate = { onAction(HomeTunnelAction.UpdateRoutes(it)) },
+        )
+    }
+    if (editor.confirmDiscard) {
+        LocalPolicyConfirmation(
+            title = R.string.local_access_discard_title,
+            confirm = R.string.local_access_discard,
+            cancel = R.string.local_access_keep_editing,
+            onConfirm = { onAction(HomeTunnelAction.DiscardRoutes) },
+            onCancel = { onAction(HomeTunnelAction.KeepRoutes) },
+            destructive = true,
+        )
     }
 }
 

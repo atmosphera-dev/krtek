@@ -103,6 +103,7 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
     val viewModel = koinViewModel<LocalNetworkSharingViewModel> { parametersOf(isModal) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val requestAccess = localPermissionRequester()
+    val requestLocation = localPermissionRequester { localGrants().copy(local = true) }
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     CollectLocalNetworkSharingEffects(viewModel, requestAccess, snackbarHostState)
@@ -154,6 +155,9 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
         policyActions = actions,
         page = page,
         snackbarHostState = snackbarHostState,
+        onRequestHomeLocation = { requestLocation(true) },
+        homeLocationMissing =
+            context.localGrants().let { it.fineFailure != null || it.backgroundFailure != null },
     )
 }
 
@@ -229,12 +233,14 @@ fun LocalNetworkSharingScreen(
     sdkInt: Int = Build.VERSION.SDK_INT,
     page: PolicySettingsPage = PolicySettingsPage.Local,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onRequestHomeLocation: () -> Unit = {},
+    homeLocationMissing: Boolean = false,
 ) {
     val content = (state as? Lc.Content)?.value
     val editing = content?.editing == true
     val saving = content?.saving == true
     val homeEditor = content?.homeEditor
-    val localDraft = content?.editor?.draft
+    val hasLocalDraft = content?.editor?.draft != null
     val splitEditor = content?.splitDnsEditor
     val freshSplitDns =
         page == PolicySettingsPage.SplitDns && content?.needsFreshSplitDnsEditor == true
@@ -243,15 +249,7 @@ fun LocalNetworkSharingScreen(
     }
     val screenActions =
         policyActions.copy(splitDns = policyActions.splitDns.withExit(splitEditor, onBackClick))
-    val closeEditor: () -> Unit =
-        when (homeEditor) {
-            is HomeTunnelEditor.Import -> ({
-                    policyActions.home(HomeTunnelAction.CancelImport(homeEditor.requestId))
-                })
-            is HomeTunnelEditor.Routes -> ({ policyActions.home(HomeTunnelAction.CloseRoutes) })
-            null ->
-                if (localDraft == null) screenActions.splitDns.onClose else policyActions.onClose
-        }
+    val closeEditor = { screenActions.closeEditor(homeEditor, hasLocalDraft) }
     val onBack = { if (editing) closeEditor() else onBackClick() }
     BackHandler(enabled = editing) {
         if (!saving) closeEditor()
@@ -261,7 +259,7 @@ fun LocalNetworkSharingScreen(
         snackbarHostState = snackbarHostState,
         modifier = modifier,
         navigationIcon = {
-            if (state.isModal()) {
+            if (state.isModal() && homeEditor !is HomeTunnelEditor.Conditions) {
                 NavigateCloseIconButton(enabled = !saving, onNavigateClose = onBack)
             } else {
                 unlessIsDetail {
@@ -277,13 +275,13 @@ fun LocalNetworkSharingScreen(
     ) { contentModifier ->
         if (content != null && homeEditor != null) {
             HomeTunnelEditorPane(
-                homeEditor,
-                content.saving,
-                content.error,
-                policyActions.home,
-                onBack,
-                contentModifier,
-                content.policy,
+                editor = homeEditor,
+                state = content,
+                onAction = policyActions.home,
+                onClose = onBack,
+                modifier = contentModifier,
+                locationMissing = homeLocationMissing,
+                onRequestLocation = onRequestHomeLocation,
             )
         } else {
             PolicySettingsBody(
@@ -295,6 +293,15 @@ fun LocalNetworkSharingScreen(
                 contentModifier,
             )
         }
+    }
+}
+
+private fun LocalPolicyActions.closeEditor(editor: HomeTunnelEditor?, hasLocalDraft: Boolean) {
+    when (editor) {
+        is HomeTunnelEditor.Import -> home(HomeTunnelAction.CancelImport(editor.requestId))
+        is HomeTunnelEditor.Routes -> home(HomeTunnelAction.CloseRoutes)
+        is HomeTunnelEditor.Conditions -> home(HomeTunnelAction.CloseConditions)
+        null -> if (hasLocalDraft) onClose() else splitDns.onClose()
     }
 }
 
@@ -469,6 +476,7 @@ private fun HomeTunnelEditor?.titleFor(
         is HomeTunnelEditor.Import ->
             if (preview != null) R.string.home_tunnel_review else page.title
         is HomeTunnelEditor.Routes -> R.string.home_tunnel_edit_ranges
+        is HomeTunnelEditor.Conditions -> R.string.home_conditions_title
         null ->
             if (splitEditor?.draft != null && !splitEditor.fresh) R.string.split_dns_edit
             else page.title

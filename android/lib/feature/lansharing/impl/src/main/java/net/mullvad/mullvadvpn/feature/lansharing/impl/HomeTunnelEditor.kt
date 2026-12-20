@@ -46,10 +46,23 @@ sealed interface HomeTunnelEditor {
 
         override fun toString() = "HomeTunnelEditor.Routes(dirty=$dirty)"
     }
+
+    data class Conditions(
+        internal val expected: LocalNetworkAccess,
+        val draft: HomeConditionsDraft,
+        val confirmDiscard: Boolean = false,
+    ) : HomeTunnelEditor {
+        val dirty: Boolean
+            get() =
+                draft.hasPendingInput ||
+                    draft.conditions != expected.homeTunnels.single().conditions
+    }
 }
 
 sealed interface HomeTunnelAction {
     sealed interface Import : HomeTunnelAction
+
+    sealed interface Condition : HomeTunnelAction
 
     data class Enabled(val profile: HomeTunnel, val enabled: Boolean) : HomeTunnelAction
 
@@ -57,6 +70,18 @@ sealed interface HomeTunnelAction {
         HomeTunnelAction
 
     data class EditRoutes(val profile: HomeTunnel) : HomeTunnelAction
+
+    data class EditConditions(val profile: HomeTunnel) : Condition
+
+    class UpdateConditions(val update: (HomeConditionsDraft) -> HomeConditionsDraft) : Condition
+
+    data object SaveConditions : Condition
+
+    data object CloseConditions : Condition
+
+    data object DiscardConditions : Condition
+
+    data object KeepConditions : Condition
 
     data class Delete(val expected: LocalNetworkAccess) : HomeTunnelAction
 

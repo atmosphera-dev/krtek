@@ -25,7 +25,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import net.mullvad.mullvadvpn.feature.home.impl.connect.connectioninfo.FeatureIndicatorsPanel
 import net.mullvad.mullvadvpn.feature.home.impl.connect.connectioninfo.text
 import net.mullvad.mullvadvpn.lib.model.FeatureIndicator
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.ui.component.homePauseStatus
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.ExpandableListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
@@ -187,7 +189,15 @@ internal fun MainWireGuardGroup(
             },
             wholeRowToggle = true,
             subtitleColor = status.color(),
-            subtitle = { MainConnectionStatusText(status) },
+            subtitle = {
+                val paused = state.carrier as? HomeTunnelState.PausedByCondition
+                MainConnectionStatusText(
+                    status,
+                    paused
+                        ?.takeIf { status == MainConnectionStatus.Paused }
+                        ?.let { homePauseStatus(it.reason, state.network) },
+                )
+            },
         )
         when {
             policy == null -> Unit
@@ -211,9 +221,9 @@ internal fun MainWireGuardGroup(
 }
 
 @Composable
-private fun MainConnectionStatusText(status: MainConnectionStatus) {
+private fun MainConnectionStatusText(status: MainConnectionStatus, text: String? = null) {
     Text(
-        stringResource(status.label),
+        text ?: stringResource(status.label),
         style = MaterialTheme.typography.labelLarge,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -266,5 +276,7 @@ internal fun MainConnectionStatus.color() =
         MainConnectionStatus.Blocked,
         MainConnectionStatus.Error,
         MainConnectionStatus.WaitingForMullvad -> MaterialTheme.colorScheme.error
+        MainConnectionStatus.Paused,
+        MainConnectionStatus.WaitingForNetwork -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.onSurface
     }

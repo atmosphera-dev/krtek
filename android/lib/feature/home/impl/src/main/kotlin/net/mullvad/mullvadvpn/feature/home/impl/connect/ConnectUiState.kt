@@ -2,6 +2,7 @@ package net.mullvad.mullvadvpn.feature.home.impl.connect
 
 import net.mullvad.mullvadvpn.lib.model.ConnectionPath
 import net.mullvad.mullvadvpn.lib.model.GeoIpLocation
+import net.mullvad.mullvadvpn.lib.model.HomeConditionNetwork
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.InAppNotification
 import net.mullvad.mullvadvpn.lib.model.LatLong
@@ -47,4 +48,5 @@ data class MainWireGuardState(
     val carrier: HomeTunnelState? = null,
     val saving: Boolean = false,
     val lockdown: Boolean? = null,
+    val network: HomeConditionNetwork? = null,
 )

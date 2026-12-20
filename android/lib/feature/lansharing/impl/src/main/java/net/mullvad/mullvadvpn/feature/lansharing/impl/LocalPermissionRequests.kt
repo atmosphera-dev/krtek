@@ -32,10 +32,13 @@ import net.mullvad.mullvadvpn.lib.ui.component.dialog.TextActionDialog
 
 /** Android prompts are effects of user intent; they never change or remove a rule. */
 @Composable
-internal fun localPermissionRequester(): (Boolean) -> Unit {
+internal fun localPermissionRequester(
+    readGrants: Context.() -> LocalPermissionGrants = Context::localGrants
+): (Boolean) -> Unit {
     val context = LocalContext.current
     val activity = LocalActivity.current as ComponentActivity
     var state by rememberSaveable { mutableStateOf(LocalPermissionRequestState()) }
+    fun grants(): LocalPermissionGrants = context.readGrants()
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
@@ -46,7 +49,7 @@ internal fun localPermissionRequester(): (Boolean) -> Unit {
         onDispose { activity.lifecycle.removeObserver(observer) }
     }
     fun result() {
-        state.flightToken?.let { state = state.result(it, context.localGrants()) }
+        state.flightToken?.let { state = state.result(it, grants()) }
     }
     val multiple =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -82,11 +85,11 @@ internal fun localPermissionRequester(): (Boolean) -> Unit {
         LocalPermissionRecovery(
             failure,
             { state = state.settings() },
-            { state = state.begin(state.wifi, context.localGrants()) },
+            { state = state.begin(state.wifi, grants()) },
             { state = state.cancel() },
         )
     }
-    return { state = state.begin(it, context.localGrants()) }
+    return { state = state.begin(it, grants()) }
 }
 
 @Composable
@@ -118,7 +121,7 @@ private fun LocalPermissionLaunch(
     }
 }
 
-private fun Context.localGrants(): LocalPermissionGrants {
+internal fun Context.localGrants(): LocalPermissionGrants {
     fun granted(permission: String) =
         checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
     return LocalPermissionGrants(

@@ -136,6 +136,9 @@ internal fun MainConnectionHero(
                     R.string.disconnecting,
                     R.string.main_connection_blocked,
                     R.string.error_state -> MaterialTheme.colorScheme.error
+                    R.string.home_tunnel_paused,
+                    R.string.home_tunnel_waiting_for_network ->
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     else -> MaterialTheme.colorScheme.onSurface
                 },
             maxLines = 1,

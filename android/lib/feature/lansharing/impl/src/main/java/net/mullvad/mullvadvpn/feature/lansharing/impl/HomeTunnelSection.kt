@@ -28,14 +28,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelStatus
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
+import net.mullvad.mullvadvpn.lib.ui.component.homePauseStatus
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
@@ -90,7 +93,7 @@ private fun HomeTunnelControls(
         isToggled = profile.enabled,
         isEnabled = state.policyEditable,
         onCellClicked = { onAction(HomeTunnelAction.Enabled(profile, it)) },
-        subtitle = { HomeStatusLine(profile, state.homeTunnelStatus?.state) },
+        subtitle = { HomeStatusLine(profile, state.homeTunnelStatus) },
     )
     SwitchListItem(
         testTag = "home_tunnel_route_through_mullvad",
@@ -107,6 +110,9 @@ private fun HomeTunnelControls(
             )
         },
     )
+    HomeConditionsRow(profile, state.homeTunnelStatus, state.policyEditable && !state.saving) {
+        onAction(HomeTunnelAction.EditConditions(profile))
+    }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
         ListGroup {
             HomeDetails(CommonR.string.home_tunnel_routed_ranges, profile.routedPrefixes)
@@ -136,6 +142,41 @@ private fun HomeTunnelControls(
         HomeDeleteButton(state.policy, state.policyEditable && !state.saving) {
             onAction(HomeTunnelAction.Delete(it))
         }
+    }
+}
+
+@Composable
+private fun HomeConditionsRow(
+    profile: HomeTunnel,
+    status: HomeTunnelStatus?,
+    enabled: Boolean,
+    onEdit: () -> Unit,
+) {
+    val paused =
+        (status?.state as? HomeTunnelState.PausedByCondition)?.takeIf {
+            profile.enabled && profile.conditions.enabled
+        }
+    val count = profile.conditions.ssids.size + profile.conditions.cidrs.size
+    val conditions = pluralStringResource(R.plurals.home_conditions_count, count, count)
+    val value =
+        when {
+            !profile.conditions.enabled -> stringResource(R.string.home_tunnel_off)
+            !profile.enabled -> stringResource(R.string.home_conditions_off)
+            paused != null -> null
+            status?.state is HomeTunnelState.Connected ->
+                stringResource(R.string.home_conditions_row_active, conditions)
+            else -> conditions
+        }
+    ListGroup {
+        NavigationListItem(
+            position = Position.Middle,
+            title = stringResource(R.string.home_conditions_row),
+            subtitle = paused?.let { homePauseStatus(it.reason, status.network) },
+            trailingValue = value,
+            isRowEnabled = enabled,
+            onClick = onEdit,
+            testTag = "home_conditions_open",
+        )
     }
 }
 
@@ -233,7 +274,9 @@ private val HomeImportMethods =
     )
 
 @Composable
-private fun HomeStatusLine(profile: HomeTunnel, state: HomeTunnelState?) {
+private fun HomeStatusLine(profile: HomeTunnel, status: HomeTunnelStatus?) {
+    val state = status?.state
+    val network = status?.network
     val text =
         when {
             !profile.enabled -> stringResource(R.string.home_tunnel_off)
@@ -241,6 +284,9 @@ private fun HomeStatusLine(profile: HomeTunnel, state: HomeTunnelState?) {
             state is HomeTunnelState.Connecting -> stringResource(R.string.home_tunnel_connecting)
             state is HomeTunnelState.WaitingForMullvad ->
                 stringResource(CommonR.string.home_tunnel_waiting_for_mullvad)
+            state is HomeTunnelState.WaitingForNetwork ->
+                stringResource(CommonR.string.home_tunnel_waiting_for_network)
+            state is HomeTunnelState.PausedByCondition -> homePauseStatus(state.reason, network)
             state is HomeTunnelState.CarrierFailed ->
                 stringResource(R.string.home_tunnel_connection_error)
             state is HomeTunnelState.CredentialsUnavailable ->

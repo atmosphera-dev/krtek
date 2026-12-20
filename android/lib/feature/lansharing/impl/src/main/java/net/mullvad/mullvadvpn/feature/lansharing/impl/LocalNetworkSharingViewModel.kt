@@ -8,8 +8,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -104,6 +107,14 @@ class LocalNetworkSharingViewModel(
     init {
         addCloseable(home)
         addCloseable(permissionGate)
+        viewModelScope.launch {
+            home.state
+                .map { it is HomeTunnelEditor.Conditions }
+                .distinctUntilChanged()
+                .collectLatest { open ->
+                    if (open) settingsRepository.observeLocalNetworkForEditor()
+                }
+        }
     }
 
     val uiState =
