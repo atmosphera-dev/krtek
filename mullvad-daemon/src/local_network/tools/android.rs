@@ -324,16 +324,15 @@ impl DnsCheck {
         let capture = self.capture.as_ref()?;
         let home = self.home.as_ref()?;
         let sink = capture.sink()?;
-        let sources = sink.identity().sources;
-        let source = sources
-            .ipv4
-            .map(IpAddr::from)
-            .or_else(|| sources.ipv6.map(IpAddr::from))?;
         let input = self
             .authority
-            .dns_probe_input(source, &self.advertised, &*self.broker.capture_buffers())
+            .dns_probe_input(
+                sink.identity().sources,
+                &self.advertised,
+                &*self.broker.capture_buffers(),
+            )
             .ok()?;
-        let client = SocketAddr::new(source, 0);
+        let client = SocketAddr::new(input.scope().source(), 0);
         let query = home
             .pin_udp(&input, client, capture)
             .unwrap_or_else(|| home.authorize(&input, client, Protocol::Udp))

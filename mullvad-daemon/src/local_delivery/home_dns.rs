@@ -6,6 +6,8 @@ use super::*;
 use mullvad_types::settings::local_network_access::split_dns::{
     SplitDnsPathMode, TunnelDnsAssociation, resolve_effective_split_dns_mode,
 };
+#[cfg(any(target_os = "android", test))]
+use talpid_types::relay_flow::RelaySources;
 
 /// The classifier and its revocable capture registration are acquired together.
 #[derive(Clone)]
@@ -113,10 +115,10 @@ impl DeliveryAuthority {
         self.inputs.read().unwrap().dns_revision == revision
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub(crate) fn dns_probe_input(
         &self,
-        source: IpAddr,
+        sources: RelaySources,
         advertised: &[IpAddr],
         buffers: &dyn RelayBufferAllocator,
     ) -> Result<DnsInput, Refused> {
@@ -127,12 +129,15 @@ impl DeliveryAuthority {
             .capture
             .as_ref()
             .and_then(|capture| capture.managed_home_alias);
-        if let Some(alias) = alias {
-            self.managed_home_dns_input(source, alias, buffers)
-        } else {
-            let resolver = advertised.first().copied().ok_or(Refused::Denied)?;
-            self.dns_input(source, resolver, buffers)
+        let resolver = alias
+            .or_else(|| advertised.first().copied())
+            .ok_or(Refused::Denied)?;
+        let source = match resolver {
+            IpAddr::V4(_) => sources.ipv4.map(IpAddr::from),
+            IpAddr::V6(_) => sources.ipv6.map(IpAddr::from),
         }
+        .ok_or(Refused::Denied)?;
+        self.admit_dns_input(source, resolver, buffers, alias.is_some())
     }
 
     /// Non-authorizing input scope, also available for unavailable-Home SERVFAIL.
