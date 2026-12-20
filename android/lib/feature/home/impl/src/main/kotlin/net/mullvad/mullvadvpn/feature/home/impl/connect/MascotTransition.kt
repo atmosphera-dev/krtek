@@ -6,6 +6,7 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Blo
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Error
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Paused
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.WaitingForMullvad
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 
@@ -124,6 +125,7 @@ private fun wireGuardVisual(
         Connecting -> if (includeConnecting) WireGuardVisual.Connected else WireGuardVisual.Off
         Error,
         WaitingForMullvad -> WireGuardVisual.Error
+        Paused -> WireGuardVisual.Off
         else -> WireGuardVisual.Off
     }
 

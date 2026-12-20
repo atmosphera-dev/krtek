@@ -38,6 +38,8 @@ import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
 import net.mullvad.mullvadvpn.lib.model.DeleteHomeTunnelError
+import net.mullvad.mullvadvpn.lib.model.HomeConditionMode
+import net.mullvad.mullvadvpn.lib.model.HomeConditions
 import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
@@ -94,6 +96,7 @@ class HomeTunnelSettingsViewModelTest {
             every { settingsUpdates } returns settings
             every { localNetworkStatus } returns status
             every { homeTunnelStatus } returns MutableStateFlow(null)
+            coEvery { observeLocalNetworkForEditor() } coAnswers { awaitCancellation() }
         }
     private val saved = SavedStateHandle()
     private val connection = mockk<ConnectionProxy> { every { prepare() } returns Prepared.right() }
@@ -1100,6 +1103,52 @@ class HomeTunnelSettingsViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun `should save conditions without changing the installed profile or manual switch`() =
+        runTest {
+            val conditions =
+                HomeConditions(
+                    true,
+                    HomeConditionMode.ConnectOnlyOnMatch,
+                    cidrs = listOf("10.4.0.0/16"),
+                )
+            val replacement =
+                policy.copy(homeTunnels = listOf(profile.copy(conditions = conditions)))
+            coEvery { repository.setLocalNetworkAccess(replacement, policy) } returns Unit.right()
+            viewModel.uiState.test {
+                awaitItem()
+                action(HomeTunnelAction.EditConditions(profile))
+                runCurrent()
+                coVerify(exactly = 1) { repository.observeLocalNetworkForEditor() }
+                action(HomeTunnelAction.UpdateConditions { it.copy(conditions = conditions) })
+                action(HomeTunnelAction.SaveConditions)
+                runCurrent()
+                coVerify(exactly = 1) { repository.setLocalNetworkAccess(replacement, policy) }
+                assertNull(state().homeEditor)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `should keep edited conditions when the installed policy changes before save`() = runTest {
+        val conditions = HomeConditions(enabled = true, cidrs = listOf("10.4.0.0/16"))
+        viewModel.uiState.test {
+            awaitItem()
+            action(HomeTunnelAction.EditConditions(profile))
+            action(HomeTunnelAction.UpdateConditions { it.copy(conditions = conditions) })
+            publish(policy.copy(homeTunnels = listOf(profile.copy(enabled = true))))
+            action(HomeTunnelAction.SaveConditions)
+            runCurrent()
+
+            val editor = assertIs<HomeTunnelEditor.Conditions>(state().homeEditor)
+            assertEquals(conditions, editor.draft.conditions)
+            assertTrue(editor.dirty)
+            assertEquals(R.string.local_access_conflict, state().error)
+            coVerify(exactly = 0) { repository.setLocalNetworkAccess(any(), any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun `should share the editor guard and save the selected Home DNS identity`() = runTest {

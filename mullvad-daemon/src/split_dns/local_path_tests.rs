@@ -251,6 +251,7 @@ async fn automatic_split_dns_prefers_current_local_then_pins_only_the_associated
         id: uuid::Uuid::from_u128(20),
         enabled: true,
         route_through_mullvad: false,
+        conditions: Default::default(),
         routed_prefixes: vec![],
         peer_allowed_ips: vec!["10.0.2.0/24".parse().unwrap()],
         addresses: vec!["10.0.2.3/32".parse().unwrap()],

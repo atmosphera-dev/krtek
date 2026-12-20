@@ -8,8 +8,11 @@ import android.net.NetworkRequest
 import android.os.Build
 import co.touchlab.kermit.Logger
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.InetAddress
 import kotlinx.coroutines.CoroutineScope
+import net.mullvad.talpid.model.HomeNetworkObservation
+import net.mullvad.talpid.model.InetNetwork
 import net.mullvad.talpid.model.SystemDnsSnapshot
 
 /** Sole system-DNS socket authority. Never accepts the VPN's resolver list. */
@@ -28,7 +31,8 @@ internal class SystemDnsAuthority(
     private val initial = StartupNetworkInventory<Network>()
     private var selected: Binding? = null
     private var ambiguous: Map<Network, Observation> = emptyMap()
-    private var homeSelection: ((Long, Boolean) -> Unit)? = null
+    private var homeObservation: HomeNetworkObservation? = null
+    private var homeSelection: ((Long, HomeNetworkObservation?) -> Unit)? = null
 
     @Synchronized
     @Suppress("DEPRECATION") // The enumeration is only a fence, never a source of candidates.
@@ -94,7 +98,8 @@ internal class SystemDnsAuthority(
                 }
             networks[network] =
                 observation.copy(
-                    binding = Binding(network, linkProperties.dnsServers.toList(), index)
+                    binding = Binding(network, linkProperties.dnsServers.toList(), index),
+                    addresses = usableHomeAddresses(linkProperties),
                 )
             refresh()
         }
@@ -114,6 +119,7 @@ internal class SystemDnsAuthority(
                             AndroidLocalNetworkSource.localTransport(capabilities) != 0,
                         ),
                     eligible = eligible(capabilities, request),
+                    transport = homeTransport(capabilities),
                 )
             refresh()
         }
@@ -172,28 +178,31 @@ internal class SystemDnsAuthority(
             if (ready)
                 selectSystemDnsNetwork(candidates.mapNotNull { it.candidate }, localNetwork())
             else null
-        val next = candidates.singleOrNull { it.candidate?.handle == handle }?.binding
+        val chosen = candidates.singleOrNull { it.candidate?.handle == handle }
+        val next = chosen?.binding
+        val observed = chosen?.homeObservation()
         val tied =
             if (ready && next == null && candidates.size > 1)
                 candidates.associateBy { checkNotNull(it.binding).network }
             else emptyMap()
-        if (selected != next || ambiguous != tied) {
+        if (selected != next || ambiguous != tied || homeObservation != observed) {
             token++
             selected = next
             ambiguous = tied
-            homeSelection?.invoke(token, next != null)
+            homeObservation = observed
+            homeSelection?.invoke(token, observed)
         }
     }
 
     /** Same selector and incarnation as daemon DNS, without granting captured DNS I/O. */
-    var homeSelectionObserver: ((Long, Boolean) -> Unit)?
+    var homeSelectionObserver: ((Long, HomeNetworkObservation?) -> Unit)?
         @Synchronized get() = homeSelection
         @Synchronized
         set(observer) {
             homeSelection = null
             refresh()
             homeSelection = observer
-            observer?.invoke(token, selected != null)
+            observer?.invoke(token, homeObservation)
         }
 
     fun resolveHome(expected: Long, host: String): ByteArray? {
@@ -233,12 +242,49 @@ internal class SystemDnsAuthority(
         val candidate: SystemDnsCandidate? = null,
         val eligible: Boolean = false,
         val binding: Binding? = null,
+        val addresses: List<InetNetwork> = emptyList(),
+        val transport: Int = HomeNetworkObservation.OTHER,
     ) {
         val complete: Boolean
             get() = candidate != null && binding != null
+
+        fun homeObservation(): HomeNetworkObservation? {
+            val handle = candidate?.handle ?: return null
+            val lan =
+                transport == HomeNetworkObservation.WIFI ||
+                    transport == HomeNetworkObservation.ETHERNET
+            return HomeNetworkObservation(
+                handle,
+                transport,
+                if (lan) ArrayList(addresses) else arrayListOf(),
+            )
+        }
     }
 
     companion object {
+        internal fun homeTransport(capabilities: NetworkCapabilities): Int =
+            when {
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ->
+                    HomeNetworkObservation.CELLULAR
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ->
+                    HomeNetworkObservation.WIFI
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ->
+                    HomeNetworkObservation.ETHERNET
+                else -> HomeNetworkObservation.OTHER
+            }
+
+        internal fun usableHomeAddresses(links: LinkProperties): List<InetNetwork> =
+            links.linkAddresses.mapNotNull { link ->
+                val address = link.address
+                if (
+                    address is Inet4Address &&
+                        !address.isLinkLocalAddress &&
+                        AndroidLocalNetworkSource.usablePhysicalAddress(link)
+                ) {
+                    InetNetwork(address, link.prefixLength.toShort())
+                } else null
+            }
+
         private fun SystemDnsAuthority.prepareSelected(fd: Int, expected: Long, own: Boolean): Int {
             val network =
                 synchronized(this) { if (current(expected, own)) selected?.network else null }

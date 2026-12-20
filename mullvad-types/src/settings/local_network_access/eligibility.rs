@@ -10,6 +10,7 @@ use std::{
     fmt,
     net::IpAddr,
 };
+use talpid_types::home_network::HomeNetworkObservation;
 use talpid_types::local_network::{LocalNetworkSnapshot, LocalPhysicalRoute};
 use uuid::Uuid;
 
@@ -88,12 +89,15 @@ pub struct NetworkObservation {
     pub sequence: i64,
     pub permissions: Option<PermissionState>,
     pub networks: Vec<PhysicalNetwork>,
+    /// Home's selected non-VPN underlay, independent of Local's candidate inventory.
+    pub selected_home: Option<HomeNetworkObservation>,
 }
 
 impl From<&LocalNetworkSnapshot> for NetworkObservation {
     fn from(snapshot: &LocalNetworkSnapshot) -> Self {
         Self {
             sequence: snapshot.sequence,
+            selected_home: None,
             permissions: Some(PermissionState {
                 local_network: snapshot.local_ready,
                 precise_location: snapshot.fine_ready,
@@ -632,6 +636,7 @@ mod tests {
     pub(super) fn observation() -> NetworkObservation {
         NetworkObservation {
             sequence: 71,
+            selected_home: None,
             permissions: Some(PermissionState {
                 local_network: true,
                 precise_location: true,

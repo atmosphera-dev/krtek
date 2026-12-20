@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_tunnel_paused">Paused</string>
+    <string name="home_tunnel_paused_on">Paused on %1$s</string>
+    <string name="home_tunnel_this_network">this network</string>
+    <string name="home_tunnel_cellular">cellular</string>
+    <string name="home_tunnel_waiting_for_network">Waiting for network</string>
+    <string name="home_tunnel_unknown_network">Could not check this network</string>
+</resources>

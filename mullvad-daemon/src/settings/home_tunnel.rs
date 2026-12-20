@@ -124,7 +124,7 @@ pub enum DeleteError {
     Vault(#[from] Unavailable),
 }
 
-/// A current CAS holder can edit the switch and routes, not replace an import.
+/// A current CAS holder can edit the switch, routes and conditions, not replace an import.
 pub(super) fn allows_policy_update(
     current: &[HomeTunnel],
     next: &[HomeTunnel],
@@ -139,6 +139,7 @@ pub(super) fn allows_policy_update(
             editable.enabled = next.enabled;
             editable.route_through_mullvad = next.route_through_mullvad;
             editable.routed_prefixes.clone_from(&next.routed_prefixes);
+            editable.conditions.clone_from(&next.conditions);
             editable == *next
         }
         _ => false,
@@ -353,11 +354,32 @@ mod tests {
         }
     }
 
+    #[test]
+    fn conditions_are_editable_only_with_the_whole_policy_comparison() {
+        let current = profile();
+        let mut changed = current.clone();
+        changed.conditions.enabled = true;
+        changed.conditions.cidrs = vec!["192.168.8.0/24".parse().unwrap()];
+        assert!(!allows_policy_update(
+            std::slice::from_ref(&current),
+            std::slice::from_ref(&changed),
+            false,
+        ));
+        assert!(allows_policy_update(
+            std::slice::from_ref(&current),
+            std::slice::from_ref(&changed),
+            true,
+        ));
+        changed.secret_ref = Uuid::new_v4();
+        assert!(!allows_policy_update(&[current], &[changed], true));
+    }
+
     fn profile() -> HomeTunnel {
         HomeTunnel {
             id: Uuid::nil(),
             enabled: false,
             route_through_mullvad: false,
+            conditions: Default::default(),
             routed_prefixes: vec!["192.168.100.0/24".parse().unwrap()],
             peer_allowed_ips: vec!["0.0.0.0/0".parse().unwrap()],
             addresses: vec!["10.0.0.2/24".parse().unwrap()],

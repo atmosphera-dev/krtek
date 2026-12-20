@@ -1,5 +1,7 @@
 use crate::types::{FromProtobufTypeError, proto};
-use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel;
+use mullvad_types::settings::local_network_access::home_tunnel::{
+    HomeConditionMode, HomeConditions, HomeTunnel,
+};
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, MAX_CIDRS_PER_RULE, MAX_RULE_NAME_CHARS, MAX_RULES,
     MAX_SSIDS_PER_RULE, SsidIdentity,
@@ -131,6 +133,8 @@ impl From<&HomeTunnel> for proto::HomeTunnel {
             id: tunnel.id.to_string(),
             enabled: tunnel.enabled,
             route_through_mullvad: tunnel.route_through_mullvad,
+            conditions: (tunnel.conditions != HomeConditions::default())
+                .then(|| (&tunnel.conditions).into()),
             routed_prefixes: tunnel
                 .routed_prefixes
                 .iter()
@@ -174,6 +178,11 @@ impl TryFrom<proto::HomeTunnel> for HomeTunnel {
             id: super::arg_from_str(&tunnel.id, "invalid Home identifier")?,
             enabled: tunnel.enabled,
             route_through_mullvad: tunnel.route_through_mullvad,
+            conditions: tunnel
+                .conditions
+                .map(HomeConditions::try_from)
+                .transpose()?
+                .unwrap_or_default(),
             routed_prefixes: prefixes(tunnel.routed_prefixes)?,
             peer_allowed_ips: prefixes(tunnel.peer_allowed_ips)?,
             addresses: prefixes(tunnel.addresses)?,
@@ -193,6 +202,54 @@ impl TryFrom<proto::HomeTunnel> for HomeTunnel {
                 &tunnel.secret_ref,
                 "invalid Home credential reference",
             )?,
+        })
+    }
+}
+
+impl From<&HomeConditions> for proto::HomeConditions {
+    fn from(conditions: &HomeConditions) -> Self {
+        let mode = match conditions.mode {
+            HomeConditionMode::PauseOnMatch => proto::home_conditions::Mode::PauseOnMatch,
+            HomeConditionMode::ConnectOnlyOnMatch => {
+                proto::home_conditions::Mode::ConnectOnlyOnMatch
+            }
+        };
+        Self {
+            enabled: conditions.enabled,
+            mode: mode.into(),
+            ssid_hex: conditions
+                .ssids
+                .iter()
+                .map(SsidIdentity::encoded_bytes)
+                .collect(),
+            cidrs: conditions.cidrs.iter().map(ToString::to_string).collect(),
+        }
+    }
+}
+
+impl TryFrom<proto::HomeConditions> for HomeConditions {
+    type Error = FromProtobufTypeError;
+
+    fn try_from(conditions: proto::HomeConditions) -> Result<Self, Self::Error> {
+        use proto::home_conditions::Mode;
+        let invalid = || FromProtobufTypeError::invalid_argument("invalid Home condition");
+        let mode = match Mode::try_from(conditions.mode).map_err(|_| invalid())? {
+            Mode::PauseOnMatch => HomeConditionMode::PauseOnMatch,
+            Mode::ConnectOnlyOnMatch => HomeConditionMode::ConnectOnlyOnMatch,
+        };
+        Ok(Self {
+            enabled: conditions.enabled,
+            mode,
+            ssids: conditions
+                .ssid_hex
+                .iter()
+                .map(|text| SsidIdentity::from_encoded_bytes(text).ok_or_else(invalid))
+                .collect::<Result<_, _>>()?,
+            cidrs: conditions
+                .cidrs
+                .iter()
+                .map(|text| super::arg_from_str(text, "invalid Home condition prefix"))
+                .collect::<Result<_, _>>()?,
         })
     }
 }
@@ -371,6 +428,24 @@ mod tests {
         let mut stale = read.clone();
         stale.home_tunnels[0].routed_prefixes.pop();
         assert_ne!(read, stale);
+    }
+
+    #[test]
+    fn home_condition_policy_round_trips_exact_names_and_canonical_ipv4_ranges() {
+        let conditions = HomeConditions {
+            enabled: true,
+            mode: HomeConditionMode::ConnectOnlyOnMatch,
+            ssids: vec![SsidIdentity::from_bytes(b" Home Wi-Fi ".to_vec()).unwrap()],
+            cidrs: vec![
+                "0.0.0.0/0".parse().unwrap(),
+                "192.168.42.1/32".parse().unwrap(),
+            ],
+        };
+        let wire = proto::HomeConditions::from(&conditions);
+        assert!(!format!("{wire:?}").contains("192.168.42.1"));
+        assert_eq!(HomeConditions::try_from(wire.clone()).unwrap(), conditions);
+        let invalid = proto::HomeConditions { mode: 12, ..wire };
+        assert!(HomeConditions::try_from(invalid).is_err());
     }
 
     fn policy() -> LocalNetworkAccess {
@@ -675,6 +750,7 @@ mod tests {
             id: home_id,
             enabled: false,
             route_through_mullvad: true,
+            conditions: Default::default(),
             routed_prefixes: vec![],
             peer_allowed_ips: vec!["192.168.240.0/24".parse().unwrap()],
             addresses: vec!["10.0.0.2/32".parse().unwrap()],

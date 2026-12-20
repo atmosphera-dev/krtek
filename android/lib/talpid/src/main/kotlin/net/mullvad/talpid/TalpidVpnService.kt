@@ -185,8 +185,8 @@ open class TalpidVpnService : LifecycleVpnService() {
                     startVpnLockdownObserver(this, registration, ::onVpnLockdownObserved)
             }
             if (::systemDnsAuthority.isInitialized) {
-                systemDnsAuthority.homeSelectionObserver = { token, available ->
-                    LocalCaptureNetworkBridge.homeNetworkChanged(registration, token, available)
+                systemDnsAuthority.homeSelectionObserver = { token, observation ->
+                    LocalCaptureNetworkBridge.homeNetworkChanged(registration, token, observation)
                 }
             }
             true

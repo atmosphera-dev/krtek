@@ -1484,7 +1484,7 @@ impl Daemon {
             if changed {
                 self.management_interface
                     .notifier()
-                    .notify_home_tunnel_status(sample);
+                    .notify_home_tunnel_status(sample.clone());
             }
             sample
         }
@@ -1496,6 +1496,7 @@ impl Daemon {
             HomeTunnelStatus {
                 revision: 1,
                 state: HomeTunnelState::Inactive,
+                network: None,
             }
         }
     }

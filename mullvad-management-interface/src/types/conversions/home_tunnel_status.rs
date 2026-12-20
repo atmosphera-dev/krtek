@@ -1,7 +1,9 @@
 use super::FromProtobufTypeError;
 use crate::types::{self as proto, home_tunnel_status as wire};
+use mullvad_types::settings::local_network_access::SsidIdentity;
 use mullvad_types::settings::local_network_access::home_tunnel::{
-    HomeTunnelState, HomeTunnelStatus,
+    HomeConditionNetwork, HomeConditionTransport, HomePauseReason, HomeTunnelState,
+    HomeTunnelStatus,
 };
 
 impl From<HomeTunnelStatus> for proto::HomeTunnelStatus {
@@ -19,10 +21,15 @@ impl From<HomeTunnelStatus> for proto::HomeTunnelStatus {
             HomeTunnelState::WaitingForMullvad => {
                 wire::State::Error(wire::Error::WaitingForMullvad.into())
             }
+            HomeTunnelState::PausedByCondition { reason } => {
+                wire::State::PausedByCondition(reason.into())
+            }
+            HomeTunnelState::WaitingForNetwork => wire::State::WaitingForNetwork(()),
         };
         Self {
             revision: status.revision,
             state: Some(state),
+            network: status.network.map(Into::into),
         }
     }
 }
@@ -49,6 +56,10 @@ impl TryFrom<proto::HomeTunnelStatus> for HomeTunnelStatus {
                 Ok(wire::Error::WaitingForMullvad) => HomeTunnelState::WaitingForMullvad,
                 _ => return Err(invalid()),
             },
+            wire::State::PausedByCondition(pause) => HomeTunnelState::PausedByCondition {
+                reason: pause.try_into()?,
+            },
+            wire::State::WaitingForNetwork(()) => HomeTunnelState::WaitingForNetwork,
             _ => return Err(invalid()),
         };
         if status.revision == 0 {
@@ -57,6 +68,89 @@ impl TryFrom<proto::HomeTunnelStatus> for HomeTunnelStatus {
         Ok(Self {
             revision: status.revision,
             state,
+            network: status
+                .network
+                .map(HomeConditionNetwork::try_from)
+                .transpose()?,
+        })
+    }
+}
+
+impl From<HomePauseReason> for proto::HomeConditionPause {
+    fn from(reason: HomePauseReason) -> Self {
+        use proto::home_condition_pause::Reason;
+        let reason = match reason {
+            HomePauseReason::MatchingSsid(ssid) => Reason::MatchingSsidHex(ssid.encoded_bytes()),
+            HomePauseReason::MatchingCidr(cidr) => Reason::MatchingCidr(cidr.to_string()),
+            HomePauseReason::NoMatch => Reason::NoMatch(()),
+            HomePauseReason::Unknown => Reason::Unknown(()),
+        };
+        Self {
+            reason: Some(reason),
+        }
+    }
+}
+
+impl TryFrom<proto::HomeConditionPause> for HomePauseReason {
+    type Error = FromProtobufTypeError;
+
+    fn try_from(pause: proto::HomeConditionPause) -> Result<Self, Self::Error> {
+        use proto::home_condition_pause::Reason;
+        let invalid = || FromProtobufTypeError::invalid_argument("invalid Home pause reason");
+        Ok(match pause.reason.ok_or_else(invalid)? {
+            Reason::MatchingSsidHex(ssid) => {
+                Self::MatchingSsid(SsidIdentity::from_encoded_bytes(&ssid).ok_or_else(invalid)?)
+            }
+            Reason::MatchingCidr(cidr) => {
+                Self::MatchingCidr(super::arg_from_str(&cidr, "invalid Home pause prefix")?)
+            }
+            Reason::NoMatch(()) => Self::NoMatch,
+            Reason::Unknown(()) => Self::Unknown,
+        })
+    }
+}
+
+impl From<HomeConditionNetwork> for proto::HomeConditionNetwork {
+    fn from(network: HomeConditionNetwork) -> Self {
+        use proto::home_condition_network::Transport;
+        let transport = match network.transport {
+            HomeConditionTransport::Wifi => Transport::Wifi,
+            HomeConditionTransport::Ethernet => Transport::Ethernet,
+            HomeConditionTransport::Cellular => Transport::Cellular,
+            HomeConditionTransport::Other => Transport::Other,
+        };
+        Self {
+            transport: transport.into(),
+            ssid_hex: network.ssid.as_ref().map(SsidIdentity::encoded_bytes),
+            addresses: network.addresses.iter().map(ToString::to_string).collect(),
+        }
+    }
+}
+
+impl TryFrom<proto::HomeConditionNetwork> for HomeConditionNetwork {
+    type Error = FromProtobufTypeError;
+
+    fn try_from(network: proto::HomeConditionNetwork) -> Result<Self, Self::Error> {
+        use proto::home_condition_network::Transport;
+        let invalid = || FromProtobufTypeError::invalid_argument("invalid Home observed network");
+        let transport = match Transport::try_from(network.transport).map_err(|_| invalid())? {
+            Transport::Wifi => HomeConditionTransport::Wifi,
+            Transport::Ethernet => HomeConditionTransport::Ethernet,
+            Transport::Cellular => HomeConditionTransport::Cellular,
+            Transport::Other => HomeConditionTransport::Other,
+        };
+        Ok(Self {
+            transport,
+            ssid: network
+                .ssid_hex
+                .as_deref()
+                .map(|text| SsidIdentity::from_encoded_bytes(text).ok_or_else(invalid))
+                .transpose()?,
+            addresses: network
+                .addresses
+                .iter()
+                .map(|address| super::arg_from_str(address, "invalid Home observed address"))
+                .collect::<Result<_, _>>()?,
         })
     }
 }
@@ -76,13 +170,33 @@ mod tests {
             HomeTunnelState::CredentialsUnavailable,
             HomeTunnelState::CarrierFailed,
             HomeTunnelState::WaitingForMullvad,
+            HomeTunnelState::WaitingForNetwork,
+            HomeTunnelState::PausedByCondition {
+                reason: HomePauseReason::MatchingSsid(
+                    SsidIdentity::from_bytes(b"Home Wi-Fi".to_vec()).unwrap(),
+                ),
+            },
+            HomeTunnelState::PausedByCondition {
+                reason: HomePauseReason::MatchingCidr("10.4.200.0/24".parse().unwrap()),
+            },
+            HomeTunnelState::PausedByCondition {
+                reason: HomePauseReason::NoMatch,
+            },
+            HomeTunnelState::PausedByCondition {
+                reason: HomePauseReason::Unknown,
+            },
         ] {
             let status = HomeTunnelStatus {
                 revision: u64::MAX,
                 state,
+                network: Some(HomeConditionNetwork {
+                    transport: HomeConditionTransport::Wifi,
+                    ssid: SsidIdentity::from_bytes(b"Home Wi-Fi".to_vec()),
+                    addresses: vec!["10.4.200.42/24".parse().unwrap()],
+                }),
             };
             assert_eq!(
-                HomeTunnelStatus::try_from(proto::HomeTunnelStatus::from(status)).unwrap(),
+                HomeTunnelStatus::try_from(proto::HomeTunnelStatus::from(status.clone())).unwrap(),
                 status
             );
         }
@@ -97,9 +211,20 @@ mod tests {
             (1, Some(wire::State::LastHandshakeUnixSeconds(i64::MAX))),
             (1, Some(wire::State::Error(0))),
             (1, Some(wire::State::Error(99))),
+            (
+                1,
+                Some(wire::State::PausedByCondition(
+                    proto::HomeConditionPause::default(),
+                )),
+            ),
         ] {
             assert!(
-                HomeTunnelStatus::try_from(proto::HomeTunnelStatus { revision, state }).is_err()
+                HomeTunnelStatus::try_from(proto::HomeTunnelStatus {
+                    revision,
+                    state,
+                    network: None
+                })
+                .is_err()
             );
         }
     }

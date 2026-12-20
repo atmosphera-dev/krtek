@@ -10,7 +10,9 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Con
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Error
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Paused
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.WaitingForMullvad
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.WaitingForNetwork
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Both
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Disconnected as Idle
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Frozen
@@ -60,6 +62,8 @@ class MainMascotTest {
                 Disconnected to (off to off),
                 Disconnecting to (off to off),
                 WaitingForMullvad to (off to off),
+                WaitingForNetwork to (off to off),
+                Paused to (off to off),
                 Connecting to (off to connected),
                 Connected to (connected to connected),
                 Blocked to (blocked to blocked),
@@ -76,6 +80,8 @@ class MainMascotTest {
                 Connected to (1 to 1),
                 Error to (2 to 2),
                 WaitingForMullvad to (2 to 2),
+                WaitingForNetwork to (0 to 0),
+                Paused to (0 to 0),
             )
         for (mullvad in MainConnectionStatus.entries) {
             val (established, destination) = mullvadRows.getValue(mullvad)

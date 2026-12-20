@@ -93,7 +93,13 @@ class ConnectViewModel(
             },
             settingsRepository.vpnLockdown,
         ) { settings, status, saving, lockdown ->
-            MainWireGuardState(settings?.localNetworkAccess, status?.state, saving, lockdown)
+            MainWireGuardState(
+                settings?.localNetworkAccess,
+                status?.state,
+                saving,
+                lockdown,
+                status?.network,
+            )
         }
 
     val uiSideEffect =
