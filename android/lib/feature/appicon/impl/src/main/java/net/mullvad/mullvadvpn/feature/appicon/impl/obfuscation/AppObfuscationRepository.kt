@@ -12,6 +12,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StyleRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import net.mullvad.mullvadvpn.lib.model.PackageName
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AppAccent
@@ -285,6 +286,12 @@ fun isDisguise(identity: AppObfuscation): Boolean =
         AppObfuscationTier.Default,
         AppObfuscationTier.HelmetColor -> false
     }
+
+/** Returns once the identity is no longer the one that was active when this was called. */
+suspend fun StateFlow<AppObfuscation>.awaitIdentityChange() {
+    val initial = value
+    first { it != initial }
+}
 
 internal fun requiresFirstScreenWarning(target: AppObfuscation): Boolean =
     target.tier == AppObfuscationTier.StrongestDisguise

@@ -26,6 +26,7 @@ import net.mullvad.mullvadvpn.di.paymentModule
 import net.mullvad.mullvadvpn.di.uiModule
 import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.decoyLaunchKey
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscationRepository
+import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.awaitIdentityChange
 import net.mullvad.mullvadvpn.lib.common.constant.requestVpnProfileAction
 import net.mullvad.mullvadvpn.lib.common.util.CreateVpnProfile
 import net.mullvad.mullvadvpn.lib.common.util.prepareVpnSafe
@@ -100,6 +101,13 @@ open class MainActivity : ComponentActivity(), AndroidScopeComponent {
         // information
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
             window.decorView.rootView.filterTouchesWhenObscured = true
+        }
+
+        // The next start opens the activity of the new identity. Android removes this task as well,
+        // but only seconds later, and until then both could edit the same note.
+        lifecycleScope.launch {
+            appObfuscationRepository.currentAppObfuscation.awaitIdentityChange()
+            finishAndRemoveTask()
         }
 
         // Needs to be before we start the service, since we need to access the intent there
