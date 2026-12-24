@@ -68,9 +68,15 @@ on:
         required: true
         type: string
       android_build_runner:
-        description: 'Override the Blacksmith runner (8 vCPU for prepare/lint/tests, 16 vCPU for build by default)'
-        required: false
-        type: string
+        description: 'Blacksmith runner (default: 8 vCPU for prepare/lint/tests, 16 vCPU for build)'
+        required: true
+        default: 'default'
+        type: choice
+        options:
+          - default
+          - blacksmith-4vcpu-ubuntu-2404
+          - blacksmith-8vcpu-ubuntu-2404
+          - blacksmith-16vcpu-ubuntu-2404
       clean:
         description: Clean before building.
         type: boolean
@@ -88,7 +94,9 @@ env:
 jobs:
   prepare:
     name: Prepare
-    runs-on: ${{ inputs.android_build_runner || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: >-
+      ${{ inputs.android_build_runner != 'default' && inputs.android_build_runner
+      || 'blacksmith-8vcpu-ubuntu-2404' }}
     # Limit label triggers to the "E2E" test label.
     if: github.event.action != 'labeled' || github.event.label.name == 'E2E'
     steps:
@@ -124,7 +132,9 @@ jobs:
   build-app:
     name: Build app
     needs: [prepare]
-    runs-on: ${{ inputs.android_build_runner || 'blacksmith-16vcpu-ubuntu-2404' }}
+    runs-on: >-
+      ${{ inputs.android_build_runner != 'default' && inputs.android_build_runner
+      || 'blacksmith-16vcpu-ubuntu-2404' }}
     steps:
       - name: Ensure Podman is installed
         run: |
@@ -170,7 +180,9 @@ jobs:
   run-lint-and-tests:
     name: Run lint and test tasks
     needs: [prepare]
-    runs-on: ${{ inputs.android_build_runner || 'blacksmith-8vcpu-ubuntu-2404' }}
+    runs-on: >-
+      ${{ inputs.android_build_runner != 'default' && inputs.android_build_runner
+      || 'blacksmith-8vcpu-ubuntu-2404' }}
     strategy:
       fail-fast: false
       matrix:
