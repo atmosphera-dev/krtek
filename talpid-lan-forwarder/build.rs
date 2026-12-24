@@ -11,6 +11,7 @@ fn main() {
         .flag_if_supported("-fvisibility=hidden")
         .flag_if_supported("-ffunction-sections")
         .flag_if_supported("-fdata-sections")
+        .flag_if_supported("-fno-common")
         // Stock ND retains unused declarations when SLAAC/RS are disabled.
         // The standalone native gate checks the port with strict warnings.
         .flag_if_supported("-Wno-unused-parameter")
