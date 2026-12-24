@@ -36,7 +36,7 @@ permissions: {}
 jobs:
   prepare:
     name: Prepare
-    runs-on: android-build
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
@@ -56,40 +56,46 @@ jobs:
   ensure-clean-lockfile:
     needs: prepare
     name: Ensure clean lockfile
-    runs-on: android-build
-    container:
-      image: ${{ needs.prepare.outputs.container_image }}
-      volumes:
-        # node is symlinked in, w/o mounting it, when using a image node won't be found for the
-        # checkout action
-        # https://github.com/NixOS/nixpkgs/issues/306373
-        - /nix:/nix
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
+      - name: Ensure Podman is installed
+        run: |
+          if ! podman --version; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
-      # Needed to run git diff later
-      - name: Fix git dir
-        run: git config --global --add safe.directory $(pwd)
-
       - name: Re-generate lockfile
-        run: android/scripts/lockfile -u
+        env:
+          CONTAINER_IMAGE: ${{ needs.prepare.outputs.container_image }}
+        run: |
+          printf '%s\n' "$CONTAINER_IMAGE" > ./building/android-container-image.txt
+          ./building/container-run.sh android "git config --global --add safe.directory /build && android/scripts/lockfile -u"
 
       - name: Ensure no changes
-        run: git diff --exit-code
+        run: |
+          git show HEAD:building/android-container-image.txt > ./building/android-container-image.txt
+          git diff --exit-code
 
   verify-lockfile-keys:
     needs: prepare
     name: Verify lockfile keys
-    runs-on: android-build
-    container:
-      image: ${{ needs.prepare.outputs.container_image }}
-      volumes:
-        # node is symlinked in, w/o mounting it, when using a image node won't be found for the
-        # checkout action
-        # https://github.com/NixOS/nixpkgs/issues/306373
-        - /nix:/nix
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
+      - name: Ensure Podman is installed
+        run: |
+          if ! podman --version; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
       - name: Verify lockfile keys metadata
-        run: android/scripts/lockfile -v
+        env:
+          CONTAINER_IMAGE: ${{ needs.prepare.outputs.container_image }}
+        run: |
+          printf '%s\n' "$CONTAINER_IMAGE" > ./building/android-container-image.txt
+          ./building/container-run.sh android "git config --global --add safe.directory /build && android/scripts/lockfile -v"

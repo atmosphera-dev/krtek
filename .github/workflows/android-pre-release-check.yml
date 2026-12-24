@@ -16,8 +16,15 @@ env:
   BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
 jobs:
   check-changelog:
-    runs-on: android-build
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
+      - name: Ensure Podman is installed
+        run: |
+          if ! podman --version; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
       - name: Calculate version
@@ -25,7 +32,7 @@ jobs:
           if [[ "$BRANCH_NAME" =~ ^android[-/](.+)$ ]]; then
             version="${BASH_REMATCH[1]}"
           else
-            version=$(./building/container-run.sh linux "cargo run -q --bin mullvad-version versionName")
+            version=$(./building/container-run.sh linux "git config --global --add safe.directory /build && cargo run -q --bin mullvad-version versionName")
           fi
           echo "Detected version: $version"
           echo "version=$version" >> "$GITHUB_ENV"

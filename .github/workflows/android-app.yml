@@ -68,17 +68,9 @@ on:
         required: true
         type: string
       android_build_runner:
-        description: 'Choose which runner to use'
-        required: true
-        default: 'android-build'
-        type: choice
-        options:
-          - android-build
-          - android-bender-01
-          - android-bender-02
-          - android-bender-03
-          - android-bender-04
-          - android-bender-05
+        description: 'Override the Blacksmith runner (8 vCPU for prepare/lint/tests, 16 vCPU for build by default)'
+        required: false
+        type: string
       clean:
         description: Clean before building.
         type: boolean
@@ -96,7 +88,7 @@ env:
 jobs:
   prepare:
     name: Prepare
-    runs-on: ["${{ inputs.android_build_runner || 'android-build' }}"]
+    runs-on: ${{ inputs.android_build_runner || 'blacksmith-8vcpu-ubuntu-2404' }}
     # Limit label triggers to the "E2E" test label.
     if: github.event.action != 'labeled' || github.event.label.name == 'E2E'
     steps:
@@ -132,8 +124,15 @@ jobs:
   build-app:
     name: Build app
     needs: [prepare]
-    runs-on: ["${{ inputs.android_build_runner || 'android-build' }}"]
+    runs-on: ${{ inputs.android_build_runner || 'blacksmith-16vcpu-ubuntu-2404' }}
     steps:
+      - name: Ensure Podman is installed
+        run: |
+          if ! podman --version; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
@@ -171,15 +170,7 @@ jobs:
   run-lint-and-tests:
     name: Run lint and test tasks
     needs: [prepare]
-    runs-on: ["${{ inputs.android_build_runner || 'android-build' }}"]
-    container:
-      image: ${{ needs.prepare.outputs.container_image }}
-      volumes:
-        # node is symlinked in, w/o mounting it, when using a image node won't be found for the
-        # checkout action
-        # https://github.com/NixOS/nixpkgs/issues/306373
-        - /nix:/nix
-        - gradle-cache:/root/.gradle
+    runs-on: ${{ inputs.android_build_runner || 'blacksmith-8vcpu-ubuntu-2404' }}
     strategy:
       fail-fast: false
       matrix:
@@ -189,11 +180,26 @@ jobs:
           - gradle-task: detektDebug
           - gradle-task: lint
     steps:
+      - name: Ensure Podman is installed
+        run: |
+          if ! podman --version; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
+      - name: Ensure correct container image is used
+        env:
+          CONTAINER_IMAGE: ${{ needs.prepare.outputs.container_image }}
+        run: printf '%s\n' "$CONTAINER_IMAGE" > ./building/android-container-image.txt
+
       - name: Run gradle task
-        run: android/gradlew -p android --stacktrace --no-daemon ${{ matrix.gradle-task }}
+        run: >
+          ./building/container-run.sh android
+          "git config --global --add safe.directory /build &&
+          android/gradlew -p android --stacktrace --no-daemon ${{ matrix.gradle-task }}"
 
   instrumented-tests:
     name: Run instrumented tests
