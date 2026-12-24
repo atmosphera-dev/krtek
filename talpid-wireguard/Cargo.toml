@@ -9,8 +9,8 @@ license.workspace = true
 [dependencies]
 async-trait = { workspace = true }
 byteorder = "1"
-futures = { workspace = true }
 either = { workspace = true }
+futures = { workspace = true }
 gotatun = { workspace = true, features = ["daita", "device", "tun"] }
 internet-checksum = "0.2"
 ipnetwork = { workspace = true }
@@ -39,7 +39,12 @@ zerocopy = { workspace = true, features = ["derive"] }
 hickory-proto.workspace = true
 insta = { workspace = true }
 proptest = { workspace = true }
-smoltcp = { version = "0.13", default-features = false, features = ["medium-ip", "proto-ipv4", "socket-tcp", "std"] }
+smoltcp = { version = "0.13", default-features = false, features = [
+  "medium-ip",
+  "proto-ipv4",
+  "socket-tcp",
+  "std"
+] }
 tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

@@ -11,8 +11,6 @@ crate-type = ["cdylib"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 jnix = { version = "0.5.1", features = ["derive"] }
-uuid = "1.4.1"
-zeroize = { workspace = true }
 log = { workspace = true }
 log-panics = "2"
 mullvad-api = { path = "../mullvad-api" }
@@ -23,6 +21,8 @@ talpid-platform-metadata = { path = "../talpid-platform-metadata" }
 talpid-types = { path = "../talpid-types" }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt"] }
+uuid = "1.4.1"
+zeroize = { workspace = true }
 
 [features]
 # Allow the API server to use to be configured

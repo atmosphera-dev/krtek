@@ -71,8 +71,8 @@ assets = [
 mullvad-vpn = "*"
 
 [dependencies]
-base64 = "0.22.0"
 anyhow = { workspace = true }
+base64 = "0.22.0"
 chrono = { workspace = true }
 clap = { workspace = true }
 either = "1.11"
@@ -80,8 +80,6 @@ futures = { workspace = true }
 hickory-net = { workspace = true }
 hickory-proto = { workspace = true }
 ipnetwork = { workspace = true }
-uuid = { version = "1.4.1", features = ["v4"] }
-zeroize = { workspace = true }
 libc = "0.2"
 log = { workspace = true }
 log-panics = "2.0.0"
@@ -123,6 +121,8 @@ tokio = { workspace = true, features = [
 tokio-stream = { version = "0.1", features = ["sync"] }
 tracing-appender = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["chrono"] }
+uuid = { version = "1.4.1", features = ["v4"] }
+zeroize = { workspace = true }
 
 [dev-dependencies]
 insta = { workspace = true, features = ["json"] }
@@ -197,8 +197,8 @@ cgroup2 = ["talpid-core/cgroup2"]
 default-allocator = ["dep:tikv-jemallocator"]
 multihop-pcap = ["talpid-core/multihop-pcap"]
 public-dns-diagnostics = ["talpid-core/public-dns-diagnostics"]
+r06-diagnostics = ["talpid-lan-forwarder/r06-diagnostics", "talpid-tunnel/r06-diagnostics"]
 staggered-obfuscation = ["mullvad-relay-selector/staggered-obfuscation"]
-r06-diagnostics = ["talpid-tunnel/r06-diagnostics", "talpid-lan-forwarder/r06-diagnostics"]
 
 [lints]
 workspace = true

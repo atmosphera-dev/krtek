@@ -22,11 +22,11 @@ zeroize = { workspace = true }
 [dev-dependencies]
 insta = { workspace = true }
 
-[target.'cfg(target_os = "android")'.dependencies]
-jnix = { version = "0.5.1", features = ["derive"] }
-
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
 libc = "0.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jnix = { version = "0.5.1", features = ["derive"] }
 
 [lints]
 workspace = true
