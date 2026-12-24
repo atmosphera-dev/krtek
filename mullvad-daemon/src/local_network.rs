@@ -806,7 +806,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         talpid_core::tunnel_state_machine::TunnelCommand::Disconnect
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "android", target_os = "linux")))]
     pub fn failed(&self) -> bool {
         self.delivery.failed()
     }

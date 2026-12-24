@@ -957,20 +957,22 @@ mod test {
         use mullvad_types::settings::local_network_access::LocalBypassRule;
         let directory = local_fixture_directory("local-read");
         std::fs::create_dir(&directory).unwrap();
-        let mut original = Settings::default();
-        original.allow_lan = true;
-        original.local_network_access = LocalNetworkAccess {
-            enabled: false,
-            skip_local_rules_for_excluded_apps: false,
-            split_dns: Default::default(),
-            home_tunnels: vec![],
-            rules: vec![LocalBypassRule {
-                id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
-                name: "x".repeat(65),
-                enabled: true,
-                cidrs: vec![],
-                ssid_ids: vec![],
-            }],
+        let original = Settings {
+            allow_lan: true,
+            local_network_access: LocalNetworkAccess {
+                enabled: false,
+                skip_local_rules_for_excluded_apps: false,
+                split_dns: Default::default(),
+                home_tunnels: vec![],
+                rules: vec![LocalBypassRule {
+                    id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
+                    name: "x".repeat(65),
+                    enabled: true,
+                    cidrs: vec![],
+                    ssid_ids: vec![],
+                }],
+            },
+            ..Default::default()
         };
         let path = directory.join(SETTINGS_FILE);
         let bytes = serde_json::to_vec_pretty(&original).unwrap();
@@ -993,8 +995,10 @@ mod test {
                 .await
                 .is_err()
         );
-        let mut conflicting = LocalNetworkAccess::default();
-        conflicting.enabled = true;
+        let conflicting = LocalNetworkAccess {
+            enabled: true,
+            ..Default::default()
+        };
         assert!(
             loaded
                 .set_local_network_access(LocalNetworkAccess::default(), Some(conflicting))
@@ -1115,20 +1119,22 @@ mod test {
         use mullvad_types::settings::local_network_access::LocalBypassRule;
         let directory = local_fixture_directory("local-repair");
         std::fs::create_dir(&directory).unwrap();
-        let mut stored = Settings::default();
-        stored.allow_lan = true;
-        stored.local_network_access = LocalNetworkAccess {
-            enabled: false,
-            skip_local_rules_for_excluded_apps: false,
-            split_dns: Default::default(),
-            home_tunnels: vec![],
-            rules: vec![LocalBypassRule {
-                id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
-                name: "x".repeat(65),
-                enabled: true,
-                cidrs: vec![],
-                ssid_ids: vec![],
-            }],
+        let mut stored = Settings {
+            allow_lan: true,
+            local_network_access: LocalNetworkAccess {
+                enabled: false,
+                skip_local_rules_for_excluded_apps: false,
+                split_dns: Default::default(),
+                home_tunnels: vec![],
+                rules: vec![LocalBypassRule {
+                    id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
+                    name: "x".repeat(65),
+                    enabled: true,
+                    cidrs: vec![],
+                    ssid_ids: vec![],
+                }],
+            },
+            ..Default::default()
         };
         let path = directory.join(SETTINGS_FILE);
         let original = serde_json::to_vec_pretty(&stored).unwrap();

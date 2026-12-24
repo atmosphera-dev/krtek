@@ -77,6 +77,7 @@ pub(crate) fn policy() -> LocalNetworkAccess {
     }
 }
 
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub(crate) fn partial_dns_authority() -> Arc<DeliveryAuthority> {
     let mut policy = policy();
     policy.split_dns.enabled = true;
@@ -1494,7 +1495,7 @@ async fn partial_capture_carries_current_stored_exclusions_through_open_and_hand
         .await;
     assert_eq!(
         control.exclusions.lock().unwrap().as_slice(),
-        &[original.clone()]
+        std::slice::from_ref(&original)
     );
     // An unchanged list must not create a new epoch. A real list change must.
     runtime
