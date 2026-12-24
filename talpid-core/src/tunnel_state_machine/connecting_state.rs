@@ -69,32 +69,6 @@ fn record_direct_attempt(parameters: &TunnelParameters) {
     }
 }
 
-#[cfg(test)]
-mod direct_attempt_tests {
-    use super::direct_attempt_endpoint;
-    use std::net::Ipv4Addr;
-    use talpid_types::net::{Endpoint, TransportProtocol, TunnelEndpoint};
-
-    #[test]
-    fn only_the_direct_udp_attempt_identifies_a_physical_relay() {
-        let peer = Endpoint::new(Ipv4Addr::new(192, 0, 2, 1), 51820, TransportProtocol::Udp);
-        let mut attempt = TunnelEndpoint {
-            endpoint: peer,
-            quantum_resistant: true,
-            obfuscation: None,
-            entry_endpoint: None,
-            tunnel_interface: None,
-            daita: false,
-        };
-        assert_eq!(direct_attempt_endpoint(&attempt), Some(peer.address));
-        attempt.entry_endpoint = Some(peer);
-        assert_eq!(direct_attempt_endpoint(&attempt), None);
-        attempt.entry_endpoint = None;
-        attempt.endpoint.protocol = TransportProtocol::Tcp;
-        assert_eq!(direct_attempt_endpoint(&attempt), None);
-    }
-}
-
 /// The tunnel has been started, but it is not established/functional.
 pub struct ConnectingState {
     tunnel_events: TunnelEventsReceiver,
@@ -765,5 +739,31 @@ impl TunnelState for ConnectingState {
                 self.handle_tunnel_close_event(block_reason, shared_values)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod direct_attempt_tests {
+    use super::direct_attempt_endpoint;
+    use std::net::Ipv4Addr;
+    use talpid_types::net::{Endpoint, TransportProtocol, TunnelEndpoint};
+
+    #[test]
+    fn only_the_direct_udp_attempt_identifies_a_physical_relay() {
+        let peer = Endpoint::new(Ipv4Addr::new(192, 0, 2, 1), 51820, TransportProtocol::Udp);
+        let mut attempt = TunnelEndpoint {
+            endpoint: peer,
+            quantum_resistant: true,
+            obfuscation: None,
+            entry_endpoint: None,
+            tunnel_interface: None,
+            daita: false,
+        };
+        assert_eq!(direct_attempt_endpoint(&attempt), Some(peer.address));
+        attempt.entry_endpoint = Some(peer);
+        assert_eq!(direct_attempt_endpoint(&attempt), None);
+        attempt.entry_endpoint = None;
+        attempt.endpoint.protocol = TransportProtocol::Tcp;
+        assert_eq!(direct_attempt_endpoint(&attempt), None);
     }
 }
