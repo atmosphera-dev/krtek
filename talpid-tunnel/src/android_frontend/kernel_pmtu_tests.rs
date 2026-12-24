@@ -49,14 +49,14 @@ fn add_ipv6_address(index: u32, address: std::net::Ipv6Addr) {
         tv_sec: 10,
         tv_usec: 0,
     };
-    // SAFETY: the socket is live, and the option value has its declared size.
     assert_eq!(
+        // SAFETY: the socket is live and SO_RCVTIMEO reads one initialized timeval.
         unsafe {
             libc::setsockopt(
                 socket.as_raw_fd(),
                 libc::SOL_SOCKET,
                 libc::SO_RCVTIMEO,
-                (&bound as *const libc::timeval).cast(),
+                (&raw const bound).cast(),
                 std::mem::size_of_val(&bound) as libc::socklen_t,
             )
         },
@@ -106,15 +106,16 @@ fn socket_option(socket: &UdpSocket, level: i32, option: i32) -> i32 {
     use nix::libc;
     let mut value = 0i32;
     let mut length = std::mem::size_of_val(&value) as libc::socklen_t;
-    // SAFETY: the socket is live, and both output pointers have their declared sizes.
     assert_eq!(
+        // SAFETY: the socket is live; value is writable for the input length, and
+        // length itself points to a writable socklen_t.
         unsafe {
             libc::getsockopt(
                 socket.as_raw_fd(),
                 level,
                 option,
-                (&mut value as *mut i32).cast(),
-                &mut length,
+                (&raw mut value).cast(),
+                &raw mut length,
             )
         },
         0,
@@ -130,8 +131,9 @@ fn discover(socket: &UdpSocket, v6: bool) {
     } else {
         libc::IP_PMTUDISC_DO
     };
-    // SAFETY: the live socket reads one initialized integer of the declared size.
     assert_eq!(
+        // SAFETY: both MTU discovery options read one initialized integer from
+        // the provided buffer and the socket is live.
         unsafe {
             libc::setsockopt(
                 socket.as_raw_fd(),
@@ -145,7 +147,7 @@ fn discover(socket: &UdpSocket, v6: bool) {
                 } else {
                     libc::IP_MTU_DISCOVER
                 },
-                (&value as *const i32).cast(),
+                (&raw const value).cast(),
                 std::mem::size_of_val(&value) as libc::socklen_t,
             )
         },
