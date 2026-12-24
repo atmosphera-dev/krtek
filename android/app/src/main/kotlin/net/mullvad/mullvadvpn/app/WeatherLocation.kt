@@ -1,12 +1,21 @@
 package net.mullvad.mullvadvpn.app
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.location.LocationManager
+import androidx.core.content.ContextCompat
 import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.WeatherLocation
-import net.mullvad.mullvadvpn.lib.common.util.locationAccess
 
 internal fun lastWeatherLocation(context: Context): WeatherLocation {
-    if (!context.locationAccess().approximate) return WeatherLocation.PermissionRequired
+    if (
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) !=
+            PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) !=
+                PERMISSION_GRANTED
+    ) {
+        return WeatherLocation.PermissionRequired
+    }
     val providers =
         listOf(
             LocationManager.NETWORK_PROVIDER,
