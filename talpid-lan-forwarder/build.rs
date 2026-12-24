@@ -7,7 +7,7 @@ fn main() {
         .include(native)
         .include(native.join("vendor/lwip/src/include"))
         .file(native.join("krtek_lwip.c"))
-        .flag_if_supported("-std=c11")
+        .std("c11")
         .flag_if_supported("-fvisibility=hidden")
         .flag_if_supported("-ffunction-sections")
         .flag_if_supported("-fdata-sections")
