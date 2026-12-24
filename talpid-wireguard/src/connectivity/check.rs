@@ -62,7 +62,7 @@ impl CancelReceiver {
     fn closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
     }
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) async fn cancelled(&mut self) {
         if !self.closed() {
             let _ = self.rx.recv().await;
@@ -112,11 +112,11 @@ pub fn establish_timeout(retry_attempt: u32) -> Duration {
 }
 
 impl Check {
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) fn cancellation(&self) -> CancelReceiver {
         self.cancel_receiver.clone()
     }
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) fn new_with_smoltcp(
         pinger: pinger::SmoltcpPinger,
         retry_attempt: u32,

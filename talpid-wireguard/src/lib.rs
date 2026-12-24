@@ -37,7 +37,7 @@ use tokio::sync::Mutex as AsyncMutex;
 
 mod gotatun;
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub use gotatun::home_tunnel;
 
 /// Default-off private diagnostic ownership and durable observation barriers.
@@ -1103,7 +1103,7 @@ async fn close_android_monitor(
 /// The production setup conjunction, shared by the Android monitor and real
 /// crypto tests. A source owner exists only after installing both raw halves.
 /// Cancellation/receipt loss wins over a previously successful peer-stat check.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 async fn establish_and_activate<T, R>(
     check: &mut connectivity::Check,
     tunnel: &dyn Tunnel,
@@ -1287,7 +1287,7 @@ pub enum TunnelError {
     SetupTunnelDevice(#[source] tun_provider::Error),
 
     /// The actual managed Android configuration result, including safe fallback causes.
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     #[error("Managed Android configuration failed")]
     ManagedConfiguration(#[source] tun_provider::ConfigurationError),
 

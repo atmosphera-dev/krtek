@@ -29,7 +29,7 @@ mod udp_work;
 #[cfg(test)]
 use super::fixture;
 #[cfg(test)]
-#[path = "../../../test/scripts/split_dns_server.rs"]
+#[path = "../../../test/split-dns-server/src/server.rs"]
 mod fixture_server;
 
 /// The production selector retains the existing direct path owner. The Home

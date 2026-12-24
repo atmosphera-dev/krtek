@@ -125,9 +125,9 @@ pub struct RelayCaptureGeneration(u64);
 impl RelayCaptureGeneration {
     pub fn fresh() -> Result<Self, RelayFlowError> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        checked_increment(&NEXT)
             .map(Self)
-            .map_err(|_| RelayFlowError::Full)
+            .ok_or(RelayFlowError::Full)
     }
 
     pub fn get(&self) -> u64 {
@@ -636,8 +636,18 @@ struct AuthorityRecord {
 
 fn serial() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
-        .expect("authority serial exhausted")
+    checked_increment(&NEXT).expect("authority serial exhausted")
+}
+
+fn checked_increment(counter: &AtomicU64) -> Option<u64> {
+    let mut previous = counter.load(Ordering::Relaxed);
+    loop {
+        let next = previous.checked_add(1)?;
+        match counter.compare_exchange_weak(previous, next, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(previous) => return Some(previous),
+            Err(actual) => previous = actual,
+        }
+    }
 }
 
 impl AuthorityRecord {
@@ -1140,5 +1150,19 @@ impl RelayPacketView {
 
     pub fn attempt(&self) -> &RelayAttempt {
         &self.attempt
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AtomicU64, Ordering, checked_increment};
+
+    #[test]
+    fn checked_increment_leaves_an_exhausted_counter_unchanged() {
+        let counter = AtomicU64::new(u64::MAX - 1);
+        assert_eq!(checked_increment(&counter), Some(u64::MAX - 1));
+        assert_eq!(counter.load(Ordering::Relaxed), u64::MAX);
+        assert_eq!(checked_increment(&counter), None);
+        assert_eq!(counter.load(Ordering::Relaxed), u64::MAX);
     }
 }

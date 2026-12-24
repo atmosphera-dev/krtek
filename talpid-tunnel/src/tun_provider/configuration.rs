@@ -1,6 +1,7 @@
 //! The result of one actual managed Android configuration operation.
 #[cfg(unix)]
 use super::AndroidTunConfig;
+#[cfg(any(target_os = "android", target_os = "linux"))]
 use crate::packet_attachment::AttachmentError;
 #[cfg(unix)]
 use std::os::fd::OwnedFd;
@@ -30,6 +31,7 @@ pub enum ConfigurationError {
     ObservationUnavailable,
     #[error("Owned VPN network observation failed")]
     Observation(#[source] Arc<io::Error>),
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     #[error(transparent)]
     Attachment(#[from] AttachmentError),
     #[error("Platform configuration failed")]
@@ -38,18 +40,19 @@ pub enum ConfigurationError {
 
 impl From<io::Error> for ConfigurationError {
     fn from(error: io::Error) -> Self {
-        error
+        let cause = error
             .get_ref()
             .and_then(|e| e.downcast_ref::<Self>())
-            .cloned()
-            .or_else(|| {
-                error
-                    .get_ref()
-                    .and_then(|e| e.downcast_ref::<AttachmentError>())
-                    .copied()
-                    .map(Self::Attachment)
-            })
-            .unwrap_or_else(|| Self::Platform(Arc::new(error)))
+            .cloned();
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        let cause = cause.or_else(|| {
+            error
+                .get_ref()
+                .and_then(|e| e.downcast_ref::<AttachmentError>())
+                .copied()
+                .map(Self::Attachment)
+        });
+        cause.unwrap_or_else(|| Self::Platform(Arc::new(error)))
     }
 }
 

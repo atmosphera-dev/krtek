@@ -409,9 +409,16 @@ impl CaptureAuthority {
     ) -> Self {
         sources.sort();
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        let identity = NEXT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
-            .expect("capture authority identity exhausted");
+        let mut identity = NEXT.load(Ordering::Relaxed);
+        loop {
+            let next = identity
+                .checked_add(1)
+                .expect("capture authority identity exhausted");
+            match NEXT.compare_exchange_weak(identity, next, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => break,
+                Err(actual) => identity = actual,
+            }
+        }
         Self {
             identity,
             sources,

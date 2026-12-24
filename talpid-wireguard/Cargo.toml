@@ -9,10 +9,9 @@ license.workspace = true
 [dependencies]
 async-trait = { workspace = true }
 byteorder = "1"
-futures = { workspace = true }
 either = { workspace = true }
+futures = { workspace = true }
 gotatun = { workspace = true, features = ["daita", "device", "tun"] }
-hickory-proto.workspace = true
 internet-checksum = "0.2"
 ipnetwork = { workspace = true }
 log = { workspace = true }
@@ -22,9 +21,7 @@ rand = { workspace = true }
 socket2 = { workspace = true, features = ["all"] }
 surge-ping = { workspace = true }
 talpid-error.workspace = true
-talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
 talpid-net = { path = "../talpid-net" }
-talpid-netstack = { path = "../talpid-netstack" }
 talpid-routing = { path = "../talpid-routing" }
 talpid-tunnel = { path = "../talpid-tunnel" }
 talpid-tunnel-config-client = { path = "../talpid-tunnel-config-client" }
@@ -39,8 +36,23 @@ zerocopy = { workspace = true, features = ["derive"] }
 [dev-dependencies]
 insta = { workspace = true }
 proptest = { workspace = true }
-smoltcp = { version = "0.13", default-features = false, features = ["medium-ip", "proto-ipv4", "socket-tcp", "std"] }
 tokio = { workspace = true, features = ["test-util"] }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
+talpid-netstack = { path = "../talpid-netstack" }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
+hickory-proto.workspace = true
+smoltcp = { version = "0.13", default-features = false, features = [
+  "medium-ip",
+  "proto-ipv4",
+  "socket-tcp",
+  "std"
+] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+hickory-proto.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 netlink-packet-core = { workspace = true }
