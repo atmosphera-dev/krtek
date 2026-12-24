@@ -3,6 +3,8 @@ use crate::local_delivery::{
     self, Delivery, DeliveryAuthority, DeliveryBuffers, DeliveryConfig, FrontendFactory,
     PlatformFactory, SocketPreparer,
 };
+use crate::local_network_common::publish_status;
+pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
 };
@@ -71,63 +73,6 @@ fn home_decision_after_observation(
         previous.clone()
     } else {
         next
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TunnelPhase {
-    Disconnected,
-    Connecting,
-    Connected,
-    Disconnecting,
-    Error,
-}
-
-impl From<&mullvad_types::states::TunnelState> for TunnelPhase {
-    fn from(state: &mullvad_types::states::TunnelState) -> Self {
-        use mullvad_types::states::TunnelState;
-        match state {
-            TunnelState::Disconnected { .. } => Self::Disconnected,
-            TunnelState::Connecting { .. } => Self::Connecting,
-            TunnelState::Connected { .. } => Self::Connected,
-            TunnelState::Disconnecting(_) => Self::Disconnecting,
-            TunnelState::Error(_) => Self::Error,
-        }
-    }
-}
-
-/// Track queued commands until the TSM has observed and joined them. This is
-/// shutdown bookkeeping, not a second owner of normal reconnect ordering.
-#[derive(Default)]
-pub struct ConnectContinuation {
-    requested: bool,
-    observed_initial: bool,
-    joined: bool,
-}
-
-impl ConnectContinuation {
-    pub fn joined(&self) -> bool {
-        self.observed_initial && self.joined
-    }
-    pub fn disconnected_and_joined(&self, state: &mullvad_types::states::TunnelState) -> bool {
-        state.is_disconnected() && self.joined()
-    }
-    pub fn connect(&mut self) {
-        self.requested = true;
-    }
-    pub fn disconnect(&mut self) {
-        self.requested = false;
-    }
-    pub fn observe(&mut self, phase: TunnelPhase) {
-        self.observed_initial = true;
-        self.joined = phase == TunnelPhase::Disconnected;
-    }
-    fn take_connect(&mut self) -> bool {
-        let requested = std::mem::take(&mut self.requested);
-        if requested {
-            self.joined = false;
-        }
-        requested
     }
 }
 
@@ -687,18 +632,9 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         target: TargetState,
         phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
-        let mut sample = LocalNetworkStatus::from_observation(policy, self.observation.as_ref())
+        let sample = LocalNetworkStatus::from_observation(policy, self.observation.as_ref())
             .with_forwarding(self.availability(policy, target, phase));
-        sample.revision = self.status.revision;
-        if sample == self.status {
-            return None;
-        }
-        sample.revision = sample
-            .revision
-            .checked_add(1)
-            .expect("local status revision exhausted");
-        self.status = sample.clone();
-        Some(sample)
+        publish_status(&mut self.status, sample)
     }
 
     #[cfg(test)]
@@ -746,6 +682,11 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         )
     }
 
+    pub fn uses_managed_transport(&self) -> bool {
+        self.broker.snapshot().mode == AttachmentMode::ManagedRequired
+    }
+
+    #[cfg(any(target_os = "android", test))]
     pub fn broker(&self) -> AttachmentBroker {
         self.broker.clone()
     }
@@ -806,7 +747,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         talpid_core::tunnel_state_machine::TunnelCommand::Disconnect
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "android", target_os = "linux")))]
     pub fn failed(&self) -> bool {
         self.delivery.failed()
     }
@@ -915,7 +856,7 @@ async fn feed_changed<T: Send + Sync>(receiver: &mut Option<watch::Receiver<T>>)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use mullvad_types::settings::local_network_access::{
         LocalBypassRule,
@@ -959,6 +900,53 @@ mod tests {
                 ssid_ids: vec![],
             }],
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn assert_settings_drive_feed_demand(mut valid: LocalNetworkAccess) {
+        let feed = LocalNetworkFeed::new(7);
+        let demands = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = demands.clone();
+        let observed_feed = Arc::downgrade(&feed);
+        feed.observe_policy_demand(Arc::new(move |sequence, wanted| {
+            recorded.lock().unwrap().push((sequence, wanted));
+            observed_feed.upgrade().unwrap().publish(
+                7,
+                LocalNetworkSnapshot {
+                    sequence: sequence + 1,
+                    observer_running: wanted,
+                    ..Default::default()
+                },
+            );
+        }));
+        let mut runtime = LocalNetworkRuntime::new(&LocalNetworkAccess::default(), Some(feed));
+        let phase = TunnelPhase::Disconnected;
+        let target = TargetState::Unsecured;
+        runtime.update(&valid, target, phase).await;
+        assert!(runtime.status().observer_available);
+        valid.enabled = false;
+        runtime.update(&valid, target, phase).await;
+        assert!(!runtime.status().observer_available);
+        runtime
+            .update(
+                &LocalNetworkAccess {
+                    enabled: true,
+                    rules: vec![],
+                    skip_local_rules_for_excluded_apps: false,
+                    split_dns: Default::default(),
+                    home_tunnels: vec![],
+                },
+                target,
+                phase,
+            )
+            .await;
+        valid.enabled = true;
+        runtime.update(&valid, target, phase).await;
+        runtime.begin_shutdown();
+        assert_eq!(
+            *demands.lock().unwrap(),
+            vec![(0, false), (1, true), (2, false), (3, true), (4, false)]
+        );
     }
 
     fn home_profile(

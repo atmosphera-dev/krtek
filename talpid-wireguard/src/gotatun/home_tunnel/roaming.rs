@@ -585,6 +585,10 @@ fn handshake_time(
     (seconds > 0).then_some(seconds)
 }
 
+fn retired() -> io::Error {
+    io::ErrorKind::BrokenPipe.into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -611,8 +615,4 @@ mod tests {
         );
         assert_eq!(observe(3_500, 3_510, 100), Some(103));
     }
-}
-
-fn retired() -> io::Error {
-    io::ErrorKind::BrokenPipe.into()
 }

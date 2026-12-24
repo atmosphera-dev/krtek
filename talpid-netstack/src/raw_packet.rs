@@ -65,7 +65,7 @@ pub fn authenticated_return(
 }
 
 /// Convert only at the actual synchronous WireGuard handoff. All queues before
-/// this boundary retain RelayPacket, not Packet<Ip>. Unique backing moves; shared
+/// this boundary retain RelayPacket, not `Packet<Ip>`. Unique backing moves; shared
 /// views require both live copies to stay credited through the callback.
 /// The callback must hand off immediately, without awaiting or broker/lifecycle
 /// reentry. Native-owned allocations after handoff are outside our byte budget.

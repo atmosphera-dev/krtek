@@ -100,7 +100,7 @@ fn inspect(bytes: &[u8]) -> Option<Parsed> {
 }
 
 impl Replies {
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "android", target_os = "linux")))]
     pub(super) fn expire_test_quarantine(&mut self) {
         assert_eq!(self.tuples.len(), 1);
         let owner = self.tuples.values_mut().next().unwrap();

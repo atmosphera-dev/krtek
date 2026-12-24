@@ -34,7 +34,7 @@ pub async fn negotiate_ephemeral_peers(
     negotiate(config, retry_attempt, obfuscation, bypass, None).await
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) async fn negotiate_ephemeral_peers_cancellable(
     config: &Config,
     retry_attempt: u32,

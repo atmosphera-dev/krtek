@@ -6,8 +6,8 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 readonly SCRIPT_DIR
 readonly REPO_DIR="$SCRIPT_DIR/.."
 
-# In the CI environment we would like to import trusted public keys from a file,
-# but not in our build environment
+# In CI, trust the GPG keys in ci/keys and the SSH keys in ci/allowed-signers.
+# Do not import those keys in the build environment.
 import_gpg_keys="false"
 
 # The policy of enforcing lockfiles to be signed was not in place before this commit and
@@ -40,6 +40,7 @@ if [[ "$import_gpg_keys" == "true" ]]; then
     for key in "$SCRIPT_DIR"/keys/*; do
         gpg --import "$key"
     done
+    git config gpg.ssh.allowedSignersFile "$SCRIPT_DIR/allowed-signers"
 fi
 
 # Parse the locked down files from the github actions workflow file.

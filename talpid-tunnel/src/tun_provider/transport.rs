@@ -1,5 +1,6 @@
 //! Android userspace transport selection, before any native descriptor operation.
 use super::TunConfig;
+#[cfg(any(target_os = "android", target_os = "linux"))]
 use crate::packet_attachment::{
     AttachmentBroker, AttachmentError, AttachmentMode, ConfigurationRequest, TransportCleanup,
 };
@@ -15,6 +16,7 @@ pub const ROUTER_SOURCES: talpid_types::relay_flow::RelaySources =
         ipv6: Some(ROUTER_IPV6),
     };
 
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub enum TransportMode {
     Native,
     Managed {
@@ -23,12 +25,14 @@ pub enum TransportMode {
     },
 }
 
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub enum UserspaceTun<T> {
     Native(T),
     Managed(ManagedTun),
 }
 
 /// Configuration ownership only. No descriptor is acquired or retained here.
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub struct ManagedTun {
     pub broker: AttachmentBroker,
     /// Actual target assignment, before app-facing platform projection.
@@ -37,6 +41,7 @@ pub struct ManagedTun {
     pub request: ConfigurationRequest,
 }
 
+#[cfg(any(target_os = "android", target_os = "linux"))]
 impl ManagedTun {
     pub fn request(broker: AttachmentBroker, config: TunConfig) -> Result<Self, AttachmentError> {
         let target_config = config.clone();
@@ -108,6 +113,7 @@ pub fn router_blocking_config(local_routes: Vec<ipnetwork::IpNetwork>) -> TunCon
     router_config(&config, local_routes)
 }
 
+#[cfg(any(target_os = "android", target_os = "linux"))]
 impl TransportMode {
     pub fn selected(attachment: Option<&AttachmentBroker>) -> Self {
         match attachment {

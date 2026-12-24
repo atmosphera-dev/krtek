@@ -1058,7 +1058,12 @@ impl LocalAuthority for Authority {
             Disposition::Local
         }
     }
-    fn prepare(&self, socket: &Socket, _: &()) -> Result<(), Refused> {
+    fn prepare(
+        &self,
+        #[cfg(unix)] socket: &Socket,
+        #[cfg(not(unix))] _: &Socket,
+        _: &(),
+    ) -> Result<(), Refused> {
         #[cfg(unix)]
         {
             use std::os::fd::AsRawFd;

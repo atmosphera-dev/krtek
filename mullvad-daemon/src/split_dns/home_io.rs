@@ -149,6 +149,7 @@ impl HomeIoOwner {
         poll_fn(|cx| self.preparations.lock().unwrap().poll_close(cx)).await
     }
 
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) async fn closed(&self) {
         let mut closed = self.closed.subscribe();
         while !*closed.borrow_and_update() {
@@ -221,6 +222,7 @@ pub(crate) struct HomeRuntime {
 }
 
 impl HomeRuntime {
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) fn current(&self) -> bool {
         self.check(self.capability.destination()).is_ok()
     }

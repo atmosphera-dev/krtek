@@ -1,14 +1,18 @@
 //! Synthetic non-recursive DNS fixture. Run only inside the assigned test guest.
 
+#[cfg(unix)]
 use std::{net::IpAddr, path::PathBuf, time::Duration};
 
-use clap::{Parser, Subcommand, ValueEnum};
+#[cfg(unix)]
+use clap::ValueEnum;
+use clap::{Parser, Subcommand};
 
 #[path = "../../scripts/split_dns_fixture.rs"]
 mod fixture;
-#[path = "../../scripts/split_dns_server.rs"]
+#[cfg(unix)]
 mod server;
 
+#[cfg(unix)]
 #[derive(Clone, Copy, ValueEnum)]
 enum Role {
     Home,
@@ -23,8 +27,10 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Command {
+    #[cfg(unix)]
     Serve(ServerArguments),
     /// Call only after the matched test senders have stopped.
+    #[cfg(unix)]
     Finish {
         #[arg(long)]
         path: PathBuf,
@@ -43,6 +49,7 @@ enum Command {
     },
 }
 
+#[cfg(unix)]
 #[derive(clap::Args)]
 struct ServerArguments {
     #[arg(long, value_enum)]
@@ -64,7 +71,9 @@ struct ServerArguments {
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     match Arguments::parse().command {
+        #[cfg(unix)]
         Command::Serve(args) => serve(args).await,
+        #[cfg(unix)]
         Command::Finish { path, token } => server::publish_finish(&path, &token),
         Command::TcpVectors { nonce, id, system } => {
             println!("{}", tcp_vectors_for(&nonce, id, system)?);
@@ -147,6 +156,7 @@ fn tcp_vectors_for(nonce: &str, id: u16, system: bool) -> std::io::Result<serde_
     Ok(serde_json::json!({"messages":vectors}))
 }
 
+#[cfg(unix)]
 async fn serve(args: ServerArguments) -> std::io::Result<()> {
     let (role, v4, v6) = match args.role {
         Role::Home => (fixture::Role::Home, "10.77.10.53", "fd71:7274:656b:10::53"),
@@ -189,9 +199,11 @@ async fn serve(args: ServerArguments) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::{Role, ServerArguments, serve};
     use std::io::ErrorKind;
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn serve_accepts_only_its_roles_tap_addresses() {
         let home4 = "10.77.10.53";
