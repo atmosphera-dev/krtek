@@ -7,6 +7,7 @@ import kotlin.random.Random
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -95,5 +96,22 @@ class QuoteStoreTest {
         assertEquals(0, shiftQuoteIndex(0, -1, later.size))
         assertEquals(1, shiftQuoteIndex(1, 1, later.size))
         assertEquals(two.first(), randomDailyQuote(listOf(two.first()), two.first(), Random(0)))
+    }
+
+    @Test
+    fun `the day before the first saved day should get its own saved quote`() {
+        val today = LocalDate.of(2026, 12, 10)
+        val two = listOf(DecoyQuote("One"), DecoyQuote("Two"))
+        val store = QuoteHistoryStore(directory)
+        val first = store.openToday(today) { two }.single()
+        val before = checkNotNull(store.openDayBefore(first) { two })
+        assertEquals(today.minusDays(1), before.date)
+        assertNotEquals(first.quote, before.quote)
+        assertEquals(before, store.openDayBefore(first) { error("Reroll") })
+        assertEquals(
+            listOf(before, first),
+            QuoteHistoryStore(directory).openToday(today) { error("Reroll") },
+        )
+        assertNull(store.openDayBefore(before) { emptyList() })
     }
 }
