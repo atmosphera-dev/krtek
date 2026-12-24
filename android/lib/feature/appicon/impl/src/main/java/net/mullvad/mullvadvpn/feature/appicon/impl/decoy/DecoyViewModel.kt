@@ -95,6 +95,8 @@ internal class DecoyViewModel(
     }
 
     fun refreshWeather() {
+        // The forecast waits for the settings, so a failed load has to be retried first.
+        if (_storageError.value) store { preferences.load() }
         refresh.update { it + 1 }
     }
 
