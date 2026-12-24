@@ -8,6 +8,7 @@ import time
 import traceback
 
 import net
+from client import clean_up
 from net import HERE, LOGS, sh
 
 TOKENS = itertools.count(1)
@@ -58,7 +59,12 @@ def run_question(module, folder, mullvad):
     try:
         module.run(report, mullvad)
     except Exception:  # A broken check is a failed check, never a skipped one.
-        report.expect("the script finished", False, error=traceback.format_exc())
+        print(traceback.format_exc(), flush=True)
+        report.expect("the script finished", False, error=traceback.format_exc().splitlines()[-1])
+    clean_up()
+    dead = [name for name in net.NODES if sh(f"systemctl is-active {name}", check=False) != "active"]
+    if dead:
+        report.expect("every server was up to witness", False, dead=dead)
     return report, report.save(folder)
 
 

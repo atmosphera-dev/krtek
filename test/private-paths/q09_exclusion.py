@@ -104,7 +104,7 @@ def lockdown(report, mullvad):
     web = probe("tcp", net.WEB4)
     report.expect("upstream: lockdown blocks the web while disconnected", not web["ok"], result=web)
     krtek = Krtek()
-    krtek.openings = None
+    krtek.openings, krtek.wait_for_home = None, False
     krtek.up()
     home, web = probe("tcp", net.HOME_DEVICE4), probe("tcp", net.WEB4)
     report.expect("lockdown with the home table and no openings: everything stays blocked", not home["ok"] and not web["ok"],

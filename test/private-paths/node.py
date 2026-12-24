@@ -7,18 +7,29 @@ use: it records what actually arrived, whatever the client believes it sent.
 
 import argparse
 import json
+import os
 import socket
 import struct
 import threading
 import time
+import traceback
 
 LOCK = threading.Lock()
 
 
-def log(out, **event):
+def log(file, **event):
     with LOCK:
-        out.write(json.dumps({"ts": time.time(), **event}) + "\n")
-        out.flush()
+        file.write(json.dumps({"ts": time.time(), **event}) + "\n")
+        file.flush()
+
+
+def or_die(target, *arguments):
+    """A server that stopped working must not look like one that received nothing."""
+    try:
+        target(*arguments)
+    except BaseException:
+        traceback.print_exc()
+    os._exit(1)
 
 
 def ports(proto, payload):
@@ -177,7 +188,7 @@ def main():
     for address in args.dns:
         jobs += [(dns_udp, (address, args.answer, out)), (dns_tcp, (address, args.answer, out))]
     for target, arguments in jobs:
-        threading.Thread(target=target, args=arguments, daemon=True).start()
+        threading.Thread(target=or_die, args=(target, *arguments), daemon=True).start()
     threading.Event().wait()
 
 

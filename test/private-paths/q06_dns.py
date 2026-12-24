@@ -7,14 +7,13 @@ import time
 import net
 from check import queries, token
 from client import MULLVAD_IFACE, MULLVAD_MARK, Krtek, wait_for
-from net import sh
+from net import RESOLV_CONF, sh
 
 QUESTION, TITLE = 6, "DNS forwarder on loopback"
 LISTEN = "127.0.10.53"
 DNS_LINK = "krtek-dns"  # systemd-resolved and NetworkManager attach DNS to a link
 PLAN = net.STATE / "dns-plan.json"
 RESTORE = net.STATE / "dns-restore.sh"
-RESOLV_CONF = pathlib.Path("/etc/resolv.conf")
 NM_CONF = pathlib.Path("/etc/NetworkManager/conf.d/90-private-paths.conf")
 
 
@@ -24,14 +23,6 @@ def write_resolv_conf(server):
 
 
 # Per manager: how the system is set up, how it is pointed at the forwarder, how that is undone.
-
-
-def resolved_setup():
-    RESOLV_CONF.unlink(missing_ok=True)
-    RESOLV_CONF.symlink_to("/run/systemd/resolve/stub-resolv.conf")
-    sh("systemctl start systemd-resolved")
-    sh(f"resolvectl dns phys1 {net.LAN_GATEWAY}")
-    sh("resolvectl default-route phys1 yes")
 
 
 def resolved_point():
@@ -78,7 +69,7 @@ def file_setup():
 
 
 MANAGERS = {
-    "systemd-resolved": (resolved_setup, resolved_point, f"ip link del {DNS_LINK}"),
+    "systemd-resolved": (net.use_resolved, resolved_point, f"ip link del {DNS_LINK}"),
     "NetworkManager": (nm_setup, nm_point, f"nmcli connection delete {DNS_LINK}"),
     "resolvconf": (resolvconf_setup, lambda: sh("resolvconf -a lo.krtek -m 0 -x", stdin=f"nameserver {LISTEN}\n"), "resolvconf -d lo.krtek"),
     "resolv.conf": (
@@ -143,9 +134,26 @@ def check_state(report, manager, state):
                       and hosts(seen["other_asked"]) == expected, **seen)
 
 
+def restart_after_kill(report, mullvad):
+    """Upstream only: what a killed daemon leaves for the next one under NetworkManager."""
+    mullvad.connect()
+    outcomes = {}
+    mullvad.kill()
+    time.sleep(1)
+    for clean in (False, True):
+        mullvad.start(clean)
+        mullvad.cli("connect")
+        time.sleep(6)
+        outcomes["old DNS profile removed" if clean else "as it is"] = mullvad.state()
+        mullvad.stop()
+    mullvad.start()
+    report.note("upstream, NetworkManager: daemon killed while connected, then started again", **outcomes)
+
+
 def check_manager(report, mullvad, manager):
     setup, point, restore = MANAGERS[manager]
     setup()
+    failures = mullvad.failed_connects
     plain = ask_both()
     report.control(f"{manager}: without the forwarder a listed name goes to the network's DNS",
                    hosts(plain["listed_asked"]) == {"pp-lan1"}, **plain)
@@ -177,6 +185,8 @@ def check_manager(report, mullvad, manager):
         sh("systemctl stop pp-forwarder", check=False)
         krtek.down()
         mullvad.disconnect()
+        report.note(f"{manager}: connects that ended in Mullvad's error state and were repeated",
+                    count=mullvad.failed_connects - failures)
 
 
 def beside_mullvads_own_dns(report, mullvad):
@@ -239,7 +249,7 @@ def restore_machine():
     sh("resolvconf -d phys1", check=False)
     NM_CONF.unlink(missing_ok=True)
     sh("systemctl restart NetworkManager", check=False)
-    resolved_setup()
+    net.use_resolved()
     net.phys(1)
 
 

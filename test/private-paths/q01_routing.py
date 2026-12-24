@@ -89,7 +89,7 @@ def reverse_path(report, mullvad):
     try:
         for strict, vmark, marked in ((1, 1, True), (1, 0, True), (1, 1, False), (2, 0, False)):
             krtek = Krtek()
-            krtek.mark_replies = marked
+            krtek.mark_replies, krtek.wait_for_home = marked, False
             mullvad.connect()
             for name, value in zip(names, (strict, strict, vmark)):
                 sh(f"sysctl -qw {name}={value}")

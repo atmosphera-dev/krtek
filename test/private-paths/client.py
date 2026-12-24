@@ -39,13 +39,16 @@ class Mullvad:
 
     def __init__(self, binary="mullvad-daemon", extra_env=None):
         self.binary, self.extra_env = binary, extra_env or {}
+        self.failed_connects = 0
 
-    def start(self):
+    def start(self, clean=True):
+        if clean:
+            forget_dns_profiles()
         for name, path in self.env.items():
             (path.parent if name.endswith("PATH") else path).mkdir(parents=True, exist_ok=True)
         settings = " ".join(f"-E {name}={value}" for name, value in {**self.env, **self.extra_env}.items())
         sh(f"systemd-run --quiet --collect --unit=pp-daemon {settings} {BIN}/{self.binary} -v --disable-log-to-file")
-        wait_for(lambda: self.cli("status --json", check=False).startswith("{"), 30, "the daemon to answer")
+        wait_for(lambda: self.state() != "unknown", 30, "the daemon to answer")
         self.cli("lan set block")
         self.cli("lockdown-mode set off")
         self.cli("auto-connect set off")
@@ -74,18 +77,28 @@ class Mullvad:
         )
 
     def state(self):
-        try:
-            return json.loads(self.cli("status --json", check=False))["state"]
-        except (ValueError, KeyError):
-            return "unknown"
+        # A warning about the missing account comes before the JSON.
+        for line in self.cli("status --json", check=False).splitlines():
+            if line.startswith("{"):
+                return json.loads(line)["state"]
+        return "unknown"
 
     def wait(self, state, seconds=40):
         wait_for(lambda: self.state() == state, seconds, f"Mullvad to be {state}")
 
     def connect(self):
         self.use_relay()
-        self.cli("connect")
-        self.wait("connected")
+        for _ in range(3):
+            self.cli("connect")
+            wait_for(lambda: self.state() in ("connected", "error"), 40, "Mullvad to connect")
+            time.sleep(0.5)
+            if self.state() == "connected":
+                return
+            # Seen under NetworkManager, where Mullvad sometimes fails to set DNS. Counted, not hidden.
+            self.failed_connects += 1
+            self.disconnect()
+            forget_dns_profiles()
+        raise TimeoutError("Mullvad kept ending in its error state")
 
     def disconnect(self):
         self.cli("disconnect")
@@ -99,6 +112,13 @@ class Mullvad:
 
     def enter(self, state):
         {"connected": self.connect, "disconnected": self.disconnect, "error": self.block}[state]()
+
+
+def forget_dns_profiles():
+    """A killed daemon leaves its NetworkManager profile, and the next one cannot set DNS beside it."""
+    for line in sh("nmcli -t -f UUID,NAME connection", check=False).splitlines():
+        if line.endswith(":mullvad-dns"):
+            sh(f"nmcli connection delete uuid {line.split(':')[0]}", check=False)
 
 
 def wait_for(condition, seconds, what):
@@ -134,6 +154,7 @@ class Krtek:
         self.local_ranges = []  # every range a Local rule names, on any network
         self.mtu = None
         self.forwarder_upstream = []  # [(interface, resolver)] the DNS forwarder may use
+        self.wait_for_home = True  # off where home is expected not to work
         self._watch = None
 
     # WireGuard
@@ -143,15 +164,17 @@ class Krtek:
 
     def start_engine(self):
         private, _ = net.key("client-home")
-        spec = f"{HOME_IFACE},{private},{net.key('pp-home')[1]},{net.HOME_ENDPOINT}:{net.WG_PORT},{self.mark()}"
+        spec = f"{HOME_IFACE},{private},{net.key('pp-home')[1]},{net.HOME_ENDPOINT}:{net.WG_PORT},{self.mark()},{self.home_mtu()}"
         sh(f"systemd-run --quiet --collect --unit=pp-engine {BIN}/private-paths-engine {spec}")
         wait_for(lambda: pathlib.Path(f"/sys/class/net/{HOME_IFACE}").exists(), 5, HOME_IFACE)
         self.configure_interface()
 
+    def home_mtu(self):
+        # 1500 minus IPv6 and WireGuard headers; nested, Mullvad's 1380 minus IPv4 and WireGuard.
+        return self.mtu or (1420 if self.path == "direct" else 1320)
+
     def configure_interface(self):
-        # 1500 minus IPv4 and WireGuard headers; nested loses both again on Mullvad's 1380.
-        mtu = self.mtu or (1420 if self.path == "direct" else 1320)
-        sh(f"ip link set {HOME_IFACE} mtu {mtu} up")
+        sh(f"ip link set {HOME_IFACE} mtu {self.home_mtu()} up")
         for address, prefix in zip(net.HOME_CLIENT, (32, 128)):
             sh(f"ip addr replace {address}/{prefix} dev {HOME_IFACE}")
         # Nothing may ask this interface for names or advertise on it.
@@ -162,6 +185,7 @@ class Krtek:
 
     def kill_engine(self):
         sh("systemctl kill --signal=KILL pp-engine")
+        wait_for(lambda: sh("systemctl is-active pp-engine", check=False) != "active", 5, "the engine to die")
 
     # Routing
 
@@ -221,8 +245,12 @@ class Krtek:
         rejected = block.replace("VERDICT", "reject") if self.block_before_reroute else ""
         return f"""
           table inet krtek {{
-            chain replies {{ type filter hook prerouting priority mangle; policy accept; {replies} }}
-            chain openings {{ type filter hook output priority mangle + 1; policy accept; {ctmark} }}
+            chain replies {{ type filter hook prerouting priority mangle; policy accept;
+              {replies}
+            }}
+            chain openings {{ type filter hook output priority mangle + 1; policy accept;
+              {ctmark}
+            }}
             chain output {{ type filter hook output priority filter; policy accept;
               oifname "lo" accept
               {rejected}
@@ -320,14 +348,12 @@ class Krtek:
             for prefix in ranges if self.unreachable else []:
                 sh(f"ip {family} route replace unreachable {prefix} table {KRTEK_TABLE} metric 4096")
         self.apply_rules()
+        # Before the engine: a rejected first handshake is only retried seconds later.
+        self.apply_openings()
         self.start_engine()
         self.apply_routes()
-        self.apply_openings()
-        wait_for(lambda: "handshake_age=Some" in sh("journalctl -u pp-engine -n 5 -o cat --no-pager", check=False)
-                 or carrier_up(), 10, "the home handshake") if self.expect_handshake() else None
-
-    def expect_handshake(self):
-        return not self.skip_openings and self.openings and self.mark_replies
+        if self.wait_for_home:
+            wait_for(carrier_up, 12, "home to answer")
 
     def refresh(self):
         """Apply the current plan again after an input changed."""
@@ -346,6 +372,14 @@ class Krtek:
         self.apply_openings()  # removes the stale ones and adds none
         self.openings, self.skip_openings = saved
         sh("nft delete table inet krtek", check=False)
+
+
+def clean_up():
+    """Leave nothing of Krtek's behind, whatever state a failed check stopped in."""
+    krtek = Krtek()
+    krtek.down()
+    sh("systemctl stop pp-forwarder pp-engine; systemctl reset-failed 'pp-*'", check=False)
+    sh(f"ip link del {HOME_IFACE}", check=False)
 
 
 def carrier_up():

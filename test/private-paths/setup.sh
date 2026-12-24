@@ -13,9 +13,12 @@ sudo pacman -Syu --needed --noconfirm base-devel git rustup protobuf dbus libnft
     wireguard-tools bind openresolv networkmanager wpa_supplicant iwd hostapd iw python
 rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' "$repo/rust-toolchain.toml")" --profile minimal
 
+# `set -e` does not reach into a function called with `||`, so chain the steps:
+# a failed build must never install the previous one under a new name.
 build_daemon() {
-    (cd "$repo" && cargo build -p mullvad-daemon)
-    install "$repo/target/debug/mullvad-daemon" "$bin/$1"
+    rm -f "$bin/$1"
+    (cd "$repo" && cargo build -p mullvad-daemon) &&
+        install "$repo/target/debug/mullvad-daemon" "$bin/$1"
 }
 
 (cd "$repo" && cargo build -p mullvad-cli -p mullvad-exclude)

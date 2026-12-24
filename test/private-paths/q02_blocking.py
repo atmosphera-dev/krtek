@@ -5,7 +5,7 @@ import time
 import net
 from check import Flood, leaks
 from client import HOME_IFACE, Krtek
-from net import ns, sh
+from net import sh
 
 QUESTION, TITLE = 2, "Home ranges stay blocked when home is down"
 TARGETS = (net.HOME_DEVICE4, net.HOME_DEVICE6)
@@ -13,7 +13,7 @@ TARGETS = (net.HOME_DEVICE4, net.HOME_DEVICE6)
 
 def fail(krtek, how):
     if how == "peer dies":
-        ns("pp-home", "ip link set homewg down")
+        net.home_server(alive=False)
     elif how == "interface deleted":
         sh(f"ip link del {HOME_IFACE}")
     elif how == "process killed":
@@ -30,7 +30,7 @@ def through_failure(krtek, how):
     found = leaks(flood.since)
     krtek.down()
     if how == "peer dies":
-        ns("pp-home", "ip link set homewg up")
+        net.home_server(alive=True)
     return result, found
 
 

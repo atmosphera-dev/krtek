@@ -35,6 +35,7 @@ def main():
         for number in questions:
             results.append(run_question(importlib.import_module(MODULES[number]), folder, mullvad))
         mullvad.stop()
+        print(f"\nconnects Mullvad ended in its error state: {mullvad.failed_connects}")
     finally:
         net.sh(f"journalctl -u pp-daemon --since -3h --no-pager > {folder}/daemon.log", check=False)
         net.down()

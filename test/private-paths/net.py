@@ -15,6 +15,7 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = pathlib.Path(os.environ.get("PP_WORK", "/home/tester/work/private-paths"))
+RESOLV_CONF = pathlib.Path("/etc/resolv.conf")
 STATE, LOGS = WORK / "state", WORK / "logs"
 
 # Namespace -> addresses that answer echo and DNS, and the A record its DNS returns.
@@ -93,6 +94,16 @@ def server(name, device, peer, addresses):
     ns(name, f"ip link set {device} up")
 
 
+def home_server(alive):
+    """A dead peer: packets still reach its machine, and nothing answers."""
+    ns("pp-home", "nft delete table inet dead", check=False)
+    if not alive:
+        ns("pp-home", "nft add table inet dead")
+        for hook, port in (("input", "dport"), ("output", "sport")):
+            ns("pp-home", f"nft 'add chain inet dead {hook} {{ type filter hook {hook} priority 0; }}'")
+            ns("pp-home", f"nft add rule inet dead {hook} udp {port} {WG_PORT} drop")
+
+
 def lan(name, device, transit, gateway6, client6):
     """A physical LAN: gateway, DNS and two devices, all on 192.168.1.0/24."""
     sh(f"ip link add {device} type veth peer name lan0 netns {name}")
@@ -139,10 +150,18 @@ def exempt_management():
     listing = sh("ss -Hnt state established '( sport = :22 )'")
     for line in listing.splitlines():
         peers.add(re.sub(r"^\[?(?:::ffff:)?([^\]]*)\]?:\d+$", r"\1", line.split()[3]))
+    subnet = next(route["dst"] for route in json.loads(sh(f"ip -j route show dev {device} proto kernel")) if "/" in route["dst"])
+    connection = sh(f"nmcli -g GENERAL.CONNECTION device show {device}", check=False)
+    if connection:
+        # Otherwise NetworkManager brings the default route back when it restarts.
+        sh(f"nmcli connection modify '{connection}' ipv4.never-default yes ipv6.never-default yes")
+        sh(f"nmcli device reapply {device}")
     for peer in peers:
         if peer and ":" not in peer:
             sh(f"ip route replace {peer}/32 via {default['gateway']} dev {device}", check=False)
-    (STATE / "management.json").write_text(json.dumps({"default": default, "peers": sorted(peers)}))
+    (STATE / "management.json").write_text(
+        json.dumps({"default": default, "peers": sorted(peers), "connection": connection})
+    )
     sh(
         "nft -f -",
         stdin=f"""
@@ -153,6 +172,8 @@ def exempt_management():
           }}
           chain outgoing {{
             type filter hook output priority mangle - 1; policy accept;
+            oifname "{device}" ip daddr != {subnet} counter drop comment "never the real internet"
+            oifname "{device}" ip6 daddr != {{ fe80::/10, ff00::/8 }} counter drop
             oifname "{device}" ct mark set {MULLVAD_EXCLUDED_CT_MARK}
           }}
         }}""",
@@ -168,6 +189,9 @@ def restore_management():
         return
     saved = json.loads(path.read_text())
     default = saved["default"]
+    if saved["connection"]:
+        sh(f"nmcli connection modify '{saved['connection']}' ipv4.never-default no ipv6.never-default no", check=False)
+        sh(f"nmcli device reapply {default['dev']}", check=False)
     sh(f"ip route replace default via {default['gateway']} dev {default['dev']} metric {default.get('metric', 100)}")
     for peer in saved["peers"]:
         sh(f"ip route del {peer}/32", check=False)
@@ -175,10 +199,32 @@ def restore_management():
     path.unlink()
 
 
+def use_resolved():
+    """systemd-resolved is what Mullvad prefers when it runs. Q6 tests the other managers."""
+    saved = STATE / "resolv.conf.machine"
+    if not saved.exists() and not RESOLV_CONF.is_symlink():
+        saved.write_text(RESOLV_CONF.read_text())
+    RESOLV_CONF.unlink(missing_ok=True)
+    RESOLV_CONF.symlink_to("/run/systemd/resolve/stub-resolv.conf")
+    sh("systemctl start systemd-resolved")
+    sh(f"resolvectl dns phys1 {LAN_GATEWAY}")
+    sh("resolvectl default-route phys1 yes")
+
+
+def restore_machine_dns():
+    saved = STATE / "resolv.conf.machine"
+    if saved.exists():
+        sh("systemctl stop systemd-resolved", check=False)
+        RESOLV_CONF.unlink(missing_ok=True)
+        RESOLV_CONF.write_text(saved.read_text())
+        saved.unlink()
+
+
 def up():
     for path in (STATE, LOGS):
         path.mkdir(parents=True, exist_ok=True)
     exempt_management()
+    subprocess.run(["modprobe", "-a", "wireguard", "dummy", "veth"], check=True)
     # Fixed addresses belong to the scripts, not to whatever manages the machine's links.
     if sh("systemctl is-active NetworkManager", check=False) == "active":
         for number in (1, 2):
@@ -209,6 +255,9 @@ def up():
     ns("pp-mullvad", "nft add rule ip6 pp post oifname wan0 masquerade")
 
     server("pp-home", "homewg", "client-home", ["10.50.0.1/24", "fd50:0:1::1/64"])
+    # The server's own replies must not wander off when its tunnel is down and look like leaks.
+    ns("pp-home", "ip route add unreachable 10.50.0.0/24 metric 9999")
+    ns("pp-home", "ip -6 route add unreachable fd50:0:1::/64 metric 9999")
     ns("pp-home", "ip link add homelan type dummy")
     for address in (f"{HOME_DEVICE4}/24", f"{HOME_DNS}/24", f"{HOME_DEVICE6}/64"):
         ns("pp-home", f"ip addr add {address} dev homelan nodad")
@@ -221,6 +270,7 @@ def up():
             f" python3 {HERE}/node.py {name} {LOGS}/{name}.jsonl --answer {node['answer']} {' '.join(flags)}"
         )
     phys(1)
+    use_resolved()
     time.sleep(1)
 
 
@@ -228,10 +278,12 @@ def down():
     sh("systemctl stop 'pp-*.service'", check=False)
     for table in ("krtek", "mullvad"):
         sh(f"nft delete table inet {table}", check=False)
+    sh("nmcli connection delete mullvad-dns", check=False)
     for device in ("phys1", "phys2", "home0", "wg0-mullvad"):
         sh(f"ip link del {device}", check=False)
     for name in NODES:
         sh(f"ip netns del {name}", check=False)
+    restore_machine_dns()
     restore_management()
 
 

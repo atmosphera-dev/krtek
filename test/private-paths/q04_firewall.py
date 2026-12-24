@@ -20,7 +20,7 @@ def mullvad_table():
 
 def accept_elsewhere(report):
     krtek = Krtek()
-    krtek.openings = None
+    krtek.openings, krtek.wait_for_home = None, False
     krtek.up()
     sh("nft insert rule inet krtek output accept")
     sh("nft add chain inet krtek early '{ type filter hook output priority -300; policy accept; }'")
@@ -35,7 +35,7 @@ def required_openings(report):
     names, needed = list(Krtek().opening_rules()), {}
     for name in names:
         krtek = Krtek()
-        krtek.skip_openings = (name,)
+        krtek.skip_openings, krtek.wait_for_home = (name,), False
         krtek.up()
         time.sleep(2)
         needed[name] = not probe("tcp", net.HOME_DEVICE4)["ok"]

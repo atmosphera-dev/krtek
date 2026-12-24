@@ -14,8 +14,8 @@ PATCHED = "mullvad-daemon-second-device"
 def pair(report):
     """The engine alone: one device for each server, in one process."""
     specs = [
-        f"pp-first,{net.key('client-mullvad')[0]},{net.key('pp-mullvad')[1]},{net.MULLVAD_ENDPOINT}:{net.WG_PORT},{MULLVAD_MARK}",
-        f"{HOME_IFACE},{net.key('client-home')[0]},{net.key('pp-home')[1]},{net.HOME_ENDPOINT}:{net.WG_PORT},{MULLVAD_MARK}",
+        f"pp-first,{net.key('client-mullvad')[0]},{net.key('pp-mullvad')[1]},{net.MULLVAD_ENDPOINT}:{net.WG_PORT},{MULLVAD_MARK},1380",
+        f"{HOME_IFACE},{net.key('client-home')[0]},{net.key('pp-home')[1]},{net.HOME_ENDPOINT}:{net.WG_PORT},{MULLVAD_MARK},1420",
     ]
     sh(f"systemd-run --quiet --collect --unit=pp-engine {BIN}/private-paths-engine {' '.join(specs)}")
     time.sleep(1)

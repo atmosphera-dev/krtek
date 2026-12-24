@@ -25,6 +25,10 @@ def largest_datagram():
     return low
 
 
+def fragments_since(since):
+    return sum(event["frag"] for node in ("pp-lan1", "pp-mullvad") for event in events(node, since, "packet"))
+
+
 def check_path(report, path):
     krtek = Krtek()
     krtek.path = path
@@ -42,11 +46,29 @@ def check_path(report, path):
     largest = largest_datagram() + 28
     bulk4 = probe("tcp", net.HOME_DEVICE4, 2_000_000)
     bulk6 = probe("tcp", net.HOME_DEVICE6, 2_000_000)
-    fragments = sum(event["frag"] for node in ("pp-lan1", "pp-mullvad") for event in events(node, since, "packet"))
+    fragments = fragments_since(since)
     report.expect(f"{path}: MTU {mtu} carries full packets and bulk TCP unfragmented",
                   largest == mtu and bulk4["ok"] and bulk6["ok"] and not fragments,
                   home_mtu=mtu, mullvad_mtu=outer, largest_packet=largest, fragments=fragments, bulk=[bulk4, bulk6])
     krtek.down()
+
+    # An MTU set after the start: GotaTun pads to the old one until it looks again.
+    if path == "nested":
+        krtek = Krtek()
+        krtek.path, krtek.mtu = path, 1500
+        krtek.up()
+        time.sleep(1)
+        since = time.time()
+        sh(f"ip link set {HOME_IFACE} mtu {mtu}")
+        early = probe("tcp", net.HOME_DEVICE4, 200_000)
+        counts = [fragments_since(since)]
+        time.sleep(4)
+        since = time.time()
+        late = probe("tcp", net.HOME_DEVICE4, 200_000)
+        counts.append(fragments_since(since))
+        report.note("nested: MTU lowered while running", fragments_at_once=counts[0], fragments_after_4_s=counts[1],
+                    ok=[early["ok"], late["ok"]])
+        krtek.down()
 
     # Too large on purpose: does the path notice, fragment or lose packets?
     krtek.mtu = mtu + 40
@@ -54,7 +76,7 @@ def check_path(report, path):
     krtek.up()
     largest = largest_datagram() + 28
     bulk = probe("tcp", net.HOME_DEVICE4, 200_000)
-    fragments = sum(event["frag"] for node in ("pp-lan1", "pp-mullvad") for event in events(node, since, "packet"))
+    fragments = fragments_since(since)
     report.note(f"{path}: MTU {krtek.mtu}, 40 too large", largest_packet=largest, bulk_ok=bulk["ok"], fragments=fragments)
     krtek.down()
 
