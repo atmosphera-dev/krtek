@@ -33,6 +33,8 @@ on:
       - android/scripts/lockfile
       - flake.lock
       - building/build-and-publish-container-image.sh
+      - building/container-run.sh
+      - scripts/utils/log
       - building/mullvad-app-container-signing.asc
       - building/linux-container-image.txt
       - building/android-container-image.txt
