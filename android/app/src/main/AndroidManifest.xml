@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    tools:ignore="MissingLeanbackLauncher">
+          xmlns:tools="http://schemas.android.com/tools"
+          tools:ignore="MissingLeanbackLauncher">
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
@@ -12,15 +12,14 @@
     <!-- Suppress warning, just using queries tag is not enough for our all, we need access to all
     packages to allow the user to select apps for split tunneling -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
-        tools:ignore="QueryAllPackagesPermission" />
+                     tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- https://developer.android.com/guide/components/fg-service-types#system-exempted -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Added by work manager, it is not required for our use case. -->
-    <uses-permission
-        android:name="android.permission.WAKE_LOCK"
-        tools:node="remove" />
+    <uses-permission android:name="android.permission.WAKE_LOCK"
+                     tools:node="remove" />
     <uses-feature android:name="android.hardware.touchscreen"
                   android:required="false" />
     <uses-feature android:name="android.hardware.wifi"
@@ -37,7 +36,6 @@
                   android:required="false" />
     <uses-feature android:glEsVersion="0x00020000"
                   android:required="false" />
-
     <application android:name=".app.MullvadApplication"
                  android:allowBackup="false"
                  tools:targetApi="33"
@@ -52,19 +50,14 @@
                  android:supportsRtl="true"
                  android:networkSecurityConfig="@xml/network_security_config"
                  tools:ignore="CredManMissingDal,CredentialDependency,GoogleAppIndexingWarning">
-
         <!--
             This disables the Firebase logging that is added by the billing library.
         -->
-        <service
-                android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
-                tools:node="remove"
-                tools:ignore="MissingClass" />
-
-        <profileable
-                android:enabled="true"
-                android:shell="true" />
-
+        <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+                 tools:node="remove"
+                 tools:ignore="MissingClass" />
+        <profileable android:enabled="true"
+                     android:shell="true" />
         <!--
             MainActivity
             Must be exported in order to be launchable.
@@ -73,20 +66,18 @@
             This can be disregarded when the minimum supported version is 29 or higher
             since after that it has been patched on an OS level.
         -->
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.MainActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher"
-            android:banner="@mipmap/ic_banner"
-            android:theme="@style/Theme.App.Starting.Krtek"
-            android:targetActivity="net.mullvad.mullvadvpn.ui.MainActivity"
-            tools:ignore="DiscouragedApi,UnusedAttribute">
-
+        <activity android:name="net.mullvad.mullvadvpn.app.MainActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher"
+                  android:banner="@mipmap/ic_banner"
+                  android:theme="@style/Theme.App.Starting.Krtek"
+                  android:targetActivity="net.mullvad.mullvadvpn.ui.MainActivity"
+                  tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="net.mullvad.mullvadvpn.request_vpn_permission" />
             </intent-filter>
@@ -95,204 +86,188 @@
             One start activity per app icon choice. The system draws the splash from the theme of
             the started activity before any app code runs, so each identity needs its own.
         -->
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetFlameRedActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_flame_red"
-            android:banner="@mipmap/ic_banner_helmet_flame_red"
-            android:theme="@style/Theme.App.Starting.HelmetFlameRed"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetTangerineOrangeActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_tangerine_orange"
-            android:banner="@mipmap/ic_banner_helmet_tangerine_orange"
-            android:theme="@style/Theme.App.Starting.HelmetTangerineOrange"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetFlamingoPinkActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_flamingo_pink"
-            android:banner="@mipmap/ic_banner_helmet_flamingo_pink"
-            android:theme="@style/Theme.App.Starting.HelmetFlamingoPink"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetGrapePurpleActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_grape_purple"
-            android:banner="@mipmap/ic_banner_helmet_grape_purple"
-            android:theme="@style/Theme.App.Starting.HelmetGrapePurple"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetSkyBlueActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_sky_blue"
-            android:banner="@mipmap/ic_banner_helmet_sky_blue"
-            android:theme="@style/Theme.App.Starting.HelmetSkyBlue"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetGrassGreenActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_grass_green"
-            android:banner="@mipmap/ic_banner_helmet_grass_green"
-            android:theme="@style/Theme.App.Starting.HelmetGrassGreen"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetBarkBrownActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_bark_brown"
-            android:banner="@mipmap/ic_banner_helmet_bark_brown"
-            android:theme="@style/Theme.App.Starting.HelmetBarkBrown"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetObsidianBlackActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_obsidian_black"
-            android:banner="@mipmap/ic_banner_helmet_obsidian_black"
-            android:theme="@style/Theme.App.Starting.HelmetObsidianBlack"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetAshGrayActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_ash_gray"
-            android:banner="@mipmap/ic_banner_helmet_ash_gray"
-            android:theme="@style/Theme.App.Starting.HelmetAshGray"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.HelmetCloudWhiteActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_helmet_cloud_white"
-            android:banner="@mipmap/ic_banner_helmet_cloud_white"
-            android:theme="@style/Theme.App.Starting.HelmetCloudWhite"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.GameActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_game"
-            android:banner="@mipmap/ic_banner_game"
-            android:label="@string/app_name_game"
-            android:theme="@style/Theme.App.Starting.Game"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.NinjaActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_ninja"
-            android:banner="@mipmap/ic_banner_ninja"
-            android:label="@string/app_name_ninja"
-            android:theme="@style/Theme.App.Starting.Ninja"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.MoleskinActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_moleskin"
-            android:banner="@mipmap/ic_banner_moleskin"
-            android:label="@string/app_name_moleskin"
-            android:theme="@style/Theme.App.Starting.Moleskin"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.WeatherActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_weather"
-            android:banner="@mipmap/ic_banner_weather"
-            android:label="@string/app_name_weather"
-            android:theme="@style/Theme.App.Starting.Weather"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.NotesActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_notes"
-            android:banner="@mipmap/ic_banner_notes"
-            android:label="@string/app_name_notes"
-            android:theme="@style/Theme.App.Starting.Notes"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
-        <activity
-            android:name="net.mullvad.mullvadvpn.app.identity.QuoteActivity"
-            android:enableOnBackInvokedCallback="true"
-            android:launchMode="singleInstance"
-            android:screenOrientation="fullUser"
-            android:windowSoftInputMode="adjustResize"
-            android:enabled="true"
-            android:exported="false"
-            android:icon="@mipmap/ic_launcher_browser"
-            android:banner="@mipmap/ic_banner_browser"
-            android:label="@string/app_name_quote_of_the_day"
-            android:theme="@style/Theme.App.Starting.Quote"
-            tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetFlameRedActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_flame_red"
+                  android:banner="@mipmap/ic_banner_helmet_flame_red"
+                  android:theme="@style/Theme.App.Starting.HelmetFlameRed"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetTangerineOrangeActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_tangerine_orange"
+                  android:banner="@mipmap/ic_banner_helmet_tangerine_orange"
+                  android:theme="@style/Theme.App.Starting.HelmetTangerineOrange"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetFlamingoPinkActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_flamingo_pink"
+                  android:banner="@mipmap/ic_banner_helmet_flamingo_pink"
+                  android:theme="@style/Theme.App.Starting.HelmetFlamingoPink"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetGrapePurpleActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_grape_purple"
+                  android:banner="@mipmap/ic_banner_helmet_grape_purple"
+                  android:theme="@style/Theme.App.Starting.HelmetGrapePurple"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetSkyBlueActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_sky_blue"
+                  android:banner="@mipmap/ic_banner_helmet_sky_blue"
+                  android:theme="@style/Theme.App.Starting.HelmetSkyBlue"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetGrassGreenActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_grass_green"
+                  android:banner="@mipmap/ic_banner_helmet_grass_green"
+                  android:theme="@style/Theme.App.Starting.HelmetGrassGreen"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetBarkBrownActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_bark_brown"
+                  android:banner="@mipmap/ic_banner_helmet_bark_brown"
+                  android:theme="@style/Theme.App.Starting.HelmetBarkBrown"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetObsidianBlackActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_obsidian_black"
+                  android:banner="@mipmap/ic_banner_helmet_obsidian_black"
+                  android:theme="@style/Theme.App.Starting.HelmetObsidianBlack"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetAshGrayActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_ash_gray"
+                  android:banner="@mipmap/ic_banner_helmet_ash_gray"
+                  android:theme="@style/Theme.App.Starting.HelmetAshGray"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.HelmetCloudWhiteActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_helmet_cloud_white"
+                  android:banner="@mipmap/ic_banner_helmet_cloud_white"
+                  android:theme="@style/Theme.App.Starting.HelmetCloudWhite"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.GameActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_game"
+                  android:banner="@mipmap/ic_banner_game"
+                  android:label="@string/app_name_game"
+                  android:theme="@style/Theme.App.Starting.Game"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.NinjaActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_ninja"
+                  android:banner="@mipmap/ic_banner_ninja"
+                  android:label="@string/app_name_ninja"
+                  android:theme="@style/Theme.App.Starting.Ninja"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.MoleskinActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_moleskin"
+                  android:banner="@mipmap/ic_banner_moleskin"
+                  android:label="@string/app_name_moleskin"
+                  android:theme="@style/Theme.App.Starting.Moleskin"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.WeatherActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_weather"
+                  android:banner="@mipmap/ic_banner_weather"
+                  android:label="@string/app_name_weather"
+                  android:theme="@style/Theme.App.Starting.Weather"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.NotesActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_notes"
+                  android:banner="@mipmap/ic_banner_notes"
+                  android:label="@string/app_name_notes"
+                  android:theme="@style/Theme.App.Starting.Notes"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
+        <activity android:name="net.mullvad.mullvadvpn.app.identity.QuoteActivity"
+                  android:enableOnBackInvokedCallback="true"
+                  android:launchMode="singleInstance"
+                  android:screenOrientation="fullUser"
+                  android:windowSoftInputMode="adjustResize"
+                  android:enabled="true"
+                  android:exported="false"
+                  android:icon="@mipmap/ic_launcher_browser"
+                  android:banner="@mipmap/ic_banner_browser"
+                  android:label="@string/app_name_quote_of_the_day"
+                  android:theme="@style/Theme.App.Starting.Quote"
+                  tools:ignore="DiscouragedApi,UnusedAttribute" />
         <!--
             foregroundServiceType="systemExempted" is required in Android 14+
             https://developer.android.com/guide/components/fg-service-types#system-exempted
@@ -330,7 +305,7 @@
                  android:label="@string/toggle_vpn"
                  android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE"
-                android:value="true" />
+                       android:value="true" />
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
@@ -348,42 +323,36 @@
                 <action android:name="android.intent.action.LOCALE_CHANGED" />
             </intent-filter>
         </receiver>
-        <receiver
-                android:name=".lib.pushnotification.receiver.NotificationAlarmReceiver"
-                android:exported="false" />
-        <receiver
-                android:name=".receiver.AutoStartVpnBootCompletedReceiver"
-                android:enabled="false"
-                android:exported="false">
+        <receiver android:name=".lib.pushnotification.receiver.NotificationAlarmReceiver"
+                  android:exported="false" />
+        <receiver android:name=".receiver.AutoStartVpnBootCompletedReceiver"
+                  android:enabled="false"
+                  android:exported="false">
             <intent-filter android:priority="999">
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-        <receiver
-                android:name=".receiver.ScheduleNotificationBootCompletedReceiver"
-                android:exported="false">
+        <receiver android:name=".receiver.ScheduleNotificationBootCompletedReceiver"
+                  android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-        <receiver
-                android:name=".receiver.AppUpdatedReceiver"
-                android:exported="true">
+        <receiver android:name=".receiver.AppUpdatedReceiver"
+                  android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-
         <!--
          Receiver to warn Android 16 users about VPN upgrade issue
          https://issuetracker.google.com/issues/441315112
          -->
-        <receiver
-            android:name=".receiver.Android16UpdateWarningReceiver"
-            android:enabled="true"
-            android:exported="false">
+        <receiver android:name=".receiver.Android16UpdateWarningReceiver"
+                  android:enabled="true"
+                  android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
