@@ -238,7 +238,6 @@ impl GotaTun {
         result
     }
 
-    #[cfg_attr(not(any(target_os = "android", test)), expect(unused_mut))]
     async fn new_inner(
         mut source: PlaintextSource,
         bypass: Arc<dyn SocketBypass>,
@@ -250,12 +249,53 @@ impl GotaTun {
         let obfuscation = obfuscation.map(|obfuscation| {
             obfuscation.with_client_public_key(config.tunnel.private_key.public_key())
         });
+
+        let attempt = Self::setup_attempt(
+            &mut source,
+            &bypass,
+            obfuscation.as_ref(),
+            config,
+            daita,
+            &mut interface_name,
+            true,
+        );
         #[cfg(unix)]
-        let mut optimize = true;
+        {
+            let result = attempt.await;
+            if let Err(TunnelError::GotaTunDevice(gotatun::device::Error::Bind(error, _))) = &result
+                && error.raw_os_error() == Some(nix::errno::Errno::ENOBUFS as i32)
+            {
+                drop(result);
+                return Self::setup_attempt(
+                    &mut source,
+                    &bypass,
+                    obfuscation.as_ref(),
+                    config,
+                    daita,
+                    &mut interface_name,
+                    false,
+                )
+                .await;
+            }
+            result
+        }
         #[cfg(not(unix))]
-        let optimize = true;
+        {
+            attempt.await
+        }
+    }
+
+    async fn setup_attempt(
+        source: &mut PlaintextSource,
+        bypass: &Arc<dyn SocketBypass>,
+        obfuscation: Option<&RunningObfuscation>,
+        config: &Config,
+        daita: Option<&DaitaSettings>,
+        interface_name: &mut String,
+        optimize: bool,
+    ) -> Result<Self, TunnelError> {
         #[cfg(any(target_os = "android", test))]
-        let cancellation = match &source {
+        let cancellation = match &*source {
             PlaintextSource::Managed(pending) => {
                 Some((pending.cancellation.clone(), pending.cancelled.clone()))
             }
@@ -273,109 +313,100 @@ impl GotaTun {
                 false
             }
         };
-        loop {
-            if is_cancelled() {
-                return Err(TunnelError::FatalStartWireguardError(Box::new(
-                    std::io::Error::from(std::io::ErrorKind::Interrupted),
-                )));
-            }
-            let (send, receive, managed): (_, _, Option<ManagedOwner>) = match &mut source {
-                PlaintextSource::Native(device) => (
-                    PlaintextSend::Native(device.clone()),
-                    PlaintextReceive::Native(device.clone()),
-                    None,
-                ),
-                #[cfg(any(target_os = "android", test))]
-                PlaintextSource::Managed(pending) => {
-                    let pair = pending
-                        .create(config)
-                        .await
-                        .map_err(managed_configuration_error)?;
-                    interface_name = pair.owner.interface();
-                    (
-                        PlaintextSend::Managed(pair.send),
-                        PlaintextReceive::Managed(pair.receive),
-                        Some(pair.owner),
-                    )
-                }
-            };
-            #[cfg(not(any(target_os = "android", test)))]
-            let _ = managed;
-            // Keep the lifecycle owner outside the fallible builder: errors and
-            // retry join control work before releasing or requesting a successor.
-            let setup = create_devices(
-                config,
-                daita,
-                (send, receive),
-                bypass.clone(),
-                obfuscation.clone(),
-                optimize,
-                is_cancelled,
-            );
-            tokio::pin!(setup);
+        if is_cancelled() {
+            return Err(TunnelError::FatalStartWireguardError(Box::new(
+                std::io::Error::from(std::io::ErrorKind::Interrupted),
+            )));
+        }
+        let (send, receive, managed): (_, _, Option<ManagedOwner>) = match source {
+            PlaintextSource::Native(device) => (
+                PlaintextSend::Native(device.clone()),
+                PlaintextReceive::Native(device.clone()),
+                None,
+            ),
             #[cfg(any(target_os = "android", test))]
-            let setup = if let Some((_, receiver)) = &cancellation {
-                let mut receiver = receiver.clone();
-                tokio::select! { biased;
-                    _ = receiver.cancelled() => {
-                        if let Some(owner) = &managed { owner.revoke(); }
-                        setup.await
-                    }
-                    result = &mut setup => result,
+            PlaintextSource::Managed(pending) => {
+                let pair = pending
+                    .create(config)
+                    .await
+                    .map_err(managed_configuration_error)?;
+                *interface_name = pair.owner.interface();
+                (
+                    PlaintextSend::Managed(pair.send),
+                    PlaintextReceive::Managed(pair.receive),
+                    Some(pair.owner),
+                )
+            }
+        };
+        #[cfg(not(any(target_os = "android", test)))]
+        let _ = managed;
+        // Keep the lifecycle owner outside the fallible builder: errors and
+        // retry join control work before releasing or requesting a successor.
+        let setup = create_devices(
+            config,
+            daita,
+            (send, receive),
+            Arc::clone(bypass),
+            obfuscation.cloned(),
+            optimize,
+            is_cancelled,
+        );
+        tokio::pin!(setup);
+        #[cfg(any(target_os = "android", test))]
+        let setup = if let Some((_, receiver)) = &cancellation {
+            let mut receiver = receiver.clone();
+            tokio::select! { biased;
+                _ = receiver.cancelled() => {
+                    if let Some(owner) = &managed { owner.revoke(); }
+                    setup.await
                 }
-            } else {
-                setup.await
-            };
-            #[cfg(not(any(target_os = "android", test)))]
-            let setup = setup.await;
-            match setup {
-                Ok(Some(devices)) => {
-                    #[cfg(any(target_os = "android", test))]
-                    if let Some(owner) = &managed {
-                        owner.installed();
-                        if let Err(error) = owner.activate() {
-                            owner.revoke();
-                            devices.stop().await;
-                            owner.stop_after_device().await;
-                            return Err(TunnelError::FatalStartWireguardError(Box::new(error)));
-                        }
-                    }
-                    return Ok(Self {
-                        interface_name,
-                        devices: Some(devices),
-                        cleanup: None,
-                        #[cfg(test)]
-                        cleanup_complete: match &mut source {
-                            PlaintextSource::Managed(pending) => pending.cleanup_complete.take(),
-                            PlaintextSource::Native(_) => None,
-                        },
-                        #[cfg(any(target_os = "android", test))]
-                        managed,
-                    });
-                }
-                Ok(None) => {
-                    #[cfg(any(target_os = "android", test))]
-                    if let Some(owner) = managed {
+                result = &mut setup => result,
+            }
+        } else {
+            setup.await
+        };
+        #[cfg(not(any(target_os = "android", test)))]
+        let setup = setup.await;
+        match setup {
+            Ok(Some(devices)) => {
+                #[cfg(any(target_os = "android", test))]
+                if let Some(owner) = &managed {
+                    owner.installed();
+                    if let Err(error) = owner.activate() {
+                        owner.revoke();
+                        devices.stop().await;
                         owner.stop_after_device().await;
+                        return Err(TunnelError::FatalStartWireguardError(Box::new(error)));
                     }
-                    return Err(TunnelError::FatalStartWireguardError(Box::new(
-                        std::io::Error::from(std::io::ErrorKind::Interrupted),
-                    )));
                 }
-                Err(error) => {
+                Ok(Self {
+                    interface_name: std::mem::take(interface_name),
+                    devices: Some(devices),
+                    cleanup: None,
+                    #[cfg(test)]
+                    cleanup_complete: match source {
+                        PlaintextSource::Managed(pending) => pending.cleanup_complete.take(),
+                        PlaintextSource::Native(_) => None,
+                    },
                     #[cfg(any(target_os = "android", test))]
-                    if let Some(owner) = managed {
-                        owner.stop_after_device().await;
-                    }
-                    #[cfg(unix)]
-                    if optimize
-                        && matches!(&error, gotatun::device::Error::Bind(e, _) if e.raw_os_error() == Some(nix::errno::Errno::ENOBUFS as i32))
-                    {
-                        optimize = false;
-                        continue;
-                    }
-                    return Err(TunnelError::GotaTunDevice(error));
+                    managed,
+                })
+            }
+            Ok(None) => {
+                #[cfg(any(target_os = "android", test))]
+                if let Some(owner) = managed {
+                    owner.stop_after_device().await;
                 }
+                Err(TunnelError::FatalStartWireguardError(Box::new(
+                    std::io::Error::from(std::io::ErrorKind::Interrupted),
+                )))
+            }
+            Err(error) => {
+                #[cfg(any(target_os = "android", test))]
+                if let Some(owner) = managed {
+                    owner.stop_after_device().await;
+                }
+                Err(TunnelError::GotaTunDevice(error))
             }
         }
     }
