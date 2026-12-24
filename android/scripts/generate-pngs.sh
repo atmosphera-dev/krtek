@@ -82,11 +82,6 @@ for dpi_size in "mdpi-50" "hdpi-75" "xhdpi-100" "xxhdpi-150" "xxxhdpi-200"; do
     convert_image "$ICON_SVG_PATH" "$dpi_size" "logo_icon"
 done
 
-# Large logo used in the launch screen
-for dpi_size in "mdpi-120" "hdpi-180" "xhdpi-240" "xxhdpi-360" "xxxhdpi-480"; do
-    convert_image "$ICON_SVG_PATH" "$dpi_size" "launch_logo"
-done
-
 # The white icon is generated from the black one
 white_mono_icon_path="$(mktemp)"
 

@@ -275,12 +275,15 @@ internal fun obfuscationSections(entries: List<AppObfuscation>): ObfuscationSect
 }
 
 internal fun initialAdvancedExpanded(current: AppObfuscation?): Boolean =
-    when (current?.tier) {
+    current != null && isDisguise(current)
+
+/** Whether the identity pretends to be another app, so nothing may name Krtek or Mullvad. */
+fun isDisguise(identity: AppObfuscation): Boolean =
+    when (identity.tier) {
         AppObfuscationTier.LightDisguise,
         AppObfuscationTier.StrongestDisguise -> true
         AppObfuscationTier.Default,
-        AppObfuscationTier.HelmetColor,
-        null -> false
+        AppObfuscationTier.HelmetColor -> false
     }
 
 internal fun requiresFirstScreenWarning(target: AppObfuscation): Boolean =

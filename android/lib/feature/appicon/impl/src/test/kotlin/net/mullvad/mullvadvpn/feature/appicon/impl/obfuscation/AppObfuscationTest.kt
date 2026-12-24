@@ -114,7 +114,7 @@ class AppObfuscationTest {
     }
 
     @Test
-    fun `advanced should open initially only for active disguises`() {
+    fun `only disguises should count as such and open advanced initially`() {
         val disguises =
             setOf(
                 AppObfuscation.GAME,
@@ -126,6 +126,7 @@ class AppObfuscationTest {
             )
         AppObfuscation.entries.forEach { entry ->
             assertEquals(entry in disguises, initialAdvancedExpanded(entry), entry.name)
+            assertEquals(entry in disguises, isDisguise(entry), entry.name)
         }
         assertFalse(initialAdvancedExpanded(null))
     }
