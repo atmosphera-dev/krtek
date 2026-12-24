@@ -191,6 +191,11 @@ async fn udp_fixture_reply(
     reply: impl FnOnce(Message) -> Message + Send + 'static,
 ) -> (SocketAddr, tokio::task::JoinHandle<Message>) {
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    // XNU checks the send buffer size before sending an atomic datagram.
+    #[cfg(target_os = "macos")]
+    socket2::SockRef::from(&socket)
+        .set_send_buffer_size(64 * 1024)
+        .expect("failed to set UDP fixture socket send buffer size");
     let peer = socket.local_addr().unwrap();
     let job = tokio::spawn(async move {
         let mut bytes = vec![0; u16::MAX as usize];
