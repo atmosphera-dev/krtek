@@ -12,7 +12,6 @@ byteorder = "1"
 futures = { workspace = true }
 either = { workspace = true }
 gotatun = { workspace = true, features = ["daita", "device", "tun"] }
-hickory-proto.workspace = true
 internet-checksum = "0.2"
 ipnetwork = { workspace = true }
 log = { workspace = true }
@@ -37,10 +36,14 @@ tunnel-obfuscation = { path = "../tunnel-obfuscation", features = ["gotatun"] }
 zerocopy = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
+hickory-proto.workspace = true
 insta = { workspace = true }
 proptest = { workspace = true }
 smoltcp = { version = "0.13", default-features = false, features = ["medium-ip", "proto-ipv4", "socket-tcp", "std"] }
 tokio = { workspace = true, features = ["test-util"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+hickory-proto.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 netlink-packet-core = { workspace = true }
