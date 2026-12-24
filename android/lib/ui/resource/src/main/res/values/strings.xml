@@ -512,6 +512,10 @@
     <string name="app_icon_first_screen">When you reopen the app, you will see %1$s instead of the Krtek VPN home screen.</string>
     <string name="app_icon_switch_close">The app will close automatically. If your VPN is connected, it will stay connected.</string>
     <string name="app_icon_switch_confirm">Switch to %1$s</string>
+    <string name="weather_location_title">Allow approximate location?</string>
+    <string name="weather_location_reason">Weather uses it for your local forecast and sends rounded coordinates to the weather service you choose. Without it, Weather opens without a forecast.</string>
+    <string name="weather_location_allow">Allow</string>
+    <string name="weather_location_skip">Not now</string>
     <string name="helmet_flame_red">Flame Red</string>
     <string name="helmet_tangerine_orange">Tangerine Orange</string>
     <string name="helmet_flamingo_pink">Flamingo Pink</string>

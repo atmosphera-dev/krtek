@@ -112,7 +112,7 @@ fun AppIcon(navigator: Navigator) {
     AppIconScreen(
         state = uiState,
         snackbarHostState = snackbarHostState,
-        onObfuscationSelected = viewModel::setAppObfuscation,
+        onObfuscationSelected = askForWeatherLocation(viewModel::setAppObfuscation),
         onBackClick = dropUnlessResumed { navigator.goBack() },
     )
 }
