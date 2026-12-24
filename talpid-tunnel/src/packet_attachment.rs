@@ -163,7 +163,6 @@ struct Capture {
 
 enum OutboundPacket {
     Ordinary(RelayBuffer),
-    #[cfg(any(target_os = "android", target_os = "linux"))]
     Original(RelayIngressOriginal),
     Pinned(RelayPacket),
 }
@@ -172,7 +171,6 @@ impl OutboundPacket {
     fn bytes(&self) -> &[u8] {
         match self {
             Self::Ordinary(bytes) => bytes,
-            #[cfg(any(target_os = "android", target_os = "linux"))]
             Self::Original(original) => original.bytes(),
             // Pinned items are admitted only to Mullvad, so the Home PMTU
             // feedback path cannot ask for their bytes.
@@ -197,7 +195,6 @@ impl OutboundPacket {
         };
         let packet = match self {
             Self::Ordinary(_) => attempt.packet(reply),
-            #[cfg(any(target_os = "android", target_os = "linux"))]
             Self::Original(original) => attempt.original_packet(original.with_bytes(reply)),
             Self::Pinned(_) => return Err(AttachmentError::Invalid),
         }?;
@@ -883,7 +880,6 @@ impl AttachmentBroker {
     /// Capture observation belongs to the frontend, not to a target's request.
     /// Superseding/cancelling a target can leave a fully checked sink useful to
     /// Local. Never grant readiness to that obsolete target in that case.
-    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn complete_capture_request(
         &self,
         request: &PendingCaptureRequest,
@@ -1485,7 +1481,6 @@ impl Drop for ConfigurationRequest {
 impl CaptureLease {
     /// The fd owner records the actual Builder profile before binding that exact
     /// epoch. Requested configuration stays immutable, including fallback cause.
-    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn applied_profile(
         &self,
         epoch: u64,
@@ -1500,7 +1495,6 @@ impl CaptureLease {
         capture.profile = Some(profile);
         Ok(())
     }
-    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn changes(&self) -> watch::Receiver<BrokerSnapshot> {
         self.inner.changes.subscribe()
     }
@@ -1671,7 +1665,6 @@ impl CaptureLease {
     /// The frontend owns the fixed logical pair independently of the families
     /// exposed by this actual descriptor. Generic broker clients retain their
     /// supplied logical identity instead.
-    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn bind_frontend_identity(
         &self,
         interface: &str,
@@ -1721,7 +1714,6 @@ impl CaptureLease {
         })
     }
 
-    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn ingress_packet(
         &self,
         target: RelayTargetId,
@@ -1733,7 +1725,6 @@ impl CaptureLease {
         })
     }
 
-    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn ingress_original(
         &self,
         source: std::net::IpAddr,
@@ -1954,7 +1945,6 @@ fn epoch_revoker(
 }
 
 impl CaptureEpochChange {
-    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn predecessor_request(&self) -> Option<PendingCaptureRequest> {
         self.previous_config.clone().map(PendingCaptureRequest)
     }
@@ -2356,7 +2346,6 @@ impl TransportReceive {
                         let attempt = self.control.capability();
                         return match packet {
                             OutboundPacket::Ordinary(bytes) => attempt.packet(bytes),
-                            #[cfg(any(target_os = "android", target_os = "linux"))]
                             OutboundPacket::Original(original) => attempt.original_packet(original),
                             OutboundPacket::Pinned(packet) => Ok(packet),
                         }

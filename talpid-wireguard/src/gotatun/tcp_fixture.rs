@@ -2,7 +2,10 @@
 //! The capture and remote consumers compare full raw bytes, never tunnel status.
 use super::super::*;
 use super::*;
-use crate::connectivity::{CancelToken, Check};
+use crate::{
+    connectivity::{CancelToken, Check},
+    gotatun::test_config::config,
+};
 use gotatun::{
     packet::{Ip, Packet, PacketBufPool},
     tun::{IpRecv, IpSend, MtuWatcher},
@@ -15,46 +18,13 @@ use talpid_netstack::buffer_budget::BufferBudget;
 use talpid_tunnel::packet_attachment::AttachmentError;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, CaptureLease};
 use talpid_types::{
-    net::wireguard::{PrivateKey, TunnelConfig},
+    net::wireguard::PrivateKey,
     relay_flow::{RelaySources, RelayWriteOutcome},
 };
 use tokio::sync::mpsc;
 
 #[path = "translated_fixture.rs"]
 mod translated_fixture;
-
-fn config() -> Config {
-    let private_key = PrivateKey::new_from_random();
-    Config {
-        entry_peer: PeerConfig {
-            public_key: private_key.public_key(),
-            allowed_ips: vec!["0.0.0.0/0".parse().unwrap(), "::/0".parse().unwrap()],
-            endpoint: "127.0.0.1:9".parse().unwrap(),
-            psk: None,
-            constant_packet_size: false,
-        },
-        tunnel: TunnelConfig {
-            private_key,
-            addresses: vec![
-                "10.12.34.56".parse().unwrap(),
-                "fd00:1234::56".parse().unwrap(),
-            ],
-        },
-        exit_peer: None,
-        ipv4_gateway: "10.12.34.1".parse().unwrap(),
-        ipv6_gateway: Some("fd00:1234::1".parse().unwrap()),
-        mtu: 1420,
-        #[cfg(target_os = "linux")]
-        fwmark: None,
-        #[cfg(target_os = "linux")]
-        enable_ipv6: true,
-        obfuscator_config: None,
-        obfuscation_mtu: 1500,
-        quantum_resistant: false,
-        daita: false,
-        routes: vec!["0.0.0.0/0".parse().unwrap(), "::/0".parse().unwrap()],
-    }
-}
 
 fn tun_config(config: &Config) -> tun_provider::TunConfig {
     let mut tun = tun_provider::blocking_config(
@@ -1733,50 +1703,8 @@ async fn cancelled_setup_owner_and_cancelled_shutdown_keep_joined_cleanup() {
     assert_eq!(control.used(), 0);
 }
 
-#[tokio::test]
-async fn native_monitor_disconnect_aborts_pending_ephemeral_negotiation_promptly() {
-    let mut config = config();
-    config.quantum_resistant = true;
-    let (ready, pending) = tokio::sync::oneshot::channel();
-    let (completed, completion) = tokio::sync::oneshot::channel();
-    let monitor = tokio::spawn(async move {
-        let bypass: Arc<dyn SocketBypass> = Arc::new(NoopBypass);
-        let negotiation = crate::ephemeral::negotiate_ephemeral_peers(&config, 3, None, &bypass);
-        tokio::pin!(negotiation);
-        std::future::poll_fn(|cx| {
-            assert!(std::future::Future::poll(negotiation.as_mut(), cx).is_pending());
-            std::task::Poll::Ready(())
-        })
-        .await;
-        ready.send(()).unwrap();
-        let _ = negotiation.await;
-        let _ = completed.send(());
-    });
-    tokio::time::timeout(Duration::from_secs(2), pending)
-        .await
-        .unwrap()
-        .unwrap();
-    let (close, close_rx) = futures::channel::oneshot::channel();
-    let (events, event_rx) = std::sync::mpsc::channel();
-    let (cancellation, _receiver) = CancelToken::new();
-    let observed_cancellation = cancellation.clone();
-    close.send(()).unwrap();
-    tokio::time::timeout(
-        Duration::from_millis(250),
-        crate::close_android_monitor(false, close_rx, cancellation, monitor, events),
-    )
-    .await
-    .expect("Native disconnect waited for negotiation");
-    assert!(!observed_cancellation.is_closed());
-    assert!(matches!(event_rx.try_recv(), Ok(crate::CloseMsg::Stop)));
-    assert!(
-        tokio::time::timeout(Duration::from_millis(250), completion)
-            .await
-            .unwrap()
-            .is_err(),
-        "negotiation finished instead of being aborted"
-    );
-}
+// Keep the original test path here while sharing the body with other platforms.
+include!("native_disconnect_test.rs");
 
 #[tokio::test]
 async fn managed_monitor_disconnect_waits_for_cancelled_owner_and_actual_joined_cleanup() {

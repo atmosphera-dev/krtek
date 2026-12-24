@@ -34,12 +34,24 @@ use tun::{AbstractDevice, AsyncDevice};
 use gotatun::tun::pcap::{PcapSniffer, PcapStream};
 
 mod conversions;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub mod home_tunnel;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(super) mod managed_control;
 mod obfuscation;
 mod source_filter;
+#[cfg(test)]
+mod test_config;
+
+#[cfg(all(test, not(any(target_os = "android", target_os = "linux"))))]
+mod native_tests {
+    use super::test_config::config;
+    use crate::connectivity::CancelToken;
+    use std::{sync::Arc, time::Duration};
+    use talpid_net::bypass::{NoopBypass, SocketBypass};
+
+    include!("native_disconnect_test.rs");
+}
 
 use conversions::to_gotatun_peer;
 pub use obfuscation::{TransportFactory, lwo_timer_params, lwo_version, transport_factory};
@@ -86,17 +98,17 @@ impl std::ops::DerefMut for NativeDevice {
 
 enum PlaintextSource {
     Native(NativeDevice),
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     Managed(managed_control::PendingManaged),
 }
 enum PlaintextSend {
     Native(NativeDevice),
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     Managed(managed_control::ManagedSend),
 }
 enum PlaintextReceive {
     Native(NativeDevice),
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     Managed(managed_control::ManagedReceive),
 }
 impl IpSend for PlaintextSend {
@@ -106,7 +118,7 @@ impl IpSend for PlaintextSend {
     ) -> std::io::Result<()> {
         match self {
             Self::Native(device) => device.send(packet).await,
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
             Self::Managed(device) => device.send(packet).await,
         }
     }
@@ -118,12 +130,12 @@ impl IpRecv for PlaintextReceive {
     ) -> std::io::Result<
         impl Iterator<Item = gotatun::packet::Packet<gotatun::packet::Ip>> + Send + 'a,
     > {
-        #[cfg(not(any(target_os = "android", test)))]
+        #[cfg(not(any(target_os = "android", all(test, target_os = "linux"))))]
         {
             let Self::Native(device) = self;
             device.recv(pool).await
         }
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
         match self {
             Self::Native(device) => device.recv(pool).await.map(either::Either::Left),
             Self::Managed(device) => device.recv(pool).await.map(either::Either::Right),
@@ -132,7 +144,7 @@ impl IpRecv for PlaintextReceive {
     fn mtu(&self) -> MtuWatcher {
         match self {
             Self::Native(device) => device.mtu(),
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
             Self::Managed(device) => device.mtu(),
         }
     }
@@ -157,10 +169,10 @@ pub struct GotaTun {
 
     /// Name of the tun interface.
     interface_name: String,
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     managed: Option<Arc<managed_control::ManagedControl>>,
     cleanup: Option<tokio::task::JoinHandle<()>>,
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "android", target_os = "linux")))]
     cleanup_complete: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
@@ -173,69 +185,72 @@ impl GotaTun {
         daita: Option<&DaitaSettings>,
         interface_name: String,
     ) -> Result<Self, TunnelError> {
-        if matches!(source, PlaintextSource::Native(_)) {
-            // Upstream Native setup belongs to its caller, including cancellation.
-            return Self::new_inner(source, bypass, obfuscation, config, daita, interface_name)
-                .await;
+        #[cfg(not(any(target_os = "android", all(test, target_os = "linux"))))]
+        {
+            Self::new_inner(source, bypass, obfuscation, config, daita, interface_name).await
         }
-        #[cfg(any(target_os = "android", test))]
-        let mut cancel_on_drop = match &source {
-            PlaintextSource::Managed(pending) => Some(SetupCancellation {
-                cancellation: pending.cancellation.clone(),
-                cleanup: pending.cleanup(),
-                armed: true,
-            }),
-            PlaintextSource::Native(_) => None,
-        };
-        let config = config.clone();
-        let daita = daita.map(|settings| DaitaSettings {
-            client_machines: settings.client_machines.clone(),
-            max_decoy_frac: settings.max_decoy_frac,
-            max_delay_frac: settings.max_delay_frac,
-        });
-        // Only Managed has an owned worker: caller-drop revokes its exact request,
-        // while the worker cancels waits and joins work that has already started.
-        let result = tokio::spawn(async move {
-            #[cfg(test)]
-            let mut source = source;
-            #[cfg(test)]
-            let completion = match &mut source {
-                PlaintextSource::Managed(pending) => pending.cleanup_complete.take(),
+        #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+        {
+            if matches!(source, PlaintextSource::Native(_)) {
+                // Upstream Native setup belongs to its caller, including cancellation.
+                return Self::new_inner(source, bypass, obfuscation, config, daita, interface_name)
+                    .await;
+            }
+            let mut cancel_on_drop = match &source {
+                PlaintextSource::Managed(pending) => Some(SetupCancellation {
+                    cancellation: pending.cancellation.clone(),
+                    cleanup: pending.cleanup(),
+                    armed: true,
+                }),
                 PlaintextSource::Native(_) => None,
             };
-            let result = Self::new_inner(
-                source,
-                bypass,
-                obfuscation,
-                &config,
-                daita.as_ref(),
-                interface_name,
-            )
-            .await;
-            #[cfg(test)]
-            let result = match result {
-                Ok(mut tunnel) => {
-                    tunnel.cleanup_complete = completion;
-                    Ok(tunnel)
-                }
-                Err(error) => {
-                    if let Some(completion) = completion {
-                        let _ = completion.send(());
+            let config = config.clone();
+            let daita = daita.map(|settings| DaitaSettings {
+                client_machines: settings.client_machines.clone(),
+                max_decoy_frac: settings.max_decoy_frac,
+                max_delay_frac: settings.max_delay_frac,
+            });
+            // Only Managed has an owned worker: caller-drop revokes its exact request,
+            // while the worker cancels waits and joins work that has already started.
+            let result = tokio::spawn(async move {
+                #[cfg(test)]
+                let mut source = source;
+                #[cfg(test)]
+                let completion = match &mut source {
+                    PlaintextSource::Managed(pending) => pending.cleanup_complete.take(),
+                    PlaintextSource::Native(_) => None,
+                };
+                let result = Self::new_inner(
+                    source,
+                    bypass,
+                    obfuscation,
+                    &config,
+                    daita.as_ref(),
+                    interface_name,
+                )
+                .await;
+                #[cfg(test)]
+                let result = match result {
+                    Ok(mut tunnel) => {
+                        tunnel.cleanup_complete = completion;
+                        Ok(tunnel)
                     }
-                    Err(error)
-                }
-            };
-            result
-        })
-        .await
-        .map_err(|error| TunnelError::FatalStartWireguardError(Box::new(error)))?;
-        #[cfg(any(target_os = "android", test))]
-        {
+                    Err(error) => {
+                        if let Some(completion) = completion {
+                            let _ = completion.send(());
+                        }
+                        Err(error)
+                    }
+                };
+                result
+            })
+            .await
+            .map_err(|error| TunnelError::FatalStartWireguardError(Box::new(error)))?;
             if let Some(guard) = cancel_on_drop.as_mut() {
                 guard.armed = false;
             }
+            result
         }
-        result
     }
 
     async fn new_inner(
@@ -294,7 +309,7 @@ impl GotaTun {
         interface_name: &mut String,
         optimize: bool,
     ) -> Result<Self, TunnelError> {
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
         let cancellation = match &*source {
             PlaintextSource::Managed(pending) => {
                 Some((pending.cancellation.clone(), pending.cancelled.clone()))
@@ -302,13 +317,13 @@ impl GotaTun {
             PlaintextSource::Native(_) => None,
         };
         let is_cancelled = || {
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
             {
                 cancellation
                     .as_ref()
                     .is_some_and(|(token, _)| token.is_closed())
             }
-            #[cfg(not(any(target_os = "android", test)))]
+            #[cfg(not(any(target_os = "android", all(test, target_os = "linux"))))]
             {
                 false
             }
@@ -324,7 +339,7 @@ impl GotaTun {
                 PlaintextReceive::Native(device.clone()),
                 None,
             ),
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
             PlaintextSource::Managed(pending) => {
                 let pair = pending
                     .create(config)
@@ -338,7 +353,7 @@ impl GotaTun {
                 )
             }
         };
-        #[cfg(not(any(target_os = "android", test)))]
+        #[cfg(not(any(target_os = "android", all(test, target_os = "linux"))))]
         let _ = managed;
         // Keep the lifecycle owner outside the fallible builder: errors and
         // retry join control work before releasing or requesting a successor.
@@ -352,7 +367,7 @@ impl GotaTun {
             is_cancelled,
         );
         tokio::pin!(setup);
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
         let setup = if let Some((_, receiver)) = &cancellation {
             let mut receiver = receiver.clone();
             tokio::select! { biased;
@@ -365,11 +380,11 @@ impl GotaTun {
         } else {
             setup.await
         };
-        #[cfg(not(any(target_os = "android", test)))]
+        #[cfg(not(any(target_os = "android", all(test, target_os = "linux"))))]
         let setup = setup.await;
         match setup {
             Ok(Some(devices)) => {
-                #[cfg(any(target_os = "android", test))]
+                #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
                 if let Some(owner) = &managed {
                     owner.installed();
                     if let Err(error) = owner.activate() {
@@ -383,17 +398,17 @@ impl GotaTun {
                     interface_name: std::mem::take(interface_name),
                     devices: Some(devices),
                     cleanup: None,
-                    #[cfg(test)]
+                    #[cfg(all(test, any(target_os = "android", target_os = "linux")))]
                     cleanup_complete: match source {
                         PlaintextSource::Managed(pending) => pending.cleanup_complete.take(),
                         PlaintextSource::Native(_) => None,
                     },
-                    #[cfg(any(target_os = "android", test))]
+                    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
                     managed,
                 })
             }
             Ok(None) => {
-                #[cfg(any(target_os = "android", test))]
+                #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
                 if let Some(owner) = managed {
                     owner.stop_after_device().await;
                 }
@@ -402,7 +417,7 @@ impl GotaTun {
                 )))
             }
             Err(error) => {
-                #[cfg(any(target_os = "android", test))]
+                #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
                 if let Some(owner) = managed {
                     owner.stop_after_device().await;
                 }
@@ -411,30 +426,30 @@ impl GotaTun {
         }
     }
 
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(super) fn managed(&self) -> Option<Arc<managed_control::ManagedControl>> {
         self.managed.clone()
     }
 
     fn begin_cleanup(&mut self) {
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
         if let Some(owner) = &self.managed {
             owner.revoke();
         }
         let Some(devices) = self.devices.take() else {
             return;
         };
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
         let managed = self.managed.take();
-        #[cfg(test)]
+        #[cfg(all(test, any(target_os = "android", target_os = "linux")))]
         let cleanup_complete = self.cleanup_complete.take();
         self.cleanup = Some(tokio::spawn(async move {
             devices.stop().await;
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
             if let Some(owner) = managed {
                 owner.stop_after_device().await;
             }
-            #[cfg(test)]
+            #[cfg(all(test, any(target_os = "android", target_os = "linux")))]
             if let Some(completed) = cleanup_complete {
                 let _ = completed.send(());
             }
@@ -442,9 +457,9 @@ impl GotaTun {
     }
 
     async fn shutdown(&mut self) {
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
         let managed = self.managed.is_some() || self.cleanup.is_some();
-        #[cfg(not(any(target_os = "android", test)))]
+        #[cfg(not(any(target_os = "android", all(test, target_os = "linux"))))]
         let managed = false;
         if !managed {
             if let Some(devices) = self.devices.take() {
@@ -460,27 +475,27 @@ impl GotaTun {
     }
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 type ManagedOwner = Arc<managed_control::ManagedControl>;
-#[cfg(not(any(target_os = "android", test)))]
+#[cfg(not(any(target_os = "android", all(test, target_os = "linux"))))]
 type ManagedOwner = ();
 
 impl Drop for GotaTun {
     fn drop(&mut self) {
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
         if self.managed.is_some() {
             self.begin_cleanup();
         }
     }
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 struct SetupCancellation {
     cancellation: crate::connectivity::CancelToken,
     cleanup: Arc<managed_control::SetupRequests>,
     armed: bool,
 }
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 impl Drop for SetupCancellation {
     fn drop(&mut self) {
         if self.armed {
@@ -682,14 +697,14 @@ pub fn open_tun(
     }
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 fn managed_admission_error(
     error: talpid_tunnel::packet_attachment::AttachmentError,
 ) -> TunnelError {
     TunnelError::FatalStartWireguardError(Box::new(error))
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 fn managed_configuration_error(error: std::io::Error) -> TunnelError {
     use talpid_tunnel::tun_provider::ConfigurationError;
     let cause = ConfigurationError::from(error);
@@ -869,9 +884,9 @@ async fn create_devices(
     is_cancelled: impl Fn() -> bool,
 ) -> Result<Option<Devices>, gotatun::device::Error> {
     let (send, receive) = plaintext;
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     let managed_cleanup = matches!(send, PlaintextSend::Managed(_));
-    #[cfg(not(any(target_os = "android", test)))]
+    #[cfg(not(any(target_os = "android", all(test, target_os = "linux"))))]
     let managed_cleanup = false;
     if is_cancelled() {
         return Ok(None);
@@ -1134,7 +1149,7 @@ where
     (ip_send, ip_recv)
 }
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "android", target_os = "linux")))]
 mod admission_tests {
     use super::*;
     use talpid_netstack::buffer_budget::BufferBudget;
