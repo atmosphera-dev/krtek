@@ -250,7 +250,10 @@ impl GotaTun {
         let obfuscation = obfuscation.map(|obfuscation| {
             obfuscation.with_client_public_key(config.tunnel.private_key.public_key())
         });
+        #[cfg(unix)]
         let mut optimize = true;
+        #[cfg(not(unix))]
+        let optimize = true;
         #[cfg(any(target_os = "android", test))]
         let cancellation = match &source {
             PlaintextSource::Managed(pending) => {
@@ -1121,7 +1124,10 @@ mod admission_tests {
         broker.set_mode(AttachmentMode::ManagedRequired).unwrap();
         broker.pause_transport();
         let result = TransportMode::selected(Some(&broker)).open::<(), TunnelError>(
-            tun_provider::blocking_config(),
+            tun_provider::blocking_config(
+                #[cfg(target_os = "windows")]
+                std::path::PathBuf::new(),
+            ),
             managed_admission_error,
             || panic!("managed failure opened a native descriptor"),
         );

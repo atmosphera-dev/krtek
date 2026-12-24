@@ -506,7 +506,7 @@ enum Reply {
     Application,
 }
 
-#[cfg(all(test, any(target_os = "android", target_os = "linux")))]
+#[cfg(test)]
 #[path = "tcp_fixture.rs"]
 mod tcp_fixture;
 

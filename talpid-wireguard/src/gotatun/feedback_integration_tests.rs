@@ -1,7 +1,6 @@
 //! Scheduling gates wrap the existing adapter/crypto peer only in this fixture.
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-#[cfg(unix)]
 use talpid_netstack::address_translation::Direction;
 use talpid_types::relay_flow::{RelayBufferAllocator, RelayBufferReservation, RelayFlowError};
 

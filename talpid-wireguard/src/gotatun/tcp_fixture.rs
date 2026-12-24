@@ -11,9 +11,9 @@ use gotatun::{
 use std::{io, time::Duration};
 use talpid_net::bypass::NoopBypass;
 use talpid_netstack::buffer_budget::BufferBudget;
-use talpid_tunnel::packet_attachment::{
-    AttachmentBroker, AttachmentError, AttachmentMode, CaptureLease,
-};
+#[cfg(any(target_os = "android", target_os = "linux"))]
+use talpid_tunnel::packet_attachment::AttachmentError;
+use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, CaptureLease};
 use talpid_types::{
     net::wireguard::{PrivateKey, TunnelConfig},
     relay_flow::{RelaySources, RelayWriteOutcome},
@@ -57,7 +57,10 @@ fn config() -> Config {
 }
 
 fn tun_config(config: &Config) -> tun_provider::TunConfig {
-    let mut tun = tun_provider::blocking_config();
+    let mut tun = tun_provider::blocking_config(
+        #[cfg(target_os = "windows")]
+        std::path::PathBuf::new(),
+    );
     tun.addresses = config.tunnel.addresses.clone();
     tun.mtu = config.mtu;
     tun.ipv4_gateway = config.ipv4_gateway;
@@ -67,6 +70,7 @@ fn tun_config(config: &Config) -> tun_provider::TunConfig {
     tun
 }
 
+#[cfg(any(target_os = "android", target_os = "linux"))]
 #[tokio::test(start_paused = true)]
 async fn managed_route_timeout_preserves_upstream_recoverable_start_cause() {
     use std::os::fd::{BorrowedFd, OwnedFd};
@@ -1910,6 +1914,7 @@ async fn managed_setup_cancellation_joins_each_owned_stage() {
     }
     // A current-thread worker cannot run between caller-drop and the next
     // pending-request inspection. Hold the fallback receipt at that boundary.
+    #[cfg(unix)]
     tokio::task::spawn_blocking(|| {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
