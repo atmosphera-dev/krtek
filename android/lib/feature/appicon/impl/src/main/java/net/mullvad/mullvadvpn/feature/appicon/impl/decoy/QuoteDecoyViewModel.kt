@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal data class QuoteScreenState(
@@ -16,15 +18,19 @@ internal data class QuoteScreenState(
     val index: Int = days.lastIndex,
     val loading: Boolean = true,
     val error: Boolean = false,
+    val canPickEarlier: Boolean = false,
 ) {
     val selected: DailyQuote?
         get() = days.getOrNull(index)
 
     val hasPrevious: Boolean
-        get() = index > 0
+        get() = index > 0 || canPickBeforeSelected
 
     val hasNext: Boolean
         get() = index < days.lastIndex
+
+    val canPickBeforeSelected: Boolean
+        get() = index == 0 && canPickEarlier
 }
 
 internal class QuoteDecoyViewModel(
@@ -34,25 +40,57 @@ internal class QuoteDecoyViewModel(
 ) : ViewModel() {
     private val state = MutableStateFlow(QuoteScreenState())
     val uiState = state.asStateFlow()
+    private val operations = Mutex()
 
-    suspend fun loadToday() {
-        val result =
-            withContext(ioDispatcher) {
-                runCatching { history.openToday(LocalDate.now()) { parseQuotes(quotes.read()) } }
-            }
+    suspend fun loadToday() = operations.withLock {
         state.value =
-            QuoteScreenState(
-                days = result.getOrDefault(emptyList()),
-                loading = false,
-                error = result.isFailure,
-            )
+            withContext(ioDispatcher) {
+                val available = runCatching(::availableQuotes)
+                val days = runCatching {
+                    history.openToday(LocalDate.now()) { available.getOrThrow() }
+                }
+                QuoteScreenState(
+                    days = days.getOrDefault(emptyList()),
+                    loading = false,
+                    error = days.isFailure,
+                    canPickEarlier = !available.getOrNull().isNullOrEmpty(),
+                )
+            }
     }
 
     fun browse(delta: Int) {
-        state.update { current ->
-            current.copy(index = shiftQuoteIndex(current.index, delta, current.days.size))
+        viewModelScope.launch {
+            operations.withLock {
+                val current = state.value
+                val earliest = current.selected
+                state.value =
+                    if (delta < 0 && current.canPickBeforeSelected && earliest != null) {
+                        pickDayBefore(current, earliest)
+                    } else {
+                        val index = shiftQuoteIndex(current.index, delta, current.days.size)
+                        current.copy(index = index, error = false)
+                    }
+            }
         }
     }
+
+    private suspend fun pickDayBefore(
+        current: QuoteScreenState,
+        earliest: DailyQuote,
+    ): QuoteScreenState {
+        val picked =
+            withContext(ioDispatcher) {
+                runCatching { history.openDayBefore(earliest, ::availableQuotes) }
+            }
+        val day = picked.getOrNull()
+        return current.copy(
+            days = listOfNotNull(day) + current.days,
+            error = picked.isFailure,
+            canPickEarlier = day != null || picked.isFailure,
+        )
+    }
+
+    private fun availableQuotes(): List<DecoyQuote> = parseQuotes(quotes.read())
 }
 
 internal class QuoteDraft {

@@ -40,6 +40,7 @@ Line wrap the file at 100 chars.                                              Th
   to fail on some devices.
 - Add workaround for Android failing to restart the VPN app after app upgrade.
 - Show the splash of the chosen app icon when the app starts, instead of the Mullvad logo.
+- Make Previous and Next change the quote from the first day in the Quote of the Day disguise.
 
 
 ## [android/0.1.0] - 2026-12-18
