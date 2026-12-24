@@ -69,6 +69,7 @@ class AppObfuscationTest {
             )
             assertEquals(
                 listOf(
+                    "android.intent.category.DEFAULT",
                     "android.intent.category.LAUNCHER",
                     "android.intent.category.LEANBACK_LAUNCHER",
                 ),
