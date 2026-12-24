@@ -72,7 +72,8 @@ jobs:
           CONTAINER_IMAGE: ${{ needs.prepare.outputs.container_image }}
         run: |
           printf '%s\n' "$CONTAINER_IMAGE" > ./building/android-container-image.txt
-          ./building/container-run.sh android "git config --global --add safe.directory /build && android/scripts/lockfile -u"
+          ./building/container-run.sh android "git config --global --add safe.directory /build && \
+            android/scripts/lockfile -u"
 
       - name: Ensure no changes
         run: |
@@ -98,4 +99,5 @@ jobs:
           CONTAINER_IMAGE: ${{ needs.prepare.outputs.container_image }}
         run: |
           printf '%s\n' "$CONTAINER_IMAGE" > ./building/android-container-image.txt
-          ./building/container-run.sh android "git config --global --add safe.directory /build && android/scripts/lockfile -v"
+          ./building/container-run.sh android "git config --global --add safe.directory /build && \
+            android/scripts/lockfile -v"

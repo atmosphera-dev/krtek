@@ -54,4 +54,5 @@ jobs:
           CONTAINER_IMAGE: ${{ needs.prepare.outputs.container_image }}
         run: |
           printf '%s\n' "$CONTAINER_IMAGE" > ./building/android-container-image.txt
-          ./building/container-run.sh android "git config --global --add safe.directory /build && android/gradlew -p android ktfmtCheck :build-logic:ktfmtCheck --no-daemon"
+          ./building/container-run.sh android "git config --global --add safe.directory /build && \
+            android/gradlew -p android ktfmtCheck :build-logic:ktfmtCheck --no-daemon"
