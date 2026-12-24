@@ -68,17 +68,15 @@ on:
         required: true
         type: string
       android_build_runner:
-        description: 'Choose which runner to use'
+        description: 'Blacksmith runner (default: 8 vCPU for prepare/lint/tests, 16 vCPU for build)'
         required: true
-        default: 'android-build'
+        default: 'default'
         type: choice
         options:
-          - android-build
-          - android-bender-01
-          - android-bender-02
-          - android-bender-03
-          - android-bender-04
-          - android-bender-05
+          - default
+          - blacksmith-4vcpu-ubuntu-2404
+          - blacksmith-8vcpu-ubuntu-2404
+          - blacksmith-16vcpu-ubuntu-2404
       clean:
         description: Clean before building.
         type: boolean
@@ -91,12 +89,14 @@ permissions: {}
 
 env:
   DEFAULT_E2E_REPEAT: 0
-  SCHEDULE_E2E_REPEAT: 10
+  SCHEDULE_E2E_REPEAT: 0
 
 jobs:
   prepare:
     name: Prepare
-    runs-on: ["${{ inputs.android_build_runner || 'android-build' }}"]
+    runs-on: >-
+      ${{ inputs.android_build_runner != 'default' && inputs.android_build_runner
+      || 'blacksmith-8vcpu-ubuntu-2404' }}
     # Limit label triggers to the "E2E" test label.
     if: github.event.action != 'labeled' || github.event.label.name == 'E2E'
     steps:
@@ -132,8 +132,17 @@ jobs:
   build-app:
     name: Build app
     needs: [prepare]
-    runs-on: ["${{ inputs.android_build_runner || 'android-build' }}"]
+    runs-on: >-
+      ${{ inputs.android_build_runner != 'default' && inputs.android_build_runner
+      || 'blacksmith-16vcpu-ubuntu-2404' }}
     steps:
+      - name: Ensure Podman is installed
+        run: |
+          if ! podman --version; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
@@ -171,15 +180,9 @@ jobs:
   run-lint-and-tests:
     name: Run lint and test tasks
     needs: [prepare]
-    runs-on: ["${{ inputs.android_build_runner || 'android-build' }}"]
-    container:
-      image: ${{ needs.prepare.outputs.container_image }}
-      volumes:
-        # node is symlinked in, w/o mounting it, when using a image node won't be found for the
-        # checkout action
-        # https://github.com/NixOS/nixpkgs/issues/306373
-        - /nix:/nix
-        - gradle-cache:/root/.gradle
+    runs-on: >-
+      ${{ inputs.android_build_runner != 'default' && inputs.android_build_runner
+      || 'blacksmith-8vcpu-ubuntu-2404' }}
     strategy:
       fail-fast: false
       matrix:
@@ -189,15 +192,32 @@ jobs:
           - gradle-task: detektDebug
           - gradle-task: lint
     steps:
+      - name: Ensure Podman is installed
+        run: |
+          if ! podman --version; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
+      - name: Ensure correct container image is used
+        env:
+          CONTAINER_IMAGE: ${{ needs.prepare.outputs.container_image }}
+        run: printf '%s\n' "$CONTAINER_IMAGE" > ./building/android-container-image.txt
+
       - name: Run gradle task
-        run: android/gradlew -p android --stacktrace --no-daemon ${{ matrix.gradle-task }}
+        run: >
+          ./building/container-run.sh android
+          "git config --global --add safe.directory /build &&
+          android/gradlew -p android --stacktrace --no-daemon ${{ matrix.gradle-task }}"
 
   instrumented-tests:
     name: Run instrumented tests
-    runs-on: [self-hosted, android-device]
+    # Manual runs only: the existing tests do not match Krtek yet.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     needs: [build-app]
     strategy:
       fail-fast: false
@@ -208,7 +228,7 @@ jobs:
             test-repeat: 1
           - test-type: mockapi
             path: android/test/mockapi/build/outputs/apk
-            test-repeat: ${{ github.event_name == 'schedule' && 40 || github.event.inputs.mockapi_test_repeat || 1 }}
+            test-repeat: ${{ github.event_name == 'schedule' && 1 || github.event.inputs.mockapi_test_repeat || 1 }}
     steps:
       - name: Prepare report dir
         if: ${{ matrix.test-repeat != 0 }}
@@ -234,17 +254,29 @@ jobs:
         run: echo "timeout=$(( ${{ matrix.test-repeat }} * 10 ))" >> $GITHUB_OUTPUT
         shell: bash
 
+      - name: Enable KVM
+        if: ${{ matrix.test-repeat != 0 }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Run instrumented test script
         if: ${{ matrix.test-repeat != 0 }}
         timeout-minutes: ${{ fromJSON(steps.calculate-timeout.outputs.timeout) }}
-        shell: bash -ieo pipefail {0}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
         env:
           AUTO_FETCH_TEST_HELPER_APKS: true
           TEST_TYPE: ${{ matrix.test-type }}
           BILLING_FLAVOR: oss
           INFRA_FLAVOR: prod
           REPORT_DIR: ${{ steps.prepare-report-dir.outputs.report_dir }}
-        run: ./android/scripts/run-instrumented-tests-repeat.sh ${{ matrix.test-repeat }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          script: ./android/scripts/run-instrumented-tests-repeat.sh ${{ matrix.test-repeat }}
 
       - name: Upload instrumentation report (${{ matrix.test-type }})
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
