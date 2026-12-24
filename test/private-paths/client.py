@@ -1,0 +1,353 @@
+"""The client side: Mullvad's daemon, and a stand-in for Krtek's native Linux adapter.
+
+`Krtek` does with `ip`, `nft` and one GotaTun process what the adapter would do
+over netlink. Each protection can be switched off, so a check can prove that it
+would notice the leak.
+"""
+
+import json
+import os
+import pathlib
+import threading
+import time
+
+import net
+from net import sh
+
+HERE = pathlib.Path(__file__).resolve().parent
+BIN = pathlib.Path(os.environ.get("PP_BIN", "/home/tester/work/bin"))
+
+MULLVAD_MARK = 0x6D6F6C65
+MULLVAD_TABLE = 0x6D6F6C65
+MULLVAD_IFACE = "wg0-mullvad"
+KRTEK_TABLE = 0x6B72
+# Set on the nested tunnel's socket. Not Mullvad's mark, so routing sends it into Mullvad.
+NESTED_MARK = 0x6B73
+HOME_IFACE = "home0"
+
+
+class Mullvad:
+    """The real daemon, connected to the stand-in server through its custom relay setting."""
+
+    env = {
+        "MULLVAD_SETTINGS_DIR": net.WORK / "daemon/settings",
+        "MULLVAD_CACHE_DIR": net.WORK / "daemon/cache",
+        "MULLVAD_LOG_DIR": net.WORK / "daemon/log",
+        "MULLVAD_RESOURCE_DIR": net.WORK / "daemon/resources",
+        "MULLVAD_RPC_SOCKET_PATH": net.WORK / "daemon/rpc.sock",
+    }
+
+    def __init__(self, binary="mullvad-daemon", extra_env=None):
+        self.binary, self.extra_env = binary, extra_env or {}
+
+    def start(self):
+        for name, path in self.env.items():
+            (path.parent if name.endswith("PATH") else path).mkdir(parents=True, exist_ok=True)
+        settings = " ".join(f"-E {name}={value}" for name, value in {**self.env, **self.extra_env}.items())
+        sh(f"systemd-run --quiet --collect --unit=pp-daemon {settings} {BIN}/{self.binary} -v --disable-log-to-file")
+        wait_for(lambda: self.cli("status --json", check=False).startswith("{"), 30, "the daemon to answer")
+        self.cli("lan set block")
+        self.cli("lockdown-mode set off")
+        self.cli("auto-connect set off")
+        self.cli("dns set default")
+        self.cli("tunnel set ipv6 on")
+        self.use_relay()
+
+    def stop(self):
+        self.cli("lockdown-mode set off", check=False)
+        self.cli("disconnect --wait", check=False)
+        sh("systemctl stop pp-daemon", check=False)
+
+    def kill(self):
+        sh("systemctl kill --signal=KILL pp-daemon")
+
+    def cli(self, arguments, check=True, stdin=None):
+        settings = " ".join(f"{name}={value}" for name, value in self.env.items())
+        return sh(f"{settings} timeout 40 {BIN}/mullvad {arguments}", check, stdin)
+
+    def use_relay(self, host=net.MULLVAD_ENDPOINT):
+        private, _ = net.key("client-mullvad")
+        self.cli(
+            f"relay set custom {host} {net.WG_PORT} {net.key('pp-mullvad')[1]} {' '.join(net.MULLVAD_CLIENT)}"
+            f" --v4-gateway {net.MULLVAD_GW4} --v6-gateway {net.MULLVAD_GW6}",
+            stdin=private + "\n",
+        )
+
+    def state(self):
+        try:
+            return json.loads(self.cli("status --json", check=False))["state"]
+        except (ValueError, KeyError):
+            return "unknown"
+
+    def wait(self, state, seconds=40):
+        wait_for(lambda: self.state() == state, seconds, f"Mullvad to be {state}")
+
+    def connect(self):
+        self.use_relay()
+        self.cli("connect")
+        self.wait("connected")
+
+    def disconnect(self):
+        self.cli("disconnect")
+        self.wait("disconnected")
+
+    def block(self):
+        """The error state: a relay name that cannot be resolved."""
+        self.use_relay("unresolvable.invalid")
+        self.cli("connect")
+        self.wait("error")
+
+    def enter(self, state):
+        {"connected": self.connect, "disconnected": self.disconnect, "error": self.block}[state]()
+
+
+def wait_for(condition, seconds, what):
+    end = time.time() + seconds
+    while time.time() < end:
+        if condition():
+            return
+        time.sleep(0.1)
+    raise TimeoutError(f"gave up waiting for {what}")
+
+
+def elements(ranges):
+    return "{ " + ", ".join(ranges) + " }"
+
+
+class Krtek:
+    """Applies one complete plan. Every attribute is an input the shared interface has to carry."""
+
+    def __init__(self):
+        self.path = "direct"  # or "nested": through Mullvad
+        self.ranges4, self.ranges6 = net.HOME_RANGES4, net.HOME_RANGES6
+        self.unreachable = True  # routes that stay when the interface is gone
+        self.firewall = True  # Krtek's own table
+        self.nested_guard = True  # nested outer packets may only leave through Mullvad
+        self.block_before_reroute = True  # the half in the output hook, which can tell the app
+        self.block_after_reroute = True  # the half in postrouting, which knows the final interface
+        self.mark_replies = True  # reverse path: mark the server's replies like Mullvad does
+        self.skip_excluded = False  # "Excluded apps skip local rules"
+        self.rule_skips_mark = None  # routing rule ignores Mullvad's mark; None: as skip_excluded
+        self.openings = "rules"  # in Mullvad's table: "rules", "ctmark" or None
+        self.skip_openings = ()  # leave these out, to learn which are required
+        self.local = []  # [(interface, address range)] allowed Local rules
+        self.local_ranges = []  # every range a Local rule names, on any network
+        self.mtu = None
+        self.forwarder_upstream = []  # [(interface, resolver)] the DNS forwarder may use
+        self._watch = None
+
+    # WireGuard
+
+    def mark(self):
+        return MULLVAD_MARK if self.path == "direct" else NESTED_MARK
+
+    def start_engine(self):
+        private, _ = net.key("client-home")
+        spec = f"{HOME_IFACE},{private},{net.key('pp-home')[1]},{net.HOME_ENDPOINT}:{net.WG_PORT},{self.mark()}"
+        sh(f"systemd-run --quiet --collect --unit=pp-engine {BIN}/private-paths-engine {spec}")
+        wait_for(lambda: pathlib.Path(f"/sys/class/net/{HOME_IFACE}").exists(), 5, HOME_IFACE)
+        self.configure_interface()
+
+    def configure_interface(self):
+        # 1500 minus IPv4 and WireGuard headers; nested loses both again on Mullvad's 1380.
+        mtu = self.mtu or (1420 if self.path == "direct" else 1320)
+        sh(f"ip link set {HOME_IFACE} mtu {mtu} up")
+        for address, prefix in zip(net.HOME_CLIENT, (32, 128)):
+            sh(f"ip addr replace {address}/{prefix} dev {HOME_IFACE}")
+        # Nothing may ask this interface for names or advertise on it.
+        sh(f"sysctl -qw net.ipv6.conf.{HOME_IFACE}.accept_ra=0")
+
+    def stop_engine(self):
+        sh("systemctl stop pp-engine", check=False)
+
+    def kill_engine(self):
+        sh("systemctl kill --signal=KILL pp-engine")
+
+    # Routing
+
+    def apply_rules(self):
+        """Put Krtek's rule ahead of Mullvad's.
+
+        Without a priority the kernel places a rule before all but `local`, which is
+        what Mullvad relies on too. So whoever is added last wins, and this must run
+        after every time Mullvad creates its rules.
+        """
+        skips = self.skip_excluded if self.rule_skips_mark is None else self.rule_skips_mark
+        selector = f"not fwmark {MULLVAD_MARK}" if skips else ""
+        for family in ("-4", "-6"):
+            old = sh(f"ip {family} rule show table {KRTEK_TABLE}").splitlines()
+            sh(f"ip {family} rule add {selector} table {KRTEK_TABLE}")
+            for line in old:
+                sh(f"ip {family} rule del priority {line.split(':')[0]} table {KRTEK_TABLE}")
+
+    def apply_routes(self):
+        source4, source6 = net.HOME_CLIENT
+        for family, source, ranges in (("-4", source4, self.ranges4), ("-6", source6, self.ranges6)):
+            for prefix in ranges:
+                if self.unreachable:
+                    sh(f"ip {family} route replace unreachable {prefix} table {KRTEK_TABLE} metric 4096")
+                sh(f"ip {family} route replace {prefix} dev {HOME_IFACE} src {source} table {KRTEK_TABLE} metric 10")
+
+    # Firewall
+
+    def table(self):
+        """Krtek's own table: it only ever narrows what may leave."""
+        home4, home6 = elements(self.ranges4), elements(self.ranges6)
+        excluded = f"ct mark {net.MULLVAD_EXCLUDED_CT_MARK} accept" if self.skip_excluded else ""
+        block = f"""
+            {excluded}
+            ip daddr {home4} oifname != "{HOME_IFACE}" counter VERDICT
+            ip6 daddr {home6} oifname != "{HOME_IFACE}" counter VERDICT
+        """
+        if self.nested_guard:
+            block = f'meta mark {NESTED_MARK} oifname != "{MULLVAD_IFACE}" counter VERDICT\n' + block
+        allowed = "".join(f'oifname "{iface}" ip daddr {prefix} accept\n' for iface, prefix in self.local)
+        if self.local_ranges:
+            # The forwarder's marked queries may still reach this network's own resolver.
+            block = (
+                f"{allowed} meta mark {MULLVAD_MARK} meta l4proto {{ tcp, udp }} th dport 53 accept\n"
+                f"ip daddr {elements(self.local_ranges)} counter VERDICT\n"
+            ) + block
+        replies = ""
+        if self.mark_replies and self.path == "direct":
+            replies = f"ip saddr {net.HOME_ENDPOINT} udp sport {net.WG_PORT} meta mark set {MULLVAD_MARK}"
+        ctmark = ""
+        if self.openings == "ctmark":
+            ctmark = f"""
+              oifname "{HOME_IFACE}" ct mark set {net.MULLVAD_EXCLUDED_CT_MARK}
+              ip daddr {net.HOME_ENDPOINT} udp dport {net.WG_PORT} meta mark {MULLVAD_MARK} ct mark set {net.MULLVAD_EXCLUDED_CT_MARK}
+            """
+        late = block.replace("VERDICT", "drop") if self.block_after_reroute else ""
+        rejected = block.replace("VERDICT", "reject") if self.block_before_reroute else ""
+        return f"""
+          table inet krtek {{
+            chain replies {{ type filter hook prerouting priority mangle; policy accept; {replies} }}
+            chain openings {{ type filter hook output priority mangle + 1; policy accept; {ctmark} }}
+            chain output {{ type filter hook output priority filter; policy accept;
+              oifname "lo" accept
+              {rejected}
+            }}
+            chain forward {{ type filter hook forward priority filter; policy accept;
+              {rejected}
+            }}
+            chain leaving {{ type filter hook postrouting priority srcnat - 10; policy accept;
+              oifname "lo" accept
+              {late}
+            }}
+          }}"""
+
+    def apply_firewall(self):
+        """Replace the table in one transaction, so there is no moment without it."""
+        if self.firewall:
+            sh("nft -f -", stdin="table inet krtek {}\ndelete table inet krtek\n" + self.table())
+
+    def opening_rules(self):
+        """What Mullvad's table has to accept, by name."""
+        endpoint, port = net.HOME_ENDPOINT, net.WG_PORT
+        rules = {
+            "home-out": f'output oifname "{HOME_IFACE}"',
+            "home-in": f'input iifname "{HOME_IFACE}" ct state established,related',
+        }
+        if self.path == "direct":
+            rules["carrier-out"] = f"output ip daddr {endpoint} udp dport {port} meta mark {MULLVAD_MARK}"
+            rules["carrier-in"] = f"input ip saddr {endpoint} udp sport {port} ct state established"
+        for number, (iface, prefix) in enumerate(self.local):
+            rules[f"local-out-{number}"] = f'output oifname "{iface}" ip daddr {prefix}'
+            rules[f"local-in-{number}"] = f'input iifname "{iface}" ip saddr {prefix} ct state established,related'
+        for number, (iface, resolver) in enumerate(self.forwarder_upstream):
+            for proto in ("udp", "tcp"):
+                rules[f"dns-{proto}-{number}"] = f'output oifname "{iface}" ip daddr {resolver} {proto} dport 53'
+        return {name: rule for name, rule in rules.items() if name not in self.skip_openings}
+
+    def apply_openings(self):
+        """Insert at the top, so ahead of Mullvad's DNS block. Does nothing without its table."""
+        listing = sh("nft -a list table inet mullvad", check=False)
+        if not listing or self.openings != "rules":
+            return
+        stale, chain = [], None
+        for line in listing.splitlines():
+            words = line.split()
+            if words[:1] == ["chain"]:
+                chain = words[1]
+            elif 'comment "krtek' in line:
+                stale.append(f"delete rule inet mullvad {chain} handle {words[-1]}")
+        fresh = [
+            f'insert rule inet mullvad {rule.split(" ", 1)[0]} {rule.split(" ", 1)[1]} accept comment "krtek {name}"'
+            for name, rule in self.opening_rules().items()
+        ]
+        sh("nft -f -", stdin="\n".join(stale + fresh) + "\n")
+
+    def in_step(self):
+        """Whether Krtek's rule is first and its openings are in Mullvad's current table."""
+        rules = sh("ip -4 rule show").splitlines()
+        mullvad = [at for at, line in enumerate(rules) if "suppress_prefixlength" in line or str(MULLVAD_TABLE) in line]
+        ours = [at for at, line in enumerate(rules) if f"lookup {KRTEK_TABLE}" in line]
+        ordered = not mullvad or (ours and ours[0] < min(mullvad))
+        table = sh("nft list table inet mullvad", check=False)
+        opened = not table or self.openings != "rules" or 'comment "krtek' in table
+        return ordered, opened
+
+    def follow_mullvad(self):
+        """Stand in for the hook that would apply both in Mullvad's own step."""
+        stop = threading.Event()
+
+        def run():
+            while not stop.wait(0.1):
+                try:
+                    ordered, opened = self.in_step()
+                    if not ordered:
+                        self.apply_rules()
+                    if not opened:
+                        self.apply_openings()
+                except RuntimeError:
+                    pass  # Mullvad replaced its table underneath; look again.
+
+        self._watch = (stop, threading.Thread(target=run, daemon=True))
+        self._watch[1].start()
+
+    def stop_following(self):
+        if self._watch:
+            self._watch[0].set()
+            self._watch[1].join()
+            self._watch = None
+
+    # Plan lifecycle
+
+    def up(self):
+        """Block first, then open: no step leaves a range unprotected."""
+        self.apply_firewall()
+        for family, ranges in (("-4", self.ranges4), ("-6", self.ranges6)):
+            for prefix in ranges if self.unreachable else []:
+                sh(f"ip {family} route replace unreachable {prefix} table {KRTEK_TABLE} metric 4096")
+        self.apply_rules()
+        self.start_engine()
+        self.apply_routes()
+        self.apply_openings()
+        wait_for(lambda: "handshake_age=Some" in sh("journalctl -u pp-engine -n 5 -o cat --no-pager", check=False)
+                 or carrier_up(), 10, "the home handshake") if self.expect_handshake() else None
+
+    def expect_handshake(self):
+        return not self.skip_openings and self.openings and self.mark_replies
+
+    def refresh(self):
+        """Apply the current plan again after an input changed."""
+        self.apply_firewall()
+        self.apply_rules()
+        self.apply_openings()
+
+    def down(self):
+        self.stop_following()
+        self.stop_engine()
+        for family in ("-4", "-6"):
+            for line in sh(f"ip {family} rule show table {KRTEK_TABLE}").splitlines():
+                sh(f"ip {family} rule del priority {line.split(':')[0]} table {KRTEK_TABLE}", check=False)
+            sh(f"ip {family} route flush table {KRTEK_TABLE}", check=False)
+        self.openings, self.skip_openings, saved = "rules", tuple(self.opening_rules()), (self.openings, self.skip_openings)
+        self.apply_openings()  # removes the stale ones and adds none
+        self.openings, self.skip_openings = saved
+        sh("nft delete table inet krtek", check=False)
+
+
+def carrier_up():
+    """The keepalive is one second, so a working tunnel answers a ping at once."""
+    return "1 received" in sh(f"ping -c1 -W1 {net.HOME_DEVICE4}", check=False)

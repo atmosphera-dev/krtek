@@ -1,0 +1,15 @@
+[package]
+name = "private-paths-engine"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Test-only process that runs one or more GotaTun devices"
+
+[dependencies]
+# Keep in step with the version in the repository's Cargo.toml.
+gotatun = { version = "=0.9.0", default-features = false, features = ["aws-lc-rs", "device", "tun"] }
+base64 = "0.22"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }
+
+# Not part of the product workspace.
+[workspace]
