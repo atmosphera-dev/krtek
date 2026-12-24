@@ -2,9 +2,7 @@ package net.mullvad.mullvadvpn.talpid
 
 import android.app.Activity
 import android.app.Instrumentation
-import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -27,8 +25,6 @@ import java.util.concurrent.LinkedBlockingQueue
 import net.mullvad.mullvadvpn.app.MainActivity
 import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.NotesDatabase
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscation
-import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscationRepository
-import net.mullvad.mullvadvpn.lib.model.PackageName
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -46,22 +42,8 @@ class NotesDecoyInstrumentedTest {
     private fun notesActionKeepsDraft(actionLabel: Int) = runEmptyComposeUiTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        val packageManager = context.packageManager
-        val repository = AppObfuscationRepository(packageManager, PackageName(context.packageName))
-        val original = repository.currentAppObfuscation.value
-        val aliasSettings =
-            AppObfuscation.entries
-                .map { ComponentName(context.packageName, it.className) }
-                .associateWith(packageManager::getComponentEnabledSetting)
-        val launcher =
-            Intent(Intent.ACTION_MAIN).apply {
-                component = ComponentName(context.packageName, AppObfuscation.NOTES.className)
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-
-        try {
-            instrumentation.runOnMainSync { repository.setAppObfuscation(AppObfuscation.NOTES) }
+        val launcher = disguiseLauncher(context, AppObfuscation.NOTES)
+        withDisguise(AppObfuscation.NOTES) {
             NotesDatabase(context).use { database ->
                 withRejectedNote(database) { noteId, allowWrite ->
                     ActivityScenario.launch<MainActivity>(launcher).use {
@@ -71,20 +53,6 @@ class NotesDecoyInstrumentedTest {
                             noteId,
                             actionLabel,
                             allowWrite,
-                        )
-                    }
-                }
-            }
-        } finally {
-            instrumentation.runOnMainSync {
-                try {
-                    repository.setAppObfuscation(original)
-                } finally {
-                    aliasSettings.forEach { (alias, state) ->
-                        packageManager.setComponentEnabledSetting(
-                            alias,
-                            state,
-                            PackageManager.DONT_KILL_APP,
                         )
                     }
                 }

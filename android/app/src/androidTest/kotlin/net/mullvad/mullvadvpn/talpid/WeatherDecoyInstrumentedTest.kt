@@ -1,8 +1,6 @@
 package net.mullvad.mullvadvpn.talpid
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.ParcelFileDescriptor
@@ -27,10 +25,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import net.mullvad.mullvadvpn.app.MainActivity
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscation
-import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscationRepository
 import net.mullvad.mullvadvpn.lib.grpc.ManagementService
 import net.mullvad.mullvadvpn.lib.model.DisconnectReason
-import net.mullvad.mullvadvpn.lib.model.PackageName
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.talpid.util.NetworkEvent
@@ -45,19 +41,9 @@ import org.koin.core.context.GlobalContext
 class WeatherDecoyInstrumentedTest {
     @Test
     fun weatherLauncherShowsForecastOptionsAndRelocksRealSettingsOnStop() = runEmptyComposeUiTest {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val context = instrumentation.targetContext
-        val repository =
-            AppObfuscationRepository(context.packageManager, PackageName(context.packageName))
-        val original = repository.currentAppObfuscation.value
-        try {
-            instrumentation.runOnMainSync { repository.setAppObfuscation(AppObfuscation.WEATHER) }
-            val launcher =
-                Intent(Intent.ACTION_MAIN).apply {
-                    component = ComponentName(context.packageName, AppObfuscation.WEATHER.className)
-                    addCategory(Intent.CATEGORY_LAUNCHER)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val launcher = disguiseLauncher(context, AppObfuscation.WEATHER)
+        withDisguise(AppObfuscation.WEATHER) {
             ActivityScenario.launch<MainActivity>(launcher).use { scenario ->
                 val gear = "decoy-settings-gear"
                 awaitTag(gear)
@@ -86,8 +72,6 @@ class WeatherDecoyInstrumentedTest {
                 awaitTag(gear)
                 onNodeWithText(context.getString(R.string.app_name_weather)).assertIsDisplayed()
             }
-        } finally {
-            instrumentation.runOnMainSync { repository.setAppObfuscation(original) }
         }
     }
 
