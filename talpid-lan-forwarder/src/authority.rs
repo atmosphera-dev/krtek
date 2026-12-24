@@ -86,9 +86,14 @@ impl ReceiveScope {
         // fixed identity/weak-registration node. Never stores a cloned rule list.
         let charge = buffers.try_reserve(1024).map_err(|_| Refused::Full)?;
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        let id = NEXT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
-            .map_err(|_| Refused::Full)?;
+        let mut id = NEXT.load(Ordering::Relaxed);
+        loop {
+            let next = id.checked_add(1).ok_or(Refused::Full)?;
+            match NEXT.compare_exchange_weak(id, next, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => break,
+                Err(actual) => id = actual,
+            }
+        }
         Ok(Self(Arc::new(ReceiveState {
             id,
             source,

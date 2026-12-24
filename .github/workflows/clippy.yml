@@ -45,7 +45,7 @@ jobs:
     name: Clippy linting, desktop
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, blacksmith-6vcpu-macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       # By default, the longest path a filename can have in git on Windows is 260 character.

@@ -21,6 +21,8 @@
 //! reserves fixed per-flow ingress/ring/task credit; output and capture working
 //! space are precharged separately so earlier flows can progress under pressure.
 
+#![cfg(any(target_os = "android", target_os = "linux"))]
+
 pub mod authority;
 #[cfg(feature = "r06-diagnostics")]
 pub mod diagnostics;

@@ -16,8 +16,16 @@ mod dns;
 pub mod exception_logging;
 mod geoip;
 mod leak_checker;
+#[cfg(any(target_os = "android", target_os = "linux"))]
 mod local_delivery;
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "linux")),
+    path = "local_network_inert.rs"
+)]
 mod local_network;
+mod local_network_common;
+#[cfg(all(test, target_os = "linux"))]
+mod local_network_inert;
 pub mod logging;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -29,6 +37,7 @@ pub mod runtime;
 pub mod settings;
 pub mod shutdown;
 #[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 mod split_dns;
 mod target_state;
 mod tunnel;
@@ -921,7 +930,7 @@ impl Daemon {
             &settings.local_network_access,
             #[cfg(target_os = "android")]
             Some(config.android_context.local_network.clone()),
-            #[cfg(not(target_os = "android"))]
+            #[cfg(target_os = "linux")]
             None,
             #[cfg(target_os = "android")]
             Arc::new(
@@ -933,6 +942,7 @@ impl Daemon {
 
         // Publish policy revocation before any asynchronous/generic settings
         // listener can coalesce changes into a read of the final policy.
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         local_network.observe_settings(&mut settings);
 
         #[cfg(target_os = "android")]
@@ -1317,9 +1327,7 @@ impl Daemon {
         #[cfg(target_os = "android")]
         self.retire_geoip_route();
         self.local_network.begin_shutdown();
-        if self.local_network.broker().snapshot().mode
-            == talpid_tunnel::packet_attachment::AttachmentMode::ManagedRequired
-        {
+        if self.local_network.uses_managed_transport() {
             // Wake pending configuration before joining queued TSM work. No
             // actor may depend on the daemon's stopped event loop for progress.
             if let Err(error) = self

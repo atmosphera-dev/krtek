@@ -243,8 +243,13 @@ impl SettingsPersister {
         }
         let id = profile.id;
         self.finish_home_retirement(vault).await?;
-        Self::save_bytes(self.home_retirement_path(), id.as_bytes()).await?;
-        self.sync_home_settings_directory().await?;
+        #[cfg(windows)]
+        replace_home_file_durably(&self.home_retirement_path(), id.as_bytes().to_vec()).await?;
+        #[cfg(not(windows))]
+        {
+            Self::save_bytes(self.home_retirement_path(), id.as_bytes()).await?;
+            self.sync_home_settings_directory().await?;
+        }
         self.update(|settings| settings.local_network_access.home_tunnels.clear())
             .await?;
         self.finish_home_retirement(vault).await
@@ -272,10 +277,26 @@ impl SettingsPersister {
         if !has_profile(&self.settings.local_network_access) {
             // Check disk independently: startup may have substituted defaults
             // after a read error. Never erase on that evidence alone.
-            if has_profile(&Self::load_from_file(&self.path).await?.local_network_access) {
-                return Ok(());
+            #[cfg(not(windows))]
+            {
+                if has_profile(&Self::load_from_file(&self.path).await?.local_network_access) {
+                    return Ok(());
+                }
+                self.sync_home_settings_directory().await?;
             }
-            self.sync_home_settings_directory().await?;
+            #[cfg(windows)]
+            {
+                let bytes = fs::read(&self.path)
+                    .await
+                    .map_err(|error| Error::ReadError(self.path.display().to_string(), error))?;
+                if has_profile(&Self::load_from_bytes(&bytes)?.local_network_access) {
+                    return Ok(());
+                }
+                // We are the sole settings writer. Replacing these exact bytes
+                // makes the observed removal durable without publishing again
+                // or dropping unknown fields.
+                replace_home_file_durably(&self.path, bytes).await?;
+            }
             vault.retire_profile(id)?;
             fs::remove_file(&path)
                 .await
@@ -288,12 +309,93 @@ impl SettingsPersister {
         self.path.with_file_name("home-tunnel-retirement")
     }
 
+    #[cfg(not(windows))]
     async fn sync_home_settings_directory(&self) -> Result<(), Error> {
         let path = self.path.parent().expect("settings directory");
         async { tokio::fs::File::open(path).await?.sync_all().await }
             .await
             .map_err(|error| Error::WriteError(path.display().to_string(), error))
     }
+}
+
+/// Sync and close a sibling temp before replacing the destination on Windows.
+/// Microsoft's [`MoveFileExW` flag contract] states that `MOVEFILE_WRITE_THROUGH`
+/// waits until the file is moved on disk. This is a write-through replacement,
+/// not a Unix-style directory sync; no copy fallback is allowed.
+///
+/// [`MoveFileExW` flag contract]: https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw
+#[cfg(all(windows, test))]
+async fn replace_home_file_durably(path: &std::path::Path, bytes: Vec<u8>) -> Result<(), Error> {
+    use std::{
+        fs::{self, OpenOptions},
+        io::{self, Write},
+        os::windows::ffi::OsStrExt,
+        path::Path,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    };
+
+    let destination = path.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let basename = destination.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "missing destination basename")
+        })?;
+        // Canonicalize only the parent: the destination need not exist, and
+        // the absolute extended-length path can be passed directly to Win32.
+        let parent = destination
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .canonicalize()?;
+        let temp = parent.join(format!(".home-retirement-{}.tmp", Uuid::new_v4()));
+        let encode_path = |path: &Path| {
+            let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+            if wide.contains(&0) {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "NUL in path"));
+            }
+            wide.push(0);
+            Ok(wide)
+        };
+        let destination_wide = encode_path(&parent.join(basename))?;
+        let temp_wide = encode_path(&temp)?;
+
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        let synced = file.write_all(&bytes).and_then(|()| file.sync_all());
+        drop(file);
+        let result = synced.and_then(|()| {
+            // SAFETY: Both paths are NUL-terminated UTF-16 buffers with no
+            // embedded NUL and are live for the duration of the call.
+            let moved = unsafe {
+                MoveFileExW(
+                    temp_wide.as_ptr(),
+                    destination_wide.as_ptr(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+                )
+            };
+            if moved == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+        // Only clean up after create_new proved we created this file.
+        if result.is_err()
+            && let Err(error) = fs::remove_file(&temp)
+        {
+            log::warn!(
+                "Failed to remove Home retirement temp {}: {error}",
+                temp.display()
+            );
+        }
+        result
+    })
+    .await
+    .map_err(io::Error::other)
+    .flatten()
+    .map_err(|error| Error::WriteError(path.display().to_string(), error))
 }
 
 #[cfg(test)]
@@ -420,6 +522,34 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn home_tunnel_windows_durable_replace_creates_replaces_and_cleans_up() {
+        let work = TestSettingsDir::new();
+        let path = work.0.join("réglages.json");
+        let original = b"original";
+        replace_home_file_durably(&path, original.to_vec())
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+
+        let replacement = b"\x00new\xff";
+        replace_home_file_durably(&path, replacement.to_vec())
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), replacement);
+
+        let blocked = work.0.join("blocked");
+        std::fs::create_dir(&blocked).unwrap();
+        assert!(matches!(
+            replace_home_file_durably(&blocked, b"not a directory".to_vec()).await,
+            Err(Error::WriteError(..))
+        ));
+        assert!(blocked.is_dir());
+        assert_eq!(std::fs::read(&path).unwrap(), replacement);
+        assert_eq!(std::fs::read_dir(&work.0).unwrap().count(), 2);
     }
 
     async fn install_profile(settings: &mut SettingsPersister, vault: &FakeVault) -> CredentialRef {

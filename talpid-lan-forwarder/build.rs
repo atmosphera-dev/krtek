@@ -1,16 +1,22 @@
-use std::{fs, path::Path};
+use std::{env, fs, path::Path};
 
 fn main() {
+    let target_os = env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not set");
+    if !matches!(target_os.as_str(), "android" | "linux") {
+        return;
+    }
+
     let native = Path::new("native");
     let mut build = cc::Build::new();
     build
         .include(native)
         .include(native.join("vendor/lwip/src/include"))
         .file(native.join("krtek_lwip.c"))
-        .flag_if_supported("-std=c11")
+        .std("c11")
         .flag_if_supported("-fvisibility=hidden")
         .flag_if_supported("-ffunction-sections")
         .flag_if_supported("-fdata-sections")
+        .flag_if_supported("-fno-common")
         // Stock ND retains unused declarations when SLAAC/RS are disabled.
         // The standalone native gate checks the port with strict warnings.
         .flag_if_supported("-Wno-unused-parameter")

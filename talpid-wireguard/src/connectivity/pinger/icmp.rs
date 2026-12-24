@@ -209,7 +209,7 @@ fn construct_icmpv4_packet_inner(
 
 /// The managed source owns the sole socket and its prepaid backing. A random
 /// attempt secret plus a non-repeating counter identifies only private probes.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) struct SmoltcpPinger {
     socket: Option<talpid_netstack::smoltcp_network::SmoltcpIcmpSocket>,
     gateway: Ipv4Addr,
@@ -218,7 +218,7 @@ pub(crate) struct SmoltcpPinger {
     counter: u64,
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 impl SmoltcpPinger {
     pub(crate) fn new(
         socket: Option<talpid_netstack::smoltcp_network::SmoltcpIcmpSocket>,
@@ -236,7 +236,7 @@ impl SmoltcpPinger {
     }
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 #[async_trait::async_trait]
 impl super::Pinger for SmoltcpPinger {
     async fn send_icmp(&mut self) -> Result<()> {

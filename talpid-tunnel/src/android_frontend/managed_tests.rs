@@ -730,13 +730,7 @@ async fn unsupported_capture_formats_never_admit_packets_and_retain_failed_relea
             let authority = Arc::new(Authority::default());
             let (address, mut hits, echo) = udp_echo(false).await;
             let request = Flow {
-                source: if secured {
-                    "172.27.1.1:48500"
-                } else {
-                    "172.27.1.1:48500"
-                }
-                .parse()
-                .unwrap(),
+                source: "172.27.1.1:48500".parse().unwrap(),
                 destination: address,
                 transport: Transport::Udp,
             };

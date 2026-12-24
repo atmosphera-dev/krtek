@@ -84,7 +84,7 @@ jobs:
           max_size: ${{ env.MAX_BINARY_SIZE }}
 
   build-macos:
-    runs-on: macos-latest
+    runs-on: blacksmith-6vcpu-macos-latest
     env:
       # If the file is larger than this, a regression has probably been introduced.
       # You should think twice before increasing this limit.

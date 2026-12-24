@@ -1,7 +1,7 @@
 mod icmp;
 
 pub use icmp::Error;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) use icmp::SmoltcpPinger;
 
 /// Trait for sending ICMP requests to get some traffic from a remote server

@@ -85,11 +85,11 @@ hickory-net = { version = "0.26.1", default-features = false, features = ["tokio
 hickory-proto = "0.26.2"
 hickory-resolver = { version = "0.26.1", default-features = false, features = ["tokio"] }
 hickory-server = { version = "0.26.1", features = ["resolver"] }
-idna = "1.1.0"
 hyper-util = { version = "0.1.8", features = [
   "client",
   "tokio",
 ] }
+idna = "1.1.0"
 insta = { version = "1.42", features = ["yaml"] }
 ipnetwork = "0.21.1"
 itertools = "0.14"

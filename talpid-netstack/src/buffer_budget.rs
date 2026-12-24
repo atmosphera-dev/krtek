@@ -44,13 +44,21 @@ impl BufferBudget {
         self.0.limit
     }
     pub fn reserve(&self, bytes: usize) -> Result<BufferCharge, RelayFlowError> {
-        self.0
-            .used
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |used| {
-                used.checked_add(bytes).filter(|next| *next <= self.0.limit)
-            })
-            .map_err(|_| RelayFlowError::Full)?;
-        Ok(BufferCharge::new(self.0.clone(), bytes))
+        let mut used = self.0.used.load(Ordering::Acquire);
+        loop {
+            let next = used
+                .checked_add(bytes)
+                .filter(|next| *next <= self.0.limit)
+                .ok_or(RelayFlowError::Full)?;
+            match self
+                .0
+                .used
+                .compare_exchange_weak(used, next, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => return Ok(BufferCharge::new(self.0.clone(), bytes)),
+                Err(actual) => used = actual,
+            }
+        }
     }
 }
 impl BufferCharge {

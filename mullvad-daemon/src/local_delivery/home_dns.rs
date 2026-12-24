@@ -2,7 +2,7 @@
 //! No resolver selection, fallback or ordinary physical bypass lives here.
 
 use super::*;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 use mullvad_types::settings::local_network_access::split_dns::{
     SplitDnsPathMode, TunnelDnsAssociation, resolve_effective_split_dns_mode,
 };
@@ -14,14 +14,16 @@ use talpid_types::relay_flow::RelaySources;
 pub(crate) struct DnsInput {
     matcher: Arc<SuffixMatcher>,
     scope: ReceiveScope,
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     mullvad: bool,
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     system: bool,
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     tunnel: Option<(SplitDnsPathMode, TunnelDnsAssociation, IpAddr)>,
 }
 
 impl DnsInput {
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) fn tunnel(&self) -> Option<(SplitDnsPathMode, TunnelDnsAssociation, IpAddr)> {
         self.tunnel
     }
@@ -34,22 +36,23 @@ impl DnsInput {
         &self.scope
     }
 
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) fn mullvad_allowed(&self) -> bool {
         self.mullvad && self.scope.current()
     }
 
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) fn system_allowed(&self) -> bool {
         self.system && self.scope.current()
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "android", target_os = "linux")))]
     pub(crate) fn for_test(matcher: SuffixMatcher, scope: ReceiveScope) -> Self {
         Self {
             matcher: Arc::new(matcher),
             scope,
             mullvad: false,
             system: false,
-            #[cfg(any(target_os = "android", test))]
             tunnel: None,
         }
     }
@@ -151,6 +154,7 @@ impl DeliveryAuthority {
         self.admit_dns_input(source, resolver, buffers, false)
     }
 
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) fn managed_home_dns_input(
         &self,
         source: IpAddr,
@@ -199,7 +203,7 @@ impl DeliveryAuthority {
             }
             None => return Err(Refused::Denied),
         };
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
         let tunnel = {
             let policy = &inputs.policy.split_dns;
             resolve_effective_split_dns_mode(policy)
@@ -212,9 +216,11 @@ impl DeliveryAuthority {
             return Ok(DnsInput {
                 matcher,
                 scope,
+                #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
                 mullvad: inputs.dns_mullvad,
+                #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
                 system: inputs.dns_system,
-                #[cfg(any(target_os = "android", test))]
+                #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
                 tunnel,
             });
         }
@@ -238,13 +244,16 @@ impl DeliveryAuthority {
         Ok(DnsInput {
             matcher,
             scope,
+            #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
             mullvad: inputs.dns_mullvad,
+            #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
             system: inputs.dns_system,
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
             tunnel,
         })
     }
 
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) fn dns_enabled(&self) -> bool {
         self.inputs.read().unwrap().policy.split_dns.enabled
     }

@@ -6,28 +6,36 @@ description = "Library for creating tunnel devices and interfacing with various 
 repository.workspace = true
 license.workspace = true
 
-[features]
-r06-diagnostics = ["talpid-lan-forwarder/r06-diagnostics"]
-
 [dependencies]
 cfg-if = "1.0"
 futures = { workspace = true }
 ipnetwork = { workspace = true }
 log = { workspace = true }
-talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
-talpid-netstack = { path = "../talpid-netstack" }
 talpid-routing = { path = "../talpid-routing" }
 talpid-types = { path = "../talpid-types" }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["fs", "process", "rt-multi-thread", "net", "sync", "time", "macros"] }
-
-socket2 = { workspace = true }
-smoltcp = { version = "0.13", default-features = false, features = [
-  "medium-ip", "proto-ipv4", "proto-ipv6", "socket-tcp", "std",
+tokio = { workspace = true, features = [
+  "fs",
+  "macros",
+  "net",
+  "process",
+  "rt-multi-thread",
+  "sync",
+  "time"
 ] }
 
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
 nix = { workspace = true, features = ["fs"] }
+smoltcp = { version = "0.13", default-features = false, features = [
+  "medium-ip",
+  "proto-ipv4",
+  "proto-ipv6",
+  "socket-tcp",
+  "std",
+] }
+socket2 = { workspace = true }
+talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
+talpid-netstack = { path = "../talpid-netstack" }
 
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
 nix = { workspace = true, features = ["socket"] }
@@ -56,6 +64,9 @@ features = [
   "Win32_NetworkManagement_Ndis",
   "Win32_Networking_WinSock",
 ]
+
+[features]
+r06-diagnostics = ["talpid-lan-forwarder/r06-diagnostics"]
 
 [lints]
 workspace = true
