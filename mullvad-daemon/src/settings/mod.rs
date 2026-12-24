@@ -1025,56 +1025,12 @@ mod test {
         .await;
         assert!(recovered.should_save);
         assert!(recovered.settings.lockdown_mode);
-        let feed = talpid_types::local_network::LocalNetworkFeed::new(7);
-        let demands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let recorded = demands.clone();
-        let observed_feed = std::sync::Arc::downgrade(&feed);
-        feed.observe_policy_demand(std::sync::Arc::new(move |sequence, wanted| {
-            recorded.lock().unwrap().push((sequence, wanted));
-            observed_feed.upgrade().unwrap().publish(
-                7,
-                talpid_types::local_network::LocalNetworkSnapshot {
-                    sequence: sequence + 1,
-                    observer_running: wanted,
-                    ..Default::default()
-                },
-            );
-        }));
-        let mut runtime = crate::local_network::LocalNetworkRuntime::new(
-            &LocalNetworkAccess::default(),
-            Some(feed),
-        );
         let mut valid = original.local_network_access.clone();
         valid.enabled = true;
         valid.rules[0].name = "Local".into();
         valid.rules[0].cidrs = vec!["192.168.240.0/28".parse().unwrap()];
-        let phase = crate::local_network::TunnelPhase::Disconnected;
-        let target = mullvad_types::states::TargetState::Unsecured;
-        runtime.update(&valid, target, phase).await;
-        assert!(runtime.status().observer_available);
-        valid.enabled = false;
-        runtime.update(&valid, target, phase).await;
-        assert!(!runtime.status().observer_available);
-        runtime
-            .update(
-                &LocalNetworkAccess {
-                    enabled: true,
-                    rules: vec![],
-                    skip_local_rules_for_excluded_apps: false,
-                    split_dns: Default::default(),
-                    home_tunnels: vec![],
-                },
-                target,
-                phase,
-            )
-            .await;
-        valid.enabled = true;
-        runtime.update(&valid, target, phase).await;
-        runtime.begin_shutdown();
-        assert_eq!(
-            *demands.lock().unwrap(),
-            vec![(0, false), (1, true), (2, false), (3, true), (4, false)]
-        );
+        #[cfg(target_os = "linux")]
+        crate::local_network::tests::assert_settings_drive_feed_demand(valid.clone()).await;
         // Valid read snapshots may contain repeated entries. Expected values
         // stay exact for CAS, while the new policy is still normalized.
         let prefix = valid.rules[0].cidrs[0];
