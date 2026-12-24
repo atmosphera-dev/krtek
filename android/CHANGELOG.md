@@ -39,6 +39,7 @@ Line wrap the file at 100 chars.                                              Th
 - Blocking DNS queries related to connchecks during the ephemeral peer handshake caused tunnel setup
   to fail on some devices.
 - Add workaround for Android failing to restart the VPN app after app upgrade.
+- Show the splash of the chosen app icon when the app starts, instead of the Mullvad logo.
 
 
 ## [android/0.1.0] - 2026-12-18

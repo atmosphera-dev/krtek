@@ -45,7 +45,11 @@ import org.koin.androidx.scope.activityScope
 import org.koin.core.context.loadKoinModules
 import org.koin.core.parameter.parametersOf
 
-class MainActivity : ComponentActivity(), AndroidScopeComponent {
+/**
+ * Holds all start logic. It is the start activity of the Krtek identity itself; every other
+ * identity starts through its own subclass in the identity package.
+ */
+open class MainActivity : ComponentActivity(), AndroidScopeComponent {
     override val scope by activityScope()
 
     private val launchVpnPermission =

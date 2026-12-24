@@ -56,10 +56,6 @@ class AppObfuscationTest {
             )
             assertEquals("true", alias.getAttribute("android:exported"))
             assertEquals(
-                "net.mullvad.mullvadvpn.app.MainActivity",
-                alias.getAttribute("android:targetActivity"),
-            )
-            assertEquals(
                 listOf(
                     "android.intent.action.MAIN",
                     "android.service.quicksettings.action.QS_TILE_PREFERENCES",

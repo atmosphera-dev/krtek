@@ -1,16 +1,87 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Common part of every splash. It has no icon on purpose: each identity below brings its own.
+     The background matches the icon background and the first screen, which are black in both light
+     and dark mode. -->
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="postSplashScreenTheme">@style/AppTheme</item>
-        <item name="windowSplashScreenAnimationDuration">300</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/icon_android</item>
-        <item name="windowSplashScreenBackground">@color/darkBlue</item>
+        <item name="windowSplashScreenBackground">@color/icon_background</item>
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
+    </style>
+
+    <!-- One splash per AppObfuscation entry. -->
+    <style name="Theme.App.Starting.Krtek">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetFlameRed">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_flame_red</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetTangerineOrange">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_tangerine_orange</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetFlamingoPink">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_flamingo_pink</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetGrapePurple">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_grape_purple</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetSkyBlue">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_sky_blue</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetGrassGreen">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_grass_green</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetBarkBrown">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_bark_brown</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetObsidianBlack">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_obsidian_black</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetAshGray">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_ash_gray</item>
+    </style>
+
+    <style name="Theme.App.Starting.HelmetCloudWhite">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_helmet_cloud_white</item>
+    </style>
+
+    <style name="Theme.App.Starting.Game">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_game</item>
+    </style>
+
+    <style name="Theme.App.Starting.Ninja">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_ninja</item>
+    </style>
+
+    <style name="Theme.App.Starting.Moleskin">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_moleskin</item>
+    </style>
+
+    <style name="Theme.App.Starting.Weather">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_weather</item>
+    </style>
+
+    <style name="Theme.App.Starting.Notes">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_notes</item>
+    </style>
+
+    <style name="Theme.App.Starting.Quote">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_browser</item>
     </style>
 
     <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="colorPrimary">@color/colorPrimary</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">@color/darkBlue</item>
+        <item name="android:windowBackground">@color/icon_background</item>
     </style>
 </resources>

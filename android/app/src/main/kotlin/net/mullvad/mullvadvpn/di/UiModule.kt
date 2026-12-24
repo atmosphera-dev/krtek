@@ -5,7 +5,6 @@ import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import net.mullvad.mullvadvpn.BuildConfig
-import net.mullvad.mullvadvpn.app.MainActivity
 import net.mullvad.mullvadvpn.app.MullvadAppViewModel
 import net.mullvad.mullvadvpn.app.lastWeatherLocation
 import net.mullvad.mullvadvpn.feature.account.impl.AccountViewModel
@@ -139,6 +138,7 @@ import net.mullvad.mullvadvpn.screen.splash.SplashViewModel
 import net.mullvad.mullvadvpn.serviceconnection.ServiceConnectionManager
 import org.apache.commons.validator.routines.InetAddressValidator
 import org.koin.android.ext.koin.androidContext
+import org.koin.androidx.scope.dsl.activityScope
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.qualifier.named
 import org.koin.dsl.bind
@@ -169,7 +169,8 @@ val uiModule = module {
         )
     }
     single { ApplicationsProvider(get(), get()) }
-    scope<MainActivity> { scoped { ServiceConnectionManager(androidContext()) } }
+    // Any activity, since each app identity has its own subclass of MainActivity.
+    activityScope { scoped { ServiceConnectionManager(androidContext()) } }
     single { InetAddressValidator.getInstance() }
     single { androidContext().assets }
     single { androidContext().contentResolver }

@@ -8,6 +8,8 @@
         <!-- Alternative icons names -->
         <!-- CAUTION: Changing the android:name will break the settings for users, the name does not
          reference an actual class. -->
+        <!-- An alias cannot declare a theme, it always starts with the theme of its target activity.
+         Every alias therefore targets its own activity, which carries the matching splash. -->
         <!-- The DEFAULT category lets openAppIntent resolve to whichever alias is enabled. -->
         <!-- Default -->
         <activity-alias android:name="net.mullvad.mullvadvpn.feature.appearance.impl.obfuscation.MainActivityAltDefault"
@@ -38,7 +40,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_flame_red"
                         android:banner="@mipmap/ic_banner_helmet_flame_red"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetFlameRedActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -59,7 +61,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_tangerine_orange"
                         android:banner="@mipmap/ic_banner_helmet_tangerine_orange"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetTangerineOrangeActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -80,7 +82,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_flamingo_pink"
                         android:banner="@mipmap/ic_banner_helmet_flamingo_pink"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetFlamingoPinkActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -101,7 +103,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_grape_purple"
                         android:banner="@mipmap/ic_banner_helmet_grape_purple"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetGrapePurpleActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -122,7 +124,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_sky_blue"
                         android:banner="@mipmap/ic_banner_helmet_sky_blue"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetSkyBlueActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -143,7 +145,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_grass_green"
                         android:banner="@mipmap/ic_banner_helmet_grass_green"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetGrassGreenActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -164,7 +166,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_bark_brown"
                         android:banner="@mipmap/ic_banner_helmet_bark_brown"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetBarkBrownActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -185,7 +187,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_obsidian_black"
                         android:banner="@mipmap/ic_banner_helmet_obsidian_black"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetObsidianBlackActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -206,7 +208,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_ash_gray"
                         android:banner="@mipmap/ic_banner_helmet_ash_gray"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetAshGrayActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -227,7 +229,7 @@
                         android:icon="@mipmap/ic_launcher_helmet_cloud_white"
                         android:banner="@mipmap/ic_banner_helmet_cloud_white"
                         android:label="@string/app_name"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.HelmetCloudWhiteActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -249,7 +251,7 @@
                         android:icon="@mipmap/ic_launcher_game"
                         android:banner="@mipmap/ic_banner_game"
                         android:label="@string/app_name_game"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.GameActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -271,7 +273,7 @@
                         android:icon="@mipmap/ic_launcher_weather"
                         android:banner="@mipmap/ic_banner_weather"
                         android:label="@string/app_name_weather"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.WeatherActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -293,7 +295,7 @@
                         android:icon="@mipmap/ic_launcher_notes"
                         android:banner="@mipmap/ic_banner_notes"
                         android:label="@string/app_name_notes"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.NotesActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -315,7 +317,7 @@
                         android:icon="@mipmap/ic_launcher_ninja"
                         android:banner="@mipmap/ic_banner_ninja"
                         android:label="@string/app_name_ninja"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.NinjaActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -337,7 +339,7 @@
                         android:icon="@mipmap/ic_launcher_moleskin"
                         android:banner="@mipmap/ic_banner_moleskin"
                         android:label="@string/app_name_moleskin"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.MoleskinActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -359,7 +361,7 @@
                         android:icon="@mipmap/ic_launcher_browser"
                         android:banner="@mipmap/ic_banner_browser"
                         android:label="@string/app_name_quote_of_the_day"
-                        android:targetActivity="net.mullvad.mullvadvpn.app.MainActivity"
+                        android:targetActivity="net.mullvad.mullvadvpn.app.identity.QuoteActivity"
                         tools:ignore="DiscouragedApi,UnusedAttribute">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

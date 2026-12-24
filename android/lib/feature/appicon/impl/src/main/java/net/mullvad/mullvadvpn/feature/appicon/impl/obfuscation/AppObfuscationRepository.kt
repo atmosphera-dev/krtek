@@ -9,6 +9,7 @@ import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 import android.content.pm.PackageManager.DONT_KILL_APP
 import androidx.annotation.DrawableRes
+import androidx.annotation.StyleRes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.mullvad.mullvadvpn.lib.model.PackageName
@@ -65,12 +66,17 @@ class AppObfuscationRepository(
  * `<activity-alias>` in the manifest. These use the original package name
  * (`net.mullvad.mullvadvpn.feature.appearance.impl.obfuscation`) to preserve the user's icon
  * selection across app upgrades — changing them would reset everyone's chosen icon.
+ *
+ * An entry owns everything that shows an identity while the app starts: launcher icon, banner,
+ * label and splash. The system reads these from the manifest before any app code runs, so the
+ * alias, its target activity and [splashThemeId] must agree. AppIdentitySplashTest enforces it.
  */
 enum class AppObfuscation(
     val className: String,
     val iconId: Int,
     val bannerId: Int,
     val labelId: Int,
+    @StyleRes val splashThemeId: Int,
     val tier: AppObfuscationTier,
     val accessibilityLabelId: Int = labelId,
     val accent: AppAccent = AppAccent.Default,
@@ -81,6 +87,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher,
         R.mipmap.ic_banner,
         R.string.app_name,
+        R.style.Theme_App_Starting_Krtek,
         AppObfuscationTier.Default,
     ),
     HELMET_FLAME_RED(
@@ -88,6 +95,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_flame_red,
         R.mipmap.ic_banner_helmet_flame_red,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetFlameRed,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_flame_red,
         AppAccent.FlameRed,
@@ -98,6 +106,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_tangerine_orange,
         R.mipmap.ic_banner_helmet_tangerine_orange,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetTangerineOrange,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_tangerine_orange,
         AppAccent.TangerineOrange,
@@ -108,6 +117,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_flamingo_pink,
         R.mipmap.ic_banner_helmet_flamingo_pink,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetFlamingoPink,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_flamingo_pink,
         AppAccent.FlamingoPink,
@@ -118,6 +128,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_grape_purple,
         R.mipmap.ic_banner_helmet_grape_purple,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetGrapePurple,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_grape_purple,
         AppAccent.GrapePurple,
@@ -128,6 +139,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_sky_blue,
         R.mipmap.ic_banner_helmet_sky_blue,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetSkyBlue,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_sky_blue,
         AppAccent.SkyBlue,
@@ -138,6 +150,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_grass_green,
         R.mipmap.ic_banner_helmet_grass_green,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetGrassGreen,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_grass_green,
         AppAccent.GrassGreen,
@@ -148,6 +161,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_bark_brown,
         R.mipmap.ic_banner_helmet_bark_brown,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetBarkBrown,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_bark_brown,
         AppAccent.BarkBrown,
@@ -158,6 +172,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_obsidian_black,
         R.mipmap.ic_banner_helmet_obsidian_black,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetObsidianBlack,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_obsidian_black,
         AppAccent.ObsidianBlack,
@@ -168,6 +183,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_ash_gray,
         R.mipmap.ic_banner_helmet_ash_gray,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetAshGray,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_ash_gray,
         AppAccent.AshGray,
@@ -178,6 +194,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_helmet_cloud_white,
         R.mipmap.ic_banner_helmet_cloud_white,
         R.string.app_name,
+        R.style.Theme_App_Starting_HelmetCloudWhite,
         AppObfuscationTier.HelmetColor,
         R.string.helmet_cloud_white,
         AppAccent.CloudWhite,
@@ -188,6 +205,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_game,
         R.mipmap.ic_banner_game,
         R.string.app_name_game,
+        R.style.Theme_App_Starting_Game,
         AppObfuscationTier.LightDisguise,
     ),
     NINJA(
@@ -195,6 +213,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_ninja,
         R.mipmap.ic_banner_ninja,
         R.string.app_name_ninja,
+        R.style.Theme_App_Starting_Ninja,
         AppObfuscationTier.LightDisguise,
     ),
     MOLESKIN(
@@ -202,6 +221,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_moleskin,
         R.mipmap.ic_banner_moleskin,
         R.string.app_name_moleskin,
+        R.style.Theme_App_Starting_Moleskin,
         AppObfuscationTier.LightDisguise,
     ),
     WEATHER(
@@ -209,6 +229,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_weather,
         R.mipmap.ic_banner_weather,
         R.string.app_name_weather,
+        R.style.Theme_App_Starting_Weather,
         AppObfuscationTier.StrongestDisguise,
     ),
     NOTES(
@@ -216,6 +237,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_notes,
         R.mipmap.ic_banner_notes,
         R.string.app_name_notes,
+        R.style.Theme_App_Starting_Notes,
         AppObfuscationTier.StrongestDisguise,
     ),
     BROWSER(
@@ -223,6 +245,7 @@ enum class AppObfuscation(
         R.mipmap.ic_launcher_browser,
         R.mipmap.ic_banner_browser,
         R.string.app_name_quote_of_the_day,
+        R.style.Theme_App_Starting_Quote,
         AppObfuscationTier.StrongestDisguise,
     ),
 }
