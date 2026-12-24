@@ -2,6 +2,7 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import net.mullvad.mullvadvpn.feature.lansharing.impl.LocalNetworkSharingSideEffect.RequestLocalAccess
 import net.mullvad.mullvadvpn.feature.lansharing.impl.LocalNetworkSharingSideEffect.RequestWifiNames
@@ -10,6 +11,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeConditions
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.LocalRuleInactiveReason
 import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import org.junit.jupiter.api.Test
 
@@ -85,5 +87,19 @@ class AccessNeedsTest {
         assertNull(turnOn())
         val on = LocalNetworkAccess(enabled = true, rules = listOf(wifiRule))
         assertNull(accessRequestFor(on, on.copy(enabled = false)))
+    }
+
+    @Test
+    fun `should offer a fix for missing permission and for location being off`() {
+        assertEquals(
+            listOf(
+                LocalRuleInactiveReason.LocalPermissionMissing,
+                LocalRuleInactiveReason.LocationPermissionMissing,
+                LocalRuleInactiveReason.BackgroundLocationMissing,
+                LocalRuleInactiveReason.LocationOff,
+            ),
+            LocalRuleInactiveReason.entries.filter { it.canBeAllowed() },
+        )
+        assertFalse((null as LocalRuleInactiveReason?).canBeAllowed())
     }
 }

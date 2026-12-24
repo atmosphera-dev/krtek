@@ -56,6 +56,8 @@ internal fun HomeTunnelSection(
     state: LocalNetworkSharingUiState,
     onAction: (HomeTunnelAction) -> Unit,
     onSplitDns: () -> Unit,
+    locationMissing: Boolean,
+    onRequestLocation: () -> Unit,
 ) {
     val profile = state.policy.homeTunnels.singleOrNull()
     if (profile == null && !state.policyEditable) return
@@ -75,7 +77,17 @@ internal fun HomeTunnelSection(
                 )
             }
         } else {
-            HomeTunnelControls(profile, state, onAction, onSplitDns)
+            HomeTunnelControls(profile, state, onAction, onSplitDns) {
+                HomeConditionsRow(
+                    profile,
+                    state.homeTunnelStatus,
+                    state.policyEditable && !state.saving,
+                    locationMissing && profile.enabled && profile.conditions.usesWifiNames,
+                    onRequestLocation,
+                ) {
+                    onAction(HomeTunnelAction.EditConditions(profile))
+                }
+            }
         }
     }
 }
@@ -86,6 +98,7 @@ private fun HomeTunnelControls(
     state: LocalNetworkSharingUiState,
     onAction: (HomeTunnelAction) -> Unit,
     onSplitDns: () -> Unit,
+    conditions: @Composable () -> Unit,
 ) {
     SwitchListItem(
         testTag = "home_tunnel_enabled",
@@ -110,9 +123,7 @@ private fun HomeTunnelControls(
             )
         },
     )
-    HomeConditionsRow(profile, state.homeTunnelStatus, state.policyEditable && !state.saving) {
-        onAction(HomeTunnelAction.EditConditions(profile))
-    }
+    conditions()
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
         ListGroup {
             HomeDetails(CommonR.string.home_tunnel_routed_ranges, profile.routedPrefixes)
@@ -150,6 +161,8 @@ private fun HomeConditionsRow(
     profile: HomeTunnel,
     status: HomeTunnelStatus?,
     enabled: Boolean,
+    locationMissing: Boolean,
+    onRequestLocation: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val paused =
@@ -162,7 +175,7 @@ private fun HomeConditionsRow(
         when {
             !profile.conditions.enabled -> stringResource(R.string.home_tunnel_off)
             !profile.enabled -> stringResource(R.string.home_conditions_off)
-            paused != null -> null
+            locationMissing || paused != null -> null
             status?.state is HomeTunnelState.Connected ->
                 stringResource(R.string.home_conditions_row_active, conditions)
             else -> conditions
@@ -171,11 +184,22 @@ private fun HomeConditionsRow(
         NavigationListItem(
             position = Position.Middle,
             title = stringResource(R.string.home_conditions_row),
-            subtitle = paused?.let { homePauseStatus(it.reason, status.network) },
+            subtitle =
+                if (locationMissing) stringResource(R.string.home_conditions_location_missing)
+                else paused?.let { homePauseStatus(it.reason, status.network) },
+            showWarning = locationMissing,
             trailingValue = value,
             isRowEnabled = enabled,
             onClick = onEdit,
             testTag = "home_conditions_open",
+        )
+    }
+    if (locationMissing) {
+        PrimaryTextButton(
+            modifier = Modifier.testTag("home_conditions_allow_location"),
+            text = stringResource(R.string.local_access_retry),
+            isEnabled = enabled,
+            onClick = onRequestLocation,
         )
     }
 }

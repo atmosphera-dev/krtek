@@ -49,6 +49,7 @@ import net.mullvad.mullvadvpn.feature.lansharing.api.LocalNetworkSharingNavKey
 import net.mullvad.mullvadvpn.feature.lansharing.api.SplitDnsNavKey
 import net.mullvad.mullvadvpn.lib.common.Lc
 import net.mullvad.mullvadvpn.lib.common.compose.CollectSideEffectWithLifecycle
+import net.mullvad.mullvadvpn.lib.common.compose.rememberLocationAccess
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.common.compose.unlessIsDetail
 import net.mullvad.mullvadvpn.lib.common.util.CreateVpnProfile
@@ -104,6 +105,7 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val requestAccess = localPermissionRequester()
     val requestLocation = localPermissionRequester { localGrants().copy(local = true) }
+    val location by rememberLocationAccess()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     CollectLocalNetworkSharingEffects(
@@ -161,8 +163,7 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
         page = page,
         snackbarHostState = snackbarHostState,
         onRequestHomeLocation = { requestLocation(true) },
-        homeLocationMissing =
-            context.localGrants().let { it.fineFailure != null || it.backgroundFailure != null },
+        homeLocationMissing = !location.wifiNames,
     )
 }
 
@@ -298,6 +299,8 @@ fun LocalNetworkSharingScreen(
                 sdkInt,
                 onLocalNetworkSharingEnable,
                 contentModifier,
+                homeLocationMissing,
+                onRequestHomeLocation,
             )
         }
     }
@@ -335,6 +338,8 @@ private fun PolicySettingsBody(
     sdkInt: Int,
     onLocalNetworkSharingEnable: (Boolean) -> Unit,
     modifier: Modifier,
+    homeLocationMissing: Boolean,
+    onRequestHomeLocation: () -> Unit,
 ) {
     val content = (state as? Lc.Content)?.value
     if (page == PolicySettingsPage.SplitDns && content?.showSplitDnsSetup == true) {
@@ -369,7 +374,14 @@ private fun PolicySettingsBody(
                             policyActions,
                         )
                     } else {
-                        TunnelPolicyContent(page, state.value, policyActions, sdkInt)
+                        TunnelPolicyContent(
+                            page,
+                            state.value,
+                            policyActions,
+                            sdkInt,
+                            homeLocationMissing,
+                            onRequestHomeLocation,
+                        )
                     }
                 }
             }
@@ -451,6 +463,8 @@ private fun TunnelPolicyContent(
     state: LocalNetworkSharingUiState,
     actions: LocalPolicyActions,
     sdkInt: Int,
+    homeLocationMissing: Boolean,
+    onRequestHomeLocation: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = Dimens.sideMarginNew),
@@ -460,7 +474,13 @@ private fun TunnelPolicyContent(
             page == PolicySettingsPage.WireGuard -> {
                 PolicyStatusMessage(state)
                 if (state.policyEditable || state.splitDnsRepairable)
-                    HomeTunnelSection(state, actions.home, actions.onOpenSplitDns)
+                    HomeTunnelSection(
+                        state,
+                        actions.home,
+                        actions.onOpenSplitDns,
+                        homeLocationMissing,
+                        onRequestHomeLocation,
+                    )
             }
             page == PolicySettingsPage.SplitDns -> {
                 SplitDnsScreenContent(state, actions, sdkInt)

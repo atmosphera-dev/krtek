@@ -116,6 +116,7 @@
     <string name="home_conditions_current_wifi">Add current Wi-Fi (%1$s)</string>
     <string name="home_conditions_allow_location">Allow Location so Krtek can read Wi-Fi names.</string>
     <string name="home_conditions_allow">Allow</string>
+    <string name="home_conditions_location_missing">Needs location access</string>
     <string name="home_conditions_ranges">DHCP IP ranges (CIDR)</string>
     <string name="home_conditions_range">IP range</string>
     <string name="home_conditions_current_subnet">Add current Wi-Fi subnet (%1$s)</string>

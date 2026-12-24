@@ -248,7 +248,7 @@ private fun LocalRuleRow(
                 onClick = onDelete,
                 text = stringResource(R.string.local_access_delete),
             )
-            if ((condition as? LocalRuleState.Inactive)?.reason.isMissingPermission()) {
+            if ((condition as? LocalRuleState.Inactive)?.reason.canBeAllowed()) {
                 PrimaryTextButton(
                     onClick = onRequestAccess,
                     text = stringResource(R.string.local_access_retry),
@@ -262,6 +262,10 @@ internal fun LocalRuleInactiveReason?.isMissingPermission(): Boolean =
     this == LocalRuleInactiveReason.LocalPermissionMissing ||
         this == LocalRuleInactiveReason.LocationPermissionMissing ||
         this == LocalRuleInactiveReason.BackgroundLocationMissing
+
+/** The access request also leads to the Location switch when only that is missing. */
+internal fun LocalRuleInactiveReason?.canBeAllowed(): Boolean =
+    isMissingPermission() || this == LocalRuleInactiveReason.LocationOff
 
 @Composable
 internal fun LocalPolicyConfirmation(

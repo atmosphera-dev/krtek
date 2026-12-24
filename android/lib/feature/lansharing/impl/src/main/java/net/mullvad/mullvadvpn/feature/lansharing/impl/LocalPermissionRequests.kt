@@ -7,7 +7,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -28,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import net.mullvad.mullvadvpn.lib.common.constant.LOCAL_NETWORK_PERMISSION
+import net.mullvad.mullvadvpn.lib.common.util.locationAccess
 import net.mullvad.mullvadvpn.lib.ui.component.dialog.TextActionDialog
 
 /** Android prompts are effects of user intent; they never change or remove a rule. */
@@ -123,15 +123,15 @@ private fun LocalPermissionLaunch(
 }
 
 internal fun Context.localGrants(): LocalPermissionGrants {
-    fun granted(permission: String) =
-        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    val location = locationAccess()
     return LocalPermissionGrants(
-        Build.VERSION.SDK_INT,
-        granted(LOCAL_NETWORK_PERMISSION),
-        granted(ACCESS_COARSE_LOCATION),
-        granted(ACCESS_FINE_LOCATION),
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || granted(ACCESS_BACKGROUND_LOCATION),
-        getSystemService(LocationManager::class.java).isLocationEnabled,
+        sdk = Build.VERSION.SDK_INT,
+        local =
+            checkSelfPermission(LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED,
+        coarse = location.coarse,
+        fine = location.fine,
+        background = location.background,
+        location = location.switchedOn,
     )
 }
 

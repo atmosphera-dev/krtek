@@ -199,6 +199,15 @@ internal fun MainWireGuardGroup(
                 )
             },
         )
+        if (state.locationMissing) {
+            NavigationListItem(
+                position = Position.Middle,
+                title = stringResource(R.string.home_tunnel_location_missing),
+                showWarning = true,
+                testTag = "home_tunnel_location_missing",
+                onClick = onSettings,
+            )
+        }
         when {
             policy == null -> Unit
             tunnel == null ->
