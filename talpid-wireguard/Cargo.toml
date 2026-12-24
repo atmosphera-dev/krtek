@@ -21,9 +21,7 @@ rand = { workspace = true }
 socket2 = { workspace = true, features = ["all"] }
 surge-ping = { workspace = true }
 talpid-error.workspace = true
-talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
 talpid-net = { path = "../talpid-net" }
-talpid-netstack = { path = "../talpid-netstack" }
 talpid-routing = { path = "../talpid-routing" }
 talpid-tunnel = { path = "../talpid-tunnel" }
 talpid-tunnel-config-client = { path = "../talpid-tunnel-config-client" }
@@ -36,16 +34,22 @@ tunnel-obfuscation = { path = "../tunnel-obfuscation", features = ["gotatun"] }
 zerocopy = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
-hickory-proto.workspace = true
 insta = { workspace = true }
 proptest = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
+talpid-netstack = { path = "../talpid-netstack" }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
+hickory-proto.workspace = true
 smoltcp = { version = "0.13", default-features = false, features = [
   "medium-ip",
   "proto-ipv4",
   "socket-tcp",
   "std"
 ] }
-tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 hickory-proto.workspace = true

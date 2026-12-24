@@ -77,8 +77,6 @@ chrono = { workspace = true }
 clap = { workspace = true }
 either = "1.11"
 futures = { workspace = true }
-hickory-net = { workspace = true }
-hickory-proto = { workspace = true }
 ipnetwork = { workspace = true }
 libc = "0.2"
 log = { workspace = true }
@@ -97,13 +95,10 @@ mullvad-version = { path = "../mullvad-version" }
 rand = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["std"] }
-socket2 = { workspace = true }
 talpid-core = { path = "../talpid-core" }
 talpid-dns = { path = "../talpid-dns" }
 talpid-error.workspace = true
 talpid-future = { path = "../talpid-future" }
-talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
-talpid-netstack = { path = "../talpid-netstack" }
 talpid-platform-metadata = { path = "../talpid-platform-metadata" }
 talpid-routing = { path = "../talpid-routing" }
 talpid-time = { path = "../talpid-time" }
@@ -128,6 +123,13 @@ zeroize = { workspace = true }
 insta = { workspace = true, features = ["json"] }
 talpid-time = { path = "../talpid-time", features = ["test"] }
 tokio = { workspace = true, features = ["test-util"] }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+hickory-net = { workspace = true }
+hickory-proto = { workspace = true }
+socket2 = { workspace = true }
+talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
+talpid-netstack = { path = "../talpid-netstack" }
 
 # In-app upgrades exist on Windows and macOS only, so only they need the
 # download-and-install half of `mullvad-update`. Keep in sync with the

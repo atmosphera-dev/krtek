@@ -1,6 +1,11 @@
-use std::{fs, path::Path};
+use std::{env, fs, path::Path};
 
 fn main() {
+    let target_os = env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not set");
+    if !matches!(target_os.as_str(), "android" | "linux") {
+        return;
+    }
+
     let native = Path::new("native");
     let mut build = cc::Build::new();
     build

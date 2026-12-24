@@ -11,8 +11,6 @@ cfg-if = "1.0"
 futures = { workspace = true }
 ipnetwork = { workspace = true }
 log = { workspace = true }
-talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
-talpid-netstack = { path = "../talpid-netstack" }
 talpid-routing = { path = "../talpid-routing" }
 talpid-types = { path = "../talpid-types" }
 thiserror = { workspace = true }
@@ -26,6 +24,8 @@ tokio = { workspace = true, features = [
   "time"
 ] }
 
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+nix = { workspace = true, features = ["fs"] }
 smoltcp = { version = "0.13", default-features = false, features = [
   "medium-ip",
   "proto-ipv4",
@@ -34,9 +34,8 @@ smoltcp = { version = "0.13", default-features = false, features = [
   "std",
 ] }
 socket2 = { workspace = true }
-
-[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
-nix = { workspace = true, features = ["fs"] }
+talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
+talpid-netstack = { path = "../talpid-netstack" }
 
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
 nix = { workspace = true, features = ["socket"] }
