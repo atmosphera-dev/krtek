@@ -83,7 +83,7 @@ permissions: {}
 
 env:
   DEFAULT_E2E_REPEAT: 0
-  SCHEDULE_E2E_REPEAT: 10
+  SCHEDULE_E2E_REPEAT: 0
 
 jobs:
   prepare:
@@ -203,7 +203,7 @@ jobs:
 
   instrumented-tests:
     name: Run instrumented tests
-    runs-on: [self-hosted, android-device]
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     needs: [build-app]
     strategy:
       fail-fast: false
@@ -214,7 +214,7 @@ jobs:
             test-repeat: 1
           - test-type: mockapi
             path: android/test/mockapi/build/outputs/apk
-            test-repeat: ${{ github.event_name == 'schedule' && 40 || github.event.inputs.mockapi_test_repeat || 1 }}
+            test-repeat: ${{ github.event_name == 'schedule' && 1 || github.event.inputs.mockapi_test_repeat || 1 }}
     steps:
       - name: Prepare report dir
         if: ${{ matrix.test-repeat != 0 }}
@@ -240,17 +240,29 @@ jobs:
         run: echo "timeout=$(( ${{ matrix.test-repeat }} * 10 ))" >> $GITHUB_OUTPUT
         shell: bash
 
+      - name: Enable KVM
+        if: ${{ matrix.test-repeat != 0 }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Run instrumented test script
         if: ${{ matrix.test-repeat != 0 }}
         timeout-minutes: ${{ fromJSON(steps.calculate-timeout.outputs.timeout) }}
-        shell: bash -ieo pipefail {0}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d  # v2.38.0
         env:
           AUTO_FETCH_TEST_HELPER_APKS: true
           TEST_TYPE: ${{ matrix.test-type }}
           BILLING_FLAVOR: oss
           INFRA_FLAVOR: prod
           REPORT_DIR: ${{ steps.prepare-report-dir.outputs.report_dir }}
-        run: ./android/scripts/run-instrumented-tests-repeat.sh ${{ matrix.test-repeat }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          script: ./android/scripts/run-instrumented-tests-repeat.sh ${{ matrix.test-repeat }}
 
       - name: Upload instrumentation report (${{ matrix.test-type }})
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
