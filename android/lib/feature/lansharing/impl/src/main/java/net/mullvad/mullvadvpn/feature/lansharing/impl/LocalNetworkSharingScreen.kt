@@ -106,7 +106,12 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
     val requestLocation = localPermissionRequester { localGrants().copy(local = true) }
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    CollectLocalNetworkSharingEffects(viewModel, requestAccess, snackbarHostState)
+    CollectLocalNetworkSharingEffects(
+        viewModel,
+        requestAccess,
+        { requestLocation(true) },
+        snackbarHostState,
+    )
 
     val actions =
         LocalPolicyActions(
@@ -165,6 +170,7 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
 private fun CollectLocalNetworkSharingEffects(
     viewModel: LocalNetworkSharingViewModel,
     requestAccess: (Boolean) -> Unit,
+    requestWifiNames: () -> Unit,
     snackbarHostState: SnackbarHostState,
 ) {
     val resources = LocalResources.current
@@ -173,6 +179,7 @@ private fun CollectLocalNetworkSharingEffects(
     CollectSideEffectWithLifecycle(viewModel.uiSideEffect) { effect ->
         when (effect) {
             is LocalNetworkSharingSideEffect.RequestLocalAccess -> requestAccess(effect.needsWifi)
+            LocalNetworkSharingSideEffect.RequestWifiNames -> requestWifiNames()
             is LocalNetworkSharingSideEffect.NotPrepared ->
                 when (val error = effect.error) {
                     is PrepareError.NotPrepared -> {

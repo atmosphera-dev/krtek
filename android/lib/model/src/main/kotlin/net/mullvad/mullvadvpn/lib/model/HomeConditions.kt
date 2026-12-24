@@ -11,6 +11,10 @@ data class HomeConditions(
     val ssids: List<SsidIdentity> = emptyList(),
     val cidrs: List<String> = emptyList(),
 ) {
+    /** Address ranges need no location access; Wi-Fi names do. */
+    val usesWifiNames: Boolean
+        get() = enabled && ssids.isNotEmpty()
+
     override fun toString(): String = "HomeConditions(enabled=$enabled, mode=$mode)"
 }
 

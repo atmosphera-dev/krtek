@@ -288,4 +288,19 @@ class LocalPermissionRequestStateTest {
         )
         assertTrue(flight.result(flight.token, granted.copy(local = false)).active)
     }
+
+    @Test
+    fun `should name local rules only when local network access is the problem`() {
+        fun title(needsWifi: Boolean, failure: LocalPermissionFailure) =
+            LocalPermissionRequestState(wifi = needsWifi, failure = failure).failureTitle
+        for (failure in LocalPermissionFailure.entries) {
+            val location = failure != LocalPermissionFailure.LocalMissing
+            assertEquals(
+                if (location) R.string.local_access_location_needed
+                else R.string.local_access_title,
+                title(needsWifi = true, failure),
+            )
+            assertEquals(R.string.local_access_title, title(needsWifi = false, failure))
+        }
+    }
 }

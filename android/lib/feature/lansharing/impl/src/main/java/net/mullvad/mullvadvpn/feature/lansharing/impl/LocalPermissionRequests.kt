@@ -83,6 +83,7 @@ internal fun localPermissionRequester(
     LocalPermissionExplanation(state.step, { state = state.confirm() }, { state = state.cancel() })
     state.failure?.let { failure ->
         LocalPermissionRecovery(
+            state.failureTitle,
             failure,
             { state = state.settings() },
             { state = state.begin(state.wifi, grants()) },
@@ -187,6 +188,7 @@ internal fun LocalPermissionStep.explanation(sdk: Int): LocalPermissionExplanati
 
 @Composable
 private fun LocalPermissionRecovery(
+    title: Int,
     failure: LocalPermissionFailure,
     onSettings: () -> Unit,
     onRetry: () -> Unit,
@@ -203,7 +205,7 @@ private fun LocalPermissionRecovery(
             LocalPermissionFailure.SettingsUnavailable -> R.string.local_access_settings_unavailable
         }
     TextActionDialog(
-        title = stringResource(R.string.local_access_title),
+        title = stringResource(title),
         confirmLabel =
             stringResource(
                 if (failure == LocalPermissionFailure.LocationOff)
