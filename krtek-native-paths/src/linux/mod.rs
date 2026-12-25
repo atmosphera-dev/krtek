@@ -1,0 +1,171 @@
+//! Linux: an own nftables table, an own routing table, and routing rules ahead of Mullvad's.
+
+mod firewall;
+mod nft;
+mod permissions;
+mod routing;
+mod worker;
+
+use crate::{Openings, PlanError, SystemPlan};
+use firewall::Firewall;
+use ipnetwork::IpNetwork;
+use permissions::Permissions;
+use routing::Routing;
+use std::{io, sync::Arc};
+use tokio::sync::{mpsc, oneshot, watch};
+use worker::{Command, Worker};
+
+pub use routing::routing_rules;
+
+/// Whatever went wrong while Mullvad's firewall was changed.
+pub type OpeningsError = Box<dyn std::error::Error + Send + Sync>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("The plan can't be carried out")]
+    Plan(#[from] PlanError),
+    /// A newer plan has been given to `restrict` or `apply`. That one counts.
+    #[error("A newer plan has replaced this one")]
+    Superseded,
+    #[error("Failed to change the firewall table of the private paths")]
+    Firewall(#[source] io::Error),
+    #[error("Failed to change what Mullvad's firewall lets through")]
+    Openings(#[source] OpeningsError),
+    #[error("Failed to change the routes of the private paths")]
+    Routing(#[from] rtnetlink::Error),
+    #[error("Failed to change a network setting of the kernel")]
+    Setting(#[source] io::Error),
+    #[error("Failed to watch the system's network")]
+    Watch(#[source] io::Error),
+    #[error("The private paths have stopped")]
+    Stopped,
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Whether the system is as the plan says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    /// There are no private paths, and nothing of them is on the system.
+    Off,
+    /// Everything is in place. `tunnel_ready`: the tunnel's interface is up with its addresses,
+    /// and the routes lead into it. It says nothing about whether the server answers.
+    Applied { revision: u64, tunnel_ready: bool },
+    /// Not, or not completely. It is changing, somebody else changed it, or `reason` says what
+    /// went wrong. It is tried again until it works.
+    NotApplied {
+        revision: u64,
+        reason: Option<String>,
+    },
+}
+
+/// The private paths of this system. There can be only one.
+///
+/// Dropping it leaves everything in place, like a crash: the private ranges stay blocked. Only
+/// [`NativePaths::clear`] removes it.
+pub struct NativePaths {
+    firewall: Arc<Firewall>,
+    commands: mpsc::UnboundedSender<Command>,
+    status: watch::Receiver<Status>,
+}
+
+impl NativePaths {
+    /// Changes nothing yet. What an earlier process left behind stays until the first plan.
+    ///
+    /// `set_openings` replaces the openings in Mullvad's own table. When it returns, the ones
+    /// that are not listed must be gone. It is called from `restrict` too, so it must not wait
+    /// for whoever calls that.
+    ///
+    /// Has to be called inside a Tokio runtime.
+    pub fn new<F>(set_openings: F) -> Result<Self>
+    where
+        F: Fn(Openings) -> std::result::Result<(), OpeningsError> + Send + Sync + 'static,
+    {
+        let (status_tx, status) = watch::channel(Status::Off);
+        let firewall = Arc::new(Firewall::new(Box::new(set_openings), status_tx));
+        let (commands, command_rx) = mpsc::unbounded_channel();
+        let worker = Worker::new(firewall.clone(), command_rx)?;
+        tokio::spawn(worker.run());
+        Ok(NativePaths {
+            firewall,
+            commands,
+            status,
+        })
+    }
+
+    /// Take away everything `plan` does not permit, and open nothing. It is gone when this
+    /// returns, which takes one or two firewall transactions.
+    ///
+    /// From here on no older plan is applied, also not one that is being applied right now.
+    pub fn restrict(&self, plan: &SystemPlan) -> Result<()> {
+        self.firewall.restrict(plan)
+    }
+
+    /// Bring the system to `plan`. Blocks come first and openings last. After an error the
+    /// ranges are blocked, and it is tried again.
+    ///
+    /// Has to be called before the engine sends its first packet, which needs its opening. The
+    /// tunnel's interface may come later, go away and come back: once it is up and has its
+    /// addresses, the routes follow by themselves.
+    pub async fn apply(&self, plan: SystemPlan) -> Result<()> {
+        self.command(|done| Command::Apply(plan, done)).await
+    }
+
+    /// Remove everything. The private ranges are then ordinary addresses.
+    pub async fn clear(&self) -> Result<()> {
+        self.command(Command::Clear).await
+    }
+
+    pub fn status(&self) -> watch::Receiver<Status> {
+        self.status.clone()
+    }
+
+    async fn command(
+        &self,
+        command: impl FnOnce(oneshot::Sender<Result<()>>) -> Command,
+    ) -> Result<()> {
+        let (done, result) = oneshot::channel();
+        self.commands
+            .send(command(done))
+            .map_err(|_| Error::Stopped)?;
+        result.await.map_err(|_| Error::Stopped)?
+    }
+}
+
+/// Block `ranges`, before the network is up. The first plan replaces it.
+///
+/// With no ranges there are no private paths, and nothing is changed.
+pub fn boot_block(ranges: &[IpNetwork]) -> Result<()> {
+    if ranges.is_empty() {
+        return Ok(());
+    }
+    let rules = Permissions::block(ranges).rules();
+    nft::replace_table(&rules)
+        .map(drop)
+        .map_err(Error::Firewall)
+}
+
+/// Remove everything an earlier process left behind, for uninstalling and for resetting the
+/// firewall. While there is a [`NativePaths`], use [`NativePaths::clear`]: it would otherwise
+/// put everything back.
+pub async fn clear() -> Result<()> {
+    let (connection, handle, _) = rtnetlink::new_connection().map_err(Error::Watch)?;
+    let connection = tokio::spawn(connection);
+    let result = clear_system(&Routing::new(handle), || {
+        nft::delete_table().map(drop).map_err(Error::Firewall)
+    })
+    .await;
+    connection.abort();
+    result
+}
+
+/// The table goes last. Until then the ranges stay blocked, and then they are free at once.
+/// What fails does not keep the rest from being removed.
+async fn clear_system(routing: &Routing, delete_table: impl FnOnce() -> Result<()>) -> Result<()> {
+    let rules = routing.delete_rules().await;
+    let routes = routing.delete_routes().await;
+    let table = delete_table();
+    rules?;
+    routes?;
+    table
+}

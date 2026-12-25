@@ -3080,9 +3080,22 @@ dependencies = [
 name = "krtek-native-paths"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "ipnetwork",
+ "libc",
+ "log",
+ "mnl",
  "mullvad-types",
+ "netlink-packet-core",
+ "netlink-packet-route",
+ "netlink-sys",
+ "nftnl",
+ "nix 0.31.3",
+ "rtnetlink",
+ "serde_json",
  "talpid-types",
+ "thiserror 2.0.19",
+ "tokio",
 ]
 
 [[package]]

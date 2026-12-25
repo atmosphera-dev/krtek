@@ -1,0 +1,182 @@
+//! What the firewall permits right now. The one place where it can become more or less.
+
+use super::{Error, OpeningsError, Result, Status, nft, permissions::Permissions};
+use crate::{Openings, SystemPlan};
+use std::{
+    collections::HashSet,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
+use tokio::sync::{Notify, watch};
+
+pub type SetOpenings =
+    Box<dyn Fn(Openings) -> std::result::Result<(), OpeningsError> + Send + Sync>;
+
+/// One lock covers the decision and the kernel call, so that a plan that is being applied can't
+/// open what a newer one has just taken away.
+pub struct Firewall {
+    state: Mutex<State>,
+    set_openings: SetOpenings,
+    status: watch::Sender<Status>,
+    /// A change could not be made, so somebody has to try again.
+    pub failed: Notify,
+}
+
+#[derive(Default)]
+struct State {
+    /// The newest plan that was seen.
+    revision: u64,
+    /// What the table has to say. `None`: there should be no table.
+    permissions: Option<Permissions>,
+    /// What was last opened in Mullvad's table. `None`: not known.
+    openings: Option<Openings>,
+    /// This table or Mullvad's may say something else, because the last change failed.
+    outdated: bool,
+    /// Where this process made its changes from.
+    ports: HashSet<u32>,
+}
+
+impl Firewall {
+    pub fn new(set_openings: SetOpenings, status: watch::Sender<Status>) -> Self {
+        Firewall {
+            state: Mutex::default(),
+            set_openings,
+            status,
+            failed: Notify::new(),
+        }
+    }
+
+    /// Permit only what the current state and `plan` both permit, and block the ranges of both.
+    pub fn restrict(&self, plan: &SystemPlan) -> Result<()> {
+        let mut state = self.lock();
+        if plan.revision < state.revision {
+            // A newer plan has restricted more already.
+            return Ok(());
+        }
+        state.revision = plan.revision;
+        let now = state.permissions.clone().unwrap_or_default();
+        let restricted = now.restricted_to(&Permissions::of(plan));
+        // Without private paths, before and after, there is no table.
+        if now == restricted && !state.outdated {
+            return Ok(());
+        }
+        self.status.send_replace(Status::NotApplied {
+            revision: plan.revision,
+            reason: None,
+        });
+        let openings = restricted.openings();
+        // Both, whatever happens to the first: each one blocks by itself.
+        let table = state.write(restricted);
+        let mullvad = self.open_in_mullvad(&mut state, openings);
+        if state.outdated {
+            self.failed.notify_one();
+        }
+        table.and(mullvad)
+    }
+
+    /// Permit everything that `plan` does, unless there is a newer one.
+    pub fn permit(&self, plan: &SystemPlan) -> Result<()> {
+        let mut state = self.lock();
+        if plan.revision < state.revision {
+            return Err(Error::Superseded);
+        }
+        let permissions = Permissions::of(plan);
+        // Nothing passes before both agree, so this table is the last word.
+        self.open_in_mullvad(&mut state, permissions.openings())?;
+        if state.permissions.as_ref() == Some(&permissions) && !state.outdated {
+            return Ok(());
+        }
+        state.write(permissions)
+    }
+
+    /// Write both tables again as they should be.
+    pub fn restore(&self) -> Result<()> {
+        let mut state = self.lock();
+        let Some(permissions) = state.permissions.clone() else {
+            return Ok(());
+        };
+        let openings = permissions.openings();
+        state.write(permissions)?;
+        state.openings = None;
+        self.open_in_mullvad(&mut state, openings)
+    }
+
+    pub fn is_outdated(&self) -> bool {
+        self.lock().outdated
+    }
+
+    pub fn has_newer_than(&self, revision: u64) -> bool {
+        self.lock().revision > revision
+    }
+
+    /// Close Mullvad's table and permit nothing, but keep the ranges blocked.
+    pub fn close(&self) -> Result<()> {
+        let mut state = self.lock();
+        let mullvad = self.open_in_mullvad(&mut state, Openings::default());
+        let blocked = state
+            .permissions
+            .clone()
+            .map(|now| now.restricted_to(&Permissions::default()));
+        let table = blocked.map_or(Ok(()), |blocked| state.write(blocked));
+        table.and(mullvad)
+    }
+
+    /// Remove the table, unless there is a newer plan than `revision`.
+    pub fn delete(&self, revision: Option<u64>) -> Result<()> {
+        let mut state = self.lock();
+        if revision.is_some_and(|revision| revision < state.revision) {
+            return Err(Error::Superseded);
+        }
+        let port = nft::delete_table().map_err(Error::Firewall)?;
+        state.ports.insert(port);
+        state.permissions = None;
+        state.outdated = false;
+        Ok(())
+    }
+
+    /// Whether a change that was made from `ports` is somebody else's, and matters.
+    pub fn is_foreign(&self, ports: &[u32]) -> bool {
+        let state = self.lock();
+        state.permissions.is_some() && ports.iter().any(|port| !state.ports.contains(port))
+    }
+
+    /// Say how far `plan` is, unless there is a newer one.
+    pub fn report(&self, revision: u64, status: Status) {
+        let state = self.lock();
+        if revision >= state.revision {
+            self.status.send_if_modified(|current| {
+                let changed = *current != status;
+                *current = status;
+                changed
+            });
+        }
+    }
+
+    fn open_in_mullvad(&self, state: &mut State, openings: Openings) -> Result<()> {
+        if state.openings.as_ref() == Some(&openings) {
+            return Ok(());
+        }
+        let result = (self.set_openings)(openings.clone());
+        state.openings = result.is_ok().then_some(openings);
+        result.map_err(|error| {
+            state.outdated = true;
+            Error::Openings(error)
+        })
+    }
+
+    /// The state is always a complete one, so a panic elsewhere is no reason to stop blocking.
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl State {
+    fn write(&mut self, permissions: Permissions) -> Result<()> {
+        let rules = permissions.rules();
+        self.permissions = Some(permissions);
+        self.outdated = true;
+        let port = nft::replace_table(&rules).map_err(Error::Firewall)?;
+        self.ports.insert(port);
+        self.outdated = false;
+        Ok(())
+    }
+}
