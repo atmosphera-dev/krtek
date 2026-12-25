@@ -404,7 +404,6 @@ impl AccountService {
         result.map_err(map_rest_error)
     }
 
-    #[cfg(target_os = "android")]
     pub async fn delete_account(&self, account_number: AccountNumber) -> Result<(), Error> {
         let proxy = self.proxy.clone();
         let api_handle = self.api_availability.clone();

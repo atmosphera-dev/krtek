@@ -311,7 +311,6 @@ enum AccountManagerCommand {
     #[cfg(target_os = "android")]
     VerifyPlayPurchase(ResponseTx<()>, PlayPurchase),
     CheckExpiry(ResponseTx<DateTime<Utc>>),
-    #[cfg(target_os = "android")]
     Delete(ResponseTx<()>),
     Shutdown(oneshot::Sender<()>),
 }
@@ -382,7 +381,6 @@ impl AccountManagerHandle {
             .await
     }
 
-    #[cfg(target_os = "android")]
     pub async fn delete(&self) -> Result<(), Error> {
         self.send_command(AccountManagerCommand::Delete).await
     }
@@ -549,7 +547,6 @@ impl AccountManager {
                         Some(AccountManagerCommand::VerifyPlayPurchase(tx, play_purchase)) => {
                             self.handle_verify_play_purchase(tx, play_purchase, &mut current_api_call);
                         },
-                        #[cfg(target_os = "android")]
                         Some(AccountManagerCommand::Delete(tx)) => {
                             current_api_call.clear();
                             self.delete(tx).await;
@@ -1035,7 +1032,6 @@ impl AccountManager {
         }
     }
 
-    #[cfg(target_os = "android")]
     async fn delete(&mut self, tx: ResponseTx<()>) {
         Self::drain_requests(&mut self.data_requests, || Err(Error::AccountChange));
         if self.data.logged_out() {

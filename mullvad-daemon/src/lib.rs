@@ -286,7 +286,6 @@ pub enum DaemonCommand {
     /// Get the list of countries and cities where there are relays.
     GetRelayLocations(oneshot::Sender<RelayList>),
     /// Delete the account and log out the user
-    #[cfg(target_os = "android")]
     DeleteAccount(ResponseTx<(), Error>),
     /// Trigger an asynchronous relay list update. This returns before the relay list is actually
     /// updated.
@@ -2095,7 +2094,6 @@ impl Daemon {
             AppUpgradeAbort(tx) => self.on_app_upgrade_abort(tx).await,
             GetAppUpgradeCacheDir(tx) => self.on_get_app_upgrade_cache_dir(tx).await,
             GetBridges(tx) => self.on_get_bridges(tx),
-            #[cfg(target_os = "android")]
             DeleteAccount(tx) => self.on_delete_account(tx),
             GetMultihopMigration(tx) => self.on_get_multihop_migration(tx).await,
             DeleteMultihopMigration => self.on_delete_multihop_migration().await,
@@ -2534,7 +2532,6 @@ impl Daemon {
         });
     }
 
-    #[cfg(target_os = "android")]
     fn on_delete_account(&mut self, tx: ResponseTx<(), Error>) {
         let account_manager = self.account_manager.clone();
         tokio::spawn(async move {
