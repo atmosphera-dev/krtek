@@ -21,7 +21,7 @@ export function DnsCheckView() {
       onStart={check.start}
       onStop={check.stop}>
       <RouteSection
-        routes={check.routes}
+        routes={available ? check.routes : []}
         finding={check.running}
         unavailableText={available ? undefined : check.unsupportedText}
       />

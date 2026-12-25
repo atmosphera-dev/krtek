@@ -2,7 +2,7 @@ import { sprintf } from 'sprintf-js';
 import styled from 'styled-components';
 
 import { messages } from '../../../../shared/gettext';
-import { krtekType } from '../../../lib/foundations';
+import { colors, krtekType } from '../../../lib/foundations';
 import { Group, Section, SectionHeading } from '../../../lib/krtek';
 import { Detail } from '../utils/texts';
 import { ToolLine } from './ToolRow';
@@ -13,6 +13,7 @@ const StyledResults = styled(Group)({
   gap: '6px',
   padding: '12px 16px',
   overflowWrap: 'anywhere',
+  color: colors.ink,
   // One text, not rows.
   '&& > * + *': {
     borderTop: 0,

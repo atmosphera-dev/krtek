@@ -10,8 +10,8 @@ export function AutoConnectView() {
 
   return (
     <Page title={messages.gettext('Auto-connect & Lockdown mode')}>
-      <AutoConnectSetting disabled={status.type !== 'ok'} />
-      <LockdownModeSetting />
+      <AutoConnectSetting position="solo" disabled={status.type !== 'ok'} />
+      <LockdownModeSetting position="solo" />
     </Page>
   );
 }

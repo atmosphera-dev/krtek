@@ -21,7 +21,7 @@ export function PingView() {
       onStart={ping.start}
       onStop={ping.stop}>
       <RouteSection
-        routes={ping.route ? [ping.route] : []}
+        routes={available && ping.route ? [ping.route] : []}
         finding={ping.running}
         unavailableText={available ? undefined : ping.unsupportedText}
       />

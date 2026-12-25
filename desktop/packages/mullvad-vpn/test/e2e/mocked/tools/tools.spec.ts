@@ -107,6 +107,13 @@ test.describe('Ping', () => {
     await expect(route()).toContainText('WireGuard tunnel');
     await expect(route()).toContainText('Routed range: 192.168.0.0/16');
     await expect(route()).toContainText('Wi-Fi: Hotel guest (wlp2s0)');
+    // Text without a color of its own is black, and so is nearly the panel behind it.
+    const blackTexts = await page.getByTestId('ping-results').evaluate((results) =>
+      Array.from(results.querySelectorAll('*'))
+        .filter((element) => getComputedStyle(element).color === 'rgb(0, 0, 0)')
+        .map((element) => element.textContent),
+    );
+    expect(blackTexts).toEqual([]);
     // The keyboard stays where it was.
     await expect(target()).toBeFocused();
   });
@@ -245,6 +252,21 @@ test.describe('DNS check', () => {
     await expect(answers()).toContainText('REFUSED');
     await check([{ ...answer, outcome: 'timeout', responseCode: undefined, addresses: [] }]);
     await expect(answers()).toContainText('TimeoutNo reply from the server.');
+  });
+
+  test('Should explain a daemon that can not check, also after a result', async () => {
+    await check([answer]);
+    await expect(answers()).toBeVisible();
+    await util.ipc.privateNetworks[''].notify({
+      support: {
+        importTunnel: 'unsupported',
+        deleteTunnel: 'unsupported',
+        ping: 'unsupported',
+        dnsCheck: 'unsupported',
+      },
+    });
+    await expect(route()).toContainText('This is not available in this version yet.');
+    await expect(action()).toBeDisabled();
   });
 
   test('Should say that split DNS has nowhere to ask', async () => {
