@@ -220,6 +220,14 @@ export default class WindowController {
     }
   }
 
+  // Saves a change that is still waiting to be saved.
+  public saveChangedWindowState() {
+    if (this.windowStateScheduler.isRunning) {
+      this.windowStateScheduler.cancel();
+      this.saveWindowState();
+    }
+  }
+
   // The size to open a window with. A window that is attached to the tray always has the same size.
   public static getContentSize(unpinnedWindow: boolean, windowState: WindowStateStore): Size {
     const primaryDisplay = screen.getPrimaryDisplay();
@@ -282,14 +290,6 @@ export default class WindowController {
       }
     }
     return false;
-  }
-
-  // Saves a change that is still waiting to be saved.
-  public saveChangedWindowState() {
-    if (this.windowStateScheduler.isRunning) {
-      this.windowStateScheduler.cancel();
-      this.saveWindowState();
-    }
   }
 
   private saveWindowState() {
