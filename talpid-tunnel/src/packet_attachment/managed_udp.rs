@@ -6,7 +6,7 @@ use std::{
     sync::atomic::AtomicBool,
     time::Duration,
 };
-use talpid_lan_forwarder::{Flow, ReceiveScope, Transport, packet_receiver::PacketReceiver};
+use talpid_lan_forwarder::{Flow, Transport, packet_receiver::PacketReceiver};
 use tokio::{sync::mpsc, time::Instant};
 
 // Match the existing Home UDP wire-tuple quarantine.
@@ -287,7 +287,6 @@ impl ManagedUdpSend {
     pub async fn send_to(&self, payload: &[u8]) -> io::Result<()> {
         let socket = &self.0;
         let inner = &socket.registration.inner;
-        let mut changes = inner.mullvad_changes.subscribe();
         let mut query = socket
             .receiver
             .lock()
@@ -309,6 +308,8 @@ impl ManagedUdpSend {
         {
             let mut pending = pinned_ingress(inner, socket.capture, &socket.context, packet)
                 .map_err(io::Error::other)?;
+            // Retiring Home or Mullvad revokes the permission, then wakes this bridge.
+            let mut changes = pending.bridge.changed.subscribe();
             tokio::select! { biased;
                 _ = changes.wait_for(|_| !socket.scope.current() || !socket.context.current()) => {
                     return Err(io::ErrorKind::BrokenPipe.into());
@@ -381,10 +382,12 @@ impl ManagedUdpSocket {
 }
 
 impl AttachmentBroker {
-    /// Reserve a bidirectional tuple for the exact connected Mullvad carrier.
+    /// Reserve a bidirectional tuple for one Home attempt inside the exact
+    /// connected Mullvad carrier. Retiring either one ends its permission to send.
     pub fn open_managed_udp(
         &self,
         context: &RelaySocketContext,
+        home: &AttemptControl,
         peer: SocketAddr,
     ) -> io::Result<ManagedUdpSocket> {
         let admission = self
@@ -397,6 +400,11 @@ impl AttachmentBroker {
             })
             .ok_or(io::ErrorKind::PermissionDenied)?;
         let scope = admission.scope(peer.ip())?;
+        if !Weak::ptr_eq(&home.inner, &Arc::downgrade(&self.inner))
+            || !home.bind_nested_send(&scope)
+        {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
         self.register_managed_udp(context, scope, peer, true)
     }
 

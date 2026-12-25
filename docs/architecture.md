@@ -356,6 +356,9 @@ Home is a separate WireGuard target. Its default transport uses a protected,
 physical-network-bound UDP socket. "Route through Mullvad" instead sends outer
 UDP and endpoint DNS through the exact Mullvad attempt admitted by the Connected
 state. Without that admission, Home waits and never falls back to Direct.
+One permission covers each outer datagram up to its hand-over to Mullvad's device.
+Retiring either the Home or the Mullvad attempt revokes it under the broker lock,
+so sends in progress and queued datagrams or fragments stop with the attempt.
 Only selected non-default peer prefixes can be routed to Home; disabling it or
 losing its attempt does not send those ranges to Mullvad or the physical network.
 Eligible Local rules still take precedence.

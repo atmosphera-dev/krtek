@@ -407,7 +407,8 @@ async fn nested(reference: &Reference) {
     wait_for_status(&owner, |_| connected(&owner)).await;
 
     drop(connection);
-    // A send already in progress may still leave through Mullvad. Let it pass first.
+    // Nothing more leaves through Mullvad, but this test's own channels can still hold datagrams
+    // that did. Let them pass first.
     tokio::time::sleep(Duration::from_millis(200)).await;
     mark(reference, b"carrier dropped").await;
     refused().await;
