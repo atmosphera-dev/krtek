@@ -53,10 +53,7 @@ export function routeDetails(route: ToolRoute): Detail[] {
       }),
     route.relay && relayText(route, route.relay),
   ];
-  return [
-    ...matched.flatMap((text) => (text ? [detail(text)] : [])),
-    ...lastDetail(route),
-  ];
+  return [...matched.flatMap((text) => (text ? [detail(text)] : [])), ...lastDetail(route)];
 }
 
 function relayText(route: ToolRoute, relay: string): string {
