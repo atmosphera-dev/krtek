@@ -4,7 +4,7 @@ import time
 
 import native
 import net
-from check import Flood, Stream, asked_since, family_name, leaks, probe, seen, token
+from check import Flood, Stream, Wire, asked_since, family_name, leaks, probe, seen, token
 from client import Krtek, forget_dns_profiles
 from net import sh
 from q03_paths import carriers
@@ -15,6 +15,7 @@ QUESTION, TITLE = 13, "Start, change, crash and open connections"
 LATER = (net.LATER4, net.LATER6)
 HOMES = (net.HOME_DEVICE4, net.HOME_DEVICE6)
 IN_FLIGHT = 0.05  # packets that had left before the block was confirmed
+LONG_IN_FLIGHT = 0.5  # the same through Mullvad on a slow machine. `Wire` says when they left.
 
 
 def with_later(krtek):
@@ -46,6 +47,7 @@ def new_private_range(report, state, already_up, check_source=True):
     if already_up:
         krtek.up()
     start = time.time()
+    wire = Wire(*LATER)
     stream = Stream(7, *LATER)
     time.sleep(1.5)
     if already_up:
@@ -58,14 +60,19 @@ def new_private_range(report, state, already_up, check_source=True):
     time.sleep(0.5)
     new = [probe("tcp", address).get("node") for address in LATER]
     client = stream.finish()
+    wire.stop()
+    left = {"before": sum(ts <= blocked for ts in wire.times), "after": sum(ts > blocked for ts in wire.times)}
     how = "a range is added to a running plan" if already_up else "the plan starts"
     for address in LATER:
         before = arrivals("pp-inet", address, start, blocked)
-        after = arrivals("pp-inet", address, blocked + IN_FLIGHT)
+        after = arrivals("pp-inet", address, blocked + LONG_IN_FLIGHT)
         name = f"{how}, Mullvad {state}, {family_name(address)}"
         report.control(f"{name}: before, the open sockets reach the ordinary host", before["udp"] and before["tcp"], **before)
         report.expect(f"{name}: after the block they do not, UDP or TCP", not any(after.values()), after=after,
-                      within_50_ms=arrivals("pp-inet", address, blocked, blocked + IN_FLIGHT))
+                      just_after=arrivals("pp-inet", address, blocked, blocked + LONG_IN_FLIGHT))
+    report.control(f"{how}, Mullvad {state}: this machine's own wire shows them leaving before the block", left["before"], **left)
+    report.expect(f"{how}, Mullvad {state}: and from the moment of the block not one more", not left["after"] and not wire.dropped,
+                  missed_by_the_witness=wire.dropped, **left)
     report.expect(f"{how}, Mullvad {state}: new connections go home", new == ["pp-home"] * 2, node=new, client=client["errors"])
     at_home = [packet["src"] for address in LATER for packet in seen("pp-home", blocked, [address], 7)]
     strange = sorted({source for source in at_home if source not in net.HOME_CLIENT})

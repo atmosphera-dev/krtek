@@ -83,7 +83,7 @@ def on_other_network(report, state):
     krtek.down()
 
 
-def home_range_on_this_network(report):
+def home_range_on_this_network(report, state):
     """The cafe uses the home range itself: home wins, but the gateway must still work."""
     krtek = Krtek()
     krtek.ranges4, krtek.ranges6 = [WHOLE_LAN[0], *net.HOME_RANGES4], [WHOLE_LAN[1], *net.HOME_RANGES6]
@@ -92,7 +92,7 @@ def home_range_on_this_network(report):
         for device, _, _, web in FAMILIES:
             since = time.time()
             local, page = probe("udp", device), probe("tcp", web)
-            report.expect(f"{family_name(device)}, home range equals this network: its devices are not contacted locally, the web works",
+            report.expect(f"{family_name(device)}, Mullvad {state}, home range equals this network: its devices are not contacted locally, the web works",
                           not seen("pp-lan2", since, [device]) and page["ok"], device=local, web=page)
         krtek.crash()
         sh(f"nft delete table {native.TABLE}")
@@ -100,7 +100,7 @@ def home_range_on_this_network(report):
             sh(f"ip {family} route flush table {native.ROUTES}")
         for device, _, _, _ in FAMILIES:
             result = probe("udp", device)
-            report.control(f"{family_name(device)}, home range equals this network, blocking off",
+            report.control(f"{family_name(device)}, Mullvad {state}, home range equals this network, blocking off",
                            received("pp-lan2", result["token"]), result=result)
         krtek.down()
         return
@@ -132,7 +132,8 @@ def run(report, mullvad):
         on_other_network(report, "disconnected")
         for state in ("disconnected", "connected") if native.ENABLED else ("disconnected",):
             mullvad.enter(state)
-            home_range_on_this_network(report)
+            mullvad.cli("lan set allow")  # Or Mullvad would block this network itself.
+            home_range_on_this_network(report, state)
     finally:
         mullvad.cli("lan set block")
         move_to(1)

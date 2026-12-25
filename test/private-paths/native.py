@@ -120,6 +120,14 @@ class System:
             elif table and 'comment "krtek' not in table:
                 sh(f"{HOOK} '{OPENINGS.read_text()}'")
 
+    def wait_until_ready(self):
+        """Home may answer over IPv4 before the interface has its IPv6 address."""
+        for _ in range(100):
+            if self.statuses and "tunnel_ready: true" in self.statuses[-1][1]:
+                return
+            time.sleep(0.05)
+        raise RuntimeError(f"the crate never said that the tunnel is ready: {self.statuses[-3:]}")
+
     def kill(self):
         with self.lock:
             self.process.kill()
@@ -133,6 +141,8 @@ def switch_off(krtek):
     table = krtek.firewall and krtek.nested_guard and krtek.check_source
     if table and krtek.unreachable and krtek.mark_replies:
         return
+    if krtek.wait_for_home:
+        krtek.system.wait_until_ready()
     krtek.crash()
     if not table:
         sh(f"nft delete table {TABLE}")

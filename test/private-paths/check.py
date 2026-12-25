@@ -3,12 +3,15 @@
 import ipaddress
 import itertools
 import json
+import socket
+import struct
 import subprocess
+import threading
 import time
 import traceback
 
 import net
-from client import clean_up
+from client import HOME_IFACE, clean_up
 from net import HERE, LOGS, sh
 
 TOKENS = itertools.count(1)
@@ -125,6 +128,47 @@ class Stream:
 
     def finish(self):
         return json.loads(self.process.communicate()[0])
+
+
+class Wire:
+    """What this machine sends to `addresses` on any interface but the home tunnel.
+
+    The times are the kernel's, taken when a packet leaves. The servers see it later, after
+    it waited in Mullvad's tunnel or for a busy witness, so they can't tell what left when.
+    """
+
+    TIMESTAMPNS, RECEIVE_BUFFER_FORCE, PACKET_LEVEL, PACKET_STATISTICS = 35, 33, 263, 6
+
+    def __init__(self, *addresses):
+        self.wanted = {socket.inet_pton(socket.AF_INET6 if ":" in address else socket.AF_INET, address) for address in addresses}
+        self.times, self.dropped = [], None
+        self.sock = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(3))
+        self.sock.setsockopt(socket.SOL_SOCKET, self.RECEIVE_BUFFER_FORCE, 64 << 20)
+        self.sock.setsockopt(socket.SOL_SOCKET, self.TIMESTAMPNS, 1)
+        self.sock.settimeout(0.2)
+        self.stopping = threading.Event()
+        self.thread = threading.Thread(target=self._read, daemon=True)
+        self.thread.start()
+
+    def _read(self):
+        while True:
+            try:
+                packet, extra, _, (iface, _, kind, *_) = self.sock.recvmsg(64, 128)
+            except TimeoutError:
+                if self.stopping.is_set():
+                    return
+                continue
+            destination = packet[16:20] if packet[0] >> 4 == 4 else packet[24:40]
+            if kind == socket.PACKET_OUTGOING and iface not in ("lo", HOME_IFACE) and destination in self.wanted:
+                seconds, nanoseconds = struct.unpack("qq", extra[0][2])
+                self.times.append(seconds + nanoseconds / 1e9)
+
+    def stop(self):
+        """Read what is still waiting, and say whether the kernel had to leave anything out."""
+        self.stopping.set()
+        self.thread.join()
+        self.dropped = struct.unpack("II", self.sock.getsockopt(self.PACKET_LEVEL, self.PACKET_STATISTICS, 8))[1]
+        self.sock.close()
 
 
 # What the servers saw
