@@ -1,5 +1,5 @@
 import { messages } from '../../../../../../shared/gettext';
-import { Flex, Icon } from '../../../../../lib/components';
+import { Flex } from '../../../../../lib/components';
 import { Dot } from '../../../../../lib/components/dot';
 import { ListItem, ListItemProps } from '../../../../../lib/components/list-item';
 import { useVersionSuggestedUpgrade } from '../../../../../redux/hooks';
@@ -29,7 +29,7 @@ export function UpdateAvailableListItem(props: UpdateAvailableListItemProps) {
           </Flex>
           <ListItem.Item.ActionGroup>
             <Dot variant="warning" size="small" />
-            <Icon icon={isLinux ? 'external' : 'chevron-right'} />
+            <ListItem.Item.Icon icon={isLinux ? 'external' : 'chevron-right'} />
           </ListItem.Item.ActionGroup>
         </ListItem.Item>
       </ListItem.Trigger>

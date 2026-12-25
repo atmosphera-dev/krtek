@@ -51,7 +51,7 @@ export function VpnSettingsView() {
 
                   <AllowLanSetting />
 
-                  <FlexColumn gap="small">
+                  <FlexColumn gap="medium">
                     <DnsBlockerSettings position="solo" />
                     <CustomDnsSettings position="solo" />
                   </FlexColumn>

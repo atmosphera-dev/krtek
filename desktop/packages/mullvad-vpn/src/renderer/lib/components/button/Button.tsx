@@ -75,6 +75,7 @@ export const StyledButton = styled.button<StyledButtonProps>`
       padding: ${spacings.tiny} ${spacings.medium};
       gap: ${spacings.small};
       overflow-wrap: anywhere;
+      text-align: center;
 
       min-height: 44px;
       min-width: 60px;

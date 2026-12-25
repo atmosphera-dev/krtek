@@ -18,6 +18,7 @@ export interface SettingsSelectItem<T extends string> {
 const StyledSelect = styled.div.attrs({ tabIndex: 0 })(normalText, {
   display: 'flex',
   flex: 1,
+  justifyContent: 'flex-end',
   position: 'relative',
   background: colors.transparent,
   border: 'none',

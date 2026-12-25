@@ -24,6 +24,7 @@ export const PanelGroup = styled.div({
   },
   [`& ${Row}`]: {
     marginBottom: 0,
+    paddingRight: '8px',
   },
   [`& > :first-child, & > :first-child ${Row}`]: {
     borderTopLeftRadius: '15px',

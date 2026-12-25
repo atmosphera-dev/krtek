@@ -10,7 +10,7 @@ import { messages } from '../../shared/gettext';
 import { RoutePath } from '../../shared/routes';
 import { useAppContext } from '../context';
 import useActions from '../lib/actionsHook';
-import { Button, Flex, LabelTinySemiBold, TitleBig } from '../lib/components';
+import { Button, Flex, LabelTinySemiBold } from '../lib/components';
 import { FlexColumn } from '../lib/components/flex-column';
 import { View } from '../lib/components/view';
 import { colors } from '../lib/foundations';
@@ -19,6 +19,7 @@ import { IconBadge } from '../lib/icon-badge';
 import { generateRoutePath } from '../lib/routeHelpers';
 import account from '../redux/account/actions';
 import { useSelector } from '../redux/store';
+import { AppNavigationHeader } from './app-navigation-header';
 import { hugeText, tinyText } from './common-styles';
 import CustomScrollbars from './CustomScrollbars';
 import {
@@ -64,25 +65,22 @@ export function VoucherInput() {
 
   return (
     <View backgroundColor="darkBlue">
+      <AppNavigationHeader title={messages.pgettext('connect-view', 'Redeem voucher')} />
       <StyledCustomScrollbars fillContainer>
         <View.Content>
           <View.Container
             flexDirection="column"
             horizontalMargin="large"
             justifyContent="space-between"
-            margin={{ top: 'large' }}
             flexGrow={1}>
             <RedeemVoucherContainer onSuccess={onSuccess}>
-              <FlexColumn gap="medium">
-                <TitleBig>{messages.pgettext('connect-view', 'Redeem voucher')}</TitleBig>
-                <FlexColumn gap="tiny">
-                  <LabelTinySemiBold>
-                    {messages.pgettext('connect-view', 'Enter voucher code')}
-                  </LabelTinySemiBold>
-                  <FlexColumn gap="small">
-                    <StyledRedeemVoucherInput />
-                    <RedeemVoucherResponse />
-                  </FlexColumn>
+              <FlexColumn gap="tiny">
+                <LabelTinySemiBold>
+                  {messages.pgettext('connect-view', 'Enter voucher code')}
+                </LabelTinySemiBold>
+                <FlexColumn gap="small">
+                  <StyledRedeemVoucherInput />
+                  <RedeemVoucherResponse />
                 </FlexColumn>
               </FlexColumn>
 
