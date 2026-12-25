@@ -50,7 +50,9 @@ import {
   UdpOverTcpSettingsView,
   UserInterfaceSettingsView,
   VpnSettingsView,
+  WireGuardAutoSwitchView,
   WireguardPortView,
+  WireGuardRangesView,
   WireGuardSettingsView,
 } from './views';
 
@@ -75,6 +77,8 @@ export default function AppRouter() {
             <Route exact path={RoutePath.connectionDetails} component={ConnectionDetailsView} />
             <Route exact path={RoutePath.activeFeatures} component={ActiveFeaturesView} />
             <Route exact path={RoutePath.wireGuardSettings} component={WireGuardSettingsView} />
+            <Route exact path={RoutePath.wireGuardRanges} component={WireGuardRangesView} />
+            <Route exact path={RoutePath.wireGuardAutoSwitch} component={WireGuardAutoSwitchView} />
             <Route exact path={RoutePath.localNetworkSharing} component={LocalNetworkSharingView} />
             <Route exact path={RoutePath.localNetworkRule} component={LocalNetworkRuleView} />
             <Route exact path={RoutePath.splitDns} component={SplitDnsView} />

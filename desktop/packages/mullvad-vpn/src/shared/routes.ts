@@ -6,6 +6,8 @@ export enum RoutePath {
   connectionDetails = '/main/connection-details',
   activeFeatures = '/main/active-features',
   wireGuardSettings = '/wireguard',
+  wireGuardRanges = '/wireguard/ranges',
+  wireGuardAutoSwitch = '/wireguard/auto-switch',
   localNetworkSharing = '/local-network-sharing',
   localNetworkRule = '/local-network-sharing/rule/:id?',
   splitDns = '/split-dns',

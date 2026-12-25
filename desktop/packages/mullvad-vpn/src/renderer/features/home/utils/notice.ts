@@ -2,6 +2,7 @@ import { MullvadAccess } from '../../mullvad-access';
 import { ConnectionStatus, TrafficNote } from './connection-status';
 
 export type Notice =
+  | { type: 'wireguard-problem'; text: string }
   | { type: 'device-removed'; unblocks: boolean }
   | { type: 'out-of-time' }
   | { type: 'connecting' }
@@ -15,23 +16,29 @@ interface NoticeInput {
   mullvad: ConnectionStatus;
   access: MullvadAccess;
   trafficNote?: TrafficNote;
+  // Why the last change to WireGuard was not saved.
+  wireGuardProblem?: string;
   // Whether one of the app's own notifications wants to be shown.
   hasNotification: boolean;
 }
 
 // There is one place for notices, so only the most important one is shown. First that traffic might be
-// leaking, then what stops Mullvad from working, what is blocked right now, and everything else.
+// leaking, then the answer to what the user just did, which goes away again. After that what stops
+// Mullvad from working, what is blocked right now, and everything else.
 export function getNotice({
   known,
   mullvad,
   access,
   trafficNote,
+  wireGuardProblem,
   hasNotification,
 }: NoticeInput): Notice | undefined {
   if (!known) {
     return undefined;
   } else if (mullvad === 'error' && hasNotification) {
     return { type: 'notification' };
+  } else if (wireGuardProblem) {
+    return { type: 'wireguard-problem', text: wireGuardProblem };
   } else if (access === 'device-removed') {
     return { type: 'device-removed', unblocks: loginUnblocksInternet(mullvad) };
   } else if (access === 'out-of-time') {
