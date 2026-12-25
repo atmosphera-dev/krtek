@@ -45,6 +45,8 @@ Line wrap the file at 100 chars.                                              Th
   saved or discarded.
 - Make Previous and Next change the quote from the first day in the Quote of the Day disguise.
 - Offer "Try again" instead of "Allow access" when a WireGuard file cannot be read.
+- Always keep an app icon in the launcher when the change to another icon is interrupted. If the
+  icon is already missing, it comes back as Krtek after this update.
 
 
 ## [android/0.1.0] - 2026-12-18
