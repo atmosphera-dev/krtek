@@ -7,6 +7,7 @@ export type LocalizationContexts =
   | 'launch-view'
   | 'error-boundary-view'
   | 'connect-container'
+  | 'home-view'
   | 'connect-view'
   | 'tunnel-control'
   | 'connection-info'
