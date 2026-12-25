@@ -8,116 +8,33 @@ use std::{
     },
 };
 
-fn source() -> (String, String, String) {
-    let private = STANDARD.encode([1; 32]);
-    let public = STANDARD.encode([2; 32]);
-    let psk = STANDARD.encode([3; 32]);
-    (private, public, psk)
-}
-
 const ADDRESSES: &str = "10.0.0.2/24, fd00::2/64";
-const ALLOWED: &str = "0.0.0.0/0, ::/0, 192.168.1.88/24, fd01::2/64";
-const ENDPOINT: &str = "[2001:db8::1]:51820";
-const DNS: &str = "10.0.0.1, HOME.Example., fd00::1";
-const HOOK: &str = "inert hook canary, must not appear in the preview";
 
 fn config() -> String {
-    let (private, public, psk) = source();
     format!(
-        "[Interface]\nPrivateKey = {private}\nAddress = {ADDRESSES}\nDNS = {DNS}\nMTU = 1420\nPostUp = {HOOK}\n\
-             [Peer]\nPublicKey = {public}\nPresharedKey = {psk}\nAllowedIPs = {ALLOWED}\nEndpoint = {ENDPOINT}\nPersistentKeepalive = 25\n"
+        "[Interface]\nPrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\nAddress = {ADDRESSES}\nDNS = 10.0.0.1, HOME.Example., fd00::1\nMTU = 1420\nPostUp = true\n\
+             [Peer]\nPublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nPresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\nAllowedIPs = 0.0.0.0/0, ::/0, 192.168.1.88/24, fd01::2/64\nEndpoint = [2001:db8::1]:51820\nPersistentKeepalive = 25\n"
     )
 }
 
 #[test]
-fn paste_file_and_manual_share_normalization_and_only_report_hook_names() {
-    let (private, public, psk) = source();
-    let wire = config();
-    let pasted = text(wire.as_bytes()).unwrap();
-    let file = text(format!("\u{feff}{}", wire.replace('\n', "\r\n")).as_bytes()).unwrap();
-    let manual = manual(Manual {
-        private_key: &private,
-        public_key: &public,
-        preshared_key: &psk,
-        addresses: ADDRESSES,
-        dns: DNS,
-        mtu: "1420",
-        allowed_ips: ALLOWED,
-        endpoint: ENDPOINT,
-        keepalive: "25",
-    })
-    .unwrap();
-    assert_eq!(pasted.profile, file.profile);
-    assert_eq!(pasted.profile, manual.profile);
-    assert_eq!(pasted.credentials.as_bytes(), manual.credentials.as_bytes());
-    assert_eq!(pasted.dns_search, manual.dns_search);
-    assert_eq!(pasted.dns_search, ["home.example"]);
-    assert_eq!(pasted.profile.dns_servers.len(), 2);
-    assert_eq!(pasted.profile.addresses[0].ip().to_string(), "10.0.0.2");
-    assert_eq!(pasted.profile.endpoint_host, "2001:db8::1");
-    assert_eq!(pasted.profile.peer_allowed_ips.len(), 4);
-    assert_eq!(
-        pasted.profile.routed_prefixes,
-        [
-            "192.168.1.0/24".parse().unwrap(),
-            "fd01::/64".parse().unwrap()
-        ]
-    );
-    let preview = Imports::default()
-        .preview(pasted, &LocalNetworkAccess::default())
+fn preview_shows_what_was_parsed_and_only_the_newest_draft_is_kept() {
+    let policy = LocalNetworkAccess::default();
+    let mut imports = Imports::default();
+    let first = imports
+        .preview(text(config().as_bytes()).unwrap(), &policy)
         .unwrap();
-    assert_eq!(preview.ignored[0].section.name(), "Interface");
-    assert_eq!(preview.ignored[0].key, "PostUp");
-    assert_eq!(preview.ignored[0].line, 6);
-    assert_eq!(preview.dns_search, ["home.example"]);
-    let projected =
-        serde_json::to_string(&preview.profile).unwrap() + &format!("{:?}", preview.ignored);
-    for canary in [private.as_str(), psk.as_str(), HOOK] {
-        assert!(!projected.contains(canary));
-    }
-}
-
-#[test]
-fn malformed_input_errors_are_scoped_without_values() {
-    assert_eq!(text(&[0xff]).err(), Some(ImportError::Encoding));
-    assert_eq!(
-        text(&vec![b' '; MAX_INPUT_BYTES + 1]).err(),
-        Some(ImportError::TooLarge)
-    );
-    for input in [
-        config() + "[Peer]\n",
-        config() + "[Interface]\n",
-        config() + "garbage\n",
-    ] {
-        assert!(matches!(
-            text(input.as_bytes()),
-            Err(ImportError::Structure(_))
-        ));
-    }
-    let (private, _, _) = source();
-    let invalid = config().replace(&private, "malformed-private-canary");
-    let error = text(invalid.as_bytes()).err().unwrap();
-    assert_eq!(
-        error,
-        ImportError::Field {
-            field: "PrivateKey",
-            line: 2
-        }
-    );
-    assert!(!error.to_string().contains("malformed-private-canary"));
-    assert!(matches!(
-        text((config() + "PersistentKeepalive = 25").as_bytes()),
-        Err(ImportError::Duplicate { .. })
-    ));
-    for input in ["2001:db8::1:51820", "bad host:51820", "home.example:0"] {
-        assert!(matches!(
-            text(config().replace(ENDPOINT, input).as_bytes()),
-            Err(ImportError::Field {
-                field: "Endpoint",
-                ..
-            })
-        ));
-    }
+    let parsed = text(config().as_bytes()).unwrap();
+    assert_eq!(first.profile, parsed.profile);
+    assert_eq!(first.dns_search, ["home.example"]);
+    assert_eq!(first.ignored, parsed.ignored);
+    assert_eq!(first.ignored[0].key, "PostUp");
+    let second = imports.preview(parsed, &policy).unwrap();
+    assert_ne!(first.id, second.id);
+    imports.cancel(first.id);
+    assert_eq!(imports.0.as_ref().unwrap().id, second.id);
+    imports.cancel(second.id);
+    assert!(imports.0.is_none());
 }
 
 struct TestSettingsDir(PathBuf);
@@ -534,7 +451,9 @@ async fn cancel_and_invalid_routes_do_not_write_confirm_does_and_keeps_allowed_i
                     &vault
                 )
                 .await,
-            Err(ConfirmError::Import(ImportError::Route))
+            Err(ConfirmError::Import(ImportError::Input(
+                import::ImportError::Route
+            )))
         ));
     }
     assert_eq!(settings.local_network_access, policy);

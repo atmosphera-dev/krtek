@@ -3080,6 +3080,7 @@ dependencies = [
 name = "krtek-private-paths"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "ipnetwork",
  "mullvad-types",
  "serde_json",
@@ -3499,7 +3500,6 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "base64 0.22.1",
  "chrono",
  "clap",
  "ctrlc",
