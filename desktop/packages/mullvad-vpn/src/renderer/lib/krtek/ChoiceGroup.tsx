@@ -29,6 +29,8 @@ const StyledChoice = styled.label({
 const StyledRadio = styled.input({
   position: 'absolute',
   inset: 0,
+  width: '100%',
+  height: '100%',
   margin: 0,
   opacity: 0,
 });
@@ -62,7 +64,8 @@ export interface Choice<T extends string> {
 }
 
 export interface ChoiceGroupProps<T extends string> {
-  'aria-label': string;
+  /** For screen readers. */
+  label: string;
   choices: Choice<T>[];
   // Undefined when none of them is chosen.
   value?: T;
@@ -73,6 +76,7 @@ export interface ChoiceGroupProps<T extends string> {
 
 // Rows to pick one from, with a check mark on the one that is chosen.
 export function ChoiceGroup<T extends string>({
+  label,
   choices,
   value,
   onChange,
@@ -86,7 +90,7 @@ export function ChoiceGroup<T extends string>({
   );
 
   return (
-    <Group role="radiogroup" {...props}>
+    <Group role="radiogroup" aria-label={label} {...props}>
       {choices.map((choice) => (
         <StyledChoice key={choice.value}>
           <StyledRadio
