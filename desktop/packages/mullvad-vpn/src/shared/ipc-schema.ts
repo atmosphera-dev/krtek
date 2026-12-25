@@ -41,6 +41,19 @@ import {
   IWindowShapeParameters,
 } from './ipc-types';
 import { LogLevel } from './logging-types';
+import {
+  DeleteTunnelResult,
+  DnsCheckResult,
+  ImportConfirmation,
+  ImportConfirmResult,
+  ImportPreviewResult,
+  ImportSource,
+  LocalNetworkAccess,
+  PingProbe,
+  PolicyChangeResult,
+  PrivateNetworkState,
+  ToolRouteResult,
+} from './private-networks/types';
 import { RelaySelectorPartitions, RelaySelectorPredicate } from './relay-selector-rpc-types';
 import { RoutePath } from './routes';
 
@@ -86,6 +99,7 @@ export interface IAppStateSnapshot {
   currentApiAccessMethod?: AccessMethodSetting;
   isMacOs13OrNewer: boolean;
   shadowsocksCiphers?: ShadowsocksCipher[];
+  privateNetworks?: PrivateNetworkState;
 }
 
 export type IpcSchema = typeof ipcSchema;
@@ -277,5 +291,18 @@ export const ipcSchema = {
     forgetManuallyAddedApplication: invoke<ISplitTunnelingApplication, void>(),
     getSupported: invoke<void, boolean>(),
     isSupported: notifyRenderer<boolean>(),
+  },
+  privateNetworks: {
+    '': notifyRenderer<PrivateNetworkState>(),
+    setPolicy: invoke<LocalNetworkAccess, PolicyChangeResult>(),
+    deleteTunnel: invoke<string, DeleteTunnelResult>(),
+    previewImport: invoke<ImportSource, ImportPreviewResult>(),
+    confirmImport: invoke<ImportConfirmation, ImportConfirmResult>(),
+    cancelImport: invoke<string, void>(),
+  },
+  tools: {
+    inspectPingRoute: invoke<string, ToolRouteResult>(),
+    runDnsCheck: invoke<string, DnsCheckResult>(),
+    ping: invoke<string, PingProbe>(),
   },
 };
