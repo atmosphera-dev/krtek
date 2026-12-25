@@ -39,7 +39,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
-import net.mullvad.mullvadvpn.lib.ui.theme.color.pauseReason
+import net.mullvad.mullvadvpn.lib.ui.theme.color.paused
 
 @Composable
 internal fun AutoSwitchWireGuardScreen(
@@ -197,7 +197,7 @@ private fun HomeConditionLiveMatch(
                         homeLiveConditionText(profile, status?.state, saved),
                         color =
                             if (showsPause(profile, status?.state))
-                                MaterialTheme.colorScheme.pauseReason
+                                MaterialTheme.colorScheme.paused
                             else Color.Unspecified,
                         style = MaterialTheme.typography.bodyMedium,
                     )

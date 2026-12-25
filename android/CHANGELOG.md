@@ -30,7 +30,7 @@ Line wrap the file at 100 chars.                                              Th
 - Require the post-quantum X25519MLKEM768 key exchange for TLS connections to the Mullvad API.
 - Disable TLS session tickets to reduce the ability to track clients over time.
 - Replace grpc-java with wire as grpc library.
-- Show the reason WireGuard is paused in green.
+- Show in green that WireGuard is paused, and why.
 
 ### Removed
 - Remove the initial privacy consent screen. The app now shows the Login Screen on first start.

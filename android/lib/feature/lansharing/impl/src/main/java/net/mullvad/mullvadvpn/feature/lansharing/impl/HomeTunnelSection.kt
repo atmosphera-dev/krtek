@@ -49,7 +49,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
-import net.mullvad.mullvadvpn.lib.ui.theme.color.pauseReason
+import net.mullvad.mullvadvpn.lib.ui.theme.color.paused
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
 @Composable
@@ -190,7 +190,7 @@ private fun HomeConditionsRow(
                 else paused?.let { homePauseStatus(it.reason, status.network) },
             subtitleColor =
                 if (locationMissing) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.pauseReason,
+                else MaterialTheme.colorScheme.paused,
             showWarning = locationMissing,
             trailingValue = value,
             isRowEnabled = enabled,
@@ -326,7 +326,7 @@ private fun HomeStatusLine(profile: HomeTunnel, status: HomeTunnelStatus?) {
         modifier = Modifier.testTag("home_tunnel_status"),
         style = MaterialTheme.typography.bodyMedium,
         color =
-            if (showsPause(profile, state)) MaterialTheme.colorScheme.pauseReason
+            if (showsPause(profile, state)) MaterialTheme.colorScheme.paused
             else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

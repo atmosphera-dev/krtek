@@ -43,16 +43,16 @@ class AppAccentTest {
     }
 
     @Test
-    fun `pause reason should stay grass green under every accent`() {
+    fun `paused color should stay grass green under every accent`() {
         AppAccent.entries.forEach { accent ->
             withThemeComposition { composition ->
-                var pauseReason = Color.Unspecified
+                var paused = Color.Unspecified
                 composition.setContent {
                     AppTheme(accent = accent.color) {
-                        pauseReason = MaterialTheme.colorScheme.pauseReason
+                        paused = MaterialTheme.colorScheme.paused
                     }
                 }
-                assertEquals(Color(0xFF6EC244), pauseReason, accent.name)
+                assertEquals(Color(0xFF6EC244), paused, accent.name)
             }
         }
     }
