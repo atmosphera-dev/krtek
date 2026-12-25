@@ -17,6 +17,8 @@ export const shellVariables = css`
   --shell-notice-padding: 6px;
   --shell-side-padding: 24px;
   --shell-main-padding: 16px 24px 16px 8px;
+  --page-margin-left: 8px;
+  --page-margin-right: 24px;
   --shell-long-headline-size: 26px;
   --shell-gear-gap: 14px;
   --shell-account-gap: 7px;
@@ -33,6 +35,8 @@ export const shellVariables = css`
     --shell-notice-padding: 2px;
     --shell-side-padding: 14px;
     --shell-main-padding: 8px 16px 8px 4px;
+    --page-margin-left: 4px;
+    --page-margin-right: 16px;
     --shell-long-headline-size: 22px;
     --shell-gear-gap: 8px;
     --shell-account-gap: 6px;

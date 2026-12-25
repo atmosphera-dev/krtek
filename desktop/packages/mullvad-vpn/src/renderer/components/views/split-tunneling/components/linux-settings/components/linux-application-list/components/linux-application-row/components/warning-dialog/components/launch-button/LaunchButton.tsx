@@ -6,7 +6,7 @@ export function LaunchButton() {
   const handleClick = useHandleClick();
 
   return (
-    <Dialog.Button onClick={handleClick}>
+    <Dialog.Button color="success" onClick={handleClick}>
       <Dialog.Button.Text>
         {
           // TRANSLATORS: Button label for launching an application with split tunneling.

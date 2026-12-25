@@ -8,6 +8,7 @@ import { DeviceList } from '../../device-list';
 import { BackAction } from '../../keyboard-navigation';
 import { NavigationContainer } from '../../NavigationContainer';
 import { NavigationScrollbars } from '../../NavigationScrollbars';
+import { HeaderTitle } from '../../SettingsHeader';
 import { DevicesState } from './components';
 import { useQueryDevices } from './hooks';
 import { ManageDevicesProvider } from './ManageDevicesContext';
@@ -32,12 +33,12 @@ export function ManageDevicesView() {
               <View.Content>
                 <View.Container horizontalMargin="medium" flexDirection="column" gap="medium">
                   <FlexColumn gap="small">
-                    <Text variant="titleBig">
+                    <HeaderTitle>
                       {
                         // TRANSLATORS: Title text in the manage devices view
                         messages.pgettext('device-management', 'Manage devices')
                       }
-                    </Text>
+                    </HeaderTitle>
                     <Text variant="labelTiny" color="whiteAlpha60">
                       {
                         // TRANSLATORS: Subtitle text in the manage devices view, explaining

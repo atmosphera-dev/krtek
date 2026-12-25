@@ -6,15 +6,16 @@ import { messages } from '../../../../shared/gettext';
 import log from '../../../../shared/logging';
 import { RoutePath } from '../../../../shared/routes';
 import { useAppContext } from '../../../context';
+import { getMullvadAccess } from '../../../features/mullvad-access';
 import { LockdownModeSwitch } from '../../../features/tunnel/components';
 import { Button, Flex } from '../../../lib/components';
 import { FlexColumn } from '../../../lib/components/flex-column';
 import { View } from '../../../lib/components/view';
 import { useHistory } from '../../../lib/history';
 import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
-import { IconBadge } from '../../../lib/icon-badge';
 import { formatDeviceName } from '../../../lib/utils';
 import { useSelector } from '../../../redux/store';
+import { AppNavigationHeader } from '../../app-navigation-header';
 import DeviceInfoButton from '../../DeviceInfoButton';
 import {
   StyledAccountNumberContainer,
@@ -23,7 +24,6 @@ import {
   StyledCustomScrollbars,
   StyledDeviceLabel,
   StyledMessage,
-  StyledTitle,
 } from '../../ExpiredAccountErrorViewStyles';
 import { SettingsListItem } from '../../settings-list-item';
 import { StatusDialog } from '../../status-dialog';
@@ -48,6 +48,7 @@ function ExpiredAccountErrorViewComponent() {
 
   const { recoveryAction } = useRecoveryAction();
   const isNewAccount = useIsNewAccount();
+  const title = usePageTitle();
 
   const [disconnect, disconnecting] = useExclusiveTask(async () => {
     try {
@@ -64,12 +65,13 @@ function ExpiredAccountErrorViewComponent() {
 
   return (
     <View backgroundColor="darkBlue">
+      <AppNavigationHeader title={title} />
       <StyledCustomScrollbars fillContainer>
         <View.Content>
           <View.Container
             flexDirection="column"
-            horizontalMargin="large"
-            margin={{ top: 'large' }}
+            horizontalMargin="medium"
+            padding={{ top: 'tiny' }}
             flexGrow={1}
             justifyContent="space-between">
             <FlexColumn>{isNewAccount ? <WelcomeView /> : <Content />}</FlexColumn>
@@ -112,9 +114,6 @@ function WelcomeView() {
 
   return (
     <>
-      <StyledTitle data-testid="title">
-        {messages.pgettext('connect-view', 'Congrats!')}
-      </StyledTitle>
       <StyledAccountNumberMessage>
         {messages.pgettext('connect-view', 'Here’s your account number. Save it!')}
         <StyledAccountNumberContainer>
@@ -156,15 +155,14 @@ function WelcomeView() {
 
 function Content() {
   const { recoveryMessage } = useRecoveryAction();
+  const outOfTime = useIsOutOfTime();
+
+  if (!outOfTime) {
+    return <StyledMessage>{recoveryMessage}</StyledMessage>;
+  }
 
   return (
     <>
-      <Flex justifyContent="center" margin={{ bottom: 'medium' }}>
-        <IconBadge state="negative" />
-      </Flex>
-      <StyledTitle data-testid="title">
-        {messages.pgettext('connect-view', 'Out of time')}
-      </StyledTitle>
       <StyledMessage>
         {sprintf('%(introduction)s %(recoveryMessage)s', {
           introduction: messages.pgettext(
@@ -319,6 +317,22 @@ const useRecoveryAction = () => {
 
   return { recoveryAction, recoveryMessage };
 };
+
+// The account page also leads here, and most accounts still have time then.
+const usePageTitle = () => {
+  const isNewAccount = useIsNewAccount();
+  const outOfTime = useIsOutOfTime();
+
+  if (isNewAccount) {
+    return messages.pgettext('connect-view', 'Congrats!');
+  }
+  return outOfTime
+    ? messages.pgettext('connect-view', 'Out of time')
+    : messages.gettext('Add time');
+};
+
+const useIsOutOfTime = () =>
+  useSelector((state) => getMullvadAccess(state.account.status) === 'out-of-time');
 
 const useIsNewAccount = () => {
   const account = useSelector((state) => state.account);

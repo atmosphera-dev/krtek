@@ -9,14 +9,24 @@ export type ContainerProps = FlexProps & {
   horizontalMargin: HorizontalMargin;
 };
 
-export const StyledContainer = styled(Flex)<{ $horizontalMargin: string }>`
-  ${({ $horizontalMargin }) => css`
-    margin-left: ${$horizontalMargin};
-    margin-right: ${$horizontalMargin};
+// The margins of a page are not the same on both sides: the status column on the left has a padding of
+// its own, and on the right there is room for the scrollbar. `shell/layout.ts` sets them. Outside
+// of the shell and in another container they are the same.
+export const StyledContainer = styled(Flex)<{ $horizontalMargin: string; $page: boolean }>`
+  ${({ $horizontalMargin, $page }) => css`
+    margin-left: ${$page ? `var(--page-margin-left, ${$horizontalMargin})` : $horizontalMargin};
+    margin-right: ${$page ? `var(--page-margin-right, ${$horizontalMargin})` : $horizontalMargin};
+
+    > * {
+      --page-margin-left: initial;
+      --page-margin-right: initial;
+    }
   `}
 `;
 
 export function Container({ horizontalMargin, ...props }: ContainerProps) {
   const spacing = spacings[horizontalMargin];
-  return <StyledContainer $horizontalMargin={spacing} {...props} />;
+  return (
+    <StyledContainer $horizontalMargin={spacing} $page={horizontalMargin !== 'small'} {...props} />
+  );
 }

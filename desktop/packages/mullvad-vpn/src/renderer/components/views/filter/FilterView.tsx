@@ -8,6 +8,7 @@ import { AppNavigationHeader } from '../../app-navigation-header';
 import { BackAction } from '../../keyboard-navigation';
 import { NavigationContainer } from '../../NavigationContainer';
 import { NavigationScrollbars } from '../../NavigationScrollbars';
+import { PageFooter } from '../../page-footer';
 import { OwnershipFilter, ProviderFilter } from './components';
 import { FilterViewContextProvider, useFilterViewContext } from './FilterViewContext';
 import { useHandleApplyFilter } from './hooks';
@@ -43,7 +44,7 @@ function FilterViewImpl() {
                 <ProviderFilter defaultOpen />
               </View.Container>
             </NavigationScrollbars>
-            <View.Container horizontalMargin="medium" padding={{ vertical: 'large' }}>
+            <PageFooter>
               <Button color="success" disabled={noSelectedProviders} onClick={handleApply}>
                 <Button.Text>
                   {noSelectedProviders
@@ -51,7 +52,7 @@ function FilterViewImpl() {
                     : messages.gettext('Apply')}
                 </Button.Text>
               </Button>
-            </View.Container>
+            </PageFooter>
           </StyledViewContent>
         </NavigationContainer>
       </BackAction>

@@ -1,5 +1,6 @@
 import styled, { css } from 'styled-components';
 
+import { colors } from '../../../../../../foundations';
 import { useListItemBackgroundColor } from '../../../../hooks';
 import { ListItemTrailingActionIcon } from './components';
 
@@ -13,6 +14,8 @@ export const StyledListItemTrailingAction = styled.div<{ $backgroundColor: strin
       width: 48px;
 
       background-color: ${$backgroundColor};
+      border: solid ${colors.edge};
+      border-width: 1px 0;
     `;
   }}
 `;

@@ -14,7 +14,8 @@ export const Row = styled.div.withConfig({
 })<RowProps>((props) => ({
   display: 'flex',
   alignItems: 'center',
-  backgroundColor: colors.blue,
+  // Set by the group that the row is in.
+  backgroundColor: `var(--cell-background, ${colors.blue})`,
   minHeight: measurements.rowMinHeight,
   paddingLeft: measurements.horizontalViewMargin,
   paddingRight: measurements.horizontalViewMargin,

@@ -7,7 +7,7 @@ import { RoutePath } from '../../../../shared/routes';
 import { useScheduler } from '../../../../shared/scheduler';
 import { useAppContext } from '../../../context';
 import useActions from '../../../lib/actionsHook';
-import { Button, Icon, IconProps, LabelTinySemiBold } from '../../../lib/components';
+import { Button, Icon, IconProps, LabelTiny } from '../../../lib/components';
 import { FlexColumn } from '../../../lib/components/flex-column';
 import { View } from '../../../lib/components/view';
 import { colors, spacings } from '../../../lib/foundations';
@@ -19,6 +19,9 @@ import { AppNavigationHeader } from '../..';
 import { ButtonGroup } from '../../ButtonGroup';
 import { normalText } from '../../common-styles';
 import { BackAction } from '../../keyboard-navigation';
+import { NavigationContainer } from '../../NavigationContainer';
+import { NavigationScrollbars } from '../../NavigationScrollbars';
+import { PageFooter } from '../../page-footer';
 import { HeaderSubTitle, HeaderTitle } from '../../SettingsHeader';
 import { StatusDialog } from '../../status-dialog';
 
@@ -147,14 +150,10 @@ export function SettingsImportView() {
           </AppNavigationHeader.Info>
         </AppNavigationHeader>
 
-        <View.Content>
-          <View.Container
-            horizontalMargin="medium"
-            flexDirection="column"
-            flexGrow={1}
-            justifyContent="space-between">
-            <FlexColumn gap="medium">
-              <FlexColumn gap="small">
+        <NavigationContainer>
+          <NavigationScrollbars fillContainer>
+            <View.Content>
+              <View.Container horizontalMargin="medium" flexDirection="column" gap="medium">
                 <HeaderTitle>
                   {messages.pgettext('settings-import', 'Server IP override')}
                 </HeaderTitle>
@@ -164,8 +163,6 @@ export function SettingsImportView() {
                     'Import files or text with new IP addresses for the servers in the Select location view.',
                   )}
                 </HeaderSubTitle>
-              </FlexColumn>
-              <View.Container horizontalMargin="small" flexDirection="column" gap="large">
                 <ButtonGroup gap="medium">
                   <Button onClick={navigateTextImport}>
                     <Button.Text>
@@ -179,41 +176,39 @@ export function SettingsImportView() {
 
                 <SettingsImportStatus status={importStatus} />
               </View.Container>
-            </FlexColumn>
-            <Button
-              color="destructive"
-              onClick={handleClickClearAllOverrides}
-              disabled={!activeOverrides}>
-              <Button.Text>
-                {messages.pgettext('settings-import', 'Clear all overrides')}
-              </Button.Text>
-            </Button>
-            <StatusDialog
-              variant="warning"
-              open={clearDialogOpen}
-              onOpenChange={setClearDialogOpen}>
-              <StatusDialog.Title>
-                {messages.pgettext('settings-import', 'Clear all overrides?')}
-              </StatusDialog.Title>
-              <StatusDialog.Text>
-                {messages.pgettext(
-                  'settings-import',
-                  'Clearing the imported overrides changes the server IPs, in the Select location view, back to default.',
-                )}
-              </StatusDialog.Text>
-              <StatusDialog.ButtonGroup>
-                <StatusDialog.Button onClick={confirmClear} color="destructive">
-                  <StatusDialog.Button.Text>{messages.gettext('Clear')}</StatusDialog.Button.Text>
-                </StatusDialog.Button>
-                <StatusDialog.CloseButton>
-                  <StatusDialog.CloseButton.Text>
-                    {messages.gettext('Cancel')}
-                  </StatusDialog.CloseButton.Text>
-                </StatusDialog.CloseButton>
-              </StatusDialog.ButtonGroup>
-            </StatusDialog>
-          </View.Container>
-        </View.Content>
+            </View.Content>
+          </NavigationScrollbars>
+        </NavigationContainer>
+
+        <PageFooter>
+          <Button
+            color="destructive"
+            onClick={handleClickClearAllOverrides}
+            disabled={!activeOverrides}>
+            <Button.Text>{messages.pgettext('settings-import', 'Clear all overrides')}</Button.Text>
+          </Button>
+        </PageFooter>
+        <StatusDialog variant="warning" open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
+          <StatusDialog.Title>
+            {messages.pgettext('settings-import', 'Clear all overrides?')}
+          </StatusDialog.Title>
+          <StatusDialog.Text>
+            {messages.pgettext(
+              'settings-import',
+              'Clearing the imported overrides changes the server IPs, in the Select location view, back to default.',
+            )}
+          </StatusDialog.Text>
+          <StatusDialog.ButtonGroup>
+            <StatusDialog.Button onClick={confirmClear} color="destructive">
+              <StatusDialog.Button.Text>{messages.gettext('Clear')}</StatusDialog.Button.Text>
+            </StatusDialog.Button>
+            <StatusDialog.CloseButton>
+              <StatusDialog.CloseButton.Text>
+                {messages.gettext('Cancel')}
+              </StatusDialog.CloseButton.Text>
+            </StatusDialog.CloseButton>
+          </StatusDialog.ButtonGroup>
+        </StatusDialog>
       </BackAction>
     </View>
   );
@@ -294,9 +289,9 @@ function SettingsImportStatus(props: ImportStatusProps) {
         {iconProps !== undefined && <Icon {...iconProps} size="medium" />}
       </StyledStatusTitle>
       {subtitle !== undefined && (
-        <LabelTinySemiBold data-testid="status-subtitle" color="whiteAlpha60">
+        <LabelTiny data-testid="status-subtitle" color="whiteAlpha60">
           {subtitle}
-        </LabelTinySemiBold>
+        </LabelTiny>
       )}
     </FlexColumn>
   );

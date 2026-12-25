@@ -10,16 +10,16 @@ import { messages } from '../../shared/gettext';
 import { RoutePath } from '../../shared/routes';
 import { useAppContext } from '../context';
 import useActions from '../lib/actionsHook';
-import { Button, Flex, LabelTinySemiBold, TitleBig } from '../lib/components';
+import { Button, LabelTinySemiBold } from '../lib/components';
 import { FlexColumn } from '../lib/components/flex-column';
 import { View } from '../lib/components/view';
-import { colors } from '../lib/foundations';
+import { colors, krtekType } from '../lib/foundations';
 import { TransitionType, useHistory } from '../lib/history';
-import { IconBadge } from '../lib/icon-badge';
 import { generateRoutePath } from '../lib/routeHelpers';
 import account from '../redux/account/actions';
 import { useSelector } from '../redux/store';
-import { hugeText, tinyText } from './common-styles';
+import { AppNavigationHeader } from './app-navigation-header';
+import { tinyText } from './common-styles';
 import CustomScrollbars from './CustomScrollbars';
 import {
   RedeemVoucherContainer,
@@ -32,15 +32,14 @@ export const StyledCustomScrollbars = styled(CustomScrollbars)({
   flex: 1,
 });
 
-export const StyledTitle = styled.span(hugeText, {
-  lineHeight: '38px',
+export const StyledTitle = styled.h2(krtekType.heading, {
   marginBottom: '8px',
+  color: colors.ink,
 });
 
 export const StyledLabel = styled.span(tinyText, {
-  lineHeight: '20px',
-  color: colors.white,
-  marginBottom: '9px',
+  color: colors.value,
+  marginBottom: '8px',
 });
 
 export const StyledRedeemVoucherInput = styled(RedeemVoucherInput)({
@@ -64,25 +63,23 @@ export function VoucherInput() {
 
   return (
     <View backgroundColor="darkBlue">
+      <AppNavigationHeader title={messages.pgettext('connect-view', 'Redeem voucher')} />
       <StyledCustomScrollbars fillContainer>
         <View.Content>
           <View.Container
             flexDirection="column"
-            horizontalMargin="large"
+            horizontalMargin="medium"
             justifyContent="space-between"
-            margin={{ top: 'large' }}
+            padding={{ top: 'tiny' }}
             flexGrow={1}>
             <RedeemVoucherContainer onSuccess={onSuccess}>
-              <FlexColumn gap="medium">
-                <TitleBig>{messages.pgettext('connect-view', 'Redeem voucher')}</TitleBig>
-                <FlexColumn gap="tiny">
-                  <LabelTinySemiBold>
-                    {messages.pgettext('connect-view', 'Enter voucher code')}
-                  </LabelTinySemiBold>
-                  <FlexColumn gap="small">
-                    <StyledRedeemVoucherInput />
-                    <RedeemVoucherResponse />
-                  </FlexColumn>
+              <FlexColumn gap="tiny">
+                <LabelTinySemiBold>
+                  {messages.pgettext('connect-view', 'Enter voucher code')}
+                </LabelTinySemiBold>
+                <FlexColumn gap="small">
+                  <StyledRedeemVoucherInput />
+                  <RedeemVoucherResponse />
                 </FlexColumn>
               </FlexColumn>
 
@@ -149,18 +146,16 @@ export function TimeAdded(props: ITimeAddedProps) {
 
   return (
     <View backgroundColor="darkBlue">
+      <AppNavigationHeader title={messages.gettext('Add time')} />
       <StyledCustomScrollbars fillContainer>
         <View.Content>
           <View.Container
             flexDirection="column"
-            horizontalMargin="large"
+            horizontalMargin="medium"
             justifyContent="space-between"
-            margin={{ top: 'large' }}
+            padding={{ top: 'tiny' }}
             flexGrow={1}>
             <FlexColumn>
-              <Flex justifyContent="center" margin={{ bottom: 'medium' }}>
-                <IconBadge state="positive" />
-              </Flex>
               <StyledTitle>
                 {props.title ?? messages.pgettext('connect-view', 'Time was successfully added')}
               </StyledTitle>
@@ -178,7 +173,7 @@ export function TimeAdded(props: ITimeAddedProps) {
                     })}
               </StyledLabel>
             </FlexColumn>
-            <Button onClick={navigateToSetupFinished}>
+            <Button color="success" onClick={navigateToSetupFinished}>
               <Button.Text>{messages.gettext('Next')}</Button.Text>
             </Button>
           </View.Container>
@@ -196,16 +191,16 @@ export function SetupFinished() {
 
   return (
     <View backgroundColor="darkBlue">
+      <AppNavigationHeader title={messages.pgettext('connect-view', 'You’re all set!')} />
       <StyledCustomScrollbars fillContainer>
         <View.Content>
           <View.Container
             flexDirection="column"
-            horizontalMargin="large"
+            horizontalMargin="medium"
             justifyContent="space-between"
-            margin={{ top: 'large' }}
+            padding={{ top: 'tiny' }}
             flexGrow={1}>
             <FlexColumn>
-              <StyledTitle>{messages.pgettext('connect-view', 'You’re all set!')}</StyledTitle>
               <StyledLabel>
                 {messages.pgettext(
                   'connect-view',

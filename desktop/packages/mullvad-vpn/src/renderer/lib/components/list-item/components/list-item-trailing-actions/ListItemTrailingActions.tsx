@@ -14,13 +14,15 @@ export const StyledListItemTrailingActions = styled(FlexRow)`
 
   // Add border radius to last action
   & > ${StyledListItemTrailingAction}:last-child {
+    border-right-width: 1px;
     border-top-right-radius: ${Radius.radius16};
     border-bottom-right-radius: ${Radius.radius16};
   }
 
-  // If last action is nested inside a trigger, add margin and border radius
+  // If last action is nested inside a trigger, add a line before it and border radius
   & > :last-child ${StyledListItemTrailingAction} {
-    margin-left: 2px;
+    border-right-width: 1px;
+    border-left: 1px solid var(--divider-color);
     border-top-right-radius: ${Radius.radius16};
     border-bottom-right-radius: ${Radius.radius16};
   }

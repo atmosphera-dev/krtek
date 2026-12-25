@@ -21,9 +21,9 @@ const StyledInput = styled.input<{ $focused: boolean; $valid?: boolean }>((props
   border: 'none',
   width: '100%',
   height: '100%',
-  color: props.$valid === false ? colors.red : props.$focused ? colors.blue : colors.white,
+  color: props.$valid === false ? colors.red : colors.white,
   '&&::placeholder': {
-    color: props.$focused ? colors.blue60 : colors.whiteAlpha60,
+    color: colors.whiteAlpha60,
   },
 }));
 
@@ -169,8 +169,9 @@ export const Input = React.memo(React.forwardRef(InputWithRef));
 const InputFrame = styled.div<{ $focused: boolean }>((props) => ({
   display: 'flex',
   flexGrow: 0,
-  backgroundColor: props.$focused ? colors.white : colors.whiteOnBlue10,
-  borderRadius: '4px',
+  backgroundColor: colors.black,
+  outline: `1px solid ${props.$focused ? colors.hatYellow : colors.controlOutline}`,
+  borderRadius: '12px',
   padding: '6px 8px',
 }));
 
@@ -247,8 +248,10 @@ function AutoSizingTextInputWithRef(props: IInputProps, forwardedRef: React.Ref<
 export const AutoSizingTextInput = React.memo(React.forwardRef(AutoSizingTextInputWithRef));
 
 const StyledCellInputRowContainer = styled(Container)({
-  backgroundColor: 'white',
-  marginBottom: '1px',
+  backgroundColor: colors.black,
+  // The outline is drawn inside of the row, so that it isn't cut off at the edges of the list.
+  outline: `2px solid ${colors.hatYellow}`,
+  outlineOffset: '-2px',
 });
 
 const StyledInputWrapper = styled.div<{ $marginLeft: number }>(normalText, (props) => ({
@@ -276,7 +279,10 @@ const StyledTextArea = styled.textarea<{ $invalid?: boolean }>(normalText, (prop
   fontWeight: 400,
   resize: 'none',
   padding: '10px 25px 10px 0',
-  color: props.$invalid ? colors.red : 'auto',
+  color: props.$invalid ? colors.red : colors.white,
+  '&&::placeholder': {
+    color: colors.whiteAlpha60,
+  },
 }));
 
 const StyledInputFiller = styled.div({
@@ -289,10 +295,10 @@ const StyledInputFiller = styled.div({
 
 const StyledIconButton = styled(IconButton)<{ $disabled: boolean }>(({ $disabled }) => ({
   ['> div']: {
-    backgroundColor: $disabled ? colors.blue60 : colors.blue,
+    backgroundColor: $disabled ? colors.controlOutline : colors.hatYellow,
   },
   ['&&:hover > div']: {
-    backgroundColor: $disabled ? colors.blue60 : colors.blue80,
+    backgroundColor: $disabled ? colors.controlOutline : colors.ink,
   },
 }));
 
