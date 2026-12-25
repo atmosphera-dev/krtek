@@ -5,6 +5,7 @@ import { sprintf } from 'sprintf-js';
 import { promisify } from 'util';
 
 import { connectEnabled, disconnectEnabled, reconnectEnabled } from '../shared/connect-helper';
+import { PRODUCT_NAME } from '../shared/constants';
 import { DisconnectSource, IAccountData, ILocation, TunnelState } from '../shared/daemon-rpc-types';
 import { messages, relayLocations } from '../shared/gettext';
 import log from '../shared/logging';
@@ -73,7 +74,7 @@ export default class UserInterface implements WindowControllerDelegate {
       IpcMainEventChannel.daemon.notifyTryStartEvent?.('start-requested');
 
       try {
-        const SETUP_PATH = `"\\"${resolveBin('mullvad-setup')}\\""`;
+        const SETUP_PATH = `"\\"${resolveBin('setup')}\\""`;
         const SYSTEM_ROOT_PATH = process.env.SYSTEMROOT || process.env.windir || 'C:\\Windows';
         const PWSH_PATH = `${SYSTEM_ROOT_PATH}\\System32\\WindowsPowershell\\v1.0\\powershell.exe`;
 
@@ -97,24 +98,24 @@ export default class UserInterface implements WindowControllerDelegate {
           },
         );
         child.once('error', (error) => {
-          log.error(`"mullvad-setup.exe start-service" failed: ${error.message}`);
+          log.error(`"krtek-setup.exe start-service" failed: ${error.message}`);
           IpcMainEventChannel.daemon.notifyTryStartEvent?.('stopped');
         });
 
         child.once('exit', (code) => {
           if (code !== 0) {
             log.error(
-              `"mullvad-setup.exe start-service" exited unexpectedly with exit code: ${code}`,
+              `"krtek-setup.exe start-service" exited unexpectedly with exit code: ${code}`,
             );
             IpcMainEventChannel.daemon.notifyTryStartEvent?.('stopped');
           } else {
-            log.info('"mullvad-setup.exe start-service" succeeded');
+            log.info('"krtek-setup.exe start-service" succeeded');
             // 'running' is set from onDaemonConnected event handler
           }
         });
       } catch (e) {
         const error = e as Error;
-        log.error(`Failed to run "mullvad-setup.exe start-service". Error: ${error.message}`);
+        log.error(`Failed to run "krtek-setup.exe start-service". Error: ${error.message}`);
         IpcMainEventChannel.daemon.notifyTryStartEvent?.('stopped');
       }
     });
@@ -492,7 +493,7 @@ export default class UserInterface implements WindowControllerDelegate {
 
     const template: Electron.MenuItemConstructorOptions[] = [
       {
-        label: 'Mullvad VPN',
+        label: PRODUCT_NAME,
         submenu: mullvadVpnSubmenu,
       },
       {
@@ -512,7 +513,7 @@ export default class UserInterface implements WindowControllerDelegate {
   private setLinuxAppMenu() {
     const template: Electron.MenuItemConstructorOptions[] = [
       {
-        label: 'Mullvad VPN',
+        label: PRODUCT_NAME,
         submenu: [{ role: 'quit' }],
       },
     ];
@@ -689,7 +690,7 @@ export default class UserInterface implements WindowControllerDelegate {
       }
     }
 
-    return 'Mullvad VPN';
+    return PRODUCT_NAME;
   }
 
   private createLocationString(location?: ILocation): string | undefined {
@@ -714,7 +715,7 @@ export default class UserInterface implements WindowControllerDelegate {
     const template: Electron.MenuItemConstructorOptions[] = [
       {
         label: sprintf(messages.pgettext('tray-icon-context-menu', 'Open %(mullvadVpn)s'), {
-          mullvadVpn: 'Mullvad VPN',
+          mullvadVpn: PRODUCT_NAME,
         }),
         click: () => this.windowController.show(),
       },

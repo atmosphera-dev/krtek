@@ -9,6 +9,7 @@ import {
   ISplitTunnelingApplication,
   ISplitTunnelingAppListRetriever,
 } from '../shared/application-types';
+import { PRODUCT_NAME } from '../shared/constants';
 import log from '../shared/logging';
 
 const readPlist = promisify(plist.readFile);
@@ -114,7 +115,7 @@ export class MacOsSplitTunnelingAppListRetriever implements ISplitTunnelingAppLi
       return (
         parsedFilePath.ext === '.app' &&
         !parsedFilePath.name.startsWith('.') &&
-        parsedFilePath.name !== 'Mullvad VPN'
+        parsedFilePath.name !== PRODUCT_NAME
       );
     });
   }

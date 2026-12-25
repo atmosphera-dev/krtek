@@ -11,8 +11,8 @@ use tokio::{fs::File, process::Command};
 
 use crate::device::AccountManagerHandle;
 
-/// Mullvad app install path
-const APP_PATH: &str = "/Applications/Mullvad VPN.app";
+/// Krtek app install path
+const APP_PATH: &str = "/Applications/Krtek.app";
 
 /// Bump filehandle limit
 pub fn bump_filehandle_limit() {
@@ -59,7 +59,7 @@ pub async fn handle_app_bundle_removal(
 
     /// Path to extract the uninstall script to.
     /// This directory must be owned by root to prevent privilege escalation.
-    const UNINSTALL_SCRIPT_PATH: &str = "/var/root/uninstall_mullvad.sh";
+    const UNINSTALL_SCRIPT_PATH: &str = "/var/root/uninstall_krtek.sh";
 
     let mullvad_daemon = std::env::current_exe().context("Failed to get daemon path")?;
     let daemon_path = mullvad_daemon.clone();
@@ -120,7 +120,7 @@ pub async fn handle_app_bundle_removal(
     // TODO: This check can be removed once we no longer care about downgrades to
     // versions that didn't unload the daemon in preinstall instead of postinstall.
     // E.g., a year after we released version 2025.7
-    if mullvad_installer_is_running() {
+    if krtek_installer_is_running() {
         log(format_args!(
             "Found installer process. Ignoring app removal"
         ));
@@ -156,8 +156,8 @@ pub async fn handle_app_bundle_removal(
         .arg("--yes")
         // Skip device/firewall cleanup.
         //
-        // It is important that we do not invoke mullvad-setup or anything else in
-        // /Applications/Mullvad VPN.app, as admin users can use that for privilege escalation to
+        // It is important that we do not invoke krtek-setup or anything else in
+        // /Applications/Krtek.app, as admin users can use that for privilege escalation to
         // root.
         .arg("--from-daemon")
         // Spawn as its own process group.
@@ -183,18 +183,18 @@ fn reset_firewall() -> anyhow::Result<()> {
         .context("Failed to reset firewall policy")
 }
 
-/// Figure out if a Mullvad installer is active
-fn mullvad_installer_is_running() -> bool {
+/// Figure out if a Krtek installer is active
+fn krtek_installer_is_running() -> bool {
     let Ok(pids) = list_pids() else {
         // If we can't retrieve any PIDs, assume installer isn't running
         return false;
     };
     pids.into_iter()
-        .any(|pid| process_has_mullvad_installer(pid).unwrap_or(false))
+        .any(|pid| process_has_krtek_installer(pid).unwrap_or(false))
 }
 
-/// Figure out if the 'pid' process is privileged and has a file open that matches a Mullvad pkg
-fn process_has_mullvad_installer(pid: pid_t) -> io::Result<bool> {
+/// Figure out if the 'pid' process is privileged and has a file open that matches a Krtek pkg
+fn process_has_krtek_installer(pid: pid_t) -> io::Result<bool> {
     // Ignore process if it isn't running as root
     // This is because the filename is easily spoofable
     if process_bsdinfo(pid)?.pbi_uid != 0 {
@@ -209,7 +209,7 @@ fn process_has_mullvad_installer(pid: pid_t) -> io::Result<bool> {
         return Ok(false);
     }
 
-    // Figure out if one of the file descriptors refers to a Mullvad installer
+    // Figure out if one of the file descriptors refers to a Krtek installer
     for fd in process_file_descriptors(pid)? {
         // Only check vnodes
         if fd.proc_fdtype != PROX_FDTYPE_VNODE as u32 {
@@ -220,10 +220,10 @@ fn process_has_mullvad_installer(pid: pid_t) -> io::Result<bool> {
             continue;
         };
 
-        // Check if file refers to a Mullvad .pkg
+        // Check if file refers to a Krtek .pkg
         let lower_path = path.to_bytes().to_ascii_lowercase();
         let is_pkg = lower_path.ends_with(b".pkg");
-        let seq_to_find = b"mullvad";
+        let seq_to_find = b"krtek";
 
         if is_pkg
             && lower_path

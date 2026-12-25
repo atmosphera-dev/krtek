@@ -31,6 +31,8 @@ pub mod logging;
 mod macos;
 pub mod management_interface;
 mod migrations;
+#[cfg(target_os = "linux")]
+pub mod mullvad_service;
 #[cfg(not(target_os = "android"))]
 pub mod rpc_uniqueness_check;
 pub mod runtime;
@@ -138,8 +140,8 @@ use tokio::io;
 
 #[cfg(target_os = "windows")]
 pub mod service {
-    pub const SERVICE_NAME: &str = "MullvadVPN";
-    pub const SERVICE_DISPLAY_NAME: &str = "Mullvad VPN Service";
+    pub const SERVICE_NAME: &str = "Krtek";
+    pub const SERVICE_DISPLAY_NAME: &str = "Krtek Service";
 }
 
 /// Delay between generating a new WireGuard key and reconnecting

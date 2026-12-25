@@ -104,6 +104,17 @@ messages are not modified. This is private on-device diagnostics, not automatic
 public disclosure.
 
 
+On desktop the flow is the same: `createSupportIssue` builds the complete text, the user reviews
+it, and the app opens a new issue in the browser or copies the text. The app and the
+`krtek-problem-report` command only collect logs locally. Neither can send anything to Mullvad.
+
+### Update checks
+
+Krtek has no update source of its own on any platform. `HAS_UPDATE_SOURCE` in
+`mullvad-daemon/src/version/check.rs` keeps the daemon from asking Mullvad's version API, so
+Mullvad is never offered as an upgrade and Krtek is never reported as unsupported.
+
+
 ## Talpid part of daemon
 
 ### Tunnel state machine
@@ -312,6 +323,40 @@ See the [split tunneling documentation](split-tunneling.md).
 ## Frontends
 
 ### Desktop Electron app
+
+#### Installing next to Mullvad VPN
+
+On desktop, everything that gets installed has its own name, so Krtek and Mullvad VPN share no
+files:
+
+| What | Krtek |
+| --- | --- |
+| App ID, desktop entry, icon, window | `io.github.alexindigo.krtek` |
+| App | `/opt/Krtek` |
+| Commands | `krtek`, `krtek-daemon`, `krtek-exclude`, `krtek-problem-report` |
+| Services | `krtek-daemon.service`, `krtek-early-boot-blocking.service` |
+| Settings, cache, logs | `/etc/krtek`, `/var/cache/krtek`, `/var/log/krtek`, `~/.config/Krtek` |
+| Management socket | `/var/run/krtek` |
+| Backup of a static `resolv.conf` | `/etc/resolv.conf.krtekbackup` |
+
+The crates, the cargo binaries and the `MULLVAD_*` environment variables keep their upstream names.
+`build.sh` renames the binaries when it collects them.
+
+Names in the kernel are still the same as Mullvad's: the nftables table `mullvad`, the interface
+`wg0-mullvad`, the routing table and firewall mark (`0x6d6f6c65`), and the cgroup
+`mullvad-exclusions`. The two therefore can't run at the same time, and Krtek is the one that steps
+back:
+
+- `krtek-daemon` exits with code 3 if `mullvad-daemon.service` is running, before it touches
+  anything. It is ordered after that service, so Mullvad wins when both are enabled at boot.
+- The early boot blocking does nothing if Mullvad is running or enabled at boot.
+- `krtek-setup reset-firewall`, and with it the removal of the package, only removes rules which are
+  Krtek's. `krtek-daemon` leaves a note in `/run/krtek-firewall` when it takes over the firewall.
+  The rules are no longer Krtek's once Mullvad has started after that.
+- Installing Krtek starts its service, except on computers which have Mullvad VPN.
+- The app asks systemd for the state of Mullvad's service and explains why Krtek has not started.
+
+Krtek does not notice Mullvad being started later, while Krtek is already running.
 
 ### Android
 

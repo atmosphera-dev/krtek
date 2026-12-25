@@ -30,6 +30,16 @@ test.describe('Launch', () => {
       const defaultFooterText = routes.launch.selectors.defaultFooterText();
       await expect(defaultFooterText).toBeVisible();
     });
+
+    test('Should say why the daemon does not start when Mullvad VPN is running', async () => {
+      await util.ipc.daemon.mullvadRunning.notify(true);
+      await expect(routes.launch.selectors.mullvadRunningText()).toBeVisible();
+      await expect(routes.launch.selectors.defaultFooterText()).not.toBeVisible();
+
+      await util.ipc.daemon.mullvadRunning.notify(false);
+      await expect(routes.launch.selectors.mullvadRunningText()).not.toBeVisible();
+      await expect(routes.launch.selectors.defaultFooterText()).toBeVisible();
+    });
   });
 
   test.describe('Windows', () => {
