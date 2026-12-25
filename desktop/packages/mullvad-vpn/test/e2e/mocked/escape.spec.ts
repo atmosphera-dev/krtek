@@ -36,7 +36,13 @@ test.describe('Escape', () => {
     await expect(option).not.toBeVisible();
     await util.expectRoute(RoutePath.editApiAccessMethods);
 
-    await page.keyboard.press('Escape');
+    // It takes a few renders until Escape is about the page again, and a test can be faster.
+    await expect(async () => {
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('heading', { name: 'API access' })).toBeVisible({
+        timeout: 2000,
+      });
+    }).toPass();
     await util.expectRoute(RoutePath.apiAccessMethods);
   });
 });
