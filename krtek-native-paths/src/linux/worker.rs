@@ -4,7 +4,7 @@ use super::{
     Error, Result, Status, clear_system,
     firewall::Firewall,
     nft::Watcher,
-    routing::{self, Routing},
+    routing::{self, Interface, Routing},
 };
 use crate::SystemPlan;
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver as MessageReceiver};
@@ -53,6 +53,8 @@ pub struct Worker {
     plan: Option<SystemPlan>,
     /// Whether every step for `plan` worked, and nobody has touched the firewall table since.
     complete: bool,
+    /// The tunnel's interface as it was when the routes were last looked at.
+    interface: Option<Interface>,
     next_check: Instant,
     last_repair: Option<Instant>,
 }
@@ -74,6 +76,7 @@ impl Worker {
             table_changes,
             plan: None,
             complete: true,
+            interface: None,
             next_check: Instant::now() + CHECK_INTERVAL,
             last_repair: None,
         })
@@ -187,8 +190,7 @@ impl Worker {
             routing::respect_marks_in_reverse_path().map_err(Error::Setting)?;
         }
         self.firewall.permit(plan)?;
-        let (_, tunnel_ready) = self.route(plan).await?;
-        Ok(tunnel_ready)
+        self.route(plan).await
     }
 
     /// Look whether everything is still as it should be, and put it right.
@@ -216,23 +218,26 @@ impl Worker {
             self.last_repair = Some(Instant::now());
             self.routing.ensure_rules().await?;
         }
-        let (changed, tunnel_ready) = self.route(plan).await?;
-        if changed {
-            log::debug!("Routes of the private paths were added or removed");
-            self.last_repair = Some(Instant::now());
-        }
-        Ok(tunnel_ready)
+        self.route(plan).await
     }
 
-    /// Returns whether any route was changed, and whether the tunnel's interface is ready.
-    async fn route(&self, plan: &SystemPlan) -> Result<(bool, bool)> {
-        let Some(tunnel) = &plan.tunnel else {
-            return Ok((self.routing.ensure_routes(plan, None).await?, false));
+    /// Returns whether the tunnel's interface is ready.
+    async fn route(&mut self, plan: &SystemPlan) -> Result<bool> {
+        let interface = match &plan.tunnel {
+            Some(tunnel) => self.routing.ready_interface(tunnel).await?,
+            None => None,
         };
-        let interface = self.routing.ready_interface(tunnel).await?;
         let changed = self.routing.ensure_routes(plan, interface.as_ref()).await?;
-        let ready = interface.is_some_and(|interface| interface.has_all_addresses(tunnel));
-        Ok((changed, ready))
+        // Following an interface that comes, goes or gets its addresses is no repair, so the
+        // next change to it is not kept waiting.
+        if changed && interface == self.interface {
+            log::debug!("Another program changed the routes of the private paths");
+            self.last_repair = Some(Instant::now());
+        }
+        let ready = plan.tunnel.as_ref().zip(interface.as_ref());
+        let ready = ready.is_some_and(|(tunnel, interface)| interface.has_all_addresses(tunnel));
+        self.interface = interface;
+        Ok(ready)
     }
 
     fn finish(&mut self, plan: &SystemPlan, result: &Result<bool>) {
