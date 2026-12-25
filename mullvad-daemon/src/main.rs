@@ -32,6 +32,8 @@ fn main() {
         eprintln!("{}", mullvad_service::CONFLICT_MESSAGE);
         std::process::exit(mullvad_service::CONFLICT_EXIT_CODE);
     }
+    #[cfg(target_os = "linux")]
+    mullvad_service::claim_firewall();
 
     let runtime = new_runtime();
     let exit_code = match runtime.block_on(run()) {

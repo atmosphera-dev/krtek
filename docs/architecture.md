@@ -350,8 +350,9 @@ back:
 - `krtek-daemon` exits with code 3 if `mullvad-daemon.service` is running, before it touches
   anything. It is ordered after that service, so Mullvad wins when both are enabled at boot.
 - The early boot blocking does nothing if Mullvad is running or enabled at boot.
-- `krtek-setup reset-firewall`, and with it the removal of the package, leaves the firewall alone
-  while Mullvad is running.
+- `krtek-setup reset-firewall`, and with it the removal of the package, only removes rules which are
+  Krtek's. `krtek-daemon` leaves a note in `/run/krtek-firewall` when it takes over the firewall.
+  The rules are no longer Krtek's once Mullvad has started after that.
 - Installing Krtek starts its service, except on computers which have Mullvad VPN.
 - The app asks systemd for the state of Mullvad's service and explains why Krtek has not started.
 

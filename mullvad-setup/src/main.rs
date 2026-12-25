@@ -47,8 +47,8 @@ pub enum Error {
     DaemonIsRunning,
 
     #[cfg(target_os = "linux")]
-    #[error("The firewall rules belong to Mullvad VPN, which is running")]
-    MullvadIsRunning,
+    #[error("Leaving the firewall alone, since the rules may belong to Mullvad VPN")]
+    MullvadOwnsFirewall,
 
     #[error("Firewall error")]
     FirewallError(#[source] firewall::Error),
@@ -241,8 +241,10 @@ async fn reset_firewall() -> Result<(), Error> {
 
     // Mullvad VPN uses the same firewall table
     #[cfg(target_os = "linux")]
-    if mullvad_daemon::mullvad_service::is_running() {
-        return Err(Error::MullvadIsRunning);
+    if mullvad_daemon::mullvad_service::is_running()
+        || !mullvad_daemon::mullvad_service::krtek_owns_firewall()
+    {
+        return Err(Error::MullvadOwnsFirewall);
     }
 
     Firewall::new(
