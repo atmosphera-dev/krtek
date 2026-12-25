@@ -54,7 +54,7 @@ export function routeDetails(route: ToolRoute): Detail[] {
     route.relay && relayText(route, route.relay),
   ];
   return [
-    ...matched.filter((text) => text !== undefined && text !== '').map(detail),
+    ...matched.flatMap((text) => (text ? [detail(text)] : [])),
     ...lastDetail(route),
   ];
 }

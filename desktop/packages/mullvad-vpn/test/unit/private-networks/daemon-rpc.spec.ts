@@ -65,8 +65,10 @@ class TestDaemon {
       ...calls,
     } as unknown as grpc.UntypedServiceImplementation);
     return new Promise((resolve, reject) =>
-      this.server.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(), (error, port) =>
-        error ? reject(error) : resolve(port),
+      this.server.bindAsync(
+        '127.0.0.1:0',
+        grpc.ServerCredentials.createInsecure(),
+        (error, port) => (error ? reject(error) : resolve(port)),
       ),
     );
   }
@@ -96,8 +98,7 @@ describe('Daemon calls', () => {
     await rpc.connect();
   };
 
-  const readPolicy = async () =>
-    (await rpc.getSettings()).localNetworkAccess as LocalNetworkAccess;
+  const readPolicy = async () => (await rpc.getSettings()).localNetworkAccess as LocalNetworkAccess;
 
   beforeEach(() => {
     daemon = new TestDaemon();

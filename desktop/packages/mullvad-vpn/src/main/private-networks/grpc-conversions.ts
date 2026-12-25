@@ -52,9 +52,13 @@ const MAX_UINT16 = 0xffff;
 const MAX_UNIX_SECONDS = 8_640_000_000_000;
 
 // Thrown errors are only used as a signal. They never repeat the value that was wrong.
+function unreadable(): never {
+  throw new Error('Unreadable private network value');
+}
+
 function check(condition: boolean): asserts condition {
   if (!condition) {
-    throw new Error('Unreadable private network value');
+    unreadable();
   }
 }
 
@@ -317,7 +321,7 @@ function convertFromWireGuardState(status: grpcTypes.HomeTunnelStatus): WireGuar
     case StateCase.WAITING_FOR_NETWORK:
       return { type: 'waiting-for-network' };
     default:
-      return required(undefined);
+      return unreadable();
   }
 }
 
@@ -330,7 +334,7 @@ function convertFromWireGuardError(error: grpcTypes.HomeTunnelStatus.Error): Wir
     case grpcTypes.HomeTunnelStatus.Error.WAITING_FOR_MULLVAD:
       return { type: 'waiting-for-mullvad' };
     default:
-      return required(undefined);
+      return unreadable();
   }
 }
 
@@ -349,7 +353,7 @@ function convertFromPause(pause: grpcTypes.HomeConditionPause): PauseReason {
     case ReasonCase.UNKNOWN:
       return { type: 'unknown' };
     default:
-      return required(undefined);
+      return unreadable();
   }
 }
 
@@ -365,9 +369,7 @@ function convertFromCurrentNetwork(network: grpcTypes.HomeConditionNetwork): Cur
   check(addresses.every((address) => normalizeIpv4Cidr(address) !== undefined));
   return {
     transport: transports[network.getTransport()] ?? 'other',
-    wifiName: network.hasSsidHex()
-      ? required(wifiNameFromHex(network.getSsidHex()!))
-      : undefined,
+    wifiName: network.hasSsidHex() ? required(wifiNameFromHex(network.getSsidHex()!)) : undefined,
     addresses,
   };
 }
@@ -440,7 +442,7 @@ function convertFromConnectedWifi(wifi: grpcTypes.ConnectedWifi): ConnectedWifi 
     case IdentityCase.UNKNOWN:
       return { type: 'unknown', reason: required(wifiUnknownReasons[wifi.getUnknown()]) };
     default:
-      return required(undefined);
+      return unreadable();
   }
 }
 
@@ -457,7 +459,7 @@ function convertFromLocalRuleState(rule: grpcTypes.LocalRuleStatus): LocalRuleSt
       check(rule.hasReason());
       return { type: 'inactive', reason: required(localRuleInactiveReasons[rule.getReason()!]) };
     default:
-      return required(undefined);
+      return unreadable();
   }
 }
 

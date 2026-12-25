@@ -63,10 +63,7 @@ export function problemText(problem: EditorProblem): string {
         'This is not available in this version yet.',
       );
     case 'conditions-save-failed':
-      return messages.pgettext(
-        'wireguard-tunnel-feature',
-        'Could not save changes. Try again.',
-      );
+      return messages.pgettext('wireguard-tunnel-feature', 'Could not save changes. Try again.');
     case 'range-invalid':
       return messages.pgettext(
         'wireguard-tunnel-feature',
@@ -85,10 +82,7 @@ export function problemText(problem: EditorProblem): string {
         'A routed range is already used by a local network rule.',
       );
     case 'wifi-name-invalid':
-      return messages.pgettext(
-        'wireguard-tunnel-feature',
-        'Enter a Wi-Fi name of 1 to 32 bytes.',
-      );
+      return messages.pgettext('wireguard-tunnel-feature', 'Enter a Wi-Fi name of 1 to 32 bytes.');
     case 'condition-range-invalid':
       return messages.pgettext(
         'wireguard-tunnel-feature',
@@ -305,10 +299,7 @@ function handshakeText(elapsed: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours > 0) {
     return sprintf(
-      messages.pgettext(
-        'wireguard-tunnel-feature',
-        'Connected. Last handshake %(hours)d h ago',
-      ),
+      messages.pgettext('wireguard-tunnel-feature', 'Connected. Last handshake %(hours)d h ago'),
       { hours },
     );
   } else if (minutes > 0) {
@@ -321,10 +312,7 @@ function handshakeText(elapsed: number): string {
     );
   }
   return sprintf(
-    messages.pgettext(
-      'wireguard-tunnel-feature',
-      'Connected. Last handshake %(seconds)d s ago',
-    ),
+    messages.pgettext('wireguard-tunnel-feature', 'Connected. Last handshake %(seconds)d s ago'),
     { seconds },
   );
 }
@@ -379,10 +367,7 @@ export function currentNetworkText(network?: CurrentNetwork): string {
         // TRANSLATORS: Available placeholders:
         // TRANSLATORS: %(network)s - a Wi-Fi name or a kind of network, such as "Ethernet"
         // TRANSLATORS: %(address)s - the IP address and prefix length on that network
-        messages.pgettext(
-          'wireguard-tunnel-feature',
-          'Currently on %(network)s (%(address)s)',
-        ),
+        messages.pgettext('wireguard-tunnel-feature', 'Currently on %(network)s (%(address)s)'),
         { network: label, address },
       );
 }
@@ -488,10 +473,7 @@ function forwardingOffText(policy: LocalNetworkAccess): string {
       'Local delivery is off. Turn on local network rules to use enabled rules.',
     );
   } else if (policy.rules.length === 0) {
-    return messages.pgettext(
-      'local-network-rules-feature',
-      'Add a rule to start local delivery.',
-    );
+    return messages.pgettext('local-network-rules-feature', 'Add a rule to start local delivery.');
   } else if (!policy.rules.some((rule) => rule.enabled)) {
     return messages.pgettext(
       'local-network-rules-feature',
@@ -538,10 +520,7 @@ function inactiveReasonText(reason: LocalRuleInactiveReason): string {
     case 'location-permission-missing':
       return messages.pgettext('local-network-rules-feature', 'Needs precise location access');
     case 'background-location-missing':
-      return messages.pgettext(
-        'local-network-rules-feature',
-        'Needs location access all the time',
-      );
+      return messages.pgettext('local-network-rules-feature', 'Needs location access all the time');
     case 'location-off':
       return messages.pgettext('local-network-rules-feature', 'Turn on Location');
     case 'no-eligible-network':
@@ -577,10 +556,7 @@ export function wifiRequestText(problem: WifiRequestProblem): string {
     case 'not-on-wifi':
       return messages.pgettext('local-network-rules-feature', 'Not connected to Wi-Fi');
     case 'multiple-wifi':
-      return messages.pgettext(
-        'local-network-rules-feature',
-        'More than one Wi-Fi is connected',
-      );
+      return messages.pgettext('local-network-rules-feature', 'More than one Wi-Fi is connected');
     case 'pending':
       return messages.pgettext('local-network-rules-feature', 'Waiting for the Wi-Fi name');
     case 'timed-out':

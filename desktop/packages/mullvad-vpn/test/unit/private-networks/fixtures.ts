@@ -81,3 +81,12 @@ export function toolRoute(change: Partial<ToolRoute> = {}): ToolRoute {
     ...change,
   };
 }
+
+/** A promise that the test settles when it wants to. */
+export function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  return { promise, resolve };
+}

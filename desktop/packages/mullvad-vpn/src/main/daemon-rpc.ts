@@ -117,10 +117,7 @@ export class SubscriptionListener<T> {
   }
 }
 
-export class DaemonRpc
-  extends GrpcClient<ManagementServiceClient>
-  implements PrivateNetworksRpc
-{
+export class DaemonRpc extends GrpcClient<ManagementServiceClient> implements PrivateNetworksRpc {
   private policyStore = new PolicyStore();
   private nextSubscriptionId = 0;
   private subscriptions: Map<

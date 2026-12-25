@@ -33,6 +33,7 @@ import {
 import {
   binaryName,
   burrow,
+  deferred,
   importPreview,
   localNetworkAccess,
   localRule,
@@ -52,8 +53,8 @@ describe('Import', () => {
       ),
       confirmImport: vi.fn<ImportCalls['confirmImport']>(() => Promise.resolve(success)),
       cancelImport: vi.fn<ImportCalls['cancelImport']>(() => Promise.resolve()),
-      ...change,
     };
+    Object.assign(calls, change);
     return { calls, session: new ImportSession(calls) };
   }
 
@@ -146,7 +147,7 @@ describe('Import', () => {
   });
 
   it('should release a draft that arrives after the user left', async () => {
-    const late = Promise.withResolvers<ImportPreviewResult>();
+    const late = deferred<ImportPreviewResult>();
     const { session, calls } = create({ previewImport: () => late.promise });
     const previewed = session.preview(source);
     expect(session.getState().previewing).toBe(true);
@@ -159,7 +160,7 @@ describe('Import', () => {
   });
 
   it('should release the reviewed draft only after a running confirmation', async () => {
-    const confirmation = Promise.withResolvers<typeof success>();
+    const confirmation = deferred<typeof success>();
     const { session, calls } = create({ confirmImport: () => confirmation.promise });
     await session.preview(source);
     const confirmed = session.confirm(policy);
@@ -273,8 +274,8 @@ describe('Ping', () => {
         Promise.resolve({ type: 'success', value: [answer()] }),
       ),
       ping: vi.fn<PingCalls['ping']>(() => Promise.resolve(reply)),
-      ...change,
     };
+    Object.assign(calls, change);
     return { calls, session: new PingSession(calls) };
   }
 
@@ -349,7 +350,7 @@ describe('Ping', () => {
   });
 
   it('should keep the replies when it is stopped', async () => {
-    const pending = Promise.withResolvers<PingProbe>();
+    const pending = deferred<PingProbe>();
     const { session, calls } = create();
     calls.ping.mockResolvedValueOnce(reply).mockReturnValueOnce(pending.promise);
     session.edit('192.0.2.10');

@@ -35,6 +35,7 @@ import {
 } from '../../../src/renderer/features/tools/utils/texts';
 import {
   CurrentNetwork,
+  DnsCheckAnswer,
   LocalForwarding,
   LocalNetworkStatus,
   WireGuardState,
@@ -73,7 +74,8 @@ describe('WireGuard texts', () => {
   });
 
   it('should describe the tunnel as in the mocks', () => {
-    const text = (state: WireGuardState, now = 0) => wireGuardStatusText(tunnel, status(state), now);
+    const text = (state: WireGuardState, now = 0) =>
+      wireGuardStatusText(tunnel, status(state), now);
     const connected: WireGuardState = { type: 'connected', lastHandshake: 1000 };
     expect(text(connected, 8999)).toBe('Connected. Last handshake 7 s ago');
     expect(text(connected, 1000 + 119_000)).toBe('Connected. Last handshake 1 min ago');
@@ -125,9 +127,7 @@ describe('WireGuard texts', () => {
     expect(liveConditionsText(tunnel, paused, onWifi)).toBe('WireGuard paused');
     expect(liveConditionsText(tunnel, connected, onEthernet)).toBe('No match / WireGuard active');
     expect(futureConditionsText(onWifi, tunnel)).toBe('After saving: WireGuard will pause');
-    expect(futureConditionsText(onEthernet, tunnel)).toBe(
-      'After saving: WireGuard will connect',
-    );
+    expect(futureConditionsText(onEthernet, tunnel)).toBe('After saving: WireGuard will connect');
     expect(futureConditionsText(onEthernet, { ...tunnel, routeThroughMullvad: true })).toBe(
       'After saving: WireGuard can connect through Mullvad',
     );
@@ -248,7 +248,11 @@ describe('Tool texts', () => {
       { text: 'Routed range: 192.168.0.0/16', error: false },
       { text: 'Nothing sent. WireGuard is off.', error: true },
     ]);
-    const cable = toolRoute({ transport: 'ethernet', interfaceName: 'enp3s0', suffix: 'home.arpa.' });
+    const cable = toolRoute({
+      transport: 'ethernet',
+      interfaceName: 'enp3s0',
+      suffix: 'home.arpa.',
+    });
     expect(routeDetails(cable).map(({ text }) => text)).toEqual([
       'Split DNS: home.arpa',
       'Ethernet: enp3s0',
@@ -267,7 +271,7 @@ describe('Tool texts', () => {
   });
 
   it('should tell a refusal by the app from one by the server', () => {
-    const answer = {
+    const answer: DnsCheckAnswer = {
       ipv6: false,
       outcome: 'response',
       responseCode: 2,
@@ -275,7 +279,7 @@ describe('Tool texts', () => {
       latencyMs: 12,
       server: '192.0.2.53',
       route: toolRoute({ kind: 'system-dns' }),
-    } as const;
+    };
     const route = toolRoute({ kind: 'blocked', blockReason: 'split-dns-unavailable' });
     expect(dnsStatusText(answer)).toBe('SERVFAIL');
     expect(dnsStatusDetail(answer)).toBe('The server could not answer.');

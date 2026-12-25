@@ -75,9 +75,7 @@ export function useWireGuardTunnel() {
     splitDnsText: splitDnsRowText(condition, policy?.splitDns.enabled ?? false),
     canChange: condition === 'ready' && tunnel !== undefined && !busy,
     busy,
-    errorText: deleteError
-      ? deleteTunnelErrorText(deleteError)
-      : problem && problemText(problem),
+    errorText: deleteError ? deleteTunnelErrorText(deleteError) : problem && problemText(problem),
     /** `unsupported` is normal for now: dim the button and show `unsupportedText`. */
     importSupport: support.importTunnel,
     deleteSupport: support.deleteTunnel,

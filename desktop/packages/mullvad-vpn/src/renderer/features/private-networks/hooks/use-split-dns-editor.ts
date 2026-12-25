@@ -49,8 +49,7 @@ export function useSplitDnsEditor(
   const dirty = isSplitDnsEditorDirty(state);
   const prepared = prepareSplitDns(policy, state);
   const isComplete =
-    prepared.type === 'change' ||
-    (prepared.type === 'problem' && prepared.problem === 'conflict');
+    prepared.type === 'change' || (prepared.type === 'problem' && prepared.problem === 'conflict');
 
   return {
     draft: state.draft,

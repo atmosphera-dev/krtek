@@ -89,11 +89,7 @@ export function useConditionsEditor(opened: LocalNetworkAccess) {
     /** Only while there is a change to save. Keep its line reserved. */
     futureText:
       tunnel?.enabled && changed && draftProblem === undefined
-        ? futureConditionsText(
-            previewConditions(draft.conditions, network),
-            tunnel,
-            status?.state,
-          )
+        ? futureConditionsText(previewConditions(draft.conditions, network), tunnel, status?.state)
         : undefined,
     /** Missing hides nothing: dim "Add current Wi-Fi" and "Add current subnet" instead. */
     currentWifiText: wifiName && wifiNameText(wifiName),

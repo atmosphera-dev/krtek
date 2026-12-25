@@ -248,7 +248,12 @@ describe('Compare and set', () => {
     const store = new PolicyStore();
     store.remember(storedSettings());
     const policy = read(new grpcTypes.LocalNetworkAccess());
-    expect(store.update({ ...policy, enabled: true })?.getPolicy()?.getEnabled()).toBe(true);
+    expect(
+      store
+        .update({ ...policy, enabled: true })
+        ?.getPolicy()
+        ?.getEnabled(),
+    ).toBe(true);
   });
 });
 
@@ -332,33 +337,30 @@ describe('Local network status', () => {
       .map(convertFromLocalNetworkStatus);
     expect(statuses.map(({ connectedWifi }) => connectedWifi)).toEqual([
       { type: 'known', wifiName: '00ff4120' },
-      ...[
-        'permission-missing',
-        'location-off',
-        'not-on-wifi',
-        'multiple-wifi',
-        'pending',
-      ].map((reason) => ({ type: 'unknown', reason })),
+      ...['permission-missing', 'location-off', 'not-on-wifi', 'multiple-wifi', 'pending'].map(
+        (reason) => ({ type: 'unknown', reason }),
+      ),
     ]);
     for (const status of statuses) {
       expect(status.observerAvailable).toBe(true);
       expect(status.forwarding).toBe('not-available');
-      expect(status.rules.map(({ state }) => ('reason' in state ? state.reason : state.type)))
-        .toEqual([
-          'conditions-met',
-          'policy-off',
-          'rule-off',
-          'local-permission-missing',
-          'location-permission-missing',
-          'background-location-missing',
-          'location-off',
-          'no-eligible-network',
-          'waiting-for-network-details',
-          'different-wifi',
-          'wifi-name-unknown',
-          'multiple-networks',
-          'observer-unavailable',
-        ]);
+      expect(
+        status.rules.map(({ state }) => ('reason' in state ? state.reason : state.type)),
+      ).toEqual([
+        'conditions-met',
+        'policy-off',
+        'rule-off',
+        'local-permission-missing',
+        'location-permission-missing',
+        'background-location-missing',
+        'location-off',
+        'no-eligible-network',
+        'waiting-for-network-details',
+        'different-wifi',
+        'wifi-name-unknown',
+        'multiple-networks',
+        'observer-unavailable',
+      ]);
     }
   });
 

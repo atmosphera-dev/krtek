@@ -5,7 +5,12 @@ import { useSelector } from '../../../redux/store';
 import { maxWifiNamesPerRule } from '../utils/policy';
 import { prepareRule } from '../utils/prepared-change';
 import { Row } from '../utils/rows';
-import { RuleDraft, ruleFromDraft, ruleRangeProblem, suggestedRuleRange } from '../utils/rule-draft';
+import {
+  RuleDraft,
+  ruleFromDraft,
+  ruleRangeProblem,
+  suggestedRuleRange,
+} from '../utils/rule-draft';
 import { isRuleEditorDirty, RuleEditor } from '../utils/rule-editor';
 import { problemText, wifiRequestText } from '../utils/texts';
 import { useLocalNetworkAccess } from './use-local-network-access';

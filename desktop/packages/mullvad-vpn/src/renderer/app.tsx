@@ -107,6 +107,9 @@ if (window.env.development) {
 }
 
 export default class AppRenderer {
+  public privateNetworks = IpcRendererEventChannel.privateNetworks;
+  public tools = IpcRendererEventChannel.tools;
+
   private history: History;
   private reduxStore = configureStore();
   private reduxActions = {
@@ -421,8 +424,6 @@ export default class AppRenderer {
     );
   }
 
-  public privateNetworks = IpcRendererEventChannel.privateNetworks;
-  public tools = IpcRendererEventChannel.tools;
   public submitVoucher = (code: string) => IpcRendererEventChannel.account.submitVoucher(code);
   public updateAccountData = () => IpcRendererEventChannel.account.updateData();
   public removeDevice = (device: IDeviceRemoval) =>

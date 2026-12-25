@@ -28,8 +28,7 @@ export async function readImportFile(
         ? { type: 'error', error: 'input-too-large' }
         : { type: 'success', value: Uint8Array.from(contents) };
     }
-    const configuration =
-      contents.length > MAX_PICTURE_BYTES ? undefined : readQrCode(contents);
+    const configuration = contents.length > MAX_PICTURE_BYTES ? undefined : readQrCode(contents);
     return configuration === undefined
       ? { type: 'error', error: 'file-unreadable' }
       : { type: 'success', value: configuration };

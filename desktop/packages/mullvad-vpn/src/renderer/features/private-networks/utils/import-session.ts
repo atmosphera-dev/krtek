@@ -163,12 +163,13 @@ export function canSaveImport(state: ImportState, policy: LocalNetworkAccess): b
   const { preview, saving, failure } = state;
   // After these the daemon has dropped the draft, so only a new import can work.
   const isGone = failure === 'preview-expired' || failure === 'policy-changed';
-  return (
-    preview !== undefined && !saving && !isGone && importProblem(state, policy) === undefined
-  );
+  return preview !== undefined && !saving && !isGone && importProblem(state, policy) === undefined;
 }
 
-function importSplitDns({ preview, useSplitDns, splitDns }: ImportState, policy: LocalNetworkAccess) {
+function importSplitDns(
+  { preview, useSplitDns, splitDns }: ImportState,
+  policy: LocalNetworkAccess,
+) {
   return preview && useSplitDns && splitDns && policy.supportsSplitDnsPaths
     ? splitDnsForImport(splitDns, policy.rules, preview)
     : undefined;

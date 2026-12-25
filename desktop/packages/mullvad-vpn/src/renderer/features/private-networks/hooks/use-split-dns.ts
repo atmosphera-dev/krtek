@@ -2,7 +2,12 @@ import { useCallback } from 'react';
 
 import { hasSplitDnsConnection, hasSplitDnsSettings, tunnelOf } from '../utils/policy';
 import { prepareSwitch } from '../utils/prepared-change';
-import { domainText, effectivePath, splitDnsPolicyProblem, usesLocal } from '../utils/split-dns-policy';
+import {
+  domainText,
+  effectivePath,
+  splitDnsPolicyProblem,
+  usesLocal,
+} from '../utils/split-dns-policy';
 import {
   problemText,
   ruleLabel,

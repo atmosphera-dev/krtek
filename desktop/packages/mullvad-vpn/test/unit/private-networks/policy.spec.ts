@@ -52,9 +52,7 @@ describe('Local network settings', () => {
     expect(policyCondition('unreadable')).toBe('unreadable');
     expect(policyCondition(localNetworkAccess())).toBe('ready');
     expect(policyCondition(localNetworkAccess({ splitDns }))).toBe('split-dns-invalid');
-    expect(policyCondition(localNetworkAccess({ splitDns, rules: [rule, rule] }))).toBe(
-      'invalid',
-    );
+    expect(policyCondition(localNetworkAccess({ splitDns, rules: [rule, rule] }))).toBe('invalid');
   });
 
   it('should change only what was asked of the tunnel', () => {

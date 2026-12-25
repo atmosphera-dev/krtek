@@ -1,6 +1,6 @@
 import { act, createElement } from 'react';
 import { createRoot, Root } from 'react-dom/client';
-import { Provider } from 'react-redux';
+import { Provider, ProviderProps } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type AppRenderer from '../../../src/renderer/app';
@@ -97,7 +97,6 @@ describe('Hooks', () => {
     const result = {} as { current: T };
     const Component = () => {
       const value = useHook();
-      // eslint-disable-next-line react-hooks/immutability
       result.current = value;
       return null;
     };
@@ -107,7 +106,7 @@ describe('Hooks', () => {
         createElement(
           AppContext.Provider,
           { value: context },
-          createElement(Provider, { store, children: createElement(Component) }),
+          createElement(Provider, { store } as ProviderProps, createElement(Component)),
         ),
       ),
     );
@@ -186,7 +185,8 @@ describe('Hooks', () => {
       defaultRoutes: ['0.0.0.0/0'],
       canSave: true,
     });
-    await act(async () => root.render(null));
+    act(() => root.render(null));
+    await vi.waitFor(() => expect(app.privateNetworks.cancelImport).toHaveBeenCalled());
     expect(app.privateNetworks.cancelImport).toHaveBeenCalledWith('draft-1');
   });
 
@@ -276,14 +276,10 @@ describe('Hooks', () => {
   it('should fill the connected Wi-Fi into a rule as soon as it is known', async () => {
     setPolicy(localNetworkAccess());
     const result = render(() => useRuleEditor());
-    act(() =>
-      result.current.update((draft) => ({ ...draft, ranges: [createRow('10.0.0.1/8')] })),
-    );
+    act(() => result.current.update((draft) => ({ ...draft, ranges: [createRow('10.0.0.1/8')] })));
     await act(() => result.current.save());
     expect(result.current.suggestedRange).toBe('10.0.0.0/8');
-    act(() =>
-      result.current.update((draft) => ({ ...draft, ranges: [createRow('10.0.0.0/8')] })),
-    );
+    act(() => result.current.update((draft) => ({ ...draft, ranges: [createRow('10.0.0.0/8')] })));
     act(() => result.current.fillConnectedWifi());
     expect(result.current.wifiText).toBe('Waiting for the Wi-Fi name');
     setState({

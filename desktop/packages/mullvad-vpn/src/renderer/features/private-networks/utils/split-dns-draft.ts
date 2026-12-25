@@ -230,8 +230,7 @@ export function withSplitDns(
   if (splitDnsProblem(draft, policy.rules, tunnelOf(policy)) !== undefined) {
     return undefined;
   }
-  const tunnel =
-    usesTunnel(draft.path) || draft.strayTunnel ? { id: draft.tunnelId } : undefined;
+  const tunnel = usesTunnel(draft.path) || draft.strayTunnel ? { id: draft.tunnelId } : undefined;
   const changed = { ...policy, splitDns: splitDnsInput(draft, policy.rules, tunnel) };
   return policyProblem(changed) === undefined ? changed : undefined;
 }

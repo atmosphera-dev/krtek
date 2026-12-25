@@ -68,8 +68,7 @@ export function useWireGuardImport() {
     // The review page.
     defaultRoutes: preview ? defaultRoutes(preview.peerAllowedIps) : [],
     /** The range that Krtek suggested because the profile has none, to be marked as such. */
-    suggestedRange:
-      preview?.routedPrefixes.length === 0 ? initialRanges(preview).at(0) : undefined,
+    suggestedRange: preview?.routedPrefixes.length === 0 ? initialRanges(preview).at(0) : undefined,
     rangeProblemText,
     canUseSplitDns: policy?.supportsSplitDnsPaths ?? false,
     /** Saving replaces split DNS settings that are already there, which the page has to say. */

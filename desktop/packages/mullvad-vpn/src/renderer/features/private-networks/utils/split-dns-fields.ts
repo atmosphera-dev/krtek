@@ -10,13 +10,7 @@ import {
   SplitDnsDraft,
 } from './split-dns-draft';
 import { SplitDnsTunnel, usesLocal, usesTunnel } from './split-dns-policy';
-import {
-  domainHelp,
-  problemText,
-  ruleLabel,
-  splitDnsPathHelp,
-  splitDnsPathText,
-} from './texts';
+import { domainHelp, problemText, ruleLabel, splitDnsPathHelp, splitDnsPathText } from './texts';
 
 /** What the split DNS fields show, for its own editor and for the review of an import. */
 export function splitDnsFields(

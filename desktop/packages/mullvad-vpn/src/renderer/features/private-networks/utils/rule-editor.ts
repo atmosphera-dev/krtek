@@ -5,13 +5,7 @@ import {
 } from '../../../../shared/private-networks/types';
 import { Observable } from './observable';
 import { createRow } from './rows';
-import {
-  fillWifiName,
-  newRuleDraft,
-  RuleDraft,
-  ruleDraftFrom,
-  sameRuleDraft,
-} from './rule-draft';
+import { fillWifiName, newRuleDraft, RuleDraft, ruleDraftFrom, sameRuleDraft } from './rule-draft';
 import { sameValue } from './same-value';
 import { WifiRequestProblem } from './texts';
 
@@ -58,8 +52,7 @@ export class RuleEditor extends Observable<RuleEditorState> {
     const state = this.getState();
     const reason = wifi?.reason ?? 'pending';
     // The empty field keeps the rule from being saved for any network by accident.
-    const wifiNames =
-      state.draft.wifiNames.length > 0 ? state.draft.wifiNames : [createRow()];
+    const wifiNames = state.draft.wifiNames.length > 0 ? state.draft.wifiNames : [createRow()];
     this.setState({
       ...state,
       draft: { ...state.draft, wifiNames },

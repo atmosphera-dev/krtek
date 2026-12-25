@@ -41,14 +41,7 @@ import {
 } from '../../../src/renderer/features/private-networks/utils/rule-draft';
 import { CurrentNetwork, WireGuardConditions } from '../../../src/shared/private-networks/types';
 import { wifiNameFromText } from '../../../src/shared/private-networks/wifi-name';
-import {
-  binaryName,
-  burrow,
-  importPreview,
-  localNetworkAccess,
-  localRule,
-  shed,
-} from './fixtures';
+import { binaryName, burrow, importPreview, localNetworkAccess, localRule, shed } from './fixtures';
 
 describe('Rows', () => {
   it('should keep the other rows in place when a list is pasted', () => {
@@ -115,9 +108,9 @@ describe('Auto-switch conditions', () => {
     expect(named.wifiText).toBe('');
     expect(conditionsProblem(named)).toBeUndefined();
     expect(addTypedWifiName(typeWifiName(named, ' Home Wi-Fi ')).wifiProblem).toBe('duplicate');
-    expect(
-      addTypedWifiName(typeWifiName(named, ' home wi-fi ')).conditions.wifiNames,
-    ).toHaveLength(2);
+    expect(addTypedWifiName(typeWifiName(named, ' home wi-fi ')).conditions.wifiNames).toHaveLength(
+      2,
+    );
 
     expect(addTypedRange(typeRange(named, 'nope')).cidrProblem).toBe('condition-range-invalid');
     const ranged = addTypedRange(typeRange(named, '10.4.200.42/26'));

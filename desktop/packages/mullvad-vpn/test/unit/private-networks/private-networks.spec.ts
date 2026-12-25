@@ -14,7 +14,7 @@ import {
   PrivateNetworkSupport,
   WireGuardStatus,
 } from '../../../src/shared/private-networks/types';
-import { importPreview } from './fixtures';
+import { deferred, importPreview } from './fixtures';
 
 type Handler = (argument: unknown) => Promise<unknown>;
 const { handlers } = vi.hoisted(() => ({ handlers: new Map<string, unknown>() }));
@@ -57,7 +57,9 @@ function createRpc(change: Partial<PrivateNetworksRpc> = {}): PrivateNetworksRpc
     getSupport: () => Promise.resolve(supported),
     setLocalNetworkAccess: vi.fn(),
     deleteTunnel: vi.fn(),
-    previewImport: vi.fn(() => Promise.resolve({ type: 'success' as const, value: importPreview() })),
+    previewImport: vi.fn(() =>
+      Promise.resolve({ type: 'success' as const, value: importPreview() }),
+    ),
     previewManualImport: vi.fn(),
     confirmImport: vi.fn(),
     cancelImport: vi.fn(),
@@ -110,7 +112,7 @@ describe('Status of one daemon connection', () => {
   });
 
   it('should keep an event that overtakes the first status', async () => {
-    const first = Promise.withResolvers<WireGuardStatus>();
+    const first = deferred<WireGuardStatus>();
     const { privateNetworks } = create({ getWireGuardStatus: () => first.promise });
     const connected = privateNetworks.onDaemonConnected();
     privateNetworks.handleWireGuardStatus(wireGuardStatus(20));
@@ -120,7 +122,7 @@ describe('Status of one daemon connection', () => {
   });
 
   it('should start over with a new daemon and ignore answers from the old one', async () => {
-    const old = Promise.withResolvers<WireGuardStatus>();
+    const old = deferred<WireGuardStatus>();
     const getWireGuardStatus = vi
       .fn<PrivateNetworksRpc['getWireGuardStatus']>()
       .mockReturnValueOnce(old.promise)
