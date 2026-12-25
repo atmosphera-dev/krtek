@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""The amneziawg-go side of the home tunnel's reference cases.
+
+amneziawg_peer.sh calls this to configure the server over UAPI, to answer UDP inside the
+tunnel and to check what crossed the wire. The client's settings are written separately in
+home_amneziawg_reference.rs, so both sides must agree on their own.
+"""
+
+import argparse
+import base64
+from dataclasses import dataclass, replace
+from pathlib import Path
+import selectors
+import socket
+import struct
+import threading
+
+CLIENT, SERVER = "10.77.20.1", "10.77.20.2"
+PORT, MARKER_PORT = 51820, 9
+CAPTURE_END = b"capture end"
+ECHO_ADDRESSES = ("203.0.113.20", "2001:db8:240::20")
+ALLOWED_IPS = ("10.12.34.56/32", "fd00:1234::56/128")
+# The test's packet helper puts this many bytes in front of its text.
+FILLER = 12
+UAPI_SOCKET = "/var/run/amneziawg/awg0.sock"
+
+SIZES = {"initiation": 148, "response": 92, "cookie": 64, "data": 32}
+I1_RANDOM = 2
+I1_FIXED = bytes.fromhex(
+    "858000010001000000000669636c6f756403636f6d0000010001c00c000100010000105a00044d583737"
+)
+
+
+class CheckError(ValueError):
+    pass
+
+
+def need(condition, message):
+    if not condition:
+        raise CheckError(message)
+
+
+@dataclass(frozen=True)
+class Settings:
+    """S1-S4 and H1-H4, and what the client sends before each initiation."""
+
+    s: tuple = (0, 0, 0, 0)
+    h: tuple = ((1, 1), (2, 2), (3, 3), (4, 4))
+    protected: bool = False
+    trailers: bool = False
+    i1: bool = False
+    junk: tuple = (0, 0, 0)
+    server: tuple = ()
+
+
+FIXED_H = tuple((1000000 + i, 1000000 + i) for i in range(1, 5))
+RANGED_H = tuple((i * 100000, i * 100000 + 99999) for i in range(1, 5))
+V1 = Settings(s=(15, 33, 0, 0), h=FIXED_H, junk=(4, 40, 70))
+V3 = Settings(
+    s=(12, 12, 12, 12), protected=True, trailers=True, i1=True, junk=(5, 10, 50),
+    server=(
+        "disable_cookies=1", "content_padding_addition=10-100", "rekey_after_time=100-120",
+        "rekey_timeout=3-7", "reject_after_time=150-180", "keepalive_timeout=5-15",
+        "max_handshake_attempts=15-20",
+    ),
+)
+CASES = {
+    "1": V1,
+    "2": replace(V1, i1=True),
+    "3": Settings(s=(15, 33, 47, 60), h=RANGED_H, junk=(4, 40, 70)),
+    "4": V3,
+    "5": replace(V1, server=(
+        "jc=4", "jmin=40", "jmax=70",
+        "rekey_timeout=1", "keepalive_timeout=1", "reject_after_time=6",
+    )),
+    "6": Settings(s=(15, 33, 47, 60), h=FIXED_H, protected=True, server=("disable_cookies=0",)),
+    "7a": V3,
+    "7b": V1,
+    "8": Settings(
+        s=(12, 12, 12, 12), protected=True, trailers=True, server=("keepalive_timeout=1",)
+    ),
+    "10": V3,
+}
+
+
+def client_settings(case):
+    """What the client uses. Only case 7b differs from the server in more than the key."""
+    settings = CASES[case]
+    if case == "7b":
+        return replace(settings, h=((1000009, 1000009),) + settings.h[1:])
+    return settings
+
+
+def server_frame(case, private_key, client_public_key, header_key):
+    settings = CASES[case]
+    lines = ["set=1", f"private_key={private_key.hex()}", f"listen_port={PORT}",
+             "replace_peers=true"]
+    lines += [f"s{i}={size}" for i, size in enumerate(settings.s, 1)]
+    lines += [f"h{i}={low}-{high}" if low != high else f"h{i}={low}"
+              for i, (low, high) in enumerate(settings.h, 1)]
+    if settings.protected:
+        lines.append(f"header_protection_key={header_key.hex()}")
+    if settings.trailers:
+        lines.append("random_trailers=1")
+    lines += settings.server
+    lines += [f"public_key={client_public_key.hex()}", "replace_allowed_ips=true"]
+    lines += [f"allowed_ip={address}" for address in ALLOWED_IPS]
+    return "\n".join(lines) + "\n\n"
+
+
+def read_key(path):
+    key = base64.b64decode(Path(path).read_text(encoding="ascii").strip(), validate=True)
+    need(len(key) == 32, "expected a 32-byte key")
+    return key
+
+
+def configure(frame):
+    with socket.socket(socket.AF_UNIX) as uapi:
+        uapi.settimeout(5)
+        uapi.connect(UAPI_SOCKET)
+        uapi.sendall(frame.encode())
+        reply = b""
+        while not reply.endswith(b"\n\n"):
+            part = uapi.recv(4096)
+            need(part, "the server closed its UAPI socket")
+            reply += part
+    need(reply == b"errno=0\n\n", f"the server refused its settings: {reply.decode().strip()}")
+
+
+def echo_delay(payload):
+    """Seconds to wait before echoing, or None to stay silent."""
+    text = payload[FILLER:]
+    if text.startswith(b"SILENT"):
+        return None
+    return 7 if text.startswith(b"LATER7") else 0
+
+
+def echo(ready):
+    selector = selectors.DefaultSelector()
+    for address in ECHO_ADDRESSES:
+        family = socket.AF_INET6 if ":" in address else socket.AF_INET
+        peer = socket.socket(family, socket.SOCK_DGRAM)
+        peer.bind((address, 53))
+        selector.register(peer, selectors.EVENT_READ)
+    Path(ready).touch()
+    while True:
+        for key, _ in selector.select():
+            payload, source = key.fileobj.recvfrom(65535)
+            delay = echo_delay(payload)
+            if delay == 0:
+                key.fileobj.sendto(payload, source)
+            elif delay is not None:
+                threading.Timer(delay, key.fileobj.sendto, (payload, source)).start()
+
+
+def chacha20_block(key, counter, nonce):
+    """RFC 8439, section 2.3."""
+    def quarter(x, a, b, c, d):
+        for first, second, target, shift in ((a, b, d, 16), (c, d, b, 12), (a, b, d, 8), (c, d, b, 7)):
+            x[first] = (x[first] + x[second]) & 0xFFFFFFFF
+            mixed = x[target] ^ x[first]
+            x[target] = ((mixed << shift) | (mixed >> (32 - shift))) & 0xFFFFFFFF
+
+    start = list(struct.unpack("<16I", b"expand 32-byte k" + key + struct.pack("<I", counter) + nonce))
+    state = start[:]
+    for _ in range(10):
+        for column in range(4):
+            quarter(state, column, column + 4, column + 8, column + 12)
+        for column in range(4):
+            quarter(state, column, (column + 1) % 4 + 4, (column + 2) % 4 + 8, (column + 3) % 4 + 12)
+    return struct.pack("<16I", *((a + b) & 0xFFFFFFFF for a, b in zip(state, start)))
+
+
+def classify(payload, settings, key):
+    """Name the packet by the rules of the reference: size and header, in this order."""
+    mask = chacha20_block(key, 0, payload[:12])[:4] if settings.protected and len(payload) >= 12 else bytes(4)
+    for (name, size), padding, (low, high) in zip(SIZES.items(), settings.s, settings.h):
+        expected = padding + size
+        longer = name == "data" or settings.trailers
+        if len(payload) != expected and not (longer and len(payload) > expected):
+            continue
+        header = bytes(a ^ b for a, b in zip(payload[padding:padding + 4], mask))
+        if low <= int.from_bytes(header, "little") <= high:
+            return name
+    return "other"
+
+
+def has_mac2(payload, settings, key):
+    """Whether an initiation carries a nonzero mac2."""
+    padding, size = settings.s[0], SIZES["initiation"]
+    message = payload[padding:padding + size]
+    if settings.protected:
+        stream = b"".join(chacha20_block(key, i, payload[:12]) for i in range(3))
+        message = bytes(a ^ b for a, b in zip(message, stream))
+    return any(message[-16:])
+
+
+@dataclass(frozen=True)
+class Datagram:
+    from_client: bool
+    port: int  # The client's side.
+    payload: bytes
+    ip_size: int = 0
+    marker: bool = False
+
+
+def parse_capture(data):
+    """Datagrams between both peers from a little-endian Ethernet pcap file."""
+    need(data[:4] in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1"), "not a pcap file")
+    need(struct.unpack_from("<I", data, 20)[0] == 1, "not an Ethernet capture")
+    datagrams, offset = [], 24
+    while offset < len(data):
+        captured, original = struct.unpack_from("<II", data, offset + 8)
+        frame = data[offset + 16:offset + 16 + captured]
+        offset += 16 + captured
+        need(captured == original == len(frame), "a frame was not captured in full")
+        if frame[12:14] != b"\x08\x00":
+            continue
+        ip = frame[14:]
+        source, target = socket.inet_ntoa(ip[12:16]), socket.inet_ntoa(ip[16:20])
+        if {source, target} != {CLIENT, SERVER}:
+            continue
+        need(struct.unpack_from(">H", ip, 6)[0] & 0x3FFF == 0, "an IP packet was fragmented")
+        size = struct.unpack_from(">H", ip, 2)[0]
+        header = (ip[0] & 15) * 4
+        if ip[9] != socket.IPPROTO_UDP:
+            continue
+        ports = struct.unpack_from(">HH", ip, header)
+        from_client = source == CLIENT
+        port, server_port = ports if from_client else ports[::-1]
+        if server_port not in (PORT, MARKER_PORT):
+            continue
+        datagrams.append(Datagram(
+            from_client, port, ip[header + 8:size], size, server_port == MARKER_PORT
+        ))
+    return datagrams
+
+
+def complete(datagrams):
+    """The datagrams before the end marker, which has to be the last one captured."""
+    need(datagrams and datagrams[-1].marker and datagrams[-1].payload == CAPTURE_END,
+         "the capture does not end with its marker")
+    return datagrams[:-1]
+
+
+def check_prelude(sent, settings):
+    """Everything up to the first initiation: I1, junk, initiation, in this order."""
+    count, low, high = settings.junk
+    names = ["i1"] * settings.i1 + ["junk"] * count + ["initiation"]
+    need(len(sent) >= len(names), "the client sent less than one initiation with its prelude")
+    for name, (kind, datagram) in zip(names, sent):
+        payload = datagram.payload
+        if name == "i1":
+            found = len(payload) == I1_RANDOM + len(I1_FIXED) and payload[I1_RANDOM:] == I1_FIXED
+        elif name == "junk":
+            found = kind == "other" and low <= len(payload) <= high
+        else:
+            found = kind == name
+        need(found, f"expected {'-'.join(names)}, but {name} is missing")
+
+
+def check_tunnel(sent, received, settings):
+    check_prelude(sent, settings)
+    for direction in (sent, received):
+        need(sum(kind == "data" for kind, _ in direction) >= 1000, "expected 1000 data packets each way")
+    need(received[0][0] == "response", "the server's first packet is not a response")
+
+
+def check_full_size(datagrams):
+    for from_client in (True, False):
+        largest = max(d.ip_size for d in datagrams if d.from_client == from_client)
+        need(largest == 1500, f"the largest IP packet has {largest} bytes, not 1500")
+
+
+def check_no_wireguard_type(datagrams):
+    need(all(d.payload[:4] not in [bytes((i, 0, 0, 0)) for i in range(1, 5)] for d in datagrams),
+         "a packet starts with a WireGuard type")
+
+
+def check_server_rekey(kinds):
+    """The server's initiation, the client's response, then data from the server."""
+    names = [(d.from_client, kind) for kind, d in kinds]
+    need((False, "initiation") in names, "the server started no handshake")
+    start = names.index((False, "initiation"))
+    need((True, "response") in names[start:], "the client did not answer the server's handshake")
+    answer = names.index((True, "response"), start)
+    need((False, "data") in names[answer:], "no data followed the server's handshake")
+
+
+def check_cookie(kinds, settings, key):
+    """The client's port is the one that got a response; the other one only floods."""
+    ports = {d.port for kind, d in kinds if kind == "response" and not d.from_client}
+    need(len(ports) == 1, "expected a response on exactly one client port")
+    port = ports.pop()
+    client = [(d.from_client, kind, d) for kind, d in kinds if d.port == port]
+    order = [(from_client, kind) for from_client, kind, _ in client[:4]]
+    need(order == [(True, "initiation"), (False, "cookie"), (True, "initiation"), (False, "response")],
+         f"unexpected handshake order {order}")
+    need([kind for _, kind, _ in client].count("cookie") == 1, "expected one cookie reply")
+    need(len(client[1][2].payload) == 111, "the cookie reply does not have 111 bytes")
+    need(not has_mac2(client[0][2].payload, settings, key), "the first initiation has a mac2")
+    need(has_mac2(client[2][2].payload, settings, key), "the second initiation has no mac2")
+    response = next(i for i, (kind, d) in enumerate(kinds) if d is client[3][2])
+    need(any(kind == "cookie" and d.port != port for kind, d in kinds[response:]),
+         "the server had stopped asking for cookies")
+
+
+def check_refused(sent, received, settings):
+    check_prelude(sent, settings)
+    count = sum(kind == "initiation" for kind, _ in sent)
+    need(count >= 2, "the client did not retry")
+    need(all(kind in ("initiation", "other") for kind, _ in sent), "the client sent data")
+    need(not received, "the server answered")
+
+
+def check_idle(sent, received, settings):
+    need([kind for kind, _ in sent] == ["initiation", "data", "data", "data"],
+         "expected initiation, keepalive, data and one keepalive from the client")
+    need([kind for kind, _ in received] == ["response", "data"],
+         "expected a response and one keepalive from the server")
+    empty = settings.s[3] + SIZES["data"]
+    need(len(received[1][1].payload) > empty, "the server's keepalive had no zero filling")
+    need(len(sent[3][1].payload) == empty, "the client's last packet is not a keepalive")
+
+
+def check_nested(datagrams, sent, received, settings):
+    markers = [(i, d.payload) for i, d in enumerate(datagrams) if d.marker and d.from_client]
+    need([text for _, text in markers] == [b"carrier connected", b"carrier dropped"],
+         "the markers of the Mullvad carrier are missing")
+    wire = [i for i, d in enumerate(datagrams) if d.from_client and not d.marker]
+    need(wire, "the client sent nothing")
+    need(markers[0][0] < wire[0], "a packet left before the carrier connected")
+    need(wire[-1] < markers[1][0], "a packet left after the carrier dropped")
+    check_prelude(sent, settings)
+    need(any(kind == "data" for kind, _ in received), "the server sent no data")
+
+
+def check(case, datagrams, key):
+    settings = client_settings(case)
+    wire = [d for d in datagrams if not d.marker]
+    kinds = [(classify(d.payload, settings, key), d) for d in wire]
+    sent = [(kind, d) for kind, d in kinds if d.from_client]
+    received = [(kind, d) for kind, d in kinds if not d.from_client]
+    if case in ("1", "2", "3", "4"):
+        check_tunnel(sent, received, settings)
+    if case == "3":
+        check_full_size(wire)
+    if case in ("4", "10"):
+        check_no_wireguard_type(wire)
+    if case == "5":
+        check_server_rekey(kinds)
+    if case == "6":
+        check_cookie(kinds, settings, key)
+    if case in ("7a", "7b"):
+        check_refused(sent, received, settings)
+    if case == "8":
+        check_idle(sent, received, settings)
+    if case == "10":
+        check_nested(datagrams, sent, received, settings)
+    return " ".join([summary("client", sent), summary("server", received)])
+
+
+def summary(name, direction):
+    kinds = [kind for kind, _ in direction]
+    counts = ",".join(f"{kind}={kinds.count(kind)}" for kind in [*SIZES, "other"] if kind in kinds)
+    largest = max((d.ip_size for _, d in direction), default=0)
+    return f"{name}[{counts} largest_ip={largest}]"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("configure", "check"):
+        command = commands.add_parser(name)
+        command.add_argument("case", choices=CASES)
+        command.add_argument("--header-key", required=True)
+        if name == "configure":
+            command.add_argument("--private-key", required=True)
+            command.add_argument("--client-public-key", required=True)
+        else:
+            command.add_argument("capture")
+    commands.add_parser("echo").add_argument("ready")
+    options = parser.parse_args()
+    if options.command == "echo":
+        echo(options.ready)
+    header_key = read_key(options.header_key)
+    if options.command == "configure":
+        configure(server_frame(options.case, read_key(options.private_key),
+                               read_key(options.client_public_key), header_key))
+    else:
+        try:
+            datagrams = complete(parse_capture(Path(options.capture).read_bytes()))
+            print(check(options.case, datagrams, header_key))
+        except CheckError as error:
+            raise SystemExit(f"case {options.case}: {error}") from None
+
+
+if __name__ == "__main__":
+    main()

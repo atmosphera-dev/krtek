@@ -8,6 +8,7 @@ use blake2::{
     Blake2s256, Blake2sMac,
     digest::{Digest, Mac, consts::U16},
 };
+use chacha20poly1305::{KeyInit, XChaCha20Poly1305, aead::AeadInPlace};
 use talpid_types::net::wireguard::PublicKey;
 
 // First byte of each type of message.
@@ -23,14 +24,16 @@ pub const COOKIE_REPLY_SIZE: usize = 64;
 // Everything a data message carries besides its payload: the header and the tag.
 pub const DATA_OVERHEAD_SIZE: usize = 32;
 
-// Field offsets. `mac1` sits at the end of a response and covers every byte before it.
+pub(crate) const MAC_LEN: usize = 16;
+const COOKIE_NONCE: Range<usize> = 8..32;
+
+// Field offsets.
 const SENDER_INDEX: Range<usize> = 4..8;
 const RESPONSE_RECEIVER_INDEX: Range<usize> = 8..12;
 const COOKIE_RECEIVER_INDEX: Range<usize> = 4..8;
-const RESPONSE_MAC1: Range<usize> = 60..76;
 
 /// Keyed BLAKE2s with a 16 byte output.
-type Mac1 = Blake2sMac<U16>;
+type PacketMac = Blake2sMac<U16>;
 
 /// What a packet received from the remote turned out to be.
 #[derive(Debug, PartialEq, Eq)]
@@ -77,7 +80,8 @@ impl HandshakeFilter {
 
         match (packet.first(), packet.len()) {
             (Some(&HANDSHAKE_RESPONSE), HANDSHAKE_RESPONSE_SIZE)
-                if answers_an_initiation(RESPONSE_RECEIVER_INDEX) && self.verify_mac1(packet) =>
+                if answers_an_initiation(RESPONSE_RECEIVER_INDEX)
+                    && verify_mac1(packet, &self.mac1_key) =>
             {
                 Received::HandshakeResponse
             }
@@ -90,26 +94,82 @@ impl HandshakeFilter {
             _ => Received::Unrecognized,
         }
     }
-
-    fn verify_mac1(&self, response: &[u8]) -> bool {
-        mac1(&self.mac1_key)
-            .chain_update(&response[..RESPONSE_MAC1.start])
-            .verify_slice(&response[RESPONSE_MAC1])
-            .is_ok()
-    }
 }
 
 /// The key that `mac1` of a message addressed to `public_key` is computed with.
-fn mac1_key(public_key: &PublicKey) -> [u8; 32] {
+pub(crate) fn mac1_key(public_key: &PublicKey) -> [u8; 32] {
+    public_key_hash(b"mac1----", public_key)
+}
+
+/// The key used to open cookie replies from `public_key`.
+pub(crate) fn cookie_key(public_key: &PublicKey) -> [u8; 32] {
+    public_key_hash(b"cookie--", public_key)
+}
+
+fn public_key_hash(label: &[u8; 8], public_key: &PublicKey) -> [u8; 32] {
     Blake2s256::new()
-        .chain_update(b"mac1----")
+        .chain_update(label)
         .chain_update(public_key.as_bytes())
         .finalize()
         .into()
 }
 
-fn mac1(key: &[u8; 32]) -> Mac1 {
-    <Mac1 as Mac>::new_from_slice(key).expect("the mac1 key is 32 bytes")
+fn packet_mac(key: &[u8], content: &[u8]) -> PacketMac {
+    <PacketMac as Mac>::new_from_slice(key)
+        .expect("a WireGuard MAC key is 16 or 32 bytes")
+        .chain_update(content)
+}
+
+/// Verify `mac1` of a length-checked handshake initiation or response.
+pub(crate) fn verify_mac1(packet: &[u8], key: &[u8; 32]) -> bool {
+    let offset = packet.len() - 2 * MAC_LEN;
+    packet_mac(key, &packet[..offset])
+        .verify_slice(&packet[offset..offset + MAC_LEN])
+        .is_ok()
+}
+
+/// Write `mac1` of a length-checked handshake initiation or response.
+pub(crate) fn write_mac1(packet: &mut [u8], key: &[u8; 32]) -> [u8; MAC_LEN] {
+    let offset = packet.len() - 2 * MAC_LEN;
+    let mac: [u8; MAC_LEN] = packet_mac(key, &packet[..offset])
+        .finalize()
+        .into_bytes()
+        .into();
+    packet[offset..offset + MAC_LEN].copy_from_slice(&mac);
+    mac
+}
+
+/// Write or clear `mac2` of a length-checked handshake initiation or response.
+pub(crate) fn write_mac2(packet: &mut [u8], cookie: Option<&[u8; MAC_LEN]>) {
+    let offset = packet.len() - MAC_LEN;
+    let (content, mac) = packet.split_at_mut(offset);
+    match cookie {
+        Some(cookie) => mac.copy_from_slice(&packet_mac(cookie, content).finalize().into_bytes()),
+        None => mac.fill(0),
+    }
+}
+
+/// Open the cookie using the MAC from the handshake the peer answered as associated data.
+pub(crate) fn decrypt_cookie(
+    packet: &[u8],
+    key: &[u8; 32],
+    last_mac1: &[u8; MAC_LEN],
+) -> Option<[u8; MAC_LEN]> {
+    let nonce: &[u8; 24] = packet.get(COOKIE_NONCE)?.try_into().ok()?;
+    let mut cookie: [u8; MAC_LEN] = packet.get(32..48)?.try_into().ok()?;
+    let tag: &[u8; MAC_LEN] = packet.get(48..)?.try_into().ok()?;
+    XChaCha20Poly1305::new(key.into())
+        .decrypt_in_place_detached(nonce.into(), last_mac1, &mut cookie, tag.into())
+        .ok()?;
+    Some(cookie)
+}
+
+pub(crate) fn sender_index(packet: &[u8]) -> u32 {
+    index(packet, SENDER_INDEX)
+}
+
+pub(crate) fn cookie_receiver_index(packet: &[u8]) -> u32 {
+    index(packet, COOKIE_RECEIVER_INDEX)
 }
 
 fn index(packet: &[u8], field: Range<usize>) -> u32 {
@@ -136,8 +196,7 @@ pub fn handshake_response(
     let mut packet = [0u8; HANDSHAKE_RESPONSE_SIZE];
     packet[0] = HANDSHAKE_RESPONSE;
     packet[RESPONSE_RECEIVER_INDEX].copy_from_slice(&receiver_index.to_le_bytes());
-    let mac = mac1(&mac1_key(client_public_key)).chain_update(&packet[..RESPONSE_MAC1.start]);
-    packet[RESPONSE_MAC1].copy_from_slice(&mac.finalize().into_bytes());
+    write_mac1(&mut packet, &mac1_key(client_public_key));
     packet
 }
 

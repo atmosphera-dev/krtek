@@ -8,6 +8,7 @@ use std::{
 
 use gotatun::{
     device::{Device, DeviceBuilder},
+    noise::TimerParams,
     packet::{Ip, Packet, PacketBufPool},
     tun::{IpRecv, IpSend, MtuWatcher},
     udp::UdpTransportFactory,
@@ -42,7 +43,7 @@ mod roaming;
 pub use dns_udp::{HomeUdpConfig, HomeUdpEndpoint, HomeUdpLease};
 #[cfg(test)]
 pub(super) use roaming::Platform;
-pub use roaming::{HomeCarrierStatus, HomeRoaming, HomeRoamingConfig};
+pub use roaming::{Amnezia, HomeCarrierStatus, HomeRoaming, HomeRoamingConfig};
 
 /// Runtime configuration after resolving the endpoint on the selected physical network.
 pub struct HomeDeviceConfig {
@@ -56,6 +57,8 @@ pub struct HomeDeviceConfig {
     pub assigned: RelaySources,
     /// Home interface MTU, independent of the shared capture MTU.
     pub mtu: u16,
+    /// WireGuard timers that differ from the standard ones.
+    pub timer_params: Option<TimerParams>,
 }
 
 /// Failure to attach or start the Home device.
@@ -188,6 +191,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
             keepalive,
             assigned,
             mtu,
+            timer_params,
         } = config;
         let HomeTransport {
             control: detach,
@@ -243,6 +247,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         }
         let mut peer = to_gotatun_peer(&peer, None);
         peer.keepalive = keepalive.filter(|seconds| *seconds != 0);
+        peer.danger_timer_params = timer_params;
         let device = DeviceBuilder::new()
             .with_private_key(StaticSecret::from(private_key.to_bytes()))
             .with_peer(peer)
