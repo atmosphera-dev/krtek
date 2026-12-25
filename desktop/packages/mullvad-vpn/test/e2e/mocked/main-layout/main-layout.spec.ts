@@ -86,7 +86,8 @@ test.describe('Main layout', () => {
       }
 
       const headline = document.querySelector('[data-testid="headline"]')!;
-      if (headline.scrollWidth > headline.clientWidth) {
+      // Both are rounded, in different directions.
+      if (headline.scrollWidth > headline.clientWidth + 1) {
         problems.push('the headline is cut off');
       }
 
