@@ -58,6 +58,44 @@ pub enum ImportError {
     Policy,
 }
 
+/// Why a configuration cannot be imported, in the terms the user is told.
+/// It names a setting at most, and never holds anything from the input.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    /// Not a configuration, or one without the usual structure.
+    Unrecognized,
+    TooLarge,
+    /// A link that is cut off or changed.
+    Damaged,
+    NewerFormat,
+    Subscription,
+    /// A link that carries access to the server itself.
+    AdminLink,
+    OtherProtocol,
+    Ambiguous,
+    /// A link without a client configuration.
+    Incomplete,
+    InvalidField(&'static str),
+}
+
+impl From<&ImportError> for Refusal {
+    fn from(error: &ImportError) -> Self {
+        match error {
+            ImportError::TooLarge => Self::TooLarge,
+            ImportError::Missing(field)
+            | ImportError::Field { field, .. }
+            | ImportError::Duplicate { field, .. } => Self::InvalidField(field),
+            ImportError::Amnezia(error) => Self::InvalidField(error.field()),
+            // The last two only concern the review of an imported tunnel.
+            ImportError::Encoding
+            | ImportError::Structure(_)
+            | ImportError::Sections
+            | ImportError::Route
+            | ImportError::Policy => Self::Unrecognized,
+        }
+    }
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub struct IgnoredDirective {
     pub section: Section,

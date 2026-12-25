@@ -1,5 +1,8 @@
 package net.mullvad.mullvadvpn.lib.grpc
 
+import arrow.core.Either
+import arrow.core.left
+import arrow.core.right
 import com.squareup.wire.GrpcException
 import com.squareup.wire.GrpcStatus
 import mullvad_daemon.management_interface.HomeImportConfiguration
@@ -8,6 +11,7 @@ import mullvad_daemon.management_interface.HomeImportDraft as WireHomeImportDraf
 import mullvad_daemon.management_interface.HomeImportManual
 import mullvad_daemon.management_interface.HomeImportPreview as WireHomeImportPreview
 import mullvad_daemon.management_interface.HomeImportRequest
+import mullvad_daemon.management_interface.HomeImportResult
 import mullvad_daemon.management_interface.HomeImportRoutes
 import net.mullvad.mullvadvpn.lib.grpc.mapper.toWireSplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
@@ -53,6 +57,13 @@ internal fun HomeImportConfirmation.toHomeImportConfirm() =
         routes = routes?.let { HomeImportRoutes(it) },
         split_dns = splitDns?.toWireSplitDnsPolicy(),
     )
+
+internal fun HomeImportResult.toHomeImportResult(): Either<HomeImportError, HomeImportPreview> =
+    when (val result = result) {
+        is HomeImportResult.Result.Draft -> result.value.toHomeImportPreview().right()
+        is HomeImportResult.Result.Refusal -> HomeImportError.InvalidInput.left()
+        null -> HomeImportError.Unexpected.left()
+    }
 
 internal fun WireHomeImportPreview.toHomeImportPreview() =
     HomeImportPreview(

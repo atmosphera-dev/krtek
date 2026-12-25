@@ -1,5 +1,6 @@
 package net.mullvad.mullvadvpn.lib.grpc
 
+import arrow.core.left
 import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,6 +11,7 @@ import kotlin.test.assertTrue
 import mullvad_daemon.management_interface.HomeImportConfirm
 import mullvad_daemon.management_interface.HomeImportPreview as WireHomeImportPreview
 import mullvad_daemon.management_interface.HomeImportRequest
+import mullvad_daemon.management_interface.HomeImportResult
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.HomeImportConfirmation
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
@@ -124,6 +126,11 @@ class HomeImportGrpcTest {
         assertNull(preview.peer.persistentKeepalive)
         assertNull(preview.network.mtu)
         assertEquals(HomeImportError.Unexpected, IOException("private-canary").toHomeImportError())
+    }
+
+    @Test
+    fun `ensure an answer without a result is unexpected`() {
+        assertEquals(HomeImportError.Unexpected.left(), HomeImportResult().toHomeImportResult())
     }
 
     private fun assertRedacted(rendering: String, otherRendering: String, privateKey: String) {

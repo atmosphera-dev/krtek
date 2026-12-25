@@ -1,15 +1,19 @@
-use crate::settings::home_import::{self, ConfirmError, Draft, ImportError, Manual, Preview};
+use crate::settings::home_import::{
+    self, ConfirmError, Draft, ImportError, Manual, Preview, Refusal,
+};
 use mullvad_management_interface::{Code, Status, types};
 #[cfg(target_os = "android")]
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-pub(super) fn parse(request: types::HomeImportRequest) -> Result<Draft, Status> {
+/// Parse the input of a preview. Only a request without any input is an error of the caller; a
+/// configuration that cannot be imported gives the reason to show.
+pub(super) fn parse(request: types::HomeImportRequest) -> Result<Result<Draft, Refusal>, Status> {
     use types::home_import_request::Source;
     let source = request
         .source
         .ok_or_else(|| Status::invalid_argument("Missing Home import source"))?;
-    match source {
+    let draft = match source {
         Source::Configuration(config) => home_import::text(&Zeroizing::new(config.utf8)),
         Source::Manual(form) => {
             let private_key = Zeroizing::new(form.private_key);
@@ -26,8 +30,8 @@ pub(super) fn parse(request: types::HomeImportRequest) -> Result<Draft, Status> 
                 keepalive: &form.keepalive,
             })
         }
-    }
-    .map_err(|error| ImportError::from(error).into())
+    };
+    Ok(draft.map_err(|error| Refusal::from(&error)))
 }
 
 #[cfg(target_os = "android")]
@@ -58,6 +62,38 @@ impl From<ConfirmError> for Status {
                 }
                 _ => Self::internal("Unable to save Home tunnel"),
             },
+        }
+    }
+}
+
+/// The answer to a preview that was refused.
+pub(super) fn refused(refusal: Refusal) -> types::HomeImportResult {
+    use types::home_import_refusal::Reason;
+    let (reason, field) = match refusal {
+        Refusal::Unrecognized => (Reason::Unrecognized, ""),
+        Refusal::TooLarge => (Reason::TooLarge, ""),
+        Refusal::Damaged => (Reason::Damaged, ""),
+        Refusal::NewerFormat => (Reason::NewerFormat, ""),
+        Refusal::Subscription => (Reason::Subscription, ""),
+        Refusal::AdminLink => (Reason::AdminLink, ""),
+        Refusal::OtherProtocol => (Reason::OtherProtocol, ""),
+        Refusal::Ambiguous => (Reason::Ambiguous, ""),
+        Refusal::Incomplete => (Reason::Incomplete, ""),
+        Refusal::InvalidField(field) => (Reason::InvalidField, field),
+    };
+    let refusal = types::HomeImportRefusal {
+        reason: reason.into(),
+        field: field.to_owned(),
+    };
+    types::HomeImportResult {
+        result: Some(types::home_import_result::Result::Refusal(refusal)),
+    }
+}
+
+impl From<Preview> for types::HomeImportResult {
+    fn from(preview: Preview) -> Self {
+        Self {
+            result: Some(types::home_import_result::Result::Draft(preview.into())),
         }
     }
 }
@@ -144,10 +180,84 @@ mod tests {
                 "Home import Debug exposed configuration"
             );
         }
-        let draft = parse(config).expect("valid wire configuration");
+        let draft = parse(config)
+            .expect("complete request")
+            .expect("valid wire configuration");
         let preview = home_import::Imports::default()
             .preview(draft, &Default::default())
             .expect("preview for valid configuration");
         assert_eq!(preview.profile.endpoint_host, "example.test");
+        let result = types::HomeImportResult::from(preview).result;
+        assert!(matches!(
+            result,
+            Some(types::home_import_result::Result::Draft(draft))
+                if draft.endpoint_host == "example.test"
+        ));
+    }
+
+    #[test]
+    fn a_refusal_names_the_setting_and_only_a_missing_source_is_an_error() {
+        use types::home_import_refusal::Reason;
+        let config = |text: &str| types::HomeImportRequest {
+            source: Some(Source::Configuration(types::HomeImportConfiguration {
+                utf8: text.as_bytes().to_vec(),
+            })),
+        };
+        let manual = types::HomeImportRequest {
+            source: Some(Source::Manual(types::HomeImportManual {
+                private_key: "canary".to_owned(),
+                ..Default::default()
+            })),
+        };
+        for (request, reason, field) in [
+            (config("canary"), Reason::Unrecognized, ""),
+            (config(&" ".repeat(65537)), Reason::TooLarge, ""),
+            (
+                config("[Interface]\nPrivateKey = canary\n"),
+                Reason::InvalidField,
+                "PrivateKey",
+            ),
+            (manual, Reason::InvalidField, "PrivateKey"),
+        ] {
+            let refusal = parse(request).expect("complete request").err().unwrap();
+            let expected = types::HomeImportRefusal {
+                reason: reason.into(),
+                field: field.to_owned(),
+            };
+            let result = refused(refusal);
+            assert!(!format!("{refusal:?} {result:?}").contains("canary"));
+            assert_eq!(
+                result.result,
+                Some(types::home_import_result::Result::Refusal(expected))
+            );
+        }
+        let error = parse(types::HomeImportRequest { source: None })
+            .err()
+            .unwrap();
+        assert_eq!(error.code(), Code::InvalidArgument);
+    }
+
+    #[test]
+    fn every_reason_has_its_own_value_on_the_wire() {
+        let refusals = [
+            Refusal::Unrecognized,
+            Refusal::TooLarge,
+            Refusal::Damaged,
+            Refusal::NewerFormat,
+            Refusal::Subscription,
+            Refusal::AdminLink,
+            Refusal::OtherProtocol,
+            Refusal::Ambiguous,
+            Refusal::Incomplete,
+            Refusal::InvalidField("MTU"),
+        ];
+        for (value, refusal) in (0i32..).zip(refusals) {
+            let Some(types::home_import_result::Result::Refusal(wire)) = refused(refusal).result
+            else {
+                panic!("not a refusal");
+            };
+            assert_eq!(wire.reason, value);
+            assert_eq!(wire.field, if value == 9 { "MTU" } else { "" });
+        }
     }
 }
