@@ -8,6 +8,8 @@ export enum RoutePath {
   wireGuardSettings = '/wireguard',
   localNetworkSharing = '/local-network-sharing',
   localNetworkRule = '/local-network-sharing/rule/:id?',
+  splitDns = '/split-dns',
+  splitDnsEditor = '/split-dns/edit/:turnOn?',
   redeemVoucher = '/main/voucher/redeem',
   voucherSuccess = '/main/voucher/success/:newExpiry/:secondsAdded',
   expired = '/main/expired',
