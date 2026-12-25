@@ -13,7 +13,6 @@
     broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad
     tunnel.</string>
     <string name="local_access_connected_enable">Bypass while connected</string>
-    <string name="local_access_title">Local network rules</string>
     <string name="local_access_scope_help">Save local addresses, optionally for a specific
     Wi-Fi.</string>
     <string name="local_access_enable">Local network rules</string>
@@ -81,10 +80,7 @@
     rules.</string>
     <string name="local_access_saving">Saving rules…</string>
     <string name="local_access_rule_off">Rule is off</string>
-    <string name="local_access_local_missing">Needs local network access</string>
-    <string name="local_access_fine_missing">Needs precise location access</string>
     <string name="local_access_background_missing">Needs location access all the time</string>
-    <string name="local_access_location_off">Turn on Location</string>
     <string name="local_access_no_network">No matching local network</string>
     <string name="local_access_waiting_details">Waiting for network details</string>
     <string name="local_access_different_wifi">Connected to a different Wi-Fi</string>
@@ -104,24 +100,4 @@
     <string name="local_access_wifi_not_available">The Wi-Fi name is not available yet. You can
     type it in.</string>
     <string name="local_access_wifi_limit">Remove a Wi-Fi name before adding another.</string>
-    <string name="local_access_retry">Allow access</string>
-    <string name="local_access_location_needed">Location access needed</string>
-    <string name="local_access_fine_title">Allow precise location?</string>
-    <string name="local_access_fine_help">Android needs precise location access to read Wi-Fi
-    names. %s uses the name only to check your rules.</string>
-    <string name="local_access_background_title">Allow location all the time?</string>
-    <string name="local_access_background_help">On the location permission page, choose Allow all
-    the time so Wi-Fi rules can be checked while %s is in the background.</string>
-    <string name="local_access_background_dialog_help">Choose Allow all the time in the Android
-    permission dialog so Wi-Fi rules can be checked while %s is in the background.</string>
-    <string name="local_access_background_settings_help">In App info, open Permissions → Location →
-    Allow all the time so Wi-Fi rules can be checked while %s is in the background.</string>
-    <string name="local_access_location_permission">Open location permission</string>
-    <string name="local_access_request_location">Request location</string>
-    <string name="local_access_approximate">Choose precise location so Android can share Wi-Fi
-    names.</string>
-    <string name="local_access_settings_unavailable">Could not open Android settings. Try
-    again.</string>
-    <string name="local_access_app_settings">Open App info</string>
-    <string name="local_access_location_settings">Open Location settings</string>
 </resources>

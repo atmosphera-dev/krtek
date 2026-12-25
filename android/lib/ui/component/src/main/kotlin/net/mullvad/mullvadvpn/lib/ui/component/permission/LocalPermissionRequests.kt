@@ -1,4 +1,4 @@
-package net.mullvad.mullvadvpn.feature.lansharing.impl
+package net.mullvad.mullvadvpn.lib.ui.component.permission
 
 import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
@@ -28,12 +28,24 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import net.mullvad.mullvadvpn.lib.common.constant.LOCAL_NETWORK_PERMISSION
 import net.mullvad.mullvadvpn.lib.common.util.locationAccess
+import net.mullvad.mullvadvpn.lib.ui.component.R
 import net.mullvad.mullvadvpn.lib.ui.component.dialog.TextActionDialog
+
+/** Asks for local network access, and for Wi-Fi names when the argument is true. */
+@Composable
+fun rememberLocalAccessRequest(): (Boolean) -> Unit = localPermissionRequester(Context::localGrants)
+
+/** Asks for Wi-Fi names only: auto-switch reads them but does not itself reach local devices. */
+@Composable
+fun rememberWifiNamesRequest(): () -> Unit {
+    val request = localPermissionRequester { localGrants().copy(local = true) }
+    return { request(true) }
+}
 
 /** Android prompts are effects of user intent; they never change or remove a rule. */
 @Composable
-internal fun localPermissionRequester(
-    readGrants: Context.() -> LocalPermissionGrants = Context::localGrants
+private fun localPermissionRequester(
+    readGrants: Context.() -> LocalPermissionGrants
 ): (Boolean) -> Unit {
     val context = LocalContext.current
     val activity = LocalActivity.current as ComponentActivity
@@ -122,7 +134,7 @@ private fun LocalPermissionLaunch(
     }
 }
 
-internal fun Context.localGrants(): LocalPermissionGrants {
+private fun Context.localGrants(): LocalPermissionGrants {
     val location = locationAccess()
     return LocalPermissionGrants(
         sdk = Build.VERSION.SDK_INT,

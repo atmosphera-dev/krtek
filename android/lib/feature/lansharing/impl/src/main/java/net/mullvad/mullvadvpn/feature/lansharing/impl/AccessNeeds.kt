@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.feature.lansharing.impl
 
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.turnsOnWifiNames
 
 /**
  * The access to ask for once [after] has replaced [before], or null if the change turned on or
@@ -17,11 +18,4 @@ internal fun accessRequestFor(
         turnsOnWifiNames(before, after) -> LocalNetworkSharingSideEffect.RequestWifiNames
         else -> null
     }
-}
-
-private fun turnsOnWifiNames(before: LocalNetworkAccess, after: LocalNetworkAccess): Boolean {
-    val old = before.homeTunnels.singleOrNull()
-    val new = after.homeTunnels.singleOrNull() ?: return false
-    val turnedOn = new.enabled && old?.enabled != true
-    return new.conditions.usesWifiNames && (turnedOn || new.conditions != old?.conditions)
 }

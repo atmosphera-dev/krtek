@@ -132,6 +132,7 @@ import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.tv.NavigationDrawerTv
 import net.mullvad.mullvadvpn.lib.ui.component.ExpandChevron
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
+import net.mullvad.mullvadvpn.lib.ui.component.permission.rememberWifiNamesRequest
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadSnackbar
 import net.mullvad.mullvadvpn.lib.ui.icon.MultihopWhenNeeded
@@ -195,6 +196,7 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
 
     val state by connectViewModel.uiState.collectAsStateWithLifecycle()
     val location by rememberLocationAccess()
+    val requestWifiNames = rememberWifiNamesRequest()
 
     val context = LocalContext.current
 
@@ -312,6 +314,8 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                     connectViewModel.setHasShownNotificationPrompt()
                 }
             }
+
+            ConnectViewModel.UiSideEffect.RequestWifiNames -> requestWifiNames()
         }
     }
 

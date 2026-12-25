@@ -32,6 +32,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.PrepareError
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.model.WebsiteAuthToken
+import net.mullvad.mullvadvpn.lib.model.turnsOnWifiNames
 import net.mullvad.mullvadvpn.lib.payment.model.VerificationResult
 import net.mullvad.mullvadvpn.lib.repository.AccountRepository
 import net.mullvad.mullvadvpn.lib.repository.ChangelogRepository
@@ -222,18 +223,28 @@ class ConnectViewModel(
 
     private suspend fun persistWireGuard(expected: LocalNetworkAccess, enabled: Boolean) {
         if (!wireGuardSaving.compareAndSet(expect = false, update = true)) return
-        try {
-            val replacement = expected.withWireGuardEnabled(enabled) ?: return
-            if (expected != settingsRepository.settingsUpdates.value?.localNetworkAccess) {
-                _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
-            } else {
-                settingsRepository.setLocalNetworkAccess(replacement, expected).onLeft {
-                    _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
-                }
+        val replacement = expected.withWireGuardEnabled(enabled)
+        val saved =
+            try {
+                replacement != null && saveWireGuard(expected, replacement)
+            } finally {
+                wireGuardSaving.value = false
             }
-        } finally {
-            wireGuardSaving.value = false
+        // Asking follows the save, so the switch takes effect whatever the user answers.
+        if (saved && replacement != null && turnsOnWifiNames(expected, replacement)) {
+            _uiSideEffect.send(UiSideEffect.RequestWifiNames)
         }
+    }
+
+    private suspend fun saveWireGuard(
+        expected: LocalNetworkAccess,
+        replacement: LocalNetworkAccess,
+    ): Boolean {
+        val saved =
+            expected == settingsRepository.settingsUpdates.value?.localNetworkAccess &&
+                settingsRepository.setLocalNetworkAccess(replacement, expected).isRight()
+        if (!saved) _uiSideEffect.send(UiSideEffect.ConnectError.Generic)
+        return saved
     }
 
     fun onReconnectClick() {
@@ -344,5 +355,7 @@ class ConnectViewModel(
         }
 
         data object ShowNotificationPermissionPrompt : UiSideEffect
+
+        data object RequestWifiNames : UiSideEffect
     }
 }
