@@ -40,6 +40,9 @@ internal class LocalCaptureNetworkObserver(
     private var latest: CaptureNetworkObservation? = null
     private var closed = false
 
+    val interfaceName: String?
+        get() = synchronized(lock) { expectedInterface }
+
     fun start(): Unit =
         synchronized(lock) {
             check(callback == null && !closed)

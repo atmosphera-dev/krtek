@@ -33,7 +33,7 @@ use std::{
     task::Poll,
 };
 use talpid_lan_forwarder::{Forwarder, LocalAuthority};
-use talpid_types::capture_network::{CaptureExpectation, CaptureNetworkFeed};
+use talpid_types::capture_network::{CaptureExpectation, CaptureNetworkFeed, SetUpBlock};
 use talpid_types::relay_flow::{
     RelayCapture, RelayIngressOriginal, RelaySink, RelayTargetId, RelayWriteOutcome,
 };
@@ -80,6 +80,10 @@ pub trait FrontendPlatform: Send + Sync + 'static {
         fd_format::capture_format(fd)
     }
     fn capture_feed(&self) -> Arc<CaptureNetworkFeed>;
+    /// Asking changes nothing.
+    fn set_up_block(&self) -> Option<SetUpBlock> {
+        None
+    }
     fn expectation(
         &self,
         config: &CaptureConfig,

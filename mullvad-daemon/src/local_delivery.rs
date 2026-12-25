@@ -30,7 +30,7 @@ use talpid_tunnel::packet_attachment::AttachmentMode;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, PendingCaptureRequest};
 use talpid_tunnel::tun_provider::transport::{ROUTER_IPV4, ROUTER_IPV6};
 use talpid_types::{
-    capture_network::SetUpChanges,
+    capture_network::{SetUpBlock, SetUpChanges},
     relay_flow::{RelayBufferAllocator, RelayBufferReservation},
 };
 use tokio::sync::watch;
@@ -1011,6 +1011,9 @@ pub trait FrontendFactory: Send + Sync {
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         None
     }
+    fn set_up_block(&self) -> Option<SetUpBlock> {
+        None
+    }
     fn set_up_changes(&self) -> Option<watch::Receiver<SetUpChanges>> {
         None
     }
@@ -1353,6 +1356,10 @@ impl<F: FrontendFactory> Delivery<F> {
             buffers,
             broker,
         }
+    }
+
+    pub fn set_up_block(&self) -> Option<SetUpBlock> {
+        self.factory.set_up_block()
     }
 
     pub fn interface(&self, wanted: &DeliveryConfig) -> Interface {

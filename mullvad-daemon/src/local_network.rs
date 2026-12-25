@@ -5,8 +5,8 @@ use crate::local_delivery::{
 };
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
-use holding::Holding;
-use krtek_private_paths::{needs_policy_observation, private_capture_routes};
+use holding::{Cause, Holding};
+use krtek_private_paths::{needs_policy_observation, private_capture_routes, switched_on};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
 };
@@ -62,6 +62,7 @@ pub struct LocalNetworkRuntime<F: FrontendFactory = PlatformFactory> {
     platform_updates: Option<watch::Receiver<bool>>,
     set_up_updates: Option<watch::Receiver<SetUpChanges>>,
     holding: Holding,
+    last_policy: Option<LocalNetworkAccess>,
     suspended: bool,
     phase: Option<TunnelPhase>,
     target_config: Option<talpid_tunnel::packet_attachment::PendingCaptureRequest>,
@@ -187,6 +188,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             platform_updates,
             set_up_updates,
             holding: Holding::default(),
+            last_policy: None,
             suspended: false,
             phase: None,
             target_config: None,
@@ -578,7 +580,18 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         let own = (target == TargetState::Unsecured && phase == TunnelPhase::Disconnected)
             .then(|| config.clone())
             .flatten();
-        if let Some(external) = self.admit(own.as_ref(), external)
+        let requested = self
+            .last_policy
+            .replace(policy.clone())
+            .is_some_and(|last| switched_on(&last, policy));
+        let cause = if requested {
+            Cause::SwitchedOn
+        } else if external {
+            Cause::External
+        } else {
+            Cause::Internal
+        };
+        if let Some(external) = self.admit(own.as_ref(), cause)
             && !self.shutting_down
             && (external || !self.delivery.failed() || successor)
         {
@@ -595,17 +608,19 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
     }
 
     /// Whether this pass may touch the interface, and whether it is a new attempt.
-    fn admit(&mut self, own: Option<&DeliveryConfig>, external: bool) -> Option<bool> {
+    fn admit(&mut self, own: Option<&DeliveryConfig>, cause: Cause) -> Option<bool> {
         let Some(own) = own else {
             self.holding.release();
-            return Some(external);
+            return Some(cause != Cause::Internal);
         };
         let now = now();
-        self.holding.observe(self.delivery.interface(own), now);
+        let interface = self.delivery.interface(own);
+        self.holding.observe(interface, now);
         if let Some(updates) = &mut self.set_up_updates {
             self.holding.outside(*updates.borrow(), now);
         }
-        self.holding.admit(external, now)
+        let block = || self.delivery.set_up_block();
+        self.holding.admit(interface, cause, block, now)
     }
 
     pub fn owner_changed(

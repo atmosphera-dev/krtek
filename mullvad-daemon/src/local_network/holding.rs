@@ -1,7 +1,7 @@
 //! Keeps Krtek's own interface up while Mullvad is off.
 use krtek_private_paths::Recovery;
 use std::time::Instant;
-use talpid_types::capture_network::SetUpChanges;
+use talpid_types::capture_network::{SetUpBlock, SetUpChanges};
 
 /// What became of the interface for the configuration that is wanted now.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,11 +17,22 @@ pub enum Interface {
     Gone,
 }
 
+/// Why the interface is looked at again.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Cause {
+    Internal,
+    /// The app's settings or Mullvad's state changed.
+    External,
+    /// The user switched something on that needs the interface.
+    SwitchedOn,
+}
+
 #[derive(Debug, Default)]
 pub struct Holding {
     recovery: Recovery,
     held: bool,
     attempted: bool,
+    blocked: Option<SetUpBlock>,
     changes: SetUpChanges,
 }
 
@@ -34,6 +45,9 @@ impl Holding {
                 self.recovery.held(now);
                 self.held = true;
                 self.attempted = false;
+                if interface == Interface::Held {
+                    self.blocked = None;
+                }
             }
             Interface::Gone => {
                 if std::mem::take(&mut self.held) {
@@ -59,9 +73,33 @@ impl Holding {
 
     /// May the interface be set up in this pass? If so, tell whether it is a new
     /// attempt, rather than a repetition of one that failed.
-    pub fn admit(&mut self, external: bool, now: Instant) -> Option<bool> {
-        if external {
+    pub fn admit(
+        &mut self,
+        interface: Interface,
+        cause: Cause,
+        block: impl FnOnce() -> Option<SetUpBlock>,
+        now: Instant,
+    ) -> Option<bool> {
+        let external = cause != Cause::Internal;
+        if matches!(interface, Interface::Held | Interface::Pending) {
+            return Some(external);
+        }
+        let block = block().filter(|block| {
+            // Asking Android without the permission would end what is still up.
+            *block == SetUpBlock::NoPermission || cause != Cause::SwitchedOn
+        });
+        let before = std::mem::replace(&mut self.blocked, block);
+        if block.is_some() {
+            // Ask again later: Android does not report every change.
+            if !self.recovery.waiting() || self.recovery.due(now) {
+                self.recovery.failed(now);
+            }
+            return None;
+        }
+        if external || before == Some(SetUpBlock::NoPermission) {
             self.recovery.try_now(now);
+        } else if before == Some(SetUpBlock::OtherVpn) {
+            self.recovery.vacated(now);
         }
         let retry = self.recovery.waiting();
         if retry && !self.recovery.due(now) {
@@ -77,6 +115,7 @@ impl Holding {
         self.recovery.stop();
         self.held = false;
         self.attempted = false;
+        self.blocked = None;
     }
 
     /// Wait for the next attempt that is due.
@@ -92,9 +131,18 @@ mod tests {
 
     const PAUSE: Duration = Duration::from_secs(4);
 
+    fn admit(holding: &mut Holding, external: bool, now: Instant) -> Option<bool> {
+        let cause = if external {
+            Cause::External
+        } else {
+            Cause::Internal
+        };
+        holding.admit(Interface::Gone, cause, || None, now)
+    }
+
     fn held(now: Instant) -> Holding {
         let mut holding = Holding::default();
-        assert_eq!(holding.admit(true, now), Some(true));
+        assert_eq!(admit(&mut holding, true, now), Some(true));
         holding.observe(Interface::Pending, now);
         holding.observe(Interface::Held, now);
         assert_eq!(holding.next(), None);
@@ -108,28 +156,28 @@ mod tests {
         holding.observe(Interface::Gone, now);
         holding.observe(Interface::Gone, now + PAUSE / 2);
         assert_eq!(holding.next(), Some(now + PAUSE));
-        assert_eq!(holding.admit(false, now + PAUSE / 2), None);
-        assert_eq!(holding.admit(false, now + PAUSE), Some(true));
+        assert_eq!(admit(&mut holding, false, now + PAUSE / 2), None);
+        assert_eq!(admit(&mut holding, false, now + PAUSE), Some(true));
         holding.observe(Interface::Pending, now + PAUSE);
         assert_eq!(holding.next(), None, "no timer while it is being set up");
         holding.observe(Interface::Held, now + PAUSE);
         assert_eq!(holding.next(), None);
-        assert_eq!(holding.admit(false, now + PAUSE), Some(false));
+        assert_eq!(admit(&mut holding, false, now + PAUSE), Some(false));
     }
 
     #[test]
     fn a_failed_first_set_up_is_tried_again_but_a_rejected_change_is_not() {
         let now = Instant::now();
         let mut holding = Holding::default();
-        assert_eq!(holding.admit(true, now), Some(true));
+        assert_eq!(admit(&mut holding, true, now), Some(true));
         holding.observe(Interface::Gone, now);
         assert_eq!(holding.next(), Some(now + PAUSE));
 
         let mut holding = held(now);
-        assert_eq!(holding.admit(true, now), Some(true));
+        assert_eq!(admit(&mut holding, true, now), Some(true));
         holding.observe(Interface::Earlier, now);
         assert_eq!(holding.next(), None, "the earlier interface is still up");
-        assert_eq!(holding.admit(false, now), Some(false));
+        assert_eq!(admit(&mut holding, false, now), Some(false));
     }
 
     #[test]
@@ -167,5 +215,56 @@ mod tests {
         assert_eq!(holding.next(), None);
         holding.observe(Interface::Gone, now);
         assert_eq!(holding.next(), None, "a late report of the old loss");
+    }
+
+    #[test]
+    fn another_vpn_is_left_alone_until_it_is_gone() {
+        let now = Instant::now();
+        let mut holding = held(now);
+        holding.observe(Interface::Gone, now);
+        let other = || Some(SetUpBlock::OtherVpn);
+        for (cause, time) in [
+            (Cause::Internal, now),
+            (Cause::Internal, now + PAUSE),
+            (Cause::External, now + 2 * PAUSE),
+        ] {
+            assert_eq!(holding.admit(Interface::Gone, cause, other, time), None);
+            assert!(holding.next().unwrap() > time, "asks again, with a pause");
+        }
+        let gone = now + 10 * PAUSE;
+        assert_eq!(
+            admit(&mut holding, false, gone),
+            None,
+            "may be reconnecting"
+        );
+        assert_eq!(holding.next(), Some(gone + PAUSE));
+        assert_eq!(admit(&mut holding, false, gone + PAUSE), Some(true));
+    }
+
+    #[test]
+    fn switching_something_on_takes_the_vpn_but_never_without_permission() {
+        let now = Instant::now();
+        let mut holding = Holding::default();
+        let mut switch_on =
+            |block| holding.admit(Interface::Absent, Cause::SwitchedOn, || Some(block), now);
+        assert_eq!(switch_on(SetUpBlock::NoPermission), None);
+        assert_eq!(switch_on(SetUpBlock::OtherVpn), Some(true));
+    }
+
+    #[test]
+    fn a_granted_permission_is_used_at_once() {
+        let now = Instant::now();
+        let mut holding = held(now);
+        // The interface is still up with the earlier ranges.
+        holding.observe(Interface::Earlier, now);
+        let missing = || Some(SetUpBlock::NoPermission);
+        assert_eq!(
+            holding.admit(Interface::Earlier, Cause::External, missing, now),
+            None
+        );
+        assert_eq!(
+            holding.admit(Interface::Earlier, Cause::Internal, || None, now),
+            Some(true)
+        );
     }
 }

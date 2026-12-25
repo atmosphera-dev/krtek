@@ -199,6 +199,15 @@ struct Predecessor {
     revoke: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
+/// Why the interface should not be set up now, unless the user asks for it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SetUpBlock {
+    /// Another app is the VPN. Setting up the interface would end its VPN.
+    OtherVpn,
+    /// Android would refuse, and take away an interface that is still up.
+    NoPermission,
+}
+
 /// Counts the outside changes that can make another set-up succeed.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SetUpChanges {

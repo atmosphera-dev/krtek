@@ -6,7 +6,7 @@ use jnix::{
     jni::objects::{AutoLocal, JObject, JValue},
 };
 use std::os::fd::RawFd;
-use talpid_types::android::AndroidContext;
+use talpid_types::{android::AndroidContext, capture_network::SetUpBlock};
 mod descriptor;
 mod jni_call;
 mod system_dns;
@@ -287,6 +287,25 @@ impl LocalNetworkPlatform {
                 .map_err(|e| Error::CallMethod(name, e))
         })?;
         Ok(f(epoch))
+    }
+
+    pub fn capture_set_up_block(&self) -> Result<Option<SetUpBlock>, Error> {
+        let env = self
+            .context
+            .jvm
+            .attach_current_thread_as_daemon()
+            .map_err(Error::AttachJvmToThread)?;
+        let name = "captureSetUpBlock";
+        handled(&env, name, || {
+            env.call_method(self.context.vpn_service.as_obj(), name, "()I", &[])
+                .and_then(|value| value.i())
+                .map(|value| match value {
+                    1 => Some(SetUpBlock::OtherVpn),
+                    2 => Some(SetUpBlock::NoPermission),
+                    _ => None,
+                })
+                .map_err(|e| Error::CallMethod(name, e))
+        })
     }
 
     pub fn weather_lockdown(&self) -> Result<Option<bool>, Error> {

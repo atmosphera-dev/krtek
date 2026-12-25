@@ -16,7 +16,9 @@ mod status;
 #[cfg(test)]
 mod fixtures;
 
-pub use changes::{DeletionRefusal, deletable_profile, import_candidate, replace_policy};
+pub use changes::{
+    DeletionRefusal, deletable_profile, import_candidate, replace_policy, switched_on,
+};
 pub use credentials::{CredentialRef, Credentials, Unavailable, Vault};
 pub use pause::home_decision_after_observation;
 pub use phase::TunnelPhase;

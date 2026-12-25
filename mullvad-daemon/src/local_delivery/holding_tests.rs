@@ -158,3 +158,72 @@ async fn mullvad_taking_the_interface_ends_the_wait() {
     assert_eq!(control.starts.load(SeqCst), starts);
     runtime.shutdown().await.unwrap();
 }
+
+fn set_block(control: &Control, block: Option<SetUpBlock>, explained: bool) {
+    *control.set_up_block.lock().unwrap() = block;
+    control.set_up_changes.send_modify(|changes| {
+        if explained {
+            changes.explained += 1;
+        } else {
+            changes.possible += 1;
+        }
+    });
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_vpn_keeps_the_interface_until_it_is_gone() {
+    let mut policy = policy();
+    let (control, mut runtime) = hold(&policy).await;
+    take_away(&control);
+    run(&mut runtime, &policy, Duration::from_millis(300)).await;
+    set_block(&control, Some(SetUpBlock::OtherVpn), false);
+    run(&mut runtime, &policy, Duration::from_secs(600)).await;
+    // An ordinary settings change is no reason to take it.
+    policy.rules[0].cidrs.push("172.16.0.0/16".parse().unwrap());
+    runtime.update(&policy, OFF.0, OFF.1).await;
+    run(&mut runtime, &policy, Duration::from_secs(600)).await;
+    assert_eq!(control.starts.load(SeqCst), 1);
+    set_block(&control, None, false);
+    run(&mut runtime, &policy, PAUSE + Duration::from_secs(1)).await;
+    assert_eq!(control.starts.load(SeqCst), 2);
+    assert_eq!(runtime.status().forwarding, ForwardingAvailability::Active);
+    runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_vpn_at_app_start_is_only_ended_by_switching_something_on() {
+    let mut policy = wireguard_only_policy(false);
+    let control = Arc::new(Control::default());
+    set_block(&control, Some(SetUpBlock::OtherVpn), false);
+    let mut runtime = make_runtime(None, control.clone());
+    runtime.update(&policy, OFF.0, OFF.1).await;
+    run(&mut runtime, &policy, Duration::from_secs(600)).await;
+    assert_eq!(control.starts.load(SeqCst), 0);
+    policy.home_tunnels[0].enabled = true;
+    runtime.update(&policy, OFF.0, OFF.1).await;
+    assert_eq!(control.starts.load(SeqCst), 1);
+    runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_missing_permission_leaves_the_earlier_interface_up_until_it_is_granted() {
+    let mut policy = policy();
+    let (control, mut runtime) = hold(&policy).await;
+    set_block(&control, Some(SetUpBlock::NoPermission), false);
+    policy.rules[0].cidrs.push("172.16.0.0/16".parse().unwrap());
+    runtime.update(&policy, OFF.0, OFF.1).await;
+    run(&mut runtime, &policy, Duration::from_secs(600)).await;
+    assert_eq!(*control.history.lock().unwrap(), ["start"]);
+    set_block(&control, None, true);
+    run(&mut runtime, &policy, Duration::from_millis(1)).await;
+    assert_eq!(*control.history.lock().unwrap(), ["start", "handover"]);
+
+    set_block(&control, Some(SetUpBlock::NoPermission), false);
+    take_away(&control);
+    run(&mut runtime, &policy, Duration::from_secs(600)).await;
+    assert_eq!(control.starts.load(SeqCst), 1);
+    set_block(&control, None, true);
+    run(&mut runtime, &policy, Duration::from_millis(1)).await;
+    assert_eq!(control.starts.load(SeqCst), 2);
+    runtime.shutdown().await.unwrap();
+}

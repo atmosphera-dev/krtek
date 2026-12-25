@@ -53,7 +53,7 @@ open class TalpidVpnService : LifecycleVpnService() {
     private lateinit var localNetworkWatcher: LocalNetworkWatcher
     private lateinit var systemDnsAuthority: SystemDnsAuthority
     private var lockdownObserver: VpnLockdownObserver? = null
-    private var setUpObserver: CaptureSetUpObserver? = null
+    @Volatile private var setUpObserver: CaptureSetUpObserver? = null
     private val localNetworkDemand = LocalNetworkDemand {
         if (it) localNetworkWatcher.start() else localNetworkWatcher.stop()
     }
@@ -196,13 +196,18 @@ open class TalpidVpnService : LifecycleVpnService() {
             true
         }
 
-    private fun startSetUpObserver(registration: Long): CaptureSetUpObserver? =
-        getSystemService<ConnectivityManager>()?.let { connectivity ->
-            CaptureSetUpObserver(connectivity) {
-                    LocalCaptureNetworkBridge.setUpChanged(registration, explained = false)
-                }
-                .also { it.start() }
-        }
+    private fun startSetUpObserver(registration: Long): CaptureSetUpObserver =
+        CaptureSetUpObserver(this, ::ownInterfaces) { explained ->
+                LocalCaptureNetworkBridge.setUpChanged(registration, explained)
+            }
+            .also { it.start() }
+
+    private fun ownInterfaces(): Set<String> =
+        synchronized(this) { captureObservers.values.mapNotNull { it.interfaceName }.toSet() }
+
+    // Used by JNI, before the daemon sets up an interface that the user did not ask for.
+    @Suppress("Unused")
+    fun captureSetUpBlock(): Int = setUpObserver?.block() ?: CaptureSetUpBlock.NONE
 
     protected fun onAppOpened() {
         setUpObserver?.appOpened()
