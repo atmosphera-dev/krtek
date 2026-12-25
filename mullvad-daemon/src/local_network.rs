@@ -1010,6 +1010,72 @@ pub(crate) mod tests {
         assert!(!needs_policy_observation(&policy));
     }
 
+    /// Turning WireGuard off keeps its ranges blocked. Turning a Local rule off
+    /// frees its ranges.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn off_keeps_wireguard_ranges_covered_but_not_local_ranges() {
+        use talpid_tunnel::android_frontend::{CaptureDisposition, CaptureDropReason};
+        use talpid_types::relay_flow::RelayTargetId;
+        const BLOCKED: CaptureDisposition = CaptureDisposition::Drop(CaptureDropReason::NoTarget);
+        const MULLVAD: CaptureDisposition = CaptureDisposition::Tunnel(RelayTargetId::MULLVAD);
+        type Change = fn(&mut LocalNetworkAccess);
+
+        let mut on = policy();
+        on.home_tunnels = vec![home_profile(true)];
+        let steps: [(&str, Change, bool, bool); 6] = [
+            ("both on", |_| {}, true, true),
+            (
+                "WireGuard off",
+                |p| p.home_tunnels[0].enabled = false,
+                true,
+                true,
+            ),
+            ("WireGuard removed", |p| p.home_tunnels.clear(), true, false),
+            ("rule off", |p| p.rules[0].enabled = false, false, true),
+            ("all Local rules off", |p| p.enabled = false, false, true),
+            (
+                "Local rules invalid",
+                |p| p.rules.push(p.rules[0].clone()),
+                false,
+                true,
+            ),
+        ];
+        for (step, change, local_covered, wireguard_covered) in steps {
+            let mut policy = on.clone();
+            change(&mut policy);
+            let expected = [
+                (local_covered, "10.0.0.0/8"),
+                (wireguard_covered, "fd00:1200::/48"),
+            ]
+            .into_iter()
+            .filter(|(covered, _)| *covered)
+            .map(|(_, range)| range.parse().unwrap())
+            .collect::<Vec<ipnetwork::IpNetwork>>();
+            assert_eq!(private_capture_routes(&policy), expected, "{step}");
+
+            let authority = DeliveryAuthority::new(&policy, Arc::new(|_, _| Ok(())));
+            let decide = |address: &str| {
+                authority
+                    .capture_destination("172.27.1.1".parse().unwrap(), address.parse().unwrap())
+            };
+            assert_eq!(
+                decide("10.1.2.3"),
+                if local_covered {
+                    CaptureDisposition::Local
+                } else {
+                    MULLVAD
+                },
+                "{step}"
+            );
+            assert_eq!(
+                decide("fd00:1200::9"),
+                if wireguard_covered { BLOCKED } else { MULLVAD },
+                "{step}"
+            );
+        }
+    }
+
     #[test]
     fn home_admission_saved_home_expands_an_ipv4_only_capture_without_mutating_target() {
         use talpid_tunnel::tun_provider::{blocking_config, transport};
