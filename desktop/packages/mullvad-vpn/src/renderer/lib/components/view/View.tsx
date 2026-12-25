@@ -10,6 +10,9 @@ export type ViewProps = FlexProps & {
 };
 
 export const StyledView = styled(Flex)<{ $backgroundColor?: ColorVariables }>`
+  --page-margin-left: 8px;
+  --page-margin-right: 24px;
+
   height: 100%;
   width: 100%;
   overflow: hidden;
