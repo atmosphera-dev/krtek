@@ -1,9 +1,14 @@
 package net.mullvad.mullvadvpn.feature.lansharing.impl
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,8 +25,10 @@ import net.mullvad.mullvadvpn.lib.model.HomeTunnelStatus
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
+import net.mullvad.mullvadvpn.screen.test.renderedTextColor
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 
@@ -31,6 +38,7 @@ class AutoSwitchWireGuardScreenTest {
 
     private val wifi = checkNotNull(SsidIdentity.fromUserText("HomeWiFi"))
     private val subnet = "10.4.200.0/26"
+    private val grassGreen = Color(0xFF6EC244)
     private val profile =
         HomeTunnel(
             id = UUID.randomUUID(),
@@ -92,14 +100,60 @@ class AutoSwitchWireGuardScreenTest {
         }
         onNodeWithText("Auto-switch WireGuard").assertExists()
         onNodeWithText("Currently on HomeWiFi (10.4.200.42/26)").assertExists()
-        onNodeWithText("WireGuard paused").assertExists()
+        assertEquals(grassGreen, onNodeWithText("WireGuard paused").renderedTextColor())
         onNodeWithText("After saving: WireGuard will connect").assertDoesNotExist()
         onNodeWithText("Connect only on matching networks").performScrollTo().performClick()
         onNodeWithText("After saving: WireGuard will connect").assertExists()
+        assertNotEquals(
+            grassGreen,
+            onNodeWithText("After saving: WireGuard will connect").renderedTextColor(),
+        )
         onNodeWithText("WireGuard paused").assertExists()
         onNodeWithTag("home_tunnel_save").assertIsEnabled()
         onNodeWithTag("home_tunnel_cancel").performClick()
         onNodeWithText("Discard changes?").assertExists()
+    }
+
+    @Test
+    fun showsThePauseReasonInGreenAndKeepsTheLocationWarningGrey() = composeExtension.use {
+        val missing = mutableStateOf(false)
+        val conditions =
+            HomeConditions(enabled = true, ssids = listOf(wifi), cidrs = listOf(subnet))
+        val status =
+            HomeTunnelStatus(
+                1u,
+                HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr(subnet)),
+                HomeConditionNetwork(HomeConditionTransport.Wifi, wifi, listOf("10.4.200.42/26")),
+            )
+        var grey = Color.Unspecified
+        setContentWithTheme {
+            val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+            SideEffect { grey = onSurfaceVariant }
+            LocalNetworkSharingScreen(
+                state =
+                    LocalNetworkSharingUiState(
+                            false,
+                            policy =
+                                LocalNetworkAccess(
+                                    homeTunnels = listOf(profile.copy(conditions = conditions))
+                                ),
+                            homeTunnelStatus = status,
+                        )
+                        .toLc(),
+                onBackClick = {},
+                onLocalNetworkSharingEnable = {},
+                page = PolicySettingsPage.WireGuard,
+                homeLocationMissing = missing.value,
+            )
+        }
+        val reasons = onAllNodesWithText("Paused on $subnet", useUnmergedTree = true)
+        reasons.assertCountEquals(2)
+        assertEquals(grassGreen, reasons[0].renderedTextColor())
+        assertEquals(grassGreen, reasons[1].renderedTextColor())
+        runOnIdle { missing.value = true }
+        val warning = onNodeWithText("Needs location access", useUnmergedTree = true)
+        assertEquals(grey, warning.renderedTextColor())
+        assertEquals(grassGreen, reasons.assertCountEquals(1)[0].renderedTextColor())
     }
 
     @Test
