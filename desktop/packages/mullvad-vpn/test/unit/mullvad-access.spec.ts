@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { getMullvadAccess, getNextAccountRoute } from '../../src/renderer/features/mullvad-access';
+import {
+  getMullvadAccess,
+  getNextAccountRoute,
+  getRedirect,
+} from '../../src/renderer/features/mullvad-access/mullvad-access';
 import { getNavigationBase } from '../../src/renderer/lib/functions/navigation-base';
 import { LoginState } from '../../src/renderer/redux/account/reducers';
 import { RoutePath } from '../../src/shared/routes';
@@ -68,6 +72,7 @@ describe('Account navigation', () => {
             RoutePath.tooManyDevices,
             RoutePath.expired,
             RoutePath.redeemVoucher,
+            RoutePath.voucherSuccess,
             RoutePath.timeAdded,
             RoutePath.setupFinished,
             RoutePath.account,
@@ -91,6 +96,26 @@ describe('Account navigation', () => {
 
   it('should show the number of a new account', () => {
     expect(getNextAccountRoute(RoutePath.login, newAccount)).toBe(RoutePath.expired);
+  });
+
+  it('should show the number of a new account after going back while it was created', () => {
+    const creating: LoginState = { type: 'logging in', method: 'new_account' };
+
+    expect(getNextAccountRoute(RoutePath.main, newAccount, creating)).toBe(RoutePath.expired);
+    expect(getNextAccountRoute(RoutePath.main, newAccount, newAccount)).toBeUndefined();
+    expect(getNextAccountRoute(RoutePath.main, loggedIn, loggingIn)).toBeUndefined();
+    expect(getNextAccountRoute(RoutePath.settings, newAccount, creating)).toBeUndefined();
+  });
+
+  it('should not show screens from before when going back to them', () => {
+    expect(getRedirect(RoutePath.account, revoked)).toBe(RoutePath.main);
+    expect(getRedirect(RoutePath.login, tooManyDevices)).toBe(RoutePath.tooManyDevices);
+    expect(getRedirect(RoutePath.login, loggedOut)).toBeUndefined();
+    expect(getRedirect(RoutePath.settings, revoked)).toBeUndefined();
+    for (const loginState of [loggedIn, expired, timeAdded, newAccount]) {
+      expect(getRedirect(RoutePath.expired, loginState)).toBeUndefined();
+      expect(getRedirect(RoutePath.account, loginState)).toBeUndefined();
+    }
   });
 
   it('should move between login and too many devices', () => {
@@ -123,6 +148,7 @@ describe('Account navigation', () => {
       RoutePath.manageDevices,
       RoutePath.expired,
       RoutePath.redeemVoucher,
+      '/main/voucher/success/2027-01-01T00:00:00.000Z/2592000',
       RoutePath.timeAdded,
       RoutePath.setupFinished,
     ]) {

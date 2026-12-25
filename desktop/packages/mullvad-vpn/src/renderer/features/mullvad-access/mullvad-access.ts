@@ -1,3 +1,5 @@
+import { matchPath } from 'react-router';
+
 import { RoutePath } from '../../../shared/routes';
 import { LoginState } from '../../redux/account/reducers';
 
@@ -18,11 +20,12 @@ export function getMullvadAccess(loginState: LoginState): MullvadAccess {
   }
 }
 
-const loginRoutes: string[] = [RoutePath.login, RoutePath.tooManyDevices];
-const addTimeRoutes: string[] = [RoutePath.expired, RoutePath.redeemVoucher];
-const accountRoutes: string[] = [
+export const loginRoutes: readonly string[] = [RoutePath.login, RoutePath.tooManyDevices];
+const addTimeRoutes: readonly string[] = [RoutePath.expired, RoutePath.redeemVoucher];
+const accountRoutes: readonly string[] = [
   RoutePath.account,
   RoutePath.manageDevices,
+  RoutePath.voucherSuccess,
   RoutePath.timeAdded,
   RoutePath.setupFinished,
   ...addTimeRoutes,
@@ -33,12 +36,28 @@ const accountRoutes: string[] = [
 export function getNextAccountRoute(
   currentPath: string,
   loginState: LoginState,
+  previousLoginState?: LoginState,
 ): RoutePath | undefined {
-  if (loginRoutes.includes(currentPath)) {
-    return getNextLoginRoute(currentPath, loginState);
+  if (loginRoutes.includes(currentPath) && loginState.type === 'ok') {
+    return getRouteAfterLogin(loginState);
   } else if (addTimeRoutes.includes(currentPath) && loginState.type === 'ok') {
     return getNextAddTimeRoute(loginState);
-  } else if (accountRoutes.includes(currentPath) && loginState.type !== 'ok') {
+  } else if (currentPath === RoutePath.main && isNewAccount(loginState, previousLoginState)) {
+    // The user went back while the account was being created, and still has to save its number.
+    return getRouteAfterLogin(loginState);
+  } else {
+    return getRedirect(currentPath, loginState);
+  }
+}
+
+// The screen to show instead of one that the login state has nothing for. This also covers screens
+// that are still in the history from before.
+export function getRedirect(currentPath: string, loginState: LoginState): RoutePath | undefined {
+  if (loginState.type === 'ok') {
+    return undefined;
+  } else if (loginRoutes.includes(currentPath)) {
+    return getLoginRedirect(currentPath, loginState);
+  } else if (isAccountRoute(currentPath)) {
     // The account is gone, so there is nothing left to show on its screens.
     return RoutePath.main;
   } else {
@@ -46,12 +65,30 @@ export function getNextAccountRoute(
   }
 }
 
-function getNextLoginRoute(currentPath: string, loginState: LoginState): RoutePath | undefined {
-  if (loginState.type === 'ok') {
-    // A new account has to show its number before anything else.
-    return loginState.method === 'new_account' ? RoutePath.expired : RoutePath.main;
-  }
+type LoggedInState = Extract<LoginState, { type: 'ok' }>;
 
+function isAccountRoute(currentPath: string): boolean {
+  // Some of the routes have parameters.
+  return accountRoutes.some((path) => matchPath(currentPath, { path, exact: true }) !== null);
+}
+
+function isNewAccount(
+  loginState: LoginState,
+  previousLoginState?: LoginState,
+): loginState is LoggedInState {
+  return (
+    loginState.type === 'ok' &&
+    loginState.method === 'new_account' &&
+    previousLoginState?.type === 'logging in'
+  );
+}
+
+function getRouteAfterLogin({ method }: LoggedInState): RoutePath {
+  // A new account has to show its number before anything else.
+  return method === 'new_account' ? RoutePath.expired : RoutePath.main;
+}
+
+function getLoginRedirect(currentPath: string, loginState: LoginState): RoutePath | undefined {
   const tooManyDevices =
     loginState.type === 'too many devices' ||
     (loginState.type === 'failed' && loginState.error === 'too-many-devices');
@@ -60,10 +97,8 @@ function getNextLoginRoute(currentPath: string, loginState: LoginState): RoutePa
   return nextRoute === currentPath ? undefined : nextRoute;
 }
 
-function getNextAddTimeRoute(
-  loginState: Extract<LoginState, { type: 'ok' }>,
-): RoutePath | undefined {
-  switch (loginState.expiredState) {
+function getNextAddTimeRoute({ expiredState }: LoggedInState): RoutePath | undefined {
+  switch (expiredState) {
     case 'expired':
       return undefined;
     case 'time_added':

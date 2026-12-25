@@ -20,7 +20,7 @@ export const createSelectors = (page: Page) => ({
   noticeBox: () => page.getByTestId('notice-box'),
   accountNoticeTitle: () => page.getByTestId('notice-box').getByTestId('title'),
   addTimeButton: () => page.getByRole('button', { name: 'Add time' }),
-  goToLoginButton: () => page.getByRole('button', { name: 'Go to login' }),
+  backButton: () => page.getByTestId('back-button'),
   notificationTitle: () => page.getByTestId('notificationTitle'),
   notificationSubtitle: () => page.getByTestId('notificationSubTitle'),
 });

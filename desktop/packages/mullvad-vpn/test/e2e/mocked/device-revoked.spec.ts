@@ -86,13 +86,19 @@ test.describe('Device revoked', () => {
       await routes.main.waitForRoute();
     });
 
-    test('Should end the session and open login', async () => {
-      await util.ipc.account.logout.handle();
-      await Promise.all([
-        util.ipc.tunnel.disconnect.expect(),
-        routes.main.selectors.goToLoginButton().click(),
-      ]);
-      await routes.login.waitForRoute();
-    });
+    // Both ways to login end the old session first.
+    for (const name of ['Go to login', 'Log in']) {
+      test(`Should end the session and open login with "${name}"`, async () => {
+        await util.ipc.account.logout.handle();
+        await Promise.all([
+          util.ipc.tunnel.disconnect.expect(),
+          page.getByTestId('status-column').getByRole('button', { name, exact: true }).click(),
+        ]);
+        await routes.login.waitForRoute();
+
+        await routes.main.selectors.backButton().click();
+        await routes.main.waitForRoute();
+      });
+    }
   });
 });

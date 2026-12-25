@@ -6,10 +6,11 @@ import { messages } from '../../../../shared/gettext';
 import { RoutePath } from '../../../../shared/routes';
 import { colors, krtekRadius, krtekType } from '../../../lib/foundations';
 import { useInterval } from '../../../lib/hooks';
+import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
 import { MaterialIcon } from '../../../lib/krtek';
 import { formatDeviceName } from '../../../lib/utils';
 import { useSelector } from '../../../redux/store';
-import { getMullvadAccess } from '../../mullvad-access';
+import { getMullvadAccess, loginRoutes, useLeaveRemovedDevice } from '../../mullvad-access';
 import { useOpenFromShell } from '../hooks';
 
 const StyledPill = styled.button(krtekType.text, {
@@ -72,18 +73,22 @@ export function AccountPill() {
   const connectedToDaemon = useSelector((state) => state.userInterface.connectedToDaemon);
   const access = useSelector((state) => getMullvadAccess(state.account.status));
 
-  return access === 'logged-out' || access === 'device-removed' ? (
-    <LogInPill disabled={!connectedToDaemon} />
-  ) : (
-    <DevicePill disabled={!connectedToDaemon} outOfTime={access === 'out-of-time'} />
-  );
+  const openLogin = useOpenFromShell(RoutePath.login, loginRoutes);
+  const [leaveRemovedDevice] = useExclusiveTask(useLeaveRemovedDevice());
+
+  switch (access) {
+    case 'logged-out':
+      return <LogInPill disabled={!connectedToDaemon} onClick={openLogin} />;
+    case 'device-removed':
+      return <LogInPill disabled={!connectedToDaemon} onClick={leaveRemovedDevice} />;
+    default:
+      return <DevicePill disabled={!connectedToDaemon} outOfTime={access === 'out-of-time'} />;
+  }
 }
 
-function LogInPill({ disabled }: { disabled: boolean }) {
-  const openLogin = useOpenFromShell(RoutePath.login);
-
+function LogInPill({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
-    <StyledPill type="button" disabled={disabled} onClick={openLogin} data-testid="account-button">
+    <StyledPill type="button" disabled={disabled} onClick={onClick} data-testid="account-button">
       <MaterialIcon name="account-circle" size={18} />
       <span>{messages.gettext('Log in')}</span>
     </StyledPill>
