@@ -92,6 +92,7 @@ export function useConditionsEditor(opened: LocalNetworkAccess) {
         ? futureConditionsText(previewConditions(draft.conditions, network), tunnel, status?.state)
         : undefined,
     /** Missing hides nothing: dim "Add current Wi-Fi" and "Add current subnet" instead. */
+    currentWifi: wifiName,
     currentWifiText: wifiName && wifiNameText(wifiName),
     currentSubnet: subnet,
     update,

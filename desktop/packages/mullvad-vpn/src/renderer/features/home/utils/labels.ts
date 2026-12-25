@@ -1,5 +1,3 @@
-import { sprintf } from 'sprintf-js';
-
 import { strings } from '../../../../shared/constants';
 import { messages } from '../../../../shared/gettext';
 import { colors, ColorVariables } from '../../../lib/foundations';
@@ -77,24 +75,9 @@ export function getMullvadRowColor(status: MullvadRowStatus): ColorVariables {
 
 export function getWireGuardRowLabel(
   status: ConnectionStatus,
-  { pausedOn }: WireGuardSummary,
+  { pausedText }: WireGuardSummary,
 ): string {
-  if (status !== 'paused') {
-    return getStatusLabel(status);
-  }
-
-  return sprintf(
-    // TRANSLATORS: Status of WireGuard while it is paused because of the network the computer is on.
-    // TRANSLATORS: Available placeholders:
-    // TRANSLATORS: %(network)s - the name or address range of the network
-    messages.pgettext('home-view', 'Paused on %(network)s'),
-    {
-      network:
-        pausedOn ??
-        // TRANSLATORS: Used in "Paused on this network" when the network has no name.
-        messages.pgettext('home-view', 'this network'),
-    },
-  );
+  return (status === 'paused' && pausedText) || getStatusLabel(status);
 }
 
 export function getConnectionNamesLabel(names: ConnectionNames): string {
