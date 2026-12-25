@@ -716,6 +716,24 @@ class LocalCaptureServiceTest {
     }
 
     @Test
+    fun `should report the loss of an interface that nobody waits for`() {
+        for (revoked in listOf(true, false)) {
+            val generation = if (revoked) 11L else 12L
+            assertEquals(
+                CreateTunResult.Success(7),
+                service.openLocalFrontend(generation, arrayOf("10.0.2.2/32")),
+            )
+            assertTrue(service.bindLocalFrontend(generation, "tun7"))
+            observeNetwork(callbacks.last(), network(HANDLE), capabilities(UID), links("tun7"))
+            assertFalse(publications.last().third.lost)
+            if (revoked) service.onRevoke() else callbacks.last().onLost(network(HANDLE))
+            assertEquals(generation, publications.last().second)
+            assertTrue(publications.last().third.lost)
+            service.finishLocalFrontend(generation)
+        }
+    }
+
+    @Test
     fun `should report only public Secured properties at each supported API`() {
         for (api in listOf(28, 29, 30, 32, 33)) {
             setSdk(api)

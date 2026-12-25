@@ -320,16 +320,17 @@ open class TalpidVpnService : LifecycleVpnService() {
     private fun frontendEstablished(
         generation: Long,
         descriptor: ParcelFileDescriptor,
-        observeCapture: Boolean,
+        lossOnly: Boolean,
     ): CreateTunResult {
         pendingCaptureDescriptors[generation] = descriptor
         onLocalFrontendChanged(true)
-        if (observeCapture && captureRegistration > 0) {
+        if (captureRegistration > 0) {
             val observer =
                 LocalCaptureNetworkObserver(
                     checkNotNull(getSystemService<ConnectivityManager>()),
                     captureRegistration,
                     generation,
+                    lossOnly,
                 )
             captureObservers[generation] = observer
             observer.start()
@@ -400,7 +401,7 @@ open class TalpidVpnService : LifecycleVpnService() {
         establishing()
         connectivityListener.invalidateNetworkStateCache()
         val descriptor = builder.establishObserved().mapLeft { EstablishError }.bind()
-        frontendEstablished(generation, descriptor, observeCapture = true)
+        frontendEstablished(generation, descriptor, lossOnly = false)
         val override = applied.takeIf { it != config }
         configured
             .mapLeft {
@@ -431,7 +432,7 @@ open class TalpidVpnService : LifecycleVpnService() {
         establishing()
         connectivityListener.invalidateNetworkStateCache()
         val descriptor = builder.establishObserved().mapLeft { EstablishError }.bind()
-        frontendEstablished(generation, descriptor, observeCapture = false)
+        frontendEstablished(generation, descriptor, lossOnly = true)
     }
         .merge()
 

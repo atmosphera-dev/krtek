@@ -11,11 +11,17 @@ import net.mullvad.talpid.model.CaptureNetworkObservation
 import net.mullvad.talpid.model.CaptureRoute
 import net.mullvad.talpid.model.InetNetwork
 
-/** One registration per established capture. It never queries the default network. */
+/**
+ * One registration per established capture. It never queries the default network.
+ *
+ * With [lossOnly] nobody waits for the observation: only a loss counts, and an observer that cannot
+ * work is not a loss.
+ */
 internal class LocalCaptureNetworkObserver(
     private val connectivity: ConnectivityManager,
     private val registration: Long,
     private val generation: Long,
+    private val lossOnly: Boolean = false,
     private val publish: (Long, Long, CaptureNetworkObservation) -> Unit =
         LocalCaptureNetworkBridge::published,
 ) {
@@ -67,6 +73,7 @@ internal class LocalCaptureNetworkObserver(
                 closed = true
                 entries.clear()
                 latest?.let { emit(it.copy(networkHandle = 0, fresh = false, lost = true)) }
+                    ?: run { if (lossOnly) emit(unidentifiedLoss()) }
             }
         }
 
@@ -129,22 +136,23 @@ internal class LocalCaptureNetworkObserver(
     private fun fail() {
         closed = true
         entries.clear()
-        emit(
-            CaptureNetworkObservation(
-                0,
-                "",
-                expectedInterface.orEmpty(),
-                null,
-                arrayListOf(),
-                arrayListOf(),
-                arrayListOf(),
-                null,
-                fresh = false,
-                lost = true,
-                apiLevel = Build.VERSION.SDK_INT,
-            )
-        )
+        if (!lossOnly) emit(unidentifiedLoss())
     }
+
+    private fun unidentifiedLoss() =
+        CaptureNetworkObservation(
+            0,
+            "",
+            expectedInterface.orEmpty(),
+            null,
+            arrayListOf(),
+            arrayListOf(),
+            arrayListOf(),
+            null,
+            fresh = false,
+            lost = true,
+            apiLevel = Build.VERSION.SDK_INT,
+        )
 
     private inner class CaptureCallback : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network): Unit =

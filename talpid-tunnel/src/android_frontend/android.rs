@@ -116,6 +116,12 @@ impl FrontendPlatform for LocalNetworkPlatform {
             .map_err(io::Error::other)
     }
 
+    fn watch_loss(&self, generation: i64, interface: &str) {
+        if let Err(error) = self.bind_frontend(generation, interface) {
+            log::warn!("Loss of interface {interface} cannot be observed: {error}");
+        }
+    }
+
     fn closed(&self, generation: i64) -> io::Result<()> {
         self.finish_frontend(generation).map_err(io::Error::other)
     }

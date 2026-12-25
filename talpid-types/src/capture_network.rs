@@ -160,6 +160,21 @@ pub enum CaptureNetworkState {
     Lost,
 }
 
+/// What was last seen of an interface that does not wait for its observation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CaptureWatch {
+    Present,
+    /// Android dropped the VPN network. It can still register a new one for the
+    /// same interface.
+    Missing,
+    Lost,
+}
+
+struct Watched {
+    id: i64,
+    state: watch::Sender<CaptureWatch>,
+}
+
 struct Generation {
     id: i64,
     expected: Option<CaptureExpectation>,
@@ -176,6 +191,7 @@ struct State {
     last_generation: i64,
     generation: Option<Generation>,
     predecessor: Option<Predecessor>,
+    watched: Vec<Watched>,
 }
 
 struct Predecessor {
@@ -201,6 +217,7 @@ impl CaptureNetworkFeed {
                 last_generation: 0,
                 generation: None,
                 predecessor: None,
+                watched: Vec::new(),
             }),
         })
     }
@@ -272,6 +289,40 @@ impl CaptureNetworkFeed {
             state: sender,
         });
         Some(receiver)
+    }
+
+    /// Report only the loss of an interface. Readiness never depends on it, so a
+    /// closed feed is no reason to refuse the interface.
+    pub fn watch_loss(&self, id: i64) -> Option<watch::Receiver<CaptureWatch>> {
+        let mut state = self.state.lock().expect("capture feed");
+        if state.closed {
+            return None;
+        }
+        let (sender, receiver) = watch::channel(CaptureWatch::Present);
+        state.watched.push(Watched { id, state: sender });
+        Some(receiver)
+    }
+
+    fn publish_watched(
+        watched: &[Watched],
+        id: i64,
+        observation: &CaptureNetworkObservation,
+    ) -> bool {
+        let Some(watched) = watched.iter().find(|watched| watched.id == id) else {
+            return false;
+        };
+        let next = match (observation.lost, observation.network_handle) {
+            (true, 0) => CaptureWatch::Lost,
+            (true, _) => CaptureWatch::Missing,
+            (false, _) => CaptureWatch::Present,
+        };
+        watched.state.send_if_modified(|state| {
+            let changed = *state != CaptureWatch::Lost && *state != next;
+            if changed {
+                *state = next;
+            }
+            changed
+        })
     }
 
     /// Freeze the predecessor's write authority before entering establish, while
@@ -422,7 +473,7 @@ impl CaptureNetworkFeed {
                 .filter(|g| g.id == id)
         };
         let Some(generation) = generation else {
-            return false;
+            return Self::publish_watched(&state.watched, id, &observation);
         };
         // Registration/publication failures have no usable network identity.
         // They still retire their exact generation, including before fd binding.
@@ -570,6 +621,7 @@ impl CaptureNetworkFeed {
 
     pub fn invalidate(&self, id: i64) {
         let mut state = self.state.lock().expect("capture feed");
+        state.watched.retain(|watched| watched.id != id);
         if state.generation.as_ref().is_some_and(|g| g.id == id) {
             let mut generation = state.generation.take().expect("matched generation");
             Self::revoke(&mut generation);
@@ -591,6 +643,7 @@ impl CaptureNetworkFeed {
         self.home_network.close();
         let mut state = self.state.lock().expect("capture feed");
         state.closed = true;
+        state.watched.clear();
         self.lockdown.send_replace(true);
         if let Some(mut generation) = state.generation.take() {
             Self::revoke(&mut generation);

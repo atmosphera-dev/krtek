@@ -89,6 +89,8 @@ pub trait FrontendPlatform: Send + Sync + 'static {
         interface_name(fd)
     }
     fn bind(&self, generation: i64, interface: &str) -> io::Result<bool>;
+    /// Name the interface whose loss is to be reported. Nothing depends on it.
+    fn watch_loss(&self, _generation: i64, _interface: &str) {}
     /// Observe the first pending readiness poll after acquisition has joined.
     /// This grants no capture authority and must not block the owner.
     fn readiness_pending(&self, _generation: i64) {}
@@ -295,6 +297,14 @@ async fn drive_epoch<A: LocalAuthority>(
     let mut broker_updates = session.map(|(_, observation)| observation.lease.changes());
     let lease = session.map(|(_, o)| o.lease.as_ref());
     let local_capture = lease.and_then(|lease| lease.capability());
+    // One future for the whole epoch: packets must not restart its deadline.
+    let lost = async {
+        match session {
+            Some((_, observation)) => observation.lost().await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::pin!(lost);
     loop {
         if let Some((_, observation)) = session
             && !observation.current()
@@ -309,6 +319,7 @@ async fn drive_epoch<A: LocalAuthority>(
         let wants_write = forwarder.has_output() || reply.is_some();
         tokio::select! {
             _ = &mut *stop => return owner::Event::Terminal(FrontendState::Stopped),
+            _ = &mut lost => return owner::Event::Terminal(FrontendState::Failed),
             _ = async {}, if pending.is_none() && forwarder.has_original() => {
                 *pending = checked_capture(session, || {
                     let original = forwarder.original()?;
