@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
@@ -76,6 +77,7 @@ fun NavigationListItem(
     position: Position = Position.Single,
     title: String,
     subtitle: String? = null,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     singeLine: Boolean = true,
     subTitleTextDirection: TextDirection = TextDirection.Unspecified,
     showWarning: Boolean = false,
@@ -110,6 +112,7 @@ fun NavigationListItem(
                 NavigationRowContent(
                     title,
                     subtitle,
+                    subtitleColor,
                     trailingValue,
                     singeLine,
                     subTitleTextDirection,
@@ -153,6 +156,7 @@ fun NavigationListItem(
 private fun NavigationRowContent(
     title: String,
     subtitle: String?,
+    subtitleColor: Color,
     trailingValue: String?,
     singleLine: Boolean,
     subtitleDirection: TextDirection,
@@ -160,7 +164,13 @@ private fun NavigationRowContent(
     if (trailingValue == null && subtitle == null && singleLine) {
         FittingListItemTitle(title)
     } else if (trailingValue == null) {
-        TitleAndSubtitle(title, subtitle, singleLine, subTitleTextDirection = subtitleDirection)
+        TitleAndSubtitle(
+            title,
+            subtitle,
+            singleLine,
+            subtitleColor,
+            subTitleTextDirection = subtitleDirection,
+        )
     } else {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -171,6 +181,7 @@ private fun NavigationRowContent(
                     title,
                     subtitle,
                     singleLine,
+                    subtitleColor,
                     subTitleTextDirection = subtitleDirection,
                 )
             }
