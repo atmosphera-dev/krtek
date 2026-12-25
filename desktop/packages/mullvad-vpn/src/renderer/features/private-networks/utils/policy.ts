@@ -37,9 +37,7 @@ export function policyProblem(policy: LocalNetworkAccess): PolicyProblem | undef
   }
   return (
     rules.map(ruleProblem).find((problem) => problem !== undefined) ??
-    (splitDnsPolicyProblem(policy.splitDns, rules, tunnels)
-      ? 'invalid-split-dns'
-      : undefined)
+    (splitDnsPolicyProblem(policy.splitDns, rules, tunnels) ? 'invalid-split-dns' : undefined)
   );
 }
 

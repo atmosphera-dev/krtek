@@ -14,6 +14,7 @@ import {
   maxImportBytes,
   PingProbe,
   PrivateNetworkSupport,
+  ToolRouteResult,
   WireGuardStatus,
 } from '../../../src/shared/private-networks/types';
 import { deferred, importPreview, toolRoute } from './fixtures';
@@ -356,6 +357,16 @@ describe('Ping', () => {
     expect(sendPing).not.toHaveBeenCalled();
     inspectPingRoute.mockResolvedValueOnce({ type: 'success', value: toolRoute() });
     expect(await call('handlePing', '10.0.0.1')).toEqual(reply);
+  });
+
+  it('should not send a ping on the word of a former daemon', async () => {
+    const answer = deferred<ToolRouteResult>();
+    const { privateNetworks, sendPing } = create({ inspectPingRoute: () => answer.promise });
+    const pinged = call('handlePing', '10.0.0.1');
+    privateNetworks.onDaemonDisconnected();
+    answer.resolve({ type: 'success', value: toolRoute() });
+    expect(await pinged).toEqual({ outcome: 'unreachable', sent: false });
+    expect(sendPing).not.toHaveBeenCalled();
   });
 
   it('should not start a program for anything but an address', async () => {

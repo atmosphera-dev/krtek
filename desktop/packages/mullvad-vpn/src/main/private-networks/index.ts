@@ -141,12 +141,18 @@ export default class PrivateNetworks {
     return this.learn('dnsCheck', () => this.rpc.runDnsCheck(domain));
   }
 
-  /** Sends nothing to a blocked address, or when the daemon doesn't know the call. */
+  /**
+   * Sends nothing to a blocked address, when the daemon doesn't know the call, or when the route
+   * came from a former connection.
+   */
   private async ping(address: string): Promise<PingProbe> {
+    const connection = this.connection;
     const route = await this.inspectPingRoute(address);
-    const mayBeSent =
+    const isAllowed =
       route.type === 'success' ? route.value.kind !== 'blocked' : route.error !== 'unsupported';
-    return mayBeSent ? this.sendPing(address) : { outcome: 'unreachable', sent: false };
+    return isAllowed && connection === this.connection
+      ? this.sendPing(address)
+      : { outcome: 'unreachable', sent: false };
   }
 
   /** A real answer beats what was found out when connecting, but only for the same connection. */
