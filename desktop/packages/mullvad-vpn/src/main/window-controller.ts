@@ -8,6 +8,7 @@ import { isWindows11OrNewer } from './platform-version';
 import { WindowStateStore } from './window-state';
 
 const SAVE_WINDOW_STATE_DELAY = 500;
+const WINDOW_SETTLE_DELAY = 500;
 
 interface IPosition {
   x: number;
@@ -149,6 +150,7 @@ export default class WindowController {
 
   private windowPositioningScheduler = new Scheduler();
   private windowStateScheduler = new Scheduler();
+  private windowSettleScheduler = new Scheduler();
 
   get window(): BrowserWindow | undefined {
     return this.windowValue.isDestroyed() ? undefined : this.windowValue;
@@ -239,12 +241,39 @@ export default class WindowController {
   // Remembers the size and position that the user gives the window.
   private installWindowStateHandler() {
     if (this.delegate.isUnpinnedWindow()) {
-      const save = () =>
-        this.windowStateScheduler.schedule(() => this.saveWindowState(), SAVE_WINDOW_STATE_DELAY);
+      // What happens right after the window is shown is not the user's doing.
+      let restored = false;
+      const onChange = () => {
+        if (!this.windowSettleScheduler.isRunning) {
+          this.windowStateScheduler.schedule(() => this.saveWindowState(), SAVE_WINDOW_STATE_DELAY);
+        } else if (!restored) {
+          // Only once, since a tiling window manager insists on its own size.
+          restored = this.restoreContentSize();
+        }
+      };
 
-      this.window?.on('resize', save);
-      this.window?.on('move', save);
+      this.window?.on('show', () => {
+        restored = false;
+        this.windowSettleScheduler.schedule(() => this.restoreContentSize(), WINDOW_SETTLE_DELAY);
+      });
+      this.window?.on('resize', onChange);
+      this.window?.on('move', onChange);
     }
+  }
+
+  // Some systems only decide after a window is shown that they draw no title bar. Its height then goes
+  // to the content, which would make the window grow every time it opens.
+  private restoreContentSize(): boolean {
+    const window = this.window;
+    if (window && !window.isMaximized()) {
+      const [currentWidth, currentHeight] = window.getContentSize();
+      const { width, height } = WindowController.getContentSize(true, this.windowState);
+      if (currentWidth !== width || currentHeight !== height) {
+        window.setContentSize(width, height);
+        return true;
+      }
+    }
+    return false;
   }
 
   private saveWindowState() {
@@ -261,6 +290,7 @@ export default class WindowController {
     this.window?.addListener('closed', () => {
       this.windowPositioningScheduler.cancel();
       this.windowStateScheduler.cancel();
+      this.windowSettleScheduler.cancel();
     });
   }
 
