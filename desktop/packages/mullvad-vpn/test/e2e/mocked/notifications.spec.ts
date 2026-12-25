@@ -3,7 +3,12 @@ import { Page } from 'playwright';
 
 import { getDefaultSettings } from '../../../src/main/default-settings';
 import { colorTokens } from '../../../src/renderer/lib/foundations';
-import { Constraint, ErrorStateCause, TunnelState } from '../../../src/shared/daemon-rpc-types';
+import {
+  Constraint,
+  ErrorStateCause,
+  FirewallPolicyErrorType,
+  TunnelState,
+} from '../../../src/shared/daemon-rpc-types';
 import { RoutesObjectModel } from '../route-object-models';
 import { getBackgroundColor } from '../utils';
 import { MockedTestUtils, startMockedApp } from './mocked-utils';
@@ -203,6 +208,21 @@ test.describe('Unsupported wireguard port', () => {
     const subTitle = page.getByTestId('notificationSubTitle');
     await expect(routes.main.selectors.headline()).toHaveText('Blocked');
     await expect(subTitle).toContainText(/The selected WireGuard port is not supported/i);
+  });
+
+  test('Should warn about leaking traffic instead when blocking failed', async () => {
+    await updatePort({ only: portOutOfRange });
+    await updateTunnelState({
+      state: 'error',
+      details: {
+        cause: ErrorStateCause.startTunnelError,
+        blockingError: { type: FirewallPolicyErrorType.generic },
+      },
+    });
+
+    await expect(page.getByTestId('notificationTitle')).toHaveText(
+      'NETWORK TRAFFIC MIGHT BE LEAKING',
+    );
   });
 });
 
