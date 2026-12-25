@@ -1,6 +1,6 @@
 use crate::types::{FromProtobufTypeError, proto};
 use mullvad_types::settings::local_network_access::home_tunnel::{
-    HomeConditionMode, HomeConditions, HomeTunnel,
+    HomeAmnezia, HomeConditionMode, HomeConditions, HomeTunnel,
 };
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, MAX_CIDRS_PER_RULE, MAX_RULE_NAME_CHARS, MAX_RULES,
@@ -153,6 +153,7 @@ impl From<&HomeTunnel> for proto::HomeTunnel {
             mtu: tunnel.mtu.map(Into::into),
             dns_servers: tunnel.dns_servers.iter().map(ToString::to_string).collect(),
             secret_ref: tunnel.secret_ref.to_string(),
+            amnezia: tunnel.amnezia.as_ref().map(proto::HomeAmnezia::from),
         }
     }
 }
@@ -202,8 +203,27 @@ impl TryFrom<proto::HomeTunnel> for HomeTunnel {
                 &tunnel.secret_ref,
                 "invalid Home credential reference",
             )?,
-            amnezia: None,
+            amnezia: tunnel.amnezia.map(HomeAmnezia::from),
         })
+    }
+}
+
+impl From<&HomeAmnezia> for proto::HomeAmnezia {
+    fn from(amnezia: &HomeAmnezia) -> Self {
+        Self {
+            parameters: amnezia.parameters.clone(),
+            header_protection: amnezia.header_protection,
+        }
+    }
+}
+
+/// Exact, even if the parameters are unreadable: the policy is also a compare token.
+impl From<proto::HomeAmnezia> for HomeAmnezia {
+    fn from(amnezia: proto::HomeAmnezia) -> Self {
+        Self {
+            parameters: amnezia.parameters,
+            header_protection: amnezia.header_protection,
+        }
     }
 }
 
@@ -429,6 +449,43 @@ mod tests {
         let mut stale = read.clone();
         stale.home_tunnels[0].routed_prefixes.pop();
         assert_ne!(read, stale);
+    }
+
+    #[test]
+    fn amnezia_settings_round_trip_exactly_and_are_hidden_in_debug_text() {
+        let wire = |parameters: &str, header_protection| {
+            let mut wire = proto::LocalNetworkAccess::from(&policy());
+            wire.home_tunnels = vec![proto::HomeTunnel {
+                id: "b0b28095-1f34-48e9-b432-7844a81d7ca5".into(),
+                secret_ref: "1084667e-b00b-4dc6-918d-a30f7a8d647c".into(),
+                peer_public_key: vec![9; 32],
+                amnezia: Some(proto::HomeAmnezia {
+                    parameters: parameters.into(),
+                    header_protection,
+                }),
+                ..Default::default()
+            }];
+            wire
+        };
+        let valid = wire("Jc = 4\nJmin = 4711\nJmax = 4711\n", false);
+        // Not valid for a tunnel, but still an exact compare token.
+        let broken = wire("Later = 4711\n", true);
+        assert!(LocalNetworkAccess::try_from(broken.clone()).is_err());
+        for sent in [valid, broken] {
+            let received = proto::LocalNetworkAccess::decode(&sent.encode_to_vec()[..]).unwrap();
+            let read = local_policy_for_compare_set(received).unwrap();
+            assert!(read.home_tunnels[0].amnezia.is_some());
+            assert_eq!(proto::LocalNetworkAccess::from(&read), sent);
+            let tunnel = &sent.home_tunnels[0];
+            for shown in [
+                format!("{sent:?}"),
+                format!("{tunnel:?}"),
+                format!("{:?}", tunnel.amnezia),
+                format!("{read:?}"),
+            ] {
+                assert!(!shown.contains("4711") && !shown.contains("Later"));
+            }
+        }
     }
 
     #[test]

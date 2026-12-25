@@ -1,5 +1,6 @@
 package net.mullvad.mullvadvpn.lib.grpc.mapper
 
+import mullvad_daemon.management_interface.HomeAmnezia as WireHomeAmnezia
 import mullvad_daemon.management_interface.HomeConditions as WireHomeConditions
 import mullvad_daemon.management_interface.HomeTunnel as WireHomeTunnel
 import net.mullvad.mullvadvpn.lib.model.HomeConditionMode
@@ -34,6 +35,7 @@ internal fun WireHomeTunnel.toDomainHomeTunnel(): HomeTunnel {
             ),
         network = HomeTunnel.Network(addresses, mtu?.narrowHomeNumber(), dns_servers),
         secretRef = homeId(secret_ref),
+        amnezia = amnezia?.let { HomeTunnel.Amnezia(it.parameters, it.header_protection) },
     )
 }
 
@@ -53,6 +55,7 @@ internal fun HomeTunnel.toWireHomeTunnel(): WireHomeTunnel =
         mtu = network.mtu,
         dns_servers = network.dnsServers,
         secret_ref = secretRef.toString(),
+        amnezia = amnezia?.let { WireHomeAmnezia(it.parameters, it.headerProtection) },
     )
 
 private fun WireHomeConditions.toDomain(): HomeConditions {

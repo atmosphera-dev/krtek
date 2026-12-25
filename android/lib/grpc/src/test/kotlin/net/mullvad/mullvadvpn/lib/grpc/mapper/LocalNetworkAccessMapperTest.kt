@@ -3,6 +3,8 @@ package net.mullvad.mullvadvpn.lib.grpc.mapper
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import mullvad_daemon.management_interface.HomeAmnezia
 import mullvad_daemon.management_interface.HomeTunnel
 import mullvad_daemon.management_interface.LocalBypassRule
 import mullvad_daemon.management_interface.LocalNetworkAccess
@@ -43,6 +45,34 @@ class LocalNetworkAccessMapperTest {
         for (split in listOf(disabled, conflict)) {
             val wire = policy().copy(home_tunnels = listOf(home), split_dns = split)
             assertEquals(wire, wire.toDomain().asExpected())
+        }
+    }
+
+    @Test
+    fun `should return AmneziaWG settings unchanged and never show them`() {
+        val plain =
+            HomeTunnel(
+                id = "00000000-0000-0000-0000-000000000002",
+                endpoint_host = "home.example",
+                endpoint_port = 51820,
+                peer_public_key = ByteArray(32).toByteString(),
+                secret_ref = "00000000-0000-0000-0000-000000000003",
+            )
+        assertNull(plain.toDomainHomeTunnel().amnezia)
+        // The daemon reads the text. Here even an unknown setting has to survive.
+        val parameters = "Jc = 4711\nI1 = <b 0x4711> \nLater = 4711"
+        for (amnezia in listOf(HomeAmnezia(parameters, true), HomeAmnezia())) {
+            val sent = policy().copy(home_tunnels = listOf(plain.copy(amnezia = amnezia)))
+            val wire = LocalNetworkAccess.ADAPTER.decode(LocalNetworkAccess.ADAPTER.encode(sent))
+            val domain = wire.toDomain()
+            assertEquals(sent, domain.asExpected())
+            val edited =
+                domain.copy(homeTunnels = domain.homeTunnels.map { it.copy(enabled = true) })
+            assertEquals(amnezia, edited.fromDomain().home_tunnels.single().amnezia)
+            val tunnel = domain.homeTunnels.single()
+            for (shown in listOf(wire, amnezia, domain, tunnel, tunnel.amnezia)) {
+                assertFalse(shown.toString().contains("4711"))
+            }
         }
     }
 
