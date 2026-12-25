@@ -96,9 +96,9 @@ describe('Local network of split DNS', () => {
     expect(localRuleNote(draft({}), rules)).toBeUndefined();
     expect(localRuleNote(draft({ resolver: '' }), rules)).toBe('needs-resolver');
     expect(localRuleNote(draft({ resolver: '172.16.0.1' }), rules)).toBe('not-covered');
-    expect(
-      localRuleNote(draft({ localRuleId: otherRuleId, explicitLocalRule: true }), rules),
-    ).toBe('selected-not-covered');
+    expect(localRuleNote(draft({ localRuleId: otherRuleId, explicitLocalRule: true }), rules)).toBe(
+      'selected-not-covered',
+    );
     expect(localRuleNote(draft({ resolver: '10.20.0.1' }), rules)).toBe('rule-off');
   });
 

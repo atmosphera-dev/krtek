@@ -220,15 +220,7 @@ interface OptionProps {
   onSelect: (index: number) => void;
 }
 
-function Option({
-  id,
-  option,
-  index,
-  selected,
-  highlighted,
-  onHighlight,
-  onSelect,
-}: OptionProps) {
+function Option({ id, option, index, selected, highlighted, onHighlight, onSelect }: OptionProps) {
   const onClick = React.useCallback(() => onSelect(index), [onSelect, index]);
   const onMouseMove = React.useCallback(() => onHighlight(index), [onHighlight, index]);
 

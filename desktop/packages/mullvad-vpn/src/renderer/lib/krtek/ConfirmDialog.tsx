@@ -1,4 +1,3 @@
-import React from 'react';
 import styled from 'styled-components';
 
 import { Dialog } from '../components/dialog';
@@ -20,6 +19,7 @@ const StyledText = styled.p<{ $error: boolean }>(krtekType.body, (props) => ({
   lineHeight: '21px',
   color: props.$error ? colors.nosePink : colors.value,
   overflowWrap: 'anywhere',
+  whiteSpace: 'pre-line',
 }));
 
 const StyledButtons = styled(ActionButtonPair)({

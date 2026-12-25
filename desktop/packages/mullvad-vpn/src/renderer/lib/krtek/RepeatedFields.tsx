@@ -1,11 +1,6 @@
 import React from 'react';
 
-import {
-  createRow,
-  removeRow,
-  replaceRow,
-  Row,
-} from '../../features/private-networks/utils/rows';
+import { createRow, removeRow, replaceRow, Row } from '../../features/private-networks/utils/rows';
 import { OutlinedField } from './Field';
 import { textAfterPaste } from './text-after-paste';
 import { TextAction } from './TextAction';

@@ -11,7 +11,11 @@ import {
 } from '../../features/private-networks/utils/split-dns-draft';
 import { splitDnsFields } from '../../features/private-networks/utils/split-dns-fields';
 import { SplitDnsTunnel } from '../../features/private-networks/utils/split-dns-policy';
-import { domainHelp, problemText, splitDnsPathText } from '../../features/private-networks/utils/texts';
+import {
+  domainHelp,
+  problemText,
+  splitDnsPathText,
+} from '../../features/private-networks/utils/texts';
 import { Dropdown } from './Dropdown';
 import { OutlinedField } from './Field';
 import { RepeatedFields } from './RepeatedFields';
@@ -53,8 +57,7 @@ export function SplitDnsFields({
     [onUpdate],
   );
   const setResolver = React.useCallback(
-    (resolver: string) =>
-      onUpdate((draft) => ({ ...draft, resolver, importedResolver: false })),
+    (resolver: string) => onUpdate((draft) => ({ ...draft, resolver, importedResolver: false })),
     [onUpdate],
   );
   const setPath = React.useCallback(
@@ -156,9 +159,7 @@ export function SplitDnsFields({
           'If the server can’t be reached, Krtek won’t ask another DNS server.',
         )}
       </Note>
-      {turnsOn && (
-        <Note>{messages.pgettext('split-dns-feature', 'Save turns on Split DNS.')}</Note>
-      )}
+      {turnsOn && <Note>{messages.pgettext('split-dns-feature', 'Save turns on Split DNS.')}</Note>}
     </>
   );
 }

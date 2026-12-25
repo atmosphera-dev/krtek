@@ -99,10 +99,11 @@ const StyledHint = styled(Note)({
   paddingLeft: '4px',
 });
 
-export interface FieldProps extends Pick<
-  React.ComponentPropsWithRef<'input'>,
-  'disabled' | 'maxLength' | 'onPaste' | 'placeholder' | 'ref'
-> {
+export interface FieldProps
+  extends Pick<
+    React.ComponentPropsWithRef<'input'>,
+    'disabled' | 'maxLength' | 'onPaste' | 'placeholder' | 'ref'
+  > {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
@@ -223,11 +224,7 @@ const StyledFilledInput = styled(StyledInput)({
 });
 
 // A field for names.
-export function FilledField({
-  label,
-  onValueChange,
-  ...props
-}: Omit<FieldProps, 'placeholder'>) {
+export function FilledField({ label, onValueChange, ...props }: Omit<FieldProps, 'placeholder'>) {
   const id = React.useId();
   const onChange = useValueChange(onValueChange);
 
