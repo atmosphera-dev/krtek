@@ -85,10 +85,14 @@ test.describe('Main layout', () => {
         problems.push('the main screen scrolls');
       }
 
+      // The width of the text itself, which an ellipsis doesn't change.
       const headline = document.querySelector('[data-testid="headline"]')!;
-      // Both are rounded, in different directions.
-      if (headline.scrollWidth > headline.clientWidth + 1) {
-        problems.push('the headline is cut off');
+      const headlineText = document.createRange();
+      headlineText.selectNodeContents(headline);
+      const textWidth = headlineText.getBoundingClientRect().width;
+      const availableWidth = headline.parentElement!.clientWidth;
+      if (textWidth > availableWidth) {
+        problems.push(`the headline is ${textWidth} wide and has ${availableWidth}`);
       }
 
       // A notice with a button shows all of it, and other notices end with an ellipsis.
