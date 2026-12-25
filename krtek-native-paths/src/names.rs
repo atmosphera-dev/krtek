@@ -31,7 +31,8 @@ pub const DIRECT_CARRIER_MARK: u32 = 0x6b76;
 /// Equal to `mullvad_types::TUNNEL_TABLE_ID`; a test keeps it so.
 pub const MULLVAD_ROUTING_TABLE: u32 = 0x6d6f_6c65;
 
-#[cfg(test)]
+/// Mullvad's numbers only exist on Linux, like the ones here.
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use std::collections::HashSet;
@@ -74,7 +75,7 @@ mod tests {
         const WG_QUICK: u32 = 51820;
         assert!(!SYSTEM.contains(&ROUTING_TABLE));
         assert_ne!(ROUTING_TABLE, TAILSCALE);
-        assert!(ROUTING_TABLE < WG_QUICK);
+        const { assert!(ROUTING_TABLE < WG_QUICK) };
     }
 
     #[test]
@@ -107,12 +108,16 @@ mod tests {
 
         let interfaces = ["wg0-mullvad", "tailscale0", "docker0", "wg0"];
         assert!(!interfaces.contains(&TUNNEL_INTERFACE));
-        assert!(!["br-", "veth", "docker"].iter().any(|prefix| TUNNEL_INTERFACE.starts_with(prefix)));
+        assert!(
+            !["br-", "veth", "docker"]
+                .iter()
+                .any(|prefix| TUNNEL_INTERFACE.starts_with(prefix))
+        );
     }
 
     /// The kernel's limit, with the closing zero.
     #[test]
     fn interface_name_fits() {
-        assert!(TUNNEL_INTERFACE.len() < 16);
+        const { assert!(TUNNEL_INTERFACE.len() < 16) };
     }
 }

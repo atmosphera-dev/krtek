@@ -26,7 +26,8 @@ pub enum Path {
     WireGuard,
 }
 
-/// The home WireGuard tunnel. Whoever runs it creates the interface.
+/// The home WireGuard tunnel. Whoever runs it creates the interface, gives it `addresses` and
+/// `mtu`, and brings it up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tunnel {
     pub interface: String,
@@ -114,7 +115,10 @@ impl SystemPlan {
     /// Whether the plan can be carried out as it is.
     pub fn check(&self) -> Result<(), PlanError> {
         for (index, (range, path)) in self.paths.iter().enumerate() {
-            if let Some((other, _)) = self.paths[..index].iter().find(|(other, _)| overlap(*range, *other)) {
+            if let Some((other, _)) = self.paths[..index]
+                .iter()
+                .find(|(other, _)| overlap(*range, *other))
+            {
                 return Err(PlanError::Overlap(*other, *range));
             }
             if *path == Path::WireGuard && self.tunnel.is_none() {
@@ -126,7 +130,11 @@ impl SystemPlan {
             MullvadState::Off | MullvadState::Blocked => None,
         };
         let tunnel = self.tunnel.as_ref().map(|tunnel| &tunnel.interface);
-        match tunnel.into_iter().chain(mullvad).find(|name| !is_interface_name(name)) {
+        match tunnel
+            .into_iter()
+            .chain(mullvad)
+            .find(|name| !is_interface_name(name))
+        {
             Some(name) => Err(PlanError::InterfaceName(name.clone())),
             None => Ok(()),
         }
@@ -137,7 +145,11 @@ impl SystemPlan {
     pub fn blocked(&self) -> Self {
         SystemPlan {
             revision: self.revision,
-            paths: self.paths.iter().map(|(range, _)| (*range, Path::Blocked)).collect(),
+            paths: self
+                .paths
+                .iter()
+                .map(|(range, _)| (*range, Path::Blocked))
+                .collect(),
             tunnel: None,
             mullvad: self.mullvad.clone(),
         }
@@ -154,12 +166,12 @@ impl SystemPlan {
         let carrier = match tunnel.carrier {
             Carrier::Direct { endpoint } => Some(CarrierOpening {
                 endpoint,
-                mark: tunnel.carrier.mark(),
+                fwmark: tunnel.carrier.mark(),
             }),
             Carrier::ThroughMullvad { .. } => None,
         };
         Openings {
-            tunnel: Some(tunnel.interface.clone()),
+            tunnel_interface: Some(tunnel.interface.clone()),
             carrier,
         }
     }
@@ -171,7 +183,8 @@ pub(crate) fn overlap(one: IpNetwork, other: IpNetwork) -> bool {
 }
 
 fn is_interface_name(name: &str) -> bool {
-    let forbidden = |byte: u8| byte == 0 || byte == b'/' || byte == b':' || byte.is_ascii_whitespace();
+    let forbidden =
+        |byte: u8| byte == 0 || byte == b'/' || byte == b':' || byte.is_ascii_whitespace();
     (1..16).contains(&name.len()) && name != "." && name != ".." && !name.bytes().any(forbidden)
 }
 
@@ -195,7 +208,10 @@ mod tests {
     fn plan(paths: &[(&str, Path)], tunnel: Option<Tunnel>) -> SystemPlan {
         SystemPlan {
             revision: 1,
-            paths: paths.iter().map(|(range, path)| (range.parse().unwrap(), *path)).collect(),
+            paths: paths
+                .iter()
+                .map(|(range, path)| (range.parse().unwrap(), *path))
+                .collect(),
             tunnel,
             mullvad: MullvadState::Off,
         }
@@ -203,51 +219,74 @@ mod tests {
 
     #[test]
     fn each_way_to_the_server_has_its_own_mark() {
-        let direct = Carrier::Direct { endpoint: endpoint() };
-        let nested = Carrier::ThroughMullvad { endpoint: endpoint() };
+        let direct = Carrier::Direct {
+            endpoint: endpoint(),
+        };
+        let nested = Carrier::ThroughMullvad {
+            endpoint: endpoint(),
+        };
         assert_ne!(direct.mark(), nested.mark());
         assert_eq!(direct.endpoint(), nested.endpoint());
     }
 
     #[test]
     fn direct_tunnel_needs_both_openings() {
-        let carrier = Carrier::Direct { endpoint: endpoint() };
+        let carrier = Carrier::Direct {
+            endpoint: endpoint(),
+        };
         let openings = plan(&[], Some(tunnel(carrier))).openings();
-        assert_eq!(openings.tunnel.as_deref(), Some("krtek-wg"));
+        assert_eq!(openings.tunnel_interface.as_deref(), Some("krtek-wg"));
         assert_eq!(
             openings.carrier,
             Some(CarrierOpening {
                 endpoint: endpoint(),
-                mark: DIRECT_CARRIER_MARK
+                fwmark: DIRECT_CARRIER_MARK
             })
         );
     }
 
     #[test]
     fn nothing_is_opened_outside_mullvad_for_a_nested_tunnel() {
-        let carrier = Carrier::ThroughMullvad { endpoint: endpoint() };
+        let carrier = Carrier::ThroughMullvad {
+            endpoint: endpoint(),
+        };
         assert_eq!(plan(&[], Some(tunnel(carrier))).openings().carrier, None);
     }
 
     #[test]
     fn no_tunnel_no_openings() {
         let blocked = plan(&[("192.168.50.0/24", Path::Blocked)], None);
-        assert!(blocked.openings().is_empty());
+        assert_eq!(blocked.openings(), Openings::default());
     }
 
     #[test]
     fn overlapping_ranges_are_refused_in_either_order() {
-        let (wide, narrow) = (("10.0.0.0/8", Path::Blocked), ("10.50.0.0/24", Path::Blocked));
-        assert!(matches!(plan(&[wide, narrow], None).check(), Err(PlanError::Overlap(..))));
-        assert!(matches!(plan(&[narrow, wide], None).check(), Err(PlanError::Overlap(..))));
-        let apart = [("10.0.0.0/9", Path::Blocked), ("10.128.0.0/9", Path::Blocked)];
+        let (wide, narrow) = (
+            ("10.0.0.0/8", Path::Blocked),
+            ("10.50.0.0/24", Path::Blocked),
+        );
+        assert!(matches!(
+            plan(&[wide, narrow], None).check(),
+            Err(PlanError::Overlap(..))
+        ));
+        assert!(matches!(
+            plan(&[narrow, wide], None).check(),
+            Err(PlanError::Overlap(..))
+        ));
+        let apart = [
+            ("10.0.0.0/9", Path::Blocked),
+            ("10.128.0.0/9", Path::Blocked),
+        ];
         assert_eq!(plan(&apart, None).check(), Ok(()));
     }
 
     /// `::a00:0/104` has the bytes of `10.0.0.0/8`, and is something else.
     #[test]
     fn families_never_overlap() {
-        assert!(!overlap("0.0.0.0/1".parse().unwrap(), "::/1".parse().unwrap()));
+        assert!(!overlap(
+            "0.0.0.0/1".parse().unwrap(),
+            "::/1".parse().unwrap()
+        ));
     }
 
     #[test]
