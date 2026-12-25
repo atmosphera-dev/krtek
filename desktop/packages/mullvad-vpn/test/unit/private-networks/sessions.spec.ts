@@ -307,7 +307,8 @@ describe('Ping', () => {
       probes: [reply, reply, reply, reply],
     });
     session.edit('192.0.2.20');
-    expect(session.getState()).toMatchObject({ probes: [], route: undefined });
+    expect(session.getState().probes).toEqual([]);
+    expect(session.getState().route).toBeUndefined();
   });
 
   it('should send nothing to a blocked address', async () => {

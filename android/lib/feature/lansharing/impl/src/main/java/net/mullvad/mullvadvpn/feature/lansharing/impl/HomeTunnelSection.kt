@@ -49,6 +49,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.paused
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
 @Composable
@@ -187,6 +188,9 @@ private fun HomeConditionsRow(
             subtitle =
                 if (locationMissing) stringResource(R.string.home_conditions_location_missing)
                 else paused?.let { homePauseStatus(it.reason, status.network) },
+            subtitleColor =
+                if (locationMissing) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.paused,
             showWarning = locationMissing,
             trailingValue = value,
             isRowEnabled = enabled,
@@ -321,9 +325,14 @@ private fun HomeStatusLine(profile: HomeTunnel, status: HomeTunnelStatus?) {
         text,
         modifier = Modifier.testTag("home_tunnel_status"),
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color =
+            if (showsPause(profile, state)) MaterialTheme.colorScheme.paused
+            else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
+internal fun showsPause(profile: HomeTunnel, state: HomeTunnelState?): Boolean =
+    profile.enabled && state is HomeTunnelState.PausedByCondition
 
 @Composable
 private fun handshakeText(lastHandshake: Instant): String {

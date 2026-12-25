@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -38,6 +39,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.SectionHeading
 import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.paused
 
 @Composable
 internal fun AutoSwitchWireGuardScreen(
@@ -193,6 +195,10 @@ private fun HomeConditionLiveMatch(
                 Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
                     Text(
                         homeLiveConditionText(profile, status?.state, saved),
+                        color =
+                            if (showsPause(profile, status?.state))
+                                MaterialTheme.colorScheme.paused
+                            else Color.Unspecified,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     if (
