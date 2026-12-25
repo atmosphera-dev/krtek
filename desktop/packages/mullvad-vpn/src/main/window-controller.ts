@@ -285,7 +285,7 @@ export default class WindowController {
   }
 
   // Saves a change that is still waiting to be saved.
-  private saveChangedWindowState() {
+  public saveChangedWindowState() {
     if (this.windowStateScheduler.isRunning) {
       this.windowStateScheduler.cancel();
       this.saveWindowState();
