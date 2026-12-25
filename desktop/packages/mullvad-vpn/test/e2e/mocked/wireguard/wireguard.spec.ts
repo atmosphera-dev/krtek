@@ -72,7 +72,9 @@ test.describe('WireGuard', () => {
     await util?.closePage();
   });
 
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  // On the page. A dialog that is closing is still there for a moment.
+  const button = (name: string) =>
+    page.getByTestId('page-column').getByRole('button', { name, exact: true });
   const heading = (name: string) => page.getByRole('heading', { name, exact: true });
   const field = (name: string) => page.getByLabel(name, { exact: true });
   const dialog = () => page.locator('dialog[open]');
@@ -238,7 +240,7 @@ test.describe('WireGuard', () => {
 
       await page.getByTestId('back-button').click();
       await expect(dialog()).toContainText('Discard changes?');
-      await button('Keep editing').click();
+      await dialog().getByRole('button', { name: 'Keep editing' }).click();
       await expect(dialog()).toHaveCount(0);
 
       await button('Review configuration').click();
@@ -467,7 +469,7 @@ test.describe('WireGuard', () => {
       }
 
       await page.getByTestId('settings-button').click();
-      await button('Discard').click();
+      await dialog().getByRole('button', { name: 'Discard' }).click();
       await util.expectRoute(RoutePath.settings);
       const { settings } = await readState();
       expect((settings.localNetworkAccess as LocalNetworkAccess).tunnels).toMatchObject([
