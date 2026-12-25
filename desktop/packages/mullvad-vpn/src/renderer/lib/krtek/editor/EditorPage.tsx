@@ -42,6 +42,8 @@ export interface EditorPageProps {
   errorText?: string;
   saveText: string;
   canSave?: boolean;
+  /** Saving takes something away for good. */
+  destructive?: boolean;
   /** Resolves to true when the editor can close. */
   onSave: () => Promise<boolean>;
   /** Where to go after saving and when leaving. Both go back unless told otherwise. */
@@ -62,6 +64,7 @@ export function EditorPage({
   errorText,
   saveText,
   canSave = true,
+  destructive = false,
   onSave,
   onSaved,
   onClose,
@@ -105,7 +108,10 @@ export function EditorPage({
               <ActionButton $variant="cancel" onClick={close}>
                 {messages.gettext('Cancel')}
               </ActionButton>
-              <ActionButton $variant="main" disabled={!canSave && !saving} onClick={save}>
+              <ActionButton
+                $variant={destructive ? 'destructive' : 'main'}
+                disabled={!canSave && !saving}
+                onClick={save}>
                 {saveText}
               </ActionButton>
             </ActionButtonPair>
