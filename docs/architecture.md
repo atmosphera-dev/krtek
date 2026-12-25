@@ -75,6 +75,30 @@ no platform numbers in them. The daemon converts what the platform reports,
 saves settings, keeps the locks that make a withdrawal immediate, and moves the
 packets. See [Android](#android-1) for how that works there.
 
+#### The system layer on Linux
+
+The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
+private range with its path, the WireGuard tunnel, and Mullvad's state. It knows
+no settings and starts no tunnel. Names and numbers are in its `names.rs`.
+
+- **Two blocks, each enough alone.** Its own nftables table (`krtek-private`)
+  refuses private ranges in the output and forward hooks, and again in
+  postrouting, where a packet's real interface and source are known. Its own
+  routing table has an unreachable route under every range.
+- **Permissions are exact.** Into the tunnel go only private ranges, only from
+  the addresses the server gave out. Outer packets carry a mark of their own and
+  go only to the server, directly or through Mullvad, as the plan says.
+- **`restrict` before `apply`.** `restrict` only takes away and is done when it
+  returns. `apply` blocks first, then adds rules, openings and routes. An older
+  plan can't open what a newer one has closed. After an error the ranges stay
+  blocked and it is tried again.
+- **Mullvad's table is Mullvad's.** What has to be open there is handed over as
+  `Openings`. A packet passes when both tables agree.
+- **Rules come before Mullvad's.** Both rely on the kernel putting the last rule
+  added first. The crate notices when its rules, routes or table are changed or
+  behind Mullvad's, says so in its status, and puts them back.
+- **A crash leaves the blocks.** Only `clear` removes them.
+
 ### Problem reports
 
 On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad
