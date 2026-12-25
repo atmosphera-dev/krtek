@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canQuit,
   getSettingsGroups,
   getSettingsHeading,
   getSettingsTitle,
@@ -107,6 +108,14 @@ describe('Quit button', () => {
     expect(quitDisconnects('disconnected', true)).toBe(true);
     for (const status of ['connected', 'connecting', 'blocked', 'error'] as const) {
       expect(quitDisconnects(status, false), status).toBe(true);
+    }
+  });
+
+  it('should wait for the settings, but not for settings that can not be read', () => {
+    expect(canQuit('loading', false)).toBe(false);
+    for (const condition of ['unreadable', 'invalid', 'split-dns-invalid', 'ready'] as const) {
+      expect(canQuit(condition, false), condition).toBe(true);
+      expect(canQuit(condition, true), condition).toBe(false);
     }
   });
 });

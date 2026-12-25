@@ -2,7 +2,7 @@ import { useAppContext } from '../../../context';
 import { useExclusiveTask } from '../../../lib/hooks';
 import { useHomeState } from '../../home';
 import { useWireGuardTunnel } from '../../private-networks/hooks';
-import { quitDisconnects } from '../utils/quit';
+import { canQuit, quitDisconnects } from '../utils/quit';
 
 /** "Disconnect & quit" turns off both connections. The daemon would keep WireGuard on by itself. */
 export function useQuit() {
@@ -21,5 +21,10 @@ export function useQuit() {
     quitApp('gui-quit-button');
   });
 
-  return { disconnects: quitDisconnects(mullvad, wireGuardEnabled), quit, quitting, errorText };
+  return {
+    disconnects: quitDisconnects(mullvad, wireGuardEnabled),
+    quit,
+    canQuit: canQuit(condition, quitting),
+    errorText,
+  };
 }
