@@ -88,6 +88,8 @@ async fn run() -> Result<(), String> {
             assert_unique().await?;
             let (log_location, log_handle) = init_daemon_logging(config)?;
             log::trace!("Using configuration: {:?}", config);
+            #[cfg(target_os = "linux")]
+            mullvad_service::log_leftover_firewall();
 
             let log_dir = log_location.map(|l| l.directory);
             run_standalone(log_dir, log_handle).await

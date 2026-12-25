@@ -364,6 +364,7 @@ it stops, for example in Lockdown mode, and then the other one stays offline too
 the rules have to be removed by the app they belong to:
 
 - Mullvad's rules: turn off its Lockdown mode before stopping it.
+  `krtek-daemon` logs a warning if it finds the table `mullvad` when it starts.
 - Krtek's rules: turn off its Lockdown mode before stopping it, or run `krtek-setup reset-firewall`.
 
 ### Android
