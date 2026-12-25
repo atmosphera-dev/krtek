@@ -1,4 +1,4 @@
-use std::{ffi::OsStr, fmt, io, path::Path, process::Stdio};
+use std::{ffi::OsStr, fmt, io, os::unix::ffi::OsStrExt, path::Path, process::Stdio};
 
 use anyhow::{Context, anyhow};
 use libc::{PROX_FDTYPE_VNODE, pid_t};
@@ -220,18 +220,39 @@ fn process_has_krtek_installer(pid: pid_t) -> io::Result<bool> {
             continue;
         };
 
-        // Check if file refers to a Krtek .pkg
-        let lower_path = path.to_bytes().to_ascii_lowercase();
-        let is_pkg = lower_path.ends_with(b".pkg");
-        let seq_to_find = b"krtek";
-
-        if is_pkg
-            && lower_path
-                .windows(seq_to_find.len())
-                .any(|seq| seq == &seq_to_find[..])
-        {
+        if is_krtek_package(Path::new(OsStr::from_bytes(path.to_bytes()))) {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// Whether this is one of Krtek's installers, going by its file name. The folders say nothing about
+/// it, they may just be named after the user.
+fn is_krtek_package(path: &Path) -> bool {
+    path.file_name().is_some_and(|name| {
+        let name = name.to_string_lossy().to_ascii_lowercase();
+        name.ends_with(".pkg") && name.contains("krtek")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_krtek_package;
+    use std::path::Path;
+
+    #[test]
+    fn krteks_installer_is_recognized_by_its_file_name() {
+        for path in ["/Users/me/Downloads/Krtek-2026.5.pkg", "/tmp/krtek.PKG"] {
+            assert!(is_krtek_package(Path::new(path)), "{path}");
+        }
+        for path in [
+            "/Users/krtek/Downloads/MullvadVPN.pkg",
+            "/Users/me/Krtek.pkg/MullvadVPN.pkg",
+            "/Users/me/Downloads/Krtek-2026.5.dmg",
+            "/",
+        ] {
+            assert!(!is_krtek_package(Path::new(path)), "{path}");
+        }
+    }
 }
