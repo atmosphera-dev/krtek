@@ -225,7 +225,11 @@ export function pingMessageText(message: PingMessage): string {
 }
 
 export function millisecondsText(milliseconds: number, locale?: string): string {
-  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(milliseconds);
+  // The language for testing translations isn't one that the system knows.
+  const numberLocale = locale === 'sv-rö' ? 'sv' : locale;
+  const number = new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 1 }).format(
+    milliseconds,
+  );
   // TRANSLATORS: Available placeholders:
   // TRANSLATORS: %(number)s - a number of milliseconds
   return sprintf(messages.pgettext('tools-feature', '%(number)s ms'), { number });

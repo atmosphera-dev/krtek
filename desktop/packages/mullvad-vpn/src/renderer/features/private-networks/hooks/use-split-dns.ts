@@ -12,6 +12,7 @@ import {
   problemText,
   ruleLabel,
   splitDnsPathText,
+  splitDnsRepairText,
   splitDnsRowText,
   splitDnsUsedOnText,
 } from '../utils/texts';
@@ -39,6 +40,7 @@ export function useSplitDns() {
     [policy, save],
   );
 
+  const needsRepair = condition === 'split-dns-invalid';
   const splitDns = policy?.splitDns;
   const path = splitDns && effectivePath(splitDns);
   const rule =
@@ -48,7 +50,7 @@ export function useSplitDns() {
 
   return {
     condition,
-    conditionText,
+    conditionText: needsRepair ? splitDnsRepairText() : conditionText,
     policy,
     /** Show "Set up a connection". */
     needsConnection: policy !== undefined && !hasSplitDnsConnection(policy),
@@ -59,7 +61,7 @@ export function useSplitDns() {
       hasSplitDnsConnection(policy) &&
       !hasSplitDnsSettings(policy),
     /** The stored settings are wrong, and only the editor can repair them. */
-    needsRepair: condition === 'split-dns-invalid',
+    needsRepair,
     enabled: splitDns?.enabled ?? false,
     canChange: condition === 'ready' && !saving,
     saving,

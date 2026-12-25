@@ -106,7 +106,10 @@ export function prepareRule(
     return { type: 'problem', problem: 'invalid-rule' };
   }
   const changed = withRule(policy, original, rule);
-  return changed ? change(changed) : conflict;
+  if (changed === undefined) {
+    return conflict;
+  }
+  return sameValue(rule, original) ? { type: 'unchanged' } : change(changed);
 }
 
 export function prepareRuleDeletion(
@@ -114,7 +117,13 @@ export function prepareRuleDeletion(
   original: LocalRule,
 ): PreparedChange {
   const changed = withoutRule(policy, original);
-  return changed ? prepareSwitch(policy, () => changed) : conflict;
+  if (changed === undefined) {
+    return conflict;
+  }
+  // Not "unchanged" as for a switch: the user confirmed this and has to hear that it failed.
+  return policyProblem(policy) === undefined
+    ? change(changed)
+    : { type: 'problem', problem: 'invalid-rule' };
 }
 
 export interface SplitDnsEditorState {

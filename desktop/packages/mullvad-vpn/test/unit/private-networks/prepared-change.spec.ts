@@ -66,6 +66,11 @@ describe('Switches', () => {
     const invalid = { ...policy, rules: [rule, rule] };
     const update = () => ({ ...invalid, enabled: true });
     expect(prepareSwitch(invalid, update)).toEqual({ type: 'unchanged' });
+    // A confirmed deletion must not look as if it worked.
+    expect(prepareRuleDeletion(invalid, rule)).toEqual({
+      type: 'problem',
+      problem: 'invalid-rule',
+    });
   });
 });
 
@@ -92,6 +97,7 @@ describe('Editors', () => {
     expect(prepareRanges(policy, tunnel, rows('10.0.0.0/24', ''))).toEqual({ type: 'unchanged' });
     const conditions = conditionsDraft(tunnel.conditions);
     expect(prepareConditions(policy, policy, conditions)).toEqual({ type: 'unchanged' });
+    expect(prepareRule(policy, rule, ruleDraftFrom(rule))).toEqual({ type: 'unchanged' });
   });
 
   it('should save clearing all ranges', () => {

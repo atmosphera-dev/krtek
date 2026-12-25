@@ -62,6 +62,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import net.mullvad.mullvadvpn.lib.repository.ProblemReportRepository
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
+import net.mullvad.mullvadvpn.lib.repository.SplashCompleteRepository
 import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.usecase.SupportIssueUseCase
 import org.json.JSONObject
@@ -83,8 +84,27 @@ class LocalNetworkEditorInstrumentedTest {
     private val target = instrumentation.targetContext
 
     private fun withLiveActivity(block: () -> Unit) = withResumedMainActivity {
+        awaitSplashComplete()
         compose.waitForIdle()
         block()
+    }
+
+    /**
+     * The system splash holds back every frame until the app has picked its first screen, so the
+     * main loop is never idle before that. The app picks it on the test clock, which waitForIdle
+     * only advances once the main loop is idle.
+     */
+    private fun awaitSplashComplete() {
+        val splash =
+            (target.applicationContext as MullvadApplication)
+                .getKoin()
+                .get<SplashCompleteRepository>()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        while (!splash.isSplashComplete()) {
+            check(System.nanoTime() < deadline) { "The app did not pick its first screen" }
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(25)
+        }
     }
 
     internal fun withForegroundActivity(block: () -> Unit) = runEmptyComposeUiTest {

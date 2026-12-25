@@ -159,6 +159,17 @@ describe('Import', () => {
     expect(session.getState().preview).toBeUndefined();
   });
 
+  it('should ignore a file that was chosen after the user left', async () => {
+    const chosen = deferred<string | undefined>();
+    const { session, calls } = create();
+    expect(await session.previewFile(() => Promise.resolve(undefined))).toBe(false);
+    const previewed = session.previewFile(() => chosen.promise);
+    session.cancel();
+    chosen.resolve('/home/user/tunnel.conf');
+    expect(await previewed).toBe(false);
+    expect(calls.previewImport).not.toHaveBeenCalled();
+  });
+
   it('should release the reviewed draft only after a running confirmation', async () => {
     const confirmation = deferred<typeof success>();
     const { session, calls } = create({ confirmImport: () => confirmation.promise });

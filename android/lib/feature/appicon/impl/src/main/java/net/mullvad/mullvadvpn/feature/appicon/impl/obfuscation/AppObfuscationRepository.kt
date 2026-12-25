@@ -8,6 +8,8 @@ import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 import android.content.pm.PackageManager.DONT_KILL_APP
+import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StyleRes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,37 +22,63 @@ import net.mullvad.mullvadvpn.lib.ui.theme.color.AppAccent
 class AppObfuscationRepository(
     private val packageManager: PackageManager,
     private val self: PackageName,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
-    private val _currentAppObfuscation = MutableStateFlow(getObfuscation())
+    private val _currentAppObfuscation = MutableStateFlow(identityToKeep(enabledIdentities()))
     val currentAppObfuscation: StateFlow<AppObfuscation> = _currentAppObfuscation
 
     val availableObfuscations: StateFlow<List<AppObfuscation>> =
         MutableStateFlow(AppObfuscation.entries)
 
     fun setAppObfuscation(appObfuscation: AppObfuscation) {
-        AppObfuscation.entries.forEach {
-            packageManager.setComponentEnabledSetting(
-                it.toComponentName(),
-                COMPONENT_ENABLED_STATE_DISABLED,
-                DONT_KILL_APP,
-            )
-        }
-        packageManager.setComponentEnabledSetting(
-            appObfuscation.toComponentName(),
-            COMPONENT_ENABLED_STATE_ENABLED,
-            DONT_KILL_APP,
-        )
-
+        enableOnly(appObfuscation)
         _currentAppObfuscation.value = appObfuscation
     }
 
-    private fun getObfuscation(): AppObfuscation =
-        AppObfuscation.entries.first { packageManager.isComponentEnabled(it.toComponentName()) }
+    /**
+     * Leaves exactly one launcher icon when an interrupted switch left none or several. Without an
+     * icon the user cannot open the app, so this has to run on every start of the process: an app
+     * update, a reboot, the tile and always-on VPN start it without an icon.
+     */
+    fun repairLauncherIcon() {
+        enableOnly(currentAppObfuscation.value)
+    }
 
-    private fun PackageManager.isComponentEnabled(componentName: ComponentName): Boolean =
-        when (this.getComponentEnabledSetting(componentName)) {
-            COMPONENT_ENABLED_STATE_DEFAULT ->
-                componentName == AppObfuscation.DEFAULT.toComponentName()
+    private fun enableOnly(identity: AppObfuscation) {
+        val changes = launcherIconChanges(enabledIdentities(), identity)
+        if (changesIconsTogether()) {
+            // The system refuses an empty list
+            if (changes.isNotEmpty()) {
+                packageManager.setComponentEnabledSettings(
+                    changes.map {
+                        PackageManager.ComponentEnabledSetting(
+                            it.identity.toComponentName(),
+                            it.enabledSetting(),
+                            DONT_KILL_APP,
+                        )
+                    }
+                )
+            }
+        } else {
+            changes.forEach {
+                packageManager.setComponentEnabledSetting(
+                    it.identity.toComponentName(),
+                    it.enabledSetting(),
+                    DONT_KILL_APP,
+                )
+            }
+        }
+    }
+
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+    private fun changesIconsTogether(): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU
+
+    private fun enabledIdentities(): List<AppObfuscation> =
+        AppObfuscation.entries.filter(::isEnabled)
+
+    private fun isEnabled(identity: AppObfuscation): Boolean =
+        when (packageManager.getComponentEnabledSetting(identity.toComponentName())) {
+            COMPONENT_ENABLED_STATE_DEFAULT -> identity == AppObfuscation.DEFAULT
             COMPONENT_ENABLED_STATE_ENABLED -> true
             COMPONENT_ENABLED_STATE_DISABLED -> false
             COMPONENT_ENABLED_STATE_DISABLED_USER,
@@ -59,8 +87,32 @@ class AppObfuscationRepository(
             else -> error("Unknown component enabled setting")
         }
 
+    private fun LauncherIconChange.enabledSetting(): Int =
+        if (enable) COMPONENT_ENABLED_STATE_ENABLED else COMPONENT_ENABLED_STATE_DISABLED
+
     private fun AppObfuscation.toComponentName() = ComponentName(self.value, className)
 }
+
+internal data class LauncherIconChange(val identity: AppObfuscation, val enable: Boolean)
+
+/**
+ * The changes that leave [chosen] as the only launcher icon. It is enabled before any other is
+ * disabled, so at least one icon is left wherever the changes are interrupted.
+ */
+internal fun launcherIconChanges(
+    enabled: Collection<AppObfuscation>,
+    chosen: AppObfuscation,
+): List<LauncherIconChange> =
+    listOf(chosen).minus(enabled).map { LauncherIconChange(it, enable = true) } +
+        enabled.minus(chosen).map { LauncherIconChange(it, enable = false) }
+
+/**
+ * Which identity is active when the [enabled] launcher icons are not exactly one. With several, the
+ * strongest disguise wins, so that Krtek does not show up on a phone where it was hidden. With none
+ * the earlier choice is unknown.
+ */
+internal fun identityToKeep(enabled: Collection<AppObfuscation>): AppObfuscation =
+    enabled.maxByOrNull(AppObfuscation::tier) ?: AppObfuscation.DEFAULT
 
 /**
  * The [className] values must match the `android:name` attribute of the corresponding
@@ -251,6 +303,7 @@ enum class AppObfuscation(
     ),
 }
 
+/** Ordered from no disguise to the strongest one. */
 enum class AppObfuscationTier {
     Default,
     HelmetColor,
