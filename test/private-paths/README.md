@@ -20,6 +20,11 @@ sudo ./run.sh up           # leave the network up to look around, then: down
 sudo ./run.sh down         # also after a run that was interrupted
 ```
 
+With `PP_SYSTEM=native` in front of `./run.sh`, the crate `krtek-native-paths` sets routes,
+rules and firewall in place of the stand-in, for every plan without Local rules or DNS. Its
+questions are 2, 3, 5, 13 and 14. To switch a protection off, the crate is killed first, or it
+would put it back.
+
 `PP_WORK` (default `/home/tester/work/private-paths`) holds keys, logs and
 `evidence/<time>/`; `PP_BIN` (default `/home/tester/work/bin`) the programs.
 
@@ -46,7 +51,7 @@ so a leaked packet is visible after decryption instead of being dropped.
 |---|---|
 | Mullvad's daemon, CLI and exclusion tool | Real, built from this repository. Kernel WireGuard, unless a check says GotaTun |
 | Relay | A plain WireGuard server through `relay set custom`. No obfuscation, DAITA or multihop |
-| Krtek's Linux adapter | Stand-in in `client.py`: `ip`, `nft` and commands |
+| Krtek's Linux adapter | The crate with `PP_SYSTEM=native`. Otherwise a stand-in in `client.py`: `ip`, `nft` and commands |
 | Hooks in Mullvad's routing, firewall and DNS code | Not built. A loop re-applies rules every 100 ms; Q4 also uses a proof-only patch |
 | Marking excluded apps while Mullvad is off | A hand-made copy of Mullvad's rule |
 | Wi-Fi | Simulated radios (`mac80211_hwsim`) with real supplicants |
@@ -60,6 +65,7 @@ so a leaked packet is visible after decryption instead of being dropped.
 | `node.py` | One per namespace: echo and DNS servers, and a log of every packet |
 | `probe.py` | Client traffic: one datagram, one connection, or a flood |
 | `client.py` | Mullvad's daemon, and a stand-in for Krtek's Linux adapter whose protections can be switched off |
+| `native.py`, `openings.py` | Drive the crate, and stand in for the hook in Mullvad's firewall |
 | `check.py` | Reads the servers' logs, keeps the results |
 | `forwarder.py` | Throwaway DNS forwarder |
 | `nl80211.py`, `kernel_events.py` | Read Wi-Fi names, associations and events from the kernel |
@@ -81,6 +87,11 @@ A WireGuard server refuses a handshake that looks older than the last one from
 the same key. gotatun up to 0.9 is 27 seconds ahead of later versions and of
 the kernel, so do not mix versions within half a minute: the later one cannot
 connect until the difference has passed.
+
+## When home goes silent and nothing leaked
+
+The test servers write a log line before they answer. A slow disk therefore looks like a
+tunnel that stopped. Then the servers log everything at once when the disk is back.
 
 ## Daemon patches
 

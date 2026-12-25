@@ -476,10 +476,9 @@ class Krtek:
     def down(self):
         self.stop_following()
         self.stop_engine()
-        if native.ENABLED:
+        if self.used_crate:
             native.clear(self)
-            if self.used_crate:
-                return
+            return
         for family in ("-4", "-6"):
             for line in own_rules(family):
                 sh(f"ip {family} rule del priority {line.split(':')[0]}", check=False)
@@ -488,6 +487,8 @@ class Krtek:
         self.apply_openings()  # removes the stale ones and adds none
         self.openings, self.skip_openings = saved
         sh("nft delete table inet krtek-private", check=False)
+        if native.ENABLED:
+            native.clear(self)  # Of a check that stopped halfway.
 
 
 def insert_openings(rules):
