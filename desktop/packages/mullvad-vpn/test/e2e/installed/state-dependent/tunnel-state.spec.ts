@@ -44,7 +44,7 @@ test.describe('Tunnel state and settings', () => {
   });
 
   test('App should connect', async () => {
-    await page.getByText('Connect', { exact: true }).click();
+    await routes.main.toggleMullvad();
     await expectConnected(page);
 
     const relay = routes.main.getRelayHostname();
@@ -55,7 +55,7 @@ test.describe('Tunnel state and settings', () => {
 
     await expect(relay).toHaveText(HOSTNAME!);
     await expect(inIp).not.toBeVisible();
-    await relay.click();
+    await routes.main.gotoConnectionDetails();
 
     await expect(inIp).toBeVisible();
     await expect(inIp).toHaveText(new RegExp(`^${IN_IP!}`));
@@ -74,19 +74,14 @@ test.describe('Tunnel state and settings', () => {
 
     await exec('mullvad anti-censorship set mode wireguard-port');
     await exec('mullvad anti-censorship set wireguard-port --port 53');
-    await expectConnected(page);
-    await routes.main.expandConnectionPanel();
-
     await expect(inIp).toHaveText(new RegExp(':53'));
 
     await exec('mullvad anti-censorship set wireguard-port --port 51820');
-    await expectConnected(page);
-    await routes.main.expandConnectionPanel();
-
     await expect(inIp).toHaveText(new RegExp(':51820'));
 
     await exec('mullvad anti-censorship set wireguard-port --port any');
     await exec('mullvad anti-censorship set mode auto');
+    await routes.vpnSettings.goBackToRoute(RoutePath.main);
   });
 
   test.describe('Wireguard UDP-over-TCP', () => {
@@ -107,7 +102,7 @@ test.describe('Tunnel state and settings', () => {
 
     test('App should show UDP', async () => {
       await expectConnected(page);
-      await routes.main.expandConnectionPanel();
+      await routes.main.gotoConnectionDetails();
       const inIp = routes.main.getInIp();
       await expect(inIp).toHaveText(new RegExp('UDP$'));
     });
@@ -125,7 +120,7 @@ test.describe('Tunnel state and settings', () => {
 
       await expectConnected(page);
 
-      await routes.main.expandConnectionPanel();
+      await routes.main.gotoConnectionDetails();
 
       const inIp = routes.main.getInIp();
       await expect(inIp).toHaveText(new RegExp(`${escapeRegExp(IN_IP!)}:(80|443|5001) TCP`));
@@ -138,7 +133,7 @@ test.describe('Tunnel state and settings', () => {
 
         await routes.udpOverTcpSettings.goBackToRoute(RoutePath.main);
 
-        await routes.main.expandConnectionPanel();
+        await routes.main.gotoConnectionDetails();
 
         const inIp = routes.main.getInIp();
         await expect(inIp).toHaveText(`${IN_IP}:${port} TCP`);
@@ -176,11 +171,11 @@ test.describe('Tunnel state and settings', () => {
     const relay = routes.main.getRelayHostname();
     await expect(relay).toHaveText(new RegExp('^' + escapeRegExp(`${HOSTNAME} via`), 'i'));
     await exec('mullvad relay set multihop auto');
-    await page.getByText('Disconnect').click();
+    await routes.main.toggleMullvad();
   });
 
   test('App should disconnect', async () => {
-    await page.getByText('Disconnect').click();
+    await routes.main.toggleMullvad();
     await expectDisconnected(page);
   });
 

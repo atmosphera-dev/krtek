@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
+import { RoutePath } from '../../../src/shared/routes';
 import { RoutesObjectModel } from '../route-object-models';
 import { MockedTestUtils, startMockedApp } from './mocked-utils';
 
@@ -26,6 +27,10 @@ test.describe('Login view', () => {
       deviceState: { type: 'logged out' },
     });
 
+    // Logging out doesn't open the login screen, but it stays when it is already open.
+    if ((await util.getCurrentRoute()) !== RoutePath.login) {
+      await routes.main.gotoLogin();
+    }
     await routes.login.waitForRoute();
   };
 

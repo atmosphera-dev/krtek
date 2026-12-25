@@ -42,7 +42,7 @@ export default class ErrorBoundary extends React.Component<IProps, IState> {
           .split('%(email)s', 2);
       void reachBackMessage.splice(1, 0, <Email>{strings.supportEmail}</Email>);
 
-      return <ErrorView settingsUnavailable>{reachBackMessage}</ErrorView>;
+      return <ErrorView>{reachBackMessage}</ErrorView>;
     } else {
       return this.props.children;
     }

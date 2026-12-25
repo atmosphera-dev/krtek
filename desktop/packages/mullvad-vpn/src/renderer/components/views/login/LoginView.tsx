@@ -6,6 +6,7 @@ import { Url } from '../../../../shared/constants';
 import { AccountDataError, AccountNumber } from '../../../../shared/daemon-rpc-types';
 import { messages } from '../../../../shared/gettext';
 import { useAppContext } from '../../../context';
+import { usePopOrMain } from '../../../history/hooks';
 import { formatAccountNumber } from '../../../lib/account';
 import useActions from '../../../lib/actionsHook';
 import { Box, Button, Flex, Icon, Spinner, Text, TitleMedium } from '../../../lib/components';
@@ -19,8 +20,9 @@ import { IconBadge } from '../../../lib/icon-badge';
 import accountActions from '../../../redux/account/actions';
 import { LoginState } from '../../../redux/account/reducers';
 import { useSelector } from '../../../redux/store';
+import { AppNavigationHeader } from '../..';
 import Accordion from '../../Accordion';
-import { AppMainHeader } from '../../app-main-header';
+import { BackAction } from '../../keyboard-navigation';
 import ClearAccountHistoryDialog from './ClearAccountHistoryDialog';
 import CreateAccountDialog from './CreateAccountDialog';
 import {
@@ -40,6 +42,7 @@ import {
 } from './LoginStyles';
 
 export function LoginView() {
+  const back = usePopOrMain();
   const { openUrl, login, clearAccountHistory, createNewAccount } = useAppContext();
   const { resetLoginError, updateAccountNumber } = useActions(accountActions);
 
@@ -56,6 +59,7 @@ export function LoginView() {
 
   return (
     <Login
+      back={back}
       accountNumber={accountNumber}
       accountHistory={accountHistory}
       loginState={status}
@@ -72,6 +76,7 @@ export function LoginView() {
 }
 
 interface IProps {
+  back: () => void;
   accountNumber?: AccountNumber;
   accountHistory?: AccountNumber;
   loginState: LoginState;
@@ -124,48 +129,44 @@ class Login extends React.Component<IProps, IState> {
   }
 
   public render() {
-    const allowInteraction = this.allowInteraction();
     return (
-      <View>
-        <AppMainHeader>
-          <AppMainHeader.SettingsButton disabled={!allowInteraction} />
-        </AppMainHeader>
-        <View.Content>
-          <View.Container flexDirection="column" horizontalMargin="medium" justifyContent="center">
-            <FlexColumn gap="medium">
-              <Flex justifyContent="center">
-                {this.props.showBlockMessage ? <BlockMessage /> : this.getStatusIcon()}
-              </Flex>
-
-              <View.Container
-                gap="large"
-                horizontalMargin="small"
-                justifyContent="center"
-                flexDirection="column">
-                <FlexColumn gap="small">
-                  <Text as="h1" variant="titleBig" aria-live="polite">
-                    {this.formTitle()}
-                  </Text>
-
-                  {this.createLoginForm()}
-                </FlexColumn>
+      <View backgroundColor="darkBlue">
+        <BackAction action={this.props.back}>
+          <AppNavigationHeader title={this.formTitle()} aria-live="polite" />
+          <View.Content>
+            <View.Container
+              flexDirection="column"
+              horizontalMargin="medium"
+              justifyContent="center">
+              <FlexColumn gap="medium">
                 <Flex justifyContent="center">
-                  <StyledLine margin={{ vertical: 'small', right: 'small' }} />
-                  <Text variant="labelTinySemiBold">
-                    {
-                      // TRANSLATORS: Text shown between two horizontal lines above the "create account" button.
-                      // TRANSLATORS: In this context it is used to separate the users alternative of logging in
-                      // TRANSLATORS: or creating a new account, "Login or Create a new account".
-                      messages.pgettext('login-view', 'Or')
-                    }
-                  </Text>
-                  <StyledLine margin={{ vertical: 'small', left: 'small' }} />
+                  {this.props.showBlockMessage ? <BlockMessage /> : this.getStatusIcon()}
                 </Flex>
-              </View.Container>
-              {this.createFooter()}
-            </FlexColumn>
-          </View.Container>
-        </View.Content>
+
+                <View.Container
+                  gap="large"
+                  horizontalMargin="small"
+                  justifyContent="center"
+                  flexDirection="column">
+                  <FlexColumn gap="small">{this.createLoginForm()}</FlexColumn>
+                  <Flex justifyContent="center">
+                    <StyledLine margin={{ vertical: 'small', right: 'small' }} />
+                    <Text variant="labelTinySemiBold">
+                      {
+                        // TRANSLATORS: Text shown between two horizontal lines above the "create account" button.
+                        // TRANSLATORS: In this context it is used to separate the users alternative of logging in
+                        // TRANSLATORS: or creating a new account, "Login or Create a new account".
+                        messages.pgettext('login-view', 'Or')
+                      }
+                    </Text>
+                    <StyledLine margin={{ vertical: 'small', left: 'small' }} />
+                  </Flex>
+                </View.Container>
+                {this.createFooter()}
+              </FlexColumn>
+            </View.Container>
+          </View.Content>
+        </BackAction>
       </View>
     );
   }

@@ -34,8 +34,32 @@ export class MainRouteObjectModel {
     await this.utils.expectRoute(RoutePath.account);
   }
 
-  async expandConnectionPanel() {
-    await this.selectors.connectionPanelChevronButton().click();
+  async gotoConnectionDetails() {
+    await this.selectors.connectionDetailsRow().click();
+    await this.utils.expectRoute(RoutePath.connectionDetails);
+  }
+
+  async gotoActiveFeatures() {
+    await this.selectors.activeFeaturesRow().click();
+    await this.utils.expectRoute(RoutePath.activeFeatures);
+  }
+
+  async gotoLogin() {
+    await this.selectors.loginRow().click();
+    await this.utils.expectRoute(RoutePath.login);
+  }
+
+  async gotoAddTime() {
+    await this.selectors.addTimeButton().click();
+    await this.utils.expectRoute(RoutePath.expired);
+  }
+
+  async toggleMullvad() {
+    await this.selectors.mullvadSwitch().click();
+  }
+
+  getAccountNoticeTitle() {
+    return this.selectors.accountNoticeTitle();
   }
 
   getRelayHostname() {

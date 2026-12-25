@@ -4,24 +4,19 @@ import styled from 'styled-components';
 import { Logo, Text } from '../../../lib/components';
 import { FlexColumn } from '../../../lib/components/flex-column';
 import { View } from '../../../lib/components/view';
-import { AppMainHeader } from '../../app-main-header';
 
 const StyledFooterContainer = styled(FlexColumn)`
   min-height: 241px;
 `;
 
 interface ErrorViewProps {
-  settingsUnavailable?: boolean;
   footer?: React.ReactNode | React.ReactNode[];
   children: React.ReactNode | React.ReactNode[];
 }
 
-export function ErrorView({ settingsUnavailable, footer, children }: ErrorViewProps) {
+export function ErrorView({ footer, children }: ErrorViewProps) {
   return (
     <View>
-      <AppMainHeader logoVariant="none">
-        {!settingsUnavailable && <AppMainHeader.SettingsButton />}
-      </AppMainHeader>
       <View.Container
         horizontalMargin="medium"
         flexGrow={1}

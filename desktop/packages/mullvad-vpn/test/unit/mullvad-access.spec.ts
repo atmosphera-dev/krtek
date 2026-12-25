@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { getMullvadAccess, getNextAccountRoute } from '../../src/renderer/features/mullvad-access';
+import { getNavigationBase } from '../../src/renderer/lib/functions/navigation-base';
 import { LoginState } from '../../src/renderer/redux/account/reducers';
 import { RoutePath } from '../../src/shared/routes';
 
@@ -35,6 +36,13 @@ const allStates = [
   timeAdded,
   newAccount,
 ];
+
+describe('Navigation base', () => {
+  it('should only depend on the connection to the daemon', () => {
+    expect(getNavigationBase(true)).toBe(RoutePath.main);
+    expect(getNavigationBase(false)).toBe(RoutePath.launch);
+  });
+});
 
 describe('Mullvad access', () => {
   it('should follow the login state', () => {

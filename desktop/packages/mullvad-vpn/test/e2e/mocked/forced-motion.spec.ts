@@ -27,13 +27,37 @@ test.describe('Transitions and animations', () => {
     await expectToTakeTime(() => routes.main.gotoSettings(), 450);
     await expectToTakeTime(() => routes.vpnSettings.goBack(), 450);
 
-    await expectToTakeTime(async () => {
-      await util.ipc.account.device.notify({
-        type: 'logged out',
-        deviceState: { type: 'logged out' },
-      });
-      await routes.login.waitForRoute();
-    }, 450);
+    await util.ipc.account.device.notify({
+      type: 'logged out',
+      deviceState: { type: 'logged out' },
+    });
+    await expectToTakeTime(() => routes.main.gotoLogin(), 450);
+  });
+
+  test('Should keep the left column in place while a page slides in', async () => {
+    await routes.main.selectors.settingsButton().click();
+
+    // Every frame until the page has settled.
+    const positions = await page.evaluate(async () => {
+      const gear = document.querySelector('[data-testid="settings-button"]')!;
+      const seen = new Set<string>();
+      const isMoving = () =>
+        document
+          .getAnimations()
+          .some(({ effect }) =>
+            (effect as KeyframeEffect | null)?.pseudoElement?.startsWith('::view-transition'),
+          );
+
+      do {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const { x, y } = gear.getBoundingClientRect();
+        seen.add(`${x},${y}`);
+      } while (isMoving());
+
+      return [...seen];
+    });
+
+    expect(positions).toHaveLength(1);
   });
 });
 

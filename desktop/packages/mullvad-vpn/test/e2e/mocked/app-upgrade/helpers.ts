@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { Page } from 'playwright';
+import { Locator, Page } from 'playwright';
 
 import { AppUpgradeEvent } from '../../../../src/shared/app-upgrade';
 import { DaemonAppUpgradeEventStatusDownloadProgress } from '../../../../src/shared/daemon-rpc-types';
@@ -46,41 +46,46 @@ export const createAppUpgradeEventIpcHelper = (util: MockedTestUtils) => {
   };
 };
 
-export const createSelectors = (page: Page) => ({
+// The left column shows a notice about the upgrade at the same time, so only look at the page.
+export const getUpgradePage = (page: Page) => page.getByTestId('page-column');
+
+const createPageSelectors = (upgradePage: Locator) => ({
   downloadAndLaunchInstallerButton: () =>
-    page.getByRole('button', {
+    upgradePage.getByRole('button', {
       name: 'Download & install',
     }),
-  downloadProgressBar: () => page.getByRole('progressbar'),
+  downloadProgressBar: () => upgradePage.getByRole('progressbar'),
   installButton: () =>
-    page.getByRole('button', {
+    upgradePage.getByRole('button', {
       name: 'Install update',
     }),
   manualDownloadLink: () =>
-    page.getByRole('link', {
+    upgradePage.getByRole('link', {
       name: 'Having problems? Try downloading the app from our website',
     }),
   pauseButton: () =>
-    page.getByRole('button', {
+    upgradePage.getByRole('button', {
       name: 'Pause',
     }),
   resumeButton: () =>
-    page.getByRole('button', {
+    upgradePage.getByRole('button', {
       name: 'Resume',
     }),
   retryButton: () =>
-    page.getByRole('button', {
+    upgradePage.getByRole('button', {
       name: 'Retry',
     }),
   reportProblemButton: () =>
-    page.getByRole('button', {
+    upgradePage.getByRole('button', {
       name: 'Report a problem',
     }),
   startingInstallerButton: () =>
-    page.getByRole('button', {
+    upgradePage.getByRole('button', {
       name: ' Starting installer...',
     }),
 });
+
+export const createSelectors = (page: Page) => createPageSelectors(getUpgradePage(page));
 
 export const mockData = {
   changelog: ['This is a changelog.', 'Each item is on a separate line.', 'There are three items.'],
@@ -102,7 +107,7 @@ export const createHelpers = (page: Page, util: MockedTestUtils) => {
 
   const expectProgress = async (progress: number, expectLabel?: boolean) => {
     if (expectLabel) {
-      await expect(page.getByText(`${progress}%`)).toBeVisible();
+      await expect(getUpgradePage(page).getByText(`${progress}%`)).toBeVisible();
     }
 
     const downloadProgressBarValue = await selectors

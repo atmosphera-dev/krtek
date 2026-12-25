@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
 import { RoutesObjectModel } from '../route-object-models';
@@ -19,44 +19,80 @@ test.describe('Device revoked', () => {
     await util?.closePage();
   });
 
+  // The main screen stays, because WireGuard still works.
   async function revokeDevice() {
     await util.ipc.account.device.notify({ type: 'revoked', deviceState: { type: 'revoked' } });
-    await routes.deviceRevoked.waitForRoute();
+    await expect(routes.main.getAccountNoticeTitle()).toHaveText('Device is inactive');
+    await routes.main.waitForRoute();
   }
 
-  test('Should navigate to device revoked view from main', async () => {
+  async function login() {
+    await util.ipc.account.device.notify({
+      type: 'logged in',
+      deviceState: {
+        type: 'logged in',
+        accountAndDevice: {
+          accountNumber: '1234123412341234',
+          device: {
+            id: '1',
+            name: 'Test',
+            created: new Date(),
+          },
+        },
+      },
+    });
+  }
+
+  test('Should show a notice on the main view', async () => {
     await revokeDevice();
+
+    await expect(routes.main.selectors.mullvadSwitch()).toBeDisabled();
+    await expect(routes.main.selectors.selectLocationButton()).toBeDisabled();
+    await expect(routes.main.selectors.accountPill()).toHaveText('Log in');
   });
 
-  test.describe('Navigation from device revoked', () => {
+  test('Should warn that going to login unblocks the internet', async () => {
+    const warning = page.getByText('Going to login will unblock the Internet on this device.');
+
+    await revokeDevice();
+    await expect(warning).not.toBeVisible();
+
+    await util.ipc.tunnel[''].notify({ state: 'disconnecting', details: 'block' });
+    await expect(warning).toBeVisible();
+
+    await util.ipc.tunnel[''].notify({ state: 'disconnected', lockedDown: false });
+    await expect(warning).not.toBeVisible();
+  });
+
+  test.describe('Leaving device revoked', () => {
     test.beforeEach(async () => {
       await revokeDevice();
     });
 
-    test('Should navigate back to login view', async () => {
+    test('Should offer to log in after being logged out', async () => {
       await util.ipc.account.device.notify({
         type: 'logged out',
         deviceState: { type: 'logged out' },
       });
-      await routes.login.waitForRoute();
+      await expect(routes.main.getAccountNoticeTitle()).not.toBeVisible();
+      await expect(routes.main.selectors.loginRow()).toBeEnabled();
+      await routes.main.waitForRoute();
     });
 
-    test('Should navigate back to main view', async () => {
-      await util.ipc.account.device.notify({
-        type: 'logged in',
-        deviceState: {
-          type: 'logged in',
-          accountAndDevice: {
-            accountNumber: '1234123412341234',
-            device: {
-              id: '1',
-              name: 'Test',
-              created: new Date(),
-            },
-          },
-        },
-      });
+    test('Should be usable again after being logged in', async () => {
+      await login();
+      await expect(routes.main.getAccountNoticeTitle()).not.toBeVisible();
+      await expect(routes.main.selectors.mullvadSwitch()).toBeEnabled();
       await routes.main.waitForRoute();
+    });
+
+    test('Should end the session and open login', async () => {
+      await util.ipc.account.logout.handle();
+      await Promise.all([
+        util.ipc.tunnel.disconnect.expect(),
+        routes.main.selectors.goToLoginButton().click(),
+      ]);
+      await routes.login.waitForRoute();
     });
   });
 });

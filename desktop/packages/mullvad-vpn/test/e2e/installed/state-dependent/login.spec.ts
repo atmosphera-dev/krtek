@@ -27,6 +27,12 @@ test.afterAll(async () => {
   await util?.closePage();
 });
 
+test('App should open without a login', async () => {
+  await util.expectRoute(RoutePath.main);
+  await expect(routes.main.selectors.mullvadSwitch()).toBeDisabled();
+  await routes.main.gotoLogin();
+});
+
 test('App should fail to login', async () => {
   await util.expectRoute(RoutePath.login);
 
@@ -61,7 +67,8 @@ test('App should create account', async () => {
 
 test('App should become logged out', async () => {
   exec('mullvad account logout');
-  await util.expectRoute(RoutePath.login);
+  await util.expectRoute(RoutePath.main);
+  await routes.main.gotoLogin();
 });
 
 test('App should log in', async () => {
@@ -90,7 +97,8 @@ test('App should log out', async () => {
   await util.expectRoute(RoutePath.account);
 
   await page.getByText('Log out').click();
-  await util.expectRoute(RoutePath.login);
+  await util.expectRoute(RoutePath.main);
+  await routes.main.gotoLogin();
 
   const title = page.locator('h1');
   const subtitle = page.getByTestId('subtitle');
@@ -110,10 +118,9 @@ test('App should log in to expired account', async () => {
   await routes.login.fillAccountNumber(accountNumber);
 
   await routes.login.loginByPressingEnter();
-  await util.expectRoute(RoutePath.expired);
+  await util.expectRoute(RoutePath.main);
 
-  const outOfTimeTitle = page.getByTestId('title');
-  await expect(outOfTimeTitle).toHaveText('Out of time');
+  await expect(routes.main.getAccountNoticeTitle()).toHaveText('Out of time');
 
   execSync('mullvad account logout');
 });

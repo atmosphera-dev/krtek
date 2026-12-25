@@ -172,36 +172,31 @@ test.describe('Feature indicators', () => {
     }
   }
 
-  test('Should show no feature indicators when disconnected', async () => {
-    await expectFeatureIndicators([]);
-    await helpers.connectWithFeatures(undefined);
-
-    await expectFeatureIndicators([]);
-
-    const ellipsis = routes.main.selectors.moreFeatureIndicator();
-    await expect(ellipsis).not.toBeVisible();
-
-    await page.getByTestId('connection-panel-chevron').click();
-    await expect(ellipsis).not.toBeVisible();
-
-    await expectFeatureIndicators([]);
-    await page.getByTestId('connection-panel-chevron').click();
+  test('Should have nothing to open when disconnected', async () => {
+    const row = routes.main.selectors.activeFeaturesRow();
+    await expect(row).toBeVisible();
+    await expect(row).toBeDisabled();
   });
 
   test('Should show no feature indicators when connected with no active features', async () => {
     await helpers.connectWithFeatures(undefined);
-    await expectFeatureIndicators([]);
+    await expect(routes.main.selectors.activeFeaturesRow()).toContainText('None');
 
-    const ellipsis = routes.main.selectors.moreFeatureIndicator();
-    await expect(ellipsis).not.toBeVisible();
+    await routes.main.gotoActiveFeatures();
+    await expectFeatureIndicators([]);
   });
 
   test('Should show feature indicators when connected with active features', async () => {
     await helpers.connectWithFeatures([FeatureIndicator.daita, FeatureIndicator.quantumResistance]);
+    await expect(routes.main.selectors.activeFeaturesRow()).toContainText(
+      'DAITA, Quantum resistance',
+    );
+
+    await routes.main.gotoActiveFeatures();
     await expectFeatureIndicators(['DAITA', 'Quantum Resistance']);
   });
 
-  test('Should show a subset of feature indicators when connected with many active features', async () => {
+  test('Should show all feature indicators when connected with many active features', async () => {
     await helpers.connectWithFeatures([
       FeatureIndicator.daita,
       FeatureIndicator.udp2tcp,
@@ -214,11 +209,7 @@ test.describe('Feature indicators', () => {
       FeatureIndicator.multihop,
     ]);
 
-    const ellipsis = routes.main.selectors.moreFeatureIndicator();
-    await expect(ellipsis).toBeVisible();
-
-    await ellipsis.click();
-
+    await routes.main.gotoActiveFeatures();
     await expectFeatureIndicators([
       'DAITA',
       'Quantum resistance',
@@ -232,7 +223,19 @@ test.describe('Feature indicators', () => {
     ]);
   });
 
+  test('Should keep the feature indicators in place when disconnecting', async () => {
+    await helpers.connectWithFeatures([FeatureIndicator.daita, FeatureIndicator.multihop]);
+    await routes.main.gotoActiveFeatures();
+    await expectFeatureIndicators(['DAITA', 'Multihop']);
+
+    await helpers.disconnect();
+    await expect(routes.main.selectors.featureIndicator('DAITA')).toBeDisabled();
+    await expect(routes.main.selectors.featureIndicator('Multihop')).toBeDisabled();
+    await expectFeatureIndicators(['DAITA', 'Multihop']);
+  });
+
   const clickFeatureIndicator = async (featureIndicatorLabel: string, route: RoutePath) => {
+    await routes.main.gotoActiveFeatures();
     const indicator = routes.main.selectors.featureIndicator(featureIndicatorLabel);
     await expect(indicator).toBeVisible();
     await indicator.click();

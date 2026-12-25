@@ -374,14 +374,13 @@ export default class AppRenderer {
       initialState.navigationHistory.lastAction = 'POP';
       this.history = History.fromSavedHistory(initialState.navigationHistory);
     } else {
-      const loginState = this.reduxStore.getState().account.status;
-      const navigationBase = getNavigationBase(this.connectedToDaemon, loginState);
+      const navigationBase = getNavigationBase(this.connectedToDaemon);
       this.history = new History(navigationBase);
     }
 
     if (window.env.e2e) {
       // Make the current location available to the tests if running e2e tests
-      window.e2e = { location: this.history.location.pathname };
+      window.e2e = { ...window.e2e, location: this.history.location.pathname };
     }
   }
 
