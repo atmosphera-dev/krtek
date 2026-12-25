@@ -215,11 +215,11 @@ class Krtek:
         return self.mtu or (1420 if self.path == "direct" else 1320)
 
     def configure_interface(self):
-        if self.used_crate:
-            return  # The crate does it as soon as the interface appears.
         sh(f"ip link set {HOME_IFACE} mtu {self.home_mtu()} up")
         for address, prefix in zip(net.HOME_CLIENT, (32, 128)):
             sh(f"ip addr replace {address}/{prefix} dev {HOME_IFACE}")
+        if self.used_crate:
+            return  # The rest is the crate's.
         # Nothing may ask this interface for names or advertise on it.
         sh(f"sysctl -qw net.ipv6.conf.{HOME_IFACE}.accept_ra=0")
         for protocol in ("llmnr", "mdns"):

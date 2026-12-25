@@ -26,6 +26,8 @@ def rule_order():
     names = {str(KRTEK_TABLE): "krtek", str(MULLVAD_TABLE): "mullvad"}
     order = []
     for line in sh("ip -4 rule show").splitlines():
+        if any(mark in line for mark in net.KRTEK_MARK_RULES):
+            continue  # Krtek's own outer packets, one of them into Mullvad's table.
         if "suppress_prefixlength" in line:
             order.append("mullvad-main-without-default")
         else:

@@ -58,7 +58,8 @@ MULLVAD_EXCLUDED_CT_MARK = 0xF41
 
 # What `down` recognizes in the routing rules, and the forwarder's addresses.
 KRTEK_TABLES = (0x6B72,)
-KRTEK_RULES = tuple(f"lookup {table}" for table in KRTEK_TABLES) + ("fwmark 0x6b73", "fwmark 0x6b75", "fwmark 0x6b76")
+KRTEK_MARK_RULES = ("fwmark 0x6b73", "fwmark 0x6b75", "fwmark 0x6b76")
+KRTEK_RULES = tuple(f"lookup {table}" for table in KRTEK_TABLES) + KRTEK_MARK_RULES
 MULLVAD_RULES = ("0x6d6f6c65", "suppress_prefixlength 0")
 FORWARDER4, FORWARDER6 = "127.0.10.53", "fd6b:7274:656b::53"
 
@@ -347,6 +348,7 @@ def up():
 
 def remove_leftovers():
     """Everything any question sets up, so that an interrupted run leaves nothing either."""
+    sh("pkill -KILL -x native-paths", check=False)
     files = list(pathlib.Path("/etc/NetworkManager/conf.d").glob("*-private-paths*.conf"))
     for path in files:
         path.unlink()

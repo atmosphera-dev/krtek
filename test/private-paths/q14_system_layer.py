@@ -14,6 +14,7 @@ QUESTION, TITLE = 14, "The system layer: interference, forwarding, clearing"
 HOMES = (net.HOME_DEVICE4, net.HOME_DEVICE6)
 TABLE = native.TABLE
 GUEST = "pp-guest"
+ROUTES = f"ip -4 route show table {native.ROUTES}; ip -6 route show table {native.ROUTES}"
 
 
 def system():
@@ -108,7 +109,8 @@ def interference(report, mullvad):
         krtek = Krtek()
         krtek.up()
         krtek.kill_engine()
-        right, flood = sh(f"nft list table {TABLE}"), Flood(4, *HOMES)
+        time.sleep(0.5)
+        right, routes, flood = sh(f"nft list table {TABLE}"), sh(ROUTES), Flood(4, *HOMES)
         time.sleep(1)
         management = sh("nft list table inet pp_management")
         krtek.system.statuses.clear()
@@ -116,9 +118,10 @@ def interference(report, mullvad):
         if name == "the whole ruleset is flushed":
             sh("nft -f -", stdin=management)  # The test network's own protection was in it.
         time.sleep(1)
-        restored = sh(f"nft list table {TABLE}", check=False) == right and rule_order()[:1] == ["krtek"]
+        restored = {"table": sh(f"nft list table {TABLE}", check=False) == right, "rules": rule_order()[:1] == ["krtek"],
+                    "routes": sh(ROUTES) == routes}
         client, found, told = flood.finish(), leaks(flood.since), [status for _, status in krtek.system.statuses]
-        report.expect(f"{name}: put back, and nothing for home elsewhere", restored and not found and client["sent"] > 100,
+        report.expect(f"{name}: put back, and nothing for home elsewhere", all(restored.values()) and not found and client["sent"] > 100,
                       restored=restored, leaks=found, client=client, status=told)
         if "route" not in name:
             report.expect(f"{name}: the status said so", any("NotApplied" in status for status in told)
@@ -160,10 +163,14 @@ def masquerade(on):
     """As Docker and libvirt do it."""
     sh("nft delete table inet pp_guest", check=False)
     if on:
-        sh("nft -f -", stdin="""table inet pp_guest { chain post { type nat hook postrouting priority srcnat;
-            ip saddr 172.30.0.0/24 oifname != "guest0" masquerade
-            ip6 saddr fd72:30::/64 oifname != "guest0" masquerade
-        } }""")
+        sh("nft -f -", stdin="""
+          table inet pp_guest {
+            chain post {
+              type nat hook postrouting priority srcnat; policy accept;
+              ip saddr 172.30.0.0/24 oifname != "guest0" masquerade
+              ip6 saddr fd72:30::/64 oifname != "guest0" masquerade
+            }
+          }""")
 
 
 def from_guest():

@@ -27,6 +27,7 @@ DIRECT_MARK = 0x6B76
 TABLE, ROUTES = "inet krtek-private", net.KRTEK_TABLES[0]
 MULLVAD_IFACE = "wg0-mullvad"
 REVISIONS = itertools.count(1)
+RUNNING = set()  # Whoever still runs would put back what a cleanup removes.
 
 
 def can_do(krtek):
@@ -83,6 +84,7 @@ class System:
         self.answers, self.statuses = queue.Queue(), []
         self.lock, self.state = threading.RLock(), None
         threading.Thread(target=self._read, daemon=True).start()
+        RUNNING.add(self)
 
     def _read(self):
         for line in self.process.stdout:
@@ -122,6 +124,7 @@ class System:
         with self.lock:
             self.process.kill()
             self.process.wait()
+        RUNNING.discard(self)
 
 
 def switch_off(krtek):
@@ -158,6 +161,8 @@ def clear(krtek):
         krtek.system.kill()
         krtek.system = None
     else:
+        for system in list(RUNNING):
+            system.kill()
         sh(f"{PROGRAM} clear")
         sh(f"{HOOK} '{{\"interface\": null, \"carrier\": null}}'")
     left = leftovers()
