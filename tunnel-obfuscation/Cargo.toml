@@ -22,6 +22,7 @@ name = "multiplexer_throughput"
 async-trait = { workspace = true }
 blake2 = { workspace = true }
 bytes = { workspace = true }
+chacha20 = "0.9.1"
 fearless_simd = "1.0.0"
 fearless_simd_macros = "0.1.0"
 futures = { workspace = true }
@@ -39,6 +40,7 @@ udp-over-tcp = { workspace = true }
 
 [dev-dependencies]
 criterion = { version = "0.7.0", features = ["async_tokio", "html_reports"] }
+hex.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]
