@@ -34,6 +34,7 @@ test.describe('Launch', () => {
     test('Should say why the daemon does not start when Mullvad VPN is running', async () => {
       await util.ipc.daemon.mullvadRunning.notify(true);
       await expect(routes.launch.selectors.mullvadRunningText()).toBeVisible();
+      await expect(page.getByText('mullvad lockdown-mode set off')).toBeVisible();
       await expect(routes.launch.selectors.defaultFooterText()).not.toBeVisible();
 
       await util.ipc.daemon.mullvadRunning.notify(false);

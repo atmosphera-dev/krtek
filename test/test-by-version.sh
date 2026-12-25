@@ -3,7 +3,7 @@
 set -eu
 
 usage() {
-    echo "This script downloads and tests the given app version from the build repositories."
+    echo "This script tests the given app version, and downloads it from Krtek's releases if needed."
     echo
     echo "Required environment variables:"
     echo "  - TEST_OS: Name of the VM configuration to use. List available configurations with 'cargo run --bin test-manager config vm list'"
@@ -37,10 +37,12 @@ fi
 
 if [[ -z "${APP_VERSION+x}" ]]; then
     echo "'APP_VERSION' not set, using latest build from the list of GitHub releases:"
-    print_available_releases
-    echo "For a full list of available releases you can choose from, see the stable build repository: $BUILD_RELEASE_REPOSITORY"
-    echo "and the dev build repository: $BUILD_DEV_REPOSITORY"
-    APP_VERSION=$LATEST_STABLE_RELEASE
+    print_available_releases "$TEST_OS"
+    APP_VERSION=$(latest_stable_release "$TEST_OS")
+    if [[ -z "$APP_VERSION" ]]; then
+        echo "Krtek has no release for $TEST_OS yet, set 'APP_VERSION' to the version of your own build" 1>&2
+        exit 1
+    fi
 fi
 
 echo "**********************************"

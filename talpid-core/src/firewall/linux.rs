@@ -7,8 +7,9 @@ use nftnl::{
     nft_expr, table,
 };
 use std::{
+    collections::HashSet,
     env,
-    ffi::CStr,
+    ffi::{CStr, CString},
     fs, io,
     net::{IpAddr, Ipv4Addr},
     sync::LazyLock,
@@ -60,7 +61,7 @@ pub enum Error {
 
 /// TODO(linus): This crate is not supposed to be Mullvad-aware. So at some point this should be
 /// replaced by allowing the table name to be configured from the public API of this crate.
-const TABLE_NAME: &CStr = c"mullvad";
+const TABLE_NAME: &CStr = c"krtek";
 const IN_CHAIN_NAME: &CStr = c"input";
 const OUT_CHAIN_NAME: &CStr = c"output";
 const FORWARD_CHAIN_NAME: &CStr = c"forward";
@@ -224,7 +225,12 @@ impl Firewall {
         Ok(())
     }
 
-    fn verify_tables(&self, expected_tables: &[&CStr]) -> Result<()> {
+    /// Whether there is an nftables table with this name, no matter who made it.
+    pub fn table_exists(name: &CStr) -> Result<bool> {
+        Ok(Self::table_names()?.contains(name))
+    }
+
+    fn table_names() -> Result<HashSet<CString>> {
         let socket = mnl::Socket::new(mnl::Bus::Netfilter).map_err(Error::NetlinkOpenError)?;
         let portid = socket.portid();
         let seq = 1;
@@ -234,7 +240,7 @@ impl Firewall {
             .send(&get_tables_msg)
             .map_err(Error::NetlinkSendError)?;
 
-        let mut table_set = std::collections::HashSet::new();
+        let mut table_set = HashSet::new();
         let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
 
         // Process acknowledgment messages from netfilter.
@@ -247,6 +253,11 @@ impl Firewall {
             mnl::cb_run2(message, seq, portid, table::get_tables_cb, &mut table_set)
                 .map_err(Error::ProcessNetlinkError)?;
         }
+        Ok(table_set)
+    }
+
+    fn verify_tables(&self, expected_tables: &[&CStr]) -> Result<()> {
+        let table_set = Self::table_names()?;
 
         for expected_table in expected_tables {
             if !table_set.contains(*expected_table) {
@@ -1187,4 +1198,15 @@ fn lock_down_arp_ignore_sysctl() -> io::Result<()> {
         _ => log::trace!("Not locking down arp_ignore since it is set to {current_arp_ignore}"),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TABLE_NAME;
+
+    /// Mullvad VPN can be installed too. Changing its table would open or block its firewall.
+    #[test]
+    fn the_table_is_not_mullvads() {
+        assert_ne!(TABLE_NAME, c"mullvad");
+    }
 }

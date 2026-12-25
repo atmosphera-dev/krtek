@@ -46,10 +46,6 @@ pub enum Error {
     #[error("This command cannot be run if the daemon is active")]
     DaemonIsRunning,
 
-    #[cfg(target_os = "linux")]
-    #[error("Leaving the firewall alone, since the rules may belong to Mullvad VPN")]
-    MullvadOwnsFirewall,
-
     #[error("Firewall error")]
     FirewallError(#[source] firewall::Error),
 
@@ -237,14 +233,6 @@ async fn reset_firewall() -> Result<(), Error> {
     // Ensure that the daemon isn't running
     if MullvadProxyClient::new().await.is_ok() {
         return Err(Error::DaemonIsRunning);
-    }
-
-    // Mullvad VPN uses the same firewall table
-    #[cfg(target_os = "linux")]
-    if mullvad_daemon::mullvad_service::is_running()
-        || !mullvad_daemon::mullvad_service::krtek_owns_firewall()
-    {
-        return Err(Error::MullvadOwnsFirewall);
     }
 
     Firewall::new(
