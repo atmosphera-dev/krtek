@@ -103,6 +103,37 @@ class AutoSwitchWireGuardScreenTest {
     }
 
     @Test
+    fun activeAutoSwitchWithoutLocationWarnsAndOffersTheRequest() = composeExtension.use {
+        val missing = mutableStateOf(true)
+        var requests = 0
+        val conditional =
+            profile.copy(conditions = HomeConditions(enabled = true, ssids = listOf(wifi)))
+        setContentWithTheme {
+            LocalNetworkSharingScreen(
+                state =
+                    LocalNetworkSharingUiState(
+                            false,
+                            policy = LocalNetworkAccess(homeTunnels = listOf(conditional)),
+                        )
+                        .toLc(),
+                onBackClick = {},
+                onLocalNetworkSharingEnable = {},
+                page = PolicySettingsPage.WireGuard,
+                homeLocationMissing = missing.value,
+                onRequestHomeLocation = { requests++ },
+            )
+        }
+        onNodeWithText("Needs location access").performScrollTo().assertExists()
+        onNodeWithTag("home_conditions_allow_location").performScrollTo().performClick()
+        runOnIdle {
+            assertEquals(1, requests)
+            missing.value = false
+        }
+        onNodeWithText("Needs location access").assertDoesNotExist()
+        onNodeWithTag("home_conditions_allow_location").assertDoesNotExist()
+    }
+
+    @Test
     fun offersLocationOnlyForDraftSsidsAndKeepsTheCidrShortcutUsable() = composeExtension.use {
         val draft = mutableStateOf(HomeConditionsDraft(HomeConditions(enabled = true)))
         val status =

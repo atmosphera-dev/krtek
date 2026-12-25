@@ -303,6 +303,25 @@ class LocalRuleViewModelTest {
     }
 
     @Test
+    fun `should ask for wifi access when turning on local rules that name a wifi`() = runTest {
+        coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+        val rule =
+            checkNotNull(
+                LocalRuleDraft(
+                        java.util.UUID.randomUUID().toString(),
+                        addresses = "10.0.0.0/8",
+                        wifiNames = listOf(LocalWifiDraft("Office")),
+                    )
+                    .rule()
+            )
+        publishPolicy(LocalNetworkAccess(rules = listOf(rule)))
+        viewModel.uiSideEffect.test {
+            viewModel.setPolicyEnabled(true)
+            assertEquals(LocalNetworkSharingSideEffect.RequestLocalAccess(true), awaitItem())
+        }
+    }
+
+    @Test
     fun `should compare current policy when toggling and never request location`() = runTest {
         coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
         viewModel.setPolicyEnabled(true)

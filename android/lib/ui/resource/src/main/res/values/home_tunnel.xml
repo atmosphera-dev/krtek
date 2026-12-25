@@ -6,4 +6,5 @@
     <string name="home_tunnel_cellular">cellular</string>
     <string name="home_tunnel_waiting_for_network">Waiting for network</string>
     <string name="home_tunnel_unknown_network">Could not check this network</string>
+    <string name="home_tunnel_location_missing">Auto-switch needs location access</string>
 </resources>

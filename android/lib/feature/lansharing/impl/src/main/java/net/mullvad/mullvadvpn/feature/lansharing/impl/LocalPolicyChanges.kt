@@ -13,6 +13,9 @@ internal class LocalPolicyChanges(
     private val scope: CoroutineScope,
     private val saving: MutableStateFlow<Boolean>,
     private val error: MutableStateFlow<Int?>,
+    private val onSaved: suspend (before: LocalNetworkAccess, after: LocalNetworkAccess) -> Unit =
+        { _, _ ->
+        },
     private val editorOpen: () -> Boolean,
 ) {
     /** If the caller has already checked the policy, pass that same snapshot as [current]. */
@@ -33,7 +36,13 @@ internal class LocalPolicyChanges(
             save {
                 settingsRepository
                     .setLocalNetworkAccess(replacement, expected = current)
-                    .fold({ error.value = it.message() }, { onEditorSaved?.invoke() })
+                    .fold(
+                        { error.value = it.message() },
+                        {
+                            onEditorSaved?.invoke()
+                            onSaved(current, replacement)
+                        },
+                    )
             }
         }
     }

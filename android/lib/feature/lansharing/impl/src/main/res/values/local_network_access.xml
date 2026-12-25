@@ -105,6 +105,7 @@
     type it in.</string>
     <string name="local_access_wifi_limit">Remove a Wi-Fi name before adding another.</string>
     <string name="local_access_retry">Allow access</string>
+    <string name="local_access_location_needed">Location access needed</string>
     <string name="local_access_fine_title">Allow precise location?</string>
     <string name="local_access_fine_help">Android needs precise location access to read Wi-Fi
     names. %s uses the name only to check your rules.</string>

@@ -70,6 +70,7 @@ class LocalNetworkSharingViewModel(
             viewModelScope,
             saving,
             error,
+            { before, after -> accessRequestFor(before, after)?.let { effects.send(it) } },
             { editorOpen },
         )
 
