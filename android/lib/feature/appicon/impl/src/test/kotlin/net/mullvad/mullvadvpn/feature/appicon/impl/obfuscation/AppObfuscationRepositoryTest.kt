@@ -42,7 +42,8 @@ class AppObfuscationRepositoryTest {
         mockkConstructor(ComponentName::class)
         AppObfuscation.entries.forEach {
             every {
-                constructedWith<ComponentName>(EqMatcher(PACKAGE), EqMatcher(it.className)).className
+                constructedWith<ComponentName>(EqMatcher(PACKAGE), EqMatcher(it.className))
+                    .className
             } returns it.className
         }
     }
