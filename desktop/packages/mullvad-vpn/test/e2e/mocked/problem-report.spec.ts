@@ -11,7 +11,7 @@ let page: Page;
 let util: MockedTestUtils;
 
 test.describe('Problem report', () => {
-  test.beforeAll(async () => {
+  test.beforeEach(async () => {
     ({ page, util } = await startMockedApp());
     await util.expectRoute(RoutePath.main);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -20,20 +20,22 @@ test.describe('Problem report', () => {
     await util.expectRoute(RoutePath.problemReport);
   });
 
-  test.afterAll(async () => {
+  test.afterEach(async () => {
     await util?.closePage();
   });
 
-  test('Should only be possible to review a message which is not empty', async () => {
-    const reviewButton = page.getByRole('button', { name: 'Review issue' });
-    await expect(reviewButton).toBeDisabled();
+  const messageInput = () => page.getByRole('textbox', { name: 'What happened?' });
+  const reviewButton = () => page.getByRole('button', { name: 'Review issue' });
 
-    await page.getByRole('textbox', { name: 'What happened?' }).fill(MESSAGE);
-    await expect(reviewButton).toBeEnabled();
+  test('Should only be possible to review a message which is not empty', async () => {
+    await expect(reviewButton()).toBeDisabled();
+    await messageInput().fill(MESSAGE);
+    await expect(reviewButton()).toBeEnabled();
   });
 
   test('Should open exactly the reviewed text as a Krtek issue', async () => {
-    await page.getByRole('button', { name: 'Review issue' }).click();
+    await messageInput().fill(MESSAGE);
+    await reviewButton().click();
     const reviewedText = await page.getByRole('textbox', { name: 'Report a problem' }).inputValue();
     expect(reviewedText).toContain(MESSAGE);
     expect(reviewedText).toContain('App version: ');
@@ -48,7 +50,9 @@ test.describe('Problem report', () => {
   });
 
   test('Should keep the message when going back to edit it', async () => {
+    await messageInput().fill(MESSAGE);
+    await reviewButton().click();
     await page.getByRole('button', { name: 'Edit message' }).click();
-    await expect(page.getByRole('textbox', { name: 'What happened?' })).toHaveValue(MESSAGE);
+    await expect(messageInput()).toHaveValue(MESSAGE);
   });
 });
