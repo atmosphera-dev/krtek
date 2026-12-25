@@ -64,6 +64,73 @@ V3 = Settings(
         "max_handshake_attempts=15-20",
     ),
 )
+# What the client imports in cases 11 to 13, in the form of Amnezia's templates.
+IMPORT_CONNECTION = """
+[Peer]
+PublicKey = {server_public_key}
+PresharedKey = {preshared_key}
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = {endpoint}
+"""
+IMPORT_INTERFACE = """[Interface]
+Address = 10.12.34.56/32, fd00:1234::56/128
+DNS = $PRIMARY_DNS, $SECONDARY_DNS
+PrivateKey = {client_key}
+"""
+IMPORT_I1 = (
+    "I1 = <r 2><b 0x858000010001000000000669636c6f756403636f6d"
+    "0000010001c00c000100010000105a00044d583737>\n"
+)
+IMPORTS = {
+    # AmneziaWG 1.0
+    "11": IMPORT_INTERFACE + """Jc = 4
+Jmin = 10
+Jmax = 50
+S1 = 15
+S2 = 33
+H1 = 1000001
+H2 = 1000002
+H3 = 1000003
+H4 = 1000004
+I1 =
+I2 =
+""" + IMPORT_CONNECTION + "PersistentKeepalive = 25\n",
+    # AmneziaWG 2.0
+    "12": IMPORT_INTERFACE + """Jc = 4
+Jmin = 10
+Jmax = 50
+S1 = 15
+S2 = 33
+S3 = 47
+S4 = 16
+H1 = 100000-199999
+H2 = 200000-299999
+H3 = 300000-399999
+H4 = 400000-499999
+""" + IMPORT_I1 + "HeaderProtectionKey =\nRekeyTimeout =\n" + IMPORT_CONNECTION + "PersistentKeepalive =\n",
+    # AmneziaWG 3.1
+    "13": IMPORT_INTERFACE + """Jc = 5
+Jmin = 10
+Jmax = 50
+S1 = 12
+S2 = 12
+S3 = 12
+S4 = 12
+H1 = 1
+H2 = 2
+H3 = 3
+H4 = 4
+""" + IMPORT_I1 + """HeaderProtectionKey = {header_key}
+ContentPaddingAddition = 10-100
+RekeyAfterTime = 100-120
+RekeyTimeout = 3-7
+RejectAfterTime = 150-180
+KeepaliveTimeout = 5-15
+MaxHandshakeAttempts = 15-20
+RandomTrailers = on
+DisableCookies = on
+""" + IMPORT_CONNECTION + "PersistentKeepalive = 25-35\n",
+}
 CASES = {
     "1": V1,
     "2": replace(V1, i1=True),
@@ -80,6 +147,9 @@ CASES = {
         s=(12, 12, 12, 12), protected=True, trailers=True, server=("keepalive_timeout=1",)
     ),
     "10": V3,
+    "11": replace(V1, junk=(4, 10, 50)),
+    "12": Settings(s=(15, 33, 47, 16), h=RANGED_H, i1=True, junk=(4, 10, 50)),
+    "13": V3,
 }
 
 
@@ -91,7 +161,7 @@ def client_settings(case):
     return settings
 
 
-def server_frame(case, private_key, client_public_key, header_key):
+def server_frame(case, private_key, client_public_key, header_key, preshared_key):
     settings = CASES[case]
     lines = ["set=1", f"private_key={private_key.hex()}", f"listen_port={PORT}",
              "replace_peers=true"]
@@ -103,9 +173,17 @@ def server_frame(case, private_key, client_public_key, header_key):
     if settings.trailers:
         lines.append("random_trailers=1")
     lines += settings.server
-    lines += [f"public_key={client_public_key.hex()}", "replace_allowed_ips=true"]
+    lines.append(f"public_key={client_public_key.hex()}")
+    if case in IMPORTS:
+        lines.append(f"preshared_key={preshared_key.hex()}")
+    lines.append("replace_allowed_ips=true")
     lines += [f"allowed_ip={address}" for address in ALLOWED_IPS]
     return "\n".join(lines) + "\n\n"
+
+
+def client_config(case, endpoint, **keys):
+    """The configuration file a user would import, in the form of Amnezia's templates."""
+    return IMPORTS[case].format(endpoint=endpoint, **keys)
 
 
 def read_key(path):
@@ -341,11 +419,11 @@ def check(case, datagrams, key):
     kinds = [(classify(d.payload, settings, key), d) for d in wire]
     sent = [(kind, d) for kind, d in kinds if d.from_client]
     received = [(kind, d) for kind, d in kinds if not d.from_client]
-    if case in ("1", "2", "3", "4"):
+    if case in ("1", "2", "3", "4", *IMPORTS):
         check_tunnel(sent, received, settings)
     if case == "3":
         check_full_size(wire)
-    if case in ("4", "10"):
+    if case in ("4", "10", "13"):
         check_no_wireguard_type(wire)
     if case == "5":
         check_server_rekey(kinds)
@@ -377,16 +455,28 @@ def main():
         if name == "configure":
             command.add_argument("--private-key", required=True)
             command.add_argument("--client-public-key", required=True)
+            command.add_argument("--preshared-key", required=True)
         else:
             command.add_argument("capture")
+    client = commands.add_parser("client-config")
+    client.add_argument("case", choices=IMPORTS)
+    for name in ("client-key", "server-public-key", "header-key", "preshared-key", "endpoint"):
+        client.add_argument(f"--{name}", required=True)
     commands.add_parser("echo").add_argument("ready")
     options = parser.parse_args()
     if options.command == "echo":
         echo(options.ready)
+    if options.command == "client-config":
+        print(client_config(options.case, options.endpoint, **{
+            name: base64.b64encode(read_key(getattr(options, name))).decode()
+            for name in ("client_key", "server_public_key", "header_key", "preshared_key")
+        }), end="")
+        return
     header_key = read_key(options.header_key)
     if options.command == "configure":
         configure(server_frame(options.case, read_key(options.private_key),
-                               read_key(options.client_public_key), header_key))
+                               read_key(options.client_public_key), header_key,
+                               read_key(options.preshared_key)))
     else:
         try:
             datagrams = complete(parse_capture(Path(options.capture).read_bytes()))

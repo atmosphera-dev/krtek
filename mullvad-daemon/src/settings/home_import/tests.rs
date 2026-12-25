@@ -734,6 +734,40 @@ mod amnezia_templates {
     }
 }
 
+/// Import the configuration of `test/scripts/amneziawg_peer.sh` and write what a client gets back
+/// after saving it. The engine's reference test connects with exactly these values.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires a configuration from test/scripts/amneziawg_peer.sh"]
+async fn import_amneziawg_reference_config() {
+    use crate::settings::home_tunnel::runtime_parts;
+    use talpid_types::net::wireguard::PrivateKey;
+
+    let base64 = |key: &[u8; 32]| PrivateKey::from(*key).to_base64();
+    let path = |name| std::env::var_os(name).expect("run this test through amneziawg_peer.sh");
+    let wire = std::fs::read_to_string(path("KRTEK_AWG_CONFIG")).unwrap();
+    let (tunnel, credentials) = imported_and_reloaded(&wire).await;
+    let parts = runtime_parts(&credentials, &tunnel.addresses, tunnel.amnezia.as_ref()).unwrap();
+    let (config, header_key) = parts.amnezia.unwrap();
+    let mut lines = vec![
+        format!("endpoint={}:{}", tunnel.endpoint_host, tunnel.endpoint_port),
+        format!("private_key={}", parts.private_key.to_base64()),
+        format!("public_key={}", base64(&tunnel.peer_public_key)),
+        format!("preshared_key={}", base64(parts.psk.unwrap().as_bytes())),
+        format!("ipv4={}", parts.assigned.ipv4.unwrap()),
+        format!("ipv6={}", parts.assigned.ipv6.unwrap()),
+    ];
+    if let Some(header_key) = header_key {
+        lines.push(format!("header_key={}", base64(header_key.as_bytes())));
+    }
+    if let Some(seconds) = tunnel.persistent_keepalive {
+        lines.push(format!("keepalive={seconds}"));
+    }
+    assert_eq!(tunnel.mtu, None);
+    lines.push(format!("parameters\n{}", config.to_text()));
+    std::fs::write(path("KRTEK_AWG_IMPORTED"), lines.join("\n")).unwrap();
+}
+
 /// Import a configuration, save it, and read it back from the disk and the key store.
 #[cfg(target_os = "linux")]
 async fn imported_and_reloaded(wire: &str) -> (HomeTunnel, Credentials) {
