@@ -222,6 +222,10 @@ export const findLayoutProblems = (page: Page) =>
       if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
         continue;
       }
+      // The slides of a carousel are next to each other, and all but one of them are hidden.
+      if (element.closest('[data-carousel-slide][aria-hidden="true"]')) {
+        continue;
+      }
 
       const style = getComputedStyle(element);
       const box = element.getBoundingClientRect();
@@ -235,7 +239,8 @@ export const findLayoutProblems = (page: Page) =>
         }
       }
 
-      const scrolls = style.overflowX === 'auto' || style.overflowX === 'scroll';
+      const isCarousel = element.querySelector(':scope > [data-carousel-slide]') !== null;
+      const scrolls = !isCarousel && (style.overflowX === 'auto' || style.overflowX === 'scroll');
       if (scrolls && element.scrollWidth > element.clientWidth) {
         problems.add(`${describe(element)} scrolls sideways`);
       }
