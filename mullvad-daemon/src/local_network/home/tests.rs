@@ -311,6 +311,7 @@ fn profile(secret: u128) -> HomeTunnel {
         mtu: None,
         dns_servers: vec![],
         secret_ref: Uuid::from_u128(secret),
+        amnezia: None,
     }
 }
 

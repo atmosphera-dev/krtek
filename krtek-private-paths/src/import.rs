@@ -233,6 +233,7 @@ impl Fields {
                 mtu: self.mtu,
                 dns_servers: self.dns_servers,
                 secret_ref: Uuid::nil(),
+                amnezia: None,
             },
             dns_search: self.dns_search,
             ignored: self.ignored,

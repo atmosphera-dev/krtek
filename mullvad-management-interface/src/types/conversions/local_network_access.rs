@@ -202,6 +202,7 @@ impl TryFrom<proto::HomeTunnel> for HomeTunnel {
                 &tunnel.secret_ref,
                 "invalid Home credential reference",
             )?,
+            amnezia: None,
         })
     }
 }
@@ -761,6 +762,7 @@ mod tests {
             mtu: None,
             dns_servers: vec![],
             secret_ref: "00000000-0000-0000-0000-000000000047".parse().unwrap(),
+            amnezia: None,
         });
         for (enabled, local_rule_id, profile_id) in [
             (false, None, None),

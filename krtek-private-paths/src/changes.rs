@@ -103,6 +103,7 @@ pub fn deletable_profile(
 mod tests {
     use super::*;
     use crate::fixtures::home_profile;
+    use mullvad_types::settings::local_network_access::home_tunnel::HomeAmnezia;
 
     fn with_tunnel() -> LocalNetworkAccess {
         LocalNetworkAccess {
@@ -137,6 +138,41 @@ mod tests {
         ));
         changed.secret_ref = Uuid::new_v4();
         assert!(!allows_policy_update(&[current], &[changed], true));
+    }
+
+    #[test]
+    fn policy_edits_cannot_add_change_or_remove_amnezia_settings() {
+        let with = |parameters: &str, header_protection| {
+            let mut policy = with_tunnel();
+            policy.home_tunnels[0].amnezia = Some(HomeAmnezia {
+                parameters: parameters.into(),
+                header_protection,
+            });
+            policy
+        };
+        let plain = with_tunnel();
+        let saved = with("S1 = 12\nS2 = 12\nS3 = 12\nS4 = 12\n", false);
+        let other = with("S1 = 13\nS2 = 12\nS3 = 12\nS4 = 12\n", false);
+        let with_key = with("S1 = 12\nS2 = 12\nS3 = 12\nS4 = 12\n", true);
+        for (current, next) in [
+            (&plain, &saved),
+            (&saved, &plain),
+            (&saved, &other),
+            (&saved, &with_key),
+        ] {
+            assert_eq!(
+                replace_policy(current, next.clone(), Some(current)),
+                Err(home_tunnel::PolicyError::CredentialOwnerRequired.into())
+            );
+        }
+
+        let mut on = saved.clone();
+        on.home_tunnels[0].enabled = true;
+        let next = replace_policy(&saved, on.clone(), Some(&saved)).unwrap();
+        assert_eq!(next, on);
+        let imported = plain.home_tunnels[0].clone();
+        let next = import_candidate(&saved, &saved, imported, None).unwrap();
+        assert_eq!(next.home_tunnels[0].amnezia, None);
     }
 
     #[test]

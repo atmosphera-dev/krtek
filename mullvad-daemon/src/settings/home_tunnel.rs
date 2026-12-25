@@ -417,6 +417,7 @@ mod tests {
             mtu: None,
             dns_servers: vec![],
             secret_ref: Uuid::nil(),
+            amnezia: None,
         }
     }
 
@@ -506,6 +507,66 @@ mod tests {
         // A confirmation uses the daemon's post-normalization snapshot,
         // not the replacement payload (e.g. relative DNS suffixes).
         settings.local_network_access.clone()
+    }
+
+    /// Written by the last version without AmneziaWG settings, with every field of that time.
+    const PLAIN_SETTINGS: &str = include_str!("home_tunnel/plain_wireguard_settings.json");
+
+    #[test]
+    fn settings_from_before_amnezia_load_and_save_unchanged() {
+        let settings = SettingsPersister::load_from_bytes(PLAIN_SETTINGS.as_bytes()).unwrap();
+        let policy = &settings.local_network_access;
+        assert_eq!(policy.validate(), Ok(()));
+        assert!(policy.home_tunnels[0].enabled);
+        assert_eq!(policy.home_tunnels[0].amnezia, None);
+        let stored: serde_json::Value = serde_json::from_str(PLAIN_SETTINGS).unwrap();
+        assert_eq!(
+            serde_json::to_value(policy).unwrap(),
+            stored["local_network_access"]
+        );
+        // Other systems have settings of their own, and the file is from Linux.
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            serde_json::to_string_pretty(&settings).unwrap(),
+            PLAIN_SETTINGS
+        );
+    }
+
+    #[tokio::test]
+    async fn broken_amnezia_settings_keep_every_other_setting() {
+        let original = SettingsPersister::load_from_bytes(PLAIN_SETTINGS.as_bytes()).unwrap();
+        for broken in [
+            serde_json::json!({ "parameters": "Jc = broken", "header_protection": false }),
+            serde_json::json!({ "parameters": "Later = 1", "header_protection": true }),
+            serde_json::json!({ "later": 1 }),
+        ] {
+            let work = TestSettingsDir::new();
+            let mut stored: serde_json::Value = serde_json::from_str(PLAIN_SETTINGS).unwrap();
+            stored["local_network_access"]["home_tunnels"][0]["amnezia"] = broken;
+            let bytes = serde_json::to_vec(&stored).unwrap();
+            tokio::fs::write(work.0.join("settings.json"), bytes)
+                .await
+                .unwrap();
+
+            let settings = SettingsPersister::load(&work.0).await;
+            let policy = &settings.local_network_access;
+            assert_eq!(
+                policy.validate(),
+                Err(LocalPolicyError::HomeTunnel(PolicyError::InvalidAmnezia))
+            );
+            assert_eq!(policy.validate_local_rules(), Ok(()));
+            let mut rest = settings.settings.clone();
+            assert!(
+                rest.local_network_access.home_tunnels[0]
+                    .amnezia
+                    .take()
+                    .is_some()
+            );
+            // Loading itself manages these two on some platforms and versions.
+            rest.auto_connect = original.auto_connect;
+            rest.show_beta_releases = original.show_beta_releases;
+            assert_eq!(rest, original);
+        }
     }
 
     #[tokio::test]

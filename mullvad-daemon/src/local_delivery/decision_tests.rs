@@ -64,6 +64,7 @@ fn decision_policy(local: bool, wireguard_range: bool, wireguard_on: bool) -> Lo
         mtu: None,
         dns_servers: vec![],
         secret_ref: uuid::Uuid::from_u128(3),
+        amnezia: None,
     }];
     assert!(policy.validate().is_ok());
     policy

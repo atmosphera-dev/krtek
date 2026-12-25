@@ -17,5 +17,6 @@ pub(crate) fn home_profile(enabled: bool) -> HomeTunnel {
         mtu: None,
         dns_servers: vec![],
         secret_ref: Uuid::from_u128(2),
+        amnezia: None,
     }
 }

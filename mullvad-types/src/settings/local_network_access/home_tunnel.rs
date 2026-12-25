@@ -12,6 +12,7 @@ use std::{
     fmt,
     net::{IpAddr, Ipv4Addr},
 };
+use talpid_types::net::amnezia::AmneziaConfig;
 use uuid::Uuid;
 
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
@@ -32,6 +33,47 @@ pub struct HomeTunnel {
     pub mtu: Option<u16>,
     pub dns_servers: Vec<IpAddr>,
     pub secret_ref: Uuid,
+    /// `None` is a plain WireGuard tunnel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amnezia: Option<HomeAmnezia>,
+}
+
+/// The AmneziaWG settings of a tunnel. Its header protection key is stored with the other keys.
+///
+/// The parameters are text, because one unreadable typed value would reset all settings when
+/// they are loaded. Text always loads, and text that cannot be read refuses only the tunnel.
+#[derive(Clone, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct HomeAmnezia {
+    pub parameters: String,
+    /// Whether the stored keys include a header protection key.
+    pub header_protection: bool,
+}
+
+impl fmt::Debug for HomeAmnezia {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("HomeAmnezia(redacted)")
+    }
+}
+
+impl HomeAmnezia {
+    /// `None` if the settings are those of plain WireGuard.
+    pub fn new(config: &AmneziaConfig, header_protection: bool) -> Option<Self> {
+        (header_protection || *config != AmneziaConfig::default()).then(|| Self {
+            parameters: config.to_text(),
+            header_protection,
+        })
+    }
+
+    /// Read and check the parameters. Defaults are refused too: they would make this a plain
+    /// WireGuard tunnel, which is never stored this way.
+    pub fn config(&self) -> Result<AmneziaConfig, PolicyError> {
+        AmneziaConfig::from_text(&self.parameters)
+            .ok()
+            .filter(|config| config.validate(self.header_protection).is_ok())
+            .filter(|config| *config != AmneziaConfig::default())
+            .ok_or(PolicyError::InvalidAmnezia)
+    }
 }
 
 impl fmt::Debug for HomeTunnel {
@@ -270,6 +312,8 @@ pub enum PolicyError {
     CredentialOwnerRequired,
     #[error("Home tunnel conditions must be valid, unique and nonempty when enabled")]
     InvalidConditions,
+    #[error("Home AmneziaWG settings are invalid")]
+    InvalidAmnezia,
 }
 
 pub(super) fn validate(
@@ -282,6 +326,9 @@ pub(super) fn validate(
     for tunnel in tunnels {
         if !tunnel.conditions.valid() {
             return Err(PolicyError::InvalidConditions);
+        }
+        if let Some(amnezia) = &tunnel.amnezia {
+            amnezia.config()?;
         }
         for route in &tunnel.routed_prefixes {
             if route.ip() != route.network() || route.prefix() == 0 {
@@ -323,6 +370,7 @@ mod tests {
             mtu: None,
             dns_servers: vec![],
             secret_ref: Uuid::new_v4(),
+            amnezia: None,
         }
     }
 
@@ -358,6 +406,74 @@ mod tests {
             serde_json::from_value::<HomeTunnel>(stored).unwrap(),
             profile
         );
+    }
+
+    fn amnezia() -> HomeAmnezia {
+        HomeAmnezia {
+            parameters: "Jc = 4\nJmin = 10\nJmax = 50\nS1 = 15\n".into(),
+            header_protection: false,
+        }
+    }
+
+    #[test]
+    fn plain_profiles_store_nothing_new_and_amnezia_settings_round_trip() {
+        let mut profile = profile();
+        let plain = serde_json::to_value(&profile).unwrap();
+        assert!(plain.get("amnezia").is_none());
+        assert_eq!(
+            serde_json::from_value::<HomeTunnel>(plain).unwrap(),
+            profile
+        );
+        profile.amnezia = Some(amnezia());
+        let stored = serde_json::to_value(&profile).unwrap();
+        assert_eq!(
+            serde_json::from_value::<HomeTunnel>(stored).unwrap(),
+            profile
+        );
+    }
+
+    #[test]
+    fn amnezia_settings_keep_the_exact_config_and_plain_ones_are_none() {
+        let config = amnezia().config().unwrap();
+        assert_eq!(HomeAmnezia::new(&config, false), Some(amnezia()));
+        assert_eq!(HomeAmnezia::new(&AmneziaConfig::default(), false), None);
+        // A header key alone is never dropped, even though it needs padding to be valid.
+        let key_only = HomeAmnezia::new(&AmneziaConfig::default(), true).unwrap();
+        assert!(key_only.header_protection);
+        assert_eq!(key_only.config().err(), Some(PolicyError::InvalidAmnezia));
+    }
+
+    #[test]
+    fn unreadable_amnezia_settings_refuse_the_tunnel_without_showing_values() {
+        let with_key = HomeAmnezia {
+            header_protection: true,
+            ..amnezia()
+        };
+        let text = |parameters: &str| HomeAmnezia {
+            parameters: parameters.into(),
+            header_protection: false,
+        };
+        for refused in [
+            text(""),
+            text("H1 = 1\n"),
+            text("Jc = 4711x\n"),
+            text("Later = 4711\n"),
+            text("Jmin = 4711\n"),
+            with_key,
+        ] {
+            let mut policy = LocalNetworkAccess {
+                home_tunnels: vec![profile()],
+                ..LocalNetworkAccess::default()
+            };
+            assert_eq!(policy.validate(), Ok(()));
+            policy.home_tunnels[0].amnezia = Some(refused);
+            let error = policy.validate().unwrap_err();
+            assert_eq!(error, PolicyError::InvalidAmnezia.into());
+            assert_eq!(policy.validate_local_rules(), Ok(()));
+            let shown = format!("{error} {error:?} {:?}", policy.home_tunnels[0].amnezia);
+            assert!(!shown.contains("4711"));
+        }
+        assert_eq!(format!("{:?}", amnezia()), "HomeAmnezia(redacted)");
     }
 
     fn configured_conditions() -> HomeConditions {
