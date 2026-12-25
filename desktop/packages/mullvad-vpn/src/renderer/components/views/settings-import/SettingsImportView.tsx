@@ -188,10 +188,7 @@ export function SettingsImportView() {
             <Button.Text>{messages.pgettext('settings-import', 'Clear all overrides')}</Button.Text>
           </Button>
         </PageFooter>
-        <StatusDialog
-          variant="warning"
-          open={clearDialogOpen}
-          onOpenChange={setClearDialogOpen}>
+        <StatusDialog variant="warning" open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
           <StatusDialog.Title>
             {messages.pgettext('settings-import', 'Clear all overrides?')}
           </StatusDialog.Title>

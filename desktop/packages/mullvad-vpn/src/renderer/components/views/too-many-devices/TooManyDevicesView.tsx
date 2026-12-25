@@ -62,10 +62,7 @@ export function TooManyDevicesView() {
                         {title}
                       </Text>
                       <Text variant="labelTiny" color="whiteAlpha60">
-                        <SteadyText
-                          shown={devices.length === 5 ? 0 : 1}
-                          texts={getSubtitles()}
-                        />
+                        <SteadyText shown={devices.length === 5 ? 0 : 1} texts={getSubtitles()} />
                       </Text>
                     </FlexColumn>
                     <DeviceList devices={devices} />

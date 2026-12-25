@@ -27,10 +27,6 @@ export const StyledContainer = styled(Flex)<{ $horizontalMargin: string; $page: 
 export function Container({ horizontalMargin, ...props }: ContainerProps) {
   const spacing = spacings[horizontalMargin];
   return (
-    <StyledContainer
-      $horizontalMargin={spacing}
-      $page={horizontalMargin !== 'small'}
-      {...props}
-    />
+    <StyledContainer $horizontalMargin={spacing} $page={horizontalMargin !== 'small'} {...props} />
   );
 }

@@ -218,7 +218,7 @@ export const findLayoutProblems = (page: Page) =>
     };
 
     let contents = 0;
-    for (const element of column.querySelectorAll<HTMLElement>('*')) {
+    for (const element of Array.from(column.querySelectorAll('*'))) {
       if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
         continue;
       }
