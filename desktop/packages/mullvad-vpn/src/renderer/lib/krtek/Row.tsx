@@ -108,6 +108,11 @@ export function RowContent({
   );
 }
 
+// The drawing starts a third into the icon. A long title can use that space, a value keeps the gap.
+const StyledChevron = styled(MaterialIcon)<{ $besideValue: boolean }>((props) => ({
+  marginLeft: props.$besideValue ? 0 : '-6px',
+}));
+
 export interface ActionRowProps extends Pick<React.AriaAttributes, 'aria-label'> {
   icon?: MaterialIconName;
   title: string;
@@ -144,7 +149,13 @@ export function ActionRow({
             {value}
           </StyledValue>
         )}
-        {opensPage && <MaterialIcon name="keyboard-arrow-right" color={colors.chevron} />}
+        {opensPage && (
+          <StyledChevron
+            name="keyboard-arrow-right"
+            color={colors.chevron}
+            $besideValue={value !== undefined}
+          />
+        )}
       </RowContent>
     </StyledRowButton>
   );
