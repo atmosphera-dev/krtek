@@ -286,8 +286,9 @@ async fn bounded<T>(future: impl Future<Output = T>) -> T {
         .expect("the policy did not get there")
 }
 
-/// Let the worker run until it waits. The tests using this have no key read in
-/// progress, so everything it can do happens on this thread.
+/// Let the worker run until it waits. This does not wait for a key read on
+/// another thread, so a test that expects none also has to compare the full
+/// event list after its next change.
 async fn settle() {
     for _ in 0..64 {
         tokio::task::yield_now().await;
@@ -980,6 +981,7 @@ async fn home_worker_missing_key_is_reported_and_waits_for_a_change() {
         "a change clears the old failure"
     );
     harness.world.wait_for(Spawned(2, None)).await;
+    assert_eq!(harness.world.take(), [Published, Read(2), Spawned(2, None)]);
     harness.policy.revoke();
     bounded(worker).await.unwrap().unwrap();
 }
