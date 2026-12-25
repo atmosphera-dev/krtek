@@ -6,9 +6,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_FRAMEWORK_ROOT="$SCRIPT_DIR/../.."
 REPO_ROOT="$TEST_FRAMEWORK_ROOT/.."
 
-export BUILD_RELEASE_REPOSITORY="https://releases.mullvad.net/desktop/releases"
-export BUILD_DEV_REPOSITORY="https://releases.mullvad.net/desktop/builds"
-
 function executable_not_found_in_dist_error {
     1>&2 echo "Executable \"$1\" not found in specified dist dir. Exiting."
     exit 1
@@ -24,40 +21,36 @@ KRTEK_RELEASES_API="https://api.github.com/repos/atmosphera-dev/krtek/releases?p
 commit=$(git rev-parse HEAD^\{commit\})
 commit=${commit:0:6}
 
-# Prints a line with version, download URL and "stable" or "beta" for each of Krtek's releases which
-# has a package for the OS $1, newest first. Goes by the packages, since Android's releases are in the
-# same list.
-function list_released_packages {
+function get_krtek_releases {
+    if ! curl -sf "$KRTEK_RELEASES_API"; then
+        echo "Failed to get the list of releases from $KRTEK_RELEASES_API" 1>&2
+        return 1
+    fi
+}
+
+# Prints the versions of Krtek's releases which have a package for the OS $1, newest first. Goes by
+# the packages, since Android's releases are in the same list. With "stable" as $2, leaves out betas.
+function print_available_releases {
     local os=$1
+    local kind=${2:-any}
     local suffix
     suffix=$(get_app_filename "" "$os") || return 1
     suffix=${suffix#Krtek-}
 
     local releases
-    if ! releases=$(curl -sf "$KRTEK_RELEASES_API"); then
-        echo "Failed to get the list of releases from $KRTEK_RELEASES_API" 1>&2
-        return 1
-    fi
-
-    jq -r --arg suffix "$suffix" '.[]
-        | (if .prerelease then "beta" else "stable" end) as $kind
-        | .assets[]
-        | (.name | capture("^Krtek-(?<version>[0-9.]+(-beta[0-9]+)?)" + $suffix + "$").version) as $version
-        | "\($version) \(.browser_download_url) \($kind)"' <<<"$releases"
+    releases=$(get_krtek_releases) || return 1
+    jq -r --arg suffix "$suffix" --arg kind "$kind" '.[]
+        | select($kind == "any" or (.prerelease | not))
+        | .assets[].name
+        | capture("^Krtek-(?<version>[0-9.]+(-beta[0-9]+)?)" + $suffix + "$").version' <<<"$releases"
 }
 
 # Prints the version of Krtek's latest stable release with a package for the OS $1, or nothing if
 # there is none yet.
 function latest_stable_release {
-    local packages
-    packages=$(list_released_packages "$1") || return 1
-    awk '$3 == "stable" && !found++ { print $1 }' <<<"$packages"
-}
-
-function print_available_releases {
-    local packages
-    packages=$(list_released_packages "$1") || return 1
-    awk '{ print $1 }' <<<"$packages"
+    local versions
+    versions=$(print_available_releases "$1" stable) || return 1
+    echo "${versions%%$'\n'*}"
 }
 
 function get_package_dir {
@@ -306,57 +299,43 @@ function build_current_version {
     fi
 }
 
-function download_app_package {
-    local version=$1
-    local os=$2
-
-    local filename
-    filename=$(get_app_filename "$version" "$os")
+# Download the file $1 from Krtek's releases, unless it is in the package folder already. Builds
+# without a release have to be put there first.
+function download_released_file {
+    local filename=$1
 
     local package_dir
     package_dir=$(get_package_dir)
-    if [[ ! -f "$package_dir/$filename" ]]; then
-        local packages url
-        packages=$(list_released_packages "$os") || exit 1
-        url=$(awk -v version="$version" '$1 == version { print $2 }' <<<"$packages")
-        if [[ -z "$url" ]]; then
-            echo "Krtek has no release $version for $os. Put your own build at $package_dir/$filename" 1>&2
-            exit 1
-        fi
-        echo "Downloading build for $version ($os) from $url"
-        if ! curl -sfL -o "$package_dir/$filename" "$url"; then
-            echo "Failed to download package from $url (hint: build may not exist, check the url)" 1>&2
-            exit 1
-        fi
-    else
-        echo "App package for version $version ($os) already exists at $package_dir/$filename, skipping download"
+    if [[ -f "$package_dir/$filename" ]]; then
+        echo "$package_dir/$filename already exists, skipping download"
+        return
     fi
+
+    local releases url
+    releases=$(get_krtek_releases) || exit 1
+    url=$(jq -r --arg name "$filename" \
+        'first(.[].assets[] | select(.name == $name) | .browser_download_url)' <<<"$releases")
+    if [[ -z "$url" ]]; then
+        echo "No Krtek release has $filename. Put your own build at $package_dir/$filename" 1>&2
+        exit 1
+    fi
+    echo "Downloading $url"
+    if ! curl -sfL -o "$package_dir/$filename" "$url"; then
+        echo "Failed to download $url" 1>&2
+        exit 1
+    fi
+}
+
+function download_app_package {
+    local filename
+    filename=$(get_app_filename "$1" "$2")
+    download_released_file "$filename"
 }
 
 function download_e2e_executable {
     local version=${1:?Error: version not set}
     local os=${2:?Error: os not set}
-    local package_repo
-
-    if is_dev_version "$version"; then
-        package_repo="${BUILD_DEV_REPOSITORY}"
-    else
-        package_repo="${BUILD_RELEASE_REPOSITORY}"
-    fi
-
     local filename
     filename=$(get_e2e_filename "$version" "$os")
-    local url="${package_repo}/$version/additional-files/$filename"
-
-    local package_dir
-    package_dir=$(get_package_dir)
-    if [[ ! -f "$package_dir/$filename" ]]; then
-        echo "Downloading e2e executable for $version ($os) from $url"
-        if ! curl -sf -o "$package_dir/$filename" "$url"; then
-            echo "Failed to download package from $url (hint: build may not exist, check the url)" 1>&2
-            exit 1
-        fi
-    else
-        echo "GUI e2e executable for version $version ($os) already exists at $package_dir/$filename, skipping download"
-    fi
+    download_released_file "$filename"
 }
