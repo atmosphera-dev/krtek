@@ -20,7 +20,7 @@ const StyledBody = styled.main({
   flexDirection: 'column',
   flex: 1,
   gap: '16px',
-  padding: '4px 24px 16px 8px',
+  padding: '4px var(--page-margin-right) 16px var(--page-margin-left)',
 });
 
 const StyledFooter = styled.footer({
@@ -28,7 +28,7 @@ const StyledFooter = styled.footer({
   flexDirection: 'column',
   flex: 'none',
   gap: '8px',
-  margin: '0 24px 0 8px',
+  margin: '0 var(--page-margin-right) 0 var(--page-margin-left)',
   padding: '12px 0',
   borderTop: `1px solid ${colors.edge}`,
 });

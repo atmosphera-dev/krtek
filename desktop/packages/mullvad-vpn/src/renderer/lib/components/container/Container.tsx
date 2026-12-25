@@ -10,8 +10,8 @@ export type ContainerProps = FlexProps & {
 };
 
 // The margins of a page are not the same on both sides: the status column on the left has a padding of
-// its own, and on the right there is room for the scrollbar. `View` sets them, outside of a view and
-// in another container they are the same.
+// its own, and on the right there is room for the scrollbar. `shell/layout.ts` sets them. Outside
+// of the shell and in another container they are the same.
 export const StyledContainer = styled(Flex)<{ $horizontalMargin: string; $page: boolean }>`
   ${({ $horizontalMargin, $page }) => css`
     margin-left: ${$page ? `var(--page-margin-left, ${$horizontalMargin})` : $horizontalMargin};
