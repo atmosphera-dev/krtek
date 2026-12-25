@@ -15,6 +15,10 @@ export const PanelGroup = styled.div({
   borderRadius: krtekRadius.group,
   backgroundColor: colors.panel,
 
+  '&:empty': {
+    display: 'none',
+  },
+
   '& > * + *': {
     borderTop: `1px solid ${colors.edge}`,
   },

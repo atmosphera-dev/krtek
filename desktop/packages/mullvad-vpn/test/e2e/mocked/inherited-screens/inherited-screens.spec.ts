@@ -195,5 +195,9 @@ test.describe('Inherited screens stay in place', () => {
     await expect(continueButton).toBeEnabled();
     expect([await getTop(continueButton), await getTop(firstDevice)]).toEqual(tops);
     await capture('640x480-too-many-devices-removed');
+
+    // There is also a Back button next to the one that continues.
+    await page.getByTestId('back-button').click();
+    await util.expectRoute(RoutePath.login);
   });
 });
