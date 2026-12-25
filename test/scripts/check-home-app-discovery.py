@@ -3,7 +3,6 @@
 
 import os
 from pathlib import Path
-import re
 import shlex
 import subprocess
 import tempfile
@@ -17,10 +16,10 @@ HOME_FIXTURE = 'net.mullvad.mullvadvpn.talpid.HomeTunnelInstrumentedTest'
 class HomeDiscovery(unittest.TestCase):
     def test_gradle_app_discovery_excludes_home_fixture(self):
         gradle = (ROOT / 'android/app/build.gradle.kts').read_text()
-        match = re.search(r'testInstrumentationRunnerArguments\["notClass"\]\s*=\s*("[^"]+"(?:\s*\+\s*"[^"]+")*)', gradle)
-        self.assertIsNotNone(match)
-        exclusions = ''.join(re.findall(r'"([^"]+)"', match[1])).split(',')
-        self.assertIn(HOME_FIXTURE, exclusions)
+        self.assertRegex(gradle, r'testInstrumentationRunnerArguments\["notClass"\]\s*=\s*'
+                                 r'file\("[^"]*/config/staged-instrumented-tests\.txt"\)')
+        staged = (ROOT / 'android/config/staged-instrumented-tests.txt').read_text().split()
+        self.assertIn(HOME_FIXTURE, staged)
 
     def test_shell_app_discovery_excludes_home_fixture(self):
         with tempfile.TemporaryDirectory() as scratch:

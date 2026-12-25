@@ -58,6 +58,17 @@ describe('History', () => {
     expect(history.length).to.equal(6);
   });
 
+  it('should forget locations but stay where it is', () => {
+    history.forget((pathname) => pathname === SECOND_PATH || pathname === FOURTH_PATH);
+    expect(history.location.pathname).to.equal(FOURTH_PATH);
+    expect(history.length).to.equal(4);
+
+    history.pop();
+    expect(history.location.pathname).to.equal(THIRD_PATH);
+    history.pop();
+    expect(history.location.pathname).to.equal(FIRST_PATH);
+  });
+
   it('should go backward to base path', () => {
     history.pop(true);
     expect(history.location.pathname).to.equal(BASE_PATH);

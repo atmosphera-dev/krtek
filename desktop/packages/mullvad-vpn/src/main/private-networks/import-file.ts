@@ -22,6 +22,10 @@ export async function readImportFile(
 ): Promise<Result<Uint8Array, ImportError>> {
   let contents: Buffer | undefined;
   try {
+    // Opening a pipe or a device could wait forever.
+    if (!(await fs.stat(path)).isFile()) {
+      return { type: 'error', error: 'file-unreadable' };
+    }
     contents = await readAtMost(path, MAX_PICTURE_BYTES + 1);
     if (!isPicture(contents)) {
       return contents.length > maxImportBytes

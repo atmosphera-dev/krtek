@@ -32,8 +32,11 @@ export function parsePingOutput(succeeded: boolean, output: string): PingProbe {
   if (succeeded && latency !== undefined) {
     return { outcome: 'reply', sent: true, latencyMs: Number(latency) };
   }
-  const sent = /\b1 packets? transmitted\b|\bSent = 1\b/.test(output);
-  const unreachable = /unreachable|not permitted|no route|network is down/i.test(output);
+  // Windows translates its counts as well: "Gesendet = 1, Empfangen = 0, Verloren = 1".
+  const sent = /\b1 packets? transmitted\b|= 1\b[^=\d]+= \d+\b[^=\d]+= \d+\b/.test(output);
+  // It also counts a router's refusal as a reply, only without a time.
+  const unreachable =
+    succeeded || /unreachable|not permitted|no route|network is down/i.test(output);
   return { outcome: unreachable || !sent ? 'unreachable' : 'timeout', sent };
 }
 

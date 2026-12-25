@@ -8,13 +8,16 @@ import {
   NotificationActionWrapper,
   useInAppNotification,
 } from '../../../components/NotificationArea';
-import { NotificationIndicator } from '../../../components/NotificationBanner';
+import {
+  NOTIFICATION_AREA_ID,
+  NotificationIndicator,
+} from '../../../components/NotificationBanner';
 import { NotificationSubtitle } from '../../../components/NotificationSubtitle';
-import { useAppContext } from '../../../context';
 import { colors, krtekType } from '../../../lib/foundations';
 import { useHistory } from '../../../lib/history';
 import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
 import { MaterialIcon } from '../../../lib/krtek';
+import { useLeaveRemovedDevice } from '../../mullvad-access';
 import { useHomeState } from '../hooks';
 import { getNotice, getTrafficNoteLabel } from '../utils';
 import { NoticeBox, noticeTextStyles } from './NoticeBox';
@@ -105,6 +108,7 @@ function Notice() {
       return (
         <>
           <StyledBlockedReason
+            id={NOTIFICATION_AREA_ID}
             subtitle={notification?.subtitle}
             data-testid="notificationSubTitle"
           />
@@ -125,13 +129,7 @@ function Notice() {
 }
 
 function DeviceRemovedNotice({ unblocks }: { unblocks: boolean }) {
-  const history = useHistory();
-  const { leaveRevokedDevice } = useAppContext();
-
-  const [goToLogin, leaving] = useExclusiveTask(async () => {
-    await leaveRevokedDevice();
-    history.push(RoutePath.login);
-  });
+  const [goToLogin, leaving] = useExclusiveTask(useLeaveRemovedDevice());
 
   return (
     <NoticeBox

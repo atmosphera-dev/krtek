@@ -8,13 +8,16 @@ import { readImportFile, readImportText } from '../../../src/main/private-networ
 import { parsePingOutput, ping, pingCommand } from '../../../src/main/private-networks/ping';
 import type { PrivateNetworksRpc } from '../../../src/main/private-networks/rpc';
 import {
+  DnsCheckResult,
   ImportSource,
   LocalNetworkStatus,
   maxImportBytes,
+  PingProbe,
   PrivateNetworkSupport,
+  ToolRouteResult,
   WireGuardStatus,
 } from '../../../src/shared/private-networks/types';
-import { deferred, importPreview } from './fixtures';
+import { deferred, importPreview, toolRoute } from './fixtures';
 
 type Handler = (argument: unknown) => Promise<unknown>;
 const { handlers } = vi.hoisted(() => ({ handlers: new Map<string, unknown>() }));
@@ -69,12 +72,15 @@ function createRpc(change: Partial<PrivateNetworksRpc> = {}): PrivateNetworksRpc
   };
 }
 
+const reply: PingProbe = { outcome: 'reply', sent: true, latencyMs: 1 };
+
 function create(change: Partial<PrivateNetworksRpc> = {}) {
   const notify = vi.fn();
+  const sendPing = vi.fn(() => Promise.resolve(reply));
   const rpc = createRpc(change);
-  const privateNetworks = new PrivateNetworks(rpc, () => undefined, notify);
+  const privateNetworks = new PrivateNetworks(rpc, () => undefined, notify, sendPing);
   privateNetworks.registerIpcListeners();
-  return { privateNetworks, rpc, notify };
+  return { privateNetworks, rpc, notify, sendPing };
 }
 
 describe('Status of one daemon connection', () => {
@@ -161,6 +167,30 @@ describe('Status of one daemon connection', () => {
     await call('handleInspectPingRoute', '10.0.0.1');
     expect(privateNetworks.state.support).toEqual({ ...supported, dnsCheck: 'unsupported' });
   });
+
+  it('should keep what a real call showed when the first questions come back later', async () => {
+    const asked = deferred<PrivateNetworkSupport>();
+    const { privateNetworks } = create({
+      getSupport: () => asked.promise,
+      runDnsCheck: () => Promise.resolve({ type: 'success', value: [] }),
+    });
+    const connected = privateNetworks.onDaemonConnected();
+    await call('handleRunDnsCheck', 'nas.home');
+    asked.resolve({ ...supported, dnsCheck: 'unknown' });
+    await connected;
+    expect(privateNetworks.state.support).toEqual(supported);
+  });
+
+  it('should not learn from a call that a former daemon answers', async () => {
+    const answer = deferred<DnsCheckResult>();
+    const { privateNetworks } = create({ runDnsCheck: () => answer.promise });
+    await privateNetworks.onDaemonConnected();
+    const checked = call('handleRunDnsCheck', 'nas.home');
+    privateNetworks.onDaemonDisconnected();
+    answer.resolve({ type: 'error', error: 'unsupported' });
+    expect(await checked).toEqual({ type: 'error', error: 'unsupported' });
+    expect(privateNetworks.state.support.dnsCheck).toBe('unknown');
+  });
 });
 
 describe('Import contents', () => {
@@ -217,6 +247,21 @@ describe('Import contents', () => {
     expect(await preview('\ud800')).toEqual({ type: 'error', error: 'invalid-input' });
     expect(rpc.previewImport).not.toHaveBeenCalled();
     expect(readImportText('x'.repeat(maxImportBytes)).type).toBe('success');
+  });
+
+  it('should not touch a file or keys for a daemon that can not import', async () => {
+    const { privateNetworks, rpc } = create({
+      getSupport: () => Promise.resolve({ ...supported, importTunnel: 'unsupported' }),
+    });
+    await privateNetworks.onDaemonConnected();
+    const missing = { type: 'file', path: path.join(directory, 'missing.conf') };
+    for (const source of [missing, { type: 'text', text: canary }]) {
+      expect(await call('handlePreviewImport', source)).toEqual({
+        type: 'error',
+        error: 'unsupported',
+      });
+    }
+    expect(rpc.previewImport).not.toHaveBeenCalled();
   });
 
   it('should read files up to the limit', async () => {
@@ -281,6 +326,47 @@ describe('Ping', () => {
       outcome: 'unreachable',
       sent: false,
     });
+  });
+
+  it('should understand Windows in any language', () => {
+    const counts = (received: number) =>
+      `Pakete: Gesendet = 1, Empfangen = ${received}, Verloren = ${1 - received}`;
+    expect(parsePingOutput(false, `Zeitueberschreitung.\n${counts(0)}\n(100% Verlust)`)).toEqual({
+      outcome: 'timeout',
+      sent: true,
+    });
+    expect(parsePingOutput(true, `Zielhost nicht erreichbar.\n${counts(1)}`)).toEqual({
+      outcome: 'unreachable',
+      sent: true,
+    });
+    expect(parsePingOutput(false, 'Ping-Anforderung konnte Host nicht finden.')).toEqual({
+      outcome: 'unreachable',
+      sent: false,
+    });
+  });
+
+  it('should check the route again right before sending', async () => {
+    const inspectPingRoute = vi.fn<PrivateNetworksRpc['inspectPingRoute']>();
+    const { sendPing } = create({ inspectPingRoute });
+    const blocked = toolRoute({ kind: 'blocked' });
+    inspectPingRoute.mockResolvedValueOnce({ type: 'success', value: blocked });
+    inspectPingRoute.mockResolvedValueOnce({ type: 'error', error: 'unsupported' });
+    const nothing = { outcome: 'unreachable', sent: false };
+    expect(await call('handlePing', '10.0.0.1')).toEqual(nothing);
+    expect(await call('handlePing', '10.0.0.1')).toEqual(nothing);
+    expect(sendPing).not.toHaveBeenCalled();
+    inspectPingRoute.mockResolvedValueOnce({ type: 'success', value: toolRoute() });
+    expect(await call('handlePing', '10.0.0.1')).toEqual(reply);
+  });
+
+  it('should not send a ping on the word of a former daemon', async () => {
+    const answer = deferred<ToolRouteResult>();
+    const { privateNetworks, sendPing } = create({ inspectPingRoute: () => answer.promise });
+    const pinged = call('handlePing', '10.0.0.1');
+    privateNetworks.onDaemonDisconnected();
+    answer.resolve({ type: 'success', value: toolRoute() });
+    expect(await pinged).toEqual({ outcome: 'unreachable', sent: false });
+    expect(sendPing).not.toHaveBeenCalled();
   });
 
   it('should not start a program for anything but an address', async () => {

@@ -79,6 +79,17 @@ export class ImportSession extends Observable<ImportState> {
     }
   };
 
+  /** Resolves to false if no file was chosen, or if the user left while choosing. */
+  public previewFile = async (chooseFile: () => Promise<string | undefined>): Promise<boolean> => {
+    const attempt = this.attempt;
+    const path = await chooseFile();
+    if (path === undefined || attempt !== this.attempt) {
+      return false;
+    }
+    await this.preview({ type: 'file', path });
+    return true;
+  };
+
   public setRanges = (ranges: Row[]) => this.edit({ ranges });
 
   /** Turning it off keeps what was filled in, for turning it on again. */

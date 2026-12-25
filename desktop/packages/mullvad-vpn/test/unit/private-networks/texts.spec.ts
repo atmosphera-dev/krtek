@@ -297,6 +297,7 @@ describe('Tool texts', () => {
   it('should summarize a ping', () => {
     expect(millisecondsText(21.64, 'en')).toBe('21.6 ms');
     expect(millisecondsText(24, 'en')).toBe('24 ms');
+    expect(millisecondsText(14.2, 'sv-rö')).toBe('14,2 ms');
     expect(pingProbeText({ outcome: 'timeout', sent: true })).toEqual({
       text: 'Timeout',
       error: true,

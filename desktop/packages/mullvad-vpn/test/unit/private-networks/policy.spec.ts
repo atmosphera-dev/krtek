@@ -51,6 +51,8 @@ describe('Local network settings', () => {
     expect(policyCondition(undefined)).toBe('loading');
     expect(policyCondition('unreadable')).toBe('unreadable');
     expect(policyCondition(localNetworkAccess())).toBe('ready');
+    const tunnels = [wireGuardTunnel(), wireGuardTunnel({ id: otherRuleId })];
+    expect(policyCondition(localNetworkAccess({ tunnels, splitDns }))).toBe('invalid');
     expect(policyCondition(localNetworkAccess({ splitDns }))).toBe('split-dns-invalid');
     expect(policyCondition(localNetworkAccess({ splitDns, rules: [rule, rule] }))).toBe('invalid');
   });

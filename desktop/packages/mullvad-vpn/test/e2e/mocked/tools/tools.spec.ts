@@ -128,7 +128,10 @@ test.describe('Ping', () => {
     test(`Should keep the button in place while it runs in the ${name} window`, async () => {
       await helpers.setWindowSize(size);
       await util.ipc.tools.inspectPingRoute.handle({ type: 'success', value: wireGuardRoute });
-      const buttonBox = async () => (await action().boundingBox())!;
+      const buttonBox = async () => {
+        await helpers.waitForTransitions();
+        return (await action().boundingBox())!;
+      };
       const expected = await buttonBox();
 
       await target().fill('not an address!');

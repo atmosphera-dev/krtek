@@ -33,13 +33,15 @@ test.describe('Settings overview', () => {
     await util?.closePage();
   });
 
-  const measureRows = () =>
-    page.evaluate(() =>
+  const measureRows = async () => {
+    await helpers.waitForTransitions();
+    return page.evaluate(() =>
       Array.from(document.querySelectorAll('[data-testid^="settings-row-"]')).map((row) => {
         const { x, y, width, height } = row.getBoundingClientRect();
         return { id: row.getAttribute('data-testid'), x, y, width, height };
       }),
     );
+  };
 
   const saveTunnel = async (change: Partial<WireGuardTunnel>) => {
     const { localNetworkAccess } = await getSettings(page);
@@ -202,6 +204,7 @@ test.describe('Settings overview', () => {
     await quitButton().click();
     await expect(page.getByTestId('page-column').getByRole('alert')).not.toBeEmpty();
     await expect(quitButton()).toBeEnabled();
+    await helpers.waitForTransitions();
     expect(await quitButton().boundingBox()).toEqual(before);
     expect(await app.evaluate(() => 'hasQuit' in globalThis)).toBe(false);
   });
@@ -236,7 +239,17 @@ test.describe('Auto-connect and Lockdown mode', () => {
     await helpers.setAccount('logged-out');
     await expect(autoConnect()).toBeDisabled();
     await expect(lockdownMode()).toBeEnabled();
+    await helpers.waitForTransitions();
     expect(await lockdownMode().boundingBox()).toEqual(before);
+  });
+
+  test('Should be where the notice about Lockdown mode leads', async () => {
+    await page.keyboard.press('Escape');
+    await util.expectRoute(RoutePath.settings);
+    await util.ipc.tunnel[''].notify({ state: 'disconnected', lockedDown: true });
+    await page.getByTestId('notice-slot').getByRole('link', { name: 'Lockdown mode' }).click();
+    await util.expectRoute(RoutePath.autoConnect);
+    await expect(lockdownMode()).toBeVisible();
   });
 
   test('Should ask before turning on Lockdown mode, also without an account', async () => {
