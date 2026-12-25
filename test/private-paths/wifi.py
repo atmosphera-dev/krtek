@@ -46,6 +46,127 @@ def start():
     return radios[-1][1]
 
 
+# For Q12. Network A has two access points, so that one can move inside it. The other network
+# offers its own name on one radio and A's name, with the same password, on another.
+LAB = {
+    "a1": ("pp-wifi-a", "HomeNet"), "a2": ("pp-wifi-a", "HomeNet"),
+    "b": ("pp-wifi-b", "CafeNet"), "twin": ("pp-wifi-b", "HomeNet"),
+}
+BRIDGES = {"pp-wifi-a": "02:aa:00:00:00:01", "pp-wifi-b": "02:bb:00:00:00:01"}
+RANGE6, GATEWAY6, DEVICE6, STATION6 = "fd07::/64", "fd07::1", "fd07::20", "fd07::100"
+
+
+class Lab:
+    """The access points of LAB, both networks bridged, and a station without a network manager."""
+
+    def __init__(self):
+        stop_supplicants()
+        sh("systemctl start NetworkManager")
+        sh(f"modprobe mac80211_hwsim radios={len(LAB) + 1}")
+        time.sleep(1)
+        radios = [radio(number) for number in range(len(LAB) + 1)]
+        for name, address in BRIDGES.items():
+            sh(f"ip netns add {name}")
+            ns(name, "ip link set lo up")
+            ns(name, f"ip link add br0 address {address} type bridge")
+            for host in (GATEWAY, DEVICE):
+                ns(name, f"ip addr add {host}/24 dev br0")
+            for host in (GATEWAY6, DEVICE6):
+                ns(name, f"ip addr add {host}/64 dev br0 nodad")
+            ns(name, "ip link set br0 up")
+        self.devices, self.addresses = {}, {}
+        for (key, (name, ssid)), (phy, device) in zip(LAB.items(), radios):
+            sh(f"nmcli device set {device} managed no", check=False)
+            self.addresses[key] = sh(f"cat /sys/class/net/{device}/address")
+            sh(f"iw phy {phy} set netns name {name}")
+            self.devices[key] = device
+            self.start_access_point(key)
+        for name in BRIDGES:
+            echoes = " ".join(f"--echo {host}" for host in (GATEWAY, DEVICE, GATEWAY6, DEVICE6))
+            sh(f"systemd-run --quiet --collect -p NetworkNamespacePath=/run/netns/{name} --unit={name}"
+               f" python3 {net.HERE}/node.py {name} {LOGS}/{name}.jsonl {echoes}")
+        self.phy, self.station = radios[-1]
+        self.start_station()
+
+    def start_access_point(self, key, address=None):
+        name, ssid = LAB[key]
+        device = self.devices[key]
+        if address:
+            ns(name, f"ip link set {device} down")
+            ns(name, f"ip link set {device} address {address}")
+        config = net.STATE / f"ap-{key}.conf"
+        config.write_text(
+            f"interface={device}\nbridge=br0\ndriver=nl80211\nhw_mode=g\nchannel=1\nssid={ssid}\n"
+            f"wpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase={PASSWORD}\n"
+        )
+        sh(f"systemd-run --quiet --collect -p NetworkNamespacePath=/run/netns/{name} --unit=pp-ap-{key} hostapd {config}")
+        wait_for(lambda: "type AP" in ns(name, f"iw dev {device} info", check=False), 10, f"access point {key}")
+
+    def stop_access_point(self, key):
+        sh(f"systemctl stop pp-ap-{key}", check=False)
+
+    def start_station(self):
+        sh(f"nmcli device set {self.station} managed no", check=False)
+        config = net.STATE / "supplicant.conf"
+        networks = "".join(f'network={{\n ssid="{ssid}"\n psk="{PASSWORD}"\n disabled=1\n bgscan=""\n}}\n' for ssid in ACCESS_POINTS.values())
+        config.write_text(f"ctrl_interface={net.STATE}/supplicant\n{networks}")
+        sh(f"systemd-run --quiet --collect --unit=pp-supplicant wpa_supplicant -i {self.station} -c {config}")
+        sh(f"ip link set {self.station} up")
+        sh(f"sysctl -qw net.ipv6.conf.{self.station}.accept_ra=0")
+        sh(f"ip addr replace {STATION}/24 dev {self.station}")
+        sh(f"ip -6 addr replace {STATION6}/64 dev {self.station} nodad")
+        wait_for(lambda: self.control("ping", check=False).endswith("PONG"), 10, "the supplicant")
+
+    def replace_interface(self):
+        """The same name on a new interface, as when a driver or iwd creates it again."""
+        sh("systemctl stop pp-supplicant")
+        sh(f"iw dev {self.station} del")
+        sh(f"iw phy {self.phy} interface add {self.station} type managed")
+        self.start_station()
+
+    def control(self, command, check=True):
+        return sh(f"wpa_cli -p {net.STATE}/supplicant -i {self.station} {command}", check)
+
+    def associated(self, key):
+        status = self.control("status", check=False).splitlines()
+        return f"bssid={self.addresses[key]}" in status and "wpa_state=COMPLETED" in status
+
+    def see(self, *keys):
+        """Scan until the supplicant knows these access points."""
+        def known():
+            results = self.control("scan_results", check=False)
+            if all(self.addresses[key] in results for key in keys):
+                return True
+            self.control("scan", check=False)
+            time.sleep(1)
+            return False
+        wait_for(known, 20, f"{keys} in the scan results")
+
+    def join(self, key):
+        """Start on this access point, whichever the supplicant picks first."""
+        self.see(key)
+        self.control(f"select_network {list(ACCESS_POINTS.values()).index(LAB[key][1])}")
+        wait_for(lambda: "wpa_state=COMPLETED" in self.control("status", check=False), 20, "any access point")
+        if not self.associated(key):
+            self.roam(key)
+
+    def roam(self, key):
+        """Move without leaving first. The supplicant goes where it is told, within one name."""
+        self.control(f"roam {self.addresses[key]}")
+        wait_for(lambda: self.associated(key), 10, f"the move to {key}")
+
+    def close(self):
+        stop_supplicants()
+        for key in LAB:
+            self.stop_access_point(key)
+        for name in BRIDGES:
+            sh(f"systemctl stop {name}", check=False)
+            sh(f"ip netns del {name}", check=False)
+        time.sleep(1)
+        sh("modprobe -r mac80211_hwsim", check=False)
+        sh("systemctl start NetworkManager", check=False)
+
+
 def stop_supplicants():
     """NetworkManager first: it starts its supplicant again over D-Bus. A leftover iwd
     would also take down the access points' radios, which it saw before they moved."""

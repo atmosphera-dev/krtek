@@ -64,6 +64,7 @@ so a leaked packet is visible after decryption instead of being dropped.
 | `forwarder.py` | Throwaway DNS forwarder |
 | `nl80211.py`, `kernel_events.py` | Read Wi-Fi names, associations and events from the kernel |
 | `wifi.py` | The simulated networks |
+| `gate.py`, `closer.bpf.c` | Tie a Local permission to one confirmed association (Q12) |
 | `test_units.py` | Unit tests |
 | `engine/` | One process with one or more GotaTun devices |
 | `qNN_*.py` | One question each |
