@@ -7,6 +7,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.InAppNotification
 import net.mullvad.mullvadvpn.lib.model.LatLong
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.LocationAccess
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 
 data class ConnectUiState(
@@ -25,6 +26,9 @@ data class ConnectUiState(
 
     val showLoading =
         tunnelState is TunnelState.Connecting || tunnelState is TunnelState.Disconnecting
+
+    internal fun withLocationAccess(access: LocationAccess): ConnectUiState =
+        copy(wireGuard = wireGuard.withLocationAccess(access))
 
     companion object {
         val INITIAL =
@@ -49,4 +53,12 @@ data class MainWireGuardState(
     val saving: Boolean = false,
     val lockdown: Boolean? = null,
     val network: HomeConditionNetwork? = null,
-)
+    val locationMissing: Boolean = false,
+) {
+    /** Only a tunnel that is on and compares Wi-Fi names is affected by missing access. */
+    internal fun withLocationAccess(access: LocationAccess): MainWireGuardState {
+        val tunnel = policy?.homeTunnels?.singleOrNull()
+        val needed = tunnel?.enabled == true && tunnel.conditions.usesWifiNames
+        return copy(locationMissing = needed && !access.wifiNames)
+    }
+}

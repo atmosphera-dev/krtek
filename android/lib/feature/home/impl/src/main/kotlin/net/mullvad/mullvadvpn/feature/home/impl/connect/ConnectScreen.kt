@@ -108,6 +108,7 @@ import net.mullvad.mullvadvpn.lib.common.compose.createOpenAccountPageHook
 import net.mullvad.mullvadvpn.lib.common.compose.dropUnlessResumed
 import net.mullvad.mullvadvpn.lib.common.compose.fallbackLatLong
 import net.mullvad.mullvadvpn.lib.common.compose.isTv
+import net.mullvad.mullvadvpn.lib.common.compose.rememberLocationAccess
 import net.mullvad.mullvadvpn.lib.common.compose.safeOpenUri
 import net.mullvad.mullvadvpn.lib.common.compose.showSnackbarImmediately
 import net.mullvad.mullvadvpn.lib.common.util.CreateVpnProfile
@@ -193,6 +194,7 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
     val connectViewModel: ConnectViewModel = koinViewModel()
 
     val state by connectViewModel.uiState.collectAsStateWithLifecycle()
+    val location by rememberLocationAccess()
 
     val context = LocalContext.current
 
@@ -321,7 +323,7 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
 
     CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
         ConnectScreen(
-            state = state,
+            state = state.withLocationAccess(location),
             snackbarHostState = snackbarHostState,
             onDisconnectClick = connectViewModel::onDisconnectClick,
             onReconnectClick = connectViewModel::onReconnectClick,

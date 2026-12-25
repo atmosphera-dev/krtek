@@ -54,6 +54,7 @@ import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.model.Settings
 import net.mullvad.mullvadvpn.lib.model.SplitDnsDomain
 import net.mullvad.mullvadvpn.lib.model.SplitDnsPathMode
+import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
 import org.junit.jupiter.api.AfterEach
@@ -1126,6 +1127,56 @@ class HomeTunnelSettingsViewModelTest {
                 runCurrent()
                 coVerify(exactly = 1) { repository.setLocalNetworkAccess(replacement, policy) }
                 assertNull(state().homeEditor)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `should ask for wifi name access after conditions with a wifi name are saved`() = runTest {
+        val conditions =
+            HomeConditions(
+                enabled = true,
+                ssids = listOf(checkNotNull(SsidIdentity.fromUserText("Home"))),
+            )
+        coEvery { repository.setLocalNetworkAccess(any(), policy) } returnsMany
+            listOf(SetLocalNetworkAccessError.Conflict.left(), Unit.right())
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.uiSideEffect.test {
+                action(HomeTunnelAction.EditConditions(profile))
+                action(HomeTunnelAction.UpdateConditions { it.copy(conditions = conditions) })
+                action(HomeTunnelAction.SaveConditions)
+                runCurrent()
+                expectNoEvents()
+                action(HomeTunnelAction.SaveConditions)
+                runCurrent()
+                assertEquals(LocalNetworkSharingSideEffect.RequestWifiNames, awaitItem())
+            }
+            assertNull(state().homeEditor)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `should ask for wifi name access when a tunnel that compares names is turned on`() =
+        runTest {
+            val conditional =
+                profile.copy(
+                    conditions =
+                        HomeConditions(
+                            enabled = true,
+                            ssids = listOf(checkNotNull(SsidIdentity.fromUserText("Home"))),
+                        )
+                )
+            publish(policy.copy(homeTunnels = listOf(conditional)))
+            coEvery { repository.setLocalNetworkAccess(any(), any()) } returns Unit.right()
+            viewModel.uiState.test {
+                awaitItem()
+                viewModel.uiSideEffect.test {
+                    action(HomeTunnelAction.Enabled(conditional, true))
+                    runCurrent()
+                    assertEquals(LocalNetworkSharingSideEffect.RequestWifiNames, awaitItem())
+                }
                 cancelAndIgnoreRemainingEvents()
             }
         }

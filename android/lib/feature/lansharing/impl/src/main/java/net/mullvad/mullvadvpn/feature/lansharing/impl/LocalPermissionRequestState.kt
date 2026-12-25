@@ -66,6 +66,13 @@ internal data class LocalPermissionRequestState(
     val leftForeground: Boolean = false,
     val failure: LocalPermissionFailure? = null,
 ) : Parcelable {
+    /** Wi-Fi name requests also come from WireGuard settings, which have no Local rules. */
+    val failureTitle: Int
+        get() =
+            if (wifi && failure != LocalPermissionFailure.LocalMissing)
+                R.string.local_access_location_needed
+            else R.string.local_access_title
+
     fun begin(needsWifi: Boolean, grants: LocalPermissionGrants): LocalPermissionRequestState =
         if (active || flight != null) this
         else copy(token = token + 1, wifi = needsWifi, active = true, failure = null).next(grants)
