@@ -126,16 +126,19 @@ class LocalNetworkStatusInstrumentedTest {
                     }
                     driver.requireRenderedText(forwardingText())
                     // Supplemental external fault only. Activity stays visible; no settings
-                    // navigation, onResume, Refresh click or status read after the fault.
+                    // navigation, onResume, Refresh click or status read after the fault. Google
+                    // Play services answers it with a warning on top of the app.
                     shell("settings put secure location_mode 0")
-                    driver.requireRenderedText(target.getString(R.string.local_access_location_off))
+                    driver.awaitTextInAppWindow(
+                        target.getString(R.string.local_access_location_off)
+                    )
                     assertTrue(
                         configured.hasSameConfigurationAs(
                             repository.settingsUpdates.value?.localNetworkAccess
                         )
                     )
                     shell("settings put secure location_mode $location")
-                    driver.requireRenderedText(forwardingText())
+                    driver.awaitTextInAppWindow(forwardingText())
                     assertTrue(
                         configured.hasSameConfigurationAs(
                             repository.settingsUpdates.value?.localNetworkAccess
