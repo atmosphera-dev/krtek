@@ -1,7 +1,7 @@
 package net.mullvad.mullvadvpn.test.e2e
 
 import androidx.test.uiautomator.By
-import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_CARD_HEADER_TEST_TAG
+import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_STATUS_TEST_TAG
 import net.mullvad.mullvadvpn.test.common.annotation.SkipForFlavors
 import net.mullvad.mullvadvpn.test.common.constant.VERY_LONG_TIMEOUT
 import net.mullvad.mullvadvpn.test.common.extension.findObjectWithTimeout
@@ -37,7 +37,7 @@ class PaymentTest : EndToEndTest() {
         app.clickAllowOnNotificationPermissionPromptIfApiLevel33AndAbove()
         // Assert we reach the Connect page after purchase
         device.findObjectWithTimeout(
-            By.res(CONNECT_CARD_HEADER_TEST_TAG),
+            By.res(MAIN_STATUS_TEST_TAG),
             timeout = VERY_LONG_TIMEOUT,
         )
     }

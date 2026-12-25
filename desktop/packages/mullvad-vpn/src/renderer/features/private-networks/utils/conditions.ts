@@ -111,6 +111,9 @@ export function previewConditions(
   conditions: WireGuardConditions,
   network?: CurrentNetwork,
 ): ConditionsPreview {
+  if (!conditions.enabled) {
+    return { match: 'no-match', connects: true };
+  }
   const match = matchConditions(conditions, network);
   const connects = conditions.mode === 'pause-on-match' ? match !== 'match' : match === 'match';
   return { match, connects: match !== 'waiting-for-network' && connects };

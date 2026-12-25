@@ -1,8 +1,12 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
+import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Blocked
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Blocking
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Connected
@@ -274,6 +278,23 @@ class MainMascotTest {
         assertEquals(800, remainingMascotWipeMillis(0.5f))
         assertEquals(320, remainingMascotWipeMillis(0.8001f))
         assertEquals(0, remainingMascotWipeMillis(1f))
+    }
+
+    @Test
+    fun `should run an infinite animation unless a policy decides otherwise`() = runTest {
+        var runs = 0
+        runInfiniteAnimation { runs++ }
+        assertEquals(1, runs)
+
+        val skipInfinite =
+            object : InfiniteAnimationPolicy {
+                override suspend fun <R> onInfiniteOperation(block: suspend () -> R): R =
+                    throw CancellationException("No infinite animations")
+            }
+        val animation = launch(skipInfinite) { runInfiniteAnimation { runs++ } }
+        animation.join()
+        assertTrue(animation.isCancelled)
+        assertEquals(1, runs)
     }
 
     @Test

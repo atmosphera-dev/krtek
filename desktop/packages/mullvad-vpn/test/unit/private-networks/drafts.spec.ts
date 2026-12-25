@@ -143,6 +143,8 @@ describe('Auto-switch conditions', () => {
       match: 'no-match',
       connects: false,
     });
+    expect(previewConditions({ ...pause, enabled: false }, wifi).connects).toBe(true);
+    expect(previewConditions({ ...connect, enabled: false }, undefined).connects).toBe(true);
     expect(previewConditions(pause, undefined)).toEqual({
       match: 'waiting-for-network',
       connects: false,
