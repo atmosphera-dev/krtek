@@ -6,6 +6,7 @@ import { RoutePath } from '../../../../shared/routes';
 import { RuleEditorPage } from '../../../features/local-network';
 import { useSplitDns } from '../../../features/private-networks/hooks';
 import { hasSplitDnsSettings } from '../../../features/private-networks/utils/policy';
+import { SplitDnsDraft } from '../../../features/private-networks/utils/split-dns-draft';
 import { Page } from '../../../features/shell';
 import { SplitDnsEditorPage, SplitDnsSetup, SplitDnsSummary } from '../../../features/split-dns';
 import { useHistory } from '../../../lib/history';
@@ -13,7 +14,9 @@ import { Note } from '../../../lib/krtek';
 import { generateRoutePath } from '../../../lib/routeHelpers';
 
 /** Old settings can be turned on without a connection. Only a new rule repairs them, in two steps. */
-type Repair = { step: 'rule'; rule?: LocalRule } | { step: 'split-dns'; rule: LocalRule };
+type Repair =
+  | { step: 'rule'; rule?: LocalRule; draft?: SplitDnsDraft }
+  | { step: 'split-dns'; rule: LocalRule; draft?: SplitDnsDraft };
 
 export function SplitDnsView() {
   const history = useHistory();
@@ -31,11 +34,12 @@ export function SplitDnsView() {
   }, [needsRepair, history]);
   const stopRepair = React.useCallback(() => setRepair(undefined), []);
   const stageRule = React.useCallback(
-    (rule: LocalRule) => setRepair({ step: 'split-dns', rule }),
+    (rule: LocalRule) =>
+      setRepair((repair) => ({ step: 'split-dns', rule, draft: repair?.draft })),
     [],
   );
   const editStagedRule = React.useCallback(
-    () => setRepair((repair) => ({ step: 'rule', rule: repair?.rule })),
+    (draft: SplitDnsDraft) => setRepair((repair) => ({ step: 'rule', rule: repair?.rule, draft })),
     [],
   );
 
@@ -48,6 +52,7 @@ export function SplitDnsView() {
       <SplitDnsEditorPage
         opened={policy}
         stagedRule={repair.rule}
+        draft={repair.draft}
         onEditStagedRule={editStagedRule}
         onSaved={stopRepair}
         onClose={stopRepair}

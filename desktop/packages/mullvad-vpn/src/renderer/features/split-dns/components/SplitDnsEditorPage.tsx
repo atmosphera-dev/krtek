@@ -1,9 +1,12 @@
+import React from 'react';
+
 import { messages } from '../../../../shared/gettext';
 import { LocalNetworkAccess, LocalRule } from '../../../../shared/private-networks/types';
 import { RoutePath } from '../../../../shared/routes';
 import { Note, SplitDnsFields } from '../../../lib/krtek';
 import { EditorPage } from '../../../lib/krtek/editor';
 import { useSplitDnsEditor } from '../../private-networks/hooks';
+import { SplitDnsDraft } from '../../private-networks/utils/split-dns-draft';
 import { useOpenFromShell } from '../../shell/hooks';
 
 interface SplitDnsEditorPageProps {
@@ -13,7 +16,9 @@ interface SplitDnsEditorPageProps {
   turnOn?: boolean;
   /** A new rule to save together with split DNS. */
   stagedRule?: LocalRule;
-  onEditStagedRule?: () => void;
+  /** What was typed before the user went back to the rule. */
+  draft?: SplitDnsDraft;
+  onEditStagedRule?: (draft: SplitDnsDraft) => void;
   onSaved?: () => void;
   onClose?: () => void;
 }
@@ -22,12 +27,18 @@ export function SplitDnsEditorPage({
   opened,
   turnOn,
   stagedRule,
+  draft,
   onEditStagedRule,
   onSaved,
   onClose,
 }: SplitDnsEditorPageProps) {
-  const editor = useSplitDnsEditor(opened, { turnOn, stagedRule });
+  const editor = useSplitDnsEditor(opened, { turnOn, stagedRule, draft });
   const openRules = useOpenFromShell(RoutePath.localNetworkSharing);
+  const editedDraft = editor.draft;
+  const editStagedRule = React.useCallback(
+    () => onEditStagedRule?.(editedDraft),
+    [onEditStagedRule, editedDraft],
+  );
 
   return (
     <EditorPage
@@ -52,7 +63,7 @@ export function SplitDnsEditorPage({
         explicitPath={editor.explicitPath}
         turnsOn={editor.turnsOn}
         onUpdate={editor.update}
-        onEditRules={onEditStagedRule ?? openRules}
+        onEditRules={onEditStagedRule ? editStagedRule : openRules}
       />
       {editor.savesRule && (
         <Note>

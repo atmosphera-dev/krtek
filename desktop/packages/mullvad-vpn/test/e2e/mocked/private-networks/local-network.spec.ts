@@ -316,6 +316,19 @@ test.describe('Local network sharing', () => {
     expect((await helpers.readPolicy()).rules[0].name).toBe('Home');
   });
 
+  test('Should not take changes or leave while it is saving', async () => {
+    await helpers.open(NEW_RULE);
+    await field('Name').fill('Home');
+    await field('Local range').fill('192.168.1.0/24');
+    await helpers.holdSaving();
+    await button('Save rule').click();
+    await expect(page.locator('main')).toHaveAttribute('inert');
+    await page.getByTestId('settings-button').click();
+    await page.keyboard.press('Escape');
+    await expect(dialog()).toBeHidden();
+    await util.expectRoute(NEW_RULE);
+  });
+
   test('Should say that it is not available, and stay usable', async () => {
     await helpers.changePolicy({ rules: [homeRule] });
     await helpers.changeStatus({ forwarding: 'not-available', rules: [] });

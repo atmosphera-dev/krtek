@@ -72,6 +72,7 @@ export function RuleEditorPage({ original, onStage, onClose }: RuleEditorPagePro
   const isAsking = React.useRef(false);
   const askForWifi = React.useCallback(() => {
     isAsking.current = true;
+    setStageProblem(false);
     fillConnectedWifi();
   }, [fillConnectedWifi]);
   // The click can add a field that moves the answer out of sight. An answer that comes later stays

@@ -87,6 +87,13 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     await util.expectRoute(path);
   };
 
+  /** The daemon gets the change and never answers. */
+  const holdSaving = () =>
+    app.evaluate(({ ipcMain }, event) => {
+      ipcMain.removeHandler(event);
+      ipcMain.handle(event, () => new Promise(() => {}));
+    }, util.ipc.privateNetworks.setPolicy.eventKey);
+
   const setWindowSize = async (size: Size) => {
     await app.evaluate(({ BrowserWindow }, { width, height }) => {
       BrowserWindow.getAllWindows()[0].setContentSize(width, height);
@@ -107,7 +114,7 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
         .map((element) => element.outerHTML.slice(0, 120));
     });
 
-  return { readPolicy, changePolicy, changeStatus, open, setWindowSize, findCutOff };
+  return { readPolicy, changePolicy, changeStatus, open, holdSaving, setWindowSize, findCutOff };
 };
 
 export type PrivateNetworksHelpers = ReturnType<typeof createHelpers>;

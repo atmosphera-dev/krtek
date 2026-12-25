@@ -227,6 +227,15 @@ test.describe('Split DNS', () => {
     await button('Next').click();
     await expect(page.getByText('Saving adds the local network rule')).toBeVisible();
     expect((await helpers.readPolicy()).rules).toEqual([]);
+
+    // Going back to the rule keeps what was typed here.
+    await field('Domain').fill('lan');
+    await field('DNS server IP').fill('10.20.0.1');
+    await button('Edit local rules').click();
+    await field('Local range').fill('10.20.0.0/24');
+    await button('Next').click();
+    await expect(field('Domain')).toHaveValue('lan');
+    await expect(field('DNS server IP')).toHaveValue('10.20.0.1');
     await button('Save').click();
     await expect(summary()).toContainText('Local network directly');
     expect((await helpers.readPolicy()).rules).toHaveLength(1);

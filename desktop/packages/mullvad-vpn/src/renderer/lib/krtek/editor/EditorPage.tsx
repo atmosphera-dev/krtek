@@ -93,7 +93,8 @@ export function EditorPage({
         <NavigationContainer>
           <AppNavigationHeader title={title} />
           <SettingsNavigationScrollbars fillContainer>
-            <StyledBody>{children}</StyledBody>
+            {/* What is typed while saving would be lost when the page closes. */}
+            <StyledBody inert={saving}>{children}</StyledBody>
           </SettingsNavigationScrollbars>
           <StyledFooter>
             {errorText && (
