@@ -23,6 +23,11 @@ const StyledSelect = styled.div.attrs({ tabIndex: 0 })(normalText, {
   border: 'none',
   color: colors.white,
   height: '40px',
+
+  // The row has an outline when it is focused.
+  '&&:focus-visible': {
+    outline: 'none',
+  },
 });
 
 const StyledItems = styled.div<{ $direction: 'down' | 'up' }>((props) => ({

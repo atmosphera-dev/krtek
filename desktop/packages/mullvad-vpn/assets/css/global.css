@@ -6,6 +6,12 @@
   outline: 0;
 }
 
+/* Every control shows that it has the keyboard's focus. The ones with their own outline override it. */
+:where(button, a, input:not([type='text']), [tabindex='0']):focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -2px;
+}
+
 html {
   -webkit-font-smoothing: antialiased;
   /* The look of the display font. Other fonts don't have these axes. */
