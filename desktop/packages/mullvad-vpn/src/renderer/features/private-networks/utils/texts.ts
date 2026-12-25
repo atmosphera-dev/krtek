@@ -659,6 +659,14 @@ export function splitDnsUsedOnText(rule: LocalRule): string {
       );
 }
 
+/** On the split DNS page, where the settings can be repaired. Other pages can't be edited. */
+export function splitDnsRepairText(): string {
+  return messages.pgettext(
+    'split-dns-feature',
+    'The saved split DNS settings are invalid. Edit them to fix this.',
+  );
+}
+
 /** The value of the "Split DNS" rows in the WireGuard page and in Settings. */
 export function splitDnsRowText(condition: PolicyCondition, enabled: boolean): string {
   if (condition === 'unreadable' || condition === 'split-dns-invalid') {

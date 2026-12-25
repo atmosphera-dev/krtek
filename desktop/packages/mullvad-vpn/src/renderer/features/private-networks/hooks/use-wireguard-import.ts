@@ -37,14 +37,14 @@ export function useWireGuardImport() {
     [session],
   );
   /** Asks for a .conf file or a picture of a QR code. Resolves to false if none was chosen. */
-  const previewFile = useCallback(async (): Promise<boolean> => {
-    const { filePaths } = await showOpenDialog({ properties: ['openFile'] });
-    if (filePaths.length === 0) {
-      return false;
-    }
-    await session.preview({ type: 'file', path: filePaths[0] });
-    return true;
-  }, [session, showOpenDialog]);
+  const previewFile = useCallback(
+    () =>
+      session.previewFile(async () => {
+        const { filePaths } = await showOpenDialog({ properties: ['openFile'] });
+        return filePaths.at(0);
+      }),
+    [session, showOpenDialog],
+  );
 
   const setUseSplitDns = useCallback(
     (useSplitDns: boolean) => policy && session.setUseSplitDns(useSplitDns, policy),

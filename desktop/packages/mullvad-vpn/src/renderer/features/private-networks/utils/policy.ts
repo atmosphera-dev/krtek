@@ -8,6 +8,7 @@ import {
 import { sameValue } from './same-value';
 import { splitDnsPolicyProblem } from './split-dns-policy';
 
+export const maxTunnels = 1;
 export const maxRules = 64;
 export const maxRuleNameLength = 64;
 export const maxRangesPerRule = 32;
@@ -16,6 +17,7 @@ export const maxWifiNamesPerRule = 16;
 export const defaultSplitDns: SplitDnsPolicy = { enabled: false, suffixes: [] };
 
 export type PolicyProblem =
+  | 'too-many-tunnels'
   | 'too-many-rules'
   | 'duplicate-rule'
   | 'name-too-long'
@@ -25,15 +27,17 @@ export type PolicyProblem =
   | 'invalid-split-dns';
 
 export function policyProblem(policy: LocalNetworkAccess): PolicyProblem | undefined {
-  const { rules } = policy;
-  if (rules.length > maxRules) {
+  const { rules, tunnels } = policy;
+  if (tunnels.length > maxTunnels) {
+    return 'too-many-tunnels';
+  } else if (rules.length > maxRules) {
     return 'too-many-rules';
   } else if (new Set(rules.map((rule) => rule.id)).size !== rules.length) {
     return 'duplicate-rule';
   }
   return (
     rules.map(ruleProblem).find((problem) => problem !== undefined) ??
-    (splitDnsPolicyProblem(policy.splitDns, rules, policy.tunnels)
+    (splitDnsPolicyProblem(policy.splitDns, rules, tunnels)
       ? 'invalid-split-dns'
       : undefined)
   );

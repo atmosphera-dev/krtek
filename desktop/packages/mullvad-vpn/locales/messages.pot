@@ -2525,6 +2525,10 @@ msgid "On"
 msgstr ""
 
 msgctxt "split-dns-feature"
+msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr ""
+
+msgctxt "split-dns-feature"
 msgid "This domain is already listed."
 msgstr ""
 

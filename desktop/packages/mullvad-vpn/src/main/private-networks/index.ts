@@ -5,6 +5,7 @@ import {
   ImportPreviewResult,
   ImportSource,
   LocalNetworkStatus,
+  PingProbe,
   PrivateNetworkState,
   PrivateNetworkSupport,
   Support,
@@ -26,11 +27,13 @@ import type { PrivateNetworksRpc } from './rpc';
 export default class PrivateNetworks {
   private stateValue: PrivateNetworkState = { support: unknownSupport };
   private connection = 0;
+  private learned: Partial<PrivateNetworkSupport> = {};
 
   public constructor(
     private rpc: PrivateNetworksRpc,
     private readQrCode: ReadQrCode,
     private notify: (state: PrivateNetworkState) => void,
+    private sendPing: (address: string) => Promise<PingProbe> = ping,
   ) {}
 
   public get state(): PrivateNetworkState {
@@ -46,7 +49,7 @@ export default class PrivateNetworks {
     privateNetworks.handleCancelImport((draftId) => this.rpc.cancelImport(draftId));
     tools.handleInspectPingRoute((address) => this.inspectPingRoute(address));
     tools.handleRunDnsCheck((domain) => this.runDnsCheck(domain));
-    tools.handlePing(ping);
+    tools.handlePing((address) => this.ping(address));
   }
 
   /** Call when a new event subscription starts. None of this may hold up the Mullvad part. */
@@ -62,7 +65,11 @@ export default class PrivateNetworks {
         .getLocalNetworkStatus()
         .catch(() => unavailableLocalNetworkStatus(0))
         .then((status) => isCurrent() && this.handleLocalNetworkStatus(status)),
-      this.rpc.getSupport().then((support) => isCurrent() && this.update({ support })),
+      this.rpc
+        .getSupport()
+        .then(
+          (support) => isCurrent() && this.update({ support: { ...support, ...this.learned } }),
+        ),
     ]);
   };
 
@@ -88,6 +95,7 @@ export default class PrivateNetworks {
 
   private reset(): number {
     this.connection += 1;
+    this.learned = {};
     this.stateValue = { support: unknownSupport };
     this.notify(this.stateValue);
     return this.connection;
@@ -99,8 +107,12 @@ export default class PrivateNetworks {
   }
 
   private async previewImport(source: ImportSource): Promise<ImportPreviewResult> {
+    // Keys and files are left alone when nothing can be done with them.
+    if (this.stateValue.support.importTunnel === 'unsupported') {
+      return { type: 'error', error: 'unsupported' };
+    }
     if (source.type === 'manual') {
-      return this.learn('importTunnel', await this.rpc.previewManualImport(source.input));
+      return this.learn('importTunnel', () => this.rpc.previewManualImport(source.input));
     }
     const read =
       source.type === 'text'
@@ -111,37 +123,50 @@ export default class PrivateNetworks {
     }
     try {
       const request = convertToImportConfiguration(read.value);
-      return this.learn('importTunnel', await this.rpc.previewImport(request));
+      return await this.learn('importTunnel', () => this.rpc.previewImport(request));
     } finally {
       read.value.fill(0);
     }
   }
 
-  private async confirmImport(confirmation: ImportConfirmation): Promise<ImportConfirmResult> {
-    return this.learn('importTunnel', await this.rpc.confirmImport(confirmation));
+  private confirmImport(confirmation: ImportConfirmation): Promise<ImportConfirmResult> {
+    return this.learn('importTunnel', () => this.rpc.confirmImport(confirmation));
   }
 
-  private async inspectPingRoute(address: string): Promise<ToolRouteResult> {
-    return this.learn('ping', await this.rpc.inspectPingRoute(address));
+  private inspectPingRoute(address: string): Promise<ToolRouteResult> {
+    return this.learn('ping', () => this.rpc.inspectPingRoute(address));
   }
 
-  private async runDnsCheck(domain: string): Promise<DnsCheckResult> {
-    return this.learn('dnsCheck', await this.rpc.runDnsCheck(domain));
+  private runDnsCheck(domain: string): Promise<DnsCheckResult> {
+    return this.learn('dnsCheck', () => this.rpc.runDnsCheck(domain));
   }
 
-  /** A real answer beats what was found out when connecting. */
-  private learn<R extends { type: 'success' } | { type: 'error'; error: string }>(
+  /** Sends nothing to a blocked address, or when the daemon doesn't know the call. */
+  private async ping(address: string): Promise<PingProbe> {
+    const route = await this.inspectPingRoute(address);
+    const mayBeSent =
+      route.type === 'success' ? route.value.kind !== 'blocked' : route.error !== 'unsupported';
+    return mayBeSent ? this.sendPing(address) : { outcome: 'unreachable', sent: false };
+  }
+
+  /** A real answer beats what was found out when connecting, but only for the same connection. */
+  private async learn<R extends { type: 'success' } | { type: 'error'; error: string }>(
     feature: keyof PrivateNetworkSupport,
-    result: R,
-  ): R {
+    call: () => Promise<R>,
+  ): Promise<R> {
+    const connection = this.connection;
+    const result = await call();
     const support: Support | undefined =
       result.type === 'success'
         ? 'supported'
         : result.error === 'unsupported'
           ? 'unsupported'
           : undefined;
-    if (support !== undefined && support !== this.stateValue.support[feature]) {
-      this.update({ support: { ...this.stateValue.support, [feature]: support } });
+    if (support !== undefined && connection === this.connection) {
+      this.learned = { ...this.learned, [feature]: support };
+      if (support !== this.stateValue.support[feature]) {
+        this.update({ support: { ...this.stateValue.support, [feature]: support } });
+      }
     }
     return result;
   }

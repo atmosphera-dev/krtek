@@ -66,6 +66,11 @@ describe('Switches', () => {
     const invalid = { ...policy, rules: [rule, rule] };
     const update = () => ({ ...invalid, enabled: true });
     expect(prepareSwitch(invalid, update)).toEqual({ type: 'unchanged' });
+    // A confirmed deletion must not look as if it worked.
+    expect(prepareRuleDeletion(invalid, rule)).toEqual({
+      type: 'problem',
+      problem: 'invalid-rule',
+    });
   });
 });
 
