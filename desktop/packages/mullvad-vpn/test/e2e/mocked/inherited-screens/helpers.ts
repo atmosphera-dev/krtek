@@ -1,0 +1,274 @@
+import { Page } from 'playwright';
+
+import { ILinuxSplitTunnelingApplication } from '../../../../src/shared/application-types';
+import { IDevice } from '../../../../src/shared/daemon-rpc-types';
+import { RoutePath } from '../../../../src/shared/routes';
+import { RoutesObjectModel } from '../../route-object-models';
+import { MockedTestUtils } from '../mocked-utils';
+
+export interface Screen {
+  name: string;
+  // Opens the screen from the main screen.
+  open: () => Promise<void>;
+}
+
+const created = new Date('2026-12-01T12:00:00');
+
+export const devices: IDevice[] = [
+  { id: '1234', name: 'testing mole', created },
+  { id: '2', name: 'quiet whale', created },
+  { id: '3', name: 'exceptionally verbose underground tunneling mole', created },
+  { id: '4', name: 'happy seagull', created },
+  { id: '5', name: 'brave lemon', created },
+];
+
+const applications: ILinuxSplitTunnelingApplication[] = [
+  'Files',
+  'Firefox',
+  'An application with a name that is much longer than the names of other applications',
+  'Terminal',
+].map((name) => ({
+  absolutepath: `/${name}`,
+  exec: name,
+  name,
+  type: 'Application',
+  icon: '',
+  warning: name === 'Terminal' ? 'launches-elsewhere' : undefined,
+}));
+
+export const createScreens = (page: Page, routes: RoutesObjectModel, util: MockedTestUtils) => {
+  const clickButton = async (name: string, route: RoutePath) => {
+    await page.getByTestId('page-column').getByRole('button', { name }).click();
+    await util.expectRoute(route);
+  };
+
+  const openVpnSettings = async () => {
+    await routes.main.gotoSettings();
+    await routes.settings.gotoVpnSettings();
+  };
+  const openAntiCensorship = async () => {
+    await openVpnSettings();
+    await routes.vpnSettings.gotoAntiCensorship();
+  };
+  const openUserInterfaceSettings = async () => {
+    await routes.main.gotoSettings();
+    await routes.settings.gotoUserInterfaceSettings();
+  };
+  const openApiAccess = async () => {
+    await routes.main.gotoSettings();
+    await clickButton('API access', RoutePath.apiAccessMethods);
+  };
+  const openServerIpOverride = async () => {
+    await openVpnSettings();
+    await clickButton('Server IP override', RoutePath.settingsImport);
+  };
+  const openAppInfo = async () => {
+    await routes.main.gotoSettings();
+    await clickButton('App info', RoutePath.appInfo);
+  };
+  const openSupport = async () => {
+    await routes.main.gotoSettings();
+    await clickButton('Support', RoutePath.support);
+  };
+
+  const mockData = async () => {
+    await util.ipc.splitTunneling.getSupported.handle(true);
+    await util.ipc.linuxSplitTunneling.getApplications.handle(applications);
+    await util.ipc.account.listDevices.handle(devices);
+  };
+
+  const screens: Screen[] = [
+    { name: 'select-location', open: () => routes.main.gotoSelectLocation() },
+    {
+      name: 'filter',
+      open: async () => {
+        await routes.main.gotoSelectLocation();
+        await routes.selectLocation.gotoFilter();
+      },
+    },
+    { name: 'vpn-settings', open: openVpnSettings },
+    { name: 'anti-censorship', open: openAntiCensorship },
+    {
+      name: 'wireguard-port',
+      open: async () => {
+        await openAntiCensorship();
+        await routes.antiCensorship.gotoWireguardPort();
+      },
+    },
+    {
+      name: 'lwo',
+      open: async () => {
+        await openAntiCensorship();
+        await routes.antiCensorship.gotoLwoSettings();
+      },
+    },
+    {
+      name: 'udp-over-tcp',
+      open: async () => {
+        await openAntiCensorship();
+        await routes.antiCensorship.gotoUdpOverTcpSettings();
+      },
+    },
+    {
+      name: 'shadowsocks',
+      open: async () => {
+        await openAntiCensorship();
+        await routes.antiCensorship.gotoShadowSocksSettings();
+      },
+    },
+    { name: 'server-ip-override', open: openServerIpOverride },
+    {
+      name: 'server-ip-text-import',
+      open: async () => {
+        await openServerIpOverride();
+        await clickButton('Import via text', RoutePath.settingsTextImport);
+      },
+    },
+    {
+      name: 'daita',
+      open: async () => {
+        await routes.main.gotoSettings();
+        await routes.settings.gotoDaitaSettings();
+      },
+    },
+    {
+      name: 'multihop',
+      open: async () => {
+        await routes.main.gotoSettings();
+        await routes.settings.gotoMultihopSettings();
+      },
+    },
+    ...(process.platform === 'linux'
+      ? [
+          {
+            name: 'split-tunneling',
+            open: async () => {
+              await routes.main.gotoSettings();
+              await routes.settings.gotoSplitTunnelingSettings();
+              await page.getByTestId('linux-applications').waitFor();
+            },
+          },
+        ]
+      : []),
+    { name: 'api-access', open: openApiAccess },
+    {
+      name: 'api-access-add',
+      open: async () => {
+        await openApiAccess();
+        await page.getByRole('button', { name: 'Add', exact: true }).click();
+      },
+    },
+    { name: 'user-interface', open: openUserInterfaceSettings },
+    {
+      name: 'language',
+      open: async () => {
+        await openUserInterfaceSettings();
+        await routes.userInterfaceSettings.gotoSelectLanguage();
+      },
+    },
+    {
+      name: 'manage-devices',
+      open: async () => {
+        await routes.main.gotoAccount();
+        await clickButton('Manage devices', RoutePath.manageDevices);
+        await page.getByText('Quiet Whale').waitFor();
+      },
+    },
+    { name: 'app-info', open: openAppInfo },
+    {
+      name: 'changelog',
+      open: async () => {
+        await openAppInfo();
+        await clickButton('What’s new', RoutePath.changelog);
+      },
+    },
+    { name: 'support', open: openSupport },
+    {
+      name: 'problem-report',
+      open: async () => {
+        await openSupport();
+        await clickButton('Report a problem', RoutePath.problemReport);
+      },
+    },
+  ];
+
+  return { mockData, screens };
+};
+
+// What is wrong with the page in the right column. It has to use the width that the design gives it.
+export const findLayoutProblems = (page: Page) =>
+  page.evaluate(() => {
+    const MARGIN_LEFT = 8;
+    const MARGIN_RIGHT = 24;
+
+    const problems = new Set<string>();
+    const column = document.querySelector('[data-testid="page-column"]')!;
+    const { left, right, bottom } = column.getBoundingClientRect();
+    const contentLeft = left + MARGIN_LEFT;
+    const contentRight = right - MARGIN_RIGHT;
+
+    const describe = (element: Element) => {
+      const text = element.textContent?.trim().slice(0, 40);
+      return `<${element.tagName.toLowerCase()}> "${text}"`;
+    };
+
+    const isBlue = (color: string) => {
+      const [red, green, blue, alpha = 1] = (color.match(/[\d.]+/g) ?? []).map(Number);
+      return alpha > 0 && blue > red + 8 && blue > green;
+    };
+
+    let contents = 0;
+    for (const element of column.querySelectorAll<HTMLElement>('*')) {
+      if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
+        continue;
+      }
+
+      const style = getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      if (element.closest('svg') || box.width === 0 || box.height === 0) {
+        continue;
+      }
+
+      for (const property of ['color', 'backgroundColor', 'borderTopColor'] as const) {
+        if (isBlue(style[property])) {
+          problems.add(`${describe(element)} has a blue ${property}: ${style[property]}`);
+        }
+      }
+
+      const scrolls = style.overflowX === 'auto' || style.overflowX === 'scroll';
+      if (scrolls && element.scrollWidth > element.clientWidth) {
+        problems.add(`${describe(element)} scrolls sideways`);
+      }
+
+      // Text and controls, but not the boxes that they are in, which can be as wide as the column.
+      const hasText = [...element.childNodes].some(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      );
+      if (hasText || element.matches('button, input, textarea, img, [role="option"]')) {
+        contents++;
+        if (box.left < contentLeft - 0.5 || box.right > contentRight + 0.5) {
+          problems.add(
+            `${describe(element)} is at ${box.left}-${box.right}, outside of ${contentLeft}-${contentRight}`,
+          );
+        }
+      }
+
+      if (hasText && !element.matches('textarea, input')) {
+        const cut = element.scrollWidth > element.clientWidth + 1 && style.display !== 'inline';
+        if (cut && style.overflowX !== 'visible' && style.textOverflow !== 'ellipsis') {
+          problems.add(`${describe(element)} is cut off`);
+        }
+      }
+    }
+
+    // The bar with the buttons of a form has to be on the screen without scrolling.
+    const footer = column.querySelector('[data-testid="page-footer"]');
+    if (footer && footer.getBoundingClientRect().bottom > bottom + 0.5) {
+      problems.add('the buttons at the bottom are not on the screen');
+    }
+
+    if (contents < 2) {
+      problems.add('the page is empty');
+    }
+    return [...problems];
+  });
