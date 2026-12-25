@@ -19,6 +19,8 @@ use tokio::{
     io::{self, AsyncWriteExt},
 };
 
+#[cfg(target_os = "linux")]
+pub mod file_vault;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod home_import;
 pub mod home_tunnel;

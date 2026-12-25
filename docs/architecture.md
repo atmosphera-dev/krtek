@@ -84,6 +84,9 @@ Mullvad's tunnel changes. Through Mullvad, the socket is bound to Mullvad's inte
 packets have no other way out even if routes and firewall are wrong. One engine per key: the
 old one is stopped and joined first.
 
+On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
+only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
+
 ### Problem reports
 
 On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad

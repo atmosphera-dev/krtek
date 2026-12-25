@@ -1,0 +1,334 @@
+//! WireGuard keys in files that only the daemon's own user (root) can read.
+//!
+//! They stay out of `settings.json`, which other programs may read and users attach to bug
+//! reports. Layout: `wireguard-keys/<profile>/<secret>` in the settings directory, so removing
+//! that directory with the package also removes the keys.
+
+use std::{
+    fs::{self, DirBuilder, File, OpenOptions, Permissions},
+    io::{self, Read, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
+};
+
+use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+const DIRECTORY: &str = "wireguard-keys";
+const DIRECTORY_MODE: u32 = 0o700;
+const FILE_MODE: u32 = 0o600;
+/// Far more than any known form of the credentials.
+const SIZE_LIMIT: usize = 1024;
+
+/// The key files below one settings directory. Errors and logs never contain key material.
+pub struct FileVault {
+    settings_dir: PathBuf,
+}
+
+impl FileVault {
+    /// Creates nothing until a key is stored.
+    pub fn new(settings_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            settings_dir: settings_dir.into(),
+        }
+    }
+
+    /// Durably delete every key, for a reset of the settings.
+    pub fn clear(&self) -> io::Result<()> {
+        remove_directory(&self.root())
+    }
+
+    fn root(&self) -> PathBuf {
+        self.settings_dir.join(DIRECTORY)
+    }
+
+    fn profile(&self, profile: Uuid) -> PathBuf {
+        self.root().join(profile.to_string())
+    }
+
+    fn file(&self, reference: CredentialRef) -> PathBuf {
+        self.profile(reference.profile)
+            .join(reference.secret.to_string())
+    }
+
+    fn write(&self, reference: CredentialRef, credentials: &Credentials) -> io::Result<()> {
+        let profile = self.profile(reference.profile);
+        private_directory(&self.root())?;
+        private_directory(&profile)?;
+        let temporary = profile.join(format!(".{}", reference.secret));
+        remove_file(&temporary)?;
+        let written = write_private_file(&temporary, credentials.as_bytes())
+            .and_then(|()| fs::rename(&temporary, self.file(reference)));
+        if written.is_err() {
+            let _ = remove_file(&temporary);
+        }
+        written?;
+        sync_directory(&profile)
+    }
+
+    fn load(&self, reference: CredentialRef) -> io::Result<Zeroizing<Vec<u8>>> {
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(self.file(reference))?;
+        let found = file.metadata()?;
+        if !found.is_file() || !is_private(&found) {
+            return Err(io::Error::other("others could read or change it"));
+        }
+        // Large enough from the start, since growing would leave a copy behind.
+        let mut bytes = Zeroizing::new(Vec::with_capacity(2 * SIZE_LIMIT));
+        file.take(SIZE_LIMIT as u64).read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+}
+
+impl Vault for FileVault {
+    fn stage(
+        &self,
+        reference: CredentialRef,
+        credentials: &Credentials,
+    ) -> Result<(), Unavailable> {
+        self.write(reference, credentials)
+            .map_err(|error| unavailable("store", &error))
+    }
+
+    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
+        let bytes = self
+            .load(reference)
+            .map_err(|error| unavailable("read", &error))?;
+        Credentials::decode(&bytes)
+    }
+
+    fn discard(&self, reference: CredentialRef) {
+        let removed = remove_file(&self.file(reference));
+        if let Err(error) = removed.and_then(|()| sync_directory(&self.profile(reference.profile)))
+        {
+            unavailable("discard", &error);
+        }
+    }
+
+    fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable> {
+        remove_directory(&self.profile(profile)).map_err(|error| unavailable("delete", &error))
+    }
+}
+
+fn unavailable(action: &str, error: &io::Error) -> Unavailable {
+    log::error!("Could not {action} the WireGuard keys: {error}");
+    Unavailable
+}
+
+fn is_private(found: &fs::Metadata) -> bool {
+    found.uid() == nix::unistd::geteuid().as_raw() && found.mode() & 0o077 == 0
+}
+
+/// Have a directory that only this user can use. One that belongs to someone else, or a link,
+/// is refused.
+fn private_directory(path: &Path) -> io::Result<()> {
+    if let Err(error) = DirBuilder::new().mode(DIRECTORY_MODE).create(path)
+        && error.kind() != io::ErrorKind::AlreadyExists
+    {
+        return Err(error);
+    }
+    let found = fs::symlink_metadata(path)?;
+    if !found.is_dir() || found.uid() != nix::unistd::geteuid().as_raw() {
+        return Err(io::Error::other(
+            "the key directory belongs to someone else",
+        ));
+    }
+    if found.mode() & 0o777 != DIRECTORY_MODE {
+        fs::set_permissions(path, Permissions::from_mode(DIRECTORY_MODE))?;
+    }
+    sync_directory(parent(path))
+}
+
+fn write_private_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(FILE_MODE)
+        .open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+fn remove_file(path: &Path) -> io::Result<()> {
+    ignore_missing(fs::remove_file(path))
+}
+
+fn remove_directory(path: &Path) -> io::Result<()> {
+    ignore_missing(fs::remove_dir_all(path))?;
+    sync_directory(parent(path))
+}
+
+/// Make the names in a directory durable. Nothing to do if it is gone.
+fn sync_directory(path: &Path) -> io::Result<()> {
+    ignore_missing(File::open(path).and_then(|directory| directory.sync_all()))
+}
+
+fn ignore_missing(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
+fn parent(path: &Path) -> &Path {
+    path.parent().expect("below the settings directory")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("file-vault-{}", Uuid::new_v4()));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+
+        fn vault(&self) -> FileVault {
+            FileVault::new(&self.0)
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn reference(profile: u128, secret: u128) -> CredentialRef {
+        CredentialRef {
+            profile: Uuid::from_u128(profile),
+            secret: Uuid::from_u128(secret),
+        }
+    }
+
+    fn mode(path: &Path) -> u32 {
+        fs::symlink_metadata(path).unwrap().mode() & 0o777
+    }
+
+    #[test]
+    fn stored_keys_are_read_back_from_files_only_the_owner_can_use() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        for (secret, psk) in [(1, None), (2, Some([2; 32]))] {
+            let stored = Credentials::new(&[secret as u8; 32], psk.as_ref());
+            vault.stage(reference(1, secret), &stored).unwrap();
+            // Another instance, as after a restart.
+            let read = dir.vault().read(reference(1, secret)).unwrap();
+            assert_eq!(read.as_bytes(), stored.as_bytes());
+            assert_eq!(mode(&vault.file(reference(1, secret))), 0o600);
+        }
+        assert_eq!(mode(&vault.root()), 0o700);
+        assert_eq!(mode(&vault.profile(Uuid::from_u128(1))), 0o700);
+        let files = fs::read_dir(vault.profile(Uuid::from_u128(1))).unwrap();
+        assert_eq!(files.count(), 2, "a temporary file is left");
+    }
+
+    #[test]
+    fn a_directory_open_to_others_is_closed_before_a_key_is_stored() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        fs::create_dir(vault.root()).unwrap();
+        fs::set_permissions(vault.root(), Permissions::from_mode(0o755)).unwrap();
+        vault
+            .stage(reference(1, 1), &Credentials::new(&[1; 32], None))
+            .unwrap();
+        assert_eq!(mode(&vault.root()), 0o700);
+    }
+
+    #[test]
+    fn keys_that_others_could_have_touched_are_refused() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        let stored = Credentials::new(&[1; 32], None);
+        vault.stage(reference(1, 1), &stored).unwrap();
+        let path = vault.file(reference(1, 1));
+
+        fs::set_permissions(&path, Permissions::from_mode(0o640)).unwrap();
+        assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+        fs::set_permissions(&path, Permissions::from_mode(0o600)).unwrap();
+        assert!(vault.read(reference(1, 1)).is_ok());
+
+        std::os::unix::fs::symlink(&path, vault.file(reference(1, 2))).unwrap();
+        assert_eq!(vault.read(reference(1, 2)).err(), Some(Unavailable));
+
+        let elsewhere = dir.0.join("elsewhere");
+        fs::create_dir(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, vault.profile(Uuid::from_u128(2))).unwrap();
+        assert_eq!(vault.stage(reference(2, 1), &stored), Err(Unavailable));
+        assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn an_interrupted_write_leaves_the_old_key_and_does_not_stop_the_next() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        let old = Credentials::new(&[1; 32], None);
+        vault.stage(reference(1, 1), &old).unwrap();
+        let temporary = vault
+            .profile(Uuid::from_u128(1))
+            .join(format!(".{}", Uuid::from_u128(2)));
+        fs::write(&temporary, b"half a key").unwrap();
+
+        assert!(vault.read(reference(1, 1)).is_ok());
+        assert_eq!(vault.read(reference(1, 2)).err(), Some(Unavailable));
+        let new = Credentials::new(&[2; 32], None);
+        vault.stage(reference(1, 2), &new).unwrap();
+        assert_eq!(
+            vault.read(reference(1, 2)).unwrap().as_bytes(),
+            new.as_bytes()
+        );
+        assert!(!temporary.exists());
+    }
+
+    #[test]
+    fn damaged_keys_are_unavailable() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        let stored = Credentials::new(&[1; 32], None);
+        vault.stage(reference(1, 1), &stored).unwrap();
+        for bytes in [vec![], vec![0; 64], vec![0; SIZE_LIMIT + 1]] {
+            fs::write(vault.file(reference(1, 1)), bytes).unwrap();
+            assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+        }
+    }
+
+    #[test]
+    fn discard_removes_one_key_and_retiring_a_profile_all_of_its_keys() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        let stored = Credentials::new(&[1; 32], None);
+        for (profile, secret) in [(1, 1), (1, 2), (2, 1)] {
+            vault.stage(reference(profile, secret), &stored).unwrap();
+        }
+        vault.discard(reference(1, 1));
+        assert!(vault.read(reference(1, 1)).is_err());
+        assert!(vault.read(reference(1, 2)).is_ok());
+        for _ in 0..2 {
+            vault.retire_profile(Uuid::from_u128(1)).unwrap();
+            assert!(!vault.profile(Uuid::from_u128(1)).exists());
+        }
+        assert!(vault.read(reference(2, 1)).is_ok());
+    }
+
+    #[test]
+    fn clearing_leaves_no_key_and_only_the_settings() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        vault.clear().unwrap();
+        fs::write(dir.0.join("settings.json"), b"{}").unwrap();
+        vault
+            .stage(reference(1, 1), &Credentials::new(&[1; 32], None))
+            .unwrap();
+        vault.clear().unwrap();
+        assert!(!vault.root().exists());
+        assert!(dir.0.join("settings.json").exists());
+        assert_eq!(vault.read(reference(1, 1)).err(), Some(Unavailable));
+    }
+}
