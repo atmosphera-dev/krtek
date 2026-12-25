@@ -32,8 +32,6 @@ fn main() {
         eprintln!("{}", mullvad_service::CONFLICT_MESSAGE);
         std::process::exit(mullvad_service::CONFLICT_EXIT_CODE);
     }
-    #[cfg(target_os = "linux")]
-    mullvad_service::claim_firewall();
 
     let runtime = new_runtime();
     let exit_code = match runtime.block_on(run()) {
@@ -54,13 +52,13 @@ fn main() {
     std::process::exit(exit_code);
 }
 
-/// Both commands change the firewall, which must not happen to a running Mullvad VPN.
+/// Both commands put up firewall rules, which would block a running Mullvad VPN.
 #[cfg(target_os = "linux")]
 fn mullvad_is_in_the_way(command: &cli::Command) -> bool {
     match command {
         cli::Command::Daemon => mullvad_service::is_running(),
-        // Runs before any daemon. If Mullvad starts next, Krtek's daemon won't, and the early
-        // rules would only disturb Mullvad's.
+        // Runs before any daemon. If Mullvad starts next, Krtek's daemon won't, and nothing would
+        // remove the early rules.
         cli::Command::InitializeEarlyBootFirewall => {
             mullvad_service::is_running() || mullvad_service::starts_at_boot()
         }

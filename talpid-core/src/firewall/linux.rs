@@ -60,7 +60,7 @@ pub enum Error {
 
 /// TODO(linus): This crate is not supposed to be Mullvad-aware. So at some point this should be
 /// replaced by allowing the table name to be configured from the public API of this crate.
-const TABLE_NAME: &CStr = c"mullvad";
+const TABLE_NAME: &CStr = c"krtek";
 const IN_CHAIN_NAME: &CStr = c"input";
 const OUT_CHAIN_NAME: &CStr = c"output";
 const FORWARD_CHAIN_NAME: &CStr = c"forward";
@@ -1187,4 +1187,15 @@ fn lock_down_arp_ignore_sysctl() -> io::Result<()> {
         _ => log::trace!("Not locking down arp_ignore since it is set to {current_arp_ignore}"),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TABLE_NAME;
+
+    /// Mullvad VPN can be installed too. Changing its table would open or block its firewall.
+    #[test]
+    fn the_table_is_not_mullvads() {
+        assert_ne!(TABLE_NAME, c"mullvad");
+    }
 }

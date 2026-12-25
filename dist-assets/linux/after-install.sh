@@ -4,9 +4,8 @@ set -eu
 chmod u+s "/usr/bin/krtek-exclude"
 
 systemctl enable "/usr/lib/systemd/system/krtek-daemon.service"
-# Krtek takes over the firewall when it starts. If Mullvad VPN is installed, it may be blocking the
-# internet on purpose, even when it is stopped. Then only start Krtek again if it ran before the
-# upgrade, and otherwise leave it to the user.
+# Only one of Krtek and Mullvad VPN can run. If Mullvad VPN is installed, only start Krtek again if
+# it ran before the upgrade, and otherwise leave it to the user.
 MULLVAD_UNIT="/usr/lib/systemd/system/mullvad-daemon.service"
 WAS_RUNNING_MARKER="/run/krtek-daemon-was-running"
 if [[ ! -e "$MULLVAD_UNIT" || -e "$WAS_RUNNING_MARKER" ]]; then

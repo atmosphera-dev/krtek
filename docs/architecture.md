@@ -342,21 +342,29 @@ files:
 The crates, the cargo binaries and the `MULLVAD_*` environment variables keep their upstream names.
 `build.sh` renames the binaries when it collects them.
 
-Names in the kernel are still the same as Mullvad's: the nftables table `mullvad`, the interface
-`wg0-mullvad`, the routing table and firewall mark (`0x6d6f6c65`), and the cgroup
-`mullvad-exclusions`. The two therefore can't run at the same time, and Krtek is the one that steps
-back:
+Most names in the kernel are still the same as Mullvad's: the interface `wg0-mullvad`, the routing
+table and firewall mark (`0x6d6f6c65`), and the cgroup `mullvad-exclusions`. The two therefore can't
+run at the same time, and Krtek is the one that steps back:
 
 - `krtek-daemon` exits with code 3 if `mullvad-daemon.service` is running, before it touches
   anything. It is ordered after that service, so Mullvad wins when both are enabled at boot.
 - The early boot blocking does nothing if Mullvad is running or enabled at boot.
-- `krtek-setup reset-firewall`, and with it the removal of the package, only removes rules which are
-  Krtek's. `krtek-daemon` leaves a note in `/run/krtek-firewall` when it takes over the firewall.
-  The rules are no longer Krtek's once Mullvad has started after that.
 - Installing Krtek starts its service, except on computers which have Mullvad VPN.
 - The app asks systemd for the state of Mullvad's service and explains why Krtek has not started.
 
 Krtek does not notice Mullvad being started later, while Krtek is already running.
+
+On Linux, Krtek's firewall rules are in their own nftables table, `krtek`, next to Mullvad's table
+`mullvad`. Krtek never changes Mullvad's table. `krtek-setup reset-firewall`, and with it the removal
+of the package, only removes Krtek's, so it does not need to know whose rules are in place. On macOS
+and Windows the firewall names are still Mullvad's.
+
+If both tables exist, traffic has to be allowed by both. Either app can leave its rules in place when
+it stops, for example in Lockdown mode, and then the other one stays offline too. Nothing leaks, but
+the rules have to be removed by the app they belong to:
+
+- Mullvad's rules: turn off its Lockdown mode before stopping it.
+- Krtek's rules: turn off its Lockdown mode before stopping it, or run `krtek-setup reset-firewall`.
 
 ### Android
 
