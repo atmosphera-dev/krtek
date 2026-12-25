@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.di.paymentModule
 import net.mullvad.mullvadvpn.di.uiModule
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.NotesDatabase
+import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.awaitPendingChanges
 import net.mullvad.mullvadvpn.feature.appicon.impl.decoy.decoyLaunchKey
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscationRepository
 import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.awaitIdentityChange
@@ -62,6 +64,7 @@ open class MainActivity : ComponentActivity(), AndroidScopeComponent {
     private val serviceConnectionManager by inject<ServiceConnectionManager>()
     private val splashCompleteRepository by inject<SplashCompleteRepository>()
     private val managementService by inject<ManagementService>()
+    private val notesDatabase by inject<NotesDatabase>()
 
     private var isReadyNextDraw: Boolean = false
 
@@ -107,6 +110,8 @@ open class MainActivity : ComponentActivity(), AndroidScopeComponent {
         // but only seconds later, and until then both could edit the same note.
         lifecycleScope.launch {
             appObfuscationRepository.currentAppObfuscation.awaitIdentityChange()
+            // Closing the screen would cancel a save that is still queued
+            notesDatabase.awaitPendingChanges()
             finishAndRemoveTask()
         }
 

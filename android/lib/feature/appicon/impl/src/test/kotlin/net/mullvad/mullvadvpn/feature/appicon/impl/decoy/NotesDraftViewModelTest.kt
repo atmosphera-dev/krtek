@@ -4,8 +4,10 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -63,6 +65,23 @@ class NotesDraftViewModelTest {
         assertNull(viewModel.uiState.value.editor)
         assertEquals(row, viewModel.uiState.value.notes?.single())
         assertEquals("B", row.text, "All notes must persist the latest edit")
+    }
+
+    @Test
+    fun `waiting for pending changes should outlast every queued save`() {
+        viewModel.save(noteId, "B")
+        viewModel.save(noteId, "C")
+        val waiting = CoroutineScope(Dispatchers.Main).launch { database.awaitPendingChanges() }
+        mainScheduler.runCurrent()
+        assertTrue(waiting.isActive)
+
+        finishDatabaseOperation()
+        assertEquals("B", row.text)
+        assertTrue(waiting.isActive)
+
+        finishDatabaseOperation()
+        assertEquals("C", row.text)
+        assertTrue(waiting.isCompleted)
     }
 
     @Test
