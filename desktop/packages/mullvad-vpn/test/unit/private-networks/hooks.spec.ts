@@ -40,7 +40,13 @@ import {
 vi.hoisted(() => {
   const element = { nodeType: 1, nodeName: 'DIV', tagName: 'DIV', addEventListener: () => {} };
   const document = { ...element, nodeType: 9, nodeName: '#document', activeElement: null };
-  const window = { document, env: { platform: 'linux' }, addEventListener: () => {} };
+  const window = {
+    document,
+    env: { platform: 'linux' },
+    addEventListener: () => {},
+    // React looks for the focused element inside frames.
+    HTMLIFrameElement: class {},
+  };
   Object.assign(globalThis, {
     window,
     document,
