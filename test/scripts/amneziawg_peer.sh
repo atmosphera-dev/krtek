@@ -39,6 +39,18 @@ stop_capture() {
     fi
 }
 
+# Silence from a server that has exited would look like a refusal.
+require_server() {
+    local pid running
+    running=$(jobs -rp)
+    for pid in "${services[@]}"; do
+        if ! grep -qx "$pid" <<<"$running"; then
+            echo "case $case_id: the server or its echo service exited during the test" >&2
+            exit 1
+        fi
+    done
+}
+
 stop_server() {
     sudo -n ip netns pids "$namespace" | xargs -r sudo -n kill 2>/dev/null || true
     wait "${services[@]}" || true
@@ -142,6 +154,7 @@ if [[ $(grep -c '^test result: ok\. 1 passed; 0 failed' "$out/test.log") != 1 ]]
     echo "case $case_id: the command did not run exactly one test" >&2
     exit 1
 fi
+require_server
 # Left alone, the server would start another handshake and send past the end.
 stop_server
 end_capture
