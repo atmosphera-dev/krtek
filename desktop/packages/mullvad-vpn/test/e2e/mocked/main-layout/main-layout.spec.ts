@@ -51,6 +51,7 @@ test.describe('Main layout', () => {
     await expect(page.getByTestId('headline')).toHaveText(state.headline);
     await expect(page.getByTestId('headline-subtitle')).toHaveText(state.subtitle);
     await expect(page.getByTestId('mascot')).toHaveAttribute('data-mascot', state.mascot);
+    await helpers.waitForTransitions();
   };
 
   const expectSameLayout = (actual: Layout, expected: Layout, message: string) => {

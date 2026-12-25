@@ -325,6 +325,15 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     );
   };
 
+  // With reduced motion every change of a style is a transition of a millisecond, also of a font size.
+  const waitForTransitions = () =>
+    page.evaluate(async () => {
+      const transitions = document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition);
+      await Promise.allSettled(transitions.map(({ finished }) => finished));
+    });
+
   // Where everything is that can be clicked or that the eye rests on. The account button is as wide
   // as its text, so of that only the corner that it grows from is compared.
   const measure = async (): Promise<Layout> =>
@@ -368,7 +377,7 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
       return layout;
     });
 
-  return { setAccount, setState, setWindowSize, measure };
+  return { setAccount, setState, setWindowSize, waitForTransitions, measure };
 };
 
 export type MainLayoutHelpers = ReturnType<typeof createHelpers>;
