@@ -95,10 +95,6 @@ const StyledRemoveButton = styled.button({
   },
 });
 
-const StyledHint = styled(Note)({
-  paddingLeft: '4px',
-});
-
 export interface FieldProps
   extends Pick<
     React.ComponentPropsWithRef<'input'>,
@@ -172,19 +168,21 @@ export function OutlinedField({
         )}
       </StyledLine>
       {hintText && (
-        <StyledHint id={hintId} $color={problemText ? 'nosePink' : 'value'}>
+        <Note id={hintId} $color={problemText ? 'nosePink' : 'value'}>
           {hintText}
-        </StyledHint>
+        </Note>
       )}
     </StyledField>
   );
 }
 
+// Next to a button it takes the width that is left. The height is the same with and without a value.
 const StyledFilledBox = styled.div<{ $invalid: boolean }>((props) => ({
   position: 'relative',
-  flex: 1,
+  flex: '1 1 auto',
   minWidth: 0,
   height: HEIGHT,
+  minHeight: HEIGHT,
   borderBottom: `1px solid ${props.$invalid ? colors.nosePink : colors.value}`,
   borderRadius: '4px 4px 0 0',
   backgroundColor: colors.panel,

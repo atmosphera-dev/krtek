@@ -10,7 +10,20 @@ export function useLeaveQuestion(dirty: boolean, saving: boolean) {
     if (saving) {
       return leaveGuard.protect(() => {});
     }
-    return dirty ? leaveGuard.protect((leave) => setQuestion({ leave })) : undefined;
+    if (dirty) {
+      // Asks when the key press is over. The browser closes a dialog that opens during a press of
+      // Escape with that same press.
+      let timer: ReturnType<typeof setTimeout>;
+      const stopProtecting = leaveGuard.protect((leave) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => setQuestion({ leave }));
+      });
+      return () => {
+        clearTimeout(timer);
+        stopProtecting();
+      };
+    }
+    return undefined;
   }, [dirty, saving]);
 
   const keepEditing = React.useCallback(() => setQuestion(undefined), []);

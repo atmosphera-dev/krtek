@@ -38,3 +38,7 @@ export * from './user-interface-settings';
 export * from './vpn-settings';
 export * from './wireguard-port';
 export * from './wireguard-settings';
+export * from './local-network-sharing';
+export * from './local-network-rule';
+export * from './split-dns';
+export * from './split-dns-editor';
