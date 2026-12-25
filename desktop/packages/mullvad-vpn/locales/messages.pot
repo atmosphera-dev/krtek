@@ -429,11 +429,6 @@ msgctxt "accessibility"
 msgid "Illustration showing VPN traffic without DAITA"
 msgstr ""
 
-#. This is used by screenreaders to communicate the login button.
-msgctxt "accessibility"
-msgid "Login"
-msgstr ""
-
 #. This is used by screenreaders to communicate logging in with a saved account number.
 #. Available placeholders:
 #. %(accountNumber)s - the saved account number
@@ -1948,11 +1943,6 @@ msgctxt "login-view"
 msgid "Checking account number"
 msgstr ""
 
-#. Text in button that allows user to create a new account.
-msgctxt "login-view"
-msgid "Create a new account"
-msgstr ""
-
 #. Button which confirms the action to create a new account.
 msgctxt "login-view"
 msgid "Create new account"
@@ -1970,10 +1960,6 @@ msgstr ""
 #. Text that asks the user if they really want to remove the saved account.
 msgctxt "login-view"
 msgid "Do you want to remove the saved account number?"
-msgstr ""
-
-msgctxt "login-view"
-msgid "Enter your account number"
 msgstr ""
 
 msgctxt "login-view"
@@ -2000,11 +1986,6 @@ msgstr ""
 
 msgctxt "login-view"
 msgid "Logging in..."
-msgstr ""
-
-#. Label for the login button.
-msgctxt "login-view"
-msgid "Login"
 msgstr ""
 
 msgctxt "login-view"
