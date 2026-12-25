@@ -346,6 +346,15 @@ pub(super) fn validate(
     Ok(())
 }
 
+/// Whether the one tunnel is off and has exactly the AmneziaWG settings that are saved for it.
+pub(super) fn keeps_amnezia_off(next: &[HomeTunnel], saved: &[HomeTunnel]) -> bool {
+    matches!(
+        (next, saved),
+        ([next], [saved])
+            if !next.enabled && next.id == saved.id && next.amnezia == saved.amnezia
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -474,6 +483,60 @@ mod tests {
             assert!(!shown.contains("4711"));
         }
         assert_eq!(format!("{:?}", amnezia()), "HomeAmnezia(redacted)");
+    }
+
+    #[test]
+    fn a_replacement_may_only_keep_unreadable_amnezia_settings_of_a_tunnel_that_is_off() {
+        let policy = |enabled, parameters: &str| {
+            let mut tunnel = profile();
+            tunnel.id = Uuid::nil();
+            tunnel.enabled = enabled;
+            tunnel.amnezia = Some(HomeAmnezia {
+                parameters: parameters.into(),
+                header_protection: false,
+            });
+            LocalNetworkAccess {
+                home_tunnels: vec![tunnel],
+                ..LocalNetworkAccess::default()
+            }
+        };
+        let on = policy(true, "Later = 1\n");
+        let off = policy(false, "Later = 1\n");
+        for saved in [&on, &off] {
+            assert_eq!(off.validate_replacement(saved), Ok(()));
+            assert_eq!(off.clone().normalize_replacement(saved), Ok(()));
+        }
+        assert_eq!(off.validate(), Err(PolicyError::InvalidAmnezia.into()));
+
+        let mut other_tunnel = off.clone();
+        other_tunnel.home_tunnels[0].id = Uuid::from_u128(1);
+        let mut other_flag = off.clone();
+        other_flag.home_tunnels[0]
+            .amnezia
+            .as_mut()
+            .unwrap()
+            .header_protection = true;
+        for refused in [on, policy(false, "Later = 2\n"), other_tunnel, other_flag] {
+            let expected = Err(PolicyError::InvalidAmnezia.into());
+            assert_eq!(refused.validate_replacement(&off), expected);
+            assert_eq!(refused.clone().normalize_replacement(&off), expected);
+        }
+        let none = LocalNetworkAccess::default();
+        assert_eq!(
+            off.validate_replacement(&none),
+            Err(PolicyError::InvalidAmnezia.into())
+        );
+
+        // The routes are checked after the AmneziaWG settings.
+        let mut second_fault = off.clone();
+        second_fault.home_tunnels[0].routed_prefixes = vec!["::/0".parse().unwrap()];
+        assert_eq!(
+            second_fault.validate_replacement(&second_fault),
+            Err(PolicyError::InvalidRoute.into())
+        );
+        // Readable settings need no exception and get none.
+        let readable = policy(true, "S1 = 15\n");
+        assert_eq!(readable.validate_replacement(&off), Ok(()));
     }
 
     fn configured_conditions() -> HomeConditions {

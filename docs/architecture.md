@@ -686,7 +686,10 @@ profile's sealed credentials through its restart-recoverable deletion journal.
 An import can also be AmneziaWG, versions 1.0 to 3.1. Its parameters are saved with
 the tunnel as text, and its header protection key is sealed with the other keys. If
 either cannot be read, or they do not match, the tunnel does not start. It never falls
-back to plain WireGuard. Only another import can change these settings.
+back to plain WireGuard. Only another import can change these settings. A policy with
+parameters that cannot be read is saved only if they are the ones already saved and the
+tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or left,
+without blocking other changes.
 
 The input can also be a `vpn://` link from Amnezia, for AmneziaWG or WireGuard. A link
 only gives the daemon the text of a client configuration, and the DNS servers and MTU

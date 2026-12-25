@@ -4,7 +4,7 @@ use mullvad_types::settings::local_network_access::home_tunnel::{
 };
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, MAX_CIDRS_PER_RULE, MAX_RULE_NAME_CHARS, MAX_RULES,
-    MAX_SSIDS_PER_RULE, SsidIdentity,
+    MAX_SSIDS_PER_RULE, PolicyError, SsidIdentity,
     split_dns::{SplitDnsPathMode, SplitDnsPolicy, TunnelDnsAssociation},
 };
 
@@ -51,11 +51,29 @@ impl TryFrom<proto::LocalNetworkAccess> for LocalNetworkAccess {
 
     fn try_from(policy: proto::LocalNetworkAccess) -> Result<Self, Self::Error> {
         let mut policy = local_policy_for_update(policy)?;
-        policy
-            .normalize()
-            .map_err(|error| FromProtobufTypeError::invalid_argument(error.to_string()))?;
+        policy.normalize().map_err(invalid_policy)?;
         Ok(policy)
     }
+}
+
+/// The new policy of an update, checked as a replacement of the policy it expects to be saved.
+/// The daemon compares that one with the saved policy. Without it, nothing is excused.
+pub fn local_policy_replacement(
+    policy: proto::LocalNetworkAccess,
+    expected: Option<&LocalNetworkAccess>,
+) -> Result<LocalNetworkAccess, FromProtobufTypeError> {
+    let Some(expected) = expected else {
+        return policy.try_into();
+    };
+    let mut policy = local_policy_for_update(policy)?;
+    policy
+        .normalize_replacement(expected)
+        .map_err(invalid_policy)?;
+    Ok(policy)
+}
+
+fn invalid_policy(error: PolicyError) -> FromProtobufTypeError {
+    FromProtobufTypeError::invalid_argument(error.to_string())
 }
 
 /// Expected values are lossless compare tokens, including invalid stored policy.
@@ -65,6 +83,7 @@ pub fn local_policy_for_compare_set(
     read_local_policy(policy)
 }
 
+/// Read a new policy within the input limits. The caller validates it.
 fn local_policy_for_update(
     policy: proto::LocalNetworkAccess,
 ) -> Result<LocalNetworkAccess, FromProtobufTypeError> {
@@ -74,7 +93,7 @@ fn local_policy_for_update(
             "too many Local or Home records",
         ));
     }
-    let policy = LocalNetworkAccess {
+    Ok(LocalNetworkAccess {
         enabled: policy.enabled,
         skip_local_rules_for_excluded_apps: policy
             .skip_local_rules_for_excluded_apps
@@ -94,11 +113,7 @@ fn local_policy_for_update(
             .into_iter()
             .map(HomeTunnel::try_from)
             .collect::<Result<_, _>>()?,
-    };
-    policy
-        .validate()
-        .map_err(|error| FromProtobufTypeError::invalid_argument(error.to_string()))?;
-    Ok(policy)
+    })
 }
 
 pub(super) fn read_local_policy(
@@ -485,6 +500,46 @@ mod tests {
             ] {
                 assert!(!shown.contains("4711") && !shown.contains("Later"));
             }
+        }
+    }
+
+    #[test]
+    fn unreadable_amnezia_settings_pass_only_as_an_unchanged_part_of_the_expected_policy() {
+        let mut wire = proto::LocalNetworkAccess::from(&policy());
+        wire.home_tunnels = vec![proto::HomeTunnel {
+            id: "b0b28095-1f34-48e9-b432-7844a81d7ca5".into(),
+            enabled: true,
+            secret_ref: "1084667e-b00b-4dc6-918d-a30f7a8d647c".into(),
+            peer_public_key: vec![9; 32],
+            amnezia: Some(proto::HomeAmnezia {
+                parameters: "Later = 4711\n".into(),
+                header_protection: true,
+            }),
+            ..Default::default()
+        }];
+        let expected = local_policy_for_compare_set(wire.clone()).unwrap();
+        let replace = |policy: &proto::LocalNetworkAccess, expected| {
+            let bytes = policy.encode_to_vec();
+            let received = proto::LocalNetworkAccess::decode(bytes.as_slice()).unwrap();
+            local_policy_replacement(received, expected)
+        };
+        let mut off = wire.clone();
+        off.home_tunnels[0].enabled = false;
+        let accepted = replace(&off, Some(&expected)).unwrap();
+        assert_eq!(proto::LocalNetworkAccess::from(&accepted), off);
+
+        let mut changed = off.clone();
+        changed.home_tunnels[0].amnezia.as_mut().unwrap().parameters = "Later = 4712\n".into();
+        let mut second_fault = off.clone();
+        second_fault.home_tunnels[0].routed_prefixes = vec!["0.0.0.0/0".into()];
+        for (refused, expected) in [
+            (&off, None),
+            (&wire, Some(&expected)),
+            (&changed, Some(&expected)),
+            (&second_fault, Some(&expected)),
+        ] {
+            let error = replace(refused, expected).unwrap_err();
+            assert!(!format!("{error} {error:?}").contains("471"));
         }
     }
 

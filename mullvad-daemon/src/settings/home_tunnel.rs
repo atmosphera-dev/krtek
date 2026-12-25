@@ -643,6 +643,86 @@ mod tests {
         }
     }
 
+    /// A saved tunnel that split DNS uses, with text that cannot be read, and its exact policy
+    /// as a client sends it back.
+    async fn install_damaged_profile(
+        settings: &mut SettingsPersister,
+        vault: &FakeVault,
+    ) -> (CredentialRef, LocalNetworkAccess) {
+        let reference = install_profile(settings, vault).await;
+        settings
+            .update(|settings| {
+                let policy = &mut settings.local_network_access;
+                policy.home_tunnels[0].amnezia = Some(HomeAmnezia {
+                    parameters: "Later = 1".into(),
+                    header_protection: false,
+                });
+                policy.split_dns = SplitDnsPolicy {
+                    enabled: true,
+                    suffixes: vec!["home.example.".into()],
+                    home_resolver: Some("10.0.0.1".parse().unwrap()),
+                    home_tunnel: Some(TunnelDnsAssociation {
+                        profile_id: Some(reference.profile),
+                    }),
+                    ..Default::default()
+                };
+            })
+            .await
+            .unwrap();
+        let read = settings.read_home_credentials(vault, reference.profile);
+        assert!(read.is_err());
+        (reference, sent_back(settings))
+    }
+
+    fn sent_back(settings: &SettingsPersister) -> LocalNetworkAccess {
+        use mullvad_management_interface::types;
+        let wire = types::LocalNetworkAccess::from(&settings.local_network_access);
+        types::local_policy_for_compare_set(wire).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_damaged_tunnel_can_be_deleted_after_split_dns_lets_go_of_it() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let (reference, shown) = install_damaged_profile(&mut settings, &vault).await;
+        assert!(matches!(
+            settings.delete_home_tunnel(&vault, &shown).await,
+            Err(DeleteError::SplitDnsInUse)
+        ));
+        let mut dns_off = shown.clone();
+        dns_off.split_dns.enabled = false;
+        settings
+            .set_local_network_access(dns_off, Some(shown))
+            .await
+            .unwrap();
+        let shown = sent_back(&settings);
+        settings.delete_home_tunnel(&vault, &shown).await.unwrap();
+        let reloaded = SettingsPersister::load(&work.0).await;
+        assert!(reloaded.local_network_access.home_tunnels.is_empty());
+        assert!(vault.read(reference).is_err());
+    }
+
+    #[tokio::test]
+    async fn importing_a_tunnel_replaces_a_damaged_one_that_split_dns_uses() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let (reference, shown) = install_damaged_profile(&mut settings, &vault).await;
+        let credentials = Credentials::new(&[44; 32], None);
+        settings
+            .save_home_tunnel(&vault, profile(), &credentials, &shown, None)
+            .await
+            .unwrap();
+        let reloaded = SettingsPersister::load(&work.0).await;
+        let policy = &reloaded.local_network_access;
+        assert_eq!(policy.validate(), Ok(()));
+        assert_eq!(policy.home_tunnels[0].amnezia, None);
+        assert_eq!(policy.split_dns, shown.split_dns);
+        let read = reloaded.read_home_credentials(&vault, reference.profile);
+        assert_eq!(read.unwrap().as_bytes(), credentials.as_bytes());
+    }
+
     #[tokio::test]
     async fn home_tunnel_delete_persists_removal_and_retires_only_its_revisions() {
         for direct_dns_enabled in [false, true] {
