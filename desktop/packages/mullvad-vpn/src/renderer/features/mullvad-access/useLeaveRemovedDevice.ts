@@ -6,7 +6,7 @@ import { useHistory } from '../../lib/history';
 
 // Shared by everything that leads to login after the device was removed, so that the old session is
 // ended once and always before a new one can start.
-let leaving: Promise<void> | undefined;
+let leaving: Promise<boolean> | undefined;
 
 export function useLeaveRemovedDevice(): () => Promise<void> {
   const history = useHistory();
@@ -16,9 +16,12 @@ export function useLeaveRemovedDevice(): () => Promise<void> {
     leaving ??= leaveRevokedDevice().finally(() => {
       leaving = undefined;
     });
-    await leaving;
+    const startLocation = history.location;
+    const left = await leaving;
 
-    if (history.location.pathname !== RoutePath.login) {
+    // Whatever the user opened in the meantime stays open.
+    const opened = history.location.key !== startLocation.key;
+    if (left && !opened && startLocation.pathname !== RoutePath.login) {
       history.push(RoutePath.login);
     }
   }, [history, leaveRevokedDevice]);
