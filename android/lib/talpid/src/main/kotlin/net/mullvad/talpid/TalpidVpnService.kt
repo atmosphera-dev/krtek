@@ -53,6 +53,7 @@ open class TalpidVpnService : LifecycleVpnService() {
     private lateinit var localNetworkWatcher: LocalNetworkWatcher
     private lateinit var systemDnsAuthority: SystemDnsAuthority
     private var lockdownObserver: VpnLockdownObserver? = null
+    private var setUpObserver: CaptureSetUpObserver? = null
     private val localNetworkDemand = LocalNetworkDemand {
         if (it) localNetworkWatcher.start() else localNetworkWatcher.stop()
     }
@@ -112,6 +113,8 @@ open class TalpidVpnService : LifecycleVpnService() {
         systemDnsAuthority.close()
         lockdownObserver?.close()
         lockdownObserver = null
+        setUpObserver?.close()
+        setUpObserver = null
         super.onDestroy()
     }
 
@@ -183,6 +186,7 @@ open class TalpidVpnService : LifecycleVpnService() {
             if (::systemDnsAuthority.isInitialized) {
                 lockdownObserver =
                     startVpnLockdownObserver(this, registration, ::onVpnLockdownObserved)
+                setUpObserver = startSetUpObserver(registration)
             }
             if (::systemDnsAuthority.isInitialized) {
                 systemDnsAuthority.homeSelectionObserver = { token, observation ->
@@ -192,6 +196,18 @@ open class TalpidVpnService : LifecycleVpnService() {
             true
         }
 
+    private fun startSetUpObserver(registration: Long): CaptureSetUpObserver? =
+        getSystemService<ConnectivityManager>()?.let { connectivity ->
+            CaptureSetUpObserver(connectivity) {
+                    LocalCaptureNetworkBridge.setUpChanged(registration, explained = false)
+                }
+                .also { it.start() }
+        }
+
+    protected fun onAppOpened() {
+        setUpObserver?.appOpened()
+    }
+
     protected open fun onVpnLockdownObserved(enabled: Boolean?) = Unit
 
     @Suppress("Unused")
@@ -200,6 +216,8 @@ open class TalpidVpnService : LifecycleVpnService() {
             if (captureRegistration != registration) return false
             lockdownObserver?.close()
             lockdownObserver = null
+            setUpObserver?.close()
+            setUpObserver = null
             if (::systemDnsAuthority.isInitialized) systemDnsAuthority.homeSelectionObserver = null
             closeCaptureObservation()
             captureRegistration = 0

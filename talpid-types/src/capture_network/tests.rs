@@ -28,6 +28,25 @@ fn lockdown_configuration_is_registration_owned_and_unknown_defaults_to_blocking
     );
 }
 
+#[test]
+fn set_up_changes_are_counted_for_the_live_registration_only() {
+    let feed = CaptureNetworkFeed::new(9);
+    let changes = feed.set_up_changes();
+    feed.publish_set_up_change(8, true);
+    assert_eq!(*changes.borrow(), SetUpChanges::default());
+    feed.publish_set_up_change(9, false);
+    feed.publish_set_up_change(9, false);
+    feed.publish_set_up_change(9, true);
+    let counted = SetUpChanges {
+        possible: 2,
+        explained: 1,
+    };
+    assert_eq!(*changes.borrow(), counted);
+    feed.close();
+    feed.publish_set_up_change(9, true);
+    assert_eq!(*changes.borrow(), counted);
+}
+
 fn observed() -> CaptureNetworkObservation {
     let prefix = CapturePrefix {
         address: "10.64.0.2".parse().unwrap(),

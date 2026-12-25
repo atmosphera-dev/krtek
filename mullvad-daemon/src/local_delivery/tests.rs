@@ -37,6 +37,9 @@ mod retry;
 #[path = "publication_tests.rs"]
 mod publication;
 
+#[path = "holding_tests.rs"]
+mod holding;
+
 #[test]
 fn runtime_regions_share_one_root_and_local_exhaustion_preserves_control() {
     let pools = DeliveryBuffers::new();
@@ -984,6 +987,7 @@ async fn authority_update_revokes_before_notification_and_preparation_retains_se
 }
 
 struct Control {
+    set_up_changes: watch::Sender<SetUpChanges>,
     dns: Mutex<Vec<IpAddr>>,
     lockdown: watch::Sender<bool>,
     history: Mutex<Vec<String>>,
@@ -1007,6 +1011,7 @@ struct Control {
 impl Default for Control {
     fn default() -> Self {
         Self {
+            set_up_changes: watch::channel(SetUpChanges::default()).0,
             dns: Mutex::new(vec![]),
             lockdown: watch::channel(false).0,
             history: Mutex::new(vec![]),
@@ -1107,6 +1112,9 @@ impl FrontendFactory for FakeFactory {
     }
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         Some(self.0.lockdown.subscribe())
+    }
+    fn set_up_changes(&self) -> Option<watch::Receiver<SetUpChanges>> {
+        Some(self.0.set_up_changes.subscribe())
     }
     fn supported(&self) -> bool {
         true

@@ -5,20 +5,25 @@ use crate::local_delivery::{
 };
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
+use holding::Holding;
 use krtek_private_paths::{needs_policy_observation, private_capture_routes};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
 };
 use mullvad_types::states::TargetState;
 use observation::network_observation;
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, BrokerSnapshot};
-use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
+use talpid_types::{
+    capture_network::SetUpChanges,
+    local_network::{LocalNetworkFeed, LocalNetworkFeedState},
+};
 use tokio::sync::watch;
 
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 use krtek_private_paths::home_decision_after_observation;
 
+pub mod holding;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) mod home;
 pub(crate) mod observation;
@@ -55,6 +60,8 @@ pub struct LocalNetworkRuntime<F: FrontendFactory = PlatformFactory> {
     broker_updates: watch::Receiver<BrokerSnapshot>,
     release_updates: watch::Receiver<u64>,
     platform_updates: Option<watch::Receiver<bool>>,
+    set_up_updates: Option<watch::Receiver<SetUpChanges>>,
+    holding: Holding,
     suspended: bool,
     phase: Option<TunnelPhase>,
     target_config: Option<talpid_tunnel::packet_attachment::PendingCaptureRequest>,
@@ -160,6 +167,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         let broker_updates = broker.changes();
         let release_updates = broker.capture_release_changes();
         let platform_updates = factory.platform_changes();
+        let set_up_updates = factory.set_up_changes();
         let mut runtime = Self {
             feed: feed.filter(|_| receiver.is_some()),
             receiver,
@@ -177,6 +185,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             broker_updates,
             release_updates,
             platform_updates,
+            set_up_updates,
+            holding: Holding::default(),
             suspended: false,
             phase: None,
             target_config: None,
@@ -220,6 +230,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         impl Future<Output = ()> + Send + '_,
         impl Future<Output = ()> + Send + '_,
     ) {
+        let next_attempt = reached(self.holding.next());
         (
             feed_changed(&mut self.receiver),
             self.delivery.changed(),
@@ -228,6 +239,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                     _ = self.broker_updates.changed() => {},
                     _ = self.release_updates.changed() => {},
                     _ = feed_changed(&mut self.platform_updates) => {},
+                    _ = feed_changed(&mut self.set_up_updates) => {},
+                    _ = next_attempt => {},
                 }
             },
         )
@@ -561,14 +574,38 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             }
         });
         let successor = self.broker.pending_request().is_some() && self.delivery.release_ready();
-        if !self.shutting_down && (external || !self.delivery.failed() || successor) {
+        // While Mullvad is off the interface is Krtek's own, so its loss is too.
+        let own = (target == TargetState::Unsecured && phase == TunnelPhase::Disconnected)
+            .then(|| config.clone())
+            .flatten();
+        if let Some(external) = self.admit(own.as_ref(), external)
+            && !self.shutting_down
+            && (external || !self.delivery.failed() || successor)
+        {
             if external {
                 self.delivery.maintain_config(config).await;
             } else {
                 self.delivery.reconcile_config(config).await;
             }
         }
+        if let Some(own) = &own {
+            self.holding.observe(self.delivery.interface(own), now());
+        }
         self.set_endpoint(target, phase);
+    }
+
+    /// Whether this pass may touch the interface, and whether it is a new attempt.
+    fn admit(&mut self, own: Option<&DeliveryConfig>, external: bool) -> Option<bool> {
+        let Some(own) = own else {
+            self.holding.release();
+            return Some(external);
+        };
+        let now = now();
+        self.holding.observe(self.delivery.interface(own), now);
+        if let Some(updates) = &mut self.set_up_updates {
+            self.holding.outside(*updates.borrow(), now);
+        }
+        self.holding.admit(external, now)
     }
 
     pub fn owner_changed(
@@ -725,6 +762,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             return;
         }
         self.shutting_down = true;
+        self.holding.release();
         #[cfg(target_os = "android")]
         self.home_policy.revoke();
         self.suspended = true;
@@ -798,6 +836,18 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
 impl<F: FrontendFactory> Drop for LocalNetworkRuntime<F> {
     fn drop(&mut self) {
         self.home_policy.revoke();
+    }
+}
+
+/// Tokio's clock, so that tests can move it.
+fn now() -> Instant {
+    tokio::time::Instant::now().into_std()
+}
+
+async fn reached(instant: Option<Instant>) {
+    match instant {
+        Some(instant) => tokio::time::sleep_until(instant.into()).await,
+        None => std::future::pending().await,
     }
 }
 

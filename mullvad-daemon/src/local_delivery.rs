@@ -1,5 +1,5 @@
 //! Daemon-owned delivery decisions and joined frontend reconciliation.
-use crate::local_network::observation::network_observation;
+use crate::local_network::{holding::Interface, observation::network_observation};
 pub use krtek_private_paths::{OwnerState, availability};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
@@ -29,7 +29,10 @@ use talpid_netstack::buffer_budget::BufferBudget;
 use talpid_tunnel::packet_attachment::AttachmentMode;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, PendingCaptureRequest};
 use talpid_tunnel::tun_provider::transport::{ROUTER_IPV4, ROUTER_IPV6};
-use talpid_types::relay_flow::{RelayBufferAllocator, RelayBufferReservation};
+use talpid_types::{
+    capture_network::SetUpChanges,
+    relay_flow::{RelayBufferAllocator, RelayBufferReservation},
+};
 use tokio::sync::watch;
 
 /// One root per runtime, retained across frontend replacements. Other regions
@@ -1008,6 +1011,9 @@ pub trait FrontendFactory: Send + Sync {
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         None
     }
+    fn set_up_changes(&self) -> Option<watch::Receiver<SetUpChanges>> {
+        None
+    }
     fn start(
         &self,
         config: DeliveryConfig,
@@ -1346,6 +1352,23 @@ impl<F: FrontendFactory> Delivery<F> {
             releases: [None, None],
             buffers,
             broker,
+        }
+    }
+
+    pub fn interface(&self, wanted: &DeliveryConfig) -> Interface {
+        let applied = self.applied.as_ref();
+        if self.pending.is_some() {
+            Interface::Pending
+        } else if !self.ready() {
+            if self.failed() {
+                Interface::Gone
+            } else {
+                Interface::Absent
+            }
+        } else if applied.is_some_and(|applied| applied.same_capture(wanted)) {
+            Interface::Held
+        } else {
+            Interface::Earlier
         }
     }
 

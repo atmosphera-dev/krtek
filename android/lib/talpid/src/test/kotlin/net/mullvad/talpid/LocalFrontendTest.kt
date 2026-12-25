@@ -276,6 +276,17 @@ class LocalFrontendTest {
                     Long::class.javaPrimitiveType,
                     CaptureNetworkObservation::class.java,
                 )
+        val setUpChanged =
+            LocalCaptureNetworkBridge::class
+                .java
+                .getDeclaredMethod(
+                    "setUpChanged",
+                    Long::class.javaPrimitiveType,
+                    Boolean::class.javaPrimitiveType,
+                )
+        assertEquals(Void.TYPE, setUpChanged.returnType)
+        assertTrue(java.lang.reflect.Modifier.isNative(setUpChanged.modifiers))
+        assertTrue(java.lang.reflect.Modifier.isStatic(setUpChanged.modifiers))
         assertEquals(Void.TYPE, publication.returnType)
         assertTrue(java.lang.reflect.Modifier.isNative(publication.modifiers))
         assertTrue(java.lang.reflect.Modifier.isStatic(publication.modifiers))

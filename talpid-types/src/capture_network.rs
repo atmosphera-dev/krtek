@@ -199,10 +199,20 @@ struct Predecessor {
     revoke: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
+/// Counts the outside changes that can make another set-up succeed.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SetUpChanges {
+    /// Without a hint about who has the VPN now.
+    pub possible: u64,
+    /// The user changed something about this app's VPN in Android's settings.
+    pub explained: u64,
+}
+
 pub struct CaptureNetworkFeed {
     registration: i64,
     state: Mutex<State>,
     lockdown: watch::Sender<bool>,
+    set_up_changes: watch::Sender<SetUpChanges>,
     home_network: crate::home_network::HomeNetworkFeed,
 }
 
@@ -211,6 +221,7 @@ impl CaptureNetworkFeed {
         Arc::new(Self {
             registration,
             lockdown: watch::channel(true).0,
+            set_up_changes: watch::channel(SetUpChanges::default()).0,
             home_network: crate::home_network::HomeNetworkFeed::default(),
             state: Mutex::new(State {
                 closed: registration <= 0,
@@ -239,6 +250,25 @@ impl CaptureNetworkFeed {
 
     pub fn lockdown_changes(&self) -> watch::Receiver<bool> {
         self.lockdown.subscribe()
+    }
+
+    pub fn set_up_changes(&self) -> watch::Receiver<SetUpChanges> {
+        self.set_up_changes.subscribe()
+    }
+
+    pub fn publish_set_up_change(&self, registration: i64, explained: bool) {
+        let state = self.state.lock().expect("capture feed");
+        if registration != self.registration || state.closed {
+            return;
+        }
+        self.set_up_changes.send_modify(|changes| {
+            let count = if explained {
+                &mut changes.explained
+            } else {
+                &mut changes.possible
+            };
+            *count = count.wrapping_add(1);
+        });
     }
 
     pub fn publish_lockdown(&self, registration: i64, enabled: bool) {

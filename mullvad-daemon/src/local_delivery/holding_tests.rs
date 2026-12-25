@@ -1,0 +1,160 @@
+//! What happens to the ranges when Android takes the interface away.
+use super::*;
+use tokio::time::Instant;
+
+const OFF: (TargetState, TunnelPhase) = (TargetState::Unsecured, TunnelPhase::Disconnected);
+const PAUSE: Duration = Duration::from_secs(4);
+
+async fn hold(policy: &LocalNetworkAccess) -> (Arc<Control>, LocalNetworkRuntime<FakeFactory>) {
+    let control = Arc::new(Control::default());
+    let mut runtime = make_runtime(None, control.clone());
+    runtime.update(policy, OFF.0, OFF.1).await;
+    assert_eq!(control.starts.load(SeqCst), 1);
+    (control, runtime)
+}
+
+fn take_away(control: &Control) {
+    control
+        .state
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .send_replace(OwnerState::Failed);
+}
+
+/// The daemon's event loop, without its other events.
+async fn run(
+    runtime: &mut LocalNetworkRuntime<FakeFactory>,
+    policy: &LocalNetworkAccess,
+    duration: Duration,
+) {
+    let end = Instant::now() + duration;
+    loop {
+        let owner = {
+            let (feed, owner, other) = runtime.notifications();
+            tokio::select! {
+                biased;
+                _ = owner => true,
+                _ = feed => false,
+                _ = other => false,
+                _ = tokio::time::sleep_until(end) => return,
+            }
+        };
+        if owner {
+            runtime.owner_changed(policy, OFF.0, OFF.1);
+        }
+        runtime.internal_update(policy, OFF.0, OFF.1).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_loss_with_mullvad_off_leads_to_exactly_one_new_set_up() {
+    for policy in [
+        policy(),
+        wireguard_only_policy(true),
+        wireguard_only_policy(false),
+    ] {
+        let (control, mut runtime) = hold(&policy).await;
+        take_away(&control);
+        // Revocation and the network callback are two reports of one loss.
+        run(&mut runtime, &policy, PAUSE / 2).await;
+        take_away(&control);
+        run(&mut runtime, &policy, PAUSE / 4).await;
+        assert_eq!(control.starts.load(SeqCst), 1);
+        assert_eq!(runtime.status().forwarding, ForwardingAvailability::Failed);
+        run(&mut runtime, &policy, PAUSE).await;
+        assert_eq!(control.starts.load(SeqCst), 2);
+        assert_ne!(runtime.status().forwarding, ForwardingAvailability::Failed);
+        run(&mut runtime, &policy, Duration::from_secs(600)).await;
+        assert_eq!(control.starts.load(SeqCst), 2);
+        runtime.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn failing_attempts_are_repeated_with_growing_pauses() {
+    let policy = policy();
+    let (control, mut runtime) = hold(&policy).await;
+    control.fail_start.store(true, SeqCst);
+    take_away(&control);
+    let begin = Instant::now();
+    let mut attempts = vec![];
+    while attempts.len() < 7 {
+        let starts = control.starts.load(SeqCst);
+        run(&mut runtime, &policy, Duration::from_secs(1)).await;
+        if control.starts.load(SeqCst) != starts {
+            assert_eq!(control.starts.load(SeqCst), starts + 1);
+            attempts.push(begin.elapsed().as_secs());
+        }
+    }
+    let pauses: Vec<_> = std::iter::once(attempts[0])
+        .chain(attempts.windows(2).map(|pair| pair[1] - pair[0]))
+        .collect();
+    assert_eq!(pauses, [4, 8, 16, 32, 60, 60, 60]);
+    control.fail_start.store(false, SeqCst);
+    run(&mut runtime, &policy, Duration::from_secs(61)).await;
+    assert_eq!(runtime.status().forwarding, ForwardingAvailability::Active);
+    runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn android_settings_that_explain_the_loss_end_the_pause() {
+    let policy = policy();
+    let (control, mut runtime) = hold(&policy).await;
+    take_away(&control);
+    run(&mut runtime, &policy, PAUSE / 4).await;
+    control.set_up_changes.send_modify(|c| c.possible += 1);
+    run(&mut runtime, &policy, PAUSE / 4).await;
+    assert_eq!(control.starts.load(SeqCst), 1);
+    control.set_up_changes.send_modify(|c| c.explained += 1);
+    run(&mut runtime, &policy, Duration::from_millis(1)).await;
+    assert_eq!(control.starts.load(SeqCst), 2);
+    runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_set_up_after_switching_off_or_shutting_down_while_waiting() {
+    for shut_down in [false, true] {
+        let mut policy = policy();
+        let (control, mut runtime) = hold(&policy).await;
+        take_away(&control);
+        run(&mut runtime, &policy, PAUSE / 2).await;
+        if shut_down {
+            runtime.begin_shutdown();
+        } else {
+            policy.enabled = false;
+            runtime.update(&policy, OFF.0, OFF.1).await;
+        }
+        run(&mut runtime, &policy, Duration::from_secs(600)).await;
+        assert_eq!(control.starts.load(SeqCst), 1);
+        runtime.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn mullvad_taking_the_interface_ends_the_wait() {
+    let policy = policy();
+    let (control, mut runtime) = hold(&policy).await;
+    take_away(&control);
+    run(&mut runtime, &policy, PAUSE / 2).await;
+    runtime
+        .update(&policy, TargetState::Secured, TunnelPhase::Connecting)
+        .await;
+    let starts = control.starts.load(SeqCst);
+    // Only Krtek's own interface is set up again by itself.
+    take_away(&control);
+    runtime.notifications().1.await;
+    runtime.owner_changed(&policy, TargetState::Secured, TunnelPhase::Connecting);
+    runtime
+        .internal_update(&policy, TargetState::Secured, TunnelPhase::Connecting)
+        .await;
+    let timer = async {
+        loop {
+            runtime.notifications().2.await;
+        }
+    };
+    let _: Result<(), _> = tokio::time::timeout(Duration::from_secs(600), timer).await;
+    assert_eq!(control.starts.load(SeqCst), starts);
+    runtime.shutdown().await.unwrap();
+}
