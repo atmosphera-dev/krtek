@@ -75,9 +75,11 @@ test.describe('Tunnel state and settings', () => {
     await exec('mullvad anti-censorship set mode wireguard-port');
     await exec('mullvad anti-censorship set wireguard-port --port 53');
     await expect(inIp).toHaveText(new RegExp(':53'));
+    await expect(routes.main.selectors.headline()).toHaveText('Connected');
 
     await exec('mullvad anti-censorship set wireguard-port --port 51820');
     await expect(inIp).toHaveText(new RegExp(':51820'));
+    await expect(routes.main.selectors.headline()).toHaveText('Connected');
 
     await exec('mullvad anti-censorship set wireguard-port --port any');
     await exec('mullvad anti-censorship set mode auto');
@@ -171,7 +173,7 @@ test.describe('Tunnel state and settings', () => {
     const relay = routes.main.getRelayHostname();
     await expect(relay).toHaveText(new RegExp('^' + escapeRegExp(`${HOSTNAME} via`), 'i'));
     await exec('mullvad relay set multihop auto');
-    await routes.main.toggleMullvad();
+    await expectConnected(page);
   });
 
   test('App should disconnect', async () => {
