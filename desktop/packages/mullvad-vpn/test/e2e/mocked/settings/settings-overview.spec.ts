@@ -170,6 +170,7 @@ test.describe('Settings overview', () => {
     await saveTunnel({ enabled: true });
     await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
 
+    await quitButton().scrollIntoViewIfNeeded();
     const before = await quitButton().boundingBox();
     let quit = false;
     void util.ipc.app.quit.expect().then(() => (quit = true));
