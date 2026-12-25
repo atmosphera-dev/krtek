@@ -3,6 +3,7 @@ import { useHistory as useReactRouterHistory } from 'react-router';
 
 import { IHistoryObject, LocationState } from '../../shared/ipc-types';
 import { RoutePath } from '../../shared/routes';
+import { leaveGuard } from './krtek/leave-guard';
 import { GeneratedRoutePath } from './routeHelpers';
 
 export enum TransitionType {
@@ -67,17 +68,23 @@ export default class History {
     return this.lastAction;
   }
 
+  // The user leaves the page with `push` and `pop`, so an editor with changes can ask first. `reset`
+  // is for when the page can't stay, for example without the daemon.
   public push = (nextLocation: LocationDescriptor, nextState?: Partial<LocationState>) => {
-    const state = { transition: TransitionType.push, ...nextState };
-    this.pushImpl(nextLocation, state);
-    this.notify(state.transition);
+    leaveGuard.leave(() => {
+      const state = { transition: TransitionType.push, ...nextState };
+      this.pushImpl(nextLocation, state);
+      this.notify(state.transition);
+    });
   };
 
   public pop = (all?: boolean) => {
-    const transition = this.popImpl(all === true ? this.index : 1);
-    if (transition !== undefined) {
-      this.notify(transition);
-    }
+    leaveGuard.leave(() => {
+      const transition = this.popImpl(all === true ? this.index : 1);
+      if (transition !== undefined) {
+        this.notify(transition);
+      }
+    });
   };
 
   public reset = (nextLocation: LocationDescriptor, nextState?: Partial<LocationState>) => {

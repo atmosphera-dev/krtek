@@ -33,3 +33,7 @@ export * from './lwo-settings';
 export * from './active-features';
 export * from './connection-details';
 export * from './wireguard-settings';
+export * from './local-network-sharing';
+export * from './local-network-rule';
+export * from './split-dns';
+export * from './split-dns-editor';

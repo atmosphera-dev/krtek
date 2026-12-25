@@ -1,3 +1,5 @@
+import '../react-environment';
+
 import { act, createElement } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { Provider, ProviderProps } from 'react-redux';
@@ -25,6 +27,7 @@ import {
   PolicyChangeResult,
   PrivateNetworkState,
 } from '../../../src/shared/private-networks/types';
+import { createContainer } from '../react-environment';
 import {
   binaryName,
   burrow,
@@ -34,20 +37,6 @@ import {
   toolRoute,
   wireGuardTunnel,
 } from './fixtures';
-
-// Hooks draw nothing, so React only needs something that looks like an element to attach to. This
-// has to exist before the imports above run.
-vi.hoisted(() => {
-  const element = { nodeType: 1, nodeName: 'DIV', tagName: 'DIV', addEventListener: () => {} };
-  const document = { ...element, nodeType: 9, nodeName: '#document', activeElement: null };
-  const window = { document, env: { platform: 'linux' }, addEventListener: () => {} };
-  Object.assign(globalThis, {
-    window,
-    document,
-    IS_REACT_ACT_ENVIRONMENT: true,
-    testContainer: { ...element, ownerDocument: document },
-  });
-});
 
 const success = { type: 'success' as const, value: undefined };
 const support = {
@@ -74,8 +63,7 @@ describe('Hooks', () => {
   };
 
   beforeEach(() => {
-    const { testContainer } = globalThis as unknown as { testContainer: Element };
-    root = createRoot({ ...testContainer } as Element);
+    root = createRoot(createContainer());
     store = configureStore();
     vi.clearAllMocks();
     app.privateNetworks.setPolicy.mockResolvedValue(success);

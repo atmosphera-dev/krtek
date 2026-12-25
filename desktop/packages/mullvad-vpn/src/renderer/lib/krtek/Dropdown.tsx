@@ -3,7 +3,10 @@ import styled from 'styled-components';
 
 import { colors, krtekRadius, krtekType } from '../foundations';
 import { dropdownKeyAction } from './dropdown-keys';
+import { dropdownPlacement, visibleArea } from './dropdown-placement';
 import { MaterialIcon } from './MaterialIcon';
+
+const MENU_GAP = 8;
 
 const StyledDropdown = styled.div({
   position: 'relative',
@@ -16,7 +19,7 @@ const StyledTrigger = styled.button<{ $open: boolean }>(krtekType.body, (props) 
   gap: '12px',
   width: '100%',
   height: '56px',
-  padding: '0 16px',
+  padding: '0 17px',
   borderRadius: krtekRadius.group,
   backgroundColor: colors.panel,
   color: colors.ink,
@@ -50,13 +53,19 @@ const StyledMenu = styled.ul({
   top: '100%',
   left: 0,
   right: 0,
-  marginTop: '8px',
+  margin: `${MENU_GAP}px 0`,
+  '&[data-placement="above"]': {
+    top: 'auto',
+    bottom: '100%',
+    boxShadow: `0 -8px 16px ${colors.black}`,
+  },
   padding: '4px 0',
+  overflow: 'hidden',
   border: `1px solid ${colors.menuEdge}`,
   borderRadius: krtekRadius.group,
   backgroundColor: colors.menuPanel,
   boxShadow: `0 8px 20px ${colors.black}`,
-  scrollMarginBottom: '8px',
+  scrollMargin: `${MENU_GAP}px 0`,
 });
 
 const StyledOption = styled.li<{ $highlighted: boolean }>((props) => ({
@@ -119,12 +128,24 @@ export function Dropdown<T extends string>({
   const menuId = React.useId();
   const [open, setOpen] = React.useState(false);
   const [highlighted, setHighlighted] = React.useState(0);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const menuRef = React.useRef<HTMLUListElement>(null);
   const selected = options.findIndex((option) => option.value === value);
 
-  React.useEffect(() => {
-    if (open) {
-      menuRef.current?.scrollIntoView({ block: 'nearest' });
+  // The height of the menu is only known once it is there.
+  React.useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const trigger = triggerRef.current;
+    if (open && menu && trigger) {
+      const area = visibleArea(trigger);
+      const { top, bottom } = trigger.getBoundingClientRect();
+      menu.dataset.placement = dropdownPlacement(
+        menu.offsetHeight + 2 * MENU_GAP,
+        area.bottom - bottom,
+        top - area.top,
+      );
+      // Only scrolls when it fits on neither side.
+      menu.scrollIntoView({ block: 'nearest' });
     }
   }, [open]);
 
@@ -170,6 +191,7 @@ export function Dropdown<T extends string>({
   return (
     <StyledDropdown data-testid={testId}>
       <StyledTrigger
+        ref={triggerRef}
         type="button"
         role="combobox"
         aria-label={label}

@@ -1,5 +1,6 @@
 package net.mullvad.mullvadvpn.feature.home.impl.connect
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -25,13 +26,18 @@ import io.mockk.verify
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
+import java.util.UUID
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
 import net.mullvad.mullvadvpn.lib.model.ConnectionPath
 import net.mullvad.mullvadvpn.lib.model.ErrorState
 import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
 import net.mullvad.mullvadvpn.lib.model.FeatureIndicator
 import net.mullvad.mullvadvpn.lib.model.GeoIpLocation
+import net.mullvad.mullvadvpn.lib.model.HomePauseReason
+import net.mullvad.mullvadvpn.lib.model.HomeTunnel
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.InAppNotification
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.MultihopMigrationData
 import net.mullvad.mullvadvpn.lib.model.TransportProtocol
 import net.mullvad.mullvadvpn.lib.model.TunnelEndpoint
@@ -48,7 +54,10 @@ import net.mullvad.mullvadvpn.lib.ui.tag.NOTIFICATION_BANNER_TEXT_ACTION_TEST_TA
 import net.mullvad.mullvadvpn.lib.ui.tag.RECONNECT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
+import net.mullvad.mullvadvpn.lib.ui.theme.color.AppAccent
+import net.mullvad.mullvadvpn.lib.ui.theme.color.PaletteTokens
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
+import net.mullvad.mullvadvpn.screen.test.renderedTextColor
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -64,6 +73,9 @@ class ConnectScreenTest {
     @JvmField
     @RegisterExtension
     val composeExtension = createEdgeToEdgeComposeExtension()
+
+    private val pausedOnSubnet =
+        HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr("10.4.200.0/26"))
 
     @BeforeEach
     fun setup() {
@@ -227,6 +239,71 @@ class ConnectScreenTest {
             onNodeWithText("Krtek").assertFullSingleLine("Krtek")
             onNodeWithText("298 days left", useUnmergedTree = true)
                 .assertFullSingleLine("298 days left")
+        }
+    }
+
+    private fun wireGuardOn(carrier: HomeTunnelState): ConnectUiState {
+        val tunnel =
+            HomeTunnel(
+                id = UUID(0, 1),
+                enabled = true,
+                routedPrefixes = listOf("192.168.80.0/24"),
+                peer = HomeTunnel.Peer(emptyList(), "home.test", 51820, emptyList(), null),
+                network = HomeTunnel.Network(emptyList(), null, emptyList()),
+                secretRef = UUID(0, 2),
+            )
+        return ConnectUiState.INITIAL.copy(
+            wireGuard =
+                MainWireGuardState(LocalNetworkAccess(homeTunnels = listOf(tunnel)), carrier)
+        )
+    }
+
+    private fun ComposeContext.assertHeadline(text: String, color: Color) {
+        val headline = onNodeWithTag(MAIN_STATUS_TEST_TAG)
+        headline.assertTextEquals(text)
+        assertEquals(color, headline.renderedTextColor())
+    }
+
+    private fun ComposeContext.assertWireGuardStatus(text: String, color: Color) {
+        val inRow = hasAnyAncestor(hasTestTag("home_tunnel_enabled"))
+        val status = onNode(hasText(text) and inRow, useUnmergedTree = true)
+        assertEquals(color, status.renderedTextColor())
+    }
+
+    @Test
+    fun pausedByAutoSwitchIsGreenInTheHeadlineAndTheRow() {
+        composeExtension.use {
+            initScreen(state = wireGuardOn(pausedOnSubnet))
+            assertWireGuardStatus("Paused on 10.4.200.0/26", AppAccent.GrassGreen.color)
+            assertHeadline("Paused", AppAccent.GrassGreen.color)
+        }
+    }
+
+    @Test
+    fun pausedWireGuardKeepsTheMullvadHeadlineColor() {
+        composeExtension.use {
+            val connected = TunnelState.Connected(mockk(relaxed = true), null, emptyList())
+            initScreen(state = wireGuardOn(pausedOnSubnet).copy(tunnelState = connected))
+            assertWireGuardStatus("Paused on 10.4.200.0/26", AppAccent.GrassGreen.color)
+            assertHeadline("Connected", AppAccent.Default.color)
+        }
+    }
+
+    @Test
+    fun waitingForNetworkStaysGrey() {
+        composeExtension.use {
+            initScreen(state = wireGuardOn(HomeTunnelState.WaitingForNetwork))
+            assertWireGuardStatus("Waiting for network", PaletteTokens.Value)
+            assertHeadline("Waiting for network", PaletteTokens.Value)
+        }
+    }
+
+    @Test
+    fun waitingForMullvadKeepsTheErrorColor() {
+        composeExtension.use {
+            initScreen(state = wireGuardOn(HomeTunnelState.WaitingForMullvad))
+            assertWireGuardStatus("Waiting for Mullvad", PaletteTokens.NosePink)
+            assertHeadline("Disconnected", PaletteTokens.NosePink)
         }
     }
 
