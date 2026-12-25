@@ -25,17 +25,17 @@ use {
 
 /// Keys and addresses as the WireGuard engine takes them.
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-struct RuntimeParts {
-    private_key: PrivateKey,
-    psk: Option<PresharedKey>,
+pub(super) struct RuntimeParts {
+    pub(super) private_key: PrivateKey,
+    pub(super) psk: Option<PresharedKey>,
     /// One address per family: the last one of the profile.
-    assigned: RelaySources,
+    pub(super) assigned: RelaySources,
     /// `None` is plain WireGuard.
-    amnezia: Option<(AmneziaConfig, Option<HeaderProtectionKey>)>,
+    pub(super) amnezia: Option<(AmneziaConfig, Option<HeaderProtectionKey>)>,
 }
 
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-fn runtime_parts(
+pub(super) fn runtime_parts(
     credentials: &Credentials,
     addresses: &[IpNetwork],
     amnezia: Option<&HomeAmnezia>,
