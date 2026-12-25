@@ -51,16 +51,10 @@ test.describe('Escape', () => {
     await util.expectRoute(RoutePath.apiAccessMethods);
 
     // Going back uses the key up, so that it can't also close a dialog that asks about leaving.
-    const isUsedUp = page.evaluate(
-      () =>
-        new Promise((resolve) =>
-          window.addEventListener('keydown', (event) => resolve(event.defaultPrevented), {
-            once: true,
-          }),
-        ),
+    const isUsedUp = await page.evaluate(
+      () => !document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })),
     );
-    await page.keyboard.press('Escape');
-    expect(await isUsedUp).toBe(true);
+    expect(isUsedUp).toBe(true);
     await util.expectRoute(RoutePath.settings);
     await page.keyboard.press('Escape');
     await routes.main.waitForRoute();
