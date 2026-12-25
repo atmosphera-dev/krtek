@@ -2396,7 +2396,7 @@ msgstr "Не вдалося запустити вибір. %(detailedErrorMessag
 
 msgctxt "support-view"
 msgid "Krtek support uses public GitHub issues. Opening the link shares the reviewed text with your browser and GitHub. Never include your account number."
-msgstr "Підтримка Krtek використовує загальнодоступні звернення в GitHub. Під час відкриття посилання перевірений текст передається браузеру та GitHub. Ніколи не вказуйте номер рахунку."
+msgstr "Підтримка Krtek використовує загальнодоступні звернення в GitHub. Під час відкриття посилання перевірений текст передається браузеру та GitHub. Ніколи не вказуйте номер облікового запису."
 
 msgctxt "support-view"
 msgid "What happened?"
