@@ -556,7 +556,7 @@ val uiModule = module {
             ioDispatcher = Dispatchers.IO,
         )
     }
-    viewModel { AppIconViewModel(get()) }
+    viewModel { AppIconViewModel(get(), get()) }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         viewModel { LanguageViewModel(get()) }
     }

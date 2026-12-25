@@ -6,7 +6,6 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.core.database.sqlite.transaction
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 private const val TEXT_CHUNK_BYTES = 256 * 1024
 
@@ -158,6 +157,3 @@ class NotesDatabase(context: Context, name: String = "decoy_notes.db") :
         return bytes.decodeToString()
     }
 }
-
-/** Returns once every note change requested before this call has been written. */
-suspend fun NotesDatabase.awaitPendingChanges() = operations.withLock {}

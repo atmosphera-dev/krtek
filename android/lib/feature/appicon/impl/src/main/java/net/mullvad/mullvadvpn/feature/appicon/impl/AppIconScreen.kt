@@ -115,6 +115,13 @@ fun AppIcon(navigator: Navigator) {
         onObfuscationSelected = askForWeatherLocation(viewModel::setAppObfuscation),
         onBackClick = dropUnlessResumed { navigator.goBack() },
     )
+    if (uiState.contentOrNull()?.blockedByUnsavedNote != null) {
+        UnsavedNoteDialog(
+            onRetry = viewModel::retryBlockedSwitch,
+            onDiscard = viewModel::discardNoteAndSwitch,
+            onCancel = viewModel::cancelBlockedSwitch,
+        )
+    }
 }
 
 @Composable

@@ -7,7 +7,7 @@ import io.mockk.verifyOrder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -30,6 +30,7 @@ class NotesDraftViewModelTest {
     private val database: NotesDatabase = mockk()
     private var row = DecoyNote(id = 1L, text = "A", active = true, updatedAt = 0L)
     private val noteId = row.id
+    private lateinit var notes: NotesEditor
     private lateinit var viewModel: NotesDecoyViewModel
 
     @BeforeEach
@@ -48,7 +49,13 @@ class NotesDraftViewModelTest {
                 listOf(row)
             }
 
-        viewModel = NotesDecoyViewModel(database, StandardTestDispatcher(ioScheduler))
+        notes =
+            NotesEditor(
+                database,
+                CoroutineScope(Dispatchers.Main),
+                StandardTestDispatcher(ioScheduler),
+            )
+        viewModel = NotesDecoyViewModel(notes)
         mainScheduler.runCurrent()
         finishDatabaseOperation()
         assertEquals(row, viewModel.uiState.value.editor)
@@ -68,20 +75,40 @@ class NotesDraftViewModelTest {
     }
 
     @Test
-    fun `waiting for pending changes should outlast every queued save`() {
+    fun `saving the draft should outlast every queued save`() {
         viewModel.save(noteId, "B")
         viewModel.save(noteId, "C")
-        val waiting = CoroutineScope(Dispatchers.Main).launch { database.awaitPendingChanges() }
+        val saving = CoroutineScope(Dispatchers.Main).async { notes.saveDraft() }
         mainScheduler.runCurrent()
-        assertTrue(waiting.isActive)
+        assertTrue(saving.isActive)
 
         finishDatabaseOperation()
         assertEquals("B", row.text)
-        assertTrue(waiting.isActive)
+        assertTrue(saving.isActive)
 
         finishDatabaseOperation()
         assertEquals("C", row.text)
-        assertTrue(waiting.isCompleted)
+        assertTrue(saving.getCompleted())
+    }
+
+    @Test
+    fun `a draft whose save failed should be shown and saved when notes open again`() {
+        every { database.save(noteId, any(), any()) } throws IllegalStateException()
+        viewModel.save(noteId, "B")
+        mainScheduler.runCurrent()
+        finishDatabaseOperation()
+        assertEquals("A", row.text)
+
+        // The first screen is gone, and the database works again
+        every { database.save(noteId, any(), any()) } answers { row = row.copy(text = secondArg()) }
+        val reopened = NotesDecoyViewModel(notes)
+        assertEquals("B", reopened.uiState.value.editor?.text)
+        mainScheduler.runCurrent()
+        finishDatabaseOperation()
+
+        assertEquals("B", row.text)
+        assertFalse(reopened.uiState.value.error)
+        assertNull(reopened.uiState.value.draft)
     }
 
     @Test

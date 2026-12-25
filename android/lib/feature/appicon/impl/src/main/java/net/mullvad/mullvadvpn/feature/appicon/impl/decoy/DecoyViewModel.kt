@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
@@ -25,6 +26,7 @@ fun interface DecoyWeatherRequest {
 val decoyModule = module {
     single { DecoyPreferences(androidContext().filesDir) }
     single { NotesDatabase(androidContext()) }
+    single { NotesEditor(get(), MainScope()) }
     single {
         val context = androidContext()
         QuoteStore(context.filesDir) {
