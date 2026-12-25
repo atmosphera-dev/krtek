@@ -46,12 +46,14 @@ const StyledRowContent = styled.span<{ $dimmed: boolean }>((props) => ({
   '& > *': props.$dimmed ? { opacity: 0.36 } : {},
 }));
 
-const StyledTexts = styled.span({
+// Next to a value the title gets the width it needs, and the value what is left.
+const StyledTexts = styled.span<{ $besideValue: boolean }>((props) => ({
   display: 'flex',
   flexDirection: 'column',
-  flex: '1 1 auto',
+  flex: props.$besideValue ? 'none' : 1,
   minWidth: 0,
-});
+  maxWidth: props.$besideValue ? '70%' : undefined,
+}));
 
 const StyledTitle = styled.span(krtekType.title, singleLine);
 
@@ -60,10 +62,11 @@ const StyledSubtitle = styled.span<{ $color: string }>(krtekType.text, singleLin
 }));
 
 const StyledValue = styled.span<{ $last: boolean }>(krtekType.text, singleLine, (props) => ({
-  // Gives way before the title does.
-  flex: '0 9999 auto',
+  flex: 1,
   minWidth: 0,
   maxWidth: '190px',
+  marginLeft: 'auto',
+  textAlign: 'right',
   color: colors.value,
   paddingRight: props.$last ? '8px' : 0,
 }));
@@ -75,6 +78,7 @@ interface RowContentProps {
   subtitleColor?: string;
   subtitleId?: string;
   dimmed?: boolean;
+  besideValue?: boolean;
   children?: React.ReactNode;
 }
 
@@ -85,12 +89,13 @@ export function RowContent({
   subtitleColor = colors.value,
   subtitleId,
   dimmed = false,
+  besideValue = false,
   children,
 }: RowContentProps) {
   return (
     <StyledRowContent $dimmed={dimmed}>
       {icon && <MaterialIcon name={icon} color={colors.hatYellow} />}
-      <StyledTexts>
+      <StyledTexts $besideValue={besideValue}>
         <StyledTitle data-testid="row-title">{title}</StyledTitle>
         {subtitle && (
           <StyledSubtitle id={subtitleId} $color={subtitleColor} data-testid="row-subtitle">
@@ -128,7 +133,12 @@ export function ActionRow({
 }: ActionRowProps) {
   return (
     <StyledRowButton type="button" disabled={disabled} onClick={onClick} {...props}>
-      <RowContent icon={icon} title={title} subtitle={subtitle} dimmed={disabled}>
+      <RowContent
+        icon={icon}
+        title={title}
+        subtitle={subtitle}
+        dimmed={disabled}
+        besideValue={value !== undefined}>
         {value && (
           <StyledValue $last={!opensPage} data-testid="row-value">
             {value}
