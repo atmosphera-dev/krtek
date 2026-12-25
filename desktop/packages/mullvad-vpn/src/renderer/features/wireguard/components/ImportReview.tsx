@@ -1,0 +1,132 @@
+import React from 'react';
+
+import { messages } from '../../../../shared/gettext';
+import {
+  Group,
+  Note,
+  Section,
+  SettingSwitchRow,
+  SplitDnsFields,
+  ValueRow,
+} from '../../../lib/krtek';
+import { EditorPage } from '../../../lib/krtek/editor';
+import { useWireGuardImport } from '../../private-networks/hooks';
+import { rowTexts } from '../../private-networks/utils/rows';
+import { sameValue } from '../../private-networks/utils/same-value';
+import { endpointText, ignoredSettings, reviewErrorText, valuesText } from '../utils';
+import { InsetNote } from './InsetNote';
+import { RangeFields } from './RangeFields';
+
+interface ImportReviewProps {
+  wireGuardImport: ReturnType<typeof useWireGuardImport>;
+  onSaved: () => void;
+  onClose: () => void;
+}
+
+/** 3f. The keys are with the daemon by now, and nothing here has ever seen them. */
+export function ImportReview({ wireGuardImport, onSaved, onClose }: ImportReviewProps) {
+  const {
+    preview,
+    ranges,
+    saving,
+    useSplitDns: usesSplitDns,
+    canUseSplitDns,
+    setUseSplitDns,
+  } = wireGuardImport;
+  const [firstRanges] = React.useState(() => rowTexts(ranges));
+
+  if (!preview) {
+    return null;
+  }
+
+  const ignored = ignoredSettings(preview);
+
+  return (
+    <EditorPage
+      title={messages.pgettext('wireguard-tunnel-feature', 'Import WireGuard')}
+      dirty={usesSplitDns || !sameValue(rowTexts(ranges), firstRanges)}
+      saving={saving}
+      errorText={reviewErrorText(wireGuardImport.failure, wireGuardImport.errorText)}
+      saveText={messages.gettext('Save')}
+      canSave={wireGuardImport.canSave}
+      onSave={wireGuardImport.save}
+      onSaved={onSaved}
+      onClose={onClose}>
+      <Section>
+        <Group>
+          <ValueRow
+            title={messages.pgettext('wireguard-tunnel-feature', 'Peer endpoint')}
+            value={endpointText(preview)}
+          />
+          <ValueRow
+            title={messages.pgettext('wireguard-tunnel-feature', 'Tunnel addresses')}
+            value={valuesText(preview.addresses)}
+          />
+        </Group>
+        <InsetNote>{messages.pgettext('wireguard-tunnel-feature', 'Keys are hidden.')}</InsetNote>
+      </Section>
+      <Group>
+        <ValueRow
+          title={messages.pgettext('wireguard-tunnel-feature', 'Imported DNS')}
+          value={valuesText([...preview.dnsServers, ...preview.dnsSearch])}
+        />
+      </Group>
+      <RangeFields
+        ranges={ranges}
+        defaultRoutes={wireGuardImport.defaultRoutes}
+        suggestedRange={wireGuardImport.suggestedRange}
+        problemText={wireGuardImport.rangeProblemText}
+        disabled={saving}
+        onChange={wireGuardImport.setRanges}
+      />
+      <Group>
+        <SettingSwitchRow
+          title={messages.pgettext('wireguard-tunnel-feature', 'Use for Split DNS')}
+          checked={usesSplitDns}
+          disabled={saving || !canUseSplitDns}
+          onChange={setUseSplitDns}
+        />
+      </Group>
+      {usesSplitDns && wireGuardImport.splitDns && (
+        <>
+          {wireGuardImport.replacesSplitDns && (
+            <Note>
+              {messages.pgettext(
+                'wireguard-tunnel-feature',
+                'Saving will update your Split DNS settings.',
+              )}
+            </Note>
+          )}
+          <SplitDnsFields
+            draft={wireGuardImport.splitDns}
+            rules={wireGuardImport.splitDnsRules}
+            tunnel={wireGuardImport.splitDnsTunnel}
+            paths={wireGuardImport.splitDnsPaths}
+            explicitPath
+            turnsOn
+            onUpdate={wireGuardImport.updateSplitDns}
+          />
+        </>
+      )}
+      {ignored.length > 0 && (
+        <Section>
+          <Group>
+            <ValueRow
+              title={messages.pgettext('wireguard-tunnel-feature', 'Unsupported settings')}
+              value={valuesText(ignored)}
+            />
+          </Group>
+          <InsetNote>
+            {messages.pgettext('wireguard-tunnel-feature', 'These settings are ignored.')}
+          </InsetNote>
+        </Section>
+      )}
+      <Note>
+        {messages.pgettext(
+          'wireguard-tunnel-feature',
+          'WireGuard stays off until you turn it on.',
+        )}
+      </Note>
+    </EditorPage>
+  );
+}
