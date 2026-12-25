@@ -1,6 +1,7 @@
 import { sprintf } from 'sprintf-js';
 
 import { messages } from '../../../../shared/gettext';
+import { WifiName } from '../../../../shared/private-networks/types';
 import { wifiNameText } from '../../../../shared/private-networks/wifi-name';
 import { ConditionsDraft } from '../../private-networks/utils/conditions';
 
@@ -25,7 +26,7 @@ interface ConditionsInput {
   draft: ConditionsDraft;
   wifiProblemText?: string;
   cidrProblemText?: string;
-  currentWifiText?: string;
+  currentWifi?: WifiName;
   currentSubnet?: string;
 }
 
@@ -34,31 +35,30 @@ export function conditionLists({
   draft,
   wifiProblemText,
   cidrProblemText,
-  currentWifiText,
+  currentWifi,
   currentSubnet,
 }: ConditionsInput): { wifi: ConditionListTexts; ranges: ConditionListTexts } {
   const { wifiNames, cidrs } = draft.conditions;
-  const wifiEntries = wifiNames.map((name) => ({ id: name, text: wifiNameText(name) }));
 
   return {
     wifi: {
       heading: messages.pgettext('wireguard-tunnel-feature', 'Wi-Fi networks (SSID)'),
-      entries: wifiEntries,
+      entries: wifiNames.map((name) => ({ id: name, text: wifiNameText(name) })),
       fieldLabel: messages.pgettext('wireguard-tunnel-feature', 'Wi-Fi name'),
       typed: draft.wifiText,
       problemText: wifiProblemText,
       addCurrentText:
-        currentWifiText === undefined
+        currentWifi === undefined
           ? // New wording.
             messages.pgettext('wireguard-tunnel-feature', 'Add current Wi-Fi')
           : sprintf(
               // TRANSLATORS: Available placeholders:
               // TRANSLATORS: %(network)s - the name of the Wi-Fi that the computer is on
               messages.pgettext('wireguard-tunnel-feature', 'Add current Wi-Fi (%(network)s)'),
-              { network: currentWifiText },
+              { network: wifiNameText(currentWifi) },
             ),
-      canAddCurrent:
-        currentWifiText !== undefined && !wifiEntries.some(({ text }) => text === currentWifiText),
+      // Different names can look the same, so the exact ones are compared.
+      canAddCurrent: currentWifi !== undefined && !wifiNames.includes(currentWifi),
     },
     ranges: {
       heading: messages.pgettext('wireguard-tunnel-feature', 'DHCP IP ranges (CIDR)'),

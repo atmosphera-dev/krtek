@@ -1,4 +1,5 @@
 import React from 'react';
+import styled from 'styled-components';
 
 import { messages } from '../../../../shared/gettext';
 import { ImportPreview } from '../../../../shared/private-networks/types';
@@ -17,6 +18,17 @@ import { sameValue } from '../../private-networks/utils/same-value';
 import { endpointText, ignoredSettings, reviewErrorText, valuesText } from '../utils';
 import { InsetNote } from './InsetNote';
 import { RangeFields } from './RangeFields';
+
+// Turns off everything in it while saving.
+const StyledFieldset = styled.fieldset({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '16px',
+  minWidth: 0,
+  margin: 0,
+  padding: 0,
+  border: 'none',
+});
 
 interface ImportReviewProps {
   preview: ImportPreview;
@@ -85,7 +97,7 @@ export function ImportReview({ preview, wireGuardImport, onSave, onClose }: Impo
         />
       </Group>
       {usesSplitDns && wireGuardImport.splitDns && (
-        <>
+        <StyledFieldset disabled={saving}>
           {wireGuardImport.replacesSplitDns && (
             <Note>
               {messages.pgettext(
@@ -103,7 +115,7 @@ export function ImportReview({ preview, wireGuardImport, onSave, onClose }: Impo
             turnsOn
             onUpdate={wireGuardImport.updateSplitDns}
           />
-        </>
+        </StyledFieldset>
       )}
       {ignored.length > 0 && (
         <Section>

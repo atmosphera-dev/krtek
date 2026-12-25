@@ -147,7 +147,8 @@ export function ConditionList({
           ref={fieldRef}
           label={fieldLabel}
           value={typed}
-          disabled={disabled}
+          // What was typed before switching off has to be cleared before saving.
+          disabled={disabled && typed === ''}
           onValueChange={onType}
         />
         <TextAction type="submit" disabled={disabled}>

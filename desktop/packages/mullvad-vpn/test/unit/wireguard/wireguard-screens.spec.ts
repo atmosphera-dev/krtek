@@ -13,7 +13,7 @@ import {
   reviewErrorText,
   valuesText,
 } from '../../../src/renderer/features/wireguard/utils';
-import { binaryName, burrow } from '../private-networks/fixtures';
+import { binaryName, burrow, shed } from '../private-networks/fixtures';
 
 describe('Adding a WireGuard tunnel', () => {
   const filled = () => {
@@ -117,7 +117,7 @@ describe('Auto-switch lists', () => {
   it('should offer the current network when it is known and not in the list', () => {
     const away = conditionLists({
       draft,
-      currentWifiText: 'Shed',
+      currentWifi: shed,
       currentSubnet: '192.168.1.0/24',
     });
     expect(away.wifi).toMatchObject({
@@ -131,11 +131,22 @@ describe('Auto-switch lists', () => {
 
     const listed = conditionLists({
       draft,
-      currentWifiText: 'Burrow',
+      currentWifi: burrow,
       currentSubnet: '10.20.0.0/24',
     });
     expect(listed.wifi.canAddCurrent).toBe(false);
     expect(listed.ranges.canAddCurrent).toBe(false);
+  });
+
+  it('should tell names apart that look the same', () => {
+    // A control character is shown as the replacement character, which is a name of its own.
+    const [control, replacement] = ['410142', '41efbfbd42'];
+    const { wifi } = conditionLists({
+      draft: conditionsDraft({ ...draft.conditions, wifiNames: [control] }),
+      currentWifi: replacement,
+    });
+    expect(wifi.addCurrentText).toBe(`Add current Wi-Fi (${wifi.entries[0].text})`);
+    expect(wifi.canAddCurrent).toBe(true);
   });
 
   it('should keep the buttons without a network', () => {

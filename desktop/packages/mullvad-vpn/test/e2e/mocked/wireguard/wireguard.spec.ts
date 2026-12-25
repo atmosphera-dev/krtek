@@ -316,6 +316,24 @@ test.describe('WireGuard', () => {
       await expect(page.getByTestId('split-dns-row')).toContainText('On');
     });
 
+    test('Should not take changes while it saves', async () => {
+      await openWireGuard();
+      await button('Paste configuration').click();
+      await field('WireGuard configuration').fill(configuration);
+      await button('Review configuration').click();
+      await page.getByRole('switch', { name: 'Use for Split DNS' }).click();
+      await field('Domain').fill('home.arpa');
+      await app.evaluate(({ ipcMain }, event) => {
+        ipcMain.removeHandler(event);
+        ipcMain.handle(event, () => new Promise(() => {}));
+      }, util.ipc.privateNetworks.confirmImport.eventKey);
+      await button('Save').click();
+      for (const name of ['Routed range', 'Domain', 'DNS server IP']) {
+        await expect(field(name), name).toBeDisabled();
+      }
+      await expect(page.getByRole('combobox', { name: 'Connection' })).toBeDisabled();
+    });
+
     test('Should say when a review has expired', async () => {
       await openWireGuard();
       await button('Paste configuration').click();
@@ -597,6 +615,18 @@ test.describe('WireGuard', () => {
         await expectNoBlackText();
       });
     }
+
+    test('Should let typed text be cleared while it is off', async () => {
+      await openAutoSwitch();
+      await field('Wi-Fi name').fill('Shed');
+      await page.getByTestId('conditions-enabled').click();
+      await expect(button('Save')).toBeDisabled();
+      await field('Wi-Fi name').fill('');
+      await expect(field('Wi-Fi name')).toBeDisabled();
+      await button('Save').click();
+      await util.expectRoute(RoutePath.wireGuardSettings);
+      await expect(page.getByTestId('auto-switch-row')).toContainText('Off');
+    });
 
     test('Should offer the subnet of a cable', async () => {
       await openAutoSwitch({ conditions: { ...tunnel.conditions, cidrs: ['10.20.0.0/24'] } });
