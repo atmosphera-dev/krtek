@@ -35,6 +35,19 @@ const StyledThumb = styled.span<{ $checked: boolean; $disabled: boolean }>((prop
   transition: 'transform 150ms ease-out, background-color 150ms ease-out',
 }));
 
+interface SwitchTrackProps {
+  checked: boolean;
+  disabled: boolean;
+}
+
+export function SwitchTrack({ checked, disabled }: SwitchTrackProps) {
+  return (
+    <StyledTrack $checked={checked} $disabled={disabled} data-testid="switch-track">
+      <StyledThumb $checked={checked} $disabled={disabled} />
+    </StyledTrack>
+  );
+}
+
 export interface SwitchRowProps {
   icon?: MaterialIconName;
   title: string;
@@ -75,9 +88,7 @@ export function SwitchRow({
         subtitle={subtitle}
         subtitleColor={subtitleColor}
         subtitleId={subtitleId}>
-        <StyledTrack $checked={checked} $disabled={disabled} data-testid="switch-track">
-          <StyledThumb $checked={checked} $disabled={disabled} />
-        </StyledTrack>
+        <SwitchTrack checked={checked} disabled={disabled} />
       </RowContent>
     </RowButton>
   );
