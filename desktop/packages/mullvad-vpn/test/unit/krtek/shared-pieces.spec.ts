@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createRow } from '../../../src/renderer/features/private-networks/utils/rows';
 import { SplitDnsDraft } from '../../../src/renderer/features/private-networks/utils/split-dns-draft';
 import { dropdownKeyAction } from '../../../src/renderer/lib/krtek/dropdown-keys';
+import { dropdownPlacement } from '../../../src/renderer/lib/krtek/dropdown-placement';
 import { LeaveGuard } from '../../../src/renderer/lib/krtek/leave-guard';
 import { localRuleNote } from '../../../src/renderer/lib/krtek/split-dns-notes';
 import { textAfterPaste } from '../../../src/renderer/lib/krtek/text-after-paste';
@@ -63,6 +64,14 @@ describe('Dropdown keys', () => {
   it('should choose or close', () => {
     expect(dropdownKeyAction('Enter', true, 1, 3)).toEqual({ type: 'select', index: 1 });
     expect(dropdownKeyAction('Escape', true, 1, 3)).toEqual({ type: 'close' });
+  });
+});
+
+describe('Dropdown placement', () => {
+  it('should open above only when it fits there and not below', () => {
+    expect(dropdownPlacement(200, 200, 400)).toBe('below');
+    expect(dropdownPlacement(200, 100, 400)).toBe('above');
+    expect(dropdownPlacement(200, 100, 150)).toBe('below');
   });
 });
 
