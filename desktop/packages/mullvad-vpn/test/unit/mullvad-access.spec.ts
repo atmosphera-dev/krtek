@@ -4,6 +4,7 @@ import {
   getMullvadAccess,
   getNextAccountRoute,
   getRedirect,
+  isAccountRoute,
 } from '../../src/renderer/features/mullvad-access/mullvad-access';
 import { getNavigationBase } from '../../src/renderer/lib/functions/navigation-base';
 import { LoginState } from '../../src/renderer/redux/account/reducers';
@@ -86,6 +87,13 @@ describe('Account navigation', () => {
         expect(getNextAccountRoute(route, loginState), route).toBeUndefined();
       }
     }
+  });
+
+  it('should know which screens belong to an account', () => {
+    expect(isAccountRoute(RoutePath.account)).toBe(true);
+    expect(isAccountRoute('/main/voucher/success/2027-01-01T00:00:00.000Z/2592000')).toBe(true);
+    expect(isAccountRoute(RoutePath.main)).toBe(false);
+    expect(isAccountRoute(RoutePath.settings)).toBe(false);
   });
 
   it('should go back to the main screen after logging in', () => {

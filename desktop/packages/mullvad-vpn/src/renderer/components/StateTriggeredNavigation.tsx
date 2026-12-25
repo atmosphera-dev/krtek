@@ -3,7 +3,7 @@ import { useLocation } from 'react-router';
 
 import { RoutePath } from '../../shared/routes';
 import { useScheduler } from '../../shared/scheduler';
-import { getNextAccountRoute, getRedirect } from '../features/mullvad-access';
+import { getNextAccountRoute, getRedirect, isAccountRoute } from '../features/mullvad-access';
 import { getNavigationBase } from '../lib/functions/navigation-base';
 import { TransitionType, useHistory } from '../lib/history';
 import { useEffectEvent } from '../lib/utility-hooks';
@@ -62,6 +62,10 @@ export default function StateTriggeredNavigation() {
       prevLoginState.current,
     );
     prevLoginState.current = loginState;
+    if (loginState.type !== 'ok') {
+      // The next account must not get to see anything of this one.
+      history.forget(isAccountRoute);
+    }
     if (nextPath) {
       navigate(nextPath);
     }

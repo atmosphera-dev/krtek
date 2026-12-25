@@ -67,7 +67,8 @@ export function getRedirect(currentPath: string, loginState: LoginState): RouteP
 
 type LoggedInState = Extract<LoginState, { type: 'ok' }>;
 
-function isAccountRoute(currentPath: string): boolean {
+// Whether a screen shows something of the account that is logged in.
+export function isAccountRoute(currentPath: string): boolean {
   // Some of the routes have parameters.
   return accountRoutes.some((path) => matchPath(currentPath, { path, exact: true }) !== null);
 }

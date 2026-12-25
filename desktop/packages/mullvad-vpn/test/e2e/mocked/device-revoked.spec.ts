@@ -114,6 +114,22 @@ test.describe('Device revoked', () => {
     await expect(warning).not.toBeVisible();
   });
 
+  test('Should not go back to a screen of the account that is gone', async () => {
+    await login();
+    await routes.main.gotoAccount();
+    await routes.main.selectors.settingsButton().click();
+    await util.expectRoute(RoutePath.settings);
+    await util.ipc.account.device.notify({ type: 'revoked', deviceState: { type: 'revoked' } });
+    await expect(routes.main.getAccountNoticeTitle()).toHaveText('Device is inactive');
+
+    // Also not when there is another account by then.
+    await login();
+    await expect(routes.main.getAccountNoticeTitle()).not.toBeVisible();
+    await util.expectRoute(RoutePath.settings);
+    await routes.main.selectors.backButton().click();
+    await routes.main.waitForRoute();
+  });
+
   test.describe('Leaving device revoked', () => {
     test.beforeEach(async () => {
       await revokeDevice();
