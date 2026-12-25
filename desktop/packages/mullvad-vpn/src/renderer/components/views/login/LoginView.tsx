@@ -34,6 +34,7 @@ import {
   StyledOr,
   StyledSavedAccount,
   StyledSavedAccountButton,
+  StyledSavedAccountSlot,
   StyledStatus,
 } from './LoginStyles';
 
@@ -91,7 +92,7 @@ interface IProps {
 interface IState {
   numberHidden: boolean;
   // Stays as it was while logging in, so that nothing moves then.
-  savedAccount?: AccountNumber;
+  hasSavedAccount: boolean;
   clearAccountHistoryDialogVisible: boolean;
   createAccountDialogVisible: boolean;
 }
@@ -101,6 +102,7 @@ const MIN_ACCOUNT_NUMBER_LENGTH = 10;
 class Login extends React.Component<IProps, IState> {
   public state: IState = {
     numberHidden: false,
+    hasSavedAccount: false,
     clearAccountHistoryDialogVisible: false,
     createAccountDialogVisible: false,
   };
@@ -117,7 +119,9 @@ class Login extends React.Component<IProps, IState> {
   }
 
   public static getDerivedStateFromProps(props: IProps): Partial<IState> | null {
-    return allowsInteraction(props) ? { savedAccount: props.accountHistory } : null;
+    return allowsInteraction(props)
+      ? { hasSavedAccount: props.accountHistory !== undefined }
+      : null;
   }
 
   public componentDidUpdate(prevProps: IProps, _prevState: IState) {
@@ -329,7 +333,8 @@ class Login extends React.Component<IProps, IState> {
     const statusId = 'login-status';
     const allowInteraction = this.allowInteraction();
     const allowLogin = allowInteraction && this.accountNumberValid();
-    const { numberHidden, savedAccount } = this.state;
+    const { numberHidden, hasSavedAccount } = this.state;
+    const { accountHistory } = this.props;
     const failed = this.props.loginState.type === 'failed';
     const hasError = failed && this.props.loginState.method === 'existing_account';
 
@@ -371,13 +376,17 @@ class Login extends React.Component<IProps, IState> {
               {this.isWaiting() && <Spinner size="small" />}
               {this.statusText()}
             </StyledStatus>
-            {savedAccount && (
-              <SavedAccount
-                accountNumber={savedAccount}
-                disabled={!allowInteraction}
-                onSelect={this.onSelectAccountFromHistory}
-                onForget={this.onClearAccountHistory}
-              />
+            {hasSavedAccount && (
+              <StyledSavedAccountSlot>
+                {accountHistory && (
+                  <SavedAccount
+                    accountNumber={accountHistory}
+                    disabled={!allowInteraction}
+                    onSelect={this.onSelectAccountFromHistory}
+                    onForget={this.onClearAccountHistory}
+                  />
+                )}
+              </StyledSavedAccountSlot>
             )}
           </StyledFields>
           <Button type="submit" color="success" disabled={!allowLogin}>

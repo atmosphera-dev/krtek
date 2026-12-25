@@ -173,7 +173,7 @@ export function TimeAdded(props: ITimeAddedProps) {
                     })}
               </StyledLabel>
             </FlexColumn>
-            <Button onClick={navigateToSetupFinished}>
+            <Button color="success" onClick={navigateToSetupFinished}>
               <Button.Text>{messages.gettext('Next')}</Button.Text>
             </Button>
           </View.Container>

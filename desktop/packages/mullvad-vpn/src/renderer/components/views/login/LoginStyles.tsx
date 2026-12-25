@@ -82,11 +82,14 @@ export const StyledStatus = styled.div<{ $error: boolean }>(krtekType.text, (pro
   color: props.$error ? colors.nosePink : colors.value,
 }));
 
+export const StyledSavedAccountSlot = styled.div({
+  display: 'flex',
+  height: '48px',
+});
+
 export const StyledSavedAccount = styled.div({
   display: 'flex',
   alignItems: 'center',
-  alignSelf: 'flex-start',
-  height: '48px',
   border: `1px solid ${colors.edge}`,
   borderRadius: krtekRadius.group,
   backgroundColor: colors.panel,
