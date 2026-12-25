@@ -5,20 +5,23 @@ use crate::local_delivery::{
 };
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
+use krtek_private_paths::{needs_policy_observation, private_capture_routes};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
 };
 use mullvad_types::states::TargetState;
+use observation::network_observation;
 use std::sync::Arc;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, BrokerSnapshot};
 use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
 use tokio::sync::watch;
 
-#[cfg(any(target_os = "android", test))]
-use mullvad_types::settings::local_network_access::home_tunnel::HomeConditionDecision;
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+use krtek_private_paths::home_decision_after_observation;
 
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) mod home;
+pub(crate) mod observation;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod tools;
 
@@ -38,53 +41,6 @@ fn ensure_home_worker(
         }
     }
     *worker = Some(start());
-}
-
-/// App-facing coverage for both private paths. A saved Home prefix stays
-/// captured even while its carrier is disabled or unavailable.
-fn private_capture_routes(policy: &LocalNetworkAccess) -> Vec<ipnetwork::IpNetwork> {
-    let mut routes = policy
-        .announced_routes()
-        .into_iter()
-        .map(|cidr| cidr.network())
-        .collect::<Vec<_>>();
-    routes.extend(policy.selected_home_routes());
-    routes.sort_unstable_by_key(|route| (route.network(), route.prefix()));
-    routes.dedup();
-    routes
-}
-
-fn needs_policy_observation(policy: &LocalNetworkAccess) -> bool {
-    policy.split_dns.enabled
-        || !policy.announced_routes().is_empty()
-        || policy
-            .home_tunnels
-            .iter()
-            .any(|profile| profile.enabled && profile.conditions.enabled)
-}
-
-#[cfg(any(target_os = "android", test))]
-fn home_decision_after_observation(
-    previous: &HomeConditionDecision,
-    next: HomeConditionDecision,
-    wifi_identity_pending: bool,
-) -> HomeConditionDecision {
-    if wifi_identity_pending && next == HomeConditionDecision::Allow {
-        previous.clone()
-    } else {
-        next
-    }
-}
-
-#[cfg(test)]
-impl From<bool> for TunnelPhase {
-    fn from(disconnected: bool) -> Self {
-        if disconnected {
-            Self::Disconnected
-        } else {
-            Self::Connecting
-        }
-    }
 }
 
 pub struct LocalNetworkRuntime<F: FrontendFactory = PlatformFactory> {
@@ -349,18 +305,17 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         self.feed.as_ref().and_then(|feed| {
             let state = feed.latest();
             (!state.closed)
-                .then(|| state.latest.as_deref().map(NetworkObservation::from))
+                .then(|| state.latest.as_deref().map(network_observation))
                 .flatten()
         })
     }
 
-    pub async fn update<P: Into<TunnelPhase>>(
+    pub async fn update(
         &mut self,
         policy: &LocalNetworkAccess,
         target: TargetState,
-        phase: P,
+        phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
-        let phase = phase.into();
         self.reconcile(policy, target, phase, true).await;
         self.publish(policy, target, phase)
     }
@@ -616,13 +571,12 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         self.set_endpoint(target, phase);
     }
 
-    pub fn owner_changed<P: Into<TunnelPhase>>(
+    pub fn owner_changed(
         &mut self,
         policy: &LocalNetworkAccess,
         target: TargetState,
-        phase: P,
+        phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
-        let phase = phase.into();
         self.delivery.owner_changed();
         self.set_endpoint(target, phase);
         self.publish(policy, target, phase)
@@ -972,44 +926,6 @@ pub(crate) mod tests {
         }
     }
 
-    #[test]
-    fn incomplete_wifi_observation_cannot_resume_a_conditionally_paused_worker() {
-        use mullvad_types::settings::local_network_access::home_tunnel::HomePauseReason;
-        let paused = HomeConditionDecision::Pause(HomePauseReason::NoMatch);
-        let allow = HomeConditionDecision::Allow;
-        assert_eq!(
-            home_decision_after_observation(&paused, allow.clone(), true),
-            paused
-        );
-        assert_eq!(
-            home_decision_after_observation(&paused, allow.clone(), false),
-            allow
-        );
-        assert_eq!(
-            home_decision_after_observation(&allow, paused.clone(), true),
-            paused
-        );
-    }
-
-    #[test]
-    fn enabled_home_conditions_request_feed_without_local_routes() {
-        let mut profile = home_profile(false);
-        profile.conditions.enabled = true;
-        profile.conditions.cidrs = vec!["10.0.0.0/8".parse().unwrap()];
-        let mut policy = LocalNetworkAccess {
-            home_tunnels: vec![profile],
-            ..Default::default()
-        };
-        let routes = private_capture_routes(&policy);
-        assert!(!routes.is_empty());
-        assert!(!needs_policy_observation(&policy));
-        policy.home_tunnels[0].enabled = true;
-        assert!(needs_policy_observation(&policy));
-        assert_eq!(routes, private_capture_routes(&policy));
-        policy.home_tunnels[0].conditions.enabled = false;
-        assert!(!needs_policy_observation(&policy));
-    }
-
     /// Turning WireGuard off keeps its ranges blocked. Turning a Local rule off
     /// frees its ranges.
     #[cfg(target_os = "linux")]
@@ -1260,7 +1176,7 @@ pub(crate) mod tests {
         );
         runtime.notifications().0.await;
         let changed = runtime
-            .update(&policy, TargetState::Unsecured, true)
+            .update(&policy, TargetState::Unsecured, TunnelPhase::Disconnected)
             .await
             .unwrap();
         assert_eq!(changed.revision, first + 1);
@@ -1279,7 +1195,7 @@ pub(crate) mod tests {
         );
         runtime.notifications().0.await;
         let fresh = runtime
-            .update(&policy, TargetState::Unsecured, true)
+            .update(&policy, TargetState::Unsecured, TunnelPhase::Disconnected)
             .await
             .unwrap();
         let mut expected = changed.clone();
@@ -1293,7 +1209,7 @@ pub(crate) mod tests {
         policy.enabled = false;
         assert_eq!(
             runtime
-                .update(&policy, TargetState::Unsecured, true)
+                .update(&policy, TargetState::Unsecured, TunnelPhase::Disconnected)
                 .await
                 .unwrap()
                 .revision,
@@ -1301,7 +1217,7 @@ pub(crate) mod tests {
         );
         assert!(
             runtime
-                .update(&policy, TargetState::Unsecured, true)
+                .update(&policy, TargetState::Unsecured, TunnelPhase::Disconnected)
                 .await
                 .is_none()
         );
@@ -1320,12 +1236,12 @@ pub(crate) mod tests {
             },
         );
         runtime
-            .update(&policy(), TargetState::Unsecured, true)
+            .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
             .await;
         feed.close();
         runtime.notifications().0.await;
         let status = runtime
-            .update(&policy(), TargetState::Unsecured, true)
+            .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
             .await
             .unwrap();
         assert!(!status.observer_available);
@@ -1335,7 +1251,7 @@ pub(crate) mod tests {
         );
         assert!(
             runtime
-                .update(&policy(), TargetState::Unsecured, true)
+                .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
                 .await
                 .is_none()
         );
@@ -1356,7 +1272,7 @@ pub(crate) mod tests {
         assert!(!runtime.status().observer_available);
         assert!(
             runtime
-                .update(&policy(), TargetState::Unsecured, true)
+                .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
                 .await
                 .is_none()
         );

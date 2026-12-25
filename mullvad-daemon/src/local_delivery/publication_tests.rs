@@ -50,7 +50,7 @@ fn snapshot(sequence: i64) -> LocalNetworkSnapshot {
                     usable: address.usable,
                 })
                 .collect(),
-            routes: network.routes.clone(),
+            routes: routes(),
             ssid_hex: Some("73796e746865746963".into()),
         }],
     }
@@ -201,7 +201,9 @@ async fn split_dns_publication_witness_retains_benign_scopes_but_cannot_grant_or
     assert!(feed.publish(1, snapshot(9)));
     let control = Arc::new(Control::default());
     let mut runtime = make_runtime(Some(feed.clone()), control.clone());
-    runtime.update(&on, TargetState::Unsecured, true).await;
+    runtime
+        .update(&on, TargetState::Unsecured, TunnelPhase::Disconnected)
+        .await;
     let authority = control.authority.lock().unwrap().clone().unwrap();
     let buffers = BufferBudget::new(65536);
     let home = authority.home_dns_authorize(home_flow(), &buffers).unwrap();
@@ -255,7 +257,9 @@ async fn split_dns_publication_witness_retains_benign_scopes_but_cannot_grant_or
         !feed.publish(1, snapshot(100)),
         "old full publication cannot cross a newer event fence"
     );
-    runtime.update(&on, TargetState::Unsecured, true).await;
+    runtime
+        .update(&on, TargetState::Unsecured, TunnelPhase::Disconnected)
+        .await;
     assert!(
         matches!(
             authority.home_dns_authorize(home_flow(), &buffers),
@@ -312,7 +316,9 @@ async fn split_dns_publication_reset_and_generic_settings_write_share_the_commit
     assert!(feed.publish(1, snapshot(9)));
     let control = Arc::new(Control::default());
     let mut runtime = make_runtime(Some(feed), control.clone());
-    runtime.update(&on, TargetState::Unsecured, true).await;
+    runtime
+        .update(&on, TargetState::Unsecured, TunnelPhase::Disconnected)
+        .await;
     runtime.observe_settings(&mut settings);
     let authority = control.authority.lock().unwrap().clone().unwrap();
     let buffers = BufferBudget::new(65536);
@@ -348,7 +354,9 @@ async fn split_dns_publication_feed_loss_return_revokes_home_and_local_before_la
     assert!(feed.publish(1, snapshot(9)));
     let control = Arc::new(Control::default());
     let mut runtime = make_runtime(Some(feed.clone()), control.clone());
-    runtime.update(&on, TargetState::Unsecured, true).await;
+    runtime
+        .update(&on, TargetState::Unsecured, TunnelPhase::Disconnected)
+        .await;
     let authority = control.authority.lock().unwrap().clone().unwrap();
     let buffers = BufferBudget::new(65536);
     let home = authority.home_dns_authorize(home_flow(), &buffers).unwrap();
@@ -368,7 +376,9 @@ async fn split_dns_publication_feed_loss_return_revokes_home_and_local_before_la
     assert!(feed.publish(1, snapshot(11)));
     // Exactly one runtime notification can be consumed after both publications.
     bounded(runtime.notifications().0).await;
-    runtime.update(&on, TargetState::Unsecured, true).await;
+    runtime
+        .update(&on, TargetState::Unsecured, TunnelPhase::Disconnected)
+        .await;
     let retained = (authority.home_dns_current(&home), local.current());
     let successor = authority.home_dns_authorize(home_flow(), &buffers).unwrap();
     assert!(
@@ -390,7 +400,9 @@ async fn split_dns_publication_feed_permission_loss_revokes_before_daemon_notifi
     assert!(feed.publish(1, snapshot(9)));
     let control = Arc::new(Control::default());
     let mut runtime = make_runtime(Some(feed.clone()), control.clone());
-    runtime.update(&on, TargetState::Unsecured, true).await;
+    runtime
+        .update(&on, TargetState::Unsecured, TunnelPhase::Disconnected)
+        .await;
     let authority = control.authority.lock().unwrap().clone().unwrap();
     let buffers = BufferBudget::new(65536);
     let home = authority.home_dns_authorize(home_flow(), &buffers).unwrap();
@@ -406,7 +418,9 @@ async fn split_dns_publication_feed_permission_loss_revokes_before_daemon_notifi
     assert!(feed.publish(1, denied));
     let retained_before_notification = (authority.home_dns_current(&home), local.current());
     bounded(runtime.notifications().0).await;
-    runtime.update(&on, TargetState::Unsecured, true).await;
+    runtime
+        .update(&on, TargetState::Unsecured, TunnelPhase::Disconnected)
+        .await;
     assert!(
         !authority.home_dns_current(&home) && !local.current(),
         "control: consuming the loss revokes"
@@ -439,7 +453,11 @@ async fn split_dns_publication_persisted_off_on_revokes_home_and_local_before_la
     let control = Arc::new(Control::default());
     let mut runtime = make_runtime(Some(feed.clone()), control.clone());
     runtime
-        .update(&settings.local_network_access, TargetState::Unsecured, true)
+        .update(
+            &settings.local_network_access,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     runtime.observe_settings(&mut settings);
     let authority = control.authority.lock().unwrap().clone().unwrap();
@@ -484,7 +502,11 @@ async fn split_dns_publication_persisted_off_on_revokes_home_and_local_before_la
         ));
         // The real event handler reads current settings, not the changed policy.
         runtime
-            .update(&settings.local_network_access, TargetState::Unsecured, true)
+            .update(
+                &settings.local_network_access,
+                TargetState::Unsecured,
+                TunnelPhase::Disconnected,
+            )
             .await;
     }
     assert!(received.try_recv().is_err());

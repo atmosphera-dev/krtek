@@ -12,7 +12,6 @@ use std::{
     fmt,
     net::{IpAddr, Ipv4Addr},
 };
-use talpid_types::home_network::HomeNetworkObservation;
 use uuid::Uuid;
 
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
@@ -130,12 +129,7 @@ impl fmt::Debug for HomeConditionNetwork {
 impl HomeConditionNetwork {
     pub fn from_observation(observation: &NetworkObservation) -> Option<Self> {
         let selected = observation.selected_home.as_ref()?;
-        let transport = match selected.transport {
-            HomeNetworkObservation::WIFI => HomeConditionTransport::Wifi,
-            2 => HomeConditionTransport::Ethernet,
-            3 => HomeConditionTransport::Cellular,
-            _ => HomeConditionTransport::Other,
-        };
+        let transport = selected.transport;
         let ssid = if transport == HomeConditionTransport::Wifi
             && observation
                 .permissions
@@ -163,9 +157,10 @@ impl HomeConditionNetwork {
                 .addresses
                 .iter()
                 .filter_map(|address| {
-                    let IpAddr::V4(ip) = address.address else {
+                    let IpNetwork::V4(network) = *address else {
                         return None;
                     };
+                    let ip = network.ip();
                     if ip.is_loopback()
                         || ip.is_link_local()
                         || ip.is_unspecified()
@@ -174,7 +169,7 @@ impl HomeConditionNetwork {
                     {
                         return None;
                     }
-                    Ipv4Network::new(ip, address.prefix_length.try_into().ok()?).ok()
+                    Some(network)
                 })
                 .collect()
         } else {
@@ -308,8 +303,9 @@ pub(super) fn validate(
 mod tests {
     use super::*;
     use crate::settings::local_network_access::LocalNetworkAccess;
-    use crate::settings::local_network_access::eligibility::{PermissionState, PhysicalNetwork};
-    use talpid_types::{home_network::HomeNetworkObservation, local_network::LocalPhysicalPrefix};
+    use crate::settings::local_network_access::eligibility::{
+        PermissionState, PhysicalNetwork, SelectedNetwork,
+    };
 
     fn profile() -> HomeTunnel {
         HomeTunnel {
@@ -400,13 +396,10 @@ mod tests {
                 ..Default::default()
             }),
             networks: vec![local_wifi(7, " Home Wi-Fi "), local_wifi(9, " Home Wi-Fi ")],
-            selected_home: Some(HomeNetworkObservation {
+            selected_home: Some(SelectedNetwork {
                 handle: 7,
-                transport: 1,
-                addresses: vec![LocalPhysicalPrefix {
-                    address: "10.4.200.42".parse().unwrap(),
-                    prefix_length: 24,
-                }],
+                transport: HomeConditionTransport::Wifi,
+                addresses: vec!["10.4.200.42/24".parse().unwrap()],
             }),
             ..Default::default()
         }
@@ -424,7 +417,7 @@ mod tests {
         let mut unknown = different.clone();
         unknown.permissions = None;
         let mut cellular = matched.clone();
-        cellular.selected_home.as_mut().unwrap().transport = 3;
+        cellular.selected_home.as_mut().unwrap().transport = HomeConditionTransport::Cellular;
         let mut offline = matched.clone();
         offline.selected_home = None;
         let mut conditions = configured_conditions();
@@ -472,15 +465,11 @@ mod tests {
     fn selected_ethernet_matches_ipv4_and_ignores_unusable_address_types() {
         let mut observation = wifi_observation();
         let selected = observation.selected_home.as_mut().unwrap();
-        selected.transport = 2;
-        selected
-            .addresses
-            .extend(
-                ["169.254.1.1", "127.0.0.1", "fd00::1"].map(|address| LocalPhysicalPrefix {
-                    address: address.parse().unwrap(),
-                    prefix_length: 24,
-                }),
-            );
+        selected.transport = HomeConditionTransport::Ethernet;
+        selected.addresses.extend(
+            ["169.254.1.1/24", "127.0.0.1/24", "fd00::1/24"]
+                .map(|address| address.parse::<IpNetwork>().unwrap()),
+        );
         let network = HomeConditionNetwork::from_observation(&observation).unwrap();
         assert_eq!(network.transport, HomeConditionTransport::Ethernet);
         assert_eq!(network.ssid, None);

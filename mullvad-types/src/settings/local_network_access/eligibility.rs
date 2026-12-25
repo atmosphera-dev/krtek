@@ -1,8 +1,8 @@
 //! Pure decisions over the daemon's latest observation. Condition readiness is
 //! separate from destination admission; neither is proof of socket delivery.
 use super::{
-    LocalBypassRule, LocalNetworkAccess, SsidIdentity, is_directed_broadcast,
-    status::InactiveReason,
+    LocalBypassRule, LocalNetworkAccess, SsidIdentity, home_tunnel::HomeConditionTransport,
+    is_directed_broadcast, status::InactiveReason,
 };
 use ipnetwork::IpNetwork;
 use std::{
@@ -10,8 +10,6 @@ use std::{
     fmt,
     net::IpAddr,
 };
-use talpid_types::home_network::HomeNetworkObservation;
-use talpid_types::local_network::{LocalNetworkSnapshot, LocalPhysicalRoute};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,7 +41,7 @@ pub struct PhysicalNetwork {
     pub interface_index: i32,
     pub addresses: Vec<PhysicalAddress>,
     /// Retained observations, not consulted for condition readiness.
-    pub routes: Vec<LocalPhysicalRoute>,
+    pub routes: Vec<PhysicalRoute>,
     pub ssid: Option<SsidIdentity>,
 }
 
@@ -90,74 +88,53 @@ pub struct NetworkObservation {
     pub permissions: Option<PermissionState>,
     pub networks: Vec<PhysicalNetwork>,
     /// Home's selected non-VPN underlay, independent of Local's candidate inventory.
-    pub selected_home: Option<HomeNetworkObservation>,
+    pub selected_home: Option<SelectedNetwork>,
 }
 
-impl From<&LocalNetworkSnapshot> for NetworkObservation {
-    fn from(snapshot: &LocalNetworkSnapshot) -> Self {
-        Self {
-            sequence: snapshot.sequence,
-            selected_home: None,
-            permissions: Some(PermissionState {
-                local_network: snapshot.local_ready,
-                precise_location: snapshot.fine_ready,
-                background_location: snapshot.background_ready,
-                location_enabled: snapshot.location_enabled,
-                // AppOps can deny access because Location is off or the grant is
-                // foreground-only. Keep that fact separate from permission grants
-                // so both consumers report the actual missing prerequisite.
-                location_allowed: snapshot.location_allowed,
-            }),
-            networks: snapshot
-                .networks
-                .iter()
-                .map(|network| PhysicalNetwork {
-                    handle: network.network_handle,
-                    transport: match network.transport {
-                        1 => PhysicalTransport::Wifi,
-                        2 => PhysicalTransport::Ethernet,
-                        _ => PhysicalTransport::Other,
-                    },
-                    capabilities_fresh: network.capabilities_fresh,
-                    links_fresh: network.links_fresh,
-                    blocked: network.blocked,
-                    interface_index: network.interface_index,
-                    addresses: network
-                        .addresses
-                        .iter()
-                        .filter_map(|address| {
-                            let prefix = u8::try_from(address.prefix.prefix_length).ok()?;
-                            Some(PhysicalAddress {
-                                prefix: IpNetwork::new(address.prefix.address, prefix).ok()?,
-                                usable: address.usable,
-                            })
-                        })
-                        .collect(),
-                    routes: network.routes.clone(),
-                    // Stale identities cannot survive a permission change, even if
-                    // an adapter accidentally supplies an old name with new facts.
-                    ssid: (snapshot.fine_ready
-                        && snapshot.background_ready
-                        && snapshot.location_enabled
-                        && snapshot.location_allowed)
-                        .then(|| {
-                            network
-                                .ssid_hex
-                                .as_deref()
-                                .and_then(SsidIdentity::from_encoded_bytes)
-                        })
-                        .flatten(),
-                })
-                .collect(),
-        }
+/// The network the platform uses for its own internet traffic.
+#[derive(Clone, Eq, PartialEq)]
+pub struct SelectedNetwork {
+    pub handle: i64,
+    pub transport: HomeConditionTransport,
+    pub addresses: Vec<IpNetwork>,
+}
+
+impl fmt::Debug for SelectedNetwork {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SelectedNetwork")
+            .field("transport", &self.transport)
+            .field("address_count", &self.addresses.len())
+            .finish_non_exhaustive()
     }
 }
 
-// AndroidLocalNetworkSource.linksEvent records RouteInfo.type on API 33+,
-// and 0 where older APIs cannot prove it. These are Android's RTN_* values.
-const RTN_UNICAST: i32 = 1;
-const RTN_UNREACHABLE: i32 = 7;
-const RTN_THROW: i32 = 9;
+/// One route of a physical network, as its platform reported it.
+#[derive(Clone, Eq, PartialEq)]
+pub struct PhysicalRoute {
+    /// `None` if the platform reported an invalid prefix. Nothing can be
+    /// decided for the whole network then.
+    pub destination: Option<IpNetwork>,
+    pub gateway: Option<IpAddr>,
+    pub interface_index: i32,
+    pub kind: RouteKind,
+}
+
+impl fmt::Debug for PhysicalRoute {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PhysicalRoute")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RouteKind {
+    Unicast,
+    Unreachable,
+    Throw,
+    /// The platform's own number. It only tells routes apart.
+    Unknown(i32),
+}
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum RouteDelivery {
@@ -168,13 +145,13 @@ pub enum RouteDelivery {
     Unknown,
 }
 
-impl From<&LocalPhysicalRoute> for RouteDelivery {
-    fn from(route: &LocalPhysicalRoute) -> Self {
-        match route.route_type {
-            RTN_UNICAST => route.gateway.map_or(Self::OnLink, Self::Gateway),
-            RTN_UNREACHABLE => Self::Unreachable,
-            RTN_THROW => Self::Throw,
-            _ => Self::Unknown,
+impl From<&PhysicalRoute> for RouteDelivery {
+    fn from(route: &PhysicalRoute) -> Self {
+        match route.kind {
+            RouteKind::Unicast => route.gateway.map_or(Self::OnLink, Self::Gateway),
+            RouteKind::Unreachable => Self::Unreachable,
+            RouteKind::Throw => Self::Throw,
+            RouteKind::Unknown(_) => Self::Unknown,
         }
     }
 }
@@ -279,39 +256,36 @@ impl PhysicalNetwork {
     fn destination_route(
         &self,
         destination: IpAddr,
-    ) -> Result<Option<&LocalPhysicalRoute>, DeliveryRefusal> {
+    ) -> Result<Option<(IpNetwork, &PhysicalRoute)>, DeliveryRefusal> {
         let mut longest = None;
         let mut conflict = false;
         for route in &self.routes {
-            let prefix = u8::try_from(route.destination.prefix_length)
-                .ok()
-                .and_then(|prefix| IpNetwork::new(route.destination.address, prefix).ok())
-                .ok_or(DeliveryRefusal::RouteUnknown)?;
+            let prefix = route.destination.ok_or(DeliveryRefusal::RouteUnknown)?;
             if !prefix.contains(destination) {
                 continue;
             }
             match longest {
                 None => {
-                    longest = Some((prefix.prefix(), route));
+                    longest = Some((prefix, route));
                     conflict = false;
                 }
-                Some((length, _)) if prefix.prefix() > length => {
-                    longest = Some((prefix.prefix(), route));
+                Some((current, _)) if prefix.prefix() > current.prefix() => {
+                    longest = Some((prefix, route));
                     conflict = false;
                 }
-                Some((length, first)) if prefix.prefix() == length && route != first => {
+                Some((current, first)) if prefix.prefix() == current.prefix() && route != first => {
                     conflict = true
                 }
                 _ => (),
             }
         }
-        let Some((_, route)) = longest else {
+        let Some((prefix, route)) = longest else {
             return Ok(None);
         };
         if conflict || route.interface_index != self.interface_index {
             return Err(DeliveryRefusal::RouteAmbiguous);
         }
-        Ok(Some(route))
+        Ok(Some((prefix, route)))
     }
 
     fn can_deliver(&self, destination: IpAddr) -> Result<bool, DeliveryRefusal> {
@@ -346,7 +320,7 @@ impl PhysicalNetwork {
         if is_directed_broadcast(destination, &physical_links) {
             return Err(DeliveryRefusal::DirectedBroadcast);
         }
-        let Some(route) = self.destination_route(destination)? else {
+        let Some((prefix, route)) = self.destination_route(destination)? else {
             return Ok(false);
         };
         let delivery = RouteDelivery::from(route);
@@ -355,7 +329,7 @@ impl PhysicalNetwork {
         }
         if link_local(destination) {
             return Ok(addresses.iter().any(|address| link_local(address.ip()))
-                && link_local(route.destination.address)
+                && link_local(prefix.ip())
                 && delivery == RouteDelivery::OnLink);
         }
         Ok(match delivery {
@@ -581,7 +555,6 @@ mod split_dns_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use talpid_types::local_network::LocalPhysicalPrefix;
 
     fn identity() -> SsidIdentity {
         SsidIdentity::from_bytes(b"synthetic-wifi".to_vec()).unwrap()
@@ -616,18 +589,10 @@ mod tests {
         }
     }
 
-    pub(super) fn route(
-        prefix: &str,
-        route_type: i32,
-        gateway: Option<&str>,
-    ) -> LocalPhysicalRoute {
-        let prefix: IpNetwork = prefix.parse().unwrap();
-        LocalPhysicalRoute {
-            destination: LocalPhysicalPrefix {
-                address: prefix.ip(),
-                prefix_length: i16::from(prefix.prefix()),
-            },
-            route_type,
+    pub(super) fn route(prefix: &str, kind: RouteKind, gateway: Option<&str>) -> PhysicalRoute {
+        PhysicalRoute {
+            destination: Some(prefix.parse().unwrap()),
+            kind,
             gateway: gateway.map(|ip| ip.parse().unwrap()),
             interface_index: 15,
         }
@@ -656,8 +621,8 @@ mod tests {
                     usable: true,
                 }],
                 routes: vec![
-                    route("10.0.2.0/24", RTN_UNICAST, None),
-                    route("0.0.0.0/0", RTN_UNICAST, Some("10.0.2.2")),
+                    route("10.0.2.0/24", RouteKind::Unicast, None),
+                    route("0.0.0.0/0", RouteKind::Unicast, Some("10.0.2.2")),
                 ],
                 ssid: Some(identity()),
             }],
@@ -705,23 +670,6 @@ mod tests {
         assert_eq!(
             result(&configured, &observed, "10.0.2.2"),
             Err(DeliveryRefusal::PolicyOff)
-        );
-    }
-
-    #[test]
-    fn snapshot_sequence_is_retained_for_observation_freshness() {
-        let snapshot = LocalNetworkSnapshot {
-            sequence: 97,
-            ..Default::default()
-        };
-        assert_eq!(NetworkObservation::from(&snapshot).sequence, 97);
-        assert_eq!(
-            super::super::status::LocalNetworkStatus::from_observation(
-                &LocalNetworkAccess::default(),
-                Some(&NetworkObservation::from(&snapshot))
-            )
-            .observation_sequence,
-            97
         );
     }
 
@@ -871,32 +819,11 @@ mod tests {
     }
 
     #[test]
-    fn route_delivery_uses_proven_numeric_types_not_gateway_hints() {
-        for (kind, gateway, expected) in [
-            (1, None, RouteDelivery::OnLink),
-            (
-                1,
-                Some("10.0.2.2"),
-                RouteDelivery::Gateway("10.0.2.2".parse().unwrap()),
-            ),
-            (7, None, RouteDelivery::Unreachable),
-            (9, None, RouteDelivery::Throw),
-            (0, Some("10.0.2.2"), RouteDelivery::Unknown),
-            (42, None, RouteDelivery::Unknown),
-        ] {
-            assert_eq!(
-                RouteDelivery::from(&route("10.0.2.0/24", kind, gateway)),
-                expected
-            );
-        }
-    }
-
-    #[test]
     fn longest_unknown_unreachable_and_throw_routes_never_fall_back_to_default() {
         for (kind, expected) in [
-            (0, DeliveryRefusal::RouteUnknown),
-            (7, DeliveryRefusal::NoEligibleNetwork),
-            (9, DeliveryRefusal::NoEligibleNetwork),
+            (RouteKind::Unknown(0), DeliveryRefusal::RouteUnknown),
+            (RouteKind::Unreachable, DeliveryRefusal::NoEligibleNetwork),
+            (RouteKind::Throw, DeliveryRefusal::NoEligibleNetwork),
         ] {
             let mut observed = observation();
             observed.networks[0]
@@ -918,9 +845,11 @@ mod tests {
         let original = observed.networks[0].routes[0].clone();
         observed.networks[0].routes.push(original.clone());
         assert!(result(&policy(false), &observed, "10.0.2.2").is_ok());
-        observed.networks[0]
-            .routes
-            .push(route("10.0.2.0/24", 1, Some("10.0.2.1")));
+        observed.networks[0].routes.push(route(
+            "10.0.2.0/24",
+            RouteKind::Unicast,
+            Some("10.0.2.1"),
+        ));
         assert_eq!(
             result(&policy(false), &observed, "10.0.2.2"),
             Err(DeliveryRefusal::RouteAmbiguous)
@@ -933,14 +862,14 @@ mod tests {
         );
         observed.networks[0]
             .routes
-            .push(route("10.0.2.2/32", 1, None));
+            .push(route("10.0.2.2/32", RouteKind::Unicast, None));
         assert!(result(&policy(false), &observed, "10.0.2.2").is_ok());
     }
 
     #[test]
     fn malformed_route_prefix_cannot_disappear_behind_a_default_route() {
         let mut observed = observation();
-        observed.networks[0].routes[0].destination.prefix_length = 33;
+        observed.networks[0].routes[0].destination = None;
         assert_eq!(
             result(&policy(false), &observed, "10.0.2.2"),
             Err(DeliveryRefusal::RouteUnknown)
@@ -958,7 +887,8 @@ mod tests {
             "255.255.255.255",
         ] {
             let mut observed = observation();
-            observed.networks[0].routes = vec![route("0.0.0.0/0", 1, Some(gateway))];
+            observed.networks[0].routes =
+                vec![route("0.0.0.0/0", RouteKind::Unicast, Some(gateway))];
             assert_eq!(
                 result(&policy(false), &observed, "192.168.3.27"),
                 Err(DeliveryRefusal::NoEligibleNetwork)
@@ -979,7 +909,7 @@ mod tests {
         });
         observed.networks[0]
             .routes
-            .push(route("fe80::/64", 1, None));
+            .push(route("fe80::/64", RouteKind::Unicast, None));
         let lease = result(&policy(false), &observed, "fe80::10").unwrap();
         assert_eq!(lease.scope_id, 15);
         observed.networks[0].addresses[1].prefix = "fd42::100/64".parse().unwrap();
@@ -988,12 +918,12 @@ mod tests {
             Err(DeliveryRefusal::NoEligibleNetwork)
         );
         observed.networks[0].addresses[1].prefix = "fe80::100/64".parse().unwrap();
-        observed.networks[0].routes[2] = route("::/0", 1, None);
+        observed.networks[0].routes[2] = route("::/0", RouteKind::Unicast, None);
         assert_eq!(
             result(&policy(false), &observed, "fe80::10"),
             Err(DeliveryRefusal::NoEligibleNetwork)
         );
-        observed.networks[0].routes[2] = route("fe80::/64", 1, Some("fe80::2"));
+        observed.networks[0].routes[2] = route("fe80::/64", RouteKind::Unicast, Some("fe80::2"));
         assert_eq!(
             result(&policy(false), &observed, "fe80::10"),
             Err(DeliveryRefusal::NoEligibleNetwork)
@@ -1013,7 +943,7 @@ mod tests {
         });
         observed.networks[0]
             .routes
-            .push(route("169.254.0.0/16", 1, None));
+            .push(route("169.254.0.0/16", RouteKind::Unicast, None));
         assert_eq!(
             result(&policy(false), &observed, "169.254.2.10")
                 .unwrap()
@@ -1031,7 +961,7 @@ mod tests {
         });
         observed.networks[0]
             .routes
-            .push(route("fd42::/64", 1, None));
+            .push(route("fd42::/64", RouteKind::Unicast, None));
         assert_eq!(
             result(&policy(false), &observed, "fd42::10")
                 .unwrap()
@@ -1040,7 +970,7 @@ mod tests {
         );
         observed.networks[0]
             .routes
-            .push(route("::/0", 1, Some("fe80::2")));
+            .push(route("::/0", RouteKind::Unicast, Some("fe80::2")));
         assert_eq!(
             result(&policy(false), &observed, "fd43::10")
                 .unwrap()
@@ -1073,12 +1003,12 @@ mod tests {
 
     #[test]
     fn unknown_competitor_routes_contribute_ambiguity_in_either_network_order() {
-        for kind in [0, 1] {
+        for kind in [RouteKind::Unknown(0), RouteKind::Unicast] {
             let mut observed = observation();
             let mut other = observed.networks[0].clone();
             other.handle += 1;
             other.routes.push(route("10.0.2.2/32", kind, None));
-            if kind == 1 {
+            if kind == RouteKind::Unicast {
                 other.routes.last_mut().unwrap().interface_index = 0;
             }
             observed.networks.push(other);
@@ -1245,7 +1175,7 @@ mod tests {
         let mut observed = observation();
         observed.networks[0]
             .routes
-            .push(route("10.0.2.2/32", 7, None));
+            .push(route("10.0.2.2/32", RouteKind::Unreachable, None));
         assert_eq!(
             condition_readiness(
                 &configured.rules[0],
