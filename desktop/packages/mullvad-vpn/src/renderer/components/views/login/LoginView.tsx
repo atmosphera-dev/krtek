@@ -25,6 +25,7 @@ import Accordion from '../../Accordion';
 import { BackAction } from '../../keyboard-navigation';
 import ClearAccountHistoryDialog from './ClearAccountHistoryDialog';
 import CreateAccountDialog from './CreateAccountDialog';
+import { isBlockingInternet } from './is-blocking-internet';
 import {
   StyledAccountDropdownContainer,
   StyledAccountDropdownItem,
@@ -49,9 +50,7 @@ export function LoginView() {
   const { accountNumber, accountHistory, status } = useSelector((state) => state.account);
 
   const tunnelState = useSelector((state) => state.connection.status);
-  const showBlockMessage =
-    tunnelState.state === 'error' ||
-    (tunnelState.state === 'disconnected' && tunnelState.lockedDown);
+  const showBlockMessage = isBlockingInternet(tunnelState);
 
   const isPerformingPostUpgrade = useSelector(
     (state) => state.userInterface.isPerformingPostUpgrade,

@@ -315,6 +315,16 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     await page.evaluate((wireGuard) => window.e2e.setWireGuard!(wireGuard), state.wireGuard);
   };
 
+  // With reduced motion every change of a style is a transition of a millisecond, also of a font size.
+  // It only gets on when a frame is drawn, which can take a while.
+  const waitForTransitions = () =>
+    page.evaluate(async () => {
+      const transitions = document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition);
+      await Promise.allSettled(transitions.map(({ finished }) => finished));
+    });
+
   const setWindowSize = async (size: Size) => {
     await app.evaluate(({ BrowserWindow }, { width, height }) => {
       BrowserWindow.getAllWindows()[0].setContentSize(width, height);
@@ -323,16 +333,8 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
       ({ width, height }) => window.innerWidth === width && window.innerHeight === height,
       size,
     );
+    await waitForTransitions();
   };
-
-  // With reduced motion every change of a style is a transition of a millisecond, also of a font size.
-  const waitForTransitions = () =>
-    page.evaluate(async () => {
-      const transitions = document
-        .getAnimations()
-        .filter((animation) => animation instanceof CSSTransition);
-      await Promise.allSettled(transitions.map(({ finished }) => finished));
-    });
 
   // Where everything is that can be clicked or that the eye rests on. The account button is as wide
   // as its text, so of that only the corner that it grows from is compared.

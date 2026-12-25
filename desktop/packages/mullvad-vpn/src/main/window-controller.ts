@@ -185,6 +185,7 @@ export default class WindowController {
   }
 
   public hide() {
+    this.saveChangedWindowState();
     this.window?.hide();
   }
 
@@ -212,18 +213,33 @@ export default class WindowController {
 
   public close() {
     if (this.window && !this.window.isDestroyed()) {
+      this.saveChangedWindowState();
       this.window.webContents.closeDevTools();
       this.window.closable = true;
       this.window.close();
     }
   }
 
+  // Saves a change that is still waiting to be saved.
+  public saveChangedWindowState() {
+    if (this.windowStateScheduler.isRunning) {
+      this.windowStateScheduler.cancel();
+      this.saveWindowState();
+    }
+  }
+
   // The size to open a window with. A window that is attached to the tray always has the same size.
   public static getContentSize(unpinnedWindow: boolean, windowState: WindowStateStore): Size {
-    const workArea = screen.getPrimaryDisplay().workArea;
-    return unpinnedWindow
-      ? fitWindowSize(windowState.state, workArea)
-      : addPinnedWindowOffset(fitWindowSize(defaultWindowSize, workArea));
+    const primaryDisplay = screen.getPrimaryDisplay();
+    if (!unpinnedWindow) {
+      return addPinnedWindowOffset(fitWindowSize(defaultWindowSize, primaryDisplay.workArea));
+    }
+
+    const { position, width, height } = windowState.state;
+    const display = position
+      ? screen.getDisplayMatching({ ...position, width, height })
+      : primaryDisplay;
+    return fitWindowSize({ width, height }, display.workArea);
   }
 
   private getCurrentContentSize(): Size {

@@ -42,7 +42,8 @@ export class UnsupportedWireGuardPortNotificationProvider implements InAppNotifi
 
   public mayDisplay = () => {
     const { connection, obfuscationSettings, allowedPortRanges } = this.context;
-    if (connection.status.state === 'error') {
+    // When blocking failed, the warning about that has to be shown instead.
+    if (connection.status.state === 'error' && !connection.status.details.blockingError) {
       const port = liftConstraint(obfuscationSettings.wireGuardPortSettings.port);
       if (port !== 'any' && !isInRanges(port, allowedPortRanges)) return true;
     }

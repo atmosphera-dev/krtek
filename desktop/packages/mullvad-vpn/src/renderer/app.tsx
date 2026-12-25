@@ -587,18 +587,25 @@ export default class AppRenderer {
     this.loginState = 'none';
   };
 
-  public logout = async (source: LogoutSource) => {
+  // Returns whether the account is logged out now.
+  public logout = async (source: LogoutSource): Promise<boolean> => {
     try {
       await IpcRendererEventChannel.account.logout(source);
+      return true;
     } catch (e) {
       const error = e as Error;
       log.info('Failed to logout: ', error.message);
+      return false;
     }
   };
 
-  public leaveRevokedDevice = async () => {
-    await this.logout('gui-device-revoked');
-    await this.disconnectTunnel('gui-device-revoked');
+  // Returns whether the old session has ended. Traffic stays blocked as long as it hasn't.
+  public leaveRevokedDevice = async (): Promise<boolean> => {
+    const loggedOut = await this.logout('gui-device-revoked');
+    if (loggedOut) {
+      await this.disconnectTunnel('gui-device-revoked');
+    }
+    return loggedOut;
   };
 
   public createNewAccount = async () => {

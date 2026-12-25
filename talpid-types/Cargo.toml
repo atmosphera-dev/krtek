@@ -8,12 +8,14 @@ license.workspace = true
 
 [dependencies]
 base64 = "0.22.0"
+hex.workspace = true
 ipnetwork = { workspace = true, features = ["serde"] }
 itertools.workspace = true
 log.workspace = true
 safelog = { workspace = true, features = ["serde"] }
 serde = { workspace = true, features = ["derive"] }
 shadowsocks-crypto.workspace = true
+subtle = "2.6.1"
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
 x25519-dalek = { version = "2.0.1", features = ["getrandom", "static_secrets", "zeroize"] }
