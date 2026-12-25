@@ -99,14 +99,6 @@ impl AccountHistory {
         self.save_to_disk().await
     }
 
-    /// Removes `number` from the history, and leaves any other number there
-    pub async fn forget(&mut self, number: &str) -> Result<()> {
-        if self.number.as_deref() == Some(number) {
-            self.clear().await?;
-        }
-        Ok(())
-    }
-
     async fn save_to_disk(&mut self) -> Result<()> {
         self.file.get_mut().set_len(0).await.map_err(Error::Write)?;
         self.file
@@ -121,34 +113,5 @@ impl AccountHistory {
         }
         self.file.flush().await.map_err(Error::Write)?;
         self.file.get_mut().sync_all().await.map_err(Error::Write)
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use super::AccountHistory;
-
-    /// Another account may have been logged in to while the first one was being deleted.
-    #[tokio::test]
-    async fn test_forget_only_the_given_number() {
-        let directory =
-            std::env::temp_dir().join(format!("krtek-history-{:016x}", rand::random::<u64>()));
-        std::fs::create_dir_all(&directory).unwrap();
-
-        let mut history = AccountHistory::new(&directory, Some("1234123412341234".to_owned()))
-            .await
-            .unwrap();
-        history.forget("4321432143214321").await.unwrap();
-        assert_eq!(history.get().as_deref(), Some("1234123412341234"));
-        history.forget("1234123412341234").await.unwrap();
-        assert_eq!(history.get(), None);
-
-        // Opening it again shows what was saved.
-        drop(history);
-        let history = AccountHistory::new(&directory, None).await.unwrap();
-        assert_eq!(history.get(), None);
-
-        drop(history);
-        std::fs::remove_dir_all(&directory).unwrap();
     }
 }

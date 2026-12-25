@@ -127,11 +127,10 @@ test.describe('Account', () => {
       await input().fill('1234 1234 1234 1234');
       await expect(page.getByText('Account number must match')).toHaveCount(0);
       // The daemon logs out as part of it.
-      const [deletedNumber] = await Promise.all([
+      await Promise.all([
         util.ipc.account.delete.expect({ type: 'success' }),
         button('Delete').click(),
       ]);
-      expect(deletedNumber).toBe(ACCOUNT_NUMBER);
       await util.expectRoute(RoutePath.accountDeleted);
       await helpers.setAccount('logged-out');
 

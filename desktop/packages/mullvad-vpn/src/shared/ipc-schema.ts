@@ -253,7 +253,7 @@ export const ipcSchema = {
     create: invoke<void, string>(),
     login: invoke<AccountNumber, AccountDataError | undefined>(),
     logout: invoke<LogoutSource, void>(),
-    delete: invoke<AccountNumber, DeleteAccountResult>(),
+    delete: invoke<void, DeleteAccountResult>(),
     getWwwAuthToken: invoke<void, string>(),
     submitVoucher: invoke<string, VoucherResponse>(),
     updateData: send<void>(),

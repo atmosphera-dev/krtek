@@ -1225,15 +1225,14 @@ createNewAccount: {
     responseSerialize: serialize_mullvad_daemon_management_interface_VoucherSubmission,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_VoucherSubmission,
   },
-  // Takes the number that the user confirmed, and refuses any other than the current account's.
-deleteAccount: {
+  deleteAccount: {
     path: '/mullvad_daemon.management_interface.ManagementService/DeleteAccount',
     requestStream: false,
     responseStream: false,
-    requestType: google_protobuf_wrappers_pb.StringValue,
+    requestType: google_protobuf_empty_pb.Empty,
     responseType: google_protobuf_empty_pb.Empty,
-    requestSerialize: serialize_google_protobuf_StringValue,
-    requestDeserialize: deserialize_google_protobuf_StringValue,
+    requestSerialize: serialize_google_protobuf_Empty,
+    requestDeserialize: deserialize_google_protobuf_Empty,
     responseSerialize: serialize_google_protobuf_Empty,
     responseDeserialize: deserialize_google_protobuf_Empty,
   },

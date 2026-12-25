@@ -599,8 +599,7 @@ export default class AppRenderer {
     }
   };
 
-  public deleteAccount = (accountNumber: AccountNumber) =>
-    IpcRendererEventChannel.account.delete(accountNumber);
+  public deleteAccount = () => IpcRendererEventChannel.account.delete();
 
   // Returns whether the old session has ended. Traffic stays blocked as long as it hasn't.
   public leaveRevokedDevice = async (): Promise<boolean> => {

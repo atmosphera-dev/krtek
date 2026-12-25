@@ -75,8 +75,6 @@ pub enum Error {
     Cancelled,
     #[error("Account changed during operation")]
     AccountChange,
-    #[error("The account is not the one that was confirmed")]
-    OtherAccount,
     #[error("The account manager is down")]
     AccountManagerDown,
 }
@@ -128,20 +126,6 @@ impl PrivateDeviceState {
         match self {
             PrivateDeviceState::LoggedIn(device) => Some(device),
             _ => None,
-        }
-    }
-
-    /// Checks that `account_number` may be deleted: it has to be the account that is logged in, and
-    /// no login may be in progress. The user may have changed accounts since confirming.
-    fn confirm_deletion(&self, account_number: &str, logging_in: bool) -> Result<(), Error> {
-        if logging_in || self.logged_out() {
-            return Err(Error::AccountChange);
-        }
-        let device = self.device().ok_or(Error::NoDevice)?;
-        if device.account_number == account_number {
-            Ok(())
-        } else {
-            Err(Error::OtherAccount)
         }
     }
 
@@ -327,7 +311,7 @@ enum AccountManagerCommand {
     #[cfg(target_os = "android")]
     VerifyPlayPurchase(ResponseTx<()>, PlayPurchase),
     CheckExpiry(ResponseTx<DateTime<Utc>>),
-    Delete(ResponseTx<()>, AccountNumber),
+    Delete(ResponseTx<()>),
     Shutdown(oneshot::Sender<()>),
 }
 
@@ -397,9 +381,8 @@ impl AccountManagerHandle {
             .await
     }
 
-    pub async fn delete(&self, account_number: AccountNumber) -> Result<(), Error> {
-        self.send_command(move |tx| AccountManagerCommand::Delete(tx, account_number))
-            .await
+    pub async fn delete(&self) -> Result<(), Error> {
+        self.send_command(AccountManagerCommand::Delete).await
     }
 
     pub async fn shutdown(self) {
@@ -564,8 +547,9 @@ impl AccountManager {
                         Some(AccountManagerCommand::VerifyPlayPurchase(tx, play_purchase)) => {
                             self.handle_verify_play_purchase(tx, play_purchase, &mut current_api_call);
                         },
-                        Some(AccountManagerCommand::Delete(tx, account_number)) => {
-                            self.delete(tx, account_number, &mut current_api_call).await;
+                        Some(AccountManagerCommand::Delete(tx)) => {
+                            current_api_call.clear();
+                            self.delete(tx).await;
                         },
 
                         None => {
@@ -1048,35 +1032,29 @@ impl AccountManager {
         }
     }
 
-    async fn delete(
-        &mut self,
-        tx: ResponseTx<()>,
-        account_number: AccountNumber,
-        current_api_call: &mut api::CurrentApiCall,
-    ) {
-        // A refused request must not disturb the work of others, such as a login.
-        if let Err(error) = self
-            .data
-            .confirm_deletion(&account_number, current_api_call.is_logging_in())
-        {
-            let _ = tx.send(Err(error));
+    async fn delete(&mut self, tx: ResponseTx<()>) {
+        Self::drain_requests(&mut self.data_requests, || Err(Error::AccountChange));
+        if self.data.logged_out() {
+            let _ = tx.send(Err(Error::AccountChange));
             return;
         }
 
-        current_api_call.clear();
-        // Nothing would answer these anymore.
-        self.drain_device_requests_with_err(Error::AccountChange);
-        Self::drain_requests(&mut self.expiry_requests, || Err(Error::AccountChange));
+        let old_config = self.data.device().ok_or(Error::NoDevice);
+
+        let Ok(old_config) = old_config else {
+            let _ = tx.send(old_config.map(|_| ()));
+            return;
+        };
 
         let service = self.account_service.clone();
-        match service.delete_account(account_number).await {
+        match service
+            .delete_account(old_config.clone().account_number)
+            .await
+        {
             Ok(_) => {
-                // The account is gone, whether or not that can be written down.
-                if let Err(error) = self.cacher.write(&PrivateDeviceState::LoggedOut).await {
-                    log::error!(
-                        "{}",
-                        error.display_chain_with_msg("Failed to save the logged out state")
-                    );
+                if let Err(err) = self.cacher.write(&PrivateDeviceState::LoggedOut).await {
+                    let _ = tx.send(Err(err));
+                    return;
                 }
                 self.data.logout();
                 self.listeners.retain(|listener| {
@@ -1461,62 +1439,15 @@ impl TunnelStateChangeHandler {
 
 #[cfg(test)]
 mod test {
-    use chrono::Utc;
-    use mullvad_types::wireguard::{AssociatedAddresses, WireguardData};
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     };
-    use talpid_types::{net::wireguard::PrivateKey, tunnel::TunnelStateTransition};
+    use talpid_types::tunnel::TunnelStateTransition;
 
-    use super::{
-        Error, PrivateAccountAndDevice, PrivateDevice, PrivateDeviceState,
-        TunnelStateChangeHandler, WG_DEVICE_CHECK_THRESHOLD,
-    };
+    use super::{Error, TunnelStateChangeHandler, WG_DEVICE_CHECK_THRESHOLD};
 
     const TIMEOUT_ERROR: Error = Error::OtherRestError(mullvad_api::rest::Error::TimeoutError);
-
-    /// Deleting an account can't be undone, so only the one that the user confirmed may be deleted.
-    #[test]
-    fn test_confirm_deletion() {
-        let state = PrivateDeviceState::LoggedIn(PrivateAccountAndDevice {
-            account_number: "1234123412341234".to_owned(),
-            device: PrivateDevice {
-                id: "id".to_owned(),
-                name: "ideal bongo".to_owned(),
-                wg_data: WireguardData {
-                    private_key: PrivateKey::new_from_random(),
-                    addresses: AssociatedAddresses {
-                        ipv4_address: "10.64.0.2/32".parse().unwrap(),
-                        ipv6_address: "fc00::2/128".parse().unwrap(),
-                    },
-                    created: Utc::now(),
-                },
-                hijack_dns: false,
-                created: Utc::now(),
-            },
-        });
-
-        assert!(state.confirm_deletion("1234123412341234", false).is_ok());
-        assert!(matches!(
-            state.confirm_deletion("1234123412341234", true),
-            Err(Error::AccountChange)
-        ));
-        for other in ["4321432143214321", ""] {
-            assert!(matches!(
-                state.confirm_deletion(other, false),
-                Err(Error::OtherAccount)
-            ));
-        }
-        assert!(matches!(
-            PrivateDeviceState::LoggedOut.confirm_deletion("1234123412341234", false),
-            Err(Error::AccountChange)
-        ));
-        assert!(matches!(
-            PrivateDeviceState::Revoked.confirm_deletion("1234123412341234", false),
-            Err(Error::NoDevice)
-        ));
-    }
 
     /// Verify that a device check is triggered 'when expected', i.e. when the current attempt
     /// has reached the threshold as specified by [`WG_DEVICE_CHECK_THRESHOLD`]
