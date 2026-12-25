@@ -192,7 +192,8 @@ def restore_management():
     if saved["connection"]:
         sh(f"nmcli connection modify '{saved['connection']}' ipv4.never-default no ipv6.never-default no", check=False)
         sh(f"nmcli device reapply {default['dev']}", check=False)
-    sh(f"ip route replace default via {default['gateway']} dev {default['dev']} metric {default.get('metric', 100)}")
+    if not sh("ip route show default"):
+        sh(f"ip route add default via {default['gateway']} dev {default['dev']} metric {default.get('metric', 100)}")
     for peer in saved["peers"]:
         sh(f"ip route del {peer}/32", check=False)
     sh("nft delete table inet pp_management", check=False)
@@ -293,8 +294,12 @@ def down():
         sh(f"ip link del {device}", check=False)
     for name in NODES:
         sh(f"ip netns del {name}", check=False)
+    had_changed_dns = (STATE / "resolv.conf.machine").exists()
     restore_machine_dns()
     restore_management()
+    if had_changed_dns:
+        # It decides how to write resolv.conf when it starts.
+        sh("systemctl restart NetworkManager", check=False)
 
 
 if __name__ == "__main__":
