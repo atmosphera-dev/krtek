@@ -365,7 +365,9 @@ the rules have to be removed by the app they belong to:
 
 - Mullvad's rules: turn off its Lockdown mode before stopping it, as the app's explanation says.
   `krtek-daemon` logs a warning if it finds the table `mullvad` when it starts.
-- Krtek's rules: turn off its Lockdown mode before stopping it, or run `krtek-setup reset-firewall`.
+- Krtek's rules: turn off its Lockdown mode before stopping it, or run
+  `sudo /opt/Krtek/resources/krtek-setup reset-firewall`. This is also the way out if Mullvad was
+  started in between, so that `krtek-daemon` steps back and can't remove the rules itself.
 
 ### Android
 
