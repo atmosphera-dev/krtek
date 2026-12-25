@@ -3,6 +3,7 @@ use std::{net::SocketAddr, sync::Arc};
 use talpid_net::bypass::{NoopBypass, SocketBypass};
 use tokio::io;
 
+pub mod amnezia;
 pub mod direct;
 #[cfg(feature = "gotatun")]
 pub mod gotatun_transport;

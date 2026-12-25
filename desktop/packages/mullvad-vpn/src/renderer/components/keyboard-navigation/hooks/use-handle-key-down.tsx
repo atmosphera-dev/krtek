@@ -19,8 +19,10 @@ export function useHandleKeyDown(backAction: BackActionFn | undefined) {
         defaultPrevented: event.defaultPrevented,
         dialogOpen: document.querySelector('dialog[open]') !== null,
       });
-      if (goesBack) {
-        backAction?.();
+      if (goesBack && backAction) {
+        // The key is used up. Otherwise Escape would also close a dialog that this opens.
+        event.preventDefault();
+        backAction();
       } else if (window.env.development) {
         if (event.key === 'h' && event.shiftKey && modifierKey) {
           pop(true);

@@ -52,12 +52,17 @@ export function SettingsTextImportView() {
     pop();
   }, [pop, saveSettingsImportForm, textareaRef]);
 
-  const back = useCallback(() => {
+  // Also saved when the focus leaves the text, because there are other ways out than going back.
+  const saveDraft = useCallback(() => {
     if (textareaRef.current) {
       saveSettingsImportForm(textareaRef.current.value, false);
     }
+  }, [saveSettingsImportForm, textareaRef]);
+
+  const back = useCallback(() => {
+    saveDraft();
     pop();
-  }, [pop, saveSettingsImportForm, textareaRef]);
+  }, [pop, saveDraft]);
 
   return (
     <View backgroundColor="darkBlue">
@@ -73,7 +78,7 @@ export function SettingsTextImportView() {
           </AppNavigationHeader.IconButton>
         </AppNavigationHeader>
 
-        <StyledTextArea ref={combinedTextAreaRef} />
+        <StyledTextArea ref={combinedTextAreaRef} onBlur={saveDraft} />
       </BackAction>
     </View>
   );

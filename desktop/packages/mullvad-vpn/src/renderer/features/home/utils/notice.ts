@@ -19,8 +19,8 @@ interface NoticeInput {
   hasNotification: boolean;
 }
 
-// There is one place for notices, so only the most important one is shown. First what stops Mullvad
-// from working, then what is blocked right now, then everything else.
+// There is one place for notices, so only the most important one is shown. First that traffic might be
+// leaking, then what stops Mullvad from working, what is blocked right now, and everything else.
 export function getNotice({
   known,
   mullvad,
@@ -30,8 +30,10 @@ export function getNotice({
 }: NoticeInput): Notice | undefined {
   if (!known) {
     return undefined;
+  } else if (mullvad === 'error' && hasNotification) {
+    return { type: 'notification' };
   } else if (access === 'device-removed') {
-    return { type: 'device-removed', unblocks: mullvad !== 'disconnected' };
+    return { type: 'device-removed', unblocks: loginUnblocksInternet(mullvad) };
   } else if (access === 'out-of-time') {
     return { type: 'out-of-time' };
   } else if (mullvad === 'connecting') {
@@ -47,4 +49,9 @@ export function getNotice({
   } else {
     return undefined;
   }
+}
+
+// Going to login after the device was removed ends the connection, and with it any blocking.
+export function loginUnblocksInternet(mullvad: ConnectionStatus): boolean {
+  return mullvad !== 'disconnected';
 }

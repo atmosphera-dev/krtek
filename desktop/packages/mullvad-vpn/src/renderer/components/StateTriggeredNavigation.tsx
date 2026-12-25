@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router';
 
 import { RoutePath } from '../../shared/routes';
 import { useScheduler } from '../../shared/scheduler';
-import { getNextAccountRoute } from '../features/mullvad-access';
+import { getNextAccountRoute, getRedirect, isAccountRoute } from '../features/mullvad-access';
 import { getNavigationBase } from '../lib/functions/navigation-base';
 import { TransitionType, useHistory } from '../lib/history';
 import { useEffectEvent } from '../lib/utility-hooks';
@@ -20,6 +21,21 @@ export default function StateTriggeredNavigation() {
   const nextBase = getNavigationBase(connectedToDaemon);
   const prevBase = useRef<RoutePath>(nextBase);
 
+  const { pathname } = useLocation();
+  const prevLoginState = useRef<LoginState>(loginState);
+
+  // The user may have opened something else in the meantime, or the account may be gone again.
+  const completeLogin = useEffectEvent(
+    (loginPath: RoutePath, nextPath: RoutePath, transition?: TransitionType) => {
+      if (
+        history.location.pathname === loginPath &&
+        getNextAccountRoute(loginPath, loginState) === nextPath
+      ) {
+        history.reset(nextPath, { transition });
+      }
+    },
+  );
+
   const navigate = useEffectEvent((nextPath: RoutePath) => {
     const currentPath = history.location.pathname as RoutePath;
 
@@ -31,10 +47,7 @@ export default function StateTriggeredNavigation() {
 
       if (delay) {
         delayScheduler.schedule(() => {
-          // The user may have opened something else in the meantime.
-          if (history.location.pathname === currentPath) {
-            history.reset(nextPath, { transition });
-          }
+          completeLogin(currentPath, nextPath, transition);
         }, delay);
       } else {
         history.reset(nextPath, { transition });
@@ -43,7 +56,23 @@ export default function StateTriggeredNavigation() {
   });
 
   const updateAccountRoute = useEffectEvent((loginState: LoginState) => {
-    const nextPath = getNextAccountRoute(history.location.pathname, loginState);
+    const nextPath = getNextAccountRoute(
+      history.location.pathname,
+      loginState,
+      prevLoginState.current,
+    );
+    prevLoginState.current = loginState;
+    if (loginState.type !== 'ok') {
+      // The next account must not get to see anything of this one.
+      history.forget(isAccountRoute);
+    }
+    if (nextPath) {
+      navigate(nextPath);
+    }
+  });
+
+  const leaveUnavailableRoute = useEffectEvent((pathname: string) => {
+    const nextPath = getRedirect(pathname, loginState);
     if (nextPath) {
       navigate(nextPath);
     }
@@ -57,6 +86,7 @@ export default function StateTriggeredNavigation() {
   }, [nextBase]);
 
   useEffect(() => updateAccountRoute(loginState), [loginState]);
+  useEffect(() => leaveUnavailableRoute(pathname), [pathname]);
 
   return null;
 }

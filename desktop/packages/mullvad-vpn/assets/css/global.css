@@ -63,17 +63,13 @@ button {
   }
 }
 
-/* Everything outside of the page stays usable while a page slides in. */
+/* Only the page is part of a transition, so that everything else stays usable while it slides in. */
+:root {
+  view-transition-name: none;
+}
+
 ::view-transition {
   pointer-events: none;
-}
-
-::view-transition-old(root) {
-  display: none;
-}
-
-::view-transition-new(root) {
-  animation: none;
 }
 
 ::view-transition-group(page) {

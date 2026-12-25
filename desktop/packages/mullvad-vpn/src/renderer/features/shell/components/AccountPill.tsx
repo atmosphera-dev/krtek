@@ -6,11 +6,14 @@ import { messages } from '../../../../shared/gettext';
 import { RoutePath } from '../../../../shared/routes';
 import { colors, krtekRadius, krtekType } from '../../../lib/foundations';
 import { useInterval } from '../../../lib/hooks';
+import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
 import { MaterialIcon } from '../../../lib/krtek';
 import { formatDeviceName } from '../../../lib/utils';
 import { useSelector } from '../../../redux/store';
-import { getMullvadAccess } from '../../mullvad-access';
+import { getMullvadStatus, loginUnblocksInternet } from '../../home/utils';
+import { getMullvadAccess, loginRoutes, useLeaveRemovedDevice } from '../../mullvad-access';
 import { useOpenFromShell } from '../hooks';
+import { UnblockInternetDialog } from './UnblockInternetDialog';
 
 const StyledPill = styled.button(krtekType.text, {
   display: 'flex',
@@ -72,21 +75,56 @@ export function AccountPill() {
   const connectedToDaemon = useSelector((state) => state.userInterface.connectedToDaemon);
   const access = useSelector((state) => getMullvadAccess(state.account.status));
 
-  return access === 'logged-out' || access === 'device-removed' ? (
-    <LogInPill disabled={!connectedToDaemon} />
-  ) : (
-    <DevicePill disabled={!connectedToDaemon} outOfTime={access === 'out-of-time'} />
-  );
+  const openLogin = useOpenFromShell(RoutePath.login, loginRoutes);
+
+  switch (access) {
+    case 'logged-out':
+      return <LogInPill disabled={!connectedToDaemon} onClick={openLogin} />;
+    case 'device-removed':
+      return <RemovedDevicePill disabled={!connectedToDaemon} />;
+    default:
+      return <DevicePill disabled={!connectedToDaemon} outOfTime={access === 'out-of-time'} />;
+  }
 }
 
-function LogInPill({ disabled }: { disabled: boolean }) {
-  const openLogin = useOpenFromShell(RoutePath.login);
-
+function LogInPill({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
-    <StyledPill type="button" disabled={disabled} onClick={openLogin} data-testid="account-button">
+    <StyledPill type="button" disabled={disabled} onClick={onClick} data-testid="account-button">
       <MaterialIcon name="account-circle" size={18} />
       <span>{messages.gettext('Log in')}</span>
     </StyledPill>
+  );
+}
+
+function RemovedDevicePill({ disabled }: { disabled: boolean }) {
+  const unblocks = useSelector((state) =>
+    loginUnblocksInternet(getMullvadStatus(state.connection.status)),
+  );
+  const [leaveRemovedDevice] = useExclusiveTask(useLeaveRemovedDevice());
+  const [isDialogOpen, setIsDialogOpen] = React.useState(false);
+
+  const handleClick = React.useCallback(() => {
+    if (unblocks) {
+      setIsDialogOpen(true);
+    } else {
+      void leaveRemovedDevice();
+    }
+  }, [unblocks, leaveRemovedDevice]);
+
+  const handleConfirm = React.useCallback(() => {
+    setIsDialogOpen(false);
+    void leaveRemovedDevice();
+  }, [leaveRemovedDevice]);
+
+  return (
+    <>
+      <LogInPill disabled={disabled} onClick={handleClick} />
+      <UnblockInternetDialog
+        open={isDialogOpen}
+        onOpenChange={setIsDialogOpen}
+        onConfirm={handleConfirm}
+      />
+    </>
   );
 }
 

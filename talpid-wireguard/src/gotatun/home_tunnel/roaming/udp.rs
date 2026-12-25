@@ -11,6 +11,10 @@ use gotatun::{
 use socket2::{Domain, Protocol, Socket, Type};
 use talpid_tunnel::packet_attachment::{AttemptControl, ManagedUdpSend, ManagedUdpSocket};
 use talpid_types::home_network::HomeNetwork;
+use tunnel_obfuscation::{
+    amnezia::Codec,
+    gotatun_transport::{AmneziaRecv, AmneziaSend, AmneziaUdpTransportFactory},
+};
 
 use super::retired;
 
@@ -200,5 +204,102 @@ impl UdpRecv for DirectUdp {
                 }
             }
         }
+    }
+}
+
+/// The Home transport as it appears on the wire. AmneziaWG wraps the same prepared socket, so
+/// the attempt's permission checks also cover signature and junk datagrams.
+pub(super) enum WireUdp {
+    Plain(PreparedUdp),
+    Amnezia(AmneziaUdpTransportFactory<PreparedUdp>),
+}
+
+impl WireUdp {
+    pub(super) fn new(inner: PreparedUdp, codec: Option<Arc<Codec>>) -> Self {
+        match codec {
+            None => Self::Plain(inner),
+            Some(codec) => Self::Amnezia(AmneziaUdpTransportFactory { inner, codec }),
+        }
+    }
+}
+
+impl UdpTransportFactory for WireUdp {
+    type Send = WireSend;
+    type Recv = WireRecv;
+
+    async fn bind(
+        &mut self,
+        params: &UdpTransportFactoryParams,
+    ) -> io::Result<(Self::Send, Self::Recv)> {
+        Ok(match self {
+            Self::Plain(udp) => {
+                let (send, recv) = udp.bind(params).await?;
+                (WireSend::Plain(send), WireRecv::Plain(recv))
+            }
+            Self::Amnezia(udp) => {
+                let (send, recv) = udp.bind(params).await?;
+                (WireSend::Amnezia(send), WireRecv::Amnezia(recv))
+            }
+        })
+    }
+}
+
+#[derive(Clone)]
+pub(super) enum WireSend {
+    Plain(CarrierSend),
+    Amnezia(AmneziaSend<CarrierSend>),
+}
+
+pub(super) enum WireRecv {
+    Plain(CarrierRecv),
+    Amnezia(AmneziaRecv<CarrierRecv>),
+}
+
+impl UdpSend for WireSend {
+    type SendManyBuf = ();
+
+    async fn send_to(&self, packet: Packet, destination: SocketAddr) -> io::Result<()> {
+        match self {
+            Self::Plain(udp) => udp.send_to(packet, destination).await,
+            Self::Amnezia(udp) => udp.send_to(packet, destination).await,
+        }
+    }
+
+    fn local_addr(&self) -> io::Result<Option<SocketAddr>> {
+        match self {
+            Self::Plain(udp) => udp.local_addr(),
+            Self::Amnezia(udp) => udp.local_addr(),
+        }
+    }
+}
+
+impl UdpRecv for WireRecv {
+    type RecvManyBuf = ();
+
+    async fn recv_from(&mut self, pool: &mut PacketBufPool) -> io::Result<(Packet, SocketAddr)> {
+        match self {
+            Self::Plain(udp) => udp.recv_from(pool).await,
+            Self::Amnezia(udp) => udp.recv_from(pool).await,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use talpid_types::net::amnezia::AmneziaConfig;
+
+    #[test]
+    fn home_without_amnezia_uses_the_plain_transport() {
+        assert!(matches!(
+            WireUdp::new(PreparedUdp(None), None),
+            WireUdp::Plain(_)
+        ));
+        let (own, peer) = ([1; 32].into(), [2; 32].into());
+        let codec = Codec::new(AmneziaConfig::default(), None, &own, &peer).unwrap();
+        assert!(matches!(
+            WireUdp::new(PreparedUdp(None), Some(Arc::new(codec))),
+            WireUdp::Amnezia(_)
+        ));
     }
 }

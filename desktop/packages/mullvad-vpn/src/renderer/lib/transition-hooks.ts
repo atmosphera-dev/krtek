@@ -51,7 +51,7 @@ export function useViewTransitions(onTransition?: () => void): Location<Location
 
   const transitionToView = useEffectEvent(
     (location: Location<LocationState>, transition: TransitionType) => {
-      const runTransitionToView = () => {
+      const runTransitionToView = ({ location, transition }: QueueItem) => {
         if (getReduceMotion()) {
           updateView(location);
           setTimeout(() => onTransitionEnd(location));
@@ -70,14 +70,14 @@ export function useViewTransitions(onTransition?: () => void): Location<Location
           delete queuedLocationRef.current;
 
           if (queueLocation) {
-            runTransitionToView();
+            runTransitionToView(queueLocation);
           } else {
             onTransitionEnd?.(location);
           }
         });
       };
 
-      runTransitionToView();
+      runTransitionToView({ location, transition });
     },
   );
 

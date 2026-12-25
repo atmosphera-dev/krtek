@@ -7,7 +7,8 @@ import { Link } from '../lib/components/link';
 import { ExternalLink } from './ExternalLink';
 import { InternalLink } from './InternalLink';
 
-export type NotificationSubtitleProps = Pick<InAppNotification, 'subtitle'>;
+export type NotificationSubtitleProps = Pick<InAppNotification, 'subtitle'> &
+  Pick<React.HTMLAttributes<HTMLElement>, 'id' | 'className'>;
 
 const StyledLink = styled(Link)``;
 

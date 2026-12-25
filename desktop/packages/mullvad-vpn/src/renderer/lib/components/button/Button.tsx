@@ -34,13 +34,13 @@ const styles = {
     success: {
       color: colors.green,
       hover: colors.green80,
-      pressed: colors.green40,
+      pressed: colors.green80,
       disabled: colors.blue,
     },
     destructive: {
       color: colors.red,
       hover: colors.red80,
-      pressed: colors.red40,
+      pressed: colors.red80,
       disabled: colors.blue,
     },
   },

@@ -82,6 +82,14 @@ describe('Notice', () => {
     ).toBeUndefined();
   });
 
+  it('should never hide that traffic might be leaking', () => {
+    for (const access of ['ready', 'logged-out', 'out-of-time', 'device-removed'] as const) {
+      expect(getNotice({ ...base, access, mullvad: 'error', hasNotification: true })).toEqual({
+        type: 'notification',
+      });
+    }
+  });
+
   it('should put the account first', () => {
     const busy = { ...base, mullvad: 'connecting', hasNotification: true } as const;
 
