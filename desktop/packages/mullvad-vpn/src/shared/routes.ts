@@ -6,6 +6,8 @@ export enum RoutePath {
   connectionDetails = '/main/connection-details',
   activeFeatures = '/main/active-features',
   wireGuardSettings = '/wireguard',
+  localNetworkSharing = '/local-network-sharing',
+  localNetworkRule = '/local-network-sharing/rule/:id?',
   redeemVoucher = '/main/voucher/redeem',
   voucherSuccess = '/main/voucher/success/:newExpiry/:secondsAdded',
   expired = '/main/expired',

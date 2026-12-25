@@ -1,0 +1,123 @@
+import { expect, Locator } from '@playwright/test';
+import { ElectronApplication, Page } from 'playwright';
+
+import type { IpcRendererEventChannel } from '../../../../src/renderer/lib/ipc-event-channel';
+import {
+  LocalNetworkAccess,
+  LocalNetworkStatus,
+  LocalRule,
+  PrivateNetworkState,
+  WireGuardTunnel,
+} from '../../../../src/shared/private-networks/types';
+import { RoutePath } from '../../../../src/shared/routes';
+import { Size } from '../../../../src/shared/window-size';
+import { MockedTestUtils } from '../mocked-utils';
+
+type RendererWindow = { ipc: typeof IpcRendererEventChannel };
+
+const hex = (text: string) => Buffer.from(text).toString('hex');
+
+export const homeRule: LocalRule = {
+  id: '00000000-0000-0000-0000-000000000001',
+  name: 'Home',
+  enabled: true,
+  cidrs: ['192.168.1.0/24'],
+  wifiNames: [hex('Burrow')],
+};
+export const workshopRule: LocalRule = {
+  id: '00000000-0000-0000-0000-000000000002',
+  name: 'Workshop',
+  enabled: true,
+  cidrs: ['10.20.0.0/24'],
+  wifiNames: [hex('Shed')],
+};
+export const labRule: LocalRule = {
+  id: '00000000-0000-0000-0000-000000000003',
+  name: 'Lab',
+  enabled: true,
+  cidrs: ['172.16.5.0/24'],
+  wifiNames: [],
+};
+export const tunnel: WireGuardTunnel = {
+  id: 'b0b28095-1f34-48e9-b432-7844a81d7ca5',
+  enabled: true,
+  routeThroughMullvad: false,
+  routedPrefixes: ['192.168.0.0/16'],
+  conditions: { enabled: false, mode: 'pause-on-match', wifiNames: [], cidrs: [] },
+  peerAllowedIps: ['0.0.0.0/0'],
+  addresses: ['10.8.0.2/32'],
+  endpointHost: 'vpn.example.net',
+  endpointPort: 51820,
+  dnsServers: [],
+};
+
+export const createHelpers = (app: ElectronApplication, page: Page, util: MockedTestUtils) => {
+  const readPolicy = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as RendererWindow).ipc.state.get().settings
+          .localNetworkAccess as LocalNetworkAccess,
+    );
+  const readState = () =>
+    page.evaluate(
+      () => (window as unknown as RendererWindow).ipc.state.get().privateNetworks,
+    ) as Promise<PrivateNetworkState>;
+
+  /** Changes the settings from outside of the page, like the command line does. */
+  const changePolicy = async (change: Partial<LocalNetworkAccess>) => {
+    const policy = { ...(await readPolicy()), ...change };
+    const result = await page.evaluate(
+      (policy) => (window as unknown as RendererWindow).ipc.privateNetworks.setPolicy(policy),
+      policy,
+    );
+    expect(result.type).toBe('success');
+  };
+
+  const changeStatus = async (change: Partial<LocalNetworkStatus>) => {
+    const state = await readState();
+    await util.ipc.privateNetworks[''].notify({
+      ...state,
+      localNetworkStatus: { ...state.localNetworkStatus!, ...change },
+    });
+  };
+
+  /** Opens a page by its path, for pages that don't have a row in the settings to click on. */
+  const open = async (path: string) => {
+    await util.ipc.app.openRoute.notify(path as RoutePath);
+    await util.expectRoute(path);
+  };
+
+  const setWindowSize = async (size: Size) => {
+    await app.evaluate(({ BrowserWindow }, { width, height }) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(width, height);
+    }, size);
+    await page.waitForFunction(
+      ({ width, height }) => window.innerWidth === width && window.innerHeight === height,
+      size,
+    );
+  };
+
+  /** What doesn't fit in the page from side to side. */
+  const findCutOff = () =>
+    page.evaluate(() => {
+      const column = document.querySelector('[data-testid="page-column"]')!;
+      const right = column.getBoundingClientRect().right;
+      return [...column.querySelectorAll('main, main *, footer, footer *')]
+        .filter((element) => element.getBoundingClientRect().right > right + 0.5)
+        .map((element) => element.outerHTML.slice(0, 120));
+    });
+
+  return { readPolicy, changePolicy, changeStatus, open, setWindowSize, findCutOff };
+};
+
+export type PrivateNetworksHelpers = ReturnType<typeof createHelpers>;
+
+/** Where these controls are, to compare before and after something changes. */
+export async function positions(controls: Locator): Promise<number[][]> {
+  return controls.evaluateAll((elements) =>
+    elements.map((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return [x, y, width, height].map((value) => Math.round(value * 2) / 2);
+    }),
+  );
+}

@@ -47,15 +47,7 @@ export const useFeatureIndicators = () => {
   }, [history]);
 
   const gotoLanSharingFeature = React.useCallback(() => {
-    history.push(RoutePath.vpnSettings, {
-      transition: TransitionType.show,
-      options: [
-        {
-          type: 'scroll-to-anchor',
-          id: 'allow-lan-setting',
-        },
-      ],
-    });
+    history.push(RoutePath.localNetworkSharing, { transition: TransitionType.show });
   }, [history]);
 
   const gotoLockdownModeFeature = React.useCallback(() => {
