@@ -1,0 +1,18 @@
+[package]
+name = "krtek-private-paths"
+edition.workspace = true
+rust-version.workspace = true
+description = "Decisions about Krtek's private paths (Local, WireGuard, split DNS), without OS code"
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+ipnetwork = { workspace = true }
+mullvad-types = { path = "../mullvad-types" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+uuid = "1.4.1"
+
+[lints]
+workspace = true

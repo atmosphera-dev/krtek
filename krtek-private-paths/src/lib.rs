@@ -1,0 +1,18 @@
+//! Decisions about Krtek's private paths: Local, WireGuard ("Home") and split
+//! DNS. Every platform uses the same ones.
+//!
+//! This crate only decides. It has no platform conditions, sockets, tasks or
+//! gRPC types. Whatever watches networks, moves packets or stores keys calls it.
+
+mod pause;
+mod phase;
+mod ranges;
+mod status;
+
+#[cfg(test)]
+mod fixtures;
+
+pub use pause::home_decision_after_observation;
+pub use phase::TunnelPhase;
+pub use ranges::{needs_policy_observation, private_capture_routes};
+pub use status::{OwnerState, availability, publish_status};

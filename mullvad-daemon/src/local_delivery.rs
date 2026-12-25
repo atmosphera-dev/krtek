@@ -1,12 +1,14 @@
 //! Daemon-owned delivery decisions and joined frontend reconciliation.
+pub use krtek_private_paths::{OwnerState, availability};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
     eligibility::{NetworkLease, NetworkObservation, evaluate, evaluate_associated},
     split_dns::SuffixMatcher,
-    status::ForwardingAvailability,
 };
 #[cfg(test)]
-use mullvad_types::states::TargetState;
+use mullvad_types::{
+    settings::local_network_access::status::ForwardingAvailability, states::TargetState,
+};
 use std::{
     collections::BTreeMap,
     future::Future,
@@ -59,14 +61,6 @@ impl DeliveryBuffers {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum OwnerState {
-    Running,
-    #[cfg(any(target_os = "android", test))]
-    Stopped,
-    Failed,
-}
-
 #[cfg(test)]
 pub fn frontend_wanted(
     rules_on: bool,
@@ -75,28 +69,6 @@ pub fn frontend_wanted(
     tunnel_disconnected: bool,
 ) -> bool {
     rules_on && has_routes && target == TargetState::Unsecured && tunnel_disconnected
-}
-
-pub fn availability(
-    platform_supported: bool,
-    rules_on: bool,
-    has_routes: bool,
-    endpoint: bool,
-    owner: Option<OwnerState>,
-    last_start_failed: bool,
-) -> ForwardingAvailability {
-    use ForwardingAvailability::*;
-    if !platform_supported {
-        NotAvailable
-    } else if !rules_on || !has_routes {
-        Off
-    } else if last_start_failed || owner == Some(OwnerState::Failed) {
-        Failed
-    } else if endpoint && owner == Some(OwnerState::Running) {
-        Active
-    } else {
-        PausedWhileConnected
-    }
 }
 
 pub type SocketPreparer =

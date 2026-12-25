@@ -1,5 +1,5 @@
 use super::*;
-use crate::local_network::LocalNetworkRuntime;
+use crate::local_network::{LocalNetworkRuntime, TunnelPhase};
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, SsidIdentity,
     eligibility::{PermissionState, PhysicalAddress, PhysicalNetwork, PhysicalTransport},
@@ -1385,7 +1385,11 @@ async fn partial_dns_lockdown_change_wakes_runtime_and_reconciles_coverage_not_a
     configured.split_dns.home_resolver = Some("10.0.2.2".parse().unwrap());
     configured.split_dns.local_rule_id = Some(configured.rules[0].id);
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     let host_routes = control.routes.lock().unwrap().last().unwrap().clone();
     assert!(host_routes.contains(&"10.77.10.54/32".into()));
@@ -1426,13 +1430,21 @@ async fn partial_dns_lockdown_change_wakes_runtime_and_reconciles_coverage_not_a
     );
     control.lockdown.send_replace(false);
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert_eq!(control.routes.lock().unwrap().last(), Some(&host_routes));
     control.lockdown.send_replace(true);
     configured.split_dns.enabled = false;
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert!(
         !control
@@ -1463,7 +1475,11 @@ async fn home_dns_partial_lockdown_reconciles_once_on_one_service_owner() {
     configured.split_dns.home_resolver = Some("10.0.2.2".parse().unwrap());
     configured.split_dns.local_rule_id = Some(configured.rules[0].id);
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     for locked in [true, false].into_iter().cycle().take(128) {
         let prior = control.routes.lock().unwrap().len();
@@ -1495,7 +1511,7 @@ async fn partial_capture_carries_current_stored_exclusions_through_open_and_hand
     ];
     runtime.set_excluded_packages(original.clone());
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     assert_eq!(
         control.exclusions.lock().unwrap().as_slice(),
@@ -1503,13 +1519,13 @@ async fn partial_capture_carries_current_stored_exclusions_through_open_and_hand
     );
     // An unchanged list must not create a new epoch. A real list change must.
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     assert_eq!(control.exclusions.lock().unwrap().len(), 1);
     let replacement = vec!["com.android.calendar".to_owned()];
     runtime.set_excluded_packages(replacement.clone());
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     assert_eq!(
         control.exclusions.lock().unwrap().last(),
@@ -1517,7 +1533,7 @@ async fn partial_capture_carries_current_stored_exclusions_through_open_and_hand
     );
     runtime.set_excluded_packages(vec![]);
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     assert_eq!(
         *control.exclusions.lock().unwrap(),
@@ -1535,23 +1551,39 @@ async fn excluded_apps_preference_projects_only_effective_partial_coverage() {
     let packages = vec!["com.android.deskclock".to_owned()];
     runtime.set_excluded_packages(packages.clone());
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert_eq!(*control.exclusions.lock().unwrap(), vec![packages.clone()]);
     configured.skip_local_rules_for_excluded_apps = false;
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert_eq!(control.exclusions.lock().unwrap().last(), Some(&vec![]));
     configured.skip_local_rules_for_excluded_apps = true;
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert_eq!(control.exclusions.lock().unwrap().last(), Some(&packages));
     let count = control.exclusions.lock().unwrap().len();
     runtime.set_excluded_packages(vec![packages[0].clone(), packages[0].clone()]);
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert_eq!(
         control.exclusions.lock().unwrap().len(),
@@ -1562,12 +1594,20 @@ async fn excluded_apps_preference_projects_only_effective_partial_coverage() {
     // even if names remain stored in the independent split-tunnel settings.
     runtime.set_excluded_packages(vec![]);
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     let count = control.exclusions.lock().unwrap().len();
     configured.skip_local_rules_for_excluded_apps = false;
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert_eq!(control.exclusions.lock().unwrap().len(), count);
     assert_eq!(
@@ -1642,7 +1682,11 @@ async fn excluded_apps_preference_cannot_create_capture_without_local_routes() {
             let mut runtime = make_runtime(None, control.clone());
             runtime.set_excluded_packages(vec!["com.android.deskclock".to_owned()]);
             runtime
-                .update(&configured, TargetState::Unsecured, true)
+                .update(
+                    &configured,
+                    TargetState::Unsecured,
+                    TunnelPhase::Disconnected,
+                )
                 .await;
             assert_eq!(control.starts.load(SeqCst), 0);
             assert!(!runtime.has_owner());
@@ -1656,7 +1700,7 @@ async fn publication_and_failed_owner_retry_are_bounded_by_external_events() {
     let control = Arc::new(Control::default());
     let mut runtime = make_runtime(None, control.clone());
     let status = runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await
         .unwrap();
     assert_eq!(status.forwarding, ForwardingAvailability::Active);
@@ -1670,17 +1714,17 @@ async fn publication_and_failed_owner_retry_are_bounded_by_external_events() {
         .send_replace(OwnerState::Failed);
     bounded(runtime.notifications().1).await;
     let failed = runtime
-        .owner_changed(&policy(), TargetState::Unsecured, true)
+        .owner_changed(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .unwrap();
     assert_eq!(failed.forwarding, ForwardingAvailability::Failed);
     assert!(
         runtime
-            .owner_changed(&policy(), TargetState::Unsecured, true)
+            .owner_changed(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
             .is_none()
     );
     assert_eq!(control.starts.load(SeqCst), 1);
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await
         .unwrap();
     assert_eq!(control.starts.load(SeqCst), 2);
@@ -1691,23 +1735,23 @@ async fn publication_and_failed_owner_retry_are_bounded_by_external_events() {
     let mut runtime = make_runtime(None, failed_control.clone());
     assert_eq!(
         runtime
-            .update(&policy(), TargetState::Unsecured, true)
+            .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
             .await
             .unwrap()
             .forwarding,
         ForwardingAvailability::Failed
     );
-    runtime.owner_changed(&policy(), TargetState::Unsecured, true);
+    runtime.owner_changed(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected);
     assert_eq!(failed_control.starts.load(SeqCst), 1);
     failed_control.fail_start.store(false, SeqCst);
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await
         .unwrap();
     assert_eq!(runtime.status().forwarding, ForwardingAvailability::Active);
     runtime.shutdown().await.unwrap();
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     assert!(!runtime.has_owner());
 }
@@ -1718,7 +1762,11 @@ async fn route_reconciliation_joins_before_replacement_and_ignores_condition_and
     let mut runtime = make_runtime(None, control.clone());
     let mut configured = policy();
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     let original = configured.announced_routes();
     configured.rules[0].name = "renamed".into();
@@ -1729,7 +1777,11 @@ async fn route_reconciliation_joins_before_replacement_and_ignores_condition_and
         .ssid_ids
         .push(SsidIdentity::from_bytes(b"different".to_vec()).unwrap());
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert_eq!(configured.announced_routes(), original);
     assert_eq!(control.starts.load(SeqCst), 1);
@@ -1751,7 +1803,11 @@ async fn route_reconciliation_joins_before_replacement_and_ignores_condition_and
     ] {
         configured.rules[0].cidrs = cidrs.iter().map(|cidr| cidr.parse().unwrap()).collect();
         runtime
-            .update(&configured, TargetState::Unsecured, true)
+            .update(
+                &configured,
+                TargetState::Unsecured,
+                TunnelPhase::Disconnected,
+            )
             .await;
         assert_eq!(
             control.routes.lock().unwrap().last().unwrap(),
@@ -1766,23 +1822,39 @@ async fn route_reconciliation_joins_before_replacement_and_ignores_condition_and
     assert_eq!(history, ["start", "handover", "handover", "handover"]);
     configured.rules[0].enabled = false;
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert!(!runtime.has_owner());
     assert_eq!(runtime.status().forwarding, ForwardingAvailability::Off);
     configured.rules[0].enabled = true;
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     configured.enabled = false;
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert!(!runtime.has_owner());
     configured.enabled = true;
     configured.rules.clear();
     runtime
-        .update(&configured, TargetState::Unsecured, true)
+        .update(
+            &configured,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert_eq!(runtime.status().forwarding, ForwardingAvailability::Off);
 }
@@ -2214,7 +2286,7 @@ async fn observer_unavailable_keeps_announcements_and_denies_delivery() {
             local_control.clone(),
         );
         runtime
-            .update(&policy(), TargetState::Unsecured, true)
+            .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
             .await;
         assert_eq!(runtime.status().forwarding, ForwardingAvailability::Active);
         assert!(!runtime.status().observer_available);
@@ -2407,7 +2479,7 @@ async fn closed_observer_feed_keeps_active_owner_and_publishes_one_revision_with
     let control = Arc::new(Control::default());
     let mut runtime = make_runtime(Some(feed.clone()), control.clone());
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     feed.publish(
         1,
@@ -2420,13 +2492,13 @@ async fn closed_observer_feed_keeps_active_owner_and_publishes_one_revision_with
     );
     bounded(runtime.notifications().0).await;
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     let before = runtime.status().revision;
     feed.close();
     bounded(runtime.notifications().0).await;
     let status = runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await
         .unwrap();
     assert_eq!(status.revision, before + 1);
@@ -2440,7 +2512,7 @@ async fn closed_observer_feed_keeps_active_owner_and_publishes_one_revision_with
     );
     assert!(
         runtime
-            .update(&policy(), TargetState::Unsecured, true)
+            .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
             .await
             .is_none()
     );
@@ -2506,7 +2578,7 @@ async fn route_replacement_failure_publishes_once_and_waits_for_an_external_even
     let control = Arc::new(Control::default());
     let mut runtime = make_runtime(None, control.clone());
     runtime
-        .update(&policy(), TargetState::Unsecured, true)
+        .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     let mut replacement = policy();
     replacement.rules[0]
@@ -2514,7 +2586,11 @@ async fn route_replacement_failure_publishes_once_and_waits_for_an_external_even
         .push("fd42::/64".parse().unwrap());
     control.fail_start.store(true, SeqCst);
     let status = runtime
-        .update(&replacement, TargetState::Unsecured, true)
+        .update(
+            &replacement,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await
         .unwrap();
     assert_eq!(status.forwarding, ForwardingAvailability::Failed);
@@ -2526,13 +2602,21 @@ async fn route_replacement_failure_publishes_once_and_waits_for_an_external_even
     assert_eq!(control.starts.load(SeqCst), 1);
     assert!(
         runtime
-            .owner_changed(&replacement, TargetState::Unsecured, true)
+            .owner_changed(
+                &replacement,
+                TargetState::Unsecured,
+                TunnelPhase::Disconnected
+            )
             .is_none()
     );
     assert_eq!(control.starts.load(SeqCst), 1);
     control.fail_start.store(false, SeqCst);
     runtime
-        .update(&replacement, TargetState::Unsecured, true)
+        .update(
+            &replacement,
+            TargetState::Unsecured,
+            TunnelPhase::Disconnected,
+        )
         .await;
     assert_eq!(runtime.status().forwarding, ForwardingAvailability::Active);
     assert_eq!(control.starts.load(SeqCst), 1);
