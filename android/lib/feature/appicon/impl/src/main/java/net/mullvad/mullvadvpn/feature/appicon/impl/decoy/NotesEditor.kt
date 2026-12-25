@@ -2,6 +2,7 @@ package net.mullvad.mullvadvpn.feature.appicon.impl.decoy
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -120,7 +121,8 @@ class NotesEditor(
         onComplete: (List<DecoyNote>?) -> Unit = {},
         load: () -> List<DecoyNote>,
     ) {
-        scope.launch {
+        // Queue for the lock right here, so that changes are written in the order they were made
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             onComplete(database.operations.withLock { update(draftToAcknowledge, load) })
         }
     }

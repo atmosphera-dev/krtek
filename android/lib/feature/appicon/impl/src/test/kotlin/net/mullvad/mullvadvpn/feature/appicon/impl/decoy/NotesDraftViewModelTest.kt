@@ -5,6 +5,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -78,7 +79,11 @@ class NotesDraftViewModelTest {
     fun `saving the draft should outlast every queued save`() {
         viewModel.save(noteId, "B")
         viewModel.save(noteId, "C")
-        val saving = CoroutineScope(Dispatchers.Main).async { notes.saveDraft() }
+        // Asked for in the same instant, before the main thread runs anything else
+        val saving =
+            CoroutineScope(Dispatchers.Main).async(start = CoroutineStart.UNDISPATCHED) {
+                notes.saveDraft()
+            }
         mainScheduler.runCurrent()
         assertTrue(saving.isActive)
 
@@ -89,6 +94,11 @@ class NotesDraftViewModelTest {
         finishDatabaseOperation()
         assertEquals("C", row.text)
         assertTrue(saving.getCompleted())
+
+        // No older text may be written after that
+        finishDatabaseOperation()
+        assertEquals("C", row.text)
+        verify(exactly = 2) { database.save(noteId, any(), any()) }
     }
 
     @Test
