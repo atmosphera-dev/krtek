@@ -31,12 +31,13 @@ export function AppInfoView() {
                 <HeaderTitle>{messages.pgettext('app-info-view', 'App info')}</HeaderTitle>
 
                 <FlexColumn gap="medium">
-                  {showUpdateAvailable && <UpdateAvailableListItem />}
                   <FlexColumn>
                     <ChangelogListItem />
                     <VersionListItem />
                   </FlexColumn>
                   <BetaSetting />
+                  {/* Last, so that nothing moves when an update is found. */}
+                  {showUpdateAvailable && <UpdateAvailableListItem />}
                 </FlexColumn>
               </View.Container>
             </View.Content>

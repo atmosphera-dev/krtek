@@ -14,6 +14,8 @@ import { useSelector } from '../../../redux/store';
 import CustomScrollbars from '../../CustomScrollbars';
 import { DeviceList } from '../../device-list';
 import { BackAction } from '../../keyboard-navigation';
+import { PageFooter } from '../../page-footer';
+import { SteadyText } from '../../steady-text';
 
 const StyledCustomScrollbars = styled(CustomScrollbars)({
   flex: 1,
@@ -38,7 +40,6 @@ export function TooManyDevicesView() {
 
   const imageSource = getIconSource(devices);
   const title = getTitle(devices);
-  const subtitle = getSubtitle(devices);
 
   const continueButtonDisabled = devices.length === 5 || loginState.type !== 'too many devices';
 
@@ -60,31 +61,35 @@ export function TooManyDevicesView() {
                       <Text variant="titleLarge" data-testid="title">
                         {title}
                       </Text>
-                      <Text variant="labelTiny">{subtitle}</Text>
+                      <Text variant="labelTiny" color="whiteAlpha60">
+                        <SteadyText
+                          shown={devices.length === 5 ? 0 : 1}
+                          texts={getSubtitles()}
+                        />
+                      </Text>
                     </FlexColumn>
                     <DeviceList devices={devices} />
                   </View.Container>
                 </>
               )}
-
-              {devices !== undefined && (
-                <View.Container flexDirection="column" horizontalMargin="medium" gap="medium">
-                  <Button color="success" onClick={continueLogin} disabled={continueButtonDisabled}>
-                    <Button.Text>
-                      {
-                        // TRANSLATORS: Button for continuing login process.
-                        messages.pgettext('device-management', 'Continue with login')
-                      }
-                    </Button.Text>
-                  </Button>
-                  <Button onClick={cancel}>
-                    <Button.Text>{messages.gettext('Back')}</Button.Text>
-                  </Button>
-                </View.Container>
-              )}
             </FlexColumn>
           </View.Content>
         </StyledCustomScrollbars>
+        {devices !== undefined && (
+          <PageFooter>
+            <Button variant="secondary" onClick={cancel}>
+              <Button.Text>{messages.gettext('Back')}</Button.Text>
+            </Button>
+            <Button color="success" onClick={continueLogin} disabled={continueButtonDisabled}>
+              <Button.Text>
+                {
+                  // TRANSLATORS: Button for continuing login process.
+                  messages.pgettext('device-management', 'Continue with login')
+                }
+              </Button.Text>
+            </Button>
+          </PageFooter>
+        )}
       </BackAction>
     </View>
   );
@@ -114,20 +119,13 @@ function getTitle(devices?: Array<IDevice>): string | undefined {
   }
 }
 
-function getSubtitle(devices?: Array<IDevice>): string | undefined {
-  if (devices) {
-    if (devices.length === 5) {
-      return messages.pgettext(
-        'device-management',
-        'Please log out of at least one by removing it from the list below. You can find the corresponding device name under the device’s Account settings.',
-      );
-    } else {
-      return messages.pgettext(
-        'device-management',
-        'You can now continue logging in on this device.',
-      );
-    }
-  } else {
-    return undefined;
-  }
+// The list of devices is below this text, and stays in place when one of them is removed.
+function getSubtitles(): Array<string> {
+  return [
+    messages.pgettext(
+      'device-management',
+      'Please log out of at least one by removing it from the list below. You can find the corresponding device name under the device’s Account settings.',
+    ),
+    messages.pgettext('device-management', 'You can now continue logging in on this device.'),
+  ];
 }

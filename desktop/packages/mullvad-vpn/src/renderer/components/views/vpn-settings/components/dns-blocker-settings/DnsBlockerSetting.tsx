@@ -89,7 +89,7 @@ export function DnsBlockerSettings({ position, ...props }: DnsBlockerSettingsPro
           </SettingsAccordion.Content>
         </SettingsAccordion.Container>
       </SettingsAccordion>
-      {dns.state === 'custom' && <CustomDnsEnabledFooter />}
+      <CustomDnsEnabledFooter customDnsEnabled={dns.state === 'custom'} />
     </>
   );
 }

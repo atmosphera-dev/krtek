@@ -10,8 +10,7 @@ import {
 } from '../../shared/daemon-rpc-types';
 import { messages } from '../../shared/gettext';
 import { useShadowsocksCiphers } from '../features/api-access-methods/hooks';
-import { Button, Flex } from '../lib/components';
-import { FlexRow } from '../lib/components/flex-row';
+import { Button } from '../lib/components';
 import { Switch } from '../lib/components/switch';
 import { IpAddress } from '../lib/ip';
 import { useEffectEvent } from '../lib/utility-hooks';
@@ -25,6 +24,7 @@ import {
   SettingsTextInput,
   SettingsTextInputProps,
 } from './cell/SettingsTextInput';
+import { PageFooter } from './page-footer';
 
 interface ProxyFormContext {
   isNew: boolean;
@@ -168,23 +168,19 @@ export function ProxyFormButtons() {
   // Contains form submittability to know whether or not to enable the Add/Save button.
   const formSubmittable = useSettingsFormSubmittable();
   return (
-    <Flex margin={{ horizontal: 'medium', top: 'large' }} justifyContent="space-between">
-      {onDelete !== undefined ? (
-        <Button width="fit" color="destructive" onClick={onDelete}>
+    <PageFooter>
+      {onDelete !== undefined && (
+        <Button color="destructive" onClick={onDelete}>
           <Button.Text>{messages.gettext('Delete')}</Button.Text>
         </Button>
-      ) : (
-        <div />
       )}
-      <FlexRow gap="small">
-        <Button width="fit" onClick={onCancel}>
-          <Button.Text>{messages.gettext('Cancel')}</Button.Text>
-        </Button>
-        <Button width="fit" onClick={onSave} disabled={!formSubmittable}>
-          <Button.Text>{isNew ? messages.gettext('Add') : messages.gettext('Save')}</Button.Text>
-        </Button>
-      </FlexRow>
-    </Flex>
+      <Button variant="secondary" onClick={onCancel}>
+        <Button.Text>{messages.gettext('Cancel')}</Button.Text>
+      </Button>
+      <Button color="success" onClick={onSave} disabled={!formSubmittable}>
+        <Button.Text>{isNew ? messages.gettext('Add') : messages.gettext('Save')}</Button.Text>
+      </Button>
+    </PageFooter>
   );
 }
 
