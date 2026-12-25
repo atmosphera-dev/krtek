@@ -71,11 +71,12 @@ test.describe('Account', () => {
     const day = 24 * 60 * 60 * 1000;
     const refresh = (days: number) =>
       util.ipc.account[''].notify({ expiry: new Date(Date.now() + days * day).toISOString() });
-    const title = page.getByTestId('page-column').getByTestId('title');
+    const title = (text: string) =>
+      page.getByTestId('page-column').getByText(text, { exact: true });
 
     await button('Add time').click();
     await util.expectRoute(RoutePath.expired);
-    await expect(title).toHaveText('Add time');
+    await expect(title('Add time')).toBeVisible();
     // The account is read again in the background, which leaves the page open.
     await refresh(200);
     await expect(page.getByTestId('time-left')).toHaveText('199 days left');
@@ -89,7 +90,7 @@ test.describe('Account', () => {
     await page.keyboard.press('Escape');
     await util.expectRoute(RoutePath.expired);
     await refresh(-1);
-    await expect(title).toHaveText('Out of time');
+    await expect(title('Out of time')).toBeVisible();
   });
 
   test('Should log out and go back to the main screen', async () => {
