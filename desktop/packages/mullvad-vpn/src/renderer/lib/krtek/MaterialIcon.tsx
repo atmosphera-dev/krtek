@@ -3,17 +3,23 @@ import styled from 'styled-components';
 // File names in `assets/icons/material`, named after the Material icons that Android uses.
 export type MaterialIconName =
   | 'account-circle'
+  | 'account-tree'
   | 'add'
   | 'alt-route'
   | 'arrow-back'
   | 'auto-awesome'
   | 'block'
+  | 'check'
+  | 'close'
   | 'info'
+  | 'keyboard-arrow-down'
   | 'keyboard-arrow-right'
+  | 'keyboard-arrow-up'
   | 'place'
   | 'refresh'
   | 'security'
   | 'settings'
+  | 'storage'
   | 'vpn-key';
 
 interface MaterialIconProps {
