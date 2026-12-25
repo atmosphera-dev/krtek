@@ -8,7 +8,7 @@ export function useClearedOnLeave() {
 
   React.useLayoutEffect(() => {
     const form = ref.current;
-    return () => clearFields(form?.elements ?? []);
+    return () => clearFields(form ? Array.from(form.elements) : []);
   }, []);
 
   return ref;

@@ -353,8 +353,8 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
       localNetworkAccess: { ...policy, tunnels: tunnel ? [{ ...savedTunnel, ...tunnel }] : [] },
     });
     await util.ipc.privateNetworks[''].notify({
-      ...privateNetworks,
-      wireGuardStatus: { ...privateNetworks.wireGuardStatus!, state },
+      ...privateNetworks!,
+      wireGuardStatus: { ...privateNetworks!.wireGuardStatus!, state },
     });
   };
 

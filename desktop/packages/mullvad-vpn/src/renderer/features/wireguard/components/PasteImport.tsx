@@ -38,7 +38,7 @@ export function PasteImport({ reading, errorText, onReview, onClose }: ImportFor
       dirty={false}
       errorText={errorText}
       saveText={messages.pgettext('wireguard-tunnel-feature', 'Review configuration')}
-      canSave={filled && !reading}
+      canSave={filled}
       onSave={review}
       onClose={onClose}>
       <PlainHeading>
@@ -49,7 +49,7 @@ export function PasteImport({ reading, errorText, onReview, onClose }: ImportFor
           name={FIELD}
           label={messages.pgettext('wireguard-tunnel-feature', 'WireGuard configuration')}
           autoFocus
-          disabled={reading}
+          readOnly={reading}
         />
       </form>
       <ReadingNote reading={reading} />

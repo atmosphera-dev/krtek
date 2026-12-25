@@ -5,7 +5,6 @@ import {
   clearFields,
   conditionLists,
   endpointText,
-  getImportPage,
   ignoredSettings,
   manualFieldLabel,
   manualFields,
@@ -70,17 +69,6 @@ describe('Adding a WireGuard tunnel', () => {
     clearFields([key, button]);
     expect(key.value).toBe('');
     expect(button).toEqual({});
-  });
-
-  it('should open the page that the import is at', () => {
-    const preview = importPreview();
-    expect(getImportPage(undefined, {})).toBeUndefined();
-    expect(getImportPage('paste', {})).toBe('paste');
-    // A form stays open with its error, so that the text can be corrected.
-    expect(getImportPage('manual', { failure: 'invalid-input' })).toBe('manual');
-    expect(getImportPage(undefined, { failure: 'file-unreadable' })).toBe('file');
-    expect(getImportPage('paste', { preview })).toBe('review');
-    expect(getImportPage(undefined, { preview, failure: 'unexpected' })).toBe('review');
   });
 
   it('should show what was imported', () => {

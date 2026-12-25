@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { messages } from '../../../../shared/gettext';
+import { ImportPreview } from '../../../../shared/private-networks/types';
 import {
   Group,
   Note,
@@ -18,15 +19,20 @@ import { InsetNote } from './InsetNote';
 import { RangeFields } from './RangeFields';
 
 interface ImportReviewProps {
+  preview: ImportPreview;
   wireGuardImport: ReturnType<typeof useWireGuardImport>;
-  onSaved: () => void;
+  onSave: () => Promise<boolean>;
   onClose: () => void;
 }
 
 /** 3f. The keys are with the daemon by now, and nothing here has ever seen them. */
-export function ImportReview({ wireGuardImport, onSaved, onClose }: ImportReviewProps) {
+export function ImportReview({
+  preview,
+  wireGuardImport,
+  onSave,
+  onClose,
+}: ImportReviewProps) {
   const {
-    preview,
     ranges,
     saving,
     useSplitDns: usesSplitDns,
@@ -34,11 +40,6 @@ export function ImportReview({ wireGuardImport, onSaved, onClose }: ImportReview
     setUseSplitDns,
   } = wireGuardImport;
   const [firstRanges] = React.useState(() => rowTexts(ranges));
-
-  if (!preview) {
-    return null;
-  }
-
   const ignored = ignoredSettings(preview);
 
   return (
@@ -49,8 +50,9 @@ export function ImportReview({ wireGuardImport, onSaved, onClose }: ImportReview
       errorText={reviewErrorText(wireGuardImport.failure, wireGuardImport.errorText)}
       saveText={messages.gettext('Save')}
       canSave={wireGuardImport.canSave}
-      onSave={wireGuardImport.save}
-      onSaved={onSaved}
+      onSave={onSave}
+      // The page of the new tunnel takes the place of this one.
+      onSaved={stay}
       onClose={onClose}>
       <Section>
         <Group>
@@ -127,3 +129,5 @@ export function ImportReview({ wireGuardImport, onSaved, onClose }: ImportReview
     </EditorPage>
   );
 }
+
+function stay() {}

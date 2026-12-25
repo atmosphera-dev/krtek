@@ -56,7 +56,7 @@ export function ManualImport({
       dirty={started}
       errorText={errorText}
       saveText={messages.pgettext('wireguard-tunnel-feature', 'Review configuration')}
-      canSave={complete && !reading}
+      canSave={complete}
       onSave={review}
       onClose={onClose}>
       <PlainHeading>{messages.pgettext('wireguard-tunnel-feature', 'Enter manually')}</PlainHeading>
@@ -68,7 +68,7 @@ export function ManualImport({
             label={manualFieldLabel(name)}
             secret={secret}
             autoFocus={index === 0}
-            disabled={reading}
+            readOnly={reading}
           />
         ))}
       </StyledForm>

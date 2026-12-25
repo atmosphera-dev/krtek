@@ -26,7 +26,6 @@ export function FileImport({ reading, errorText, onChooseFile, onClose }: FileIm
       dirty={false}
       errorText={errorText}
       saveText={messages.gettext('Try again')}
-      canSave={!reading}
       onSave={tryAgain}
       onClose={onClose}>
       <PlainHeading>

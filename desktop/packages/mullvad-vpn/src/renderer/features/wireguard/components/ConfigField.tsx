@@ -19,9 +19,6 @@ const StyledField = styled.div({
     borderBottomColor: colors.hatYellow,
     boxShadow: `inset 0 -1px ${colors.hatYellow}`,
   },
-  '&:has(:disabled)': {
-    opacity: 0.36,
-  },
 });
 
 const StyledLabel = styled.label(krtekType.body, {
@@ -75,7 +72,7 @@ interface ConfigFieldProps {
   /** Masked while typing. */
   secret?: boolean;
   autoFocus?: boolean;
-  disabled?: boolean;
+  readOnly?: boolean;
 }
 
 /**

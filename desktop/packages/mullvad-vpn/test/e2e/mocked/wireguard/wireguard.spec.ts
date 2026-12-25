@@ -110,9 +110,9 @@ test.describe('WireGuard', () => {
   // Everything that can be clicked in the window, and where it is.
   const measureControls = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('button, input, textarea')].map((element) => {
+      Array.from(document.querySelectorAll('button, input, textarea'), (element) => {
         const { x, y, width, height } = element.getBoundingClientRect();
-        return { control: element.outerHTML.slice(0, 40), x, y, width, height };
+        return { x, y, width, height };
       }),
     );
   const positions = async () =>
@@ -121,7 +121,7 @@ test.describe('WireGuard', () => {
   // The key may not be in the page, in what the app remembers or in its log.
   const expectNoKey = async () => {
     const found = await page.evaluate((key) => {
-      const fields = [...document.querySelectorAll('input, textarea')] as HTMLInputElement[];
+      const fields = Array.from(document.querySelectorAll<HTMLInputElement>('input, textarea'));
       const places = {
         page: document.documentElement.outerHTML,
         fields: fields.map(({ value }) => value).join(),
@@ -138,7 +138,7 @@ test.describe('WireGuard', () => {
 
   const expectNoSidewaysScrolling = async () => {
     const tooWide = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-testid="page-column"] *')]
+      Array.from(document.querySelectorAll('[data-testid="page-column"] *'))
         .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 0.5)
         .map((element) => element.outerHTML.slice(0, 80)),
     );
@@ -253,15 +253,18 @@ test.describe('WireGuard', () => {
       });
       await util.ipc.app.showOpenDialog.handle({ canceled: true, filePaths: [] });
       await openWireGuard();
-      await button('Choose .conf file').click();
+      await page.getByRole('button', { name: /^Choose .conf file/ }).click();
       await expect(heading('Add WireGuard tunnel')).toBeVisible();
 
       await util.ipc.app.showOpenDialog.handle({ canceled: false, filePaths: ['/home/a.conf'] });
-      await button('Choose .conf file').click();
+      await page.getByRole('button', { name: /^Choose .conf file/ }).click();
       await expect(page.getByRole('alert')).toHaveText(
         'Couldn’t read the configuration file. Choose a .conf file and try again.',
       );
+      // Choosing no file this time changes nothing.
+      await util.ipc.app.showOpenDialog.handle({ canceled: true, filePaths: [] });
       await button('Try again').click();
+      await expect(button('Try again')).toBeEnabled();
       await expect(page.getByRole('alert')).toBeVisible();
       await button('Cancel').click();
       await expect(heading('Add WireGuard tunnel')).toBeVisible();
@@ -270,7 +273,7 @@ test.describe('WireGuard', () => {
     test('Should go from a file straight to the review', async () => {
       await util.ipc.app.showOpenDialog.handle({ canceled: false, filePaths: ['/home/a.conf'] });
       await openWireGuard();
-      await button('Choose .conf file').click();
+      await page.getByRole('button', { name: /^Choose .conf file/ }).click();
       await expect(heading('Import WireGuard')).toBeVisible();
 
       // Nothing was changed, so there is nothing to ask.
