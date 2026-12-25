@@ -278,6 +278,8 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
+          # Without a profile the emulator screen is only 320x640.
+          profile: pixel_7
           script: ./android/scripts/run-instrumented-tests-repeat.sh ${{ matrix.test-repeat }}
 
       - name: Upload instrumentation report (${{ matrix.test-type }})
