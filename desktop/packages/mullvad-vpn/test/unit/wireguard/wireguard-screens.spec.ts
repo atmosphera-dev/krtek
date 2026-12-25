@@ -13,7 +13,7 @@ import {
   reviewErrorText,
   valuesText,
 } from '../../../src/renderer/features/wireguard/utils';
-import { binaryName, burrow, importPreview } from '../private-networks/fixtures';
+import { binaryName, burrow } from '../private-networks/fixtures';
 
 describe('Adding a WireGuard tunnel', () => {
   const filled = () => {

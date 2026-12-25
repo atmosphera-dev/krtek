@@ -26,12 +26,7 @@ interface ImportReviewProps {
 }
 
 /** 3f. The keys are with the daemon by now, and nothing here has ever seen them. */
-export function ImportReview({
-  preview,
-  wireGuardImport,
-  onSave,
-  onClose,
-}: ImportReviewProps) {
+export function ImportReview({ preview, wireGuardImport, onSave, onClose }: ImportReviewProps) {
   const {
     ranges,
     saving,
