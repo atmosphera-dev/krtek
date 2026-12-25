@@ -2,6 +2,7 @@
 
 use super::{Error, MadeChanges, SettingsPersister};
 use krtek_private_paths::import_candidate;
+pub use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
 #[cfg(any(target_os = "android", test))]
 use krtek_private_paths::{DeletionRefusal, deletable_profile};
 pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
@@ -9,102 +10,68 @@ use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, home_tunnel::HomeTunnel, split_dns::SplitDnsPolicy,
 };
 use uuid::Uuid;
-use zeroize::Zeroizing;
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+use {
+    ipnetwork::IpNetwork,
+    talpid_types::{
+        net::wireguard::{PresharedKey, PrivateKey},
+        relay_flow::RelaySources,
+    },
+};
 
-/// Versioned in-memory payload; never serializable or Debug.
-/// Layout: presence byte, private key, preshared key (zeros when absent).
-pub struct Credentials(Zeroizing<[u8; 65]>);
+/// Keys and addresses as the WireGuard engine takes them.
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+struct RuntimeParts {
+    private_key: PrivateKey,
+    psk: Option<PresharedKey>,
+    /// One address per family: the last one of the profile.
+    assigned: RelaySources,
+}
 
-impl Credentials {
-    pub fn new(private_key: &[u8; 32], preshared_key: Option<&[u8; 32]>) -> Self {
-        let mut bytes = Zeroizing::new([0; 65]);
-        bytes[1..33].copy_from_slice(private_key);
-        if let Some(preshared_key) = preshared_key {
-            bytes[0] = 1;
-            bytes[33..].copy_from_slice(preshared_key);
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+fn runtime_parts(credentials: &Credentials, addresses: &[IpNetwork]) -> RuntimeParts {
+    let bytes = credentials.as_bytes();
+    let mut assigned = RelaySources {
+        ipv4: None,
+        ipv6: None,
+    };
+    for address in addresses {
+        match address.ip() {
+            std::net::IpAddr::V4(ip) => assigned.ipv4 = Some(ip),
+            std::net::IpAddr::V6(ip) => assigned.ipv6 = Some(ip),
         }
-        Self(bytes)
     }
-
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.0[..]
-    }
-
-    pub fn decode(bytes: &[u8]) -> Result<Self, Unavailable> {
-        let (presence, keys) = bytes.split_first().ok_or(Unavailable)?;
-        let (private, rest) = keys.split_at_checked(32).ok_or(Unavailable)?;
-        let private = private.try_into().map_err(|_| Unavailable)?;
-        let psk: &[u8; 32] = rest.try_into().map_err(|_| Unavailable)?;
-        match presence {
-            0 if psk.iter().all(|byte| *byte == 0) => Ok(Self::new(private, None)),
-            1 => Ok(Self::new(private, Some(psk))),
-            _ => Err(Unavailable),
-        }
-    }
-
-    #[cfg(target_os = "android")]
-    pub(crate) fn into_runtime(
-        self,
-        profile: HomeTunnel,
-    ) -> talpid_wireguard::home_tunnel::HomeRoamingConfig {
-        use talpid_types::{net::wireguard::PresharedKey, relay_flow::RelaySources};
-        let mut assigned = RelaySources {
-            ipv4: None,
-            ipv6: None,
-        };
-        for address in profile.addresses {
-            match address.ip() {
-                std::net::IpAddr::V4(ip) => assigned.ipv4 = Some(ip),
-                std::net::IpAddr::V6(ip) => assigned.ipv6 = Some(ip),
-            }
-        }
-        talpid_wireguard::home_tunnel::HomeRoamingConfig {
-            endpoint_host: profile.endpoint_host,
-            endpoint_port: profile.endpoint_port,
-            private_key: <[u8; 32]>::try_from(&self.0[1..33])
-                .expect("fixed key size")
-                .into(),
-            public_key: profile.peer_public_key.into(),
-            psk: (self.0[0] == 1).then(|| {
-                let mut key = Box::new([0; 32]);
-                key.copy_from_slice(&self.0[33..]);
-                PresharedKey::from(key)
-            }),
-            allowed_ips: profile.peer_allowed_ips,
-            keepalive: profile.persistent_keepalive,
-            configured_mtu: profile.mtu,
-            route_through_mullvad: profile.route_through_mullvad,
-            assigned,
-        }
+    RuntimeParts {
+        private_key: <[u8; 32]>::try_from(&bytes[1..33])
+            .expect("fixed key size")
+            .into(),
+        psk: (bytes[0] == 1).then(|| {
+            let mut key = Box::new([0; 32]);
+            key.copy_from_slice(&bytes[33..]);
+            PresharedKey::from(key)
+        }),
+        assigned,
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("Home tunnel credentials unavailable")]
-pub struct Unavailable;
-
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
-pub struct CredentialRef {
-    pub profile: Uuid,
-    pub secret: Uuid,
-}
-
-impl From<&HomeTunnel> for CredentialRef {
-    fn from(profile: &HomeTunnel) -> Self {
-        Self {
-            profile: profile.id,
-            secret: profile.secret_ref,
-        }
+#[cfg(target_os = "android")]
+pub(crate) fn into_runtime(
+    credentials: Credentials,
+    profile: HomeTunnel,
+) -> talpid_wireguard::home_tunnel::HomeRoamingConfig {
+    let parts = runtime_parts(&credentials, &profile.addresses);
+    talpid_wireguard::home_tunnel::HomeRoamingConfig {
+        endpoint_host: profile.endpoint_host,
+        endpoint_port: profile.endpoint_port,
+        private_key: parts.private_key,
+        public_key: profile.peer_public_key.into(),
+        psk: parts.psk,
+        allowed_ips: profile.peer_allowed_ips,
+        keepalive: profile.persistent_keepalive,
+        configured_mtu: profile.mtu,
+        route_through_mullvad: profile.route_through_mullvad,
+        assigned: parts.assigned,
     }
-}
-
-pub trait Vault: Send + Sync {
-    fn stage(&self, reference: CredentialRef, credentials: &Credentials)
-    -> Result<(), Unavailable>;
-    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable>;
-    fn discard(&self, reference: CredentialRef);
-    /// Durably remove all credential revisions of a deleted profile. Idempotent.
-    fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable>;
 }
 
 /// Errors from the dedicated Home deletion transaction.
@@ -407,6 +374,29 @@ mod tests {
                 .unwrap()
                 .retain(|key, _| key.profile != profile);
             Ok(())
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn runtime_parts_split_the_stored_keys_and_take_the_last_address_per_family() {
+        let mut addresses = vec!["10.0.0.2/24".parse().unwrap()];
+        let parts = runtime_parts(&Credentials::new(&[1; 32], None), &addresses);
+        assert_eq!(parts.private_key, PrivateKey::from([1; 32]));
+        assert!(parts.psk.is_none());
+        assert_eq!(parts.assigned.ipv4, Some("10.0.0.2".parse().unwrap()));
+        assert_eq!(parts.assigned.ipv6, None);
+
+        addresses.extend(
+            ["fd00::2/64", "10.0.0.3/32", "fd00::3/128"]
+                .map(|address| address.parse::<IpNetwork>().unwrap()),
+        );
+        // A key of zeros is still a key.
+        for psk in [[2; 32], [0; 32]] {
+            let parts = runtime_parts(&Credentials::new(&[1; 32], Some(&psk)), &addresses);
+            assert_eq!(parts.psk.unwrap().as_bytes(), &psk);
+            assert_eq!(parts.assigned.ipv4, Some("10.0.0.3".parse().unwrap()));
+            assert_eq!(parts.assigned.ipv6, Some("fd00::3".parse().unwrap()));
         }
     }
 

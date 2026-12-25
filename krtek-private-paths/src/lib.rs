@@ -5,6 +5,7 @@
 //! gRPC types. Whatever watches networks, moves packets or stores keys calls it.
 
 mod changes;
+mod credentials;
 mod pause;
 mod phase;
 mod ranges;
@@ -14,6 +15,7 @@ mod status;
 mod fixtures;
 
 pub use changes::{DeletionRefusal, deletable_profile, import_candidate, replace_policy};
+pub use credentials::{CredentialRef, Credentials, Unavailable, Vault};
 pub use pause::home_decision_after_observation;
 pub use phase::TunnelPhase;
 pub use ranges::{needs_policy_observation, private_capture_routes};
