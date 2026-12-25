@@ -795,6 +795,7 @@ fn lifecycle_and_availability_cover_every_target_tunnel_rule_and_owner_combinati
                                 assert_eq!(
                                     availability(
                                         supported,
+                                        on && routes,
                                         on,
                                         routes,
                                         target == TargetState::Unsecured && disconnected,
@@ -1759,6 +1760,34 @@ async fn publication_and_failed_owner_retry_are_bounded_by_external_events() {
         .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     assert!(!runtime.has_owner());
+}
+
+/// The WireGuard ranges are the only ones to hold here: no Local rule exists.
+fn wireguard_only_policy(enabled: bool) -> LocalNetworkAccess {
+    LocalNetworkAccess {
+        home_tunnels: vec![crate::local_network::tests::home_profile(enabled)],
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_failed_set_up_is_reported_with_wireguard_ranges_only() {
+    for enabled in [false, true] {
+        let policy = wireguard_only_policy(enabled);
+        let control = Arc::new(Control::default());
+        let mut runtime = make_runtime(None, control.clone());
+        control.fail_start.store(true, SeqCst);
+        runtime
+            .update(&policy, TargetState::Unsecured, TunnelPhase::Disconnected)
+            .await;
+        assert_eq!(runtime.status().forwarding, ForwardingAvailability::Failed);
+        control.fail_start.store(false, SeqCst);
+        runtime
+            .update(&policy, TargetState::Unsecured, TunnelPhase::Disconnected)
+            .await;
+        assert_eq!(runtime.status().forwarding, ForwardingAvailability::Off);
+        runtime.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]

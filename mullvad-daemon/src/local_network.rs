@@ -626,6 +626,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         let expected_teardown = self.suspended && !self.delivery.release_failed();
         local_delivery::availability(
             self.delivery.supported(),
+            !private_capture_routes(policy).is_empty(),
             policy.enabled,
             !policy.announced_routes().is_empty(),
             endpoint && !self.suspended,
@@ -905,7 +906,7 @@ pub(crate) mod tests {
         );
     }
 
-    fn home_profile(
+    pub(crate) fn home_profile(
         enabled: bool,
     ) -> mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
         mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {

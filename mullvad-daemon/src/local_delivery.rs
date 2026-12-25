@@ -1363,6 +1363,7 @@ impl<F: FrontendFactory> Delivery<F> {
     ) -> ForwardingAvailability {
         availability(
             self.factory.supported(),
+            !policy.announced_routes().is_empty(),
             policy.enabled,
             !policy.announced_routes().is_empty(),
             self.ready()
