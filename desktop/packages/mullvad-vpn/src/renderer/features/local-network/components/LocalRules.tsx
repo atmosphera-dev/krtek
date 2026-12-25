@@ -131,11 +131,7 @@ export function LocalRules() {
           </Note>
         )
       )}
-      <ActionButton
-        ref={addButtonRef}
-        $variant="secondary"
-        disabled={!canChange}
-        onClick={addRule}>
+      <ActionButton ref={addButtonRef} $variant="secondary" disabled={!canChange} onClick={addRule}>
         {messages.pgettext('local-network-rules-feature', 'Add rule')}
       </ActionButton>
       <ConfirmDialog
