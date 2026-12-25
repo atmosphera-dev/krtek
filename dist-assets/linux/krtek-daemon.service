@@ -1,0 +1,30 @@
+# Systemd service unit file for the Krtek daemon
+
+[Unit]
+Description=Krtek daemon
+Before=network-online.target
+# Mullvad VPN and Krtek can't run at the same time. When both are enabled, let Mullvad start first
+# so that Krtek notices it and steps back. This only sets the order, it doesn't start Mullvad.
+After=krtek-early-boot-blocking.service network.target mullvad-daemon.service
+
+StartLimitBurst=5
+StartLimitIntervalSec=20
+RequiresMountsFor=/opt/Krtek/resources/
+
+[Service]
+Restart=always
+RestartSec=1
+ExecStart=/usr/bin/krtek-daemon -vv --disable-stdout-timestamps
+Environment="MULLVAD_RESOURCE_DIR=/opt/Krtek/resources/"
+
+# Exit code 3: Mullvad VPN is running, so Krtek did not start. Trying again would not help.
+RestartPreventExitStatus=3
+SuccessExitStatus=3
+
+# SIGUSR1 causes the daemon to enter lockdown mode before stopping.
+# Lockdown mode is cleared when the daemon is started again.
+# This is used to prevent network leaks on `systemctl restart`
+RestartKillSignal=SIGUSR1
+
+[Install]
+WantedBy=multi-user.target

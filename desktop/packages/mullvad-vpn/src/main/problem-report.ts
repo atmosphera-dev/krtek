@@ -10,10 +10,6 @@ import { resolveBin } from './proc';
 export function registerIpcListeners() {
   IpcMainEventChannel.problemReport.handleCollectLogs(collectLogs);
 
-  IpcMainEventChannel.problemReport.handleSendReport(({ email, message, savedReportId }) => {
-    return send(email, message, savedReportId);
-  });
-
   IpcMainEventChannel.problemReport.handleViewLog((savedReportId) => {
     const problemReportPath = getProblemReportPath(savedReportId);
     if (process.platform === 'linux') {
@@ -41,7 +37,7 @@ export function registerIpcListeners() {
 function collectLogs(toRedact?: string): Promise<string> {
   const id = randomUUID();
   const reportPath = getProblemReportPath(id);
-  const executable = resolveBin('mullvad-problem-report');
+  const executable = resolveBin('problem-report');
   const args = ['collect', '--output', reportPath];
   if (toRedact) {
     args.push('--redact', toRedact);
@@ -59,28 +55,6 @@ function collectLogs(toRedact?: string): Promise<string> {
       } else {
         log.verbose(`Problem report was written to ${reportPath}`);
         resolve(id);
-      }
-    });
-  });
-}
-
-function send(email: string, message: string, savedReportId: string): Promise<void> {
-  const executable = resolveBin('mullvad-problem-report');
-  const reportPath = getProblemReportPath(savedReportId);
-  const args = ['send', '--email', email, '--message', message, '--report', reportPath];
-
-  return new Promise((resolve, reject) => {
-    execFile(executable, args, { windowsHide: true }, (error, stdout, stderr) => {
-      if (error) {
-        log.error(
-          `Failed to send a problem report.
-          Stdout: ${stdout.toString()}
-          Stderr: ${stderr.toString()}`,
-        );
-        reject(error.message);
-      } else {
-        log.info('Problem report was sent.');
-        resolve();
       }
     });
   });

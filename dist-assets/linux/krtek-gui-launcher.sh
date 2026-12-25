@@ -9,4 +9,4 @@ else
 fi
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-exec "$SCRIPT_DIR/mullvad-gui" "$SANDBOX_FLAG" "$@"
+exec "$SCRIPT_DIR/krtek-gui" "$SANDBOX_FLAG" "$@"

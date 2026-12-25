@@ -71,7 +71,7 @@ impl ValueEnum for SettingsKey {
 }
 
 pub async fn handle_factory_reset(assume_yes: bool) -> Result<()> {
-    if !assume_yes && !receive_confirmation("Are you sure you want to disconnect, log out, delete all settings, logs and cache files for the Mullvad VPN system service?", false).await {
+    if !assume_yes && !receive_confirmation("Are you sure you want to disconnect, log out, delete all settings, logs and cache files for the Krtek system service?", false).await {
         return Ok(());
     }
     let mut rpc = MullvadProxyClient::new().await?;

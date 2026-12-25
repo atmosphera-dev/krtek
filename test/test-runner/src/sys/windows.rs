@@ -17,7 +17,7 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::EWX_FORCEIFHUNG,
 };
 
-const MULLVAD_WIN_REGISTRY: &str = r"SYSTEM\CurrentControlSet\Services\Mullvad VPN";
+const MULLVAD_WIN_REGISTRY: &str = r"SYSTEM\CurrentControlSet\Services\Krtek";
 
 pub fn reboot() -> Result<(), test_rpc::Error> {
     grant_shutdown_privilege()?;
@@ -153,7 +153,7 @@ pub async fn restart_app() -> Result<(), test_rpc::Error> {
 /// This function waits for the app to successfully shut down.
 pub async fn stop_app() -> Result<(), test_rpc::Error> {
     let _ = tokio::process::Command::new("net")
-        .args(["stop", "mullvadvpn"])
+        .args(["stop", "krtek"])
         .status()
         .await
         .map_err(|e| test_rpc::Error::ServiceStop(e.to_string()))?;
@@ -165,7 +165,7 @@ pub async fn stop_app() -> Result<(), test_rpc::Error> {
 /// This function waits for the app to successfully start again.
 pub async fn start_app() -> Result<(), test_rpc::Error> {
     let _ = tokio::process::Command::new("net")
-        .args(["start", "mullvadvpn"])
+        .args(["start", "krtek"])
         .status()
         .await
         .map_err(|e| test_rpc::Error::ServiceStart(e.to_string()))?;
@@ -179,7 +179,7 @@ pub async fn disable_system_service_startup() -> Result<(), test_rpc::Error> {
         .args([
             "-NoProfile",
             "-Command",
-            "Set-Service -Name MullvadVPN -StartupType Disabled",
+            "Set-Service -Name Krtek -StartupType Disabled",
         ])
         .status()
         .await
@@ -187,7 +187,7 @@ pub async fn disable_system_service_startup() -> Result<(), test_rpc::Error> {
 
     if !status.success() {
         return Err(test_rpc::Error::ServiceChange(
-            "Failed to disable MullvadVPN service".to_string(),
+            "Failed to disable Krtek service".to_string(),
         ));
     }
 
@@ -200,7 +200,7 @@ pub async fn enable_system_service_startup() -> Result<(), test_rpc::Error> {
         .args([
             "-NoProfile",
             "-Command",
-            "Set-Service -Name MullvadVPN -StartupType Automatic",
+            "Set-Service -Name Krtek -StartupType Automatic",
         ])
         .status()
         .await
@@ -208,7 +208,7 @@ pub async fn enable_system_service_startup() -> Result<(), test_rpc::Error> {
 
     if !status.success() {
         return Err(test_rpc::Error::ServiceChange(
-            "Failed to enable MullvadVPN service".to_string(),
+            "Failed to enable Krtek service".to_string(),
         ));
     }
 
@@ -219,7 +219,7 @@ pub fn get_daemon_system_service_status() -> Result<ServiceStatus, test_rpc::Err
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .map_err(|e| test_rpc::Error::ServiceNotFound(e.to_string()))?;
     let service = manager
-        .open_service("mullvadvpn", ServiceAccess::QUERY_STATUS)
+        .open_service("krtek", ServiceAccess::QUERY_STATUS)
         .map_err(|e| test_rpc::Error::ServiceNotFound(e.to_string()))?;
 
     get_daemon_system_service_status_inner(&service)
@@ -285,7 +285,7 @@ pub async fn set_daemon_log_level(verbosity_level: Verbosity) -> Result<(), test
         .map_err(|e| test_rpc::Error::ServiceNotFound(e.to_string()))?;
     let service = manager
         .open_service(
-            "mullvadvpn",
+            "krtek",
             ServiceAccess::QUERY_CONFIG
                 | ServiceAccess::QUERY_STATUS
                 | ServiceAccess::CHANGE_CONFIG
@@ -320,7 +320,7 @@ pub async fn set_daemon_log_level(verbosity_level: Verbosity) -> Result<(), test
         ))
     })?;
 
-    let executable_path = "C:\\Program Files\\Mullvad VPN\\resources\\mullvad-daemon.exe";
+    let executable_path = "C:\\Program Files\\Krtek\\resources\\krtek-daemon.exe";
     let launch_arguments = vec![
         OsString::from("--run-as-service"),
         OsString::from(verbosity),
@@ -382,7 +382,7 @@ pub async fn set_daemon_environment(env: HashMap<String, String>) -> Result<(), 
         let registry = LOCAL_MACHINE
             .create(path.to_string_lossy())
             .map_err(|error| {
-                test_rpc::Error::Registry(format!("Failed to open Mullvad VPN subkey: {error}"))
+                test_rpc::Error::Registry(format!("Failed to open Krtek subkey: {error}"))
             })?;
         for (k, v) in env {
             registry.set_string(k, &v).map_err(|error| {
@@ -420,7 +420,7 @@ pub async fn get_daemon_environment() -> Result<HashMap<String, String>, test_rp
     let env =
         tokio::task::spawn_blocking(|| -> Result<HashMap<String, String>, test_rpc::Error> {
             let key = LOCAL_MACHINE.open(MULLVAD_WIN_REGISTRY).map_err(|error| {
-                test_rpc::Error::Registry(format!("Failed to open Mullvad VPN subkey: {error}"))
+                test_rpc::Error::Registry(format!("Failed to open Krtek subkey: {error}"))
             })?;
 
             // The Strings will be quoted (surrounded by ") when read from the registry - we should

@@ -1,5 +1,4 @@
 export interface IProblemReportForm {
-  email: string;
   message: string;
 }
 
@@ -8,11 +7,7 @@ export interface IKeepReportFormAction {
   form: IProblemReportForm;
 }
 
-export interface IClearReportFormAction {
-  type: 'CLEAR_REPORT_FORM';
-}
-
-export type SupportAction = IKeepReportFormAction | IClearReportFormAction;
+export type SupportAction = IKeepReportFormAction;
 
 function saveReportForm(form: IProblemReportForm): IKeepReportFormAction {
   return {
@@ -21,10 +16,4 @@ function saveReportForm(form: IProblemReportForm): IKeepReportFormAction {
   };
 }
 
-function clearReportForm(): IClearReportFormAction {
-  return {
-    type: 'CLEAR_REPORT_FORM',
-  };
-}
-
-export default { saveReportForm, clearReportForm };
+export default { saveReportForm };

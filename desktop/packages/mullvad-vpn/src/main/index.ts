@@ -9,7 +9,7 @@ import {
   ISplitTunnelingApplication,
   ISplitTunnelingAppListRetriever,
 } from '../shared/application-types';
-import { urls } from '../shared/constants';
+import { APP_ID, PRODUCT_NAME, urls } from '../shared/constants';
 import {
   AccessMethodSetting,
   DaemonAppUpgradeEvent,
@@ -59,6 +59,7 @@ import {
   IpcInput,
   OLD_LOG_FILES,
 } from './logging';
+import { isMullvadRunning } from './mullvad-service';
 import NotificationController, {
   NotificationControllerDelegate,
   NotificationSender,
@@ -116,6 +117,7 @@ class ApplicationMain
   private beforeFirstDaemonConnection = true;
   private isPerformingPostUpgrade = false;
   private daemonAllowed?: boolean;
+  private mullvadRunning?: boolean;
   private quitInitiated = false;
 
   private linuxSplitTunneling?: typeof import('./linux-split-tunneling');
@@ -207,7 +209,7 @@ class ApplicationMain
     log.info(`Running version ${this.version.currentVersion.gui}`);
 
     if (process.platform === 'win32') {
-      app.setAppUserModelId('net.mullvad.vpn');
+      app.setAppUserModelId(APP_ID);
     }
 
     // While running in development the watch script triggers a reload of the renderer by sending
@@ -449,6 +451,7 @@ class ApplicationMain
     await this.loadSplitTunneling();
 
     this.connectToDaemon();
+    void this.checkMullvadService();
 
     if (process.platform === 'darwin') {
       await this.updateMacOsScrollbarVisibility();
@@ -494,7 +497,7 @@ class ApplicationMain
     // needed for the tests this block has been disabled when running e2e tests.
     if (process.platform === 'linux' && process.env.CI !== 'e2e') {
       try {
-        const icon = await findIconPath('mullvad-vpn', ['png']);
+        const icon = await findIconPath(APP_ID, ['png']);
         if (icon) {
           this.userInterface.setWindowIcon(icon);
         }
@@ -550,6 +553,7 @@ class ApplicationMain
     this.beforeFirstDaemonConnection = false;
 
     log.info('Connected to the daemon');
+    void this.checkMullvadService();
 
     this.notificationController.closeNotificationsInCategory(
       SystemNotificationCategory.tunnelState,
@@ -780,6 +784,7 @@ class ApplicationMain
     if (process.platform === 'darwin') {
       void this.checkMacOsLaunchDaemon();
     }
+    void this.checkMullvadService();
   };
 
   private connectToDaemon() {
@@ -886,6 +891,7 @@ class ApplicationMain
       settings: this.settings.all,
       isPerformingPostUpgrade: this.isPerformingPostUpgrade,
       daemonAllowed: this.daemonAllowed,
+      mullvadRunning: this.mullvadRunning,
       deviceState: this.account.deviceState,
       relayList: this.relayList,
       currentVersion: this.version.currentVersion,
@@ -1156,8 +1162,14 @@ class ApplicationMain
     return this.settings.gui.unpinnedWindow && !this.settings.gui.startMinimized;
   }
 
+  // Krtek's daemon doesn't start while Mullvad VPN is running, and the user needs to know why.
+  private async checkMullvadService(): Promise<void> {
+    this.mullvadRunning = await isMullvadRunning();
+    IpcMainEventChannel.daemon.notifyMullvadRunning?.(this.mullvadRunning);
+  }
+
   private checkMacOsLaunchDaemon(): Promise<void> {
-    const daemonBin = resolveBin('mullvad-daemon');
+    const daemonBin = resolveBin('daemon');
     const args = ['--launch-daemon-status'];
     return new Promise((resolve, _reject) => {
       execFile(daemonBin, args, { windowsHide: true }, (error, stdout, stderr) => {
@@ -1286,8 +1298,8 @@ class ApplicationMain
 }
 
 if (CommandLineOptions.help.match) {
-  console.log('Mullvad VPN');
-  console.log('Graphical interface for managing the Mullvad VPN daemon');
+  console.log(PRODUCT_NAME);
+  console.log('Graphical interface for managing the Krtek daemon');
 
   console.log('');
   console.log('OPTIONS:');

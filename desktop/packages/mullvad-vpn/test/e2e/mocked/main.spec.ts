@@ -19,6 +19,6 @@ test.afterAll(async () => {
 
 test('Validate title', async () => {
   const title = await page.title();
-  expect(title).toBe('Mullvad VPN');
+  expect(title).toBe('Krtek');
   await expect(page.getByRole('heading', { level: 1, name: 'Krtek' })).toBeVisible();
 });

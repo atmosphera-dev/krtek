@@ -1350,7 +1350,7 @@ msgstr ""
 
 #. The message displayed to the user in case of critical error in the GUI
 #. Available placeholders:
-#. %(email)s - support email
+#. %(email)s - web address where problems are reported
 msgctxt "error-boundary-view"
 msgid "Something went wrong. Please contact us at %(email)s"
 msgstr ""
@@ -1669,7 +1669,7 @@ msgstr ""
 
 #. Status text app is trying to connect to the system service.
 msgctxt "launch-view"
-msgid "Connecting to Mullvad system service..."
+msgid "Connecting to Krtek system service..."
 msgstr ""
 
 #. Button label for opening dialog with troubleshooting details.
@@ -1692,9 +1692,15 @@ msgctxt "launch-view"
 msgid "If these steps do not work please send a problem report."
 msgstr ""
 
+#. Message in launch view when Mullvad's own app is running on the computer,
+#. which keeps the Krtek system service from starting.
+msgctxt "launch-view"
+msgid "Mullvad VPN is running on this computer. Krtek and Mullvad VPN can’t run at the same time, so Krtek’s system service has not started."
+msgstr ""
+
 #. Message in launch view when the background process permissions have been revoked.
 msgctxt "launch-view"
-msgid "Permission for the Mullvad VPN service has been revoked. Please go to System Settings and allow Mullvad VPN under the “Allow in the Background” setting."
+msgid "Permission for the Krtek service has been revoked. Please go to System Settings and allow Krtek under the “Allow in the Background” setting."
 msgstr ""
 
 #. List item in troubleshooting modal advising user to reinstall the app.
@@ -1704,12 +1710,12 @@ msgstr ""
 
 #. List item in troubleshooting modal advising user to restart background process.
 msgctxt "launch-view"
-msgid "Restarting the Mullvad background process"
+msgid "Restarting the Krtek background process"
 msgstr ""
 
 #. List item in troubleshooting modal instructing user how to restart the background process.
 msgctxt "launch-view"
-msgid "Restarting the Mullvad background process by clicking \"Back\", then \"Try again\""
+msgid "Restarting the Krtek background process by clicking \"Back\", then \"Try again\""
 msgstr ""
 
 #. List item in troubleshooting modal advising user to restart their computer.
@@ -1729,7 +1735,12 @@ msgstr ""
 
 #. Message in troubleshooting modal when the background process failed to start.
 msgctxt "launch-view"
-msgid "The Mullvad background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
+msgid "The Krtek background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
+msgstr ""
+
+#. Message in launch view, followed by commands for the user to run.
+msgctxt "launch-view"
+msgid "To use Krtek, turn off Mullvad VPN’s system service:"
 msgstr ""
 
 #. Button label for trying to restart the daemon again.
@@ -1739,7 +1750,7 @@ msgstr ""
 
 #. Message in launch view when the mullvad service cannot be contacted.
 msgctxt "launch-view"
-msgid "Unable to contact the Mullvad system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button."
+msgid "Unable to contact the Krtek system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -2702,7 +2713,7 @@ msgid "Please try again or send a problem report."
 msgstr ""
 
 msgctxt "split-tunneling-view"
-msgid "Restart Mullvad Service"
+msgid "Restart Krtek Service"
 msgstr ""
 
 #. Information about split tunneling being unavailable due to
@@ -2714,7 +2725,7 @@ msgid "To use %(splitTunneling)s, please change to a Linux kernel version that s
 msgstr ""
 
 msgctxt "split-tunneling-view"
-msgid "To use split tunneling please enable “Full disk access” for “Mullvad VPN” in the macOS system settings."
+msgid "To use split tunneling please enable “Full disk access” for “Krtek” in the macOS system settings."
 msgstr ""
 
 #. Error message showed in a dialog when an application fails to launch.
@@ -2727,13 +2738,18 @@ msgctxt "support-view"
 msgid "Continue anyway"
 msgstr ""
 
-#. Button text to edit the message after a failed attempt to send the problem report.
+#. Button label for copying the complete text of the problem report.
 msgctxt "support-view"
-msgid "Edit message"
+msgid "Copy issue text"
 msgstr ""
 
 msgctxt "support-view"
-msgid "Failed to send"
+msgid "Copy the complete text, open GitHub, then paste it into a new issue."
+msgstr ""
+
+#. Button text to go back from the review and edit the problem report.
+msgctxt "support-view"
+msgid "Edit message"
 msgstr ""
 
 #. Link to the webpage
@@ -2741,15 +2757,22 @@ msgctxt "support-view"
 msgid "FAQs & Guides"
 msgstr ""
 
-#. The message displayed to the user after submitting the problem report, given that the user left his or her email for us to reach back.
-#. Available placeholders:
-#. %(email)s
 msgctxt "support-view"
-msgid "If needed we will contact you at %(email)s"
+msgid "Issue review"
 msgstr ""
 
 msgctxt "support-view"
-msgid "If you exit the form and try again later, the information you already entered will still be here."
+msgid "Krtek support uses public GitHub issues. Opening the link shares the reviewed text with your browser and GitHub. Never include your account number."
+msgstr ""
+
+msgctxt "support-view"
+msgid "No logs or account data are attached automatically. Review logs before you choose to share them."
+msgstr ""
+
+#. Button label for opening the problem report in the browser, where the
+#. user submits it.
+msgctxt "support-view"
+msgid "Open GitHub issue"
 msgstr ""
 
 #. Title label in navigation bar
@@ -2758,44 +2781,15 @@ msgctxt "support-view"
 msgid "Report a problem"
 msgstr ""
 
-#. Button label for sending the problem report.
+#. Button label for showing the complete text of the problem report
+#. before it is opened in the browser.
 msgctxt "support-view"
-msgid "Send"
-msgstr ""
-
-#. Button label for sending the problem report without an email address.
-msgctxt "support-view"
-msgid "Send anyway"
-msgstr ""
-
-msgctxt "support-view"
-msgid "Sending..."
-msgstr ""
-
-msgctxt "support-view"
-msgid "Sent"
+msgid "Review issue"
 msgstr ""
 
 #. Title label in navigation bar
 msgctxt "support-view"
 msgid "Support"
-msgstr ""
-
-msgctxt "support-view"
-msgid "Thanks!"
-msgstr ""
-
-msgctxt "support-view"
-msgid "To assist you better, please write in English or Swedish and include which country you are connecting from."
-msgstr ""
-
-msgctxt "support-view"
-msgid "To help you more effectively, your app’s log file will be attached to this message. Your data will remain secure and private, as it is anonymised before being sent over an encrypted channel."
-msgstr ""
-
-#. Button label for retrying problem report submission after a failure.
-msgctxt "support-view"
-msgid "Try again"
 msgstr ""
 
 #. Button label for updating the app to the latest version.
@@ -2809,19 +2803,11 @@ msgid "View app logs"
 msgstr ""
 
 msgctxt "support-view"
-msgid "We will look into this."
-msgstr ""
-
-msgctxt "support-view"
-msgid "You are about to send the problem report without a way for us to get back to you. If you want an answer to your report you will have to enter an email address."
+msgid "What happened?"
 msgstr ""
 
 msgctxt "support-view"
 msgid "You are using an old version of the app. Please upgrade and see if the problem still exists before sending a report."
-msgstr ""
-
-msgctxt "support-view"
-msgid "Your email (optional)"
 msgstr ""
 
 msgctxt "tools-feature"
@@ -3051,7 +3037,7 @@ msgid "Disable split tunneling"
 msgstr ""
 
 msgctxt "troubleshoot"
-msgid "Enable “Full Disk Access” for “Mullvad VPN” in the macOS system settings."
+msgid "Enable “Full Disk Access” for “Krtek” in the macOS system settings."
 msgstr ""
 
 msgctxt "troubleshoot"
@@ -3075,7 +3061,7 @@ msgid "Open system settings"
 msgstr ""
 
 msgctxt "troubleshoot"
-msgid "This error can happen when something other than Mullvad is actively updating the DNS."
+msgid "This error can happen when something other than Krtek is actively updating the DNS."
 msgstr ""
 
 msgctxt "troubleshoot"

@@ -163,6 +163,10 @@ export default class AppRenderer {
       this.reduxActions.userInterface.setDaemonAllowed(daemonAllowed);
     });
 
+    IpcRendererEventChannel.daemon.listenMullvadRunning((mullvadRunning) => {
+      this.reduxActions.userInterface.setMullvadRunning(mullvadRunning);
+    });
+
     IpcRendererEventChannel.account.listen((newAccountData?: IAccountData) => {
       this.setAccountExpiry(newAccountData?.expiry);
     });
@@ -335,6 +339,10 @@ export default class AppRenderer {
 
     if (initialState.privateNetworks) {
       this.reduxActions.privateNetworks.updatePrivateNetworkState(initialState.privateNetworks);
+    }
+
+    if (initialState.mullvadRunning !== undefined) {
+      this.reduxActions.userInterface.setMullvadRunning(initialState.mullvadRunning);
     }
 
     if (initialState.deviceState) {
@@ -746,14 +754,6 @@ export default class AppRenderer {
       }
     }
   };
-
-  public async sendProblemReport(
-    email: string,
-    message: string,
-    savedReportId: string,
-  ): Promise<void> {
-    await IpcRendererEventChannel.problemReport.sendReport({ email, message, savedReportId });
-  }
 
   public getPreferredLocaleList(): IPreferredLocaleDescriptor[] {
     return [

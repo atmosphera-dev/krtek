@@ -1599,8 +1599,8 @@ msgstr "WERYFIKACJA NIE POWIODŁA SIĘ"
 
 #. Status text app is trying to connect to the system service.
 msgctxt "launch-view"
-msgid "Connecting to Mullvad system service..."
-msgstr "Łączenie z usługą systemową Mullvad..."
+msgid "Connecting to Krtek system service..."
+msgstr "Łączenie z usługą systemową Krtek..."
 
 #. Button label for opening dialog with troubleshooting details.
 msgctxt "launch-view"
@@ -1624,8 +1624,8 @@ msgstr "Jeśli te kroki nie zadziałają, wyślij zgłoszenie problemu."
 
 #. Message in launch view when the background process permissions have been revoked.
 msgctxt "launch-view"
-msgid "Permission for the Mullvad VPN service has been revoked. Please go to System Settings and allow Mullvad VPN under the “Allow in the Background” setting."
-msgstr "Uprawnienie usługi Mullvad VPN zostało cofnięte. Przejdź do sekcji Ustawienia systemowe i zezwól na działanie usługi Mullvad VPN w ustawieniu „Pozwalaj w tle”."
+msgid "Permission for the Krtek service has been revoked. Please go to System Settings and allow Krtek under the “Allow in the Background” setting."
+msgstr "Uprawnienie usługi Krtek zostało cofnięte. Przejdź do sekcji Ustawienia systemowe i zezwól na działanie usługi Krtek w ustawieniu „Pozwalaj w tle”."
 
 #. List item in troubleshooting modal advising user to reinstall the app.
 msgctxt "launch-view"
@@ -1634,13 +1634,13 @@ msgstr "Ponowna instalacja aplikacji"
 
 #. List item in troubleshooting modal advising user to restart background process.
 msgctxt "launch-view"
-msgid "Restarting the Mullvad background process"
-msgstr "Ponowne uruchamianie działającego w tle procesu Mullvad"
+msgid "Restarting the Krtek background process"
+msgstr "Ponowne uruchamianie działającego w tle procesu Krtek"
 
 #. List item in troubleshooting modal instructing user how to restart the background process.
 msgctxt "launch-view"
-msgid "Restarting the Mullvad background process by clicking \"Back\", then \"Try again\""
-msgstr "Ponowne uruchomienie działającego w tle procesu Mullvad przez kliknięcie przycisków Wróć i Spróbuj ponownie"
+msgid "Restarting the Krtek background process by clicking \"Back\", then \"Try again\""
+msgstr "Ponowne uruchomienie działającego w tle procesu Krtek przez kliknięcie przycisków Wróć i Spróbuj ponownie"
 
 #. List item in troubleshooting modal advising user to restart their computer.
 msgctxt "launch-view"
@@ -1659,8 +1659,8 @@ msgstr "Uruchamianie..."
 
 #. Message in troubleshooting modal when the background process failed to start.
 msgctxt "launch-view"
-msgid "The Mullvad background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
-msgstr "Nie udało się uruchomić działającego w tle procesu Mullvad. Proces ten odpowiada za zabezpieczenia, kill switch i tunel VPN. Spróbuj wykonać jedną ze wskazanych czynności."
+msgid "The Krtek background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
+msgstr "Nie udało się uruchomić działającego w tle procesu Krtek. Proces ten odpowiada za zabezpieczenia, kill switch i tunel VPN. Spróbuj wykonać jedną ze wskazanych czynności."
 
 #. Button label for trying to restart the daemon again.
 msgctxt "launch-view"
@@ -1669,8 +1669,8 @@ msgstr "Spróbuj ponownie"
 
 #. Message in launch view when the mullvad service cannot be contacted.
 msgctxt "launch-view"
-msgid "Unable to contact the Mullvad system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button."
-msgstr "Usługa systemowa Mullvad nie odpowiada. Połączenie może być niezabezpieczone. Rozwiąż problem lub wyślij zgłoszenie problemu, klikając przycisk Więcej informacji."
+msgid "Unable to contact the Krtek system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button."
+msgstr "Usługa systemowa Krtek nie odpowiada. Połączenie może być niezabezpieczone. Rozwiąż problem lub wyślij zgłoszenie problemu, klikając przycisk Więcej informacji."
 
 #. This is used for appending information about a location.
 #. E.g. "Gothenburg (Entry)" if Gothenburg has been selected as the entrypoint.
@@ -2374,8 +2374,8 @@ msgid "Please try again or send a problem report."
 msgstr "Spróbuj ponownie lub wyślij zgłoszenie problemu."
 
 msgctxt "split-tunneling-view"
-msgid "Restart Mullvad Service"
-msgstr "Uruchom ponownie usługę Mullvad"
+msgid "Restart Krtek Service"
+msgstr "Uruchom ponownie usługę Krtek"
 
 #. Information about split tunneling being unavailable due to
 #. missing support in the user's operating system.
@@ -2386,13 +2386,45 @@ msgid "To use %(splitTunneling)s, please change to a Linux kernel version that s
 msgstr "Aby móc używać funkcji %(splitTunneling)s, należy zmienić wersję jądra systemu Linux na taką, która obsługuje cgroup v1."
 
 msgctxt "split-tunneling-view"
-msgid "To use split tunneling please enable “Full disk access” for “Mullvad VPN” in the macOS system settings."
-msgstr "Aby korzystać z dzielonego tunelowania, włącz opcję „Pełny dostęp do dysku” w obszarze „Mullvad VPN” w ustawieniach systemu macOS."
+msgid "To use split tunneling please enable “Full disk access” for “Krtek” in the macOS system settings."
+msgstr "Aby korzystać z dzielonego tunelowania, włącz opcję „Pełny dostęp do dysku” w obszarze „Krtek” w ustawieniach systemu macOS."
 
 #. Error message showed in a dialog when an application fails to launch.
 msgctxt "split-tunneling-view"
 msgid "Unable to launch selection. %(detailedErrorMessage)s"
 msgstr "Nie można uruchomić wyboru. %(detailedErrorMessage)s"
+
+msgctxt "support-view"
+msgid "Krtek support uses public GitHub issues. Opening the link shares the reviewed text with your browser and GitHub. Never include your account number."
+msgstr "Pomoc dotycząca Krtek korzysta z publicznych zgłoszeń w GitHub. Otwarcie odnośnika udostępnia sprawdzony tekst przeglądarce i serwisowi GitHub. Nigdy nie podawaj numeru konta."
+
+msgctxt "support-view"
+msgid "What happened?"
+msgstr "Wiadomość"
+
+msgctxt "support-view"
+msgid "Open GitHub issue"
+msgstr "Otwórz zgłoszenie GitHub"
+
+msgctxt "support-view"
+msgid "No logs or account data are attached automatically. Review logs before you choose to share them."
+msgstr "Dzienniki ani dane konta nie są dołączane automatycznie. Sprawdź dzienniki, zanim zdecydujesz się je udostępnić."
+
+msgctxt "support-view"
+msgid "Review issue"
+msgstr "Sprawdź zgłoszenie"
+
+msgctxt "support-view"
+msgid "Issue review"
+msgstr "Podgląd zgłoszenia"
+
+msgctxt "support-view"
+msgid "Copy issue text"
+msgstr "Kopiuj tekst zgłoszenia"
+
+msgctxt "support-view"
+msgid "Copy the complete text, open GitHub, then paste it into a new issue."
+msgstr "Skopiuj pełny tekst, otwórz GitHub i wklej go do nowego zgłoszenia."
 
 #. Button label for continuing problem report submission with an outdated app version.
 msgctxt "support-view"
@@ -2521,8 +2553,8 @@ msgid "Disable split tunneling"
 msgstr "Wyłącz Split tunneling"
 
 msgctxt "troubleshoot"
-msgid "Enable “Full Disk Access” for “Mullvad VPN” in the macOS system settings."
-msgstr "Włącz opcję „Pełny dostęp do dysku” dla „Mullvad VPN” w ustawieniach systemu macOS."
+msgid "Enable “Full Disk Access” for “Krtek” in the macOS system settings."
+msgstr "Włącz opcję „Pełny dostęp do dysku” dla „Krtek” w ustawieniach systemu macOS."
 
 msgctxt "troubleshoot"
 msgid "Failed to enable split tunneling. This is because the app is missing system permissions. What you can do:"
@@ -2545,8 +2577,8 @@ msgid "Open system settings"
 msgstr "Otwórz ustawienia systemu"
 
 msgctxt "troubleshoot"
-msgid "This error can happen when something other than Mullvad is actively updating the DNS."
-msgstr "Ten błąd może wystąpić, gdy coś innego niż Mullvad aktywnie aktualizuje DNS."
+msgid "This error can happen when something other than Krtek is actively updating the DNS."
+msgstr "Ten błąd może wystąpić, gdy coś innego niż Krtek aktywnie aktualizuje DNS."
 
 msgctxt "troubleshoot"
 msgid "This might be caused by an outdated kernel."
