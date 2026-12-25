@@ -226,9 +226,11 @@ jobs:
           - test-type: app
             path: android/app/build/outputs/apk
             test-repeat: 1
+            minutes-per-run: 30
           - test-type: mockapi
             path: android/test/mockapi/build/outputs/apk
             test-repeat: ${{ github.event_name == 'schedule' && 1 || github.event.inputs.mockapi_test_repeat || 1 }}
+            minutes-per-run: 10
     steps:
       - name: Prepare report dir
         if: ${{ matrix.test-repeat != 0 }}
@@ -251,7 +253,7 @@ jobs:
 
       - name: Calculate timeout
         id: calculate-timeout
-        run: echo "timeout=$(( ${{ matrix.test-repeat }} * 10 ))" >> $GITHUB_OUTPUT
+        run: echo "timeout=$(( ${{ matrix.test-repeat }} * ${{ matrix.minutes-per-run }} ))" >> $GITHUB_OUTPUT
         shell: bash
 
       - name: Enable KVM
