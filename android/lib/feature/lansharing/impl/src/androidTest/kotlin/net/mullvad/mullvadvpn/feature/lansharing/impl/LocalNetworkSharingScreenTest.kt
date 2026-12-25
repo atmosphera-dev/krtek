@@ -11,15 +11,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -33,10 +32,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
@@ -50,6 +47,7 @@ import net.mullvad.mullvadvpn.lib.model.ConnectedWifi
 import net.mullvad.mullvadvpn.lib.model.ForwardingAvailability
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
+import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
@@ -63,6 +61,7 @@ import net.mullvad.mullvadvpn.lib.model.SplitDnsPolicy
 import net.mullvad.mullvadvpn.lib.model.WifiUnknownReason
 import net.mullvad.mullvadvpn.lib.ui.tag.CIRCULAR_PROGRESS_INDICATOR_TEST_TAG
 import net.mullvad.mullvadvpn.screen.test.createEdgeToEdgeComposeExtension
+import net.mullvad.mullvadvpn.screen.test.renderedTextColor
 import net.mullvad.mullvadvpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -116,6 +115,23 @@ class LocalNetworkSharingScreenTest {
         onNodeWithText("Local network sharing").assertExists()
         onNodeWithTag("home_tunnel_add").assertDoesNotExist()
         onNodeWithTag("split_dns_enabled").assertDoesNotExist()
+    }
+
+    @Test
+    fun unreadableWireGuardFileOffersToTryAgain() = composeExtension.use {
+        val editor =
+            HomeTunnelEditor.Import(
+                requestId = UUID.randomUUID(),
+                mode = HomeImportMode.Document,
+                failure = HomeImportError.DocumentUnreadable,
+            )
+        initScreen(
+            state = createDefaultUiState().copy(homeEditor = editor).toLc(),
+            page = PolicySettingsPage.WireGuard,
+        )
+        onNodeWithText(copy(R.string.home_tunnel_document_unreadable)).assertExists()
+        onNodeWithTag("home_tunnel_save").assertTextEquals("Try again").assertIsEnabled()
+        onNodeWithText("Allow access").assertDoesNotExist()
     }
 
     @Test
@@ -566,20 +582,12 @@ class LocalNetworkSharingScreenTest {
         pairs.forEach { (labelId, value) ->
             val label = onNode(hasText(copy(labelId)) and inSummary, useUnmergedTree = true)
             val text = onNode(hasText(value) and inSummary, useUnmergedTree = true)
-            assertEquals(labelColor, label.renderedColor())
-            assertEquals(valueColor, text.renderedColor())
+            assertEquals(labelColor, label.renderedTextColor())
+            assertEquals(valueColor, text.renderedTextColor())
             assertTrue(
                 label.getUnclippedBoundsInRoot().bottom <= text.getUnclippedBoundsInRoot().top
             )
         }
-    }
-
-    private fun SemanticsNodeInteraction.renderedColor(): Color {
-        val layouts = mutableListOf<TextLayoutResult>()
-        performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
-            assertTrue(action(layouts))
-        }
-        return layouts.single().layoutInput.style.color
     }
 
     @Test

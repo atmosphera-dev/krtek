@@ -44,6 +44,7 @@ import net.mullvad.mullvadvpn.lib.ui.tag.LOCATION_INFO_CONNECTION_OUT_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.RECONNECT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.paused
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 
 @Composable
@@ -285,7 +286,7 @@ internal fun MainConnectionStatus.color() =
         MainConnectionStatus.Blocked,
         MainConnectionStatus.Error,
         MainConnectionStatus.WaitingForMullvad -> MaterialTheme.colorScheme.error
-        MainConnectionStatus.Paused,
+        MainConnectionStatus.Paused -> MaterialTheme.colorScheme.paused
         MainConnectionStatus.WaitingForNetwork -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> MaterialTheme.colorScheme.onSurface
     }

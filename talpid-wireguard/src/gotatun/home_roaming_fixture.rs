@@ -12,6 +12,9 @@ use talpid_types::{
     relay_flow::RelayTargetId,
 };
 
+#[path = "home_amneziawg_fixture.rs"]
+mod home_amneziawg_fixture;
+
 const TIMEOUT: Duration = Duration::from_secs(4);
 
 fn selected_network() -> Option<HomeNetworkObservation> {
@@ -68,6 +71,7 @@ fn home(config: &Config, keepalive: Option<u16>) -> HomeRoamingConfig {
         },
         configured_mtu: Some(1280),
         route_through_mullvad: false,
+        amnezia: None,
     }
 }
 
@@ -195,38 +199,25 @@ impl UdpRecv for PeerRecv {
     }
 }
 
-/// Bridge one simulated Mullvad plaintext leg to a real peer and DNS fixture.
-async fn nested_peer(
-    broker: &AttachmentBroker,
-    mut ordinary: TransportPair,
-    settings: &mut HomeRoamingConfig,
-    endpoint: std::net::SocketAddr,
-    resolver: IpAddr,
-) -> (
-    tokio::task::JoinHandle<()>,
-    impl Future<Output = ()> + use<>,
-    mpsc::Receiver<Vec<u8>>,
-) {
-    use hickory_proto::{
-        op::Message,
-        rr::{RData, Record, RecordType, rdata::AAAA},
-    };
-    use talpid_lan_forwarder::{Flow, Transport, packet};
-    use talpid_types::relay_flow::RelayBuffer;
-
-    let key = PrivateKey::new_from_random();
-    settings.public_key = key.public_key();
-    let std::net::SocketAddr::V6(endpoint) = endpoint else {
-        panic!("fixture requires IPv6 outer transport");
-    };
+/// A transport over channels, with the ends that feed and drain it.
+fn peer_udp() -> (PeerUdp, mpsc::Sender<Datagram>, mpsc::Receiver<Datagram>) {
     let (to_peer, peer_input) = mpsc::channel(32);
-    let (peer_output, mut from_peer) = mpsc::channel(32);
+    let (peer_output, from_peer) = mpsc::channel(32);
     let udp = PeerUdp(Some((PeerSend(peer_output), PeerRecv(peer_input))));
+    (udp, to_peer, from_peer)
+}
+
+/// Start a real WireGuard peer for `settings` that echoes application packets.
+async fn crypto_peer<Udp: UdpTransportFactory>(
+    key: &PrivateKey,
+    settings: &HomeRoamingConfig,
+    udp: Udp,
+) -> (impl Future<Output = ()> + use<Udp>, mpsc::Receiver<Vec<u8>>) {
     let (output, input) = mpsc::channel(32);
     let (observed, observations) = mpsc::channel(32);
     let peer = DeviceBuilder::new()
         .with_udp(udp)
-        .with_listen_port(endpoint.port())
+        .with_listen_port(settings.endpoint_port)
         .with_private_key(StaticSecret::from(key.to_bytes()))
         .with_peer(to_gotatun_peer(
             &PeerConfig {
@@ -250,8 +241,30 @@ async fn nested_peer(
         .build()
         .await
         .unwrap();
+    (async move { peer.stop().await }, observations)
+}
+
+/// Bridge one simulated Mullvad plaintext leg to a peer's datagrams and a DNS fixture.
+fn nested_carrier(
+    broker: &AttachmentBroker,
+    mut ordinary: TransportPair,
+    endpoint: SocketAddr,
+    resolver: IpAddr,
+    to_peer: mpsc::Sender<Datagram>,
+    mut from_peer: mpsc::Receiver<Datagram>,
+) -> tokio::task::JoinHandle<()> {
+    use hickory_proto::{
+        op::Message,
+        rr::{RData, Record, RecordType, rdata::AAAA},
+    };
+    use talpid_lan_forwarder::{Flow, Transport, packet};
+    use talpid_types::relay_flow::RelayBuffer;
+
+    let SocketAddr::V6(endpoint) = endpoint else {
+        panic!("fixture requires IPv6 outer transport");
+    };
     let buffers = broker.application_buffers();
-    let wire = tokio::spawn(async move {
+    tokio::spawn(async move {
         loop {
             tokio::select! {
                 outbound = ordinary.receive.recv() => {
@@ -295,8 +308,27 @@ async fn nested_peer(
                 }
             }
         }
-    });
-    (wire, async move { peer.stop().await }, observations)
+    })
+}
+
+/// Connect a real peer to the home tunnel through one simulated Mullvad plaintext leg.
+async fn nested_peer(
+    broker: &AttachmentBroker,
+    ordinary: TransportPair,
+    settings: &mut HomeRoamingConfig,
+    endpoint: std::net::SocketAddr,
+    resolver: IpAddr,
+) -> (
+    tokio::task::JoinHandle<()>,
+    impl Future<Output = ()> + use<>,
+    mpsc::Receiver<Vec<u8>>,
+) {
+    let key = PrivateKey::new_from_random();
+    settings.public_key = key.public_key();
+    let (udp, to_peer, from_peer) = peer_udp();
+    let (stop_peer, observations) = crypto_peer(&key, settings, udp).await;
+    let wire = nested_carrier(broker, ordinary, endpoint, resolver, to_peer, from_peer);
+    (wire, stop_peer, observations)
 }
 
 #[tokio::test]
