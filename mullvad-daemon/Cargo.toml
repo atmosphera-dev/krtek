@@ -72,12 +72,12 @@ mullvad-vpn = "*"
 
 [dependencies]
 anyhow = { workspace = true }
-base64 = "0.22.0"
 chrono = { workspace = true }
 clap = { workspace = true }
 either = "1.11"
 futures = { workspace = true }
 ipnetwork = { workspace = true }
+krtek-private-paths = { path = "../krtek-private-paths" }
 libc = "0.2"
 log = { workspace = true }
 log-panics = "2.0.0"

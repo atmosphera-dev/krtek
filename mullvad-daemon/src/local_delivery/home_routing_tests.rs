@@ -1,14 +1,14 @@
 use super::*;
 use futures::FutureExt;
 use mullvad_types::settings::local_network_access::{
-    home_tunnel::{HomeConditionDecision, HomeTunnel, evaluate_home_conditions},
+    eligibility::SelectedNetwork,
+    home_tunnel::{
+        HomeConditionDecision, HomeConditionTransport, HomeTunnel, evaluate_home_conditions,
+    },
     split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
 use talpid_tunnel::packet_attachment::TransportPair;
-use talpid_types::{
-    home_network::HomeNetworkObservation, local_network::LocalPhysicalPrefix,
-    relay_flow::RelaySources,
-};
+use talpid_types::relay_flow::RelaySources;
 
 fn home_policy() -> LocalNetworkAccess {
     let mut policy = policy();
@@ -683,13 +683,10 @@ async fn conditional_pause_retires_home_and_never_sends_routed_packets_to_ordina
     conditions.enabled = true;
     conditions.cidrs = vec!["10.4.200.0/24".parse().unwrap()];
     let mut network = NetworkObservation {
-        selected_home: Some(HomeNetworkObservation {
+        selected_home: Some(SelectedNetwork {
             handle: 1,
-            transport: HomeNetworkObservation::WIFI,
-            addresses: vec![LocalPhysicalPrefix {
-                address: "10.4.200.42".parse().unwrap(),
-                prefix_length: 24,
-            }],
+            transport: HomeConditionTransport::Wifi,
+            addresses: vec!["10.4.200.42/24".parse().unwrap()],
         }),
         ..Default::default()
     };
@@ -715,7 +712,7 @@ async fn conditional_pause_retires_home_and_never_sends_routed_packets_to_ordina
     ordinary_control(&mut handover, &sender).await;
     assert_eq!(broker.local_routes(), coverage);
 
-    network.selected_home.as_mut().unwrap().addresses[0].address = "10.4.201.42".parse().unwrap();
+    network.selected_home.as_mut().unwrap().addresses[0] = "10.4.201.42/24".parse().unwrap();
     assert_eq!(
         evaluate_home_conditions(&handover.policy.home_tunnels[0].conditions, Some(&network)),
         HomeConditionDecision::Allow

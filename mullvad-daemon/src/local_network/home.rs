@@ -1,12 +1,15 @@
 //! Reconcile committed Home policy with one joined carrier at a time.
-use super::home_decision_after_observation;
+use super::{
+    home_decision_after_observation,
+    observation::{network_observation, selected_network},
+};
 use crate::settings::home_tunnel::{Credentials, Vault};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
     eligibility::NetworkObservation,
     home_tunnel::{
-        HomeConditionDecision, HomeConditionMode, HomeConditionNetwork, HomeTunnel,
-        HomeTunnelState, HomeTunnelStatus, evaluate_home_conditions,
+        HomeConditionDecision, HomeConditionMode, HomeConditionNetwork, HomeConditionTransport,
+        HomeTunnel, HomeTunnelState, HomeTunnelStatus, evaluate_home_conditions,
     },
     split_dns::TunnelDnsAssociation,
 };
@@ -117,7 +120,7 @@ impl<C: HomeCarrier> Intent<C> {
                 .observation
                 .selected_home
                 .as_ref()
-                .is_some_and(|selected| selected.transport == HomeNetworkObservation::WIFI);
+                .is_some_and(|selected| selected.transport == HomeConditionTransport::Wifi);
         home_decision_after_observation(&self.decision, decision, wifi_identity_pending)
     }
 }
@@ -247,7 +250,7 @@ impl<C: HomeCarrier> HomePolicyOwner<C> {
 
     pub(super) fn observe_selected(&self, selected: Option<&HomeNetworkObservation>) {
         let mut state = self.intent.lock().unwrap();
-        state.observation.selected_home = selected.cloned();
+        state.observation.selected_home = selected.map(selected_network);
         let decision = state.evaluate(&state.observation);
         self.update_decision(&mut state, decision);
     }
@@ -260,7 +263,7 @@ impl<C: HomeCarrier> HomePolicyOwner<C> {
         };
         let mut observation = snapshot
             .filter(|sample| sample.observer_running)
-            .map(NetworkObservation::from)
+            .map(network_observation)
             .unwrap_or_default();
         observation.selected_home = state.observation.selected_home.take();
         let decision = state.evaluate(&observation);
