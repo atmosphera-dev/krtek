@@ -110,13 +110,15 @@ test.describe('WireGuard', () => {
   };
 
   // Everything that can be clicked in the window, and where it is.
-  const measureControls = () =>
-    page.evaluate(() =>
+  const measureControls = async () => {
+    await helpers.waitForTransitions();
+    return page.evaluate(() =>
       Array.from(document.querySelectorAll('button, input, textarea'), (element) => {
         const { x, y, width, height } = element.getBoundingClientRect();
         return { x, y, width, height };
       }),
     );
+  };
   const positions = async () =>
     (await measureControls()).map(({ x, y, width, height }) => [x, y, width, height]);
 
@@ -425,6 +427,15 @@ test.describe('WireGuard', () => {
       expect((settings.localNetworkAccess as LocalNetworkAccess).tunnels).toMatchObject([
         { enabled: true, routeThroughMullvad: true },
       ]);
+    });
+
+    test('Should open split DNS and come back', async () => {
+      await openDetails();
+      await page.getByTestId('split-dns-row').click();
+      await expect(heading('Split DNS')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await util.expectRoute(RoutePath.wireGuardSettings);
+      await expect(page.getByTestId('tunnel-enabled')).toBeVisible();
     });
 
     test('Should say in the left column why a change was not saved', async () => {
