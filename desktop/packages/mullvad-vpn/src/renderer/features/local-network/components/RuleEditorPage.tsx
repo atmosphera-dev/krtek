@@ -67,6 +67,22 @@ export function RuleEditorPage({ original, onStage, onClose }: RuleEditorPagePro
     [change],
   );
 
+  const { fillConnectedWifi, wifiText } = editor;
+  const wifiTextRef = React.useRef<HTMLDivElement>(null);
+  const isAsking = React.useRef(false);
+  const askForWifi = React.useCallback(() => {
+    isAsking.current = true;
+    fillConnectedWifi();
+  }, [fillConnectedWifi]);
+  // The click can add a field that moves the answer out of sight. An answer that comes later stays
+  // where it is.
+  React.useEffect(() => {
+    if (isAsking.current) {
+      isAsking.current = false;
+      wifiTextRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  });
+
   const stage = React.useCallback(() => {
     setStageProblem(rule === undefined);
     return Promise.resolve(rule !== undefined);
@@ -138,11 +154,11 @@ export function RuleEditorPage({ original, onStage, onClose }: RuleEditorPagePro
             'Match names exactly, including spaces. Leave empty for any network.',
           )}
         </Note>
-        <TextAction onClick={editor.fillConnectedWifi}>
+        <TextAction onClick={askForWifi}>
           {messages.pgettext('local-network-rules-feature', 'Use connected Wi-Fi')}
         </TextAction>
-        <StyledWifiText role="status" data-testid="wifi-text">
-          <Note $color="ink">{editor.wifiText}</Note>
+        <StyledWifiText ref={wifiTextRef} role="status" data-testid="wifi-text">
+          <Note $color="ink">{wifiText}</Note>
         </StyledWifiText>
       </Section>
       <Group>

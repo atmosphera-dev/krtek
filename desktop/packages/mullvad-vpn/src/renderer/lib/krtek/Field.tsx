@@ -95,10 +95,6 @@ const StyledRemoveButton = styled.button({
   },
 });
 
-const StyledHint = styled(Note)({
-  paddingLeft: '4px',
-});
-
 export interface FieldProps
   extends Pick<
     React.ComponentPropsWithRef<'input'>,
@@ -172,9 +168,9 @@ export function OutlinedField({
         )}
       </StyledLine>
       {hintText && (
-        <StyledHint id={hintId} $color={problemText ? 'nosePink' : 'value'}>
+        <Note id={hintId} $color={problemText ? 'nosePink' : 'value'}>
           {hintText}
-        </StyledHint>
+        </Note>
       )}
     </StyledField>
   );

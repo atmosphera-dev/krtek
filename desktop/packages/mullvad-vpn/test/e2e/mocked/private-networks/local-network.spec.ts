@@ -253,6 +253,7 @@ test.describe('Local network sharing', () => {
     await helpers.changeStatus({ connectedWifi: { type: 'unknown', reason: 'not-on-wifi' } });
     await button('Use connected Wi-Fi').click();
     await expect(page.getByTestId('wifi-text')).toHaveText('Not connected to Wi-Fi');
+    await expect(page.getByTestId('wifi-text')).toBeInViewport({ ratio: 1 });
     // An empty name is refused, so that the rule isn't saved for every network by accident.
     await expect(field('Wi-Fi name')).toHaveValue('');
     await button('Save rule').click();
