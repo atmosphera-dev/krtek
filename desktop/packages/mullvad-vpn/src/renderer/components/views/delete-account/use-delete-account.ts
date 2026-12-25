@@ -2,7 +2,11 @@ import React from 'react';
 
 import { RoutePath } from '../../../../shared/routes';
 import { useAppContext } from '../../../context';
-import { DeleteAccountProblem, getNumberProblem } from '../../../features/account/utils';
+import {
+  DeleteAccountProblem,
+  getNumberProblem,
+  normalizeAccountNumber,
+} from '../../../features/account/utils';
 import { TransitionType, useHistory } from '../../../lib/history';
 import { useSelector } from '../../../redux/store';
 
@@ -31,7 +35,7 @@ export function useDeleteAccount() {
         return false;
       }
       setDeleting(true);
-      const result = await deleteAccount().catch(
+      const result = await deleteAccount(normalizeAccountNumber(input)).catch(
         () => ({ type: 'error', error: 'failed' }) as const,
       );
       if (result.type === 'error') {

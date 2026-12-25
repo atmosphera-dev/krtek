@@ -76,7 +76,7 @@ export default class Account {
       async (number: AccountNumber) => (await this.login(number)) ?? undefined,
     );
     IpcMainEventChannel.account.handleLogout((source) => this.logout(source));
-    IpcMainEventChannel.account.handleDelete(() => this.deleteAccount());
+    IpcMainEventChannel.account.handleDelete((number: AccountNumber) => this.deleteAccount(number));
     IpcMainEventChannel.account.handleGetWwwAuthToken(() => this.daemonRpc.getWwwAuthToken());
     IpcMainEventChannel.account.handleSubmitVoucher(async (voucherCode: string) => {
       const currentAccountNumber = this.getAccountNumber();
@@ -194,10 +194,12 @@ export default class Account {
     }
   }
 
-  private async deleteAccount(): Promise<DeleteAccountResult> {
-    const result = await this.daemonRpc.deleteAccount();
+  private async deleteAccount(accountNumber: AccountNumber): Promise<DeleteAccountResult> {
+    const result = await this.daemonRpc.deleteAccount(accountNumber);
     if (result.type === 'success') {
       this.cancelExpiryNotifications();
+      // The daemon forgets the number after it has logged out.
+      void this.updateAccountHistory();
     } else {
       log.error(`Failed to delete the account: ${result.error}`);
     }

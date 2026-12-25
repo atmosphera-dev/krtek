@@ -8,8 +8,10 @@ import { quitDisconnects } from '../utils/quit';
 export function useQuit() {
   const { quit: quitApp } = useAppContext();
   const { mullvad } = useHomeState();
-  const { tunnel, setEnabled, errorText } = useWireGuardTunnel();
-  const wireGuardEnabled = tunnel?.enabled ?? false;
+  const { tunnel, condition, setEnabled, errorText } = useWireGuardTunnel();
+  // Settings that the app can't read or change keep WireGuard as it is, and then the button must not
+  // promise anything else.
+  const wireGuardEnabled = condition === 'ready' && (tunnel?.enabled ?? false);
 
   const [quit, quitting] = useExclusiveTask(async () => {
     // Without this the button would have promised something that didn't happen.

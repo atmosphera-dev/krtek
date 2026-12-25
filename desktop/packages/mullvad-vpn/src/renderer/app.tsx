@@ -596,7 +596,8 @@ export default class AppRenderer {
     }
   };
 
-  public deleteAccount = () => IpcRendererEventChannel.account.delete();
+  public deleteAccount = (accountNumber: AccountNumber) =>
+    IpcRendererEventChannel.account.delete(accountNumber);
 
   public leaveRevokedDevice = async () => {
     await this.logout('gui-device-revoked');

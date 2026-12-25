@@ -151,7 +151,8 @@ service ManagementService {
   rpc ClearAccountHistory(google.protobuf.Empty) returns (google.protobuf.Empty) {}
   rpc GetWwwAuthToken(google.protobuf.Empty) returns (google.protobuf.StringValue) {}
   rpc SubmitVoucher(google.protobuf.StringValue) returns (VoucherSubmission) {}
-  rpc DeleteAccount(google.protobuf.Empty) returns (google.protobuf.Empty) {}
+  // Takes the number that the user confirmed, and refuses any other than the current account's.
+  rpc DeleteAccount(google.protobuf.StringValue) returns (google.protobuf.Empty) {}
 
   // Device management
   rpc GetDevice(google.protobuf.Empty) returns (DeviceState) {}

@@ -112,22 +112,24 @@ test.describe('Account', () => {
       await button('Continue').click();
       await util.expectRoute(RoutePath.deleteAccountConfirmation);
     };
-    const input = () => page.getByLabel('Enter account number digits');
+    const input = () => page.getByTestId('account-number-input');
 
     test('Should delete the account after its number was entered', async () => {
       await openConfirmation();
       await expect(page.getByText('You will lose your remaining 289 days.')).toBeVisible();
       await button('Delete').click();
       await expect(page.getByText('Account number must match')).toBeVisible();
+      await expect(input()).toHaveAttribute('aria-invalid', 'true');
       await util.expectRoute(RoutePath.deleteAccountConfirmation);
 
       await input().fill('1234 1234 1234 1234');
       await expect(page.getByText('Account number must match')).toHaveCount(0);
       // The daemon logs out as part of it.
-      await Promise.all([
+      const [deletedNumber] = await Promise.all([
         util.ipc.account.delete.expect({ type: 'success' }),
         button('Delete').click(),
       ]);
+      expect(deletedNumber).toBe(ACCOUNT_NUMBER);
       await util.expectRoute(RoutePath.accountDeleted);
       await helpers.setAccount('logged-out');
 

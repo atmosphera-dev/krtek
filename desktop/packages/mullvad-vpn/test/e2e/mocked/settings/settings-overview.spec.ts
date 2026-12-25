@@ -166,6 +166,19 @@ test.describe('Settings overview', () => {
     expect(localNetworkAccess.tunnels).toMatchObject([{ enabled: false }]);
   });
 
+  test('Should not promise to turn off WireGuard when its settings can not be changed', async () => {
+    const { localNetworkAccess } = await getSettings(page);
+    await setPolicy(page, {
+      ...localNetworkAccess,
+      tunnels: [{ ...tunnel, enabled: true }],
+      // Without a domain and a server this is not valid.
+      splitDns: { enabled: true, suffixes: [] },
+    });
+    await expect(row('split-dns')).toContainText('Needs attention');
+    await expect(quitButton()).toHaveText('Quit');
+    await Promise.all([util.ipc.app.quit.expect(), quitButton().click()]);
+  });
+
   test('Should not quit when WireGuard could not be turned off', async () => {
     await saveTunnel({ enabled: true });
     await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });

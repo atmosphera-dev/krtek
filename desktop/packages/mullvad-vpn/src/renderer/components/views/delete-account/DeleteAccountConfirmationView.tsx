@@ -32,6 +32,7 @@ const StyledFieldLine = styled.div({
 export function DeleteAccountConfirmationView() {
   const history = useHistory();
   const { deleting, problem, confirm, clearProblem } = useDeleteAccount();
+  const numberDiffers = problem === 'number-differs';
   const expiry = useSelector((state) => state.account.expiry);
   const [openedAt] = React.useState(() => Date.now());
   const lostTime = getLostTimeText(expiry, openedAt);
@@ -59,7 +60,7 @@ export function DeleteAccountConfirmationView() {
       // Only a number was typed, so there is nothing to lose.
       dirty={false}
       saving={deleting}
-      errorText={problem && getDeleteProblemText(problem)}
+      errorText={problem && !numberDiffers ? getDeleteProblemText(problem) : undefined}
       saveText={messages.gettext('Delete')}
       destructive
       onSave={handleConfirm}
@@ -94,9 +95,11 @@ export function DeleteAccountConfirmationView() {
           secret={hidden}
           inputMode="numeric"
           label={messages.gettext('Enter account number digits')}
+          problemText={numberDiffers ? getDeleteProblemText(problem) : undefined}
           value={input}
           readOnly={deleting}
           onValueChange={handleChange}
+          data-testid="account-number-input"
         />
         <IconOnlyButton
           icon={hidden ? 'visibility' : 'visibility-off'}

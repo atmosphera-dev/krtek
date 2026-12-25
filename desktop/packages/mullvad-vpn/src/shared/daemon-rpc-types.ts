@@ -564,7 +564,7 @@ export type VoucherResponse =
 
 export type DeleteAccountResult =
   | { type: 'success' }
-  | { type: 'error'; error: 'unreachable' | 'failed' };
+  | { type: 'error'; error: 'number-differs' | 'unreachable' | 'failed' };
 
 export interface SocksAuth {
   username: string;
