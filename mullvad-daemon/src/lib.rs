@@ -283,11 +283,12 @@ pub enum DaemonCommand {
     GetAccountHistory(oneshot::Sender<Option<AccountNumber>>),
     /// Remove the last used account, if there is one
     ClearAccountHistory(ResponseTx<(), Error>),
+    /// Remove the last used account if it is the given one
+    ForgetAccount(AccountNumber),
     /// Get the list of countries and cities where there are relays.
     GetRelayLocations(oneshot::Sender<RelayList>),
-    /// Delete the account and log out the user
-    #[cfg(target_os = "android")]
-    DeleteAccount(ResponseTx<(), Error>),
+    /// Delete the account and log out the user, if the account is still the given one
+    DeleteAccount(ResponseTx<(), Error>, AccountNumber),
     /// Trigger an asynchronous relay list update. This returns before the relay list is actually
     /// updated.
     UpdateRelayLocations,
@@ -1901,6 +1902,7 @@ impl Daemon {
             }
             GetAccountHistory(tx) => self.on_get_account_history(tx),
             ClearAccountHistory(tx) => self.on_clear_account_history(tx).await,
+            ForgetAccount(account_number) => self.on_forget_account(account_number).await,
             SetRelaySettings(tx, update) => self.on_set_relay_settings(tx, update).await,
             SetAllowLan(tx, allow_lan) => self.on_set_allow_lan(tx, allow_lan).await,
             SetLocalNetworkAccess(tx, policy, expected) => {
@@ -2095,8 +2097,7 @@ impl Daemon {
             AppUpgradeAbort(tx) => self.on_app_upgrade_abort(tx).await,
             GetAppUpgradeCacheDir(tx) => self.on_get_app_upgrade_cache_dir(tx).await,
             GetBridges(tx) => self.on_get_bridges(tx),
-            #[cfg(target_os = "android")]
-            DeleteAccount(tx) => self.on_delete_account(tx),
+            DeleteAccount(tx, account_number) => self.on_delete_account(tx, account_number),
             GetMultihopMigration(tx) => self.on_get_multihop_migration(tx).await,
             DeleteMultihopMigration => self.on_delete_multihop_migration().await,
         }
@@ -2534,14 +2535,16 @@ impl Daemon {
         });
     }
 
-    #[cfg(target_os = "android")]
-    fn on_delete_account(&mut self, tx: ResponseTx<(), Error>) {
+    fn on_delete_account(&mut self, tx: ResponseTx<(), Error>, account_number: AccountNumber) {
         let account_manager = self.account_manager.clone();
         tokio::spawn(async move {
-            let result = account_manager.delete().await.map_err(|error| {
-                log::error!("{}", error.display_chain_with_msg("Delete account failed"));
-                Error::DeleteAccountError(error)
-            });
+            let result = account_manager
+                .delete(account_number)
+                .await
+                .map_err(|error| {
+                    log::error!("{}", error.display_chain_with_msg("Delete account failed"));
+                    Error::DeleteAccountError(error)
+                });
             Self::oneshot_send(tx, result, "delete_account response");
         });
     }
@@ -2634,6 +2637,15 @@ impl Daemon {
             .await
             .map_err(Error::AccountHistory);
         Self::oneshot_send(tx, result, "clear_account_history response");
+    }
+
+    async fn on_forget_account(&mut self, account_number: AccountNumber) {
+        if let Err(error) = self.account_history.forget(&account_number).await {
+            log::error!(
+                "{}",
+                error.display_chain_with_msg("Failed to forget the deleted account")
+            );
+        }
     }
 
     fn on_get_version_info(&mut self, tx: oneshot::Sender<Result<AppVersionInfo, Error>>) {

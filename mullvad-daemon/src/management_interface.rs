@@ -637,24 +637,14 @@ impl ManagementService for ManagementServiceImpl {
             .map_err(map_daemon_error)
     }
 
-    #[cfg(target_os = "android")]
-    async fn delete_account(&self, _: Request<()>) -> ServiceResult<()> {
+    async fn delete_account(&self, request: Request<AccountNumber>) -> ServiceResult<()> {
         log::debug!("delete_account");
+        let account_number = request.into_inner();
         let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::DeleteAccount(tx))?;
-        let result = self
-            .wait_for_result(rx)
-            .await?
-            .map(Response::new)
-            .map_err(map_daemon_error);
-        let (tx, _) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::ClearAccountHistory(tx))?;
-        result
-    }
-
-    #[cfg(not(target_os = "android"))]
-    async fn delete_account(&self, _: Request<()>) -> ServiceResult<()> {
-        log::error!("Called `delete_account` on non-Android platform");
+        self.send_command_to_daemon(DaemonCommand::DeleteAccount(tx, account_number.clone()))?;
+        self.wait_for_result(rx).await?.map_err(map_daemon_error)?;
+        // The number is of no use anymore. It still is when the account was not deleted.
+        self.send_command_to_daemon(DaemonCommand::ForgetAccount(account_number))?;
         Ok(Response::new(()))
     }
 
@@ -1898,6 +1888,7 @@ fn map_device_error(error: &device::Error) -> Status {
         device::Error::InvalidDevice | device::Error::NoDevice => {
             Status::new(Code::NotFound, error.to_string())
         }
+        device::Error::OtherAccount => Status::new(Code::InvalidArgument, error.to_string()),
         device::Error::InvalidVoucher => Status::new(Code::NotFound, INVALID_VOUCHER_MESSAGE),
         device::Error::UsedVoucher => Status::new(Code::ResourceExhausted, USED_VOUCHER_MESSAGE),
         device::Error::DeviceIoError(_error) => Status::new(Code::Unavailable, error.to_string()),
