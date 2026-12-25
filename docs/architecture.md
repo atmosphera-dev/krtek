@@ -688,6 +688,13 @@ the tunnel as text, and its header protection key is sealed with the other keys.
 either cannot be read, or they do not match, the tunnel does not start. It never falls
 back to plain WireGuard. Only another import can change these settings.
 
+The input can also be a `vpn://` link from Amnezia, for AmneziaWG or WireGuard. A link
+only gives the daemon the text of a client configuration, and the DNS servers and MTU
+that the text leaves open; the same parser reads it. Links are unpacked within fixed
+limits. A link that carries access to a server or a subscription is refused, and its
+secrets are never read. The preview answers with a draft or with a reason, which names a
+setting at most and never holds anything from the input.
+
 Conditional Home compares the current selected non-VPN network's assigned IPv4
 addresses and the permission-scoped Wi-Fi identity for that exact handle. A
 condition pause retires the carrier without changing saved enable intent or the

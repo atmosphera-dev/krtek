@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Controls for the capture checks of the AmneziaWG reference cases; sends no packets."""
+import base64
 from dataclasses import replace
+import json
 import struct
 import unittest
+import zlib
 
 import amneziawg_peer as peer
 from amneziawg_peer import CASES, CheckError, Datagram, client_settings
@@ -75,6 +78,13 @@ class AmneziaWgPeerTest(unittest.TestCase):
             self.assertEqual("\npreshared_key=0404" in frame, case in peer.IMPORTS)
         for case in peer.IMPORTS:
             text = peer.client_config(case, "10.77.20.2:51820", **keys)
+            self.assertEqual(text.startswith("vpn://"), case == "14")
+            if case == "14":
+                payload = base64.urlsafe_b64decode(text[len("vpn://"):] + "==")
+                link = zlib.decompress(payload[4:])
+                self.assertEqual(int.from_bytes(payload[:4], "big"), len(link))
+                container = json.loads(link)["containers"][0]
+                text = json.loads(container["awg"]["last_config"])["config"]
             self.assertIn("\nEndpoint = 10.77.20.2:51820\n", text)
             self.assertIn("\nPrivateKey = CLIENT_KEY\n", text)
             self.assertIn("\nPresharedKey = PRESHARED_KEY\n", text)
@@ -112,7 +122,7 @@ class AmneziaWgPeerTest(unittest.TestCase):
                 peer.parse_capture(capture(flags))
 
     def test_tunnel_needs_prelude_order_and_all_echoes(self):
-        for case in ("1", "2", "4", "11", "12", "13"):
+        for case in ("1", "2", "4", "11", "12", "13", "14"):
             peer.check(case, tunnel(case), KEY)
             self.refuses(case, tunnel(case)[1:], "missing")
             self.refuses(case, tunnel(case)[:-2], "1000 data packets")

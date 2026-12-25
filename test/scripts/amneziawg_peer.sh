@@ -5,12 +5,13 @@
 #
 # Run only inside the assigned test guest, with passwordless sudo and a disk-backed TMPDIR.
 # AMNEZIAWG_GO is a build of github.com/amnezia-vpn/amneziawg-go, tag v3.1.20261221.
-# CASE is one of 1-6, 7a, 7b, 8 and 10-13; amneziawg_peer.py describes them.
+# CASE is one of 1-6, 7a, 7b, 8 and 10-14; amneziawg_peer.py describes them.
 # The server runs in its own network namespace with throwaway keys. COMMAND finds it through
 # the KRTEK_AWG_* variables and must run exactly one test. OUT receives the capture and logs.
-# In cases 11-13 the client's settings are a configuration file, KRTEK_AWG_CONFIG. COMMAND must
-# run two tests: import_amneziawg_reference_config, which reads that file and writes what it
-# saved to KRTEK_AWG_IMPORTED, and then the usual one, which connects with it.
+# In cases 11-14 the client's settings are a file, KRTEK_AWG_CONFIG: a configuration, or in case
+# 14 an Amnezia link. COMMAND must run two tests: import_amneziawg_reference_config, which reads
+# that file and writes what it saved to KRTEK_AWG_IMPORTED, and then the usual one, which connects
+# with it.
 set -euo pipefail
 
 : "${TMPDIR:?Set TMPDIR inside the assigned guest workspace}"
@@ -102,7 +103,7 @@ client_header=$scratch/header.key
 if [[ $case_id == 7a ]]; then client_header=$scratch/other.key; fi
 expected_tests=1
 case $case_id in
-    11 | 12 | 13) expected_tests=2 ;;
+    11 | 12 | 13 | 14) expected_tests=2 ;;
 esac
 case $case_id in
     3) mtu=1380 ;;

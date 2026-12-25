@@ -237,6 +237,39 @@ mod tests {
         assert_eq!(error.code(), Code::InvalidArgument);
     }
 
+    /// `{"hostName":"canary","userName":"canary","password":"canary","port":22}`
+    const ADMIN_LINK: &str = "vpn://eyJob3N0TmFtZSI6ImNhbmFyeSIsInVzZXJOYW1lIjoiY2FuYXJ5Ii\
+        wicGFzc3dvcmQiOiJjYW5hcnkiLCJwb3J0IjoyMn0";
+    /// `{"config_version":2,"auth_data":{"api_key":"canary"}}`
+    const SUBSCRIPTION_LINK: &str =
+        "vpn://eyJjb25maWdfdmVyc2lvbiI6MiwiYXV0aF9kYXRhIjp7ImFwaV9rZXkiOiJjYW5hcnkifX0";
+
+    #[test]
+    fn nothing_of_a_refused_link_reaches_the_answer() {
+        for (link, refusal) in [
+            (ADMIN_LINK, Refusal::AdminLink),
+            (SUBSCRIPTION_LINK, Refusal::Subscription),
+        ] {
+            let request = types::HomeImportRequest {
+                source: Some(Source::Configuration(types::HomeImportConfiguration {
+                    utf8: link.as_bytes().to_vec(),
+                })),
+            };
+            let secret = &link["vpn://".len()..];
+            let shown = format!("{request:?}");
+            let refused_with = parse(request).expect("complete request").err();
+            assert_eq!(refused_with, Some(refusal));
+            let answer = refused(refusal);
+            let shown = format!("{shown} {refused_with:?} {answer:?}");
+            assert!(!shown.contains("canary") && !shown.contains(secret));
+            // Only the number of the reason is sent.
+            let Some(types::home_import_result::Result::Refusal(wire)) = answer.result else {
+                panic!("not a refusal");
+            };
+            assert_eq!(wire.field, "");
+        }
+    }
+
     #[test]
     fn every_reason_has_its_own_value_on_the_wire() {
         let refusals = [
