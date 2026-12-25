@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -eu
 
-chmod u+s "/usr/bin/mullvad-exclude"
-ln -sf /opt/Mullvad\ VPN/resources/mullvad-problem-report /usr/bin/mullvad-problem-report
+chmod u+s "/usr/bin/krtek-exclude"
+ln -sf /opt/Krtek/resources/krtek-problem-report /usr/bin/krtek-problem-report
 
-systemctl enable "/usr/lib/systemd/system/mullvad-daemon.service"
-systemctl start mullvad-daemon.service || echo "Failed to start mullvad-daemon.service"
-systemctl enable "/usr/lib/systemd/system/mullvad-early-boot-blocking.service"
+systemctl enable "/usr/lib/systemd/system/krtek-daemon.service"
+systemctl start krtek-daemon.service || echo "Failed to start krtek-daemon.service"
+systemctl enable "/usr/lib/systemd/system/krtek-early-boot-blocking.service"

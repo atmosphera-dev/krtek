@@ -1599,8 +1599,8 @@ msgstr "ПОМИЛКА ПЕРЕВІРКИ"
 
 #. Status text app is trying to connect to the system service.
 msgctxt "launch-view"
-msgid "Connecting to Mullvad system service..."
-msgstr "Підключення до системного сервісу Mullvad…"
+msgid "Connecting to Krtek system service..."
+msgstr "Підключення до системного сервісу Krtek…"
 
 #. Button label for opening dialog with troubleshooting details.
 msgctxt "launch-view"
@@ -1624,8 +1624,8 @@ msgstr "Якщо це не допоможе, надішліть звіт про 
 
 #. Message in launch view when the background process permissions have been revoked.
 msgctxt "launch-view"
-msgid "Permission for the Mullvad VPN service has been revoked. Please go to System Settings and allow Mullvad VPN under the “Allow in the Background” setting."
-msgstr "Дозвіл для сервісу Mullvad VPN відкликано. Перейдіть у налаштування системи й увімкніть параметр «Дозволити у фоновому режимі» для Mullvad VPN."
+msgid "Permission for the Krtek service has been revoked. Please go to System Settings and allow Krtek under the “Allow in the Background” setting."
+msgstr "Дозвіл для сервісу Krtek відкликано. Перейдіть у налаштування системи й увімкніть параметр «Дозволити у фоновому режимі» для Krtek."
 
 #. List item in troubleshooting modal advising user to reinstall the app.
 msgctxt "launch-view"
@@ -1634,13 +1634,13 @@ msgstr "Перевстановити застосунок"
 
 #. List item in troubleshooting modal advising user to restart background process.
 msgctxt "launch-view"
-msgid "Restarting the Mullvad background process"
-msgstr "Перезапустити фоновий процес Mullvad"
+msgid "Restarting the Krtek background process"
+msgstr "Перезапустити фоновий процес Krtek"
 
 #. List item in troubleshooting modal instructing user how to restart the background process.
 msgctxt "launch-view"
-msgid "Restarting the Mullvad background process by clicking \"Back\", then \"Try again\""
-msgstr "Перезапустити фоновий процес Mullvad, натиснувши «Назад», а потім — «Повторити»"
+msgid "Restarting the Krtek background process by clicking \"Back\", then \"Try again\""
+msgstr "Перезапустити фоновий процес Krtek, натиснувши «Назад», а потім — «Повторити»"
 
 #. List item in troubleshooting modal advising user to restart their computer.
 msgctxt "launch-view"
@@ -1659,8 +1659,8 @@ msgstr "Запуск…"
 
 #. Message in troubleshooting modal when the background process failed to start.
 msgctxt "launch-view"
-msgid "The Mullvad background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
-msgstr "Не вдалося запустити фоновий процес Mullvad. Фоновий процес відповідає за безпеку, аварійний вимикач і VPN-тунель. Спробуйте виконати такі дії:"
+msgid "The Krtek background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
+msgstr "Не вдалося запустити фоновий процес Krtek. Фоновий процес відповідає за безпеку, аварійний вимикач і VPN-тунель. Спробуйте виконати такі дії:"
 
 #. Button label for trying to restart the daemon again.
 msgctxt "launch-view"
@@ -1669,8 +1669,8 @@ msgstr "Повторити"
 
 #. Message in launch view when the mullvad service cannot be contacted.
 msgctxt "launch-view"
-msgid "Unable to contact the Mullvad system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button."
-msgstr "Не вдалося зв’язатись із системною службою Mullvad. Імовірно, ваше підключення не захищене. Усуньте неполадки або надішліть звіт про проблему, натиснувши «Докладніше»."
+msgid "Unable to contact the Krtek system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button."
+msgstr "Не вдалося зв’язатись із системною службою Krtek. Імовірно, ваше підключення не захищене. Усуньте неполадки або надішліть звіт про проблему, натиснувши «Докладніше»."
 
 #. This is used for appending information about a location.
 #. E.g. "Gothenburg (Entry)" if Gothenburg has been selected as the entrypoint.
@@ -2374,8 +2374,8 @@ msgid "Please try again or send a problem report."
 msgstr "Спробуйте ще раз або надішліть звіт про проблему."
 
 msgctxt "split-tunneling-view"
-msgid "Restart Mullvad Service"
-msgstr "Перезапустити сервіс Mullvad"
+msgid "Restart Krtek Service"
+msgstr "Перезапустити сервіс Krtek"
 
 #. Information about split tunneling being unavailable due to
 #. missing support in the user's operating system.
@@ -2386,13 +2386,45 @@ msgid "To use %(splitTunneling)s, please change to a Linux kernel version that s
 msgstr "Щоб використовувати %(splitTunneling)s, змініть версію ядра Linux на ту, що підтримує cgroup v1."
 
 msgctxt "split-tunneling-view"
-msgid "To use split tunneling please enable “Full disk access” for “Mullvad VPN” in the macOS system settings."
-msgstr "Для використання роздільного тунелювання ввімкніть «Повний доступ до диска» для Mullvad VPN у системних налаштуваннях macOS."
+msgid "To use split tunneling please enable “Full disk access” for “Krtek” in the macOS system settings."
+msgstr "Для використання роздільного тунелювання ввімкніть «Повний доступ до диска» для Krtek у системних налаштуваннях macOS."
 
 #. Error message showed in a dialog when an application fails to launch.
 msgctxt "split-tunneling-view"
 msgid "Unable to launch selection. %(detailedErrorMessage)s"
 msgstr "Не вдалося запустити вибір. %(detailedErrorMessage)s"
+
+msgctxt "support-view"
+msgid "Krtek support uses public GitHub issues. Opening the link shares the reviewed text with your browser and GitHub. Never include your account number."
+msgstr "Підтримка Krtek використовує загальнодоступні звернення в GitHub. Під час відкриття посилання перевірений текст передається браузеру та GitHub. Ніколи не вказуйте номер рахунку."
+
+msgctxt "support-view"
+msgid "What happened?"
+msgstr "Повідомлення"
+
+msgctxt "support-view"
+msgid "Open GitHub issue"
+msgstr "Відкрити звернення GitHub"
+
+msgctxt "support-view"
+msgid "No logs or account data are attached automatically. Review logs before you choose to share them."
+msgstr "Журнали та дані рахунку не додаються автоматично. Перегляньте журнали, перш ніж вирішите ними поділитися."
+
+msgctxt "support-view"
+msgid "Review issue"
+msgstr "Перевірити звернення"
+
+msgctxt "support-view"
+msgid "Issue review"
+msgstr "Перевірка звернення"
+
+msgctxt "support-view"
+msgid "Copy issue text"
+msgstr "Копіювати текст"
+
+msgctxt "support-view"
+msgid "Copy the complete text, open GitHub, then paste it into a new issue."
+msgstr "Скопіюйте повний текст, відкрийте GitHub і вставте його в нове звернення."
 
 #. Button label for continuing problem report submission with an outdated app version.
 msgctxt "support-view"
@@ -2521,8 +2553,8 @@ msgid "Disable split tunneling"
 msgstr "Вимкнути роздільне тунелювання"
 
 msgctxt "troubleshoot"
-msgid "Enable “Full Disk Access” for “Mullvad VPN” in the macOS system settings."
-msgstr "Увімкніть «Повний доступ до диска» для Mullvad VPN у системних налаштуваннях macOS."
+msgid "Enable “Full Disk Access” for “Krtek” in the macOS system settings."
+msgstr "Увімкніть «Повний доступ до диска» для Krtek у системних налаштуваннях macOS."
 
 msgctxt "troubleshoot"
 msgid "Failed to enable split tunneling. This is because the app is missing system permissions. What you can do:"
@@ -2545,8 +2577,8 @@ msgid "Open system settings"
 msgstr "Відкрити налаштування системи"
 
 msgctxt "troubleshoot"
-msgid "This error can happen when something other than Mullvad is actively updating the DNS."
-msgstr "Ця помилка може статись, коли сторонній застосунок (не Mullvad) активно оновлює DNS."
+msgid "This error can happen when something other than Krtek is actively updating the DNS."
+msgstr "Ця помилка може статись, коли сторонній застосунок (не Krtek) активно оновлює DNS."
 
 msgctxt "troubleshoot"
 msgid "This might be caused by an outdated kernel."

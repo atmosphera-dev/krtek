@@ -12,7 +12,7 @@ use tokio::{fs::File, process::Command};
 use crate::device::AccountManagerHandle;
 
 /// Mullvad app install path
-const APP_PATH: &str = "/Applications/Mullvad VPN.app";
+const APP_PATH: &str = "/Applications/Krtek.app";
 
 /// Bump filehandle limit
 pub fn bump_filehandle_limit() {
@@ -157,7 +157,7 @@ pub async fn handle_app_bundle_removal(
         // Skip device/firewall cleanup.
         //
         // It is important that we do not invoke mullvad-setup or anything else in
-        // /Applications/Mullvad VPN.app, as admin users can use that for privilege escalation to
+        // /Applications/Krtek.app, as admin users can use that for privilege escalation to
         // root.
         .arg("--from-daemon")
         // Spawn as its own process group.

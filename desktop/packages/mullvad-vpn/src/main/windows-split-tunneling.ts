@@ -7,6 +7,7 @@ import {
   ISplitTunnelingApplication,
   ISplitTunnelingAppListRetriever,
 } from '../shared/application-types';
+import { PRODUCT_NAME } from '../shared/constants';
 import log from '../shared/logging';
 import {
   ArrayValue,
@@ -233,7 +234,7 @@ export class WindowsSplitTunnelingAppListRetriever implements ISplitTunnelingApp
       .filter(
         (shortcut): shortcut is ShortcutDetails =>
           shortcut !== null &&
-          !shortcut.target.endsWith('Mullvad VPN.exe') &&
+          !shortcut.target.endsWith(`${PRODUCT_NAME}.exe`) &&
           shortcut.target.endsWith('.exe') &&
           !shortcut.target.toLowerCase().includes('install') && // Covers "uninstall" as well.
           !shortcut.name.toLowerCase().includes('install'),

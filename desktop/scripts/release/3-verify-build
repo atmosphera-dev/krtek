@@ -43,7 +43,7 @@ function verify_repository_versions {
   deb_product_version=${PRODUCT_VERSION/-/\~}
   deb_version_output=$(./print-package-versions --deb "${print_versions_args[@]}")
   for arch in amd64 arm64; do
-    if ! echo "$deb_version_output" | grep -q "^mullvad-vpn/.* $deb_product_version $arch\$"; then
+    if ! echo "$deb_version_output" | grep -q "^krtek/.* $deb_product_version $arch\$"; then
       log_error "Missing or incorrect deb $arch version in repository (expected $deb_product_version)"
       echo "$deb_version_output"
       exit 1
@@ -53,7 +53,7 @@ function verify_repository_versions {
   rpm_product_version=${PRODUCT_VERSION/-/\~}-1
   rpm_version_output=$(./print-package-versions --rpm "${print_versions_args[@]}")
   for arch in x86_64 aarch64; do
-    if ! echo "$rpm_version_output" | grep -q "^mullvad-vpn\.$arch .* $rpm_product_version "; then
+    if ! echo "$rpm_version_output" | grep -q "^krtek\.$arch .* $rpm_product_version "; then
       log_error "Missing or incorrect rpm $arch version in repository (expected $rpm_product_version)"
       echo "$rpm_version_output"
       exit 1

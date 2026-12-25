@@ -1,4 +1,4 @@
-//! Provides functions to handle or query the status of the Mullvad launch
+//! Provides functions to handle or query the status of the Krtek launch
 //! daemon/system service on macOS.
 //!
 //! If the service exists but needs to be approved by the user, this status
@@ -8,12 +8,12 @@
 use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo, NSURL, ns_string};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
-/// Path to the plist that defines the Mullvad launch daemon.
+/// Path to the plist that defines the Krtek launch daemon.
 /// It must be kept in sync with the path defined in
 /// `dist-assets/pkg-scripts/postinstall`.
-const DAEMON_PLIST_PATH: &str = "/Library/LaunchDaemons/net.mullvad.daemon.plist";
+const DAEMON_PLIST_PATH: &str = "/Library/LaunchDaemons/io.github.alexindigo.krtek.daemon.plist";
 
-/// Authorization status of the Mullvad daemon.
+/// Authorization status of the Krtek daemon.
 #[repr(i32)]
 pub enum LaunchDaemonStatus {
     Ok = 0,

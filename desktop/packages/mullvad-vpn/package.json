@@ -1,16 +1,18 @@
 {
   "name": "mullvad-vpn",
   "version": "0.0.0",
-  "productName": "Mullvad VPN",
+  "productName": "Krtek",
+  "desktopName": "io.github.alexindigo.krtek.desktop",
   "private": true,
-  "description": "Mullvad VPN client",
+  "description": "Krtek VPN client",
   "main": "build/main.js",
   "author": {
-    "name": "Mullvad VPN",
-    "email": "support@mullvadvpn.net"
+    "name": "Krtek",
+    "url": "https://github.com/atmosphera-dev/krtek"
   },
   "type": "module",
-  "repository": "https://github.com/mullvad/mullvadvpn-app",
+  "homepage": "https://github.com/atmosphera-dev/krtek",
+  "repository": "https://github.com/atmosphera-dev/krtek",
   "license": "GPL-3.0-or-later",
   "dependencies": {
     "@grpc/grpc-js": "^1.14.5",
