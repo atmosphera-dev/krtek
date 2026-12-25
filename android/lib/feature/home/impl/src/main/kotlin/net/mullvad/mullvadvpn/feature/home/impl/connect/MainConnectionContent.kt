@@ -41,6 +41,7 @@ import net.mullvad.mullvadvpn.lib.ui.tag.CIRCULAR_PROGRESS_INDICATOR_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_CONNECTION_HERO_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_STATUS_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
+import net.mullvad.mullvadvpn.lib.ui.theme.color.paused
 import net.mullvad.mullvadvpn.lib.ui.theme.color.positive
 import net.mullvad.mullvadvpn.lib.ui.theme.shape.GroupShape
 
@@ -136,7 +137,7 @@ internal fun MainConnectionHero(
                     R.string.disconnecting,
                     R.string.main_connection_blocked,
                     R.string.error_state -> MaterialTheme.colorScheme.error
-                    R.string.home_tunnel_paused,
+                    R.string.home_tunnel_paused -> MaterialTheme.colorScheme.paused
                     R.string.home_tunnel_waiting_for_network ->
                         MaterialTheme.colorScheme.onSurfaceVariant
                     else -> MaterialTheme.colorScheme.onSurface

@@ -183,10 +183,6 @@ mod tests {
         eligibility::{PermissionState, PhysicalAddress, PhysicalNetwork},
     };
     use super::*;
-    use talpid_types::local_network::{
-        LocalNetworkSnapshot, LocalPhysicalAddress, LocalPhysicalNetwork, LocalPhysicalPrefix,
-        LocalPhysicalRoute,
-    };
 
     fn identity() -> SsidIdentity {
         SsidIdentity::from_bytes(b"synthetic wifi".to_vec()).unwrap()
@@ -527,110 +523,5 @@ mod tests {
         ] {
             assert!(!debug.contains(secret));
         }
-    }
-
-    fn snapshot() -> LocalNetworkSnapshot {
-        let prefix = LocalPhysicalPrefix {
-            address: "192.168.7.9".parse().unwrap(),
-            prefix_length: 24,
-        };
-        let route = LocalPhysicalRoute {
-            destination: prefix.clone(),
-            gateway: None,
-            interface_index: 4,
-            route_type: 1,
-        };
-        LocalNetworkSnapshot {
-            sequence: 1,
-            authority_revision: 0,
-            observer_running: true,
-            local_ready: true,
-            fine_ready: true,
-            background_ready: true,
-            location_enabled: true,
-            location_allowed: true,
-            networks: vec![LocalPhysicalNetwork {
-                network_handle: 1,
-                transport: 1,
-                capabilities_fresh: true,
-                links_fresh: true,
-                blocked: false,
-                interface_index: 4,
-                addresses: vec![LocalPhysicalAddress {
-                    prefix,
-                    usable: true,
-                }],
-                routes: vec![route],
-                ssid_hex: Some(identity().encoded_bytes()),
-            }],
-        }
-    }
-
-    #[test]
-    fn location_off_with_granted_permissions_is_not_a_missing_permission() {
-        let mut snapshot = snapshot();
-        snapshot.location_enabled = false;
-        snapshot.location_allowed = false;
-        let observed = NetworkObservation::from(&snapshot);
-        assert!(observed.networks[0].ssid.is_none());
-        assert_eq!(
-            state(&policy(true), Some(&observed)),
-            inactive(InactiveReason::LocationOff)
-        );
-        assert_eq!(
-            current_wifi(Some(&observed)),
-            ConnectedWifi::Unknown(WifiUnknownReason::LocationOff)
-        );
-        assert_eq!(
-            state(&policy(false), Some(&observed)),
-            RuleState::ConditionsMet
-        );
-    }
-
-    #[test]
-    fn foreground_only_location_reports_missing_background_access() {
-        let mut snapshot = snapshot();
-        snapshot.background_ready = false;
-        snapshot.location_allowed = false;
-        let observed = NetworkObservation::from(&snapshot);
-        assert!(observed.networks[0].ssid.is_none());
-        assert_eq!(
-            state(&policy(true), Some(&observed)),
-            inactive(InactiveReason::BackgroundLocationMissing)
-        );
-        assert_eq!(
-            current_wifi(Some(&observed)),
-            ConnectedWifi::Unknown(WifiUnknownReason::PermissionMissing)
-        );
-        assert_eq!(
-            state(&policy(false), Some(&observed)),
-            RuleState::ConditionsMet
-        );
-    }
-
-    #[test]
-    fn snapshot_mapping_keeps_routes_and_discards_unreadable_identity() {
-        let mut snapshot = snapshot();
-        let observed = NetworkObservation::from(&snapshot);
-        assert_eq!(observed.networks[0].routes, snapshot.networks[0].routes);
-        assert_eq!(
-            state(&policy(true), Some(&observed)),
-            RuleState::ConditionsMet
-        );
-        snapshot.location_allowed = false;
-        let observed = NetworkObservation::from(&snapshot);
-        assert!(observed.networks[0].ssid.is_none());
-        assert_eq!(
-            current_wifi(Some(&observed)),
-            ConnectedWifi::Unknown(WifiUnknownReason::PermissionMissing)
-        );
-        assert_eq!(
-            state(&policy(true), Some(&observed)),
-            inactive(InactiveReason::LocationPermissionMissing)
-        );
-        assert_eq!(
-            state(&policy(false), Some(&observed)),
-            RuleState::ConditionsMet
-        );
     }
 }

@@ -3077,6 +3077,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "krtek-private-paths"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "ipnetwork",
+ "mullvad-types",
+ "serde_json",
+ "thiserror 2.0.19",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "krtek-split-dns-fixture"
 version = "0.0.0"
 dependencies = [
@@ -3487,7 +3500,6 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "base64 0.22.1",
  "chrono",
  "clap",
  "ctrlc",
@@ -3499,6 +3511,7 @@ dependencies = [
  "hickory-resolver",
  "insta",
  "ipnetwork",
+ "krtek-private-paths",
  "libc",
  "log",
  "log-panics",

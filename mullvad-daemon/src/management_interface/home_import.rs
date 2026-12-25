@@ -27,7 +27,7 @@ pub(super) fn parse(request: types::HomeImportRequest) -> Result<Draft, Status> 
             })
         }
     }
-    .map_err(Status::from)
+    .map_err(|error| ImportError::from(error).into())
 }
 
 #[cfg(target_os = "android")]

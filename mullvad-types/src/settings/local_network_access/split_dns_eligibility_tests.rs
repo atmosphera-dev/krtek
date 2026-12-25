@@ -172,15 +172,15 @@ fn split_dns_home_association_retains_link_scope_and_physical_route_refusals() {
     });
     observed.networks[0]
         .routes
-        .push(route("fe80::/64", RTN_UNICAST, None));
+        .push(route("fe80::/64", RouteKind::Unicast, None));
     let grant = associated(&configured, &observed).unwrap();
     assert_eq!(grant.scope_id, 15);
-    observed.networks[0].routes.last_mut().unwrap().route_type = RTN_UNREACHABLE;
+    observed.networks[0].routes.last_mut().unwrap().kind = RouteKind::Unreachable;
     assert_eq!(
         associated(&configured, &observed),
         Err(DeliveryRefusal::NoEligibleNetwork)
     );
-    observed.networks[0].routes.last_mut().unwrap().route_type = 0;
+    observed.networks[0].routes.last_mut().unwrap().kind = RouteKind::Unknown(0);
     assert_eq!(
         associated(&configured, &observed),
         Err(DeliveryRefusal::RouteUnknown)

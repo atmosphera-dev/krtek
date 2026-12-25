@@ -64,6 +64,17 @@ that the user hasn't used our client for a period of time.
 ### Selecting relays
 See [this document](relay-selector.md).
 
+### Private paths
+
+Krtek sends private traffic over Local rules and a WireGuard tunnel ("Home"),
+with split DNS for private names. The decisions belong to the
+`krtek-private-paths` crate, which every platform can build: it has no platform
+conditions, sockets, tasks or gRPC types, and `talpid-*` crates never depend on
+it. The settings and observation types it works on are in `mullvad-types`, with
+no platform numbers in them. The daemon converts what the platform reports,
+saves settings, keeps the locks that make a withdrawal immediate, and moves the
+packets. See [Android](#android-1) for how that works there.
+
 ### Problem reports
 
 On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad

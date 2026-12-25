@@ -1,3 +1,4 @@
+use krtek_private_paths::replace_policy;
 use mullvad_types::settings::local_network_access::{LocalNetworkAccess, PolicyError};
 use mullvad_types::{
     access_method::Error as ApiAccessMethodError,
@@ -517,26 +518,13 @@ impl SettingsPersister {
     /// observed value. Persistence and notification use the ordinary settings path.
     pub async fn set_local_network_access(
         &mut self,
-        mut policy: LocalNetworkAccess,
+        policy: LocalNetworkAccess,
         expected: Option<LocalNetworkAccess>,
     ) -> Result<MadeChanges, Error> {
         self.try_update(move |settings| {
-            if expected
-                .as_ref()
-                .is_some_and(|expected| expected != &settings.local_network_access)
-            {
-                return Err(PolicyError::Conflict);
-            }
-            policy.normalize()?;
-            if !home_tunnel::allows_policy_update(
-                &settings.local_network_access.home_tunnels,
-                &policy.home_tunnels,
-                expected.is_some(),
-            ) {
-                return Err(home_tunnel::PolicyError::CredentialOwnerRequired.into());
-            }
-            settings.local_network_access = policy;
-            Ok(())
+            settings.local_network_access =
+                replace_policy(&settings.local_network_access, policy, expected.as_ref())?;
+            Ok::<_, PolicyError>(())
         })
         .await
     }
