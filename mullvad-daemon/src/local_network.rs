@@ -332,8 +332,10 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             // all subsequent revisions (including OFF followed by ON).
             ensure_home_worker(&mut self.home_worker, || {
                 self.home_policy.commit(policy, || {});
-                self.home_policy
-                    .start(vault.clone(), self.broker.clone(), (**platform).clone())
+                self.home_policy.start(
+                    vault.clone(),
+                    home::RoamingRuntime::new(self.broker.clone(), (**platform).clone()),
+                )
             });
         }
     }
