@@ -421,3 +421,36 @@ fn blocks_outlive_the_process_until_cleared() {
         assert_eq!(system(), before);
     });
 }
+
+/// Sends a packet to a device on the LAN whose hardware address is not known yet, does
+/// `meanwhile`, and lets the device answer. Returns how many packets went out to it.
+async fn sent_after_the_address_is_known(meanwhile: impl AsyncFnOnce()) -> String {
+    sh("nft add table netdev wire");
+    sh("nft 'add chain netdev wire out { type filter hook egress device lan priority 0; }'");
+    sh("nft add rule netdev wire out ip daddr 192.168.1.77 udp dport 7 counter");
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    socket.send_to(b"waiting", "192.168.1.77:7").unwrap();
+    assert!(sh("ip neigh show nud incomplete").contains("192.168.1.77"));
+    meanwhile().await;
+    sh("ip neigh replace 192.168.1.77 lladdr 02:00:00:00:00:77 dev lan nud reachable");
+    let counted = sh("nft list chain netdev wire out");
+    sh("nft delete table netdev wire; ip neigh flush dev lan");
+    let (_, count) = counted.split_once("counter packets ").unwrap();
+    count.split_whitespace().next().unwrap().to_owned()
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_packet_that_waits_for_a_hardware_address_does_not_leave_later() {
+    in_namespace(async || {
+        // Dummy interfaces do not ask for addresses.
+        sh("ip link set lan arp on");
+        // Control: it does leave when nothing becomes private.
+        assert_eq!(sent_after_the_address_is_known(async || ()).await, "1");
+        let (paths, _) = native_paths();
+        let mut on_the_lan = plan(1).blocked();
+        on_the_lan.paths = vec![("192.168.1.64/26".parse().unwrap(), Path::Blocked)];
+        let blocked = async || paths.apply(on_the_lan).await.unwrap();
+        assert_eq!(sent_after_the_address_is_known(blocked).await, "0");
+    });
+}

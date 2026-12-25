@@ -180,6 +180,7 @@ impl Worker {
         let blocks = self.routing.add_blocks(plan).await;
         let rules = self.routing.ensure_rules().await;
         firewall?;
+        self.routing.drop_waiting_packets().await?;
         blocks?;
         rules?;
         if plan.tunnel.is_some() {

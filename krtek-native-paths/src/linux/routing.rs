@@ -11,6 +11,7 @@ use netlink_packet_route::{
     AddressFamily, RouteNetlinkMessage,
     address::{AddressAttribute, AddressMessage},
     link::{LinkAttribute, LinkFlags, LinkMessage},
+    neighbour::NeighbourState,
     route::{RouteAddress, RouteAttribute, RouteMessage, RouteType},
     rule::{RuleAction, RuleAttribute, RuleFlags, RuleHeader, RuleMessage},
 };
@@ -524,6 +525,19 @@ impl Routing {
             addresses.extend(address_of(&message).filter(|found| tunnel.addresses.contains(found)));
         }
         Ok(Some(Interface { index, addresses }))
+    }
+
+    /// Drop the packets that wait for another device's hardware address. They have passed the
+    /// firewall already, so they would still go out, also to a range that has become private.
+    /// Whoever sent another one just asks again.
+    pub async fn drop_waiting_packets(&self) -> Result<(), Error> {
+        let mut listed = self.0.neighbours().get().execute();
+        while let Some(neighbour) = listed.try_next().await? {
+            if neighbour.header.state == NeighbourState::Incomplete {
+                ignore_missing(self.0.neighbours().del(neighbour).execute().await)?;
+            }
+        }
+        Ok(())
     }
 
     async fn find_link(&self, name: &str) -> Result<Option<LinkMessage>, Error> {
