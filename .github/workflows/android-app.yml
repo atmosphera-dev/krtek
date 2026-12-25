@@ -215,8 +215,6 @@ jobs:
 
   instrumented-tests:
     name: Run instrumented tests
-    # Manual runs only: the existing tests do not match Krtek yet.
-    if: github.event_name == 'workflow_dispatch'
     runs-on: blacksmith-8vcpu-ubuntu-2404
     needs: [build-app]
     strategy:
