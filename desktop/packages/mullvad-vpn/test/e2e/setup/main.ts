@@ -15,6 +15,7 @@ import { IGuiSettingsState } from '../../../src/shared/gui-settings-state';
 import { ITranslations, MacOsScrollbarVisibility } from '../../../src/shared/ipc-schema';
 import { ICurrentAppVersionInfo } from '../../../src/shared/ipc-types';
 import { mockData } from '../mock-data';
+import { FakePrivateNetworks } from './fake-private-networks';
 import { getRelayPartitions } from './mock-relay-selector';
 
 const DEBUG = false;
@@ -35,7 +36,15 @@ class ApplicationMain {
     animateMap: true,
   };
 
-  private settings = getDefaultSettings();
+  private privateNetworks = new FakePrivateNetworks(() => {
+    this.settings = { ...this.settings, localNetworkAccess: this.privateNetworks.policy };
+    IpcMainEventChannel.settings.notify?.(this.settings);
+  });
+
+  private settings = {
+    ...getDefaultSettings(),
+    localNetworkAccess: this.privateNetworks.policy,
+  };
 
   private translations: ITranslations = { locale: this.guiSettings.preferredLocale };
 
@@ -147,7 +156,10 @@ class ApplicationMain {
       navigationHistory: undefined,
       scrollPositions: {},
       isMacOs13OrNewer: true,
+      privateNetworks: this.privateNetworks.state,
     }));
+
+    this.privateNetworks.registerIpcListeners();
 
     IpcMainEventChannel.relays.handlePartitionRelays(async (predicate) => {
       const relayPartitions = getRelayPartitions(predicate, mockData.relayList);
