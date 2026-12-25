@@ -102,6 +102,21 @@ export const StyledButton = styled.button<StyledButtonProps>`
         transition: ${backgroundOrBorderColor} var(--transition-duration) ease;
       }
 
+      // Yellow and pink buttons are light, so what is on them is black.
+      ${() => {
+        if ($variant === 'primary' && $color !== 'neutral') {
+          return css`
+            &:not(:disabled) ${StyledButtonText} {
+              color: ${colors.black};
+            }
+            &:not(:disabled) ${StyledButtonIcon} {
+              background-color: ${colors.black};
+            }
+          `;
+        }
+        return null;
+      }}
+
       &:not(:disabled):hover {
         --transition-duration: 0s;
         ${backgroundOrBorderColor}: var(--hover);

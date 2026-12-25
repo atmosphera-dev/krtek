@@ -8,6 +8,10 @@
 
 html {
   -webkit-font-smoothing: antialiased;
+  /* The look of the display font. Other fonts don't have these axes. */
+  font-variation-settings:
+    'SOFT' 100,
+    'WONK' 1;
   user-select: none;
   cursor: default;
   height: 100%;

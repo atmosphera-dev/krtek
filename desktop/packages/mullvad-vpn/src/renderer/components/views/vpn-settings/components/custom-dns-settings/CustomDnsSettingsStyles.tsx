@@ -1,6 +1,6 @@
 import styled from 'styled-components';
 
-import { colors } from '../../../../../lib/foundations';
+import { colors, FontFamilies } from '../../../../../lib/foundations';
 import * as Cell from '../../../../cell';
 
 export const StyledCustomDnsFooter = styled(Cell.CellFooter)({
@@ -8,7 +8,7 @@ export const StyledCustomDnsFooter = styled(Cell.CellFooter)({
 });
 
 export const StyledAddCustomDnsLabel = styled(Cell.Label)<{ $paddingLeft?: number }>((props) => ({
-  fontFamily: 'Open Sans',
+  fontFamily: FontFamilies.openSans,
   fontWeight: 400,
   fontSize: '16px',
   paddingLeft: (props.$paddingLeft ?? 32) + 'px',
@@ -45,7 +45,7 @@ export const StyledButton = styled.button({
 });
 
 export const StyledLabel = styled(Cell.Label)({
-  fontFamily: 'Open Sans',
+  fontFamily: FontFamilies.openSans,
   fontWeight: 400,
   fontSize: '16px',
   paddingLeft: '32px',
