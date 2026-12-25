@@ -1,5 +1,6 @@
 //! Keeps Krtek's own interface up while Mullvad is off.
 use krtek_private_paths::Recovery;
+use mullvad_types::settings::local_network_access::status::UnprotectedReason;
 use std::time::Instant;
 use talpid_types::capture_network::{SetUpBlock, SetUpChanges};
 
@@ -12,6 +13,8 @@ pub enum Interface {
     Pending,
     /// Up, but still with an earlier configuration.
     Earlier,
+    /// Up with an earlier configuration, because the wanted one failed.
+    Rejected,
     Held,
     /// Lost, or it could not be set up.
     Gone,
@@ -32,6 +35,8 @@ pub struct Holding {
     recovery: Recovery,
     held: bool,
     attempted: bool,
+    /// Stays until the ranges are held again, also during another attempt.
+    unprotected: bool,
     blocked: Option<SetUpBlock>,
     changes: SetUpChanges,
 }
@@ -41,19 +46,26 @@ impl Holding {
     /// say the same again change nothing.
     pub fn observe(&mut self, interface: Interface, now: Instant) {
         match interface {
-            Interface::Held | Interface::Earlier => {
+            Interface::Held | Interface::Earlier | Interface::Rejected => {
                 self.recovery.held(now);
                 self.held = true;
                 self.attempted = false;
-                if interface == Interface::Held {
-                    self.blocked = None;
+                match interface {
+                    Interface::Held => {
+                        self.unprotected = false;
+                        self.blocked = None;
+                    }
+                    Interface::Rejected => self.unprotected = true,
+                    _ => {}
                 }
             }
             Interface::Gone => {
                 if std::mem::take(&mut self.held) {
                     self.recovery.lost(now);
+                    self.unprotected = true;
                 } else if self.attempted {
                     self.recovery.failed(now);
+                    self.unprotected = true;
                 }
                 self.attempted = false;
             }
@@ -90,6 +102,7 @@ impl Holding {
         });
         let before = std::mem::replace(&mut self.blocked, block);
         if block.is_some() {
+            self.unprotected = true;
             // Ask again later: Android does not report every change.
             if !self.recovery.waiting() || self.recovery.due(now) {
                 self.recovery.failed(now);
@@ -115,7 +128,17 @@ impl Holding {
         self.recovery.stop();
         self.held = false;
         self.attempted = false;
+        self.unprotected = false;
         self.blocked = None;
+    }
+
+    /// Why the ranges are not held, if they are not.
+    pub fn unprotected(&self) -> Option<UnprotectedReason> {
+        self.unprotected.then_some(match self.blocked {
+            Some(SetUpBlock::OtherVpn) => UnprotectedReason::OtherVpn,
+            Some(SetUpBlock::NoPermission) => UnprotectedReason::VpnPermissionMissing,
+            None => UnprotectedReason::Interrupted,
+        })
     }
 
     /// Wait for the next attempt that is due.
@@ -175,8 +198,9 @@ mod tests {
 
         let mut holding = held(now);
         assert_eq!(admit(&mut holding, true, now), Some(true));
-        holding.observe(Interface::Earlier, now);
+        holding.observe(Interface::Rejected, now);
         assert_eq!(holding.next(), None, "the earlier interface is still up");
+        assert_eq!(holding.unprotected(), Some(UnprotectedReason::Interrupted));
         assert_eq!(admit(&mut holding, false, now), Some(false));
     }
 
@@ -239,6 +263,36 @@ mod tests {
         );
         assert_eq!(holding.next(), Some(gone + PAUSE));
         assert_eq!(admit(&mut holding, false, gone + PAUSE), Some(true));
+    }
+
+    #[test]
+    fn the_reason_stays_until_the_ranges_are_held_again() {
+        let now = Instant::now();
+        let mut holding = held(now);
+        assert_eq!(holding.unprotected(), None);
+        holding.observe(Interface::Gone, now);
+        assert_eq!(holding.unprotected(), Some(UnprotectedReason::Interrupted));
+        for (block, reason) in [
+            (SetUpBlock::OtherVpn, UnprotectedReason::OtherVpn),
+            (
+                SetUpBlock::NoPermission,
+                UnprotectedReason::VpnPermissionMissing,
+            ),
+        ] {
+            holding.admit(Interface::Gone, Cause::Internal, || Some(block), now);
+            assert_eq!(holding.unprotected(), Some(reason));
+        }
+        assert_eq!(admit(&mut holding, true, now), Some(true));
+        for interface in [Interface::Pending, Interface::Earlier] {
+            holding.observe(interface, now);
+            assert_eq!(holding.unprotected(), Some(UnprotectedReason::Interrupted));
+        }
+        holding.observe(Interface::Held, now);
+        assert_eq!(holding.unprotected(), None);
+
+        holding.observe(Interface::Gone, now);
+        holding.release();
+        assert_eq!(holding.unprotected(), None, "nothing to hold");
     }
 
     #[test]

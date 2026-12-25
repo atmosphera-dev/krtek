@@ -19,6 +19,11 @@ sealed interface InAppNotification {
         override val priority: Long = 1007
     }
 
+    data class RangesUnprotected(val reason: UnprotectedReason) : InAppNotification {
+        override val statusLevel = StatusLevel.Error
+        override val priority: Long = 1006
+    }
+
     data class TunnelStateError(val error: ErrorState) : InAppNotification {
         override val statusLevel =
             if (error.cause is ErrorStateCause.IsOffline) {

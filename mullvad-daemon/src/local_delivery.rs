@@ -1374,6 +1374,8 @@ impl<F: FrontendFactory> Delivery<F> {
             }
         } else if applied.is_some_and(|applied| applied.same_capture(wanted)) {
             Interface::Held
+        } else if self.failed() {
+            Interface::Rejected
         } else {
             Interface::Earlier
         }

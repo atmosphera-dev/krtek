@@ -59,6 +59,7 @@ internal fun MainConnectionContent(
         wireGuardStatus(
             state.wireGuard.policy?.homeTunnels?.singleOrNull()?.enabled == true,
             state.wireGuard.carrier,
+            state.wireGuard.unprotected,
         )
     val banner = state.inAppNotification
     var detailsExpanded by
@@ -113,7 +114,7 @@ internal fun MainConnectionHero(
     compact: Boolean,
     onOpenWireGuardPortSettings: () -> Unit = {},
 ) {
-    val status = statusText(mullvad, wireGuard)
+    val status = statusText(mullvad, wireGuard, state.wireGuard.unprotected)
     val names = connectionNames(mullvad, wireGuard)
     val subtitle = names?.let { stringResource(it) } ?: state.internetLocation.asString()
     Column(
@@ -136,6 +137,7 @@ internal fun MainConnectionHero(
                     R.string.disconnected,
                     R.string.disconnecting,
                     R.string.main_connection_blocked,
+                    R.string.ranges_unprotected_status,
                     R.string.error_state -> MaterialTheme.colorScheme.error
                     R.string.home_tunnel_paused -> MaterialTheme.colorScheme.paused
                     R.string.home_tunnel_waiting_for_network ->

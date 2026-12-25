@@ -1,5 +1,6 @@
 //! What happens to the ranges when Android takes the interface away.
 use super::*;
+use mullvad_types::settings::local_network_access::status::UnprotectedReason;
 use tokio::time::Instant;
 
 const OFF: (TargetState, TunnelPhase) = (TargetState::Unsecured, TunnelPhase::Disconnected);
@@ -63,9 +64,14 @@ async fn a_loss_with_mullvad_off_leads_to_exactly_one_new_set_up() {
         run(&mut runtime, &policy, PAUSE / 4).await;
         assert_eq!(control.starts.load(SeqCst), 1);
         assert_eq!(runtime.status().forwarding, ForwardingAvailability::Failed);
+        assert_eq!(
+            runtime.status().unprotected,
+            Some(UnprotectedReason::Interrupted)
+        );
         run(&mut runtime, &policy, PAUSE).await;
         assert_eq!(control.starts.load(SeqCst), 2);
         assert_ne!(runtime.status().forwarding, ForwardingAvailability::Failed);
+        assert_eq!(runtime.status().unprotected, None);
         run(&mut runtime, &policy, Duration::from_secs(600)).await;
         assert_eq!(control.starts.load(SeqCst), 2);
         runtime.shutdown().await.unwrap();
@@ -128,6 +134,8 @@ async fn nothing_is_set_up_after_switching_off_or_shutting_down_while_waiting() 
         }
         run(&mut runtime, &policy, Duration::from_secs(600)).await;
         assert_eq!(control.starts.load(SeqCst), 1);
+        // Shutting down publishes nothing, and the ranges are still not held.
+        assert_eq!(runtime.status().unprotected.is_some(), shut_down);
         runtime.shutdown().await.unwrap();
     }
 }
@@ -199,9 +207,14 @@ async fn another_vpn_at_app_start_is_only_ended_by_switching_something_on() {
     runtime.update(&policy, OFF.0, OFF.1).await;
     run(&mut runtime, &policy, Duration::from_secs(600)).await;
     assert_eq!(control.starts.load(SeqCst), 0);
+    assert_eq!(
+        runtime.status().unprotected,
+        Some(UnprotectedReason::OtherVpn)
+    );
     policy.home_tunnels[0].enabled = true;
     runtime.update(&policy, OFF.0, OFF.1).await;
     assert_eq!(control.starts.load(SeqCst), 1);
+    assert_eq!(runtime.status().unprotected, None);
     runtime.shutdown().await.unwrap();
 }
 
@@ -214,6 +227,10 @@ async fn a_missing_permission_leaves_the_earlier_interface_up_until_it_is_grante
     runtime.update(&policy, OFF.0, OFF.1).await;
     run(&mut runtime, &policy, Duration::from_secs(600)).await;
     assert_eq!(*control.history.lock().unwrap(), ["start"]);
+    assert_eq!(
+        runtime.status().unprotected,
+        Some(UnprotectedReason::VpnPermissionMissing)
+    );
     set_block(&control, None, true);
     run(&mut runtime, &policy, Duration::from_millis(1)).await;
     assert_eq!(*control.history.lock().unwrap(), ["start", "handover"]);

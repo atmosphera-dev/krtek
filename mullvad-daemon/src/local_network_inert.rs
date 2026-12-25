@@ -160,6 +160,7 @@ mod tests {
                 id,
                 state: RuleState::Inactive(InactiveReason::ObserverUnavailable),
             }],
+            unprotected: None,
         };
         assert_eq!(runtime.status(), &expected);
 

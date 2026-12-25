@@ -5,7 +5,7 @@ use crate::local_delivery::{
 };
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
-use holding::{Cause, Holding};
+use holding::{Cause, Holding, Interface};
 use krtek_private_paths::{needs_policy_observation, private_capture_routes, switched_on};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
@@ -630,6 +630,14 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
         self.delivery.owner_changed();
+        // Only Krtek's own interface is its loss. The next pass looks closer.
+        if target == TargetState::Unsecured
+            && phase == TunnelPhase::Disconnected
+            && !private_capture_routes(policy).is_empty()
+            && self.delivery.owner_state() == Some(local_delivery::OwnerState::Failed)
+        {
+            self.holding.observe(Interface::Gone, now());
+        }
         self.set_endpoint(target, phase);
         self.publish(policy, target, phase)
     }
@@ -641,7 +649,12 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
         let sample = LocalNetworkStatus::from_observation(policy, self.observation.as_ref())
-            .with_forwarding(self.availability(policy, target, phase));
+            .with_forwarding(self.availability(policy, target, phase))
+            .with_unprotected(
+                self.holding
+                    .unprotected()
+                    .filter(|_| !private_capture_routes(policy).is_empty()),
+            );
         publish_status(&mut self.status, sample)
     }
 
