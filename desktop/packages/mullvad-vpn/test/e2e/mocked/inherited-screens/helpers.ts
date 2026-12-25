@@ -198,8 +198,9 @@ export const createScreens = (page: Page, routes: RoutesObjectModel, util: Mocke
 // What is wrong with the page in the right column. It has to use the width that the design gives it.
 export const findLayoutProblems = (page: Page) =>
   page.evaluate(() => {
-    const MARGIN_LEFT = 8;
-    const MARGIN_RIGHT = 24;
+    const compact = window.innerWidth < 720 || window.innerHeight < 560;
+    const MARGIN_LEFT = compact ? 4 : 8;
+    const MARGIN_RIGHT = compact ? 16 : 24;
 
     const problems = new Set<string>();
     const column = document.querySelector('[data-testid="page-column"]')!;

@@ -198,6 +198,48 @@ test.describe('Inherited screens with settings', () => {
   });
 });
 
+test.describe('Account screens', () => {
+  test.beforeAll(startup);
+
+  test.afterAll(async () => {
+    await util?.closePage();
+  });
+
+  test('Should fit when time is added', async () => {
+    const expectToFit = async (name: string) => {
+      for (const { name: sizeName, size } of windowSizes) {
+        await helpers.setWindowSize(size);
+        await helpers.waitForTransitions();
+        await capture(`${sizeName}-${name}`);
+        expect(await findLayoutProblems(page), `${name} at ${sizeName}`).toEqual([]);
+      }
+    };
+
+    await helpers.setAccount('logged-out');
+    await util.ipc.accountHistory[''].notify('1234567890124821');
+    await routes.main.gotoLogin();
+    await expectToFit('login');
+    await page.getByTestId('back-button').click();
+
+    await helpers.setAccount('out-of-time');
+    await routes.main.gotoAddTime();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Out of time');
+    await expectToFit('add-time');
+    await routes.expired.gotoRedeemVoucher();
+    await expectToFit('redeem-voucher');
+
+    await util.ipc.account.submitVoucher.handle({
+      type: 'success',
+      newExpiry: '2027-12-01T12:00:00Z',
+      secondsAdded: 30 * 24 * 60 * 60,
+    });
+    await routes.redeemVoucher.fillVoucherInput('ABCDABCDABCDABCD');
+    await page.getByRole('button', { name: 'Redeem', exact: true }).click();
+    await expect(page.getByText('Voucher was successfully redeemed')).toBeVisible();
+    await expectToFit('voucher-redeemed');
+  });
+});
+
 test.describe('Inherited screens stay in place', () => {
   test.beforeAll(async () => {
     await startup();
@@ -288,6 +330,99 @@ test.describe('Inherited screens stay in place', () => {
 
     await routes.vpnSettings.goBackToRoute(RoutePath.main);
     await helpers.setAccount('logged-in');
+  });
+
+  test('Should line up the title with Back', async () => {
+    for (const { size } of windowSizes) {
+      await helpers.setWindowSize(size);
+      await open('vpn-settings');
+      const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+      const back = (await page.getByTestId('back-button').boundingBox())!;
+      const difference = title.y + title.height / 2 - (back.y + back.height / 2);
+      expect(Math.abs(difference)).toBeLessThanOrEqual(0.5);
+      await routes.vpnSettings.goBackToRoute(RoutePath.main);
+    }
+  });
+
+  test('Should keep every control of login in place', async () => {
+    await helpers.setAccount('logged-out');
+    await util.ipc.accountHistory[''].notify('1234567890124821');
+    await routes.main.gotoLogin();
+
+    const { loginInput, loginButton, createNewAccountButton, header } = routes.login.selectors;
+    const controls = [
+      loginInput(),
+      page.getByRole('button', { name: 'Hide account number' }),
+      page.getByRole('button', { name: 'Login with account number' }),
+      page.getByRole('button', { name: 'Forget account number' }),
+      loginButton(),
+      createNewAccountButton(),
+    ];
+    const measure = async () => {
+      await helpers.waitForTransitions();
+      return Promise.all(controls.map(getTop));
+    };
+    const tops = await measure();
+    expect(await findLayoutProblems(page)).toEqual([]);
+    await capture('640x480-login');
+
+    await util.ipc.account.login.handle({ type: 'error', error: 'invalid-account' });
+    await routes.login.fillAccountNumber('1234567890123456');
+    await routes.login.loginByPressingEnter();
+    await expect(header()).toHaveText('Login failed');
+    await expect(page.getByText('Invalid account number')).toBeVisible();
+    expect(await measure()).toEqual(tops);
+    await capture('640x480-login-failed');
+
+    await util.ipc.account.login.ignore();
+    await loginButton().click();
+    await expect(header()).toHaveText('Logging in...');
+    expect(await measure()).toEqual(tops);
+    await capture('640x480-login-waiting');
+
+    await helpers.setAccount('logged-out');
+    await expect(loginInput()).toBeEnabled();
+    await util.ipc.tunnel[''].notify({ state: 'disconnected', lockedDown: true });
+    await expect(page.getByTestId('page-column').getByText('Blocking internet')).toBeAttached();
+    expect(await measure()).toEqual(tops);
+    await capture('640x480-login-blocked');
+    await util.ipc.tunnel[''].notify({ state: 'disconnected', lockedDown: false });
+  });
+
+  test('Should hide and show the typed account number', async () => {
+    await helpers.setAccount('logged-out');
+    await routes.main.gotoLogin();
+    const input = routes.login.selectors.loginInput();
+    await routes.login.fillAccountNumber('1234567890123456');
+    await expect(input).toHaveCSS('-webkit-text-security', 'none');
+    await page.getByRole('button', { name: 'Hide account number' }).click();
+    await expect(input).toHaveCSS('-webkit-text-security', 'disc');
+    await page.getByRole('button', { name: 'Show account number' }).click();
+    await expect(input).toHaveCSS('-webkit-text-security', 'none');
+  });
+
+  test('Should put the button that changes nothing first in a dialog', async () => {
+    await helpers.setAccount('logged-out');
+    await util.ipc.accountHistory[''].notify('1234567890124821');
+    await routes.main.gotoLogin();
+    await routes.login.clearAccountHistory();
+
+    const dialog = page.getByRole('dialog');
+    const buttons = dialog.getByRole('button');
+    await expect(buttons).toHaveText(['Cancel', 'Remove']);
+    await helpers.waitForTransitions();
+    const [cancel, remove] = await Promise.all([
+      buttons.first().boundingBox(),
+      buttons.last().boundingBox(),
+    ]);
+    expect(cancel!.y).toBe(remove!.y);
+    expect(cancel!.width).toBeCloseTo(remove!.width, 0);
+    expect(cancel!.x).toBeLessThan(remove!.x);
+    await capture('640x480-login-forget');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+    await routes.login.waitForRoute();
   });
 
   test('Should keep the list in place when enough devices are removed', async () => {
