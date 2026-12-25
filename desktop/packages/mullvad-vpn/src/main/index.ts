@@ -64,6 +64,8 @@ import NotificationController, {
   NotificationSender,
 } from './notification-controller';
 import { isMacOs13OrNewer } from './platform-version';
+import PrivateNetworks from './private-networks';
+import { readQrCode } from './private-networks/qr-code';
 import * as problemReport from './problem-report';
 import { resolveBin } from './proc';
 import ReconnectionBackoff from './reconnection-backoff';
@@ -104,6 +106,7 @@ class ApplicationMain
   private settings: Settings;
   private account: Account;
   private appUpgrade: AppUpgrade;
+  private privateNetworks: PrivateNetworks;
   private userInterface?: UserInterface;
   private tunnelState = new TunnelStateHandler(this);
 
@@ -157,6 +160,9 @@ class ApplicationMain
     this.settings = new Settings(this, this.daemonRpc, this.version.currentVersion);
     this.account = new Account(this, this.daemonRpc);
     this.appUpgrade = new AppUpgrade(this.daemonRpc);
+    this.privateNetworks = new PrivateNetworks(this.daemonRpc, readQrCode, (state) =>
+      IpcMainEventChannel.privateNetworks.notify?.(state),
+    );
   }
 
   public run() {
@@ -558,6 +564,7 @@ class ApplicationMain
 
       return this.handleBootstrapError(error);
     }
+    void this.privateNetworks.onDaemonConnected();
 
     // subscribe to app upgrade events
     try {
@@ -747,6 +754,7 @@ class ApplicationMain
     }
 
     this.tunnelState.resetFallback();
+    this.privateNetworks.onDaemonDisconnected();
 
     if (wasConnected) {
       // update the tray icon to indicate that the computer is not secure anymore
@@ -813,6 +821,10 @@ class ApplicationMain
           IpcMainEventChannel.settings.notifyApiAccessMethodSettingChange?.(
             daemonEvent.accessMethodSetting,
           );
+        } else if ('wireGuardStatus' in daemonEvent) {
+          this.privateNetworks.handleWireGuardStatus(daemonEvent.wireGuardStatus);
+        } else if ('localNetworkStatus' in daemonEvent) {
+          this.privateNetworks.handleLocalNetworkStatus(daemonEvent.localNetworkStatus);
         }
       },
       (error: Error) => {
@@ -888,6 +900,7 @@ class ApplicationMain
       currentApiAccessMethod: this.currentApiAccessMethod,
       isMacOs13OrNewer: isMacOs13OrNewer(),
       shadowsocksCiphers: this.shadowsocksCiphers,
+      privateNetworks: this.privateNetworks.state,
     }));
 
     IpcMainEventChannel.map.handleGetData(async () => {
@@ -1003,6 +1016,7 @@ class ApplicationMain
     this.settings.registerIpcListeners();
     this.account.registerIpcListeners();
     this.appUpgrade.registerIpcListeners();
+    this.privateNetworks.registerIpcListeners();
 
     if (this.splitTunneling) {
       this.settings.gui.browsedForSplitTunnelingApplications.forEach((application) => {

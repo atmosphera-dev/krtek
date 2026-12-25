@@ -1,0 +1,310 @@
+import { describe, expect, it } from 'vitest';
+
+import { previewConditions } from '../../../src/renderer/features/private-networks/utils/conditions';
+import { createRow } from '../../../src/renderer/features/private-networks/utils/rows';
+import {
+  selectPath,
+  splitDnsDraftFrom,
+} from '../../../src/renderer/features/private-networks/utils/split-dns-draft';
+import { splitDnsFields } from '../../../src/renderer/features/private-networks/utils/split-dns-fields';
+import {
+  conditionsRow,
+  currentNetworkText,
+  domainHelp,
+  enableRulesText,
+  forwardingText,
+  futureConditionsText,
+  liveConditionsText,
+  pausedText,
+  ruleLabel,
+  ruleStateText,
+  splitDnsRowText,
+  splitDnsUsedOnText,
+  wireGuardStatusText,
+} from '../../../src/renderer/features/private-networks/utils/texts';
+import {
+  dnsServerText,
+  dnsStatusDetail,
+  dnsStatusText,
+  millisecondsText,
+  pingAverageText,
+  pingCountsText,
+  pingProbeText,
+  routeDetails,
+  routeTitle,
+} from '../../../src/renderer/features/tools/utils/texts';
+import {
+  CurrentNetwork,
+  DnsCheckAnswer,
+  LocalForwarding,
+  LocalNetworkStatus,
+  WireGuardState,
+} from '../../../src/shared/private-networks/types';
+import {
+  burrow,
+  localNetworkAccess,
+  localRule,
+  otherRuleId,
+  toolRoute,
+  tunnelId,
+  wireGuardTunnel,
+} from './fixtures';
+
+const wifi: CurrentNetwork = {
+  transport: 'wifi',
+  wifiName: burrow,
+  addresses: ['192.168.1.23/24'],
+};
+const conditions = {
+  enabled: true,
+  mode: 'pause-on-match',
+  wifiNames: [burrow],
+  cidrs: ['10.20.0.0/24'],
+} as const;
+
+describe('WireGuard texts', () => {
+  const tunnel = wireGuardTunnel({
+    conditions: { ...conditions, wifiNames: [burrow], cidrs: ['10.20.0.0/24'] },
+  });
+  const paused: WireGuardState = { type: 'paused', reason: { type: 'wifi', wifiName: burrow } };
+  const status = (state: WireGuardState, network?: CurrentNetwork) => ({
+    revision: 1,
+    state,
+    network,
+  });
+
+  it('should describe the tunnel as in the mocks', () => {
+    const text = (state: WireGuardState, now = 0) =>
+      wireGuardStatusText(tunnel, status(state), now);
+    const connected: WireGuardState = { type: 'connected', lastHandshake: 1000 };
+    expect(text(connected, 8999)).toBe('Connected. Last handshake 7 s ago');
+    expect(text(connected, 1000 + 119_000)).toBe('Connected. Last handshake 1 min ago');
+    expect(text(connected, 1000 + 7_200_000)).toBe('Connected. Last handshake 2 h ago');
+    // The clocks of the daemon and the app are the same, but a second can start in between.
+    expect(text(connected, 0)).toBe('Connected. Last handshake 0 s ago');
+    expect(text(paused)).toBe('Paused on Burrow');
+    expect(text({ type: 'waiting-for-mullvad' })).toBe('Waiting for Mullvad');
+    expect(wireGuardStatusText({ ...tunnel, enabled: false }, status(paused), 0)).toBe('Off');
+    expect(wireGuardStatusText(tunnel, undefined, 0)).toBe(
+      'WireGuard tunnel status is unavailable.',
+    );
+  });
+
+  it('should name what it is paused on', () => {
+    expect(pausedText({ type: 'range', cidr: '10.20.0.0/24' }, wifi)).toBe(
+      'Paused on 10.20.0.0/24',
+    );
+    expect(pausedText({ type: 'no-match' }, wifi)).toBe('Paused on Burrow');
+    expect(pausedText({ type: 'no-match' }, { transport: 'ethernet', addresses: [] })).toBe(
+      'Paused on this network',
+    );
+    expect(pausedText({ type: 'unknown' }, undefined)).toBe('Paused on this network');
+  });
+
+  it('should summarize the conditions', () => {
+    const row = (state: WireGuardState, change = {}) =>
+      conditionsRow({ ...tunnel, ...change }, status(state, wifi));
+    expect(row({ type: 'connected', lastHandshake: 1 })).toEqual({
+      text: 'Active / 2 conditions',
+      paused: false,
+    });
+    expect(row(paused)).toEqual({ text: 'Paused on Burrow', paused: true });
+    expect(row({ type: 'connecting' }).text).toBe('2 conditions');
+    expect(row(paused, { enabled: false }).text).toBe('WireGuard off');
+    expect(row(paused, { conditions: { ...conditions, enabled: false } }).text).toBe('Off');
+    const one = { conditions: { ...conditions, cidrs: [] } };
+    expect(row({ type: 'connecting' }, one).text).toBe('1 condition');
+  });
+
+  it('should tell what happens on this network now and after saving', () => {
+    const ethernet: CurrentNetwork = { transport: 'ethernet', addresses: ['192.168.1.40/24'] };
+    expect(currentNetworkText(wifi)).toBe('Currently on Burrow (192.168.1.23/24)');
+    expect(currentNetworkText(ethernet)).toBe('Currently on Ethernet (192.168.1.40/24)');
+    expect(currentNetworkText(undefined)).toBe('Waiting for network');
+    const connected: WireGuardState = { type: 'connected', lastHandshake: 1 };
+    const onWifi = previewConditions(tunnel.conditions, wifi);
+    const onEthernet = previewConditions(tunnel.conditions, ethernet);
+    expect(liveConditionsText(tunnel, paused, onWifi)).toBe('WireGuard paused');
+    expect(liveConditionsText(tunnel, connected, onEthernet)).toBe('No match / WireGuard active');
+    expect(futureConditionsText(onWifi, tunnel)).toBe('After saving: WireGuard will pause');
+    expect(futureConditionsText(onEthernet, tunnel)).toBe('After saving: WireGuard will connect');
+    expect(futureConditionsText(onEthernet, { ...tunnel, routeThroughMullvad: true })).toBe(
+      'After saving: WireGuard can connect through Mullvad',
+    );
+  });
+});
+
+// The same cases as Android's LocalForwardingStatusTest.
+describe('Local network texts', () => {
+  const rule = localRule();
+  const status = (forwarding: LocalForwarding): LocalNetworkStatus => ({
+    revision: 1,
+    observerAvailable: true,
+    forwarding,
+    connectedWifi: { type: 'unknown', reason: 'pending' },
+    rules: [],
+  });
+  const policy = localNetworkAccess({ enabled: true, rules: [rule] });
+
+  it('should say what is missing before rules can work', () => {
+    const off = (change = {}) => forwardingText({ ...policy, ...change }, status('off'));
+    expect(off({ enabled: false })).toMatch(/^Local delivery is off\. Turn on/);
+    expect(off({ rules: [] })).toBe('Add a rule to start local delivery.');
+    expect(off({ rules: [{ ...rule, enabled: false }] })).toBe(
+      'Enable a rule to start local delivery.',
+    );
+    expect(off()).toBe('Local delivery is off.');
+  });
+
+  it('should not promise anything that the daemon has not reported', () => {
+    const unavailable = 'Local forwarding is not available in this version yet.';
+    expect(forwardingText(policy, undefined)).toBeUndefined();
+    expect(forwardingText(policy, status('not-available'))).toBe(unavailable);
+    expect(enableRulesText(status('not-available'))).toContain(unavailable);
+    expect(enableRulesText(undefined)).toContain(unavailable);
+    expect(enableRulesText(status('off'))).not.toContain(unavailable);
+    expect(ruleStateText(undefined)).toBe('Waiting for rule status');
+    expect(ruleStateText({ type: 'forwarding' })).toBe('Forwarding');
+    expect(ruleStateText({ type: 'inactive', reason: 'different-wifi' })).toBe(
+      'Connected to a different Wi-Fi',
+    );
+  });
+
+  it('should label a rule by its name and network', () => {
+    expect(ruleLabel(rule)).toBe('Home - Wi-Fi: Burrow');
+    expect(ruleLabel({ ...rule, name: '', wifiNames: [] })).toBe(
+      'Unnamed rule - Any Wi-Fi or wired network',
+    );
+    expect(splitDnsUsedOnText(rule)).toBe('Used on Wi-Fi: Burrow');
+  });
+});
+
+describe('Split DNS texts', () => {
+  const rule = localRule();
+  const draft = splitDnsDraftFrom({
+    enabled: true,
+    suffixes: ['home.arpa.'],
+    resolver: '192.168.1.1',
+    localRuleId: rule.id,
+  });
+
+  it('should describe the fields', () => {
+    const tunnel = wireGuardTunnel({ enabled: false });
+    const automatic = selectPath(draft, 'automatic', tunnelId, true);
+    const fields = splitDnsFields(automatic, [rule], tunnel, ['automatic', 'tunnel', 'local']);
+    expect(fields).toMatchObject({
+      domains: [{ problemText: undefined, help: 'Includes subdomains, like nas.home.arpa.' }],
+      selectedPath: 'automatic',
+      pathHelp: 'Use the local network at home and WireGuard when away.',
+      tunnelIsOff: true,
+      showRules: true,
+      canChooseRule: true,
+      rules: [{ id: rule.id, text: 'Home - Wi-Fi: Burrow' }],
+      selectedRuleId: rule.id,
+      ruleIsOff: false,
+      ruleProblemText: undefined,
+    });
+    expect(fields.paths.map(({ text }) => text)).toEqual([
+      'Automatic',
+      'WireGuard tunnel',
+      'Local network directly',
+    ]);
+  });
+
+  it('should ask for what is missing', () => {
+    const lost = { ...draft, path: 'tunnel' as const, tunnelId: otherRuleId };
+    expect(splitDnsFields(lost, [rule], undefined, ['local'])).toMatchObject({
+      selectedPath: undefined,
+      pathProblemText: 'Choose a WireGuard tunnel.',
+    });
+    const elsewhere = { ...draft, resolver: '10.0.0.1', domains: [createRow('a b')] };
+    expect(splitDnsFields(elsewhere, [rule], undefined, ['local'])).toMatchObject({
+      domains: [{ problemText: 'Enter a domain, like home.arpa.', help: undefined }],
+      canChooseRule: false,
+      ruleProblemText: 'No local rule includes this IP.',
+    });
+    expect(domainHelp('')).toBe('Includes subdomains, like nas.home.arpa.');
+    expect(splitDnsRowText('split-dns-invalid', true)).toBe('Needs attention');
+    expect(splitDnsRowText('ready', true)).toBe('On');
+  });
+});
+
+describe('Tool texts', () => {
+  it('should show how traffic left, as in the mocks', () => {
+    const viaTunnel = toolRoute({
+      kind: 'wireguard',
+      range: '192.168.0.0/16',
+      transport: 'wifi',
+      wifiName: 'Hotel guest',
+      interfaceName: 'wlp2s0',
+    });
+    expect(routeTitle(viaTunnel)).toBe('WireGuard tunnel');
+    expect(routeDetails(viaTunnel)).toEqual([
+      { text: 'Routed range: 192.168.0.0/16', error: false },
+      { text: 'Wi-Fi: Hotel guest (wlp2s0)', error: false },
+    ]);
+    const blocked = { ...viaTunnel, kind: 'blocked', blockReason: 'wireguard-off' } as const;
+    expect(routeDetails(blocked)).toEqual([
+      { text: 'Routed range: 192.168.0.0/16', error: false },
+      { text: 'Nothing sent. WireGuard is off.', error: true },
+    ]);
+    const cable = toolRoute({
+      transport: 'ethernet',
+      interfaceName: 'enp3s0',
+      suffix: 'home.arpa.',
+    });
+    expect(routeDetails(cable).map(({ text }) => text)).toEqual([
+      'Split DNS: home.arpa',
+      'Ethernet: enp3s0',
+    ]);
+    const refused = toolRoute({
+      kind: 'blocked',
+      blockReason: 'split-dns-unavailable',
+      suffix: 'home.arpa.',
+    });
+    expect(routeDetails(refused)).toEqual([
+      {
+        text: 'Split DNS matched home.arpa. Neither the local network nor WireGuard is active.',
+        error: true,
+      },
+    ]);
+  });
+
+  it('should tell a refusal by the app from one by the server', () => {
+    const answer: DnsCheckAnswer = {
+      ipv6: false,
+      outcome: 'response',
+      responseCode: 2,
+      addresses: [],
+      latencyMs: 12,
+      server: '192.0.2.53',
+      route: toolRoute({ kind: 'system-dns' }),
+    };
+    const route = toolRoute({ kind: 'blocked', blockReason: 'split-dns-unavailable' });
+    expect(dnsStatusText(answer)).toBe('SERVFAIL');
+    expect(dnsStatusDetail(answer)).toBe('The server could not answer.');
+    expect(dnsStatusDetail({ ...answer, route })).toBe('No route to the split DNS server.');
+    const silent = { ...answer, responseCode: undefined };
+    expect(dnsStatusText({ ...silent, outcome: 'blocked' })).toBe('Blocked');
+    expect(dnsStatusText({ ...silent, outcome: 'timeout' })).toBe('Timeout');
+    expect(dnsStatusText({ ...answer, responseCode: 4 })).toBe('DNS response code 4');
+    expect(dnsServerText({ route })).toBe('None - no query sent');
+    expect(dnsServerText({ route: answer.route })).toBe('Not reported');
+  });
+
+  it('should summarize a ping', () => {
+    expect(millisecondsText(21.64, 'en')).toBe('21.6 ms');
+    expect(millisecondsText(24, 'en')).toBe('24 ms');
+    expect(millisecondsText(14.2, 'sv-rö')).toBe('14,2 ms');
+    expect(pingProbeText({ outcome: 'timeout', sent: true })).toEqual({
+      text: 'Timeout',
+      error: true,
+    });
+    const summary = { sent: 4, received: 4, loss: 0, averageMs: 22.5 };
+    expect(pingCountsText(summary)).toBe('4 sent / 4 received / 0% loss');
+    expect(pingAverageText(summary, 'en')).toBe('avg 22.5 ms');
+    expect(pingCountsText({ sent: 0, received: 0 })).toBe('0 sent');
+    expect(pingAverageText({ sent: 0, received: 0 })).toBeUndefined();
+    expect(pingAverageText({ sent: 1, received: 0, loss: 100 })).toBe('No replies');
+  });
+});
