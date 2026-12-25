@@ -12,20 +12,22 @@ export enum FontWeightTokens {
   bold = 700,
 }
 
-export enum FontSizeTokens {
-  big = '32px',
-  large = '24px',
-  medium = '18px',
-  small = '14px',
-  tiny = '12px',
-  mini = '10px',
-}
+// Android's sizes: 26 and 23 for titles, 16 for what a row or a button is called, 14 for all other
+// text and 12 for the smallest labels.
+export const FontSizeTokens = {
+  big: '26px',
+  large: '23px',
+  medium: '16px',
+  small: '14px',
+  tiny: '14px',
+  mini: '12px',
+} as const;
 
-export enum LineHeightTokens {
-  big = '34px',
-  large = '28px',
-  medium = '24px',
-  small = '20px',
-  tiny = '18px',
-  mini = '15px',
-}
+export const LineHeightTokens = {
+  big: '32px',
+  large: '30px',
+  medium: '22px',
+  small: '20px',
+  tiny: '20px',
+  mini: '16px',
+} as const;

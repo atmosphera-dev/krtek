@@ -13,7 +13,7 @@ const StyledBody = styled.main({
   flexDirection: 'column',
   flex: 1,
   gap: '16px',
-  padding: '4px 24px 16px 8px',
+  padding: '4px var(--page-margin-right) 16px var(--page-margin-left)',
 });
 
 interface PageProps {

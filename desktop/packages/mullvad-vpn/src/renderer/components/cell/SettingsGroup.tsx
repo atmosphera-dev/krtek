@@ -6,10 +6,9 @@ import { FlexRow } from '../../lib/components/flex-row';
 import { Info } from '../info';
 import { SettingsRowErrorMessage } from './SettingsRow';
 
-const StyledContainer = styled.div({
-  '& ~ &&': {
-    marginTop: '20px',
-  },
+// Has room for an error, so that what is below it stays in place when there is one.
+const StyledErrors = styled.div({
+  minHeight: '32px',
 });
 
 export const StyledSettingsGroup = styled.div({});
@@ -73,7 +72,7 @@ export function SettingsGroup({
 
   return (
     <settingsGroupContext.Provider value={contextValue}>
-      <StyledContainer>
+      <div>
         {title !== undefined && (
           <FlexRow gap="small" margin={{ left: 'medium', bottom: 'small' }}>
             <LabelTinySemiBold color="whiteAlpha60">{title}</LabelTinySemiBold>
@@ -94,10 +93,12 @@ export function SettingsGroup({
           </FlexRow>
         )}
         <StyledSettingsGroup>{children}</StyledSettingsGroup>
-        {Object.values(errors).map((error) => (
-          <SettingsRowErrorMessage key={error}>{error}</SettingsRowErrorMessage>
-        ))}
-      </StyledContainer>
+        <StyledErrors>
+          {Object.values(errors).map((error) => (
+            <SettingsRowErrorMessage key={error}>{error}</SettingsRowErrorMessage>
+          ))}
+        </StyledErrors>
+      </div>
     </settingsGroupContext.Provider>
   );
 }

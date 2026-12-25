@@ -20,6 +20,7 @@ import List, { stringValueAsKey } from '../../../../List';
 import { SettingsAccordion } from '../../../../settings-accordion';
 import { SettingsListItem } from '../../../../settings-list-item';
 import { StatusDialog } from '../../../../status-dialog';
+import { SteadyText } from '../../../../steady-text';
 import {
   AddServerContainer,
   StyledAddCustomDnsLabel,
@@ -288,9 +289,11 @@ export function CustomDnsSettings({ position, ...props }: CustomDnsSettingsProps
 
         <SettingsListItem.Footer>
           <SettingsListItem.Footer.Text id={descriptionId}>
-            {featureAvailable
-              ? messages.pgettext('vpn-settings-view', 'Enable to add at least one DNS server.')
-              : formatHtml(
+            <SteadyText
+              shown={featureAvailable ? 0 : 1}
+              texts={[
+                messages.pgettext('vpn-settings-view', 'Enable to add at least one DNS server.'),
+                formatHtml(
                   // TRANSLATORS: This is displayed when either or both of the block ads/trackers settings are
                   // TRANSLATORS: turned on which makes the custom DNS setting disabled.
                   // TRANSLATORS: Available placeholders:
@@ -299,7 +302,9 @@ export function CustomDnsSettings({ position, ...props }: CustomDnsSettingsProps
                     'vpn-settings-view',
                     'Disable all <b>DNS content blockers</b> above to activate this setting.',
                   ),
-                )}
+                ),
+              ]}
+            />
           </SettingsListItem.Footer.Text>
         </SettingsListItem.Footer>
 

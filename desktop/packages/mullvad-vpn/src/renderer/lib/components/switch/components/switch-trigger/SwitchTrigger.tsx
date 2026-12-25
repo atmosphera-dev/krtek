@@ -10,11 +10,6 @@ export const StyledSwitchTrigger = styled.button`
   background-color: transparent;
   width: fit-content;
 
-  &&:not(:disabled):hover {
-    // Scale takes a unitless ratio, so we derive it from the 12px base: 14 / 12 = ~1.1667
-    --scale: calc(14 / 12);
-  }
-
   &&:focus-visible {
     outline: 2px solid ${colors.white};
     outline-offset: 2px;

@@ -2,6 +2,7 @@ import styled from 'styled-components';
 
 import { messages } from '../../../../shared/gettext';
 import { View } from '../../../lib/components/view';
+import { colors } from '../../../lib/foundations';
 import { useHistory } from '../../../lib/history';
 import { AppNavigationHeader } from '../../app-navigation-header';
 import { BackAction } from '../../keyboard-navigation';
@@ -12,8 +13,7 @@ import { NoUpgradeAvailable } from './components/no-upgrade-available';
 import { useHasUpgrade } from './hooks';
 
 const StyledFooter = styled.div`
-  // TODO: Use color from Colors
-  background-color: rgba(21, 39, 58, 1);
+  background-color: ${colors.darkBlue};
   position: sticky;
   bottom: 0;
   width: 100%;

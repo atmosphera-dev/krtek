@@ -29,7 +29,7 @@ export function ShadowsocksOption() {
             {messages.pgettext('wireguard-settings-view', 'Shadowsocks')}
           </SettingsListbox.Options.SplitOption.Label>
 
-          <Text variant="labelTinySemiBold" color="whiteAlpha60">
+          <Text variant="labelTiny" color="whiteAlpha60">
             {sprintf(subLabelTemplate, {
               port: formatObfuscationPort(obfuscationSettings.shadowsocksSettings.port),
             })}

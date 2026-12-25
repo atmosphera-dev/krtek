@@ -11,7 +11,6 @@ import { useScheduler } from '../../../../shared/scheduler';
 import { useAppContext } from '../../../context';
 import { useApiAccessMethodTest } from '../../../lib/api-access-methods';
 import { Dialog } from '../../../lib/components/dialog';
-import { FlexColumn } from '../../../lib/components/flex-column';
 import { View } from '../../../lib/components/view';
 import { useHistory } from '../../../lib/history';
 import { useLastDefinedValue } from '../../../lib/utility-hooks';
@@ -122,18 +121,17 @@ function AccessMethodForm() {
         <NavigationContainer>
           <AppNavigationHeader title={title} />
 
-          <NavigationScrollbars fillContainer>
-            <View.Content>
-              <FlexColumn>
-                <SettingsHeader>
-                  <HeaderTitle>{title}</HeaderTitle>
-                  <HeaderSubTitle>{subtitle}</HeaderSubTitle>
-                </SettingsHeader>
-
-                {id !== undefined && method === undefined ? (
-                  <span>Failed to open method</span>
-                ) : (
-                  <NamedProxyForm proxy={method} onSave={onSave} onCancel={pop}>
+          {id !== undefined && method === undefined ? (
+            <View.Container horizontalMargin="medium">Failed to open method</View.Container>
+          ) : (
+            <NamedProxyForm proxy={method} onSave={onSave} onCancel={pop}>
+              <NavigationScrollbars fillContainer>
+                <View.Content>
+                  <View.Container horizontalMargin="medium" flexDirection="column">
+                    <SettingsHeader>
+                      <HeaderTitle>{title}</HeaderTitle>
+                      <HeaderSubTitle>{subtitle}</HeaderSubTitle>
+                    </SettingsHeader>
                     <ProxyFormNameField
                       rowProps={{
                         errorMessage: messages.pgettext(
@@ -144,21 +142,21 @@ function AccessMethodForm() {
                       inputProps={{ validate: onValidate }}
                     />
                     <ProxyFormInner />
-                    <ProxyFormButtons />
-                  </NamedProxyForm>
-                )}
+                  </View.Container>
+                </View.Content>
+              </NavigationScrollbars>
+              <ProxyFormButtons />
+            </NamedProxyForm>
+          )}
 
-                <TestingDialog
-                  name={updatedMethod?.name ?? ''}
-                  newMethod={id === undefined}
-                  testing={testing}
-                  testResult={testResult}
-                  cancel={resetTestResult}
-                  save={handleDialogSave}
-                />
-              </FlexColumn>
-            </View.Content>
-          </NavigationScrollbars>
+          <TestingDialog
+            name={updatedMethod?.name ?? ''}
+            newMethod={id === undefined}
+            testing={testing}
+            testResult={testResult}
+            cancel={resetTestResult}
+            save={handleDialogSave}
+          />
         </NavigationContainer>
       </BackAction>
     </View>

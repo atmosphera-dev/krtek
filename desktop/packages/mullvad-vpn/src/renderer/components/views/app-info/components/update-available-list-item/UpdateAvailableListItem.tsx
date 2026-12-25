@@ -1,7 +1,5 @@
-import styled from 'styled-components';
-
 import { messages } from '../../../../../../shared/gettext';
-import { Flex, Icon } from '../../../../../lib/components';
+import { Flex } from '../../../../../lib/components';
 import { Dot } from '../../../../../lib/components/dot';
 import { ListItem, ListItemProps } from '../../../../../lib/components/list-item';
 import { useVersionSuggestedUpgrade } from '../../../../../redux/hooks';
@@ -9,10 +7,6 @@ import { isPlatform } from '../../../../../utils';
 import { useHandleClick } from './hooks';
 
 export type UpdateAvailableListItemProps = Omit<ListItemProps, 'children'>;
-
-const StyledText = styled(ListItem.Item.Text)`
-  margin-top: -4px;
-`;
 
 export function UpdateAvailableListItem(props: UpdateAvailableListItemProps) {
   const { suggestedUpgrade } = useVersionSuggestedUpgrade();
@@ -31,11 +25,11 @@ export function UpdateAvailableListItem(props: UpdateAvailableListItemProps) {
                 messages.pgettext('app-info-view', 'Update available')
               }
             </ListItem.Item.Label>
-            <StyledText variant="footnoteMini">{suggestedUpgrade?.version}</StyledText>
+            <ListItem.Item.Text>{suggestedUpgrade?.version}</ListItem.Item.Text>
           </Flex>
           <ListItem.Item.ActionGroup>
             <Dot variant="warning" size="small" />
-            <Icon icon={isLinux ? 'external' : 'chevron-right'} />
+            <ListItem.Item.Icon icon={isLinux ? 'external' : 'chevron-right'} />
           </ListItem.Item.ActionGroup>
         </ListItem.Item>
       </ListItem.Trigger>

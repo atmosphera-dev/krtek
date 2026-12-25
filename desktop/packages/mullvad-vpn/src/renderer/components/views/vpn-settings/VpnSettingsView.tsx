@@ -42,7 +42,7 @@ export function VpnSettingsView() {
                 <FlexColumn gap="medium">
                   <AutoStartSetting />
 
-                  <FlexColumn gap="small">
+                  <FlexColumn gap="medium">
                     <DnsBlockerSettings position="solo" />
                     <CustomDnsSettings position="solo" />
                   </FlexColumn>

@@ -16,22 +16,22 @@ export const StyledSearchContainer = styled.div({
 export const StyledSearchInput = styled.input.attrs({ type: 'text' })({
   ...normalText,
   flex: 1,
-  border: 'none',
-  borderRadius: '4px',
-  padding: '9px 38px',
+  border: `1px solid ${colors.edge}`,
+  borderRadius: '16px',
+  height: '48px',
+  padding: '9px 42px',
   margin: 0,
   lineHeight: '24px',
-  color: colors.whiteAlpha60,
-  backgroundColor: colors.whiteOnDarkBlue10,
+  color: colors.white,
+  backgroundColor: colors.panel,
   '&&::placeholder': {
     color: colors.whiteOnDarkBlue60,
   },
   '&&:focus': {
-    color: colors.blue,
-    backgroundColor: colors.white,
+    outline: `2px solid ${colors.hatYellow}`,
+    outlineOffset: '-2px',
   },
   '&&:disabled': {
-    backgroundColor: colors.whiteOnDarkBlue5,
     '&&::placeholder': {
       color: colors.whiteAlpha20,
     },
@@ -42,7 +42,7 @@ export const StyledClearButton = styled(IconButton)({
   position: 'absolute',
   top: '50%',
   transform: 'translateY(-50%)',
-  right: '9px',
+  right: '14px',
 });
 
 export const StyledClearIcon = styled(Icon)({
@@ -56,10 +56,7 @@ export const StyledSearchIcon = styled(Icon)({
   position: 'absolute',
   top: '50%',
   transform: 'translateY(-50%)',
-  left: '8px',
-  [`${StyledSearchInput}:focus ~ &&`]: {
-    backgroundColor: colors.blue,
-  },
+  left: '14px',
   [`${StyledSearchInput}:disabled ~ &&`]: {
     backgroundColor: colors.whiteAlpha20,
   },

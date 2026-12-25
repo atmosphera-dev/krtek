@@ -25,7 +25,7 @@ export const StyledListItemOptionTrigger = styled.li<{ $disabled?: boolean }>`
       return css`
         &&:hover {
           ${StyledListboxOptionItem} {
-            background-color: ${colors.whiteOnBlue10};
+            background-color: var(--hover-color);
           }
         }
 

@@ -9,7 +9,7 @@ export const StyledTextFieldIcon = styled(Icon)`
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  left: ${spacings.small};
+  left: ${spacings.medium};
 `;
 
 export const TextFieldIcon = (props: TextFieldIconProps) => {

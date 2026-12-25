@@ -68,9 +68,7 @@ function LinuxSettingsInner() {
             <Spinner size="big" />
           </Flex>
         )}
-        <Flex margin={{ horizontal: 'medium', bottom: 'large' }}>
-          <OpenFilePickerButton />
-        </Flex>
+        <OpenFilePickerButton />
       </FlexColumn>
       <LaunchErrorDialog />
       <UnsupportedDialog />
