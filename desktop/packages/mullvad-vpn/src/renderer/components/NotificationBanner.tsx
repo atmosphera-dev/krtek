@@ -1,5 +1,3 @@
-import { motion } from 'motion/react';
-import React from 'react';
 import styled from 'styled-components';
 
 import { messages } from '../../shared/gettext';
@@ -7,25 +5,8 @@ import { InAppNotificationIndicatorType } from '../../shared/notifications/notif
 import { IconButton } from '../lib/components';
 import { colors } from '../lib/foundations';
 import { useExclusiveTask } from '../lib/hooks/use-exclusive-task';
-import { tinyText } from './common-styles';
 
-const NOTIFICATION_AREA_ID = 'notification-area';
-
-export const NotificationTitle = styled.span(tinyText, {
-  color: colors.white,
-});
-
-export const NotificationSubtitleText = styled.span(tinyText, {
-  color: colors.whiteAlpha60,
-});
-
-interface INotificationSubtitleProps {
-  children?: React.ReactNode;
-}
-
-export function NotificationSubtitle(props: INotificationSubtitleProps) {
-  return React.Children.count(props.children) > 0 ? <NotificationSubtitleText {...props} /> : null;
-}
+export const NOTIFICATION_AREA_ID = 'notification-area';
 
 interface NotificationActionProps {
   onClick: () => Promise<void>;
@@ -71,13 +52,6 @@ export function NotificationCloseAction(props: NotificationActionProps) {
   );
 }
 
-export const NotificationContent = styled.div.attrs({ id: NOTIFICATION_AREA_ID })({
-  display: 'flex',
-  flexDirection: 'column',
-  flex: 1,
-  paddingRight: '4px',
-});
-
 export const NotificationActions = styled.div({
   display: 'flex',
   flex: 0,
@@ -99,46 +73,7 @@ export const NotificationIndicator = styled.div<INotificationIndicatorProps>((pr
   width: '10px',
   height: '10px',
   borderRadius: '5px',
-  marginTop: '4px',
-  marginRight: '8px',
   backgroundColor: props.$type
     ? notificationIndicatorTypeColorMap[props.$type]
     : colors.transparent,
 }));
-
-const Collapsible = styled(motion.div)({
-  display: 'flex',
-  flexDirection: 'column',
-  justifyContent: 'flex-start',
-  translateY: '0%',
-  backgroundColor: colors.darkerBlue50,
-  overflow: 'hidden',
-});
-
-const Content = styled.section({
-  display: 'flex',
-  flexDirection: 'row',
-  padding: '8px 12px 8px 16px',
-  height: 'fit-content',
-});
-
-interface INotificationBannerProps {
-  children?: React.ReactNode; // Array<NotificationContent | NotificationActions>,
-  className?: string;
-  animateIn: boolean;
-}
-
-export function NotificationBanner({ className, children, animateIn }: INotificationBannerProps) {
-  const translateYInitial = animateIn ? '-100%' : '0%';
-
-  return (
-    <Collapsible
-      animate={{ translateY: '0%' }}
-      className={className}
-      exit={{ translateY: '-100%' }}
-      initial={{ translateY: translateYInitial }}
-      transition={{ duration: 0.25 }}>
-      <Content>{children}</Content>
-    </Collapsible>
-  );
-}

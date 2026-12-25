@@ -7,20 +7,46 @@ use std::{
     net::{IpAddr, SocketAddr},
     time::Duration,
 };
-use talpid_tunnel::packet_attachment::{AttachmentBroker, MullvadCarrierAdmission};
+use talpid_tunnel::{
+    packet_attachment::{AttachmentBroker, MullvadCarrierAdmission},
+    tun_provider::transport::LOCAL_ONLY_MTU,
+};
 use talpid_types::relay_flow::RelaySources;
+
+/// The largest packet a common Internet path carries.
+const DIRECT_PATH_MTU: u16 = 1500;
+
+/// Outer IP, UDP and WireGuard data headers around one Home packet.
+fn overhead(endpoint_is_ipv6: bool) -> u16 {
+    if endpoint_is_ipv6 { 80 } else { 60 }
+}
+
+/// Only AmneziaWG padding (`s4`) lowers the MTU of a direct connection. Plain WireGuard keeps
+/// the configured value.
+pub(super) fn effective_direct_mtu(
+    endpoint_is_ipv6: bool,
+    configured_mtu: Option<u16>,
+    s4: Option<u16>,
+) -> u16 {
+    let wanted = configured_mtu.unwrap_or(LOCAL_ONLY_MTU);
+    s4.map_or(wanted, |s4| {
+        wanted.min((DIRECT_PATH_MTU - overhead(endpoint_is_ipv6)).saturating_sub(s4))
+    })
+}
 
 pub(super) fn effective_nested_mtu(
     mullvad_mtu: u16,
     endpoint_is_ipv6: bool,
     configured_mtu: Option<u16>,
+    s4: u16,
 ) -> u16 {
-    let overhead = if endpoint_is_ipv6 { 80 } else { 60 };
-    let budget = mullvad_mtu.saturating_sub(overhead);
+    let budget = mullvad_mtu
+        .saturating_sub(overhead(endpoint_is_ipv6))
+        .saturating_sub(s4);
     configured_mtu.map_or(budget, |configured| configured.min(budget))
 }
 
-pub(super) fn nested_assigned_sources(mut assigned: RelaySources, mtu: u16) -> RelaySources {
+pub(super) fn assigned_sources_for_mtu(mut assigned: RelaySources, mtu: u16) -> RelaySources {
     if mtu < 1280 {
         assigned.ipv6 = None;
     }
@@ -184,23 +210,36 @@ mod tests {
 
     #[test]
     fn home_nested_mtu_reserves_both_outer_header_sizes() {
-        assert_eq!(effective_nested_mtu(1380, false, None), 1320);
-        assert_eq!(effective_nested_mtu(1380, true, None), 1300);
-        assert_eq!(effective_nested_mtu(1380, false, Some(1280)), 1280);
-        assert_eq!(effective_nested_mtu(1380, false, Some(1420)), 1320);
-        assert_eq!(effective_nested_mtu(1380, true, Some(1420)), 1300);
-        assert_eq!(effective_nested_mtu(1350, true, None), 1270);
-        assert_eq!(effective_nested_mtu(40, true, None), 0);
+        assert_eq!(effective_nested_mtu(1380, false, None, 0), 1320);
+        assert_eq!(effective_nested_mtu(1380, true, None, 0), 1300);
+        assert_eq!(effective_nested_mtu(1380, false, Some(1280), 0), 1280);
+        assert_eq!(effective_nested_mtu(1380, false, Some(1420), 0), 1320);
+        assert_eq!(effective_nested_mtu(1380, true, Some(1420), 0), 1300);
+        assert_eq!(effective_nested_mtu(1350, true, None, 0), 1270);
+        assert_eq!(effective_nested_mtu(40, true, None, 0), 0);
+        assert_eq!(effective_nested_mtu(1380, true, None, 12), 1288);
+        assert_eq!(effective_nested_mtu(1380, true, None, 1301), 0);
+    }
+
+    #[test]
+    fn home_direct_mtu_reserves_s4_only_for_amnezia() {
+        assert_eq!(effective_direct_mtu(false, Some(1420), None), 1420);
+        assert_eq!(effective_direct_mtu(true, None, None), 1280);
+        assert_eq!(effective_direct_mtu(false, Some(1420), Some(60)), 1380);
+        assert_eq!(effective_direct_mtu(true, Some(1420), Some(60)), 1360);
+        assert_eq!(effective_direct_mtu(false, None, Some(60)), 1280);
+        assert_eq!(effective_direct_mtu(false, None, Some(844)), 596);
+        assert_eq!(effective_direct_mtu(true, None, Some(844)), 576);
     }
 
     #[test]
     fn home_nested_sources_keep_only_families_the_mtu_supports() {
         let assigned = dual_stack();
-        assert_eq!(nested_assigned_sources(assigned, 1280), assigned);
-        let only_v4 = nested_assigned_sources(assigned, 1270);
+        assert_eq!(assigned_sources_for_mtu(assigned, 1280), assigned);
+        let only_v4 = assigned_sources_for_mtu(assigned, 1270);
         assert_eq!(only_v4.ipv4, assigned.ipv4);
         assert_eq!(only_v4.ipv6, None);
-        let no_sources = nested_assigned_sources(assigned, 575);
+        let no_sources = assigned_sources_for_mtu(assigned, 575);
         assert_eq!((no_sources.ipv4, no_sources.ipv6), (None, None));
     }
 

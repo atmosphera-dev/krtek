@@ -3,6 +3,7 @@ package net.mullvad.mullvadvpn.test.common.page
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
+import net.mullvad.mullvadvpn.lib.ui.tag.GEOLOCATION_ITEM_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.HOP_SELECTOR_ENTRY_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_LIST_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_MENU_BUTTON_TEST_TAG
@@ -18,6 +19,18 @@ class SelectLocationPage internal constructor() : Page() {
     fun scrollUntilText(text: String, direction: Direction = Direction.DOWN) {
         val scrollView2 = uiDevice.findObjectWithTimeout(By.res(SELECT_LOCATION_LIST_TEST_TAG))
         scrollView2.scrollUntil(direction, Until.hasObject(By.text(text)))
+    }
+
+    /** Selects a country: its row only expands it, the row for any location in it selects it. */
+    fun clickCountry(country: String) {
+        uiDevice.findObjectWithTimeout(By.text(country)).click()
+        uiDevice
+            .findObjectWithTimeout(
+                By.res(GEOLOCATION_ITEM_TAG)
+                    .hasDescendant(By.text("Any location"))
+                    .hasDescendant(By.text(country))
+            )
+            .click()
     }
 
     fun clickMenuButton() {

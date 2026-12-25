@@ -8,6 +8,7 @@ import { useBoolean, useEffectEvent } from '../../lib/utility-hooks';
 import { AriaInput } from '../AriaGroup';
 import { smallNormalText } from '../common-styles';
 import CustomScrollbars from '../CustomScrollbars';
+import { BackAction } from '../keyboard-navigation';
 
 export interface SettingsSelectItem<T extends string> {
   value: T;
@@ -148,37 +149,39 @@ export function SettingsSelect<T extends string>(props: SettingsSelectProps<T>) 
   }, [value]);
 
   return (
-    <AriaInput>
-      <StyledSelect onBlur={closeDropdown} onKeyDown={onKeyDown} role="listbox">
-        <StyledSelectedContainer data-testid={props['data-testid']} onClick={toggleDropdown}>
-          <StyledSelectedContainerInner>
-            <StyledSelectedText>
-              {props.items.find((item) => item.value === value)?.label ?? ''}
-            </StyledSelectedText>
-            <StyledChevron color="whiteAlpha60" icon="chevron-down" />
-          </StyledSelectedContainerInner>
-          <StyledInvisibleItems>
-            {props.items.map((item) => (
-              <StyledInvisibleItemsInner key={item.label}>{item.label}</StyledInvisibleItemsInner>
-            ))}
-          </StyledInvisibleItems>
-        </StyledSelectedContainer>
-        {dropdownVisible && (
-          <StyledItems $direction={props.direction ?? 'down'}>
-            <CustomScrollbars>
+    <BackAction disabled={!dropdownVisible} action={closeDropdown}>
+      <AriaInput>
+        <StyledSelect onBlur={closeDropdown} onKeyDown={onKeyDown} role="listbox">
+          <StyledSelectedContainer data-testid={props['data-testid']} onClick={toggleDropdown}>
+            <StyledSelectedContainerInner>
+              <StyledSelectedText>
+                {props.items.find((item) => item.value === value)?.label ?? ''}
+              </StyledSelectedText>
+              <StyledChevron color="whiteAlpha60" icon="chevron-down" />
+            </StyledSelectedContainerInner>
+            <StyledInvisibleItems>
               {props.items.map((item) => (
-                <Item
-                  key={item.value}
-                  item={item}
-                  selected={item.value === value}
-                  onSelect={onSelect}
-                />
+                <StyledInvisibleItemsInner key={item.label}>{item.label}</StyledInvisibleItemsInner>
               ))}
-            </CustomScrollbars>
-          </StyledItems>
-        )}
-      </StyledSelect>
-    </AriaInput>
+            </StyledInvisibleItems>
+          </StyledSelectedContainer>
+          {dropdownVisible && (
+            <StyledItems $direction={props.direction ?? 'down'}>
+              <CustomScrollbars>
+                {props.items.map((item) => (
+                  <Item
+                    key={item.value}
+                    item={item}
+                    selected={item.value === value}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </CustomScrollbars>
+            </StyledItems>
+          )}
+        </StyledSelect>
+      </AriaInput>
+    </BackAction>
   );
 }
 

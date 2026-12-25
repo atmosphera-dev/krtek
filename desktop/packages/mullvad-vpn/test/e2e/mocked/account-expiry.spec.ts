@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
 import { RoutesObjectModel } from '../route-object-models';
@@ -39,11 +39,24 @@ test.describe('Account expiry', () => {
     await page.clock.install({ time: START_DATE });
   });
 
+  // Running out of time is a notice. The main screen stays, because WireGuard still works.
+  const expectOutOfTime = async () => {
+    await expect(routes.main.getAccountNoticeTitle()).toHaveText('Out of time');
+    await expect(routes.main.selectors.mullvadSwitch()).toBeDisabled();
+    await routes.main.waitForRoute();
+  };
+
+  const expectTimeLeft = async () => {
+    await expect(routes.main.getAccountNoticeTitle()).not.toBeVisible();
+    await expect(routes.main.selectors.mullvadSwitch()).toBeEnabled();
+    await routes.main.waitForRoute();
+  };
+
   test('Should expire', async () => {
     await util.ipc.account[''].notify(CLOSE_TO_EXPIRY_EXPIRY);
     await routes.main.waitForRoute();
     await page.clock.fastForward(CLOSE_TO_EXPIRY_DIFF + 1);
-    await routes.expired.waitForRoute();
+    await expectOutOfTime();
   });
 
   // These tests verify that the renderer process will handle receiving the same expiry as
@@ -58,10 +71,10 @@ test.describe('Account expiry', () => {
       await page.clock.setSystemTime('2025-04-03T14:00:00');
       await util.ipc.account[''].notify(expiry);
 
-      await routes.expired.waitForRoute();
+      await expectOutOfTime();
       await page.clock.setSystemTime('2025-01-01T12:00');
       await util.ipc.account[''].notify(expiry);
-      await routes.main.waitForRoute();
+      await expectTimeLeft();
     });
 
     test('Should move clock forward', async () => {
@@ -72,10 +85,10 @@ test.describe('Account expiry', () => {
       await page.clock.setSystemTime('2025-04-03T12:00:00');
       await util.ipc.account[''].notify(expiry);
 
-      await routes.main.waitForRoute();
+      await expectTimeLeft();
       await page.clock.setSystemTime('2025-04-04T12:00');
       await util.ipc.account[''].notify(expiry);
-      await routes.expired.waitForRoute();
+      await expectOutOfTime();
     });
   });
 
@@ -129,7 +142,8 @@ test.describe('Account expiry', () => {
   test.describe('Has expired', () => {
     test.beforeEach(async () => {
       await util.ipc.account[''].notify(PASSED_EXPIRY);
-      await routes.expired.waitForRoute();
+      await expectOutOfTime();
+      await routes.main.gotoAddTime();
     });
 
     addTimeTests(false);
@@ -142,7 +156,7 @@ test.describe('Account expiry', () => {
         deviceState: { type: 'logged out' },
       });
 
-      await routes.login.waitForRoute();
+      await routes.main.gotoLogin();
     };
 
     test.beforeEach(async () => {

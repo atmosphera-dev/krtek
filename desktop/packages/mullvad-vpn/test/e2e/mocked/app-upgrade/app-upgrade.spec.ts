@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { Page } from 'playwright';
+import { Locator, Page } from 'playwright';
 
 import { RoutePath } from '../../../../src/shared/routes';
 import { MockedTestUtils, startMockedApp } from '../mocked-utils';
@@ -7,10 +7,12 @@ import {
   createAppUpgradeEventIpcHelper,
   createHelpers,
   createSelectors,
+  getUpgradePage,
   mockData,
 } from './helpers';
 
 let page: Page;
+let upgradePage: Locator;
 let util: MockedTestUtils;
 let helpers: ReturnType<typeof createHelpers>;
 let upgradeEventIpc: ReturnType<typeof createAppUpgradeEventIpcHelper>;
@@ -27,6 +29,7 @@ test.describe('App upgrade', () => {
     helpers = createHelpers(page, util);
     upgradeEventIpc = createAppUpgradeEventIpcHelper(util);
     selectors = createSelectors(page);
+    upgradePage = getUpgradePage(page);
 
     await util.expectRoute(RoutePath.main);
 
@@ -66,7 +69,7 @@ test.describe('App upgrade', () => {
     test.afterAll(() => restart());
 
     test('Should display new version number as heading', async () => {
-      const headingText = await page
+      const headingText = await upgradePage
         .getByRole('heading', {
           name: 'Version',
         })
@@ -75,11 +78,11 @@ test.describe('App upgrade', () => {
     });
 
     test('Should display new version changelog', async () => {
-      const changelogList = page.getByRole('list');
+      const changelogList = upgradePage.getByRole('list');
       const changelogListText = await changelogList.textContent();
       expect(changelogListText).toEqual(mockData.changelog.join(''));
 
-      const changelogListItems = page.getByRole('listitem');
+      const changelogListItems = upgradePage.getByRole('listitem');
       const changelogListItemsCount = await changelogListItems.count();
       expect(changelogListItemsCount).toBe(mockData.changelog.length);
     });
@@ -95,8 +98,8 @@ test.describe('App upgrade', () => {
     });
 
     test('Should show indeterminate download progress after upgrade started', async () => {
-      await expect(page.getByText('Downloading...')).toBeVisible();
-      await expect(page.getByText('Starting download...')).toBeVisible();
+      await expect(upgradePage.getByText('Downloading...')).toBeVisible();
+      await expect(upgradePage.getByText('Starting download...')).toBeVisible();
 
       await helpers.expectProgress(0, true);
     });
@@ -109,8 +112,8 @@ test.describe('App upgrade', () => {
         timeLeft: 120,
       });
 
-      await expect(page.getByText('Downloading from: cdn.mullvad.net')).toBeVisible();
-      await expect(page.getByText('About 2 minutes remaining...')).toBeVisible();
+      await expect(upgradePage.getByText('Downloading from: cdn.mullvad.net')).toBeVisible();
+      await expect(upgradePage.getByText('About 2 minutes remaining...')).toBeVisible();
 
       await helpers.expectProgress(mockedProgress, true);
     });
@@ -118,8 +121,8 @@ test.describe('App upgrade', () => {
     test('Should verify installer when download is complete', async () => {
       await upgradeEventIpc.send.appUpgradeEventVerifyingInstaller();
 
-      await expect(page.getByText('Verifying installer')).toBeVisible();
-      await expect(page.getByText('Download complete')).toBeVisible();
+      await expect(upgradePage.getByText('Verifying installer')).toBeVisible();
+      await expect(upgradePage.getByText('Download complete')).toBeVisible();
 
       await helpers.expectProgress(100);
     });
@@ -127,8 +130,8 @@ test.describe('App upgrade', () => {
     test('Should show that it has verified the installer when verification is complete', async () => {
       await upgradeEventIpc.send.appUpgradeEventVerifiedInstaller();
 
-      await expect(page.getByText('Verification successful!')).toBeVisible();
-      await expect(page.getByText('Download complete')).toBeVisible();
+      await expect(upgradePage.getByText('Verification successful!')).toBeVisible();
+      await expect(upgradePage.getByText('Download complete')).toBeVisible();
 
       await helpers.expectProgress(100);
     });
@@ -141,7 +144,7 @@ test.describe('App upgrade', () => {
       await util.ipc.app.upgradeError.notify('DOWNLOAD_FAILED');
 
       await expect(
-        page.getByText(
+        upgradePage.getByText(
           'Download failed, please check your connection/firewall and try again, or send a problem report.',
         ),
       ).toBeVisible();
@@ -158,8 +161,8 @@ test.describe('App upgrade', () => {
 
       await Promise.all([util.ipc.app.upgrade.expect(), retryButton.click()]);
 
-      await expect(page.getByText('Downloading...')).toBeVisible();
-      await expect(page.getByText('Starting download...')).toBeVisible();
+      await expect(upgradePage.getByText('Downloading...')).toBeVisible();
+      await expect(upgradePage.getByText('Starting download...')).toBeVisible();
 
       await helpers.expectProgress(0, true);
     });
@@ -187,7 +190,7 @@ test.describe('App upgrade', () => {
 
       const installUpdateButton = selectors.installButton();
 
-      await expect(page.getByText('Verification successful!')).toBeVisible();
+      await expect(upgradePage.getByText('Verification successful!')).toBeVisible();
       await expect(installUpdateButton).toBeVisible();
       await expect(installUpdateButton).toBeEnabled();
     });
@@ -203,7 +206,9 @@ test.describe('App upgrade', () => {
       await expect(installUpdateButton).not.toBeVisible();
 
       await expect(
-        page.getByText('Could not open installer, please try again or send a problem report.'),
+        upgradePage.getByText(
+          'Could not open installer, please try again or send a problem report.',
+        ),
       ).toBeVisible();
       const retryButton = selectors.retryButton();
       await expect(retryButton).toBeVisible();
@@ -297,8 +302,8 @@ test.describe('App upgrade', () => {
     test('Should handle release being halted and resumed before upgrade started', async () => {
       await releaseHalt();
 
-      await expect(page.getByText('You are using the latest version')).toBeVisible();
-      await expect(page.getByText('Latest version: 2000.1')).toBeVisible();
+      await expect(upgradePage.getByText('You are using the latest version')).toBeVisible();
+      await expect(upgradePage.getByText('Latest version: 2000.1')).toBeVisible();
 
       const downloadAndLaunchInstallerButton = selectors.downloadAndLaunchInstallerButton();
       await expect(downloadAndLaunchInstallerButton).toBeVisible();
@@ -319,8 +324,8 @@ test.describe('App upgrade', () => {
 
       await releaseHalt();
 
-      await expect(page.getByText('You are using the latest version')).toBeVisible();
-      await expect(page.getByText('Latest version: 2000.1')).toBeVisible();
+      await expect(upgradePage.getByText('You are using the latest version')).toBeVisible();
+      await expect(upgradePage.getByText('Latest version: 2000.1')).toBeVisible();
 
       const downloadAndLaunchInstallerButton = selectors.downloadAndLaunchInstallerButton();
       await expect(downloadAndLaunchInstallerButton).toBeVisible();

@@ -1,17 +1,15 @@
-import { AnimatePresence } from 'motion/react';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 
 import { messages } from '../../shared/gettext';
 import log from '../../shared/logging';
 import {
   CloseToAccountExpiryNotificationProvider,
-  ConnectingNotificationProvider,
   ErrorNotificationProvider,
+  InAppNotification,
   InAppNotificationAction,
   InAppNotificationProvider,
   InconsistentVersionNotificationProvider,
   LockdownModeNotificationProvider,
-  ReconnectingNotificationProvider,
   UnsupportedVersionNotificationProvider,
 } from '../../shared/notifications';
 import { RoutePath } from '../../shared/routes';
@@ -34,29 +32,21 @@ import {
   UnsupportedWireGuardPortNotificationProvider,
 } from '../lib/notifications';
 import { AppUpgradeAvailableNotificationProvider } from '../lib/notifications/app-upgrade-available';
-import { useMounted } from '../lib/utility-hooks';
 import accountActions from '../redux/account/actions';
 import { convertEventTypeToStep } from '../redux/app-upgrade/helpers';
 import { useAppUpgradeError, useVersionSuggestedUpgrade } from '../redux/hooks';
 import { IReduxState, useSelector } from '../redux/store';
 import {
   NotificationActions,
-  NotificationBanner,
   NotificationCloseAction,
-  NotificationContent,
-  NotificationIndicator,
   NotificationOpenLinkAction,
-  NotificationTitle,
   NotificationTroubleshootDialogAction,
 } from './NotificationBanner';
-import { NotificationSubtitle } from './NotificationSubtitle';
 import { StatusDialog } from './status-dialog';
 
-interface IProps {
-  className?: string;
-}
-
-export default function NotificationArea(props: IProps) {
+// The most important of the app's own notifications. Where and how it is shown is up to the caller.
+// Connecting is not one of them, the main screen has its own notice for that.
+export function useInAppNotification(closeDialog: () => void): InAppNotification | undefined {
   const { showFullDiskAccessSettings } = useAppContext();
 
   const account = useSelector((state: IReduxState) => state.account);
@@ -88,13 +78,11 @@ export default function NotificationArea(props: IProps) {
     setDisplayedChangelog();
   }, [setDisplayedChangelog]);
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-
   const { setSplitTunnelingState } = useAppContext();
   const disableSplitTunneling = useCallback(async () => {
-    setIsModalOpen(false);
+    closeDialog();
     await setSplitTunnelingState(false);
-  }, [setSplitTunnelingState]);
+  }, [closeDialog, setSplitTunnelingState]);
 
   const updateDismissedForVersion = useSelector(
     (state) => state.settings.guiSettings.updateDismissedForVersion,
@@ -118,8 +106,18 @@ export default function NotificationArea(props: IProps) {
   const appUpgradeStep = convertEventTypeToStep(appUpgradeEventType);
 
   const notificationProviders: InAppNotificationProvider[] = [
-    new ConnectingNotificationProvider({ tunnelState }),
-    new ReconnectingNotificationProvider(tunnelState),
+    new UnsupportedWireGuardPortNotificationProvider({
+      connection,
+      obfuscationSettings,
+      allowedPortRanges,
+    }),
+    new ErrorNotificationProvider({
+      tunnelState,
+      hasExcludedApps,
+      showFullDiskAccessSettings,
+      disableSplitTunneling,
+      splitTunnelingSupported,
+    }),
     new LockdownModeNotificationProvider({
       tunnelState,
       lockdownModeSetting,
@@ -139,18 +137,6 @@ export default function NotificationArea(props: IProps) {
       appUpgradeStep,
       appUpgradeEventType,
       appUpgradeDownloadProgressValue,
-    }),
-    new UnsupportedWireGuardPortNotificationProvider({
-      connection,
-      obfuscationSettings,
-      allowedPortRanges,
-    }),
-    new ErrorNotificationProvider({
-      tunnelState,
-      hasExcludedApps,
-      showFullDiskAccessSettings,
-      disableSplitTunneling,
-      splitTunnelingSupported,
     }),
     new InconsistentVersionNotificationProvider({ consistent: version.consistent }),
     new UnsupportedVersionNotificationProvider(version),
@@ -196,43 +182,7 @@ export default function NotificationArea(props: IProps) {
     }
   }
 
-  // We only want to animate notifications after first mount,
-  // so as to prevent an animation from animating in when the
-  // app has just started.
-  const mounted = useMounted();
-  const isMounted = mounted();
-
-  return (
-    <AnimatePresence>
-      {notification && (
-        <NotificationBanner
-          animateIn={isMounted}
-          aria-hidden={!notification}
-          className={props.className}>
-          <NotificationIndicator
-            $type={notification.indicator}
-            data-testid="notificationIndicator"
-          />
-          <NotificationContent role="status" aria-live="polite">
-            <NotificationTitle data-testid="notificationTitle">
-              {notification.title}
-            </NotificationTitle>
-            <NotificationSubtitle
-              data-testid="notificationSubTitle"
-              subtitle={notification.subtitle}
-            />
-          </NotificationContent>
-          {notification.action && (
-            <NotificationActionWrapper
-              action={notification.action}
-              isModalOpen={isModalOpen}
-              setIsModalOpen={setIsModalOpen}
-            />
-          )}
-        </NotificationBanner>
-      )}
-    </AnimatePresence>
-  );
+  return notification;
 }
 
 interface NotificationActionWrapperProps {
@@ -241,7 +191,7 @@ interface NotificationActionWrapperProps {
   setIsModalOpen: (isOpen: boolean) => void;
 }
 
-function NotificationActionWrapper({
+export function NotificationActionWrapper({
   action,
   isModalOpen,
   setIsModalOpen,

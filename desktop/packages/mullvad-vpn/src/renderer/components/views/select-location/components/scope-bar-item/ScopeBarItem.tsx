@@ -9,7 +9,7 @@ const StyledScopeBarItem = styled.button<{ selected?: boolean }>(smallText, (pro
   flex: 1,
   flexBasis: 0,
   padding: '4px 8px',
-  color: colors.white,
+  color: props.selected ? colors.black : colors.white,
   textAlign: 'center',
   border: 'none',
   backgroundColor: props.selected ? colors.green : colors.transparent,

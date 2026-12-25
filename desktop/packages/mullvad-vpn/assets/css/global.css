@@ -8,6 +8,10 @@
 
 html {
   -webkit-font-smoothing: antialiased;
+  /* The look of the display font. Other fonts don't have these axes. */
+  font-variation-settings:
+    'SOFT' 100,
+    'WONK' 1;
   user-select: none;
   cursor: default;
   height: 100%;
@@ -53,12 +57,26 @@ button {
   }
 }
 
-::view-transition-image-pair(root) {
+/* Only the page is part of a transition, so that everything else stays usable while it slides in. */
+:root {
+  view-transition-name: none;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(page) {
+  animation: none;
+  overflow: clip;
+}
+
+::view-transition-image-pair(page) {
   isolation: auto;
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
+::view-transition-old(page),
+::view-transition-new(page) {
   animation: none;
   mix-blend-mode: normal;
   display: block;

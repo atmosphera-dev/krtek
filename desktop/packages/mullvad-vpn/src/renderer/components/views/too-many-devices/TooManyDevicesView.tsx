@@ -11,9 +11,9 @@ import { View } from '../../../lib/components/view';
 import { TransitionType, useHistory } from '../../../lib/history';
 import { IconBadge, IconBadgeProps } from '../../../lib/icon-badge';
 import { useSelector } from '../../../redux/store';
-import { AppMainHeader } from '../../app-main-header';
 import CustomScrollbars from '../../CustomScrollbars';
 import { DeviceList } from '../../device-list';
+import { BackAction } from '../../keyboard-navigation';
 
 const StyledCustomScrollbars = styled(CustomScrollbars)({
   flex: 1,
@@ -44,49 +44,48 @@ export function TooManyDevicesView() {
 
   return (
     <View backgroundColor="darkBlue">
-      <AppMainHeader>
-        <AppMainHeader.SettingsButton />
-      </AppMainHeader>
-      <StyledCustomScrollbars fillContainer>
-        <View.Content>
-          <FlexColumn gap="large">
-            <View.Container flexDirection="column" horizontalMargin="medium">
-              <Flex justifyContent="center" margin={{ top: 'large' }}>
-                <IconBadge key={imageSource} state={imageSource} />
-              </Flex>
-            </View.Container>
-            {devices !== undefined && (
-              <>
-                <View.Container flexDirection="column" horizontalMargin="medium" gap="large">
-                  <FlexColumn gap="small">
-                    <Text variant="titleLarge" data-testid="title">
-                      {title}
-                    </Text>
-                    <Text variant="labelTiny">{subtitle}</Text>
-                  </FlexColumn>
-                  <DeviceList devices={devices} />
-                </View.Container>
-              </>
-            )}
-
-            {devices !== undefined && (
-              <View.Container flexDirection="column" horizontalMargin="medium" gap="medium">
-                <Button color="success" onClick={continueLogin} disabled={continueButtonDisabled}>
-                  <Button.Text>
-                    {
-                      // TRANSLATORS: Button for continuing login process.
-                      messages.pgettext('device-management', 'Continue with login')
-                    }
-                  </Button.Text>
-                </Button>
-                <Button onClick={cancel}>
-                  <Button.Text>{messages.gettext('Back')}</Button.Text>
-                </Button>
+      <BackAction action={cancel}>
+        <StyledCustomScrollbars fillContainer>
+          <View.Content>
+            <FlexColumn gap="large">
+              <View.Container flexDirection="column" horizontalMargin="medium">
+                <Flex justifyContent="center" margin={{ top: 'large' }}>
+                  <IconBadge key={imageSource} state={imageSource} />
+                </Flex>
               </View.Container>
-            )}
-          </FlexColumn>
-        </View.Content>
-      </StyledCustomScrollbars>
+              {devices !== undefined && (
+                <>
+                  <View.Container flexDirection="column" horizontalMargin="medium" gap="large">
+                    <FlexColumn gap="small">
+                      <Text variant="titleLarge" data-testid="title">
+                        {title}
+                      </Text>
+                      <Text variant="labelTiny">{subtitle}</Text>
+                    </FlexColumn>
+                    <DeviceList devices={devices} />
+                  </View.Container>
+                </>
+              )}
+
+              {devices !== undefined && (
+                <View.Container flexDirection="column" horizontalMargin="medium" gap="medium">
+                  <Button color="success" onClick={continueLogin} disabled={continueButtonDisabled}>
+                    <Button.Text>
+                      {
+                        // TRANSLATORS: Button for continuing login process.
+                        messages.pgettext('device-management', 'Continue with login')
+                      }
+                    </Button.Text>
+                  </Button>
+                  <Button onClick={cancel}>
+                    <Button.Text>{messages.gettext('Back')}</Button.Text>
+                  </Button>
+                </View.Container>
+              )}
+            </FlexColumn>
+          </View.Content>
+        </StyledCustomScrollbars>
+      </BackAction>
     </View>
   );
 }

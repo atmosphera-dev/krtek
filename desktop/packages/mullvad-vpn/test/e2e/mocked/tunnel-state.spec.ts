@@ -97,7 +97,7 @@ test.describe('Connection states', () => {
     });
 
     test('App should show both IPv4 and IPv6 out address', async () => {
-      await routes.main.expandConnectionPanel();
+      await routes.main.gotoConnectionDetails();
 
       const outIps = routes.main.getOutIps();
       await expect(outIps).toHaveCount(2);

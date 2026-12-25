@@ -1,9 +1,6 @@
-import { useContext } from 'react';
-
 import { NavigationHeader, NavigationHeaderProps } from '../../lib/components';
 import { InitialFocus } from '../initial-focus';
-import { NavigationScrollContext } from '../NavigationContainer';
-import { AppNavigationHeaderBackButton, AppNavigationHeaderInfo } from './components';
+import { AppNavigationHeaderInfo } from './components';
 
 export interface NavigationBarProps extends NavigationHeaderProps {
   title: string;
@@ -11,10 +8,8 @@ export interface NavigationBarProps extends NavigationHeaderProps {
 }
 
 const AppNavigationHeader = ({ title, children, ...props }: NavigationBarProps) => {
-  const { showsBarTitle } = useContext(NavigationScrollContext);
   return (
-    <NavigationHeader titleVisible={showsBarTitle} {...props}>
-      <AppNavigationHeaderBackButton />
+    <NavigationHeader titleVisible {...props}>
       <InitialFocus>
         <NavigationHeader.Title>{title}</NavigationHeader.Title>
       </InitialFocus>

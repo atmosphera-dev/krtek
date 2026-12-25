@@ -51,7 +51,7 @@ export function useViewTransitions(onTransition?: () => void): Location<Location
 
   const transitionToView = useEffectEvent(
     (location: Location<LocationState>, transition: TransitionType) => {
-      const runTransitionToView = () => {
+      const runTransitionToView = ({ location, transition }: QueueItem) => {
         if (getReduceMotion()) {
           updateView(location);
           setTimeout(() => onTransitionEnd(location));
@@ -70,14 +70,14 @@ export function useViewTransitions(onTransition?: () => void): Location<Location
           delete queuedLocationRef.current;
 
           if (queueLocation) {
-            runTransitionToView();
+            runTransitionToView(queueLocation);
           } else {
             onTransitionEnd?.(location);
           }
         });
       };
 
-      runTransitionToView();
+      runTransitionToView({ location, transition });
     },
   );
 
@@ -100,6 +100,7 @@ export function useViewTransitions(onTransition?: () => void): Location<Location
   return currentLocation;
 }
 
+// Only the page in the right column moves. The left column is the live one all the time.
 function animateNavigation(transition: TransitionType) {
   const oldInFront = transition === TransitionType.dismiss || transition === TransitionType.pop;
   const oldZIndex = oldInFront ? 2 : 0;
@@ -112,7 +113,7 @@ function animateNavigation(transition: TransitionType) {
     {
       duration: TRANSITION_DURATION,
       easing: 'ease-in-out',
-      pseudoElement: '::view-transition-old(root)',
+      pseudoElement: '::view-transition-old(page)',
     },
   );
   document.documentElement.animate(
@@ -120,7 +121,7 @@ function animateNavigation(transition: TransitionType) {
     {
       duration: TRANSITION_DURATION,
       easing: 'ease-in-out',
-      pseudoElement: '::view-transition-new(root)',
+      pseudoElement: '::view-transition-new(page)',
     },
   );
 }

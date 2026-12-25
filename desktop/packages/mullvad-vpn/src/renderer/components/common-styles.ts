@@ -1,13 +1,13 @@
 import React from 'react';
 
-import { colors, spacings } from '../lib/foundations';
+import { colors, FontFamilies, spacings } from '../lib/foundations';
 
 export const openSans: React.CSSProperties = {
-  fontFamily: 'Open Sans',
+  fontFamily: FontFamilies.openSans,
 };
 
 export const sourceSansPro: React.CSSProperties = {
-  fontFamily: '"Source Sans Pro", "Noto Sans Myanmar", "Noto Sans Thai", sans-serif',
+  fontFamily: FontFamilies.sourceSansPro,
 };
 
 export const tinyText = {
@@ -49,16 +49,16 @@ export const buttonText = {
 };
 
 export const bigText = {
-  ...sourceSansPro,
+  fontFamily: FontFamilies.display,
   fontSize: '24px',
-  fontWeight: 700,
+  fontWeight: 600,
   lineHeight: '28px',
 };
 
 export const hugeText = {
-  ...sourceSansPro,
+  fontFamily: FontFamilies.display,
   fontSize: '32px',
-  fontWeight: 700,
+  fontWeight: 600,
   lineHeight: '34px',
   color: colors.white,
 };

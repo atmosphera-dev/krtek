@@ -34,13 +34,13 @@ const styles = {
     success: {
       color: colors.green,
       hover: colors.green80,
-      pressed: colors.green40,
+      pressed: colors.green80,
       disabled: colors.green40,
     },
     destructive: {
       color: colors.red,
       hover: colors.red80,
-      pressed: colors.red40,
+      pressed: colors.red80,
       disabled: colors.red40,
     },
   },
@@ -101,6 +101,21 @@ export const StyledButton = styled.button<StyledButtonProps>`
       @media (prefers-reduced-motion: no-preference) {
         transition: ${backgroundOrBorderColor} var(--transition-duration) ease;
       }
+
+      // Yellow and pink buttons are light, so what is on them is black.
+      ${() => {
+        if ($variant === 'primary' && $color !== 'neutral') {
+          return css`
+            &:not(:disabled) ${StyledButtonText} {
+              color: ${colors.black};
+            }
+            &:not(:disabled) ${StyledButtonIcon} {
+              background-color: ${colors.black};
+            }
+          `;
+        }
+        return null;
+      }}
 
       &:not(:disabled):hover {
         --transition-duration: 0s;
