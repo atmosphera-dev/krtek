@@ -10,13 +10,7 @@ import { defaultWindowSize, minWindowSize } from '../../../../src/shared/window-
 import { RoutesObjectModel } from '../../route-object-models';
 import { createHelpers, MainLayoutHelpers } from '../main-layout/helpers';
 import { MockedTestUtils, startMockedApp } from '../mocked-utils';
-import {
-  createScreens,
-  devices,
-  findLayoutProblems,
-  Screen,
-  walkWithKeyboard,
-} from './helpers';
+import { createScreens, devices, findLayoutProblems, Screen, walkWithKeyboard } from './helpers';
 
 // Mullvad's screens in the right column. Set CAPTURE_DIR to also save a picture of each of them.
 
@@ -96,7 +90,7 @@ test.describe('Inherited screens', () => {
     const problems: Record<string, string[]> = {};
     for (const screen of screens) {
       await screen.open();
-      const { reached, problems: found } = await walkWithKeyboard(page);
+      const { reached, problems: found } = await walkWithKeyboard(page, helpers.waitForTransitions);
       // The changelog is only text.
       if (reached.length === 0 && screen.name !== 'changelog') {
         found.push('no control can be reached');
@@ -155,6 +149,11 @@ test.describe('Inherited screens with settings', () => {
     await routes.selectLocation.toggleAccordion('Sweden');
     await routes.selectLocation.toggleAccordion('Gothenburg');
     await expectToFit('select-location-expanded');
+
+    await page.getByRole('button', { name: 'Open select location menu' }).click();
+    await expect(page.getByText('Multihop mode')).toBeVisible();
+    await expectToFit('select-location-menu');
+    await page.keyboard.press('Escape');
   });
 
   test('Should fit custom DNS servers and content blockers', async () => {
@@ -164,9 +163,9 @@ test.describe('Inherited screens with settings', () => {
     await setSettings(settings);
 
     await open('vpn-settings');
-    await page.getByText('DNS content blockers', { exact: true }).scrollIntoViewIfNeeded();
-    await page.getByText('Use custom DNS server', { exact: true }).last().scrollIntoViewIfNeeded();
-    await expect(page.getByText('2001:db8:1234:5678::5353').first()).toBeVisible();
+    const lastServer = page.getByRole('button', { name: '2001:db8:1234:5678::5353' });
+    await expect(lastServer).toBeVisible();
+    await lastServer.scrollIntoViewIfNeeded();
     await expectToFit('vpn-settings-custom-dns');
   });
 
@@ -189,6 +188,13 @@ test.describe('Inherited screens with settings', () => {
     await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeVisible();
     await expectToFit('api-access-menu');
     await page.keyboard.press('Escape');
+
+    const information = page.getByTestId('access-method').getByLabel('More information');
+    await information.first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expectToFit('api-access-information');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).not.toBeVisible();
   });
 });
 

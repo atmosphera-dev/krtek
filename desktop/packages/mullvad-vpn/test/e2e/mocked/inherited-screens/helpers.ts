@@ -272,6 +272,12 @@ export const findLayoutProblems = (page: Page) =>
       problems.add('the buttons at the bottom are not on the screen');
     }
 
+    for (const popup of Array.from(document.querySelectorAll('dialog[open]'))) {
+      if (popup.scrollHeight > popup.clientHeight + 1 || popup.scrollWidth > popup.clientWidth + 1) {
+        problems.add(`the menu or dialog ${describe(popup)} is cut off`);
+      }
+    }
+
     if (contents < 2) {
       problems.add('the page is empty');
     }
@@ -313,12 +319,17 @@ const getFocusedControl = (page: Page): Promise<FocusedControl> =>
   });
 
 // Goes through the page with the Tab key only. Returns what can be reached and what is wrong with it.
-export const walkWithKeyboard = async (page: Page, maxControls = 80) => {
+export const walkWithKeyboard = async (
+  page: Page,
+  waitForTransitions: () => Promise<void>,
+  maxControls = 80,
+) => {
   const reached: string[] = [];
   const problems: string[] = [];
 
   for (let i = 0; i < maxControls; i++) {
     await page.keyboard.press('Tab');
+    await waitForTransitions();
     const { description, inPage, outlined, onScreen } = await getFocusedControl(page);
     if (inPage) {
       reached.push(description);
