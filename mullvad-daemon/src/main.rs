@@ -2,6 +2,8 @@ use std::{path::PathBuf, thread, time::Duration};
 
 #[cfg(not(windows))]
 use mullvad_daemon::cleanup_old_rpc_socket;
+#[cfg(target_os = "linux")]
+use mullvad_daemon::mullvad_service;
 use mullvad_daemon::{
     Daemon, DaemonCommandChannel, DaemonConfig, exception_logging,
     logging::{self, LogLocation},
@@ -25,6 +27,12 @@ mod system_service;
 const EARLY_BOOT_LOG_FILENAME: &str = "early-boot-fw.log";
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    if mullvad_is_in_the_way(&cli::get_config().command) {
+        eprintln!("{}", mullvad_service::CONFLICT_MESSAGE);
+        std::process::exit(mullvad_service::CONFLICT_EXIT_CODE);
+    }
+
     let runtime = new_runtime();
     let exit_code = match runtime.block_on(run()) {
         Ok(_) => 0,
@@ -42,6 +50,19 @@ fn main() {
     log::debug!("Process exiting with code {exit_code}");
     runtime.shutdown_timeout(Duration::from_millis(100));
     std::process::exit(exit_code);
+}
+
+/// Both commands change the firewall, which must not happen to a running Mullvad VPN.
+#[cfg(target_os = "linux")]
+fn mullvad_is_in_the_way(command: &cli::Command) -> bool {
+    match command {
+        cli::Command::Daemon => mullvad_service::is_running(),
+        // Runs before any daemon. If Mullvad starts next, Krtek's daemon won't, and the early
+        // rules would only disturb Mullvad's.
+        cli::Command::InitializeEarlyBootFirewall => {
+            mullvad_service::is_running() || mullvad_service::starts_at_boot()
+        }
+    }
 }
 
 fn new_runtime() -> tokio::runtime::Runtime {

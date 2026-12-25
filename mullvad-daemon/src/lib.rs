@@ -31,6 +31,8 @@ pub mod logging;
 mod macos;
 pub mod management_interface;
 mod migrations;
+#[cfg(target_os = "linux")]
+pub mod mullvad_service;
 #[cfg(not(target_os = "android"))]
 pub mod rpc_uniqueness_check;
 pub mod runtime;

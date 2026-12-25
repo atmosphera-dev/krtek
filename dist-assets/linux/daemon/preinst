@@ -4,6 +4,7 @@ set -eu
 if which systemctl &> /dev/null && systemctl is-system-running | grep -vq offline &> /dev/null; then
     if systemctl status krtek-daemon &> /dev/null; then
         /opt/Krtek/resources/krtek-setup prepare-restart || true
+        touch /run/krtek-daemon-was-running
         systemctl stop krtek-daemon.service
         systemctl disable krtek-daemon.service
         systemctl disable krtek-early-boot-blocking.service || true

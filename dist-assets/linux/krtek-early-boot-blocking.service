@@ -15,6 +15,8 @@ After=local-fs.target
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/krtek-daemon -v --initialize-early-boot-firewall
+# Exit code 3: Mullvad VPN runs on this computer, so Krtek leaves the firewall alone
+SuccessExitStatus=3
 
 [Install]
 WantedBy=krtek-daemon.service

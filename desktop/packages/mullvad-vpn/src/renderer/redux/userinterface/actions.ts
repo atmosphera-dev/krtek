@@ -41,6 +41,11 @@ export interface ISetDaemonAllowed {
   daemonAllowed: boolean;
 }
 
+export interface ISetMullvadRunning {
+  type: 'SET_MULLVAD_RUNNING';
+  mullvadRunning: boolean;
+}
+
 export interface ISetChangelog {
   type: 'SET_CHANGELOG';
   changelog: IChangelog;
@@ -70,6 +75,7 @@ export type UserInterfaceAction =
   | ISetConnectedToDaemon
   | ISetDaemonStatus
   | ISetDaemonAllowed
+  | ISetMullvadRunning
   | ISetChangelog
   | ISetIsPerformingPostUpgrade
   | ISetSelectLocationView
@@ -132,6 +138,13 @@ function setDaemonAllowed(daemonAllowed: boolean): ISetDaemonAllowed {
   };
 }
 
+function setMullvadRunning(mullvadRunning: boolean): ISetMullvadRunning {
+  return {
+    type: 'SET_MULLVAD_RUNNING',
+    mullvadRunning,
+  };
+}
+
 function setChangelog(changelog: IChangelog): ISetChangelog {
   return {
     type: 'SET_CHANGELOG',
@@ -169,6 +182,7 @@ export default {
   setConnectedToDaemon,
   setDaemonStatus,
   setDaemonAllowed,
+  setMullvadRunning,
   setChangelog,
   setIsPerformingPostUpgrade,
   setSelectLocationView,

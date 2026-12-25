@@ -59,6 +59,7 @@ import {
   IpcInput,
   OLD_LOG_FILES,
 } from './logging';
+import { isMullvadRunning } from './mullvad-service';
 import NotificationController, {
   NotificationControllerDelegate,
   NotificationSender,
@@ -113,6 +114,7 @@ class ApplicationMain
   private beforeFirstDaemonConnection = true;
   private isPerformingPostUpgrade = false;
   private daemonAllowed?: boolean;
+  private mullvadRunning?: boolean;
   private quitInitiated = false;
 
   private linuxSplitTunneling?: typeof import('./linux-split-tunneling');
@@ -443,6 +445,7 @@ class ApplicationMain
     await this.loadSplitTunneling();
 
     this.connectToDaemon();
+    void this.checkMullvadService();
 
     if (process.platform === 'darwin') {
       await this.updateMacOsScrollbarVisibility();
@@ -772,6 +775,7 @@ class ApplicationMain
     if (process.platform === 'darwin') {
       void this.checkMacOsLaunchDaemon();
     }
+    void this.checkMullvadService();
   };
 
   private connectToDaemon() {
@@ -874,6 +878,7 @@ class ApplicationMain
       settings: this.settings.all,
       isPerformingPostUpgrade: this.isPerformingPostUpgrade,
       daemonAllowed: this.daemonAllowed,
+      mullvadRunning: this.mullvadRunning,
       deviceState: this.account.deviceState,
       relayList: this.relayList,
       currentVersion: this.version.currentVersion,
@@ -1140,6 +1145,12 @@ class ApplicationMain
 
   private shouldShowWindowOnStart(): boolean {
     return this.settings.gui.unpinnedWindow && !this.settings.gui.startMinimized;
+  }
+
+  // Krtek's daemon doesn't start while Mullvad VPN is running, and the user needs to know why.
+  private async checkMullvadService(): Promise<void> {
+    this.mullvadRunning = await isMullvadRunning();
+    IpcMainEventChannel.daemon.notifyMullvadRunning?.(this.mullvadRunning);
   }
 
   private checkMacOsLaunchDaemon(): Promise<void> {
