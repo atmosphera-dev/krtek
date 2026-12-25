@@ -69,12 +69,35 @@ data class HomeImportPreview(
     data class IgnoredDirective(val section: String, val key: String, val line: Int)
 }
 
-enum class HomeImportError {
-    InvalidInput,
-    InputTooLarge,
-    DocumentUnreadable,
-    PreviewExpired,
-    PolicyChanged,
-    Unavailable,
-    Unexpected,
+sealed interface HomeImportError {
+    data object InvalidInput : HomeImportError
+
+    /** [name] is the fixed name of a setting, never anything from the input. */
+    data class InvalidSetting(val name: String) : HomeImportError
+
+    data object InputTooLarge : HomeImportError
+
+    data object DocumentUnreadable : HomeImportError
+
+    data object LinkDamaged : HomeImportError
+
+    data object LinkFormatTooNew : HomeImportError
+
+    data object SubscriptionLink : HomeImportError
+
+    data object AdminLink : HomeImportError
+
+    data object UnsupportedProtocol : HomeImportError
+
+    data object SeveralConnections : HomeImportError
+
+    data object NoClientConfiguration : HomeImportError
+
+    data object PreviewExpired : HomeImportError
+
+    data object PolicyChanged : HomeImportError
+
+    data object Unavailable : HomeImportError
+
+    data object Unexpected : HomeImportError
 }
