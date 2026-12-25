@@ -2,9 +2,6 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-msgid "%(amount)d more..."
-msgstr ""
-
 msgid "%(duration)s was added, account paid until %(expiry)s."
 msgstr ""
 
@@ -95,13 +92,7 @@ msgstr ""
 msgid "Connected"
 msgstr ""
 
-msgid "CONNECTED"
-msgstr ""
-
 msgid "Connecting"
-msgstr ""
-
-msgid "CONNECTING..."
 msgstr ""
 
 msgid "Create"
@@ -143,13 +134,7 @@ msgstr ""
 msgid "Disconnected"
 msgstr ""
 
-msgid "DISCONNECTED"
-msgstr ""
-
 msgid "Disconnecting"
-msgstr ""
-
-msgid "DISCONNECTING..."
 msgstr ""
 
 msgid "Edit"
@@ -1161,8 +1146,11 @@ msgctxt "connection-info"
 msgid "In"
 msgstr ""
 
+#. Title of the address that websites see.
+#. Available placeholders:
+#. %(ipVersion)s - "IPv4" or "IPv6"
 msgctxt "connection-info"
-msgid "Out"
+msgid "Out %(ipVersion)s"
 msgstr ""
 
 #. Label for disabled menu option when a location has already been added to a custom list.
@@ -1331,10 +1319,6 @@ msgctxt "device-management"
 msgid "This is the name assigned to the device. Each device logged in on a Mullvad account gets a unique name that helps you identify it when you manage your devices in the app or on the website."
 msgstr ""
 
-msgctxt "device-management"
-msgid "Time left: %(timeLeft)s"
-msgstr ""
-
 #. Page title informing user that the login failed due to too many registered
 #. devices on account.
 msgctxt "device-management"
@@ -1402,6 +1386,86 @@ msgstr ""
 
 msgctxt "filter-view"
 msgid "Rented only"
+msgstr ""
+
+#. Title of the page with the settings of the user's own WireGuard tunnel.
+#. Available placeholders:
+#. %(wireguard)s - will be replaced with WireGuard
+msgctxt "home-view"
+msgid "%(wireguard)s settings"
+msgstr ""
+
+#. Shown while the app can't use the user's own WireGuard tunnel yet.
+#. Available placeholders:
+#. %(wireguard)s - will be replaced with WireGuard
+msgctxt "home-view"
+msgid "%(wireguard)s tunnels are not available here yet."
+msgstr ""
+
+#. The row on the main screen that opens the ways to add a tunnel.
+#. Available placeholders:
+#. %(wireguard)s - will be replaced with WireGuard
+msgctxt "home-view"
+msgid "Add %(wireguard)s tunnel"
+msgstr ""
+
+#. Status of a connection while the app blocks all of its traffic.
+msgctxt "home-view"
+msgid "Blocked"
+msgstr ""
+
+msgctxt "home-view"
+msgid "Internet blocked while connecting"
+msgstr ""
+
+#. Text of the notice that is shown while Mullvad connects.
+msgctxt "home-view"
+msgid "Internet traffic waits until Mullvad is up."
+msgstr ""
+
+msgctxt "home-view"
+msgid "Location"
+msgstr ""
+
+#. Shown while WireGuard is connected and Mullvad is off.
+msgctxt "home-view"
+msgid "Other traffic goes out directly."
+msgstr ""
+
+#. Shown while WireGuard is connected and Mullvad is off.
+msgctxt "home-view"
+msgid "Other traffic is blocked: Lockdown mode is on."
+msgstr ""
+
+#. Status of WireGuard while it is paused on purpose.
+msgctxt "home-view"
+msgid "Paused"
+msgstr ""
+
+#. Status of WireGuard while it is paused because of the network the computer is on.
+#. Available placeholders:
+#. %(network)s - the name or address range of the network
+msgctxt "home-view"
+msgid "Paused on %(network)s"
+msgstr ""
+
+msgctxt "home-view"
+msgid "Routed ranges"
+msgstr ""
+
+#. Used in "Paused on this network" when the network has no name.
+msgctxt "home-view"
+msgid "this network"
+msgstr ""
+
+#. Status of WireGuard while it waits for Mullvad to be connected.
+msgctxt "home-view"
+msgid "Waiting for Mullvad"
+msgstr ""
+
+#. Status of WireGuard while the computer has no network.
+msgctxt "home-view"
+msgid "Waiting for network"
 msgstr ""
 
 msgctxt "in-app-notifications"
@@ -2588,14 +2652,6 @@ msgstr ""
 
 msgctxt "troubleshoot"
 msgid "Update your kernel."
-msgstr ""
-
-msgctxt "tunnel-control"
-msgid "Connect"
-msgstr ""
-
-msgctxt "tunnel-control"
-msgid "Switch location"
 msgstr ""
 
 msgctxt "user-interface-settings-view"

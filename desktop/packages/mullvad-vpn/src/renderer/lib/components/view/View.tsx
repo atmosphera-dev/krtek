@@ -10,8 +10,8 @@ export type ViewProps = FlexProps & {
 };
 
 export const StyledView = styled(Flex)<{ $backgroundColor?: ColorVariables }>`
-  height: 100vh;
-  width: 100vw;
+  height: 100%;
+  width: 100%;
   overflow: hidden;
   box-sizing: border-box;
   background-color: ${({ $backgroundColor }) => $backgroundColor || undefined};

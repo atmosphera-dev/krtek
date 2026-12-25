@@ -14,6 +14,7 @@ import { messages, relayLocations } from '../../../src/shared/gettext';
 import { IGuiSettingsState } from '../../../src/shared/gui-settings-state';
 import { ITranslations, MacOsScrollbarVisibility } from '../../../src/shared/ipc-schema';
 import { ICurrentAppVersionInfo } from '../../../src/shared/ipc-types';
+import { defaultWindowSize, minWindowSize } from '../../../src/shared/window-size';
 import { mockData } from '../mock-data';
 import { getRelayPartitions } from './mock-relay-selector';
 
@@ -86,9 +87,9 @@ class ApplicationMain {
 
     const window = new BrowserWindow({
       useContentSize: true,
-      width: 320,
-      height: 568,
-      resizable: false,
+      ...defaultWindowSize,
+      minWidth: minWindowSize.width,
+      minHeight: minWindowSize.height,
       maximizable: false,
       fullscreenable: false,
       show: DEBUG,

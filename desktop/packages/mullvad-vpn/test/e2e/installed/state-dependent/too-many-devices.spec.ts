@@ -18,7 +18,8 @@ let routes: RoutesObjectModel;
 test.beforeAll(async () => {
   ({ page, util } = await startInstalledApp());
   routes = new RoutesObjectModel(page, util);
-  await util.expectRoute(RoutePath.login);
+  await util.expectRoute(RoutePath.main);
+  await routes.main.gotoLogin();
 });
 
 test.afterAll(async () => {

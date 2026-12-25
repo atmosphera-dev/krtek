@@ -1,28 +1,43 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router';
 
 import { RoutePath } from '../../shared/routes';
 import { useScheduler } from '../../shared/scheduler';
+import { getNextAccountRoute, getRedirect, isAccountRoute } from '../features/mullvad-access';
 import { getNavigationBase } from '../lib/functions/navigation-base';
 import { TransitionType, useHistory } from '../lib/history';
 import { useEffectEvent } from '../lib/utility-hooks';
+import { LoginState } from '../redux/account/reducers';
 import { useSelector } from '../redux/store';
 
 export default function StateTriggeredNavigation() {
-  const { location, reset } = useHistory();
+  const history = useHistory();
 
   const connectedToDaemon = useSelector((state) => state.userInterface.connectedToDaemon);
   const loginState = useSelector((state) => state.account.status);
 
   const delayScheduler = useScheduler();
 
-  const prevPath = useRef<RoutePath>(getNavigationBase(connectedToDaemon, loginState));
-  const nextPath = useMemo(
-    () => getNavigationBase(connectedToDaemon, loginState),
-    [connectedToDaemon, loginState],
+  const nextBase = getNavigationBase(connectedToDaemon);
+  const prevBase = useRef<RoutePath>(nextBase);
+
+  const { pathname } = useLocation();
+  const prevLoginState = useRef<LoginState>(loginState);
+
+  // The user may have opened something else in the meantime, or the account may be gone again.
+  const completeLogin = useEffectEvent(
+    (loginPath: RoutePath, nextPath: RoutePath, transition?: TransitionType) => {
+      if (
+        history.location.pathname === loginPath &&
+        getNextAccountRoute(loginPath, loginState) === nextPath
+      ) {
+        history.reset(nextPath, { transition });
+      }
+    },
   );
 
-  const updatePath = useEffectEvent((nextPath: RoutePath) => {
-    const currentPath = location.pathname as RoutePath;
+  const navigate = useEffectEvent((nextPath: RoutePath) => {
+    const currentPath = history.location.pathname as RoutePath;
 
     if (currentPath !== nextPath) {
       delayScheduler.cancel();
@@ -30,28 +45,53 @@ export default function StateTriggeredNavigation() {
       const transition = getNavigationTransition(currentPath, nextPath);
       const delay = getNavigationDelay(currentPath, nextPath);
 
-      const navigate = () => {
-        reset(nextPath, { transition });
-      };
-
       if (delay) {
-        delayScheduler.schedule(navigate, delay);
+        delayScheduler.schedule(() => {
+          completeLogin(currentPath, nextPath, transition);
+        }, delay);
       } else {
-        navigate();
+        history.reset(nextPath, { transition });
       }
     }
   });
 
-  useEffect(() => {
-    if (nextPath !== prevPath.current) {
-      prevPath.current = nextPath;
-      updatePath(nextPath);
+  const updateAccountRoute = useEffectEvent((loginState: LoginState) => {
+    const nextPath = getNextAccountRoute(
+      history.location.pathname,
+      loginState,
+      prevLoginState.current,
+    );
+    prevLoginState.current = loginState;
+    if (loginState.type !== 'ok') {
+      // The next account must not get to see anything of this one.
+      history.forget(isAccountRoute);
     }
-  }, [nextPath]);
+    if (nextPath) {
+      navigate(nextPath);
+    }
+  });
+
+  const leaveUnavailableRoute = useEffectEvent((pathname: string) => {
+    const nextPath = getRedirect(pathname, loginState);
+    if (nextPath) {
+      navigate(nextPath);
+    }
+  });
+
+  useEffect(() => {
+    if (nextBase !== prevBase.current) {
+      prevBase.current = nextBase;
+      navigate(nextBase);
+    }
+  }, [nextBase]);
+
+  useEffect(() => updateAccountRoute(loginState), [loginState]);
+  useEffect(() => leaveUnavailableRoute(pathname), [pathname]);
 
   return null;
 }
 
+// Leaves the result of logging in on the screen for a moment.
 function getNavigationDelay(currentPath: RoutePath, nextPath: RoutePath): number | void {
   if (
     currentPath === RoutePath.login &&
@@ -75,15 +115,12 @@ function getNavigationTransition(currentPath: RoutePath, nextPath: RoutePath) {
     [RoutePath.login]: {
       [RoutePath.launch]: TransitionType.push,
       [RoutePath.main]: TransitionType.pop,
-      [RoutePath.deviceRevoked]: TransitionType.pop,
       [RoutePath.tooManyDevices]: TransitionType.pop,
       '*': TransitionType.dismiss,
     },
     [RoutePath.main]: {
       [RoutePath.launch]: TransitionType.push,
-      [RoutePath.login]: TransitionType.push,
-      [RoutePath.tooManyDevices]: TransitionType.push,
-      '*': TransitionType.dismiss,
+      '*': TransitionType.pop,
     },
     [RoutePath.expired]: {
       [RoutePath.launch]: TransitionType.push,
@@ -95,9 +132,6 @@ function getNavigationTransition(currentPath: RoutePath, nextPath: RoutePath) {
       [RoutePath.expired]: TransitionType.push,
       [RoutePath.redeemVoucher]: TransitionType.push,
       '*': TransitionType.dismiss,
-    },
-    [RoutePath.deviceRevoked]: {
-      '*': TransitionType.pop,
     },
     [RoutePath.tooManyDevices]: {
       [RoutePath.login]: TransitionType.push,

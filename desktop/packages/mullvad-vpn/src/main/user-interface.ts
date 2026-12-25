@@ -9,6 +9,7 @@ import { DisconnectSource, IAccountData, ILocation, TunnelState } from '../share
 import { messages, relayLocations } from '../shared/gettext';
 import log from '../shared/logging';
 import { Scheduler } from '../shared/scheduler';
+import { minWindowSize } from '../shared/window-size';
 import { CommandLineOptions } from './command-line-options';
 import { DaemonRpc } from './daemon-rpc';
 import {
@@ -22,6 +23,7 @@ import { resolveBin } from './proc';
 import { createTray } from './tray';
 import TrayIconController, { TrayIconType } from './tray-icon-controller';
 import WindowController, { WindowControllerDelegate } from './window-controller';
+import { WindowStateStore } from './window-state';
 
 const execAsync = promisify(exec);
 
@@ -41,6 +43,8 @@ export interface UserInterfaceDelegate {
 
 export default class UserInterface implements WindowControllerDelegate {
   private windowController: WindowController;
+
+  private windowState = new WindowStateStore();
 
   private tray: Tray;
   private trayIconController?: TrayIconController;
@@ -228,11 +232,13 @@ export default class UserInterface implements WindowControllerDelegate {
       // Remove window close handler that calls `preventDefault` when closed.
       this.windowController.window?.removeListener('close', this.windowCloseHandler);
 
+      // The new window opens where the old one is.
+      this.windowController.saveChangedWindowState();
       const window = this.createWindow();
       changeIpcWebContents(window.webContents);
 
       this.windowController.close();
-      this.windowController = new WindowController(this, window);
+      this.windowController = this.createWindowController(window);
 
       await this.initializeWindow(isLoggedIn, tunnelState);
       this.windowController.show();
@@ -273,14 +279,18 @@ export default class UserInterface implements WindowControllerDelegate {
 
   private createWindow(): BrowserWindow {
     const unpinnedWindow = this.delegate.isUnpinnedWindow();
-    const { width, height } = WindowController.getContentSize(unpinnedWindow);
+    const { width, height } = WindowController.getContentSize(unpinnedWindow, this.windowState);
+    const position = unpinnedWindow ? this.windowState.state.position : undefined;
 
     const options: Electron.BrowserWindowConstructorOptions = {
       useContentSize: true,
       width,
       height,
-      resizable: false,
-      maximizable: false,
+      ...position,
+      minWidth: minWindowSize.width,
+      minHeight: minWindowSize.height,
+      resizable: unpinnedWindow,
+      maximizable: unpinnedWindow,
       fullscreenable: false,
       show: false,
       frame: unpinnedWindow,
@@ -306,7 +316,7 @@ export default class UserInterface implements WindowControllerDelegate {
           closable: unpinnedWindow,
           transparent: !unpinnedWindow,
           hiddenInMissionControl: !unpinnedWindow,
-          backgroundColor: '#192e45', // colorTokens.darkBlue
+          backgroundColor: '#000000', // colorTokens.darkBlue
         });
 
         // make the window visible on all workspaces and prevent the icon from showing in the dock
@@ -357,13 +367,15 @@ export default class UserInterface implements WindowControllerDelegate {
       default:
         return new BrowserWindow({
           ...options,
-          transparent: true,
+          // A transparent window can't be resized on every system.
+          transparent: !unpinnedWindow,
+          backgroundColor: unpinnedWindow ? '#000000' : undefined,
         });
     }
   }
 
   private createWindowController(window: BrowserWindow) {
-    return new WindowController(this, window);
+    return new WindowController(this, window, this.windowState);
   }
 
   private registerWindowListener() {

@@ -2,7 +2,13 @@ import React from 'react';
 import styled from 'styled-components';
 
 import { useEffectEvent } from '../../utility-hooks';
-import { useEffectSyncOpen, useHandleAnimationEnd, useHandleClick, useHandleClose } from './hooks';
+import {
+  useEffectSyncOpen,
+  useHandleAnimationEnd,
+  useHandleCancel,
+  useHandleClick,
+  useHandleClose,
+} from './hooks';
 import { PopupProvider, usePopupContext } from './PopupContext';
 
 export type PopupProps = React.ComponentPropsWithoutRef<'dialog'> & {
@@ -27,6 +33,7 @@ function PopupImpl({ children, ...props }: Omit<PopupProps, 'open' | 'onOpenChan
   useEffectSyncOpen();
 
   const handleClick = useHandleClick();
+  const handleCancel = useHandleCancel();
   const handleClose = useHandleClose();
 
   const handleAnimationEnd = useHandleAnimationEnd();
@@ -35,6 +42,7 @@ function PopupImpl({ children, ...props }: Omit<PopupProps, 'open' | 'onOpenChan
     <StyledPopup
       ref={popupRef}
       onClick={handleClick}
+      onCancel={handleCancel}
       onClose={handleClose}
       onTransitionEnd={handleAnimationEnd}
       aria-modal="true"
@@ -51,7 +59,7 @@ export function Popup({ open, onOpenChange, ...props }: PopupProps) {
     setMounted(true);
   });
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (open) {
       setMountedEffectEvent();
     }
