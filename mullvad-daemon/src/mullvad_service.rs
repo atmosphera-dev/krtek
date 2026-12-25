@@ -102,6 +102,9 @@ mod tests {
     fn not_knowing_about_leftover_rules_is_reported() {
         let error = firewall::Error::NetfilterTableNotSetError;
         let message = leftover_firewall_message(Err(error)).unwrap();
-        assert!(message.starts_with("Error: Failed to look for"), "{message}");
+        assert!(
+            message.starts_with("Error: Failed to look for"),
+            "{message}"
+        );
     }
 }
