@@ -16,7 +16,8 @@ run `desktop/packages/mullvad-vpn/scripts/build-logo-icons.py` to update the mac
 notification icons. The tray icons have their own script, see
 `desktop/packages/mullvad-vpn/assets/images/menubar-icons/README.md`.
 
-The rest of this folder is Mullvad's artwork, and is not used by Krtek on desktop.
+The rest of this folder is Mullvad's artwork, and is not used by Krtek on desktop. So is
+`dist-assets/icon.icns`, which belongs to `installer-downloader`.
 
 ## Icons (The mole logo in different versions)
 

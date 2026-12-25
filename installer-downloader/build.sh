@@ -219,7 +219,7 @@ function dist_macos_app {
     rm -rf "$app_path"
 
     mkdir -p "$app_path/Contents/Resources"
-    cp "../dist-assets/icon-macos.icns" "$app_path/Contents/Resources/icon.icns"
+    cp "../dist-assets/icon.icns" "$app_path/Contents/Resources/"
 
     mkdir -p "$app_path/Contents/MacOS"
 
