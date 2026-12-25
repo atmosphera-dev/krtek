@@ -261,6 +261,14 @@ class LocalFrontendTest {
                 )
                 .returnType,
         )
+        assertEquals(
+            Int::class.javaPrimitiveType,
+            type.getDeclaredMethod("captureSetUpBlock").returnType,
+        )
+        assertEquals(
+            Void.TYPE,
+            type.getDeclaredMethod("setRangesWaiting", Boolean::class.javaPrimitiveType).returnType,
+        )
         for (name in listOf("attachCaptureNetwork", "detachCaptureNetwork")) {
             assertEquals(
                 Boolean::class.javaPrimitiveType,

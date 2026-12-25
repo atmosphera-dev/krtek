@@ -244,3 +244,27 @@ async fn a_missing_permission_leaves_the_earlier_interface_up_until_it_is_grante
     assert_eq!(control.starts.load(SeqCst), 2);
     runtime.shutdown().await.unwrap();
 }
+
+#[tokio::test(start_paused = true)]
+async fn android_is_told_once_when_ranges_start_and_stop_waiting() {
+    let mut policy = policy();
+    let (control, mut runtime) = hold(&policy).await;
+    assert!(control.ranges_waiting.lock().unwrap().is_empty());
+    take_away(&control);
+    run(&mut runtime, &policy, PAUSE / 2).await;
+    assert_eq!(*control.ranges_waiting.lock().unwrap(), [true]);
+    run(&mut runtime, &policy, PAUSE).await;
+    assert_eq!(*control.ranges_waiting.lock().unwrap(), [true, false]);
+
+    set_block(&control, Some(SetUpBlock::OtherVpn), false);
+    take_away(&control);
+    run(&mut runtime, &policy, Duration::from_secs(600)).await;
+    policy.enabled = false;
+    runtime.update(&policy, OFF.0, OFF.1).await;
+    assert_eq!(
+        *control.ranges_waiting.lock().unwrap(),
+        [true, false, true, false],
+        "nothing waits once it is switched off"
+    );
+    runtime.shutdown().await.unwrap();
+}

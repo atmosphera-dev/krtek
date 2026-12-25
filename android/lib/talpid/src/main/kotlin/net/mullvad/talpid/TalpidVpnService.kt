@@ -61,6 +61,7 @@ open class TalpidVpnService : LifecycleVpnService() {
     private var localPolicyDemandSequence = -1L
     private val localFrontendOwnership = LocalFrontendOwnership()
     private val captureLifetime = CaptureServiceLifetime()
+    private var rangesWaiting = false
     private var captureRegistration = 0L
     private val captureObservers = mutableMapOf<Long, LocalCaptureNetworkObserver>()
     // Until native has decoded the complete result, this epoch still owns the
@@ -469,8 +470,21 @@ open class TalpidVpnService : LifecycleVpnService() {
             pendingCaptureDescriptors.remove(generation)
             captureObservers[generation]?.close()
             captureObservers.remove(generation)
-            if (localFrontendOwnership.isLast(generation)) onLocalFrontendChanged(false)
+            if (localFrontendOwnership.isLast(generation) && !rangesWaiting) {
+                onLocalFrontendChanged(false)
+            }
             localFrontendOwnership.frontendFinished(generation)
+        }
+
+    // Used by JNI. Ranges without an interface need the service just as much: in the background,
+    // Android would freeze the app before it can set the interface up again.
+    @Suppress("Unused")
+    fun setRangesWaiting(waiting: Boolean): Unit =
+        synchronized(this) {
+            if (rangesWaiting == waiting) return
+            rangesWaiting = waiting
+            if (waiting) onLocalFrontendChanged(true)
+            else if (!localFrontendOwnership.frontendActive) onLocalFrontendChanged(false)
         }
 
     @Suppress("Unused")
@@ -561,7 +575,7 @@ open class TalpidVpnService : LifecycleVpnService() {
     /** Serialize foreground demotion with native frontend opening and finishing. */
     protected fun withoutLocalFrontend(action: () -> Unit): Unit =
         synchronized(this) {
-            if (!localFrontendOwnership.frontendActive) action()
+            if (!localFrontendOwnership.frontendActive && !rangesWaiting) action()
         }
 
     @CallSuper

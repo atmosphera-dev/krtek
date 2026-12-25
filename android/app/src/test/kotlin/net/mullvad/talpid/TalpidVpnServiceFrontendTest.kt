@@ -528,6 +528,34 @@ class TalpidVpnServiceFrontendTest {
     }
 
     @Test
+    fun `should stay in the foreground while ranges wait for their interface`() {
+        val open = { generation: Long ->
+            assertEquals(
+                CreateTunResult.Success(7),
+                service.openLocalFrontend(generation, arrayOf("10.0.2.2/32")),
+            )
+        }
+        open(1)
+        service.setRangesWaiting(true)
+        service.finishLocalFrontend(1)
+        assertTrue(service.foreground, "lost, and to be set up again")
+        service.demote { error("ranges are still waiting") }
+        open(2)
+        service.setRangesWaiting(false)
+        assertTrue(service.foreground, "held again")
+        service.finishLocalFrontend(2)
+        assertFalse(service.foreground)
+
+        // Another app was the VPN from the start: there never was an interface.
+        service.setRangesWaiting(true)
+        service.setRangesWaiting(true)
+        assertTrue(service.foreground)
+        service.setRangesWaiting(false)
+        assertFalse(service.foreground)
+        assertEquals(listOf(true, true, true, false, true, false), service.changes)
+    }
+
+    @Test
     fun `should release upstream ownership after a closed open result`() {
         every { anyConstructed<VpnService.Builder>().establish() } returns null
         assertEquals(

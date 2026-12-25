@@ -1011,6 +1011,7 @@ pub trait FrontendFactory: Send + Sync {
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         None
     }
+    fn set_ranges_waiting(&self, _waiting: bool) {}
     fn set_up_block(&self) -> Option<SetUpBlock> {
         None
     }
@@ -1356,6 +1357,10 @@ impl<F: FrontendFactory> Delivery<F> {
             buffers,
             broker,
         }
+    }
+
+    pub fn set_ranges_waiting(&self, waiting: bool) {
+        self.factory.set_ranges_waiting(waiting);
     }
 
     pub fn set_up_block(&self) -> Option<SetUpBlock> {

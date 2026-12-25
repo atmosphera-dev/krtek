@@ -80,6 +80,9 @@ pub trait FrontendPlatform: Send + Sync + 'static {
         fd_format::capture_format(fd)
     }
     fn capture_feed(&self) -> Arc<CaptureNetworkFeed>;
+    /// Android stops apps in the background. Stay able to act while ranges wait
+    /// for their interface.
+    fn set_ranges_waiting(&self, _waiting: bool) {}
     /// Asking changes nothing.
     fn set_up_block(&self) -> Option<SetUpBlock> {
         None

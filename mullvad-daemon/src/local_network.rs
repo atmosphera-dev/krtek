@@ -5,7 +5,7 @@ use crate::local_delivery::{
 };
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
-use holding::{Cause, Holding, Interface};
+use holding::{Cause, Holding, Interface, still_waiting};
 use krtek_private_paths::{needs_policy_observation, private_capture_routes, switched_on};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
@@ -63,6 +63,7 @@ pub struct LocalNetworkRuntime<F: FrontendFactory = PlatformFactory> {
     set_up_updates: Option<watch::Receiver<SetUpChanges>>,
     holding: Holding,
     last_policy: Option<LocalNetworkAccess>,
+    waiting: bool,
     suspended: bool,
     phase: Option<TunnelPhase>,
     target_config: Option<talpid_tunnel::packet_attachment::PendingCaptureRequest>,
@@ -189,6 +190,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             set_up_updates,
             holding: Holding::default(),
             last_policy: None,
+            waiting: false,
             suspended: false,
             phase: None,
             target_config: None,
@@ -648,14 +650,26 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         target: TargetState,
         phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
+        let unprotected = self
+            .holding
+            .unprotected()
+            .filter(|_| !private_capture_routes(policy).is_empty());
+        let own = target == TargetState::Unsecured && phase == TunnelPhase::Disconnected;
+        self.report_waiting(still_waiting(
+            self.waiting,
+            unprotected.is_some(),
+            own || self.delivery.ready(),
+        ));
         let sample = LocalNetworkStatus::from_observation(policy, self.observation.as_ref())
             .with_forwarding(self.availability(policy, target, phase))
-            .with_unprotected(
-                self.holding
-                    .unprotected()
-                    .filter(|_| !private_capture_routes(policy).is_empty()),
-            );
+            .with_unprotected(unprotected);
         publish_status(&mut self.status, sample)
+    }
+
+    fn report_waiting(&mut self, waiting: bool) {
+        if std::mem::replace(&mut self.waiting, waiting) != waiting {
+            self.delivery.set_ranges_waiting(waiting);
+        }
     }
 
     #[cfg(test)]
@@ -791,6 +805,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         }
         self.shutting_down = true;
         self.holding.release();
+        self.report_waiting(false);
         #[cfg(target_os = "android")]
         self.home_policy.revoke();
         self.suspended = true;

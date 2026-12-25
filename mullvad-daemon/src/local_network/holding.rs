@@ -147,6 +147,13 @@ impl Holding {
     }
 }
 
+/// Whether Android must keep the app able to act. When Mullvad takes over, that
+/// is `settled` only once its interface is up: the service must not leave the
+/// foreground in the middle of connecting.
+pub fn still_waiting(before: bool, unprotected: bool, settled: bool) -> bool {
+    unprotected || (before && !settled)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,6 +300,19 @@ mod tests {
         holding.observe(Interface::Gone, now);
         holding.release();
         assert_eq!(holding.unprotected(), None, "nothing to hold");
+    }
+
+    #[test]
+    fn waiting_ends_with_the_reason_or_with_mullvads_interface() {
+        for (before, unprotected, settled, expected) in [
+            (false, false, true, false),
+            (false, true, true, true),
+            (true, false, true, false),
+            (true, false, false, true),
+            (false, false, false, false),
+        ] {
+            assert_eq!(still_waiting(before, unprotected, settled), expected);
+        }
     }
 
     #[test]

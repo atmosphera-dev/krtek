@@ -988,6 +988,7 @@ async fn authority_update_revokes_before_notification_and_preparation_retains_se
 
 struct Control {
     set_up_block: Mutex<Option<SetUpBlock>>,
+    ranges_waiting: Mutex<Vec<bool>>,
     set_up_changes: watch::Sender<SetUpChanges>,
     dns: Mutex<Vec<IpAddr>>,
     lockdown: watch::Sender<bool>,
@@ -1013,6 +1014,7 @@ impl Default for Control {
     fn default() -> Self {
         Self {
             set_up_block: Mutex::new(None),
+            ranges_waiting: Mutex::new(vec![]),
             set_up_changes: watch::channel(SetUpChanges::default()).0,
             dns: Mutex::new(vec![]),
             lockdown: watch::channel(false).0,
@@ -1114,6 +1116,9 @@ impl FrontendFactory for FakeFactory {
     }
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         Some(self.0.lockdown.subscribe())
+    }
+    fn set_ranges_waiting(&self, waiting: bool) {
+        self.0.ranges_waiting.lock().unwrap().push(waiting);
     }
     fn set_up_block(&self) -> Option<SetUpBlock> {
         *self.0.set_up_block.lock().unwrap()

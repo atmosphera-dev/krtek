@@ -289,6 +289,25 @@ impl LocalNetworkPlatform {
         Ok(f(epoch))
     }
 
+    pub fn report_ranges_waiting(&self, waiting: bool) -> Result<(), Error> {
+        let env = self
+            .context
+            .jvm
+            .attach_current_thread_as_daemon()
+            .map_err(Error::AttachJvmToThread)?;
+        let name = "setRangesWaiting";
+        handled(&env, name, || {
+            env.call_method(
+                self.context.vpn_service.as_obj(),
+                name,
+                "(Z)V",
+                &[JValue::Bool(waiting.into())],
+            )
+            .map_err(|e| Error::CallMethod(name, e))?;
+            Ok(())
+        })
+    }
+
     pub fn capture_set_up_block(&self) -> Result<Option<SetUpBlock>, Error> {
         let env = self
             .context

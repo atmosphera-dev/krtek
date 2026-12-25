@@ -57,6 +57,12 @@ impl FrontendPlatform for LocalNetworkPlatform {
         self.capture_network()
     }
 
+    fn set_ranges_waiting(&self, waiting: bool) {
+        if let Err(error) = self.report_ranges_waiting(waiting) {
+            log::warn!("Android may stop the app while ranges are waiting: {error}");
+        }
+    }
+
     fn set_up_block(&self) -> Option<SetUpBlock> {
         self.capture_set_up_block().unwrap_or_else(|error| {
             log::warn!("Cannot tell what blocks the interface: {error}");
