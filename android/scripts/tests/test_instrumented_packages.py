@@ -159,7 +159,8 @@ class InstrumentedPackagesTest(unittest.TestCase):
                 self.assertIn(f"{test_id}/{RUNNER_CLASS}", command)
                 self.assertIn("-e runnerBuilder de.mannodermaus.junit5.AndroidJUnit5Builder", command)
                 if kind == "app":
-                    self.assertIn("-e notClass net.mullvad.mullvadvpn.talpid.HomeTunnelInstrumentedTest", command)
+                    staged = (SCRIPTS.parent / "config/staged-instrumented-tests.txt").read_text().split()
+                    self.assertIn(f"-e notClass {','.join(staged)} ", command)
                 else:
                     self.assertIn("-e clearPackageData true", command)
                     self.assertIn("androidx.test.orchestrator/androidx.test.orchestrator.AndroidTestOrchestrator", command)

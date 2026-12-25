@@ -58,11 +58,13 @@ android {
         versionCode = appVersion.code
         versionName = appVersion.name.value
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // These classes require permission or Home fixture state staged externally.
-        // The device runner invokes each method directly, with exact restoration.
+        // These classes need permissions, an account, a VPN state or a network peer staged
+        // externally. The device runner invokes each method directly, with exact restoration.
         testInstrumentationRunnerArguments["notClass"] =
-            "net.mullvad.mullvadvpn.talpid.LocalNetworkPermissionInstrumentedTest," +
-                "net.mullvad.mullvadvpn.talpid.HomeTunnelInstrumentedTest"
+            file("${rootProject.projectDir}/config/staged-instrumented-tests.txt")
+                .readLines()
+                .filter(String::isNotBlank)
+                .joinToString(",")
 
         lint {
             lintConfig = file("${rootProject.projectDir}/config/lint.xml")
