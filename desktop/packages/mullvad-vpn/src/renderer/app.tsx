@@ -62,6 +62,7 @@ import IpcOutput from './lib/logging';
 import accountActions from './redux/account/actions';
 import { appUpgradeActions } from './redux/app-upgrade/actions';
 import connectionActions from './redux/connection/actions';
+import privateNetworksActions from './redux/private-networks/actions';
 import settingsActions from './redux/settings/actions';
 import configureStore from './redux/store';
 import userInterfaceActions from './redux/userinterface/actions';
@@ -115,6 +116,7 @@ export default class AppRenderer {
     settings: bindActionCreators(settingsActions, this.reduxStore.dispatch),
     version: bindActionCreators(versionActions, this.reduxStore.dispatch),
     userInterface: bindActionCreators(userInterfaceActions, this.reduxStore.dispatch),
+    privateNetworks: bindActionCreators(privateNetworksActions, this.reduxStore.dispatch),
   };
 
   private location?: Partial<ILocation>;
@@ -285,6 +287,10 @@ export default class AppRenderer {
       this.reduxActions.settings.setSplitTunnelingSupported(supported);
     });
 
+    IpcRendererEventChannel.privateNetworks.listen((state) => {
+      this.reduxActions.privateNetworks.updatePrivateNetworkState(state);
+    });
+
     IpcRendererEventChannel.window.listenFocus((focus: boolean) => {
       this.reduxActions.userInterface.setWindowFocused(focus);
     });
@@ -321,6 +327,10 @@ export default class AppRenderer {
 
     if (initialState.daemonAllowed !== undefined) {
       this.reduxActions.userInterface.setDaemonAllowed(initialState.daemonAllowed);
+    }
+
+    if (initialState.privateNetworks) {
+      this.reduxActions.privateNetworks.updatePrivateNetworkState(initialState.privateNetworks);
     }
 
     if (initialState.deviceState) {
@@ -411,6 +421,8 @@ export default class AppRenderer {
     );
   }
 
+  public privateNetworks = IpcRendererEventChannel.privateNetworks;
+  public tools = IpcRendererEventChannel.tools;
   public submitVoucher = (code: string) => IpcRendererEventChannel.account.submitVoucher(code);
   public updateAccountData = () => IpcRendererEventChannel.account.updateData();
   public removeDevice = (device: IDeviceRemoval) =>
@@ -924,6 +936,8 @@ export default class AppRenderer {
     reduxSettings.updateRecents(newSettings.recents);
 
     this.setReduxRelaySettings(newSettings.relaySettings);
+
+    this.reduxActions.privateNetworks.updateLocalNetworkAccess(newSettings.localNetworkAccess);
 
     void this.updateRelayLocationsFiltered();
   }

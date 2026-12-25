@@ -1,0 +1,74 @@
+import {
+  formatCidr,
+  networkContaining,
+  parseAddress,
+  parseNetwork,
+} from '../../../../shared/private-networks/cidr';
+import { ImportPreview, LocalNetworkAccess } from '../../../../shared/private-networks/types';
+
+export type RangeProblem = 'range-invalid' | 'default-route' | 'range-duplicate' | 'range-is-local';
+
+/** A range around the tunnel's own address, for a profile that only has default routes. */
+export function suggestedRange(addresses: string[]): string | undefined {
+  const parsed = addresses
+    .map((address) => parseAddress(address.split('/')[0]))
+    .filter((address) => address !== undefined);
+  const address = parsed.find((address) => address.length === 4) ?? parsed[0];
+  return address && formatCidr(networkContaining(address, address.length === 4 ? 24 : 64));
+}
+
+export function initialRanges(preview: ImportPreview): string[] {
+  const suggestion = suggestedRange(preview.addresses);
+  if (preview.routedPrefixes.length > 0) {
+    return preview.routedPrefixes;
+  }
+  return suggestion === undefined ? [] : [suggestion];
+}
+
+/** Shown for information; they can never be routed. */
+export function defaultRoutes(allowedIps: string[]): string[] {
+  return allowedIps.filter((range) => {
+    const parsed = parseNetwork(range);
+    return parsed.type === 'cidr' && parsed.cidr.prefix === 0;
+  });
+}
+
+/** What is wrong with one field, which is nothing while it is empty. */
+export function rangeRowProblem(text: string): RangeProblem | undefined {
+  if (text === '') {
+    return undefined;
+  }
+  const parsed = parseNetwork(text);
+  if (parsed.type !== 'cidr') {
+    return 'range-invalid';
+  }
+  return parsed.cidr.prefix === 0 ? 'default-route' : undefined;
+}
+
+/** Ranges may contain each other, but the same range can't also be a local rule. */
+export function rangesProblem(
+  ranges: string[],
+  policy: LocalNetworkAccess,
+): RangeProblem | undefined {
+  const local = new Set(policy.rules.flatMap((rule) => rule.cidrs).map(canonicalRange));
+  const seen = new Set<string | undefined>();
+  for (const range of ranges) {
+    const problem = range === '' ? 'range-invalid' : rangeRowProblem(range);
+    const canonical = canonicalRange(range);
+    if (problem) {
+      return problem;
+    } else if (local.has(canonical)) {
+      return 'range-is-local';
+    } else if (seen.has(canonical)) {
+      return 'range-duplicate';
+    }
+    seen.add(canonical);
+  }
+  return undefined;
+}
+
+// The same range can be spelled in different ways in IPv6.
+function canonicalRange(range: string): string | undefined {
+  const parsed = parseNetwork(range);
+  return parsed.type === 'cidr' ? formatCidr(parsed.cidr) : undefined;
+}
