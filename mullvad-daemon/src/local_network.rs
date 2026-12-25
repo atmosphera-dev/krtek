@@ -17,7 +17,7 @@ use tokio::sync::watch;
 #[cfg(any(target_os = "android", test))]
 use mullvad_types::settings::local_network_access::home_tunnel::HomeConditionDecision;
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) mod home;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod tools;
