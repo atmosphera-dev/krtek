@@ -20,6 +20,11 @@ class Report:
     def __init__(self, question, title):
         self.question, self.title = question, title
         self.checks, self.reason = [], None
+        self.start_over()
+
+    def start_over(self):
+        """From here on nothing may use the management link."""
+        self.since, self.drops = time.time(), net.management_drops()
 
     def expect(self, name, ok, **detail):
         """Something the design needs. A false one fails the question."""
@@ -60,9 +65,13 @@ def run_question(module, folder, mullvad):
         module.run(report, mullvad)
     except Exception:  # A broken check is a failed check, never a skipped one.
         print(traceback.format_exc(), flush=True)
-        report.expect("the script finished", False, error=traceback.format_exc().splitlines()[-1])
+        report.expect("the script finished", False, error=" ".join(traceback.format_exc().split("\n")[-4:]).strip())
     clean_up()
-    dead = [name for name in net.NODES if sh(f"systemctl is-active {name}", check=False) != "active"]
+    drops = net.management_drops()
+    left, stopped = events(net.MANAGEMENT, report.since), {name: count - report.drops[name] for name, count in drops.items()}
+    report.expect("nothing left on the management link, and nothing tried to reach another host or a DNS server there",
+                  not left and not stopped["dns"] and not stopped["elsewhere"], left=left[:5], stopped=stopped)
+    dead = [name for name in (*net.NODES, net.MANAGEMENT) if sh(f"systemctl is-active {name}", check=False) != "active"]
     if dead:
         report.expect("every server was up to witness", False, dead=dead)
     return report, report.save(folder)
@@ -73,6 +82,10 @@ def run_question(module, folder, mullvad):
 
 def token(prefix="t"):
     return f"KP{next(TOKENS)}-{prefix}-{int(time.time())}"
+
+
+def family_name(address):
+    return "IPv6" if ":" in address else "IPv4"
 
 
 def probe(kind, address, size=0, prefix="", name=None):
@@ -98,6 +111,22 @@ class Flood:
         return json.loads(self.process.communicate()[0])
 
 
+class Stream:
+    """Traffic on sockets that were open before something changed."""
+
+    def __init__(self, seconds, *addresses, prefix=""):
+        self.token = token("stream")
+        self.process = subprocess.Popen(
+            f"{prefix} setpriv --reuid=tester --regid=tester --clear-groups python3 {HERE}/probe.py stream {','.join(addresses)} {self.token} {seconds}",
+            shell=True, text=True, stdout=subprocess.PIPE)
+        self.opened = json.loads(self.process.stdout.readline() or "{}").get("opened")
+        if not self.opened:
+            raise RuntimeError("the stream's connections could not be opened")
+
+    def finish(self):
+        return json.loads(self.process.communicate()[0])
+
+
 # What the servers saw
 
 
@@ -115,7 +144,7 @@ def events(node, since, kind=None):
 
 def inside(address, ranges):
     ip = ipaddress.ip_address(address)
-    return any(ip in ipaddress.ip_network(prefix) for prefix in ranges)
+    return any(ip in ipaddress.ip_network(prefix, strict=False) for prefix in ranges)
 
 
 def seen(node, since, ranges, port=None, **fields):
@@ -127,7 +156,7 @@ def seen(node, since, ranges, port=None, **fields):
     ]
 
 
-def leaks(since, ranges=None, nodes=("pp-lan1", "pp-lan2", "pp-inet", "pp-mullvad")):
+def leaks(since, ranges=None, nodes=("pp-lan1", "pp-lan2", "pp-inet", "pp-mullvad", net.MANAGEMENT)):
     """How many packets for the home ranges arrived at each host that is not home."""
     ranges = ranges or net.HOME_RANGES4 + net.HOME_RANGES6
     counts = {node: len(seen(node, since, ranges)) for node in nodes}
@@ -138,11 +167,22 @@ def received(node, mark):
     return [event for event in events(node, 0) if event.get("token", "").startswith(mark)]
 
 
+def asked_since(since):
+    """Every name that was asked for, and the hosts where a question for it arrived."""
+    found = {}
+    for node in (*net.NODES, net.MANAGEMENT):
+        for event in events(node, since):
+            if event.get("name") and not event.get("out"):
+                found.setdefault(event["name"], set()).add(node)
+    return found
+
+
 def queries(name, since):
-    """Which DNS servers were asked for `name`, and over what."""
+    """Where a question for `name` arrived, and over what. Hosts that only pass it on count too."""
     found = set()
-    for node in net.NODES:
-        for event in events(node, since, "dns"):
-            if event["name"] == name:
-                found.add(f"{node}/{event['over']}")
+    for node in (*net.NODES, net.MANAGEMENT):
+        for event in events(node, since):
+            if event.get("name") == name and not event.get("out"):
+                asked_all = event.get("dport") in (5353, 5355)
+                found.add(f"{node}/{'multicast' if asked_all else event.get('over', 'udp')}")
     return sorted(found)

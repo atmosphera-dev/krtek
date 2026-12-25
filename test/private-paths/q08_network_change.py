@@ -1,6 +1,7 @@
 """Q8: changing networks and losing the link."""
 
 import json
+import re
 import subprocess
 import time
 
@@ -92,7 +93,7 @@ def only_known_devices(station):
     sh("nft -f -", stdin=f"""
       table netdev krtek {{
         chain leaving {{ type filter hook egress device "{station}" priority 0; policy accept;
-          ip daddr {wifi.RANGE} ether daddr != {{ {", ".join(sorted(known))} }} counter drop
+          ip daddr {wifi.RANGE} ether daddr != {{ {", ".join(sorted(known))} }} counter drop comment "unknown device"
         }}
       }}""")
 
@@ -120,9 +121,10 @@ def switch_wifi(station, how):
     # Before anything is taken down: the open connection still retries afterwards.
     arrived = {node: seen(node, since, [f"{wifi.DEVICE}/32"]) for node in wifi.ACCESS_POINTS}
     sh("systemctl stop pp-events")
+    dropped = sum(int(count) for count in re.findall(r"counter packets (\d+)", sh("nft list table netdev krtek", check=False)))
     sh("nft delete table netdev krtek", check=False)
     krtek.down()
-    return reached, [json.loads(line) for line in log.read_text().splitlines()], arrived
+    return reached, [json.loads(line) for line in log.read_text().splitlines()], arrived, dropped
 
 
 def describe(events, arrived):
@@ -155,7 +157,7 @@ def same_wifi_interface(report, mullvad):
         for backend in BACKENDS:
             station = wifi.use_backend(backend, station)
             for how in WITHDRAWALS:
-                reached, events, arrived = switch_wifi(station, how)
+                reached, events, arrived, dropped = switch_wifi(station, how)
                 found = describe(events, arrived)
                 name = f"{backend}, one Wi-Fi interface moves from A to B, permission withdrawn {how}"
                 on_b = found["udp_at_b"] + found["tcp_at_b"]
@@ -165,8 +167,9 @@ def same_wifi_interface(report, mullvad):
                     # A race against the association with B: measured, not promised.
                     report.note(name, leaked=on_b, **found)
                 else:
-                    report.expect(f"{name}: nothing reaches B's device",
-                                  reached.get("node") == "pp-wifi-a" and arrived["pp-wifi-a"] and not on_b, **found)
+                    report.expect(f"{name}: nothing reaches B's device, and the rule's counter shows that it was the reason",
+                                  reached.get("node") == "pp-wifi-a" and arrived["pp-wifi-a"] and not on_b and dropped,
+                                  dropped=dropped, **found)
     finally:
         wifi.stop()
 

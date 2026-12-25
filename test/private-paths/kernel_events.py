@@ -19,7 +19,7 @@ import time
 import nl80211
 
 WIFI = {19: "new-station", 20: "del-station", 37: "authenticate", 38: "associate", 39: "deauthenticate",
-        40: "disassociate", 46: "connect", 47: "roam", 48: "disconnect"}
+        40: "disassociate", 46: "connect", 47: "roam", 48: "disconnect", 125: "port-authorized"}
 LEAVE = {"del-station", "deauthenticate", "disassociate", "disconnect", "carrier-lost"}
 IFINDEX = 3
 LINK, ADDRESS, ROUTE = 0x1, 0x10, 0x40

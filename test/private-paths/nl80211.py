@@ -16,8 +16,10 @@ REQUEST, DUMP = 1, 0x300
 ERROR, DONE = 2, 3
 CONTROL, GET_FAMILY = 0x10, 3
 FAMILY_ID, FAMILY_NAME, MULTICAST_GROUPS = 1, 2, 7
-GET_INTERFACE, GET_SCAN = 5, 32
-IFINDEX, IFNAME, IFTYPE, BSS, SSID = 3, 4, 5, 47, 52
+GET_INTERFACE, GET_STATION, GET_SCAN = 5, 17, 32
+IFINDEX, IFNAME, IFTYPE, MAC, STATION_INFO, BSS, SSID = 3, 4, 5, 6, 21, 47, 52
+STATION_FLAGS, ASSOCIATED_AT = 17, 42
+AUTHORIZED = 1 << 1
 BSS_ELEMENTS, BSS_STATUS = 6, 9
 ASSOCIATED = 1
 STATION = 2
@@ -87,6 +89,21 @@ def associated_ssid(sock, wifi, index):
                     return elements[at + 2 : at + 2 + size]
                 at += 2 + size
     return b""
+
+
+def association(sock, wifi, index):
+    """The access point an interface is associated with, and since when by the kernel's clock.
+
+    The time makes it unique: coming back to the same access point gives another one.
+    Returns None until the access point has proven that it knows the network's key.
+    """
+    for answer in request(sock, wifi, GET_STATION, DUMP, attribute(IFINDEX, struct.pack("I", index))):
+        found = attributes(answer)
+        info = attributes(found.get(STATION_INFO, b""))
+        flags = struct.unpack("II", info.get(STATION_FLAGS, bytes(8)))
+        if flags[0] & flags[1] & AUTHORIZED and MAC in found:
+            return found[MAC].hex(":"), struct.unpack("Q", info.get(ASSOCIATED_AT, bytes(8)))[0]
+    return None
 
 
 def names(sock, wifi):

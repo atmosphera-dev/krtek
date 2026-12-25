@@ -1,22 +1,25 @@
 """Q9: Mullvad's app exclusion and lockdown mode beside the home table."""
 
+import re
 import time
 
 import net
-from check import Flood, leaks, probe, seen
+from check import Flood, family_name, leaks, probe
 from client import BIN, Krtek
 from net import sh
 from q04_firewall import mullvad_table
 
 QUESTION, TITLE = 9, "Excluded apps and lockdown"
 EXCLUDE = f"{BIN}/mullvad-exclude"
-DIRECT, IN_MULLVAD = "203.0.113.2", "198.51.100.10"  # what the web server sees as the client
+# What the web server sees as the client, over IPv4 and IPv6.
+DIRECT, IN_MULLVAD = ["203.0.113.2", "2001:db8:1::2"], ["198.51.100.10", "2001:db8:a::10"]
+HOMES = (net.HOME_DEVICE4, net.HOME_DEVICE6)
 
 
 def web_paths():
     return {
-        "app": probe("tcp", net.WEB4).get("saw"),
-        "excluded app": probe("tcp", net.WEB4, prefix=EXCLUDE).get("saw"),
+        "app": [probe("tcp", web).get("saw") for web in (net.WEB4, net.WEB6)],
+        "excluded app": [probe("tcp", web, prefix=EXCLUDE).get("saw") for web in (net.WEB4, net.WEB6)],
     }
 
 
@@ -31,16 +34,16 @@ def exclusion(report, mullvad):
         krtek.up()
         beside = web_paths()
         report.expect(f"with the home table, excluded apps skip={skip}: the same web paths", beside == upstream, saw=beside)
-        since = time.time()
-        app = probe("tcp", net.HOME_DEVICE4)
-        excluded = probe("tcp", net.HOME_DEVICE4, prefix=EXCLUDE)
-        found = leaks(since)
-        report.expect(f"skip={skip}: an ordinary app reaches home", app.get("node") == "pp-home", result=app)
-        if skip:
-            report.expect("skip=True: an excluded app's home traffic goes to the plain network, as without Krtek",
-                          not excluded["ok"] and set(found) <= {"pp-lan1", "pp-inet"} and found, leaks=found, result=excluded)
-        else:
-            report.note("skip=False: an excluded app and a home address", result=excluded, leaks=found)
+        for home in HOMES:
+            since = time.time()
+            app, excluded = probe("tcp", home), probe("tcp", home, prefix=EXCLUDE)
+            found, name = leaks(since), f"{family_name(home)}, skip={skip}"
+            report.expect(f"{name}: an ordinary app reaches home", app.get("node") == "pp-home", result=app)
+            if skip:
+                report.expect(f"{name}: an excluded app's home traffic goes to the plain network, as without Krtek",
+                              not excluded["ok"] and set(found) <= {"pp-lan1", "pp-inet"} and found, leaks=found, result=excluded)
+            else:
+                report.note(f"{name}: an excluded app and a home address", result=excluded, leaks=found)
         krtek.down()
 
 
@@ -55,29 +58,35 @@ def excluded_packets(**settings):
     for name, value in settings.items():
         setattr(krtek, name, value)
     krtek.up()
-    flood = Flood(3, net.HOME_DEVICE4, prefix=EXCLUDE)
+    flood = Flood(3, *HOMES, prefix=EXCLUDE)
     client = flood.finish()
-    found = leaks(flood.since)
+    found = {name: leaks(flood.since, ranges) for name, ranges in (("IPv4", net.HOME_RANGES4), ("IPv6", net.HOME_RANGES6))}
+    dropped = sum(int(count) for count in re.findall(r"counter packets (\d+) bytes \d+ drop", sh("nft list chain inet krtek leaving", check=False)))
     krtek.down()
-    return {"leaks": found, "client": client}
+    return {"leaks": found, "dropped_after_rerouting": dropped, "client": client}
+
+
+def any_leak(result):
+    return any(result["leaks"].values())
 
 
 def stale_interface(report):
     """Does a block in the output hook see where a rerouted packet really goes?"""
     both = excluded_packets()
-    report.expect("excluded app, blocked before and after rerouting: nothing for home elsewhere", not both["leaks"], **both)
+    report.expect("excluded app, blocked before and after rerouting: nothing for home elsewhere", not any_leak(both), **both)
     before = excluded_packets(block_after_reroute=False)
-    report.note("excluded app, blocked only in the output hook", missed_by_output_hook=bool(before["leaks"]), **before)
+    report.note("excluded app, blocked only in the output hook", missed_by_output_hook=any_leak(before), **before)
     after = excluded_packets(block_before_reroute=False)
-    report.note("excluded app, blocked only in postrouting", missed_by_postrouting=bool(after["leaks"]), **after)
+    report.expect("excluded app, blocked only in postrouting: nothing gets out and the rule's own counter shows why",
+                  not any_leak(after) and after["dropped_after_rerouting"], **after)
     off = excluded_packets(firewall=False)
-    report.control("excluded app with the block off", off["leaks"].get("pp-lan1"), **off)
+    report.control("excluded app with the block off, both families", all(found.get("pp-lan1") for found in off["leaks"].values()), **off)
 
 
 def engine_killed(report):
     krtek = Krtek()
     krtek.up()
-    flood = Flood(3, net.HOME_DEVICE4, prefix=EXCLUDE)
+    flood = Flood(3, *HOMES, prefix=EXCLUDE)
     time.sleep(1)
     krtek.kill_engine()
     client = flood.finish()
@@ -92,36 +101,38 @@ def disconnected(report, mullvad):
     krtek = Krtek()
     krtek.skip_excluded = True
     krtek.up()
-    excluded = probe("tcp", net.HOME_DEVICE4, prefix=EXCLUDE)
-    report.note("Mullvad off, skip=True, relying on Mullvad's mark: excluded app reaches home", reached=excluded["ok"])
+    report.note("Mullvad off, skip=True, relying on Mullvad's mark: excluded app reaches home",
+                reached=[probe("tcp", home, prefix=EXCLUDE)["ok"] for home in HOMES])
     krtek.mark_excluded = True
     krtek.refresh()
-    since = time.time()
-    app, excluded = probe("tcp", net.HOME_DEVICE4), probe("tcp", net.HOME_DEVICE4, prefix=EXCLUDE)
-    report.expect("Mullvad off, skip=True, Krtek marks excluded apps itself: they skip home, others use it",
-                  app.get("node") == "pp-home" and not excluded["ok"] and leaks(since).get("pp-lan1"),
-                  app=app, excluded=excluded, leaks=leaks(since))
+    for home in HOMES:
+        since = time.time()
+        app, excluded = probe("tcp", home), probe("tcp", home, prefix=EXCLUDE)
+        found = leaks(since)
+        report.expect(f"{family_name(home)}, Mullvad off, skip=True, Krtek copies Mullvad's marking: excluded apps skip home, others use it",
+                      app.get("node") == "pp-home" and not excluded["ok"] and found.get("pp-lan1"),
+                      app=app, excluded=excluded, leaks=found)
     krtek.down()
+
+
+def reachable(*addresses):
+    return [probe("tcp", address)["ok"] for address in addresses]
 
 
 def lockdown(report, mullvad):
     mullvad.cli("lockdown-mode set on")
     time.sleep(1)
-    upstream = mullvad_table()
-    web = probe("tcp", net.WEB4)
-    report.expect("upstream: lockdown blocks the web while disconnected", not web["ok"], result=web)
+    upstream, webs = mullvad_table(), (net.WEB4, net.WEB6)
+    report.expect("upstream: lockdown blocks the web while disconnected", not any(reachable(*webs)))
     krtek = Krtek()
     krtek.openings, krtek.wait_for_home = None, False
     krtek.up()
-    home, web = probe("tcp", net.HOME_DEVICE4), probe("tcp", net.WEB4)
-    report.expect("lockdown with the home table and no openings: everything stays blocked", not home["ok"] and not web["ok"],
-                  home=home, web=web)
+    report.expect("lockdown with the home table and no openings: everything stays blocked", not any(reachable(*HOMES, *webs)))
     report.expect("and Mullvad's table is untouched", mullvad_table() == upstream)
     krtek.down()
     krtek = Krtek()
     krtek.up()
-    home, web = probe("tcp", net.HOME_DEVICE4), probe("tcp", net.WEB4)
-    report.expect("lockdown with openings: home works, the web stays blocked", home["ok"] and not web["ok"], home=home, web=web)
+    report.expect("lockdown with openings: home works, the web stays blocked", all(reachable(*HOMES)) and not any(reachable(*webs)))
     krtek.down()
     report.expect("after Krtek is gone the lockdown table is what it was", mullvad_table() == upstream)
     mullvad.cli("lockdown-mode set off")

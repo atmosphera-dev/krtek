@@ -3,9 +3,11 @@
 
 import importlib
 import pathlib
+import signal
 import sys
 import time
 
+import guard
 import net
 from check import run_question
 from client import Mullvad
@@ -14,6 +16,10 @@ MODULES = {int(path.name[1:3]): path.stem for path in pathlib.Path(__file__).par
 
 
 def main():
+    guard.require()
+    # A lost SSH session or a stopped unit still has to run the cleanup below.
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda received, _: sys.exit(128 + received))
     wanted = sys.argv[1:]
     if wanted in (["up"], ["down"]):
         getattr(net, wanted[0])()

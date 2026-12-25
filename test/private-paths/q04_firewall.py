@@ -4,12 +4,13 @@ import re
 import time
 
 import net
-from check import Flood, leaks, probe
-from client import BIN, Krtek, Mullvad, wait_for
+from check import Flood, family_name, leaks, probe, seen
+from client import BIN, Krtek, Mullvad
 from net import sh
 
 QUESTION, TITLE = 4, "Two firewall owners"
 PATCHED = "mullvad-daemon-openings"
+HOMES = (net.HOME_DEVICE4, net.HOME_DEVICE6)
 
 
 def mullvad_table():
@@ -25,8 +26,11 @@ def accept_elsewhere(report):
     sh("nft insert rule inet krtek output accept")
     sh("nft add chain inet krtek early '{ type filter hook output priority -300; policy accept; }'")
     sh("nft add rule inet krtek early accept")
-    result = probe("udp", net.HOME_DEVICE4)
-    report.expect("an accept in Krtek's table does not get past Mullvad's reject", not result["ok"], result=result)
+    since = time.time()
+    for address in HOMES:
+        result = probe("udp", address)
+        report.expect(f"{family_name(address)}: an accept in Krtek's table does not get past Mullvad's reject",
+                      not result["ok"] and not seen("pp-home", since, [address], 7), result=result)
     krtek.down()
 
 
@@ -38,18 +42,17 @@ def required_openings(report):
         krtek.skip_openings, krtek.wait_for_home = (name,), False
         krtek.up()
         time.sleep(2)
-        needed[name] = not probe("tcp", net.HOME_DEVICE4)["ok"]
+        needed[name] = [family_name(address) for address in HOMES if not probe("tcp", address)["ok"]]
         krtek.down()
     report.note("openings in Mullvad's table without which home fails", **needed)
-    report.expect("all of them together are enough", home_works())
-
-
-def home_works():
-    krtek = Krtek()
-    krtek.up()
-    result = probe("tcp", net.HOME_DEVICE4)
-    krtek.down()
-    return result["ok"]
+    for endpoint in (net.HOME_ENDPOINT, net.HOME_ENDPOINT6):
+        krtek = Krtek()
+        krtek.endpoint = endpoint
+        krtek.up()
+        results = [probe("tcp", address) for address in HOMES]
+        krtek.down()
+        report.expect(f"home server reached over {family_name(endpoint)}: all of them together are enough",
+                      all(result.get("node") == "pp-home" for result in results), results=results)
 
 
 def replaced_table(report, mullvad, openings, follow):
@@ -59,7 +62,7 @@ def replaced_table(report, mullvad, openings, follow):
     krtek.up()
     if follow:
         krtek.follow_mullvad()
-    flood = Flood(10, net.HOME_DEVICE4)
+    flood = Flood(10, *HOMES)
     time.sleep(2)
     mullvad.cli("reconnect")
     time.sleep(0.5)
@@ -79,13 +82,23 @@ def policy_change(report, mullvad):
     time.sleep(1)
     survived = krtek.in_step()[1]
     since = time.time()
-    result = probe("udp", net.HOME_DEVICE4)
+    results = [probe("udp", address) for address in HOMES]
     report.note("openings added from outside after a policy change without a reconnect",
-                still_there=survived, home=result, mullvad=mullvad.state())
-    report.expect("without its openings home is blocked, not sent elsewhere", survived or not (result["ok"] or leaks(since)),
+                still_there=survived, home=results, mullvad=mullvad.state())
+    report.expect("without its openings home is blocked, not sent elsewhere", survived or not (any(result["ok"] for result in results) or leaks(since)),
                   leaks=leaks(since))
     krtek.apply_openings()
-    report.expect("adding the openings again brings home back", probe("udp", net.HOME_DEVICE4)["ok"])
+    report.expect("adding the openings again brings home back", all(probe("udp", address)["ok"] for address in HOMES))
+    krtek.down()
+    # The leak check itself, on this path: neither openings nor blocking.
+    krtek = Krtek()
+    krtek.unreachable = krtek.firewall = False
+    krtek.up()
+    flood = Flood(3, *HOMES)
+    time.sleep(1)
+    krtek.kill_engine()
+    flood.finish()
+    report.control("home lost with Mullvad connected and Krtek's blocking off", leaks(flood.since).get("pp-mullvad"), leaks=leaks(flood.since))
     krtek.down()
 
 

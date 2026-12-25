@@ -32,6 +32,27 @@ def or_die(target, *arguments):
     os._exit(1)
 
 
+NAME_PORTS = (53, 5353, 5355)  # DNS, and the two that ask everybody on the link
+
+
+def asked_name(proto, dport, payload):
+    """The name in a query, so that one sent to an address without a server is seen too."""
+    if proto != socket.IPPROTO_UDP or dport not in NAME_PORTS or len(payload) < 25:
+        return None
+    try:
+        return question(payload[8:])[0] if payload[12:14] != b"\0\0" else None
+    except (IndexError, struct.error):
+        return None
+
+
+def refused_port(proto, payload):
+    """For an ICMP "unreachable": the port of the packet it complains about."""
+    quoted = payload[8:]
+    if proto != socket.IPPROTO_ICMP or payload[:1] != b"\3" or len(quoted) < 28 or quoted[9] != socket.IPPROTO_UDP:
+        return None
+    return ports(quoted[9], quoted[(quoted[0] & 15) * 4 :])[1]
+
+
 def ports(proto, payload):
     if proto in (socket.IPPROTO_TCP, socket.IPPROTO_UDP) and len(payload) >= 4:
         return struct.unpack("!HH", payload[:4])
@@ -69,7 +90,28 @@ def parse(packet):
         "dport": dport,
         "size": size,
         "frag": fragmented,
+        "name": asked_name(proto, dport, payload),
+        "refuses": refused_port(proto, payload),
     }
+
+
+def expected_on_management(fields):
+    """The operator's SSH session, address renewal and IPv6 housekeeping."""
+    if fields["sport"] == 22 or fields["dport"] == 67 or fields["proto"] in (0, socket.IPPROTO_ICMPV6):
+        return True
+    # "Port unreachable" for a DHCP answer that came after NetworkManager stopped listening.
+    return fields["refuses"] == 68
+
+
+def witness_leaving(device, out):
+    """What this machine really sends on `device`, after its firewall."""
+    sock = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(3))
+    sock.bind((device, 3))
+    while True:
+        packet, (_, _, kind, *_) = sock.recvfrom(65535)
+        fields = parse(packet)
+        if fields and kind == socket.PACKET_OUTGOING and not expected_on_management(fields):
+            log(out, kind="packet", iface=device, out=False, **fields)
 
 
 def witness(out):
@@ -80,7 +122,8 @@ def witness(out):
         fields = parse(packet)
         # Loopback carries only this host's own answers.
         if fields and iface != "lo":
-            log(out, kind="packet", iface=iface, out=kind == socket.PACKET_OUTGOING, **fields)
+            log(out, kind="packet", iface=iface, out=kind == socket.PACKET_OUTGOING,
+                other=kind == socket.PACKET_OTHERHOST, **fields)
 
 
 def family_of(address):
@@ -134,11 +177,14 @@ def question(message):
 
 
 def dns_answer(message, address):
-    """Answer A questions with the address that identifies this server."""
+    """Answer A and AAAA questions with the address that identifies this server."""
     _, qtype, raw = question(message)
     answers = b""
     if qtype == 1:
         answers = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 0, 4) + socket.inet_aton(address)
+    elif qtype == 28:
+        address6 = "2001:db8:80::" + address.rsplit(".", 1)[1]
+        answers = b"\xc0\x0c" + struct.pack("!HHIH", 28, 1, 0, 16) + socket.inet_pton(socket.AF_INET6, address6)
     header = message[:2] + struct.pack("!HHHHH", 0x8580, 1, 1 if answers else 0, 0, 0)
     return header + raw + answers
 
@@ -179,10 +225,11 @@ def main():
     parser.add_argument("--echo", action="append", default=[])
     parser.add_argument("--dns", action="append", default=[])
     parser.add_argument("--answer", default="0.0.0.0", help="A record that identifies this DNS server")
+    parser.add_argument("--leaving", help="only watch what this machine sends on this device")
     args = parser.parse_args()
     out = open(args.log, "a", encoding="ascii")
 
-    jobs = [(witness, (out,))]
+    jobs = [(witness_leaving, (args.leaving, out))] if args.leaving else [(witness, (out,))]
     for address in args.echo:
         jobs += [(echo_udp, (args.name, address, out)), (echo_tcp, (args.name, address, out))]
     for address in args.dns:

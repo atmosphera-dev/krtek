@@ -4,9 +4,12 @@
 forwarder.py PLAN_FILE
 
 The plan is read again for every question, so a changed plan applies at once:
-  {"listen": "127.0.10.53", "listed": ["corp.home"],
-   "home": {"server": "192.168.50.53", "mark": 0},
-   "other": {"server": "192.168.1.1", "mark": 1836018789} or null}
+  {"listen": ["127.0.10.53", "fd6b:7274:656b::53"], "listed": ["corp.home"],
+   "home": {"server": "192.168.50.53", "mark": 27508},
+   "other": {"server": "192.168.1.1", "mark": 27509} or null}
+
+The marks tell the firewall that a query comes from here. Setting one needs
+privileges, so an app cannot pretend.
 
 A listed name goes to `home` or fails. It never tries `other`.
 """
@@ -16,9 +19,14 @@ import socket
 import socketserver
 import struct
 import sys
+import threading
 
 SO_MARK = 36
 SERVFAIL = 2
+
+
+def family(address):
+    return socket.AF_INET6 if ":" in address else socket.AF_INET
 
 
 def plan():
@@ -55,7 +63,7 @@ def read_exactly(stream, size):
 
 def ask(message, upstream, tcp):
     kind = socket.SOCK_STREAM if tcp else socket.SOCK_DGRAM
-    with socket.socket(socket.AF_INET, kind) as sock:
+    with socket.socket(family(upstream["server"]), kind) as sock:
         sock.settimeout(2)
         if upstream["mark"]:
             sock.setsockopt(socket.SOL_SOCKET, SO_MARK, upstream["mark"])
@@ -90,20 +98,17 @@ class Tcp(socketserver.StreamRequestHandler):
             self.wfile.write(struct.pack("!H", len(reply)) + reply)
 
 
-class UdpServer(socketserver.ThreadingUDPServer):
-    daemon_threads = allow_reuse_address = True
-
-
-class TcpServer(socketserver.ThreadingTCPServer):
-    daemon_threads = allow_reuse_address = True
+def server(base, address, handler):
+    kind = type("Server", (base,), {"daemon_threads": True, "allow_reuse_address": True, "address_family": family(address)})
+    return kind((address, 53), handler)
 
 
 def main():
-    import threading
-
-    address = (plan()["listen"], 53)
-    threading.Thread(target=TcpServer(address, Tcp).serve_forever, daemon=True).start()
-    UdpServer(address, Udp).serve_forever()
+    servers = [server(base, address, handler) for address in plan()["listen"]
+               for base, handler in ((socketserver.ThreadingUDPServer, Udp), (socketserver.ThreadingTCPServer, Tcp))]
+    for each in servers:
+        threading.Thread(target=each.serve_forever, daemon=True).start()
+    threading.Event().wait()
 
 
 if __name__ == "__main__":

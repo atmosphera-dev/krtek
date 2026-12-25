@@ -1,16 +1,23 @@
 #!/bin/sh
-# Prepares a disposable Arch VM: packages, then the daemon and the engine in $PP_BIN.
-# Usage, as an ordinary user with sudo: setup.sh [NAME=PATCH ...]
+# Prepares a disposable Arch VM: packages, then the daemon and the engine in $PP_BIN,
+# and marks the machine as one the tests may take over. Upgrades all packages.
+# Usage, as an ordinary user with sudo: setup.sh --this-vm-is-disposable [NAME=PATCH ...]
 # Each NAME=PATCH also builds a daemon with that patch as mullvad-daemon-NAME.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
+if [ "${1:-}" != --this-vm-is-disposable ]; then
+    echo "This upgrades the machine and lets the tests take over its network. Read README.md." >&2
+    exit 2
+fi
+shift
+sudo python3 "$here/guard.py" prepare
 repo=$(cd "$here/../.." && pwd)
 bin=${PP_BIN:-/home/tester/work/bin}
 export CARGO_PROFILE_DEV_DEBUG=0 TMPDIR="${TMPDIR:-$HOME/work/tmp}"
 mkdir -p "$bin" "$TMPDIR"
 
 sudo pacman -Syu --needed --noconfirm base-devel git rustup protobuf dbus libnftnl libmnl nftables \
-    wireguard-tools bind openresolv networkmanager wpa_supplicant iwd hostapd iw python
+    wireguard-tools bind openresolv networkmanager wpa_supplicant iwd hostapd iw python clang bpf libbpf
 rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' "$repo/rust-toolchain.toml")" --profile minimal
 
 # `set -e` does not reach into a function called with `||`, so chain the steps:
@@ -32,3 +39,4 @@ for pair in "$@"; do
 done
 (cd "$here/engine" && cargo build --release --target-dir "$repo/target/engine")
 install "$repo/target/engine/release/private-paths-engine" "$bin/"
+sudo python3 "$here/guard.py" mark
