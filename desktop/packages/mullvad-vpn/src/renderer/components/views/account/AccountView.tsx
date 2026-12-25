@@ -19,7 +19,9 @@ export function AccountView() {
   const onMount = useEffectEvent(() => updateAccountData());
   useEffect(() => onMount(), []);
 
-  const [logOut, loggingOut] = useExclusiveTask(() => logout('gui-logout-button'));
+  const [logOut, loggingOut] = useExclusiveTask(async () => {
+    await logout('gui-logout-button');
+  });
 
   return (
     <Page
