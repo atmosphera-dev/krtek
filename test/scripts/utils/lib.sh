@@ -123,16 +123,16 @@ function get_app_filename {
     fi
     case $os in
     debian* | ubuntu*)
-        echo "MullvadVPN-${version}_amd64.deb"
+        echo "Krtek-${version}_amd64.deb"
         ;;
     fedora*)
-        echo "MullvadVPN-${version}_x86_64.rpm"
+        echo "Krtek-${version}_x86_64.rpm"
         ;;
     windows*)
-        echo "MullvadVPN-${version}.exe"
+        echo "Krtek-${version}.exe"
         ;;
     macos*)
-        echo "MullvadVPN-${version}.pkg"
+        echo "Krtek-${version}.pkg"
         ;;
     *)
         echo "Unsupported target: $os" 1>&2
