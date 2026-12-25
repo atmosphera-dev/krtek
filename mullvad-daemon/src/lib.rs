@@ -283,6 +283,8 @@ pub enum DaemonCommand {
     GetAccountHistory(oneshot::Sender<Option<AccountNumber>>),
     /// Remove the last used account, if there is one
     ClearAccountHistory(ResponseTx<(), Error>),
+    /// Remove the last used account if it is the given one
+    ForgetAccount(AccountNumber),
     /// Get the list of countries and cities where there are relays.
     GetRelayLocations(oneshot::Sender<RelayList>),
     /// Delete the account and log out the user, if the account is still the given one
@@ -1900,6 +1902,7 @@ impl Daemon {
             }
             GetAccountHistory(tx) => self.on_get_account_history(tx),
             ClearAccountHistory(tx) => self.on_clear_account_history(tx).await,
+            ForgetAccount(account_number) => self.on_forget_account(account_number).await,
             SetRelaySettings(tx, update) => self.on_set_relay_settings(tx, update).await,
             SetAllowLan(tx, allow_lan) => self.on_set_allow_lan(tx, allow_lan).await,
             SetLocalNetworkAccess(tx, policy, expected) => {
@@ -2634,6 +2637,15 @@ impl Daemon {
             .await
             .map_err(Error::AccountHistory);
         Self::oneshot_send(tx, result, "clear_account_history response");
+    }
+
+    async fn on_forget_account(&mut self, account_number: AccountNumber) {
+        if let Err(error) = self.account_history.forget(&account_number).await {
+            log::error!(
+                "{}",
+                error.display_chain_with_msg("Failed to forget the deleted account")
+            );
+        }
     }
 
     fn on_get_version_info(&mut self, tx: oneshot::Sender<Result<AppVersionInfo, Error>>) {

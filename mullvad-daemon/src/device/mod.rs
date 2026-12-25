@@ -131,8 +131,12 @@ impl PrivateDeviceState {
         }
     }
 
-    /// Checks that `account_number` is the account that is logged in.
-    fn confirm_account(&self, account_number: &str) -> Result<(), Error> {
+    /// Checks that `account_number` may be deleted: it has to be the account that is logged in, and
+    /// no login may be in progress. The user may have changed accounts since confirming.
+    fn confirm_deletion(&self, account_number: &str, logging_in: bool) -> Result<(), Error> {
+        if logging_in || self.logged_out() {
+            return Err(Error::AccountChange);
+        }
         let device = self.device().ok_or(Error::NoDevice)?;
         if device.account_number == account_number {
             Ok(())
@@ -561,8 +565,7 @@ impl AccountManager {
                             self.handle_verify_play_purchase(tx, play_purchase, &mut current_api_call);
                         },
                         Some(AccountManagerCommand::Delete(tx, account_number)) => {
-                            current_api_call.clear();
-                            self.delete(tx, account_number).await;
+                            self.delete(tx, account_number, &mut current_api_call).await;
                         },
 
                         None => {
@@ -1045,18 +1048,25 @@ impl AccountManager {
         }
     }
 
-    async fn delete(&mut self, tx: ResponseTx<()>, account_number: AccountNumber) {
-        Self::drain_requests(&mut self.data_requests, || Err(Error::AccountChange));
-        if self.data.logged_out() {
-            let _ = tx.send(Err(Error::AccountChange));
-            return;
-        }
-
-        // The user may have logged in to another account since confirming.
-        if let Err(error) = self.data.confirm_account(&account_number) {
+    async fn delete(
+        &mut self,
+        tx: ResponseTx<()>,
+        account_number: AccountNumber,
+        current_api_call: &mut api::CurrentApiCall,
+    ) {
+        // A refused request must not disturb the work of others, such as a login.
+        if let Err(error) = self
+            .data
+            .confirm_deletion(&account_number, current_api_call.is_logging_in())
+        {
             let _ = tx.send(Err(error));
             return;
         }
+
+        current_api_call.clear();
+        // Nothing would answer these anymore.
+        self.drain_device_requests_with_err(Error::AccountChange);
+        Self::drain_requests(&mut self.expiry_requests, || Err(Error::AccountChange));
 
         let service = self.account_service.clone();
         match service.delete_account(account_number).await {
@@ -1468,7 +1478,7 @@ mod test {
 
     /// Deleting an account can't be undone, so only the one that the user confirmed may be deleted.
     #[test]
-    fn test_confirm_account() {
+    fn test_confirm_deletion() {
         let state = PrivateDeviceState::LoggedIn(PrivateAccountAndDevice {
             account_number: "1234123412341234".to_owned(),
             device: PrivateDevice {
@@ -1487,19 +1497,25 @@ mod test {
             },
         });
 
-        assert!(state.confirm_account("1234123412341234").is_ok());
+        assert!(state.confirm_deletion("1234123412341234", false).is_ok());
+        assert!(matches!(
+            state.confirm_deletion("1234123412341234", true),
+            Err(Error::AccountChange)
+        ));
         for other in ["4321432143214321", ""] {
             assert!(matches!(
-                state.confirm_account(other),
+                state.confirm_deletion(other, false),
                 Err(Error::OtherAccount)
             ));
         }
-        for state in [PrivateDeviceState::LoggedOut, PrivateDeviceState::Revoked] {
-            assert!(matches!(
-                state.confirm_account("1234123412341234"),
-                Err(Error::NoDevice)
-            ));
-        }
+        assert!(matches!(
+            PrivateDeviceState::LoggedOut.confirm_deletion("1234123412341234", false),
+            Err(Error::AccountChange)
+        ));
+        assert!(matches!(
+            PrivateDeviceState::Revoked.confirm_deletion("1234123412341234", false),
+            Err(Error::NoDevice)
+        ));
     }
 
     /// Verify that a device check is triggered 'when expected', i.e. when the current attempt

@@ -641,11 +641,10 @@ impl ManagementService for ManagementServiceImpl {
         log::debug!("delete_account");
         let account_number = request.into_inner();
         let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::DeleteAccount(tx, account_number))?;
+        self.send_command_to_daemon(DaemonCommand::DeleteAccount(tx, account_number.clone()))?;
         self.wait_for_result(rx).await?.map_err(map_daemon_error)?;
         // The number is of no use anymore. It still is when the account was not deleted.
-        let (tx, _) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::ClearAccountHistory(tx))?;
+        self.send_command_to_daemon(DaemonCommand::ForgetAccount(account_number))?;
         Ok(Response::new(()))
     }
 
