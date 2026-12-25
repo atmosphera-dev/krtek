@@ -62,7 +62,7 @@ class RecentsMockApiTest : MockApiTest() {
             assertFalse(device.hasObject(By.text("Recents")))
 
             // Connect to a relay we know is visible.
-            device.findObjectWithTimeout(By.text("Albania")).click()
+            clickCountry("Albania")
             device.acceptVpnPermissionDialog()
         }
 
@@ -90,7 +90,10 @@ class RecentsMockApiTest : MockApiTest() {
 
         app.clickAllowOnNotificationPermissionPromptIfApiLevel33AndAbove()
 
+        // The app starts with the country it is in, so it depends on where the test runs.
+        var initialLocation = ""
         on<ConnectPage> {
+            initialLocation = selectedLocation()
             clickConnect()
             device.acceptVpnPermissionDialog(ignoreNotFound = true)
 
@@ -100,19 +103,19 @@ class RecentsMockApiTest : MockApiTest() {
         on<SelectLocationPage> {
             // Check that we have a recent entry
             val recentCell = device.findObjectWithTimeout(By.res(RECENT_CELL_TEST_TAG))
-            assertNotNull(recentCell.findObject(By.text("Sweden")))
+            assertNotNull(recentCell.findObject(By.text(initialLocation)))
 
             // Set exit relay to Albania
-            device.findObjectWithTimeout(By.text("Albania")).click()
+            clickCountry("Albania")
         }
 
         on<ConnectPage> { clickSelectLocation() }
 
         on<SelectLocationPage> {
-            // Check that the exit recent lists contain Sweden and Albania
+            // Check that the exit recent lists contain the initial location and Albania
             device.findOneOrMoreObjectsWithTimeout(By.res(RECENT_CELL_TEST_TAG)).forEach {
                 assert(
-                    it.findObject(By.text("Sweden")) != null ||
+                    it.findObject(By.text(initialLocation)) != null ||
                         it.findObject(By.text("Albania")) != null
                 )
             }
@@ -121,9 +124,9 @@ class RecentsMockApiTest : MockApiTest() {
 
             device.waitForStableInActiveWindow()
 
-            // Check that the entry recent list only contains Sweden
+            // Check that the entry recent list only contains the initial location
             device.findOneOrMoreObjectsWithTimeout(By.res(RECENT_CELL_TEST_TAG)).forEach {
-                assertNotNull(it.findObject(By.text("Sweden")))
+                assertNotNull(it.findObject(By.text(initialLocation)))
             }
         }
     }

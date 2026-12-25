@@ -23,9 +23,9 @@ import net.mullvad.mullvadvpn.test.common.extension.hasObjectWithTimeout
 
 class ConnectPage internal constructor() : Page() {
     private val statusSelector = By.res(MAIN_STATUS_TEST_TAG)
-    // The Mullvad row is one switch, described by what a click on it does.
-    private val disconnectSelector = By.res(CONNECT_BUTTON_TEST_TAG).desc("Disconnect")
-    private val cancelSelector = By.res(CONNECT_BUTTON_TEST_TAG).desc("Cancel")
+    private val connectSelector = mullvadSwitchThatWill("Connect")
+    private val disconnectSelector = mullvadSwitchThatWill("Disconnect")
+    private val cancelSelector = mullvadSwitchThatWill("Cancel")
     private val detailsSelector = By.res(CONNECT_CARD_HEADER_TEST_TAG)
     private val wireGuardSelector = By.res("home_tunnel_enabled")
     // Text exist and contains IP address
@@ -49,7 +49,7 @@ class ConnectPage internal constructor() : Page() {
     }
 
     fun clickConnect() {
-        uiDevice.findObjectWithTimeout(By.res(CONNECT_BUTTON_TEST_TAG).desc("Connect")).click()
+        uiDevice.findObjectWithTimeout(connectSelector).click()
     }
 
     fun clickDisconnect() {
@@ -75,6 +75,21 @@ class ConnectPage internal constructor() : Page() {
     fun waitForBlockedLabel(timeout: Long = VERY_LONG_TIMEOUT) {
         waitForStatus("Blocked", timeout)
     }
+
+    /** The name of the selected location, which the location row shows while disconnected. */
+    fun selectedLocation(): String =
+        uiDevice
+            .findObjectWithTimeout(By.res(SELECT_LOCATION_BUTTON_TEST_TAG))
+            .findObjects(By.text(Pattern.compile(".+")))
+            .map { it.text }
+            .single { it != "Location" }
+
+    /**
+     * The Mullvad row is one switch, described by what a click on it does. Compose exposes the
+     * description of a row with children as a separate child.
+     */
+    private fun mullvadSwitchThatWill(action: String): BySelector =
+        By.res(CONNECT_BUTTON_TEST_TAG).hasDescendant(By.desc(action))
 
     private fun waitForStatus(status: String, timeout: Long) {
         uiDevice.findObjectWithTimeout(By.res(MAIN_STATUS_TEST_TAG).text(status), timeout)
