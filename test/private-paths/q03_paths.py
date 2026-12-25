@@ -59,7 +59,11 @@ def check_path(report, path):
         krtek.up()
         time.sleep(1)
         since = time.time()
-        sh(f"ip link set {HOME_IFACE} mtu {mtu}")
+        if krtek.used_crate:
+            krtek.mtu = None
+            krtek.refresh()  # It would put back an MTU that someone else changed.
+        else:
+            sh(f"ip link set {HOME_IFACE} mtu {mtu}")
         early = probe("tcp", net.HOME_DEVICE4, 200_000)
         counts = [fragments_since(since)]
         time.sleep(4)

@@ -259,9 +259,9 @@ def replaced_interface(report, lab):
         krtek.local, krtek.local_ranges = [(lab.station, prefix) for prefix in RANGES], RANGES
         krtek.up()
         if how == "by name":
-            sh("nft flush chain inet krtek local")
+            sh("nft flush chain inet krtek-private local")
             for prefix in RANGES:
-                sh(f"nft add rule inet krtek local oifname {lab.station} {'ip6' if ':' in prefix else 'ip'} daddr {prefix} accept")
+                sh(f"nft add rule inet krtek-private local oifname {lab.station} {'ip6' if ':' in prefix else 'ip'} daddr {prefix} accept")
         reached = [probe("udp", address).get("node") for address in DEVICES]
         lab.replace_interface()
         lab.join("b")

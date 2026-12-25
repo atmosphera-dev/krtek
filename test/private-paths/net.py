@@ -58,7 +58,7 @@ MULLVAD_EXCLUDED_CT_MARK = 0xF41
 
 # What `down` recognizes in the routing rules, and the forwarder's addresses.
 KRTEK_TABLES = (0x6B72,)
-KRTEK_RULES = tuple(f"lookup {table}" for table in KRTEK_TABLES) + ("fwmark 0x6b75",)
+KRTEK_RULES = tuple(f"lookup {table}" for table in KRTEK_TABLES) + ("fwmark 0x6b73", "fwmark 0x6b75", "fwmark 0x6b76")
 MULLVAD_RULES = ("0x6d6f6c65", "suppress_prefixlength 0")
 FORWARDER4, FORWARDER6 = "127.0.10.53", "fd6b:7274:656b::53"
 
@@ -354,7 +354,7 @@ def remove_leftovers():
         uuid, name = line.split(":", 1)
         if name.startswith("pp-") or name in ("krtek-dns", "mullvad-dns"):
             sh(f"nmcli connection delete uuid {uuid}", check=False)
-    for table in ("inet krtek", "netdev krtek", "inet mullvad"):
+    for table in ("inet krtek-private", "netdev krtek", "inet mullvad"):
         sh(f"nft delete table {table}", check=False)
     for family in ("-4", "-6"):
         for line in sh(f"ip {family} rule show", check=False).splitlines():
@@ -362,7 +362,7 @@ def remove_leftovers():
                 sh(f"ip {family} rule del priority {line.split(':')[0]}", check=False)
         for table in KRTEK_TABLES:
             sh(f"ip {family} route flush table {table}", check=False)
-    for device in ("phys1", "phys2", "home0", "wg0-mullvad", "krtek-dns", "pp-first"):
+    for device in ("phys1", "phys2", "krtek-wg", "wg0-mullvad", "krtek-dns", "pp-first"):
         sh(f"ip link del {device}", check=False)
     sh(f"ip -6 addr del {FORWARDER6}/128 dev lo", check=False)
     sh("rm -rf /sys/fs/bpf/pp")

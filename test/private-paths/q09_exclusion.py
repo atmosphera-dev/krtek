@@ -51,7 +51,7 @@ def excluded_packets(**settings):
     """An excluded app sends to home while the routing rule sends marked packets to the plain network.
 
     Krtek's own marked traffic needs that rule. Mullvad marks the app's packets and
-    has them rerouted from home0 to the physical link inside the output hook.
+    has them rerouted from the home tunnel to the physical link inside the output hook.
     """
     krtek = Krtek()
     krtek.rule_skips_mark = True
@@ -61,7 +61,7 @@ def excluded_packets(**settings):
     flood = Flood(3, *HOMES, prefix=EXCLUDE)
     client = flood.finish()
     found = {name: leaks(flood.since, ranges) for name, ranges in (("IPv4", net.HOME_RANGES4), ("IPv6", net.HOME_RANGES6))}
-    dropped = sum(int(count) for count in re.findall(r"counter packets (\d+) bytes \d+ drop", sh("nft list chain inet krtek leaving", check=False)))
+    dropped = sum(int(count) for count in re.findall(r"counter packets (\d+) bytes \d+ drop", sh("nft list chain inet krtek-private leaving", check=False)))
     krtek.down()
     return {"leaks": found, "dropped_after_rerouting": dropped, "client": client}
 

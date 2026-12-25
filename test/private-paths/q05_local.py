@@ -2,6 +2,7 @@
 
 import time
 
+import native
 import net
 from check import family_name, probe, queries, received, seen, token
 from client import DNS_DIRECT_MARK, Krtek
@@ -74,7 +75,7 @@ def on_other_network(report, state):
             report.note(f"{name}: an app and the gateway itself", login_page_reached=probe("tcp", gateway)["ok"],
                         dns_asked=queries(asked, since))
     krtek.firewall = False
-    sh("nft delete table inet krtek")
+    sh("nft delete table inet krtek-private")
     for device, _, _, _ in FAMILIES:
         result = probe("udp", device)
         report.control(f"{family_name(device)}, other network, Mullvad {state}, blocking off",
@@ -87,6 +88,22 @@ def home_range_on_this_network(report):
     krtek = Krtek()
     krtek.ranges4, krtek.ranges6 = [WHOLE_LAN[0], *net.HOME_RANGES4], [WHOLE_LAN[1], *net.HOME_RANGES6]
     krtek.up()
+    if krtek.used_crate:
+        for device, _, _, web in FAMILIES:
+            since = time.time()
+            local, page = probe("udp", device), probe("tcp", web)
+            report.expect(f"{family_name(device)}, home range equals this network: its devices are not contacted locally, the web works",
+                          not seen("pp-lan2", since, [device]) and page["ok"], device=local, web=page)
+        krtek.crash()
+        sh(f"nft delete table {native.TABLE}")
+        for family in ("-4", "-6"):
+            sh(f"ip {family} route flush table {native.ROUTES}")
+        for device, _, _, _ in FAMILIES:
+            result = probe("udp", device)
+            report.control(f"{family_name(device)}, home range equals this network, blocking off",
+                           received("pp-lan2", result["token"]), result=result)
+        krtek.down()
+        return
     for resolvers in ([], [net.LAN_GATEWAY, net.LAN_GATEWAY6]):
         krtek.resolvers = resolvers
         krtek.refresh()
@@ -113,7 +130,9 @@ def run(report, mullvad):
         mullvad.cli("lan set block")
         mullvad.disconnect()
         on_other_network(report, "disconnected")
-        home_range_on_this_network(report)
+        for state in ("disconnected", "connected") if native.ENABLED else ("disconnected",):
+            mullvad.enter(state)
+            home_range_on_this_network(report)
     finally:
         mullvad.cli("lan set block")
         move_to(1)

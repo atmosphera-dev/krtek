@@ -31,6 +31,10 @@ build_daemon() {
 (cd "$repo" && cargo build -p mullvad-cli -p mullvad-exclude)
 install "$repo/target/debug/mullvad" "$bin/mullvad"
 sudo install -o root -m 4755 "$repo/target/debug/mullvad-exclude" "$bin/mullvad-exclude"
+if [ -d "$repo/krtek-native-paths" ]; then
+    (cd "$repo" && cargo build -p krtek-native-paths --example native-paths)
+    install "$repo/target/debug/examples/native-paths" "$bin/"
+fi
 build_daemon mullvad-daemon
 for pair in "$@"; do
     git -C "$repo" apply "${pair#*=}"

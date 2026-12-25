@@ -43,7 +43,7 @@ def order_without_help(report, mullvad):
     report.note("order after Mullvad connects with Krtek's rule already present", order=order)
     since = time.time()
     krtek.firewall = False
-    sh("nft delete table inet krtek")
+    sh("nft delete table inet krtek-private")
     result = probe("udp", net.HOME_DEVICE4)
     report.control("with Mullvad's rules ahead and Krtek's table off, home traffic enters Mullvad",
                    leaks(since).get("pp-mullvad"), leaks=leaks(since), result=result)

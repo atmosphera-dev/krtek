@@ -2,6 +2,7 @@
 
 import time
 
+import native
 import net
 from check import Flood, Stream, asked_since, family_name, leaks, probe, seen, token
 from client import Krtek, forget_dns_profiles
@@ -100,7 +101,9 @@ def direct_to_nested(report):
 def crash_and_restart(report, mullvad, state, blocking=True):
     """Everything of Krtek's dies at once and comes back two seconds later, under traffic."""
     mullvad.enter(state)
-    krtek = with_dns(Krtek())
+    # The crate has no DNS part yet, and the stand-in would do all of the plan's work.
+    plan = Krtek if native.ENABLED else lambda: with_dns(Krtek())
+    krtek = plan()
     krtek.unreachable = krtek.firewall = blocking
     krtek.up()
     krtek.follow_mullvad()
@@ -109,9 +112,10 @@ def crash_and_restart(report, mullvad, state, blocking=True):
     flood = Flood(9, *HOMES)
     time.sleep(1.5)
     krtek.stop_following()
+    krtek.crash()
     sh("systemctl kill --signal=KILL pp-engine pp-forwarder", check=False)
     time.sleep(2)
-    again = with_dns(Krtek())
+    again = plan()
     again.unreachable = again.firewall = blocking
     if blocking:
         again.up()
@@ -133,6 +137,7 @@ def both_crash(report, mullvad):
     flood = Flood(9, *HOMES)
     time.sleep(1.5)
     mullvad.kill()
+    krtek.crash()
     krtek.kill_engine()
     time.sleep(1)
     forget_dns_profiles()
@@ -148,7 +153,7 @@ def both_crash(report, mullvad):
 def dns_after_crash(report):
     """The forwarder dies while apps' queries are redirected to it."""
     outcomes = {}
-    for restore in ("true", "nft flush chain inet krtek names"):
+    for restore in ("true", "nft flush chain inet krtek-private names"):
         krtek = with_dns(Krtek())
         krtek.advertised = [net.LAN_GATEWAY, net.LAN_GATEWAY6]
         krtek.up()

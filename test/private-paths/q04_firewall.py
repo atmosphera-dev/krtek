@@ -23,9 +23,9 @@ def accept_elsewhere(report):
     krtek = Krtek()
     krtek.openings, krtek.wait_for_home = None, False
     krtek.up()
-    sh("nft insert rule inet krtek output accept")
-    sh("nft add chain inet krtek early '{ type filter hook output priority -300; policy accept; }'")
-    sh("nft add rule inet krtek early accept")
+    sh("nft insert rule inet krtek-private output accept")
+    sh("nft add chain inet krtek-private early '{ type filter hook output priority -300; policy accept; }'")
+    sh("nft add rule inet krtek-private early accept")
     since = time.time()
     for address in HOMES:
         result = probe("udp", address)

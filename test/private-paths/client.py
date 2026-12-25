@@ -1,8 +1,12 @@
-"""The client side: Mullvad's daemon, and a stand-in for Krtek's native Linux adapter.
+"""The client side: Mullvad's daemon, and Krtek's native Linux adapter.
 
 `Krtek` does with `ip`, `nft` and one GotaTun process what the adapter would do
 over netlink. Each protection can be switched off, so a check can prove that it
 would notice the leak.
+
+With PP_SYSTEM=native the crate `krtek-native-paths` sets routes, rules and
+firewall instead (see `native.py`), for every plan it can carry out. To switch a
+protection off, the crate is killed and then loses exactly that part.
 """
 
 import json
@@ -12,6 +16,7 @@ import threading
 import time
 
 import net
+import native
 from net import sh
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -29,8 +34,8 @@ NESTED_MARK = 0x6B73
 # the other goes to the plain network. Mullvad's mark would not do: excluded apps carry it too.
 DNS_TUNNEL_MARK, DNS_DIRECT_MARK = 0x6B74, 0x6B75
 DNS_MARKS = f"{{ {DNS_TUNNEL_MARK}, {DNS_DIRECT_MARK} }}"
-HOME_IFACE = "home0"
-WITHDRAW_LOCAL = "nft flush chain inet krtek local"
+HOME_IFACE = "krtek-wg"
+WITHDRAW_LOCAL = "nft flush chain inet krtek-private local"
 
 
 class Mullvad:
@@ -187,10 +192,14 @@ class Krtek:
         self.forwarder_upstream = []  # [(interface, resolver)] the DNS forwarder may use
         self.wait_for_home = True  # off where home is expected not to work
         self._watch = None
+        self.system = None  # the crate's process, while it does the work
+        self.used_crate = False
 
     # WireGuard
 
     def mark(self):
+        if self.used_crate:
+            return native.DIRECT_MARK if self.path == "direct" else NESTED_MARK
         return MULLVAD_MARK if self.path == "direct" else NESTED_MARK
 
     def start_engine(self):
@@ -206,6 +215,8 @@ class Krtek:
         return self.mtu or (1420 if self.path == "direct" else 1320)
 
     def configure_interface(self):
+        if self.used_crate:
+            return  # The crate does it as soon as the interface appears.
         sh(f"ip link set {HOME_IFACE} mtu {self.home_mtu()} up")
         for address, prefix in zip(net.HOME_CLIENT, (32, 128)):
             sh(f"ip addr replace {address}/{prefix} dev {HOME_IFACE}")
@@ -230,6 +241,8 @@ class Krtek:
         what Mullvad relies on too. So whoever is added last wins, and this must run
         after every time Mullvad creates its rules.
         """
+        if self.used_crate:
+            return
         skips = self.skip_excluded if self.rule_skips_mark is None else self.rule_skips_mark
         selector = f"not fwmark {MULLVAD_MARK}" if skips else ""
         for family in ("-4", "-6"):
@@ -239,12 +252,24 @@ class Krtek:
             for line in old:
                 sh(f"ip {family} rule del priority {line.split(':')[0]}")
 
+    def apply_blocks(self):
+        """Routes to nowhere, for when the tunnel's are gone."""
+        if self.used_crate:
+            return
+        for family, ranges in (("-4", self.ranges4), ("-6", self.ranges6)):
+            for prefix in ranges if self.unreachable else []:
+                sh(f"ip {family} route replace unreachable {prefix} table {KRTEK_TABLE} metric 4096")
+
     def apply_reserved(self):
+        if self.used_crate:
+            return  # Cut out of the plan's ranges.
         for address in self.reserved:
             # "throw" ends the lookup in this table only, so Mullvad's rules decide.
             sh(f"ip {'-6' if ':' in address else '-4'} route replace throw {address} table {KRTEK_TABLE}")
 
     def apply_routes(self):
+        if self.used_crate:
+            return
         source4, source6 = net.HOME_CLIENT
         for family, source, ranges in (("-4", source4, self.ranges4), ("-6", source6, self.ranges6)):
             for prefix in ranges:
@@ -315,7 +340,7 @@ class Krtek:
         late = block.replace("VERDICT", "drop") if self.block_after_reroute else ""
         rejected = block.replace("VERDICT", "reject") if self.block_before_reroute else ""
         return f"""
-          table inet krtek {{
+          table inet krtek-private {{
             chain local {{
               {allowed}
             }}
@@ -344,8 +369,12 @@ class Krtek:
 
     def apply_firewall(self):
         """Replace the table in one transaction, so there is no moment without it."""
+        if self.system:
+            self.system.restrict(self)
+        if self.used_crate:
+            return
         if self.firewall:
-            sh("nft -f -", stdin="table inet krtek {}\ndelete table inet krtek\n" + self.table())
+            sh("nft -f -", stdin="table inet krtek-private {}\ndelete table inet krtek-private\n" + self.table())
 
     def opening_rules(self):
         """What Mullvad's table has to accept, by name."""
@@ -372,22 +401,11 @@ class Krtek:
         return {name: rule for name, rule in rules.items() if name not in self.skip_openings}
 
     def apply_openings(self):
-        """Insert at the top, so ahead of Mullvad's DNS block. Does nothing without its table."""
-        listing = sh("nft -a list table inet mullvad", check=False)
-        if not listing or self.openings != "rules":
-            return
-        stale, chain = [], None
-        for line in listing.splitlines():
-            words = line.split()
-            if words[:1] == ["chain"]:
-                chain = words[1]
-            elif 'comment "krtek' in line:
-                stale.append(f"delete rule inet mullvad {chain} handle {words[-1]}")
-        fresh = [
-            f'insert rule inet mullvad {rule.split(" ", 1)[0]} {rule.split(" ", 1)[1]} accept comment "krtek {name}"'
-            for name, rule in self.opening_rules().items()
-        ]
-        sh("nft -f -", stdin="\n".join(stale + fresh) + "\n")
+        """Put the openings into Mullvad's table. Does nothing without its table."""
+        if self.system:
+            self.system.apply(self)
+        if not self.used_crate and self.openings == "rules":
+            insert_openings(self.opening_rules())
 
     def in_step(self):
         """Whether Krtek's rule is first and its openings are in Mullvad's current table."""
@@ -403,6 +421,9 @@ class Krtek:
         def run():
             while not stop.wait(0.1):
                 try:
+                    if self.system:
+                        self.system.follow_mullvad(self)
+                        continue
                     ordered, opened = self.in_step()
                     if not ordered:
                         self.apply_rules()
@@ -424,11 +445,11 @@ class Krtek:
 
     def up(self):
         """Block first, then open: no step leaves a range unprotected."""
+        if native.can_do(self):
+            self.system, self.used_crate = native.System(), True
         self.apply_firewall()
         self.apply_reserved()
-        for family, ranges in (("-4", self.ranges4), ("-6", self.ranges6)):
-            for prefix in ranges if self.unreachable else []:
-                sh(f"ip {family} route replace unreachable {prefix} table {KRTEK_TABLE} metric 4096")
+        self.apply_blocks()
         self.apply_rules()
         # Before the engine: a rejected first handshake is only retried seconds later.
         self.apply_openings()
@@ -436,6 +457,14 @@ class Krtek:
         self.apply_routes()
         if self.wait_for_home:
             wait_for(carrier_up, 12, "home to answer")
+        if self.system:
+            native.switch_off(self)
+
+    def crash(self):
+        """Krtek dies: the crate with it, and what it set stays."""
+        if self.system:
+            self.system.kill()
+            self.system = None
 
     def refresh(self):
         """Apply the current plan again after an input changed."""
@@ -447,6 +476,10 @@ class Krtek:
     def down(self):
         self.stop_following()
         self.stop_engine()
+        if native.ENABLED:
+            native.clear(self)
+            if self.used_crate:
+                return
         for family in ("-4", "-6"):
             for line in own_rules(family):
                 sh(f"ip {family} rule del priority {line.split(':')[0]}", check=False)
@@ -454,7 +487,26 @@ class Krtek:
         self.openings, self.skip_openings, saved = "rules", tuple(self.opening_rules()), (self.openings, self.skip_openings)
         self.apply_openings()  # removes the stale ones and adds none
         self.openings, self.skip_openings = saved
-        sh("nft delete table inet krtek", check=False)
+        sh("nft delete table inet krtek-private", check=False)
+
+
+def insert_openings(rules):
+    """Insert at the top, so ahead of Mullvad's DNS block. Does nothing without its table."""
+    listing = sh("nft -a list table inet mullvad", check=False)
+    if not listing:
+        return
+    stale, chain = [], None
+    for line in listing.splitlines():
+        words = line.split()
+        if words[:1] == ["chain"]:
+            chain = words[1]
+        elif 'comment "krtek' in line:
+            stale.append(f"delete rule inet mullvad {chain} handle {words[-1]}")
+    fresh = [
+        f'insert rule inet mullvad {rule.split(" ", 1)[0]} {rule.split(" ", 1)[1]} accept comment "krtek {name}"'
+        for name, rule in rules.items()
+    ]
+    sh("nft -f -", stdin="\n".join(stale + fresh) + "\n")
 
 
 def first(rules):

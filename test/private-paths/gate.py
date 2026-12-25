@@ -84,7 +84,7 @@ class Gate:
         with self.lock:
             self.current = None
             self.known.clear()
-            nft("flush chain inet krtek local\nflush set netdev krtek known\n")
+            nft("flush chain inet krtek-private local\nflush set netdev krtek known\n")
             # Also drops what passed the firewall and still waits for a hardware address.
             subprocess.run(["ip", "neigh", "flush", "dev", self.device], check=False, capture_output=True)
         say("closed", reason=reason)
@@ -103,7 +103,7 @@ class Gate:
             self.close("another association")
             self.current = found
             rules = "".join(
-                f"add rule inet krtek local oif {self.index} {'ip6' if ':' in prefix else 'ip'} daddr {prefix} accept\n"
+                f"add rule inet krtek-private local oif {self.index} {'ip6' if ':' in prefix else 'ip'} daddr {prefix} accept\n"
                 for prefix in self.plan["ranges"])
             nft(rules)
             if self.association() != found:
