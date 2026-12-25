@@ -5,6 +5,7 @@ members = [
   "desktop/packages/nseventforwarder",
   "desktop/packages/windows-utils",
   "installer-downloader",
+  "krtek-native-paths",
   "krtek-private-paths",
   "mullvad-api",
   "mullvad-api/mullvad-api-constants",

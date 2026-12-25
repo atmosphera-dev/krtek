@@ -1,0 +1,17 @@
+[package]
+name = "krtek-native-paths"
+edition.workspace = true
+rust-version.workspace = true
+description = "Routes, rules and firewall for Krtek's private paths on desktop systems"
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+ipnetwork = { workspace = true }
+talpid-types = { path = "../talpid-types" }
+
+[dev-dependencies]
+mullvad-types = { path = "../mullvad-types" }
+
+[lints]
+workspace = true

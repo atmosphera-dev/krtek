@@ -3077,6 +3077,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "krtek-native-paths"
+version = "0.0.0"
+dependencies = [
+ "ipnetwork",
+ "mullvad-types",
+ "talpid-types",
+]
+
+[[package]]
 name = "krtek-private-paths"
 version = "0.0.0"
 dependencies = [
