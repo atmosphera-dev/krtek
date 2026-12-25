@@ -1225,8 +1225,7 @@ createNewAccount: {
     responseSerialize: serialize_mullvad_daemon_management_interface_VoucherSubmission,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_VoucherSubmission,
   },
-  // Android only
-deleteAccount: {
+  deleteAccount: {
     path: '/mullvad_daemon.management_interface.ManagementService/DeleteAccount',
     requestStream: false,
     responseStream: false,

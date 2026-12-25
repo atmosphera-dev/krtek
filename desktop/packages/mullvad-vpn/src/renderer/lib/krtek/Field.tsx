@@ -227,8 +227,7 @@ const StyledFilledInput = styled(StyledInput)({
 });
 
 export interface FilledFieldProps
-  extends
-    Omit<FieldProps, 'placeholder'>,
+  extends Omit<FieldProps, 'placeholder'>,
     Pick<React.ComponentPropsWithRef<'input'>, 'inputMode' | 'onKeyDown' | 'readOnly'> {
   /** Hides what is typed. */
   secret?: boolean;

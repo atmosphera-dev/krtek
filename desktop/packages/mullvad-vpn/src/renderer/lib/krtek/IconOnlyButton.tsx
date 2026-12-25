@@ -27,12 +27,10 @@ const StyledButton = styled.button({
   },
 });
 
-export interface IconOnlyButtonProps extends Omit<
-  React.ComponentPropsWithRef<'button'>,
-  'children'
-> {
+export interface IconOnlyButtonProps
+  extends Omit<React.ComponentPropsWithRef<'button'>, 'children' | 'aria-label'>,
+    Required<Pick<React.AriaAttributes, 'aria-label'>> {
   icon: MaterialIconName;
-  'aria-label': string;
 }
 
 export function IconOnlyButton({ icon, ...props }: IconOnlyButtonProps) {

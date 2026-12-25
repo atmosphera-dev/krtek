@@ -13,7 +13,7 @@ import { getSettingsGroups, SettingsGroup, SettingsState } from '../utils';
 
 export function useSettingsGroups(): SettingsGroup[] {
   const { status } = useAccountStatus();
-  const connectedToDaemon = useUserInterfaceConnectedToDaemon();
+  const { connectedToDaemon } = useUserInterfaceConnectedToDaemon();
   const { isMacOs13OrNewer } = useUserInterfaceIsMacOs13OrNewer();
   const { daitaEnabled } = useSettingsDaitaEnabled();
   const { relaySettings } = useSettingsRelaySettings();

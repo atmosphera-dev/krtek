@@ -35,7 +35,7 @@ test.describe('Settings overview', () => {
 
   const measureRows = () =>
     page.evaluate(() =>
-      [...document.querySelectorAll('[data-testid^="settings-row-"]')].map((row) => {
+      Array.from(document.querySelectorAll('[data-testid^="settings-row-"]')).map((row) => {
         const { x, y, width, height } = row.getBoundingClientRect();
         return { id: row.getAttribute('data-testid'), x, y, width, height };
       }),

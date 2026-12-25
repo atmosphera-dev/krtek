@@ -73,5 +73,5 @@ function useAppVersionText(): string {
   return suggestedUpgrade
     ? // TRANSLATORS: Label for the app info list item indicating that an update is available and can be downloaded
       messages.pgettext('settings-view', 'Update available')
-    : current.gui;
+    : current;
 }
