@@ -3,7 +3,7 @@
 # This is a rather complex workflow. The complexity mainly stems from these sources:
 # * figuring out which platforms to test on which runners (prepare-matrices)
 # * figuring out if the app and e2e-tests should be built on the runner (build-{linux,windows,macos})
-# or if we should download the artifacts from https://releases.mullvad.net/desktop/
+# or if we should download the artifacts from Krtek's releases on GitHub
 # * compiling the output from the different runners and executed platforms.
 ---
 name: Desktop - End-to-end tests

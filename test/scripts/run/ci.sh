@@ -36,8 +36,15 @@ if [[ -n "$TAG" && ${CURRENT_VERSION} =~ -dev- ]]; then
 fi
 export CURRENT_VERSION
 
+# Empty until Krtek has a release with a package for this OS. From then on, upgrades are tested.
+LATEST_STABLE_RELEASE=$(latest_stable_release "$TEST_OS")
+
 echo "**********************************"
-echo "* Version to upgrade from: $LATEST_STABLE_RELEASE"
+if [[ -n "$LATEST_STABLE_RELEASE" ]]; then
+    echo "* Version to upgrade from: $LATEST_STABLE_RELEASE"
+else
+    echo "* NOT TESTING UPGRADES: Krtek has no release for $TEST_OS to upgrade from yet"
+fi
 echo "* Version to test: $CURRENT_VERSION"
 echo "**********************************"
 
@@ -63,7 +70,9 @@ echo "* Downloading app packages"
 echo "**********************************"
 
 
-nice_time download_app_package "$LATEST_STABLE_RELEASE" "$TEST_OS"
+if [[ -n "$LATEST_STABLE_RELEASE" ]]; then
+    nice_time download_app_package "$LATEST_STABLE_RELEASE" "$TEST_OS"
+fi
 nice_time download_app_package "$CURRENT_VERSION" "$TEST_OS"
 nice_time download_e2e_executable "$CURRENT_VERSION" "$TEST_OS"
 
@@ -83,6 +92,10 @@ set -o pipefail
 
 APP_PACKAGE=$(get_app_filename "$CURRENT_VERSION" "$TEST_OS")
 export APP_PACKAGE
-APP_PACKAGE_TO_UPGRADE_FROM=$(get_app_filename "$LATEST_STABLE_RELEASE" "$TEST_OS")
-export APP_PACKAGE_TO_UPGRADE_FROM
+# Without it, the test of the upgrade is skipped
+unset APP_PACKAGE_TO_UPGRADE_FROM
+if [[ -n "$LATEST_STABLE_RELEASE" ]]; then
+    APP_PACKAGE_TO_UPGRADE_FROM=$(get_app_filename "$LATEST_STABLE_RELEASE" "$TEST_OS")
+    export APP_PACKAGE_TO_UPGRADE_FROM
+fi
 RUST_LOG=debug nice_time run_tests_for_os "${TEST_OS}"

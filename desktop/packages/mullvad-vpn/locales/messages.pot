@@ -2810,10 +2810,6 @@ msgctxt "support-view"
 msgid "You are using an old version of the app. Please upgrade and see if the problem still exists before sending a report."
 msgstr ""
 
-msgctxt "support-view"
-msgid "Your email (optional)"
-msgstr ""
-
 msgctxt "tools-feature"
 msgid "%(number)s ms"
 msgstr ""
