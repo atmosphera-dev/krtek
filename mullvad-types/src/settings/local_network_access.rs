@@ -247,6 +247,24 @@ impl LocalNetworkAccess {
         Ok(())
     }
 
+    /// Validate a policy that would replace `saved`. AmneziaWG settings that cannot be read
+    /// are no fault if the saved tunnel already has exactly these and is off in this policy.
+    /// Otherwise a damaged tunnel would block every change, even turning it off. Any other
+    /// fault is refused, also next to this one.
+    pub fn validate_replacement(&self, saved: &Self) -> Result<(), PolicyError> {
+        let result = self.validate();
+        if result != Err(home_tunnel::PolicyError::InvalidAmnezia.into())
+            || !home_tunnel::keeps_amnezia_off(&self.home_tunnels, &saved.home_tunnels)
+        {
+            return result;
+        }
+        let mut rest = self.clone();
+        for tunnel in &mut rest.home_tunnels {
+            tunnel.amnezia = None;
+        }
+        rest.validate()
+    }
+
     /// Local delivery must not depend on a separately invalid DNS draft. Atomic
     /// replacements validate both concerns, but each receiver owns its eligibility.
     pub fn validate_local_rules(&self) -> Result<(), PolicyError> {
@@ -287,6 +305,16 @@ impl LocalNetworkAccess {
     /// Normalize only accepted replacements, never read snapshots or CAS tokens.
     pub fn normalize(&mut self) -> Result<(), PolicyError> {
         self.validate()?;
+        self.normalize_validated()
+    }
+
+    /// [`Self::normalize`] for a policy that would replace `saved`.
+    pub fn normalize_replacement(&mut self, saved: &Self) -> Result<(), PolicyError> {
+        self.validate_replacement(saved)?;
+        self.normalize_validated()
+    }
+
+    fn normalize_validated(&mut self) -> Result<(), PolicyError> {
         self.split_dns
             .normalize_suffixes()
             .map_err(|_| PolicyError::SplitDns(split_dns::SplitDnsPolicyError::InvalidDomain))?;
