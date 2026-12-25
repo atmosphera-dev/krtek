@@ -55,6 +55,7 @@ def on_own_network(report):
 def on_other_network(report, state):
     """The same range on another network: its devices stay blocked, the network still has to work."""
     krtek = plan([WHOLE_LAN])
+    krtek.resolver = net.LAN_GATEWAY
     krtek.up()
     since = time.time()
     device = probe("udp", net.LAN_DEVICE)
@@ -87,9 +88,12 @@ def home_range_on_this_network(report):
                   not seen("pp-lan2", since, [f"{net.LAN_DEVICE}/32"]) and web["ok"], device=device, web=web)
     report.note("home range equals this network: marked DNS to the gateway without an exception",
                 answered=marked_dns())
-    krtek.skip_excluded = True
+    krtek.resolver = net.LAN_GATEWAY
     krtek.refresh()
-    report.note("the same with the home rule and block skipping Mullvad's mark", answered=marked_dns())
+    report.note("the same with the resolver opened in Krtek's table only", answered=marked_dns())
+    krtek.rule_skips_mark = True
+    krtek.refresh()
+    report.expect("home range equals this network: marked DNS works once the routing rule skips the mark too", marked_dns())
     krtek.down()
 
 

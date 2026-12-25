@@ -16,8 +16,10 @@ REQUEST, DUMP = 1, 0x300
 ERROR, DONE = 2, 3
 CONTROL, GET_FAMILY = 0x10, 3
 FAMILY_ID, FAMILY_NAME, MULTICAST_GROUPS = 1, 2, 7
-GET_INTERFACE = 5
-IFNAME, IFTYPE, SSID = 4, 5, 52
+GET_INTERFACE, GET_SCAN = 5, 32
+IFINDEX, IFNAME, IFTYPE, BSS, SSID = 3, 4, 5, 47, 52
+BSS_ELEMENTS, BSS_STATUS = 6, 9
+ASSOCIATED = 1
 STATION = 2
 EVENTS = {46: "connect", 47: "roam", 48: "disconnect"}
 ADD_MEMBERSHIP = 1
@@ -73,13 +75,31 @@ def family(sock):
     return struct.unpack("H", found[FAMILY_ID])[0], groups
 
 
+def associated_ssid(sock, wifi, index):
+    """The name in the scan entry of the access point this interface is associated with."""
+    for answer in request(sock, wifi, GET_SCAN, DUMP, attribute(IFINDEX, index)):
+        bss = attributes(attributes(answer).get(BSS, b""))
+        if bss.get(BSS_STATUS) == struct.pack("I", ASSOCIATED):
+            elements, at = bss.get(BSS_ELEMENTS, b""), 0
+            while at + 2 <= len(elements):
+                kind, size = elements[at], elements[at + 1]
+                if kind == 0:
+                    return elements[at + 2 : at + 2 + size]
+                at += 2 + size
+    return b""
+
+
 def names(sock, wifi):
+    """The interface itself carries the name only when the kernel did the connecting, as
+    with iwd. wpa_supplicant associates by itself, and then only the scan entry has it."""
     connected = {}
     for answer in request(sock, wifi, GET_INTERFACE, DUMP):
         found = attributes(answer)
-        if IFNAME in found and struct.unpack("I", found[IFTYPE])[0] == STATION and found.get(SSID):
-            # An SSID is bytes, not text.
-            connected[found[IFNAME].rstrip(b"\0").decode()] = found[SSID].decode("utf-8", "backslashreplace")
+        if IFNAME in found and struct.unpack("I", found[IFTYPE])[0] == STATION:
+            ssid = found.get(SSID) or associated_ssid(sock, wifi, found[IFINDEX])
+            if ssid:
+                # An SSID is bytes, not text.
+                connected[found[IFNAME].rstrip(b"\0").decode()] = ssid.decode("utf-8", "backslashreplace")
     return connected
 
 

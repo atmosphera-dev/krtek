@@ -3,6 +3,7 @@
 
 probe.py udp ADDRESS TOKEN [SIZE]   one datagram, wait for the echo
 probe.py tcp ADDRESS TOKEN [SIZE]   one connection, send SIZE bytes, read the echo
+probe.py stream ADDRESS TOKEN SECONDS   a datagram every millisecond and data on one open connection
 probe.py flood TOKEN SECONDS ADDRESS...   a datagram and a SYN per address every 10 ms
 """
 
@@ -86,9 +87,30 @@ def flood(token, seconds, addresses):
     }
 
 
+def stream(address, token, seconds):
+    """Fine-grained traffic for measuring short windows, including an established connection."""
+    datagrams = socket.socket(family(address), socket.SOCK_DGRAM)
+    datagrams.setblocking(False)
+    connection = socket.create_connection((address, 7), timeout=4)
+    connection.setblocking(False)
+    connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    start, sent = time.time(), 0
+    while time.time() - start < seconds:
+        for sock, target in ((datagrams, (address, 7)), (connection, None)):
+            try:
+                sock.sendto(token.encode(), target) if target else sock.send(token.encode())
+            except OSError:
+                pass
+        sent += 1
+        time.sleep(0.001)
+    return {"sent": sent, "seconds": seconds}
+
+
 def main():
     kind, *args = sys.argv[1:]
-    if kind == "flood":
+    if kind == "stream":
+        result = stream(args[0], args[1], float(args[2]))
+    elif kind == "flood":
         result = flood(args[0], float(args[1]), args[2:])
     else:
         result = {"udp": udp, "tcp": tcp}[kind](args[0], args[1], int(args[2]) if len(args) > 2 else 0)

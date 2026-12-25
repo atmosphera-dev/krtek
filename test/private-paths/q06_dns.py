@@ -262,6 +262,8 @@ def run(report, mullvad):
         mullvad.cli(f"dns set custom {LISTEN}")
         for manager in MANAGERS:
             check_manager(report, mullvad, manager)
+        nm_setup()
+        restart_after_kill(report, mullvad)
     finally:
         mullvad.cli("dns set default")
         restore_machine()

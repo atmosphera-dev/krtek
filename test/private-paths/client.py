@@ -24,6 +24,7 @@ KRTEK_TABLE = 0x6B72
 # Set on the nested tunnel's socket. Not Mullvad's mark, so routing sends it into Mullvad.
 NESTED_MARK = 0x6B73
 HOME_IFACE = "home0"
+WITHDRAW_LOCAL = "nft flush chain inet krtek local"
 
 
 class Mullvad:
@@ -152,6 +153,7 @@ class Krtek:
         self.skip_openings = ()  # leave these out, to learn which are required
         self.local = []  # [(interface, address range)] allowed Local rules
         self.local_ranges = []  # every range a Local rule names, on any network
+        self.resolver = None  # this network's DNS server, open to the forwarder's marked queries only
         self.mtu = None
         self.forwarder_upstream = []  # [(interface, resolver)] the DNS forwarder may use
         self.wait_for_home = True  # off where home is expected not to work
@@ -225,13 +227,12 @@ class Krtek:
         """
         if self.nested_guard:
             block = f'meta mark {NESTED_MARK} oifname != "{MULLVAD_IFACE}" counter VERDICT\n' + block
+        # In a chain of its own: flushing it withdraws every Local permission at once.
         allowed = "".join(f'oifname "{iface}" ip daddr {prefix} accept\n' for iface, prefix in self.local)
         if self.local_ranges:
-            # The forwarder's marked queries may still reach this network's own resolver.
-            block = (
-                f"{allowed} meta mark {MULLVAD_MARK} meta l4proto {{ tcp, udp }} th dport 53 accept\n"
-                f"ip daddr {elements(self.local_ranges)} counter VERDICT\n"
-            ) + block
+            block = f"jump local\nip daddr {elements(self.local_ranges)} counter VERDICT\n" + block
+        if self.resolver:
+            block = f"meta mark {MULLVAD_MARK} ip daddr {self.resolver} meta l4proto {{ tcp, udp }} th dport 53 accept\n" + block
         replies = ""
         if self.mark_replies and self.path == "direct":
             replies = f"ip saddr {net.HOME_ENDPOINT} udp sport {net.WG_PORT} meta mark set {MULLVAD_MARK}"
@@ -245,6 +246,9 @@ class Krtek:
         rejected = block.replace("VERDICT", "reject") if self.block_before_reroute else ""
         return f"""
           table inet krtek {{
+            chain local {{
+              {allowed}
+            }}
             chain replies {{ type filter hook prerouting priority mangle; policy accept;
               {replies}
             }}
