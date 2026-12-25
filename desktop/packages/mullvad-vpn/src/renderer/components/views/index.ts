@@ -32,6 +32,8 @@ export * from './wireguard-port';
 export * from './lwo-settings';
 export * from './active-features';
 export * from './connection-details';
+export * from './wireguard-auto-switch';
+export * from './wireguard-ranges';
 export * from './wireguard-settings';
 export * from './local-network-sharing';
 export * from './local-network-rule';

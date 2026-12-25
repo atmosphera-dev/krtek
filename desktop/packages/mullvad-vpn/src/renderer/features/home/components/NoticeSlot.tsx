@@ -18,8 +18,9 @@ import { useHistory } from '../../../lib/history';
 import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
 import { MaterialIcon } from '../../../lib/krtek';
 import { useLeaveRemovedDevice } from '../../mullvad-access';
+import { useWireGuard } from '../../wireguard';
 import { useHomeState } from '../hooks';
-import { getNotice, getTrafficNoteLabel } from '../utils';
+import { getNotice, getTrafficNoteLabel, wireGuardName } from '../utils';
 import { NoticeBox, noticeTextStyles } from './NoticeBox';
 
 // The space is always there, so nothing moves when a notice comes or goes. The heights leave room
@@ -77,6 +78,7 @@ export function NoticeSlot() {
 
 function Notice() {
   const { known, mullvad, access, trafficNote } = useHomeState();
+  const { problemText: wireGuardProblem } = useWireGuard();
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const closeDialog = React.useCallback(() => setIsDialogOpen(false), []);
   const notification = useInAppNotification(closeDialog);
@@ -86,6 +88,7 @@ function Notice() {
     mullvad,
     access,
     trafficNote,
+    wireGuardProblem,
     hasNotification: notification !== undefined,
   });
 
@@ -98,6 +101,12 @@ function Notice() {
   );
 
   switch (notice?.type) {
+    case 'wireguard-problem':
+      return (
+        <NoticeBox icon={blockIcon} title={wireGuardName} titleTestId="title">
+          {notice.text}
+        </NoticeBox>
+      );
     case 'device-removed':
       return <DeviceRemovedNotice unblocks={notice.unblocks} />;
     case 'out-of-time':

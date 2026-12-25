@@ -61,15 +61,19 @@ const StyledSubtitle = styled.span<{ $color: string }>(krtekType.text, singleLin
   color: props.$color,
 }));
 
-const StyledValue = styled.span<{ $last: boolean }>(krtekType.text, singleLine, (props) => ({
-  flex: 1,
-  minWidth: 0,
-  maxWidth: '190px',
-  marginLeft: 'auto',
-  textAlign: 'right',
-  color: colors.value,
-  paddingRight: props.$last ? '8px' : 0,
-}));
+const StyledValue = styled.span<{ $last: boolean; $color: string }>(
+  krtekType.text,
+  singleLine,
+  (props) => ({
+    flex: 1,
+    minWidth: 0,
+    maxWidth: '190px',
+    marginLeft: 'auto',
+    textAlign: 'right',
+    color: props.$color,
+    paddingRight: props.$last ? '8px' : 0,
+  }),
+);
 
 interface RowContentProps {
   icon?: MaterialIconName;
@@ -113,6 +117,7 @@ export interface ActionRowProps extends Pick<React.AriaAttributes, 'aria-label'>
   title: string;
   subtitle?: string;
   value?: string;
+  valueColor?: string;
   // Whether the row opens a page.
   opensPage?: boolean;
   // A row that doesn't apply right now is dimmed and does nothing. It is never removed.
@@ -126,6 +131,7 @@ export function ActionRow({
   title,
   subtitle,
   value,
+  valueColor = colors.value,
   opensPage = false,
   disabled = false,
   onClick,
@@ -140,7 +146,7 @@ export function ActionRow({
         dimmed={disabled}
         besideValue={value !== undefined}>
         {value && (
-          <StyledValue $last={!opensPage} data-testid="row-value">
+          <StyledValue $last={!opensPage} $color={valueColor} data-testid="row-value">
             {value}
           </StyledValue>
         )}
