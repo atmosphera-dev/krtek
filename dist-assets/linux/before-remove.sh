@@ -25,5 +25,5 @@ systemctl stop krtek-early-boot-blocking.service || true
 systemctl disable krtek-early-boot-blocking.service || true
 
 # This leaves rules which belong to Mullvad VPN alone
-/opt/Krtek/resources/krtek-setup reset-firewall || echo "Failed to reset firewall"
+/opt/Krtek/resources/krtek-setup reset-firewall || echo "The firewall was not reset"
 /opt/Krtek/resources/krtek-setup remove-device || echo "Failed to remove device from account"
