@@ -99,6 +99,10 @@ test.describe('Settings overview', () => {
   });
 
   test('Should open the page of each row and come back', async () => {
+    await util.ipc.splitTunneling.getSupported.handle(true);
+    await util.ipc.linuxSplitTunneling.getApplications.handle([]);
+    await util.ipc.splitTunneling.getApplications.handle({ fromCache: false, applications: [] });
+    await util.ipc.macOsSplitTunneling.needFullDiskPermissions.handle(false);
     const pages: Array<[string, RoutePath]> = [
       ['mullvad-settings', RoutePath.vpnSettings],
       ['daita', RoutePath.daitaSettings],

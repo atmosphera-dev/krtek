@@ -29,7 +29,9 @@ test.describe('Account', () => {
   });
 
   const number = () => page.getByTestId('account-number');
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  // The notice next to the page can have the same buttons. The menu is on top of the page.
+  const button = (name: string) =>
+    page.getByTestId('page-column').getByRole('button', { name, exact: true });
 
   test('Should show and hide the account number without moving anything', async () => {
     await expect(page.getByTestId('device-name')).toHaveText('Ideal Bongo');
@@ -90,8 +92,6 @@ test.describe('Account', () => {
     test('Should delete the account after its number was entered', async () => {
       await openConfirmation();
       await expect(page.getByText('You will lose your remaining 289 days.')).toBeVisible();
-      await util.ipc.account.delete.handle({ type: 'success' });
-
       await button('Delete').click();
       await expect(page.getByText('Account number must match')).toBeVisible();
       await util.expectRoute(RoutePath.deleteAccountConfirmation);
