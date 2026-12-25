@@ -1,6 +1,6 @@
 //! Reconcile committed Home policy with one joined carrier at a time.
 use super::home_decision_after_observation;
-use crate::settings::home_tunnel::Vault;
+use crate::settings::home_tunnel::{Credentials, Vault};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
     eligibility::NetworkObservation,
@@ -15,20 +15,47 @@ use std::{
     net::IpAddr,
     sync::{Arc, Mutex},
 };
-use talpid_netstack::{home_tcp_ports::HomeTcpPorts, home_udp_ports::HomeUdpPorts};
-use talpid_tunnel::{
-    packet_attachment::{AttachmentBroker, MullvadCarrierAdmission},
-    tun_provider::local_network::LocalNetworkPlatform,
-};
+use talpid_tunnel::packet_attachment::{AttachmentBroker, MullvadCarrierAdmission};
 use talpid_types::{
     home_network::HomeNetworkObservation, local_network::AuthorityObservation,
     relay_flow::RelayCapture,
 };
-use talpid_wireguard::home_tunnel::{HomeCarrierStatus, HomeRoaming, HomeUdpConfig, HomeUdpLease};
 use tokio::{sync::Notify, task::JoinHandle};
 
-#[derive(Default)]
-struct Intent {
+#[cfg(target_os = "android")]
+mod roaming;
+#[cfg(target_os = "android")]
+pub(super) use roaming::RoamingRuntime;
+
+#[cfg(target_os = "android")]
+pub(crate) type HomePolicy = HomePolicyOwner<talpid_wireguard::home_tunnel::HomeRoaming>;
+
+/// One running tunnel, as far as the policy needs it. Production uses
+/// `HomeRoaming`, which the daemon can only build for Android.
+pub(crate) trait HomeCarrier: Send + Sized + 'static {
+    /// What every carrier of one policy owner shares.
+    type Runtime: Send + 'static;
+    /// Profile and key material for one carrier.
+    type Config: Send + 'static;
+    /// Permission to send DNS through exactly this carrier.
+    type DnsLease;
+
+    fn configure(credentials: Credentials, profile: HomeTunnel) -> Self::Config;
+    fn spawn(
+        runtime: &Self::Runtime,
+        config: Self::Config,
+        resolver: Option<IpAddr>,
+        status_changed: Arc<Notify>,
+    ) -> Self;
+    /// Retire now, without waiting.
+    fn revoke(&self);
+    /// Retire and join everything the carrier owns.
+    fn stop(self) -> impl Future<Output = io::Result<()>> + Send;
+    fn state(&self) -> HomeTunnelState;
+    fn pin_dns(&self, capture: &RelayCapture, resolver: IpAddr) -> Option<Self::DnsLease>;
+}
+
+struct Intent<C> {
     has_profile: bool,
     profile: Option<HomeTunnel>,
     observation: NetworkObservation,
@@ -37,12 +64,30 @@ struct Intent {
     resolver: Option<IpAddr>,
     revision: u64,
     stopped: bool,
-    carrier: Option<HomeRoaming>,
+    carrier: Option<C>,
     credentials_unavailable: bool,
     status: Option<HomeTunnelStatus>,
 }
 
-impl Intent {
+impl<C> Default for Intent<C> {
+    fn default() -> Self {
+        Self {
+            has_profile: false,
+            profile: None,
+            observation: NetworkObservation::default(),
+            local_witness_pending: false,
+            decision: HomeConditionDecision::default(),
+            resolver: None,
+            revision: 0,
+            stopped: false,
+            carrier: None,
+            credentials_unavailable: false,
+            status: None,
+        }
+    }
+}
+
+impl<C: HomeCarrier> Intent<C> {
     fn evaluate(&self, observation: &NetworkObservation) -> HomeConditionDecision {
         self.profile
             .as_ref()
@@ -77,14 +122,23 @@ impl Intent {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct HomePolicy {
-    intent: Mutex<Intent>,
+pub(crate) struct HomePolicyOwner<C> {
+    intent: Mutex<Intent<C>>,
     changed: Notify,
     pub(super) status_changed: Arc<Notify>,
 }
 
-impl HomePolicy {
+impl<C> Default for HomePolicyOwner<C> {
+    fn default() -> Self {
+        Self {
+            intent: Mutex::default(),
+            changed: Notify::default(),
+            status_changed: Arc::default(),
+        }
+    }
+}
+
+impl<C: HomeCarrier> HomePolicyOwner<C> {
     pub(super) fn sample_status(&self, broker: &AttachmentBroker) -> (HomeTunnelStatus, bool) {
         let mut intent = self.intent.lock().unwrap();
         let state = if intent.stopped || intent.profile.is_none() {
@@ -111,16 +165,10 @@ impl HomePolicy {
         } else if intent.credentials_unavailable {
             HomeTunnelState::CredentialsUnavailable
         } else {
-            match intent.carrier.as_ref().map(HomeRoaming::status) {
-                Some(HomeCarrierStatus::Connected(last_handshake_unix_seconds)) => {
-                    HomeTunnelState::Connected {
-                        last_handshake_unix_seconds,
-                    }
-                }
-                Some(HomeCarrierStatus::Failed) => HomeTunnelState::CarrierFailed,
-                Some(HomeCarrierStatus::WaitingForMullvad) => HomeTunnelState::WaitingForMullvad,
-                Some(HomeCarrierStatus::Connecting) | None => HomeTunnelState::Connecting,
-            }
+            intent
+                .carrier
+                .as_ref()
+                .map_or(HomeTunnelState::Connecting, C::state)
         };
         let network = intent
             .has_profile
@@ -151,7 +199,7 @@ impl HomePolicy {
         association: TunnelDnsAssociation,
         resolver: IpAddr,
         capture: &RelayCapture,
-    ) -> Option<HomeUdpLease> {
+    ) -> Option<C::DnsLease> {
         let state = self.intent.lock().unwrap();
         if state.stopped
             || state.decision != HomeConditionDecision::Allow
@@ -160,7 +208,7 @@ impl HomePolicy {
         {
             return None;
         }
-        state.carrier.as_ref()?.dns()?.pin(capture, resolver)
+        state.carrier.as_ref()?.pin_dns(capture, resolver)
     }
 
     pub(super) fn commit(&self, policy: &LocalNetworkAccess, publish_routes: impl FnOnce()) {
@@ -229,7 +277,7 @@ impl HomePolicy {
         }
     }
 
-    fn update_decision(&self, state: &mut Intent, decision: HomeConditionDecision) {
+    fn update_decision(&self, state: &mut Intent<C>, decision: HomeConditionDecision) {
         if state.stopped {
             return;
         }
@@ -259,15 +307,9 @@ impl HomePolicy {
     pub(super) fn start(
         self: &Arc<Self>,
         vault: Arc<dyn Vault>,
-        broker: AttachmentBroker,
-        platform: LocalNetworkPlatform,
+        runtime: C::Runtime,
     ) -> JoinHandle<io::Result<()>> {
         let policy = self.clone();
-        // Allocate once per policy owner, not per resolver or roaming attempt.
-        let ports =
-            HomeUdpPorts::new(&*broker.control_buffers()).expect("fixed Home UDP ledger storage");
-        let tcp =
-            HomeTcpPorts::new(&*broker.control_buffers()).expect("fixed Home TCP ledger storage");
         // Restart also needs the currently committed intent, which can be unchanged.
         self.changed.notify_one();
         tokio::spawn(async move {
@@ -290,7 +332,7 @@ impl HomePolicy {
                     )
                 };
                 if let Some(previous) = previous {
-                    previous.stop().await.map_err(io::Error::other)?;
+                    previous.stop().await?;
                 }
                 {
                     let state = policy.intent.lock().unwrap();
@@ -306,7 +348,7 @@ impl HomePolicy {
                 let config = tokio::task::spawn_blocking(move || {
                     vault
                         .read((&profile).into())
-                        .map(|credentials| credentials.into_runtime(profile))
+                        .map(|credentials| C::configure(credentials, profile))
                 })
                 .await
                 .map_err(io::Error::other)?;
@@ -314,15 +356,10 @@ impl HomePolicy {
                 if !state.stopped && state.revision == revision {
                     match config {
                         Ok(config) => {
-                            state.carrier = Some(HomeRoaming::spawn_android(
-                                broker.clone(),
+                            state.carrier = Some(C::spawn(
+                                &runtime,
                                 config,
-                                platform.clone(),
-                                HomeUdpConfig {
-                                    ports: ports.clone(),
-                                    tcp: tcp.clone(),
-                                    resolver,
-                                },
+                                resolver,
                                 policy.status_changed.clone(),
                             ))
                         }
@@ -337,3 +374,6 @@ impl HomePolicy {
         })
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests;

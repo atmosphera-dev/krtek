@@ -27,6 +27,10 @@ use tokio::{
 #[path = "connected_tests.rs"]
 mod connected;
 
+#[cfg(target_os = "linux")]
+#[path = "decision_tests.rs"]
+mod decision;
+
 #[path = "retry_tests.rs"]
 mod retry;
 
