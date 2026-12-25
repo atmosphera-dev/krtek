@@ -62,9 +62,12 @@ test.describe('Escape', () => {
     await page.keyboard.press('Escape');
     expect(await isUsedUp).toBe(true);
     await util.expectRoute(RoutePath.settings);
+    await page.keyboard.press('Escape');
+    await routes.main.waitForRoute();
   });
 
   test('Should open a dialog again right after Escape closed it', async () => {
+    await routes.main.gotoSettings();
     await routes.settings.gotoVpnSettings();
     const dialog = page.locator('dialog[open]');
     const lockdownMode = page.getByRole('switch', { name: 'Lockdown mode' });
