@@ -13,8 +13,12 @@ use uuid::Uuid;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 use {
     ipnetwork::IpNetwork,
+    mullvad_types::settings::local_network_access::home_tunnel::HomeAmnezia,
     talpid_types::{
-        net::wireguard::{PresharedKey, PrivateKey},
+        net::{
+            amnezia::{AmneziaConfig, HeaderProtectionKey},
+            wireguard::{PresharedKey, PrivateKey},
+        },
         relay_flow::RelaySources,
     },
 };
@@ -26,11 +30,16 @@ struct RuntimeParts {
     psk: Option<PresharedKey>,
     /// One address per family: the last one of the profile.
     assigned: RelaySources,
+    /// `None` is plain WireGuard.
+    amnezia: Option<(AmneziaConfig, Option<HeaderProtectionKey>)>,
 }
 
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-fn runtime_parts(credentials: &Credentials, addresses: &[IpNetwork]) -> RuntimeParts {
-    let bytes = credentials.as_bytes();
+fn runtime_parts(
+    credentials: &Credentials,
+    addresses: &[IpNetwork],
+    amnezia: Option<&HomeAmnezia>,
+) -> Result<RuntimeParts, Unavailable> {
     let mut assigned = RelaySources {
         ipv4: None,
         ipv6: None,
@@ -41,26 +50,32 @@ fn runtime_parts(credentials: &Credentials, addresses: &[IpNetwork]) -> RuntimeP
             std::net::IpAddr::V6(ip) => assigned.ipv6 = Some(ip),
         }
     }
-    RuntimeParts {
-        private_key: <[u8; 32]>::try_from(&bytes[1..33])
-            .expect("fixed key size")
-            .into(),
-        psk: (bytes[0] == 1).then(|| {
-            let mut key = Box::new([0; 32]);
-            key.copy_from_slice(&bytes[33..]);
-            PresharedKey::from(key)
-        }),
+    Ok(RuntimeParts {
+        private_key: (*credentials.private_key()).into(),
+        psk: credentials
+            .preshared_key()
+            .map(|key| PresharedKey::from(Box::new(*key))),
         assigned,
-    }
+        amnezia: credentials.amnezia(amnezia)?,
+    })
 }
 
+/// Fails if the keys and the AmneziaWG settings cannot be read or do not match. The tunnel
+/// must not start then.
 #[cfg(target_os = "android")]
 pub(crate) fn into_runtime(
     credentials: Credentials,
     profile: HomeTunnel,
-) -> talpid_wireguard::home_tunnel::HomeRoamingConfig {
-    let parts = runtime_parts(&credentials, &profile.addresses);
-    talpid_wireguard::home_tunnel::HomeRoamingConfig {
+) -> Result<talpid_wireguard::home_tunnel::HomeRoamingConfig, Unavailable> {
+    use talpid_wireguard::home_tunnel::{Amnezia, HomeRoamingConfig};
+
+    let parts = runtime_parts(&credentials, &profile.addresses, profile.amnezia.as_ref())?;
+    let amnezia = parts
+        .amnezia
+        .map(|(config, header_key)| Amnezia::new(config, header_key))
+        .transpose()
+        .map_err(|_| Unavailable)?;
+    Ok(HomeRoamingConfig {
         endpoint_host: profile.endpoint_host,
         endpoint_port: profile.endpoint_port,
         private_key: parts.private_key,
@@ -71,8 +86,8 @@ pub(crate) fn into_runtime(
         configured_mtu: profile.mtu,
         route_through_mullvad: profile.route_through_mullvad,
         assigned: parts.assigned,
-        amnezia: None,
-    }
+        amnezia,
+    })
 }
 
 /// Errors from the dedicated Home deletion transaction.
@@ -147,7 +162,9 @@ impl SettingsPersister {
         if profile.id != id {
             return Err(Unavailable);
         }
-        vault.read(profile.into())
+        let credentials = vault.read(profile.into())?;
+        credentials.amnezia(profile.amnezia.as_ref())?;
+        Ok(credentials)
     }
 }
 
@@ -322,7 +339,8 @@ async fn replace_home_file_durably(path: &std::path::Path, bytes: Vec<u8>) -> Re
 mod tests {
     use super::*;
     use mullvad_types::settings::local_network_access::{
-        LocalBypassRule, PolicyError as LocalPolicyError, split_dns::TunnelDnsAssociation,
+        LocalBypassRule, PolicyError as LocalPolicyError, home_tunnel::HomeAmnezia,
+        split_dns::TunnelDnsAssociation,
     };
     use std::{
         collections::HashMap,
@@ -331,6 +349,7 @@ mod tests {
             atomic::{AtomicBool, Ordering},
         },
     };
+    use talpid_types::net::amnezia::HeaderProtectionKey;
 
     #[derive(Default)]
     struct FakeVault(
@@ -382,7 +401,7 @@ mod tests {
     #[test]
     fn runtime_parts_split_the_stored_keys_and_take_the_last_address_per_family() {
         let mut addresses = vec!["10.0.0.2/24".parse().unwrap()];
-        let parts = runtime_parts(&Credentials::new(&[1; 32], None), &addresses);
+        let parts = runtime_parts(&Credentials::new(&[1; 32], None), &addresses, None).unwrap();
         assert_eq!(parts.private_key, PrivateKey::from([1; 32]));
         assert!(parts.psk.is_none());
         assert_eq!(parts.assigned.ipv4, Some("10.0.0.2".parse().unwrap()));
@@ -394,10 +413,65 @@ mod tests {
         );
         // A key of zeros is still a key.
         for psk in [[2; 32], [0; 32]] {
-            let parts = runtime_parts(&Credentials::new(&[1; 32], Some(&psk)), &addresses);
+            let credentials = Credentials::new(&[1; 32], Some(&psk));
+            let parts = runtime_parts(&credentials, &addresses, None).unwrap();
+            assert!(parts.amnezia.is_none());
             assert_eq!(parts.psk.unwrap().as_bytes(), &psk);
             assert_eq!(parts.assigned.ipv4, Some("10.0.0.3".parse().unwrap()));
             assert_eq!(parts.assigned.ipv6, Some("fd00::3".parse().unwrap()));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn runtime_parts_give_the_engine_the_exact_amnezia_settings_or_nothing() {
+        let header_key = HeaderProtectionKey::new([3; 32]).unwrap();
+        let credentials = Credentials::for_amnezia(&[1; 32], Some(&[2; 32]), Some(&header_key));
+        let settings = |parameters: &str| HomeAmnezia {
+            parameters: parameters.into(),
+            header_protection: true,
+        };
+        let text = "Jc = 5\nJmin = 10\nJmax = 50\nS1 = 12\nS2 = 13\nS3 = 14\nS4 = 15\n";
+        let parts = runtime_parts(&credentials, &[], Some(&settings(text))).unwrap();
+        assert_eq!(parts.private_key, PrivateKey::from([1; 32]));
+        assert_eq!(parts.psk.unwrap().as_bytes(), &[2; 32]);
+        let (config, key) = parts.amnezia.unwrap();
+        assert_eq!(config.to_text(), text);
+        assert_eq!(key.unwrap().as_bytes(), header_key.as_bytes());
+
+        let broken = settings(&text.replace("Jc", "Later"));
+        for refused in [None, Some(&broken)] {
+            assert!(runtime_parts(&credentials, &[], refused).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn stored_keys_that_do_not_match_the_settings_are_unavailable() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let expected = settings.local_network_access.clone();
+        let mut tunnel = profile();
+        tunnel.amnezia = Some(HomeAmnezia {
+            parameters: "S1 = 12\nS2 = 12\nS3 = 12\nS4 = 12\n".into(),
+            header_protection: true,
+        });
+        let header_key = HeaderProtectionKey::new([3; 32]);
+        let saved = Credentials::for_amnezia(&[1; 32], None, header_key.as_ref());
+        settings
+            .save_home_tunnel(&vault, tunnel, &saved, &expected, None)
+            .await
+            .unwrap();
+        let reference = CredentialRef::from(&settings.local_network_access.home_tunnels[0]);
+        let read = settings.read_home_credentials(&vault, reference.profile);
+        assert_eq!(read.unwrap().as_bytes(), saved.as_bytes());
+        for other in [
+            Credentials::new(&[1; 32], None),
+            Credentials::for_amnezia(&[1; 32], None, None),
+        ] {
+            vault.stage(reference, &other).unwrap();
+            let read = settings.read_home_credentials(&vault, reference.profile);
+            assert!(read.is_err());
         }
     }
 
