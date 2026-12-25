@@ -254,7 +254,6 @@ export const ipcSchema = {
   },
   problemReport: {
     collectLogs: invoke<string | undefined, string>(),
-    sendReport: invoke<{ email: string; message: string; savedReportId: string }, void>(),
     viewLog: invoke<string, string>(),
   },
   logging: {

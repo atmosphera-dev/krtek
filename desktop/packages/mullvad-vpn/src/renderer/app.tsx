@@ -735,14 +735,6 @@ export default class AppRenderer {
     }
   };
 
-  public async sendProblemReport(
-    email: string,
-    message: string,
-    savedReportId: string,
-  ): Promise<void> {
-    await IpcRendererEventChannel.problemReport.sendReport({ email, message, savedReportId });
-  }
-
   public getPreferredLocaleList(): IPreferredLocaleDescriptor[] {
     return [
       {
