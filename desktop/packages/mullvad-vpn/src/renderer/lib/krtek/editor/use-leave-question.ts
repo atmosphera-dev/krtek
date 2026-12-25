@@ -1,0 +1,24 @@
+import React from 'react';
+
+import { Leave, leaveGuard } from '../leave-guard';
+
+/** Holds back the user while there are changes. Nobody can leave in the middle of saving. */
+export function useLeaveQuestion(dirty: boolean, saving: boolean) {
+  const [question, setQuestion] = React.useState<{ leave: Leave }>();
+
+  React.useEffect(() => {
+    if (saving) {
+      return leaveGuard.protect(() => {});
+    }
+    return dirty ? leaveGuard.protect((leave) => setQuestion({ leave })) : undefined;
+  }, [dirty, saving]);
+
+  const keepEditing = React.useCallback(() => setQuestion(undefined), []);
+  const discard = React.useCallback(() => {
+    leaveGuard.release();
+    setQuestion(undefined);
+    question?.leave();
+  }, [question]);
+
+  return { asking: question !== undefined, keepEditing, discard };
+}
