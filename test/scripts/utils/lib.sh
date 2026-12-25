@@ -320,10 +320,13 @@ function download_released_file {
         exit 1
     fi
     echo "Downloading $url"
-    if ! curl -sfL -o "$package_dir/$filename" "$url"; then
+    # An interrupted download must not look like a finished one the next time
+    if ! curl -sfL -o "$package_dir/$filename.part" "$url"; then
+        rm -f "$package_dir/$filename.part"
         echo "Failed to download $url" 1>&2
         exit 1
     fi
+    mv "$package_dir/$filename.part" "$package_dir/$filename"
 }
 
 function download_app_package {
