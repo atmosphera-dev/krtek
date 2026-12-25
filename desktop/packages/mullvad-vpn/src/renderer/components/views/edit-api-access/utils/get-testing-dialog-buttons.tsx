@@ -8,7 +8,7 @@ export function getTestingDialogButtons(
   cancel: () => void,
 ) {
   const saveButton = (
-    <Button key="confirm" onClick={save}>
+    <Button key="confirm" color="success" onClick={save}>
       <Button.Text>{messages.gettext('Save')}</Button.Text>
     </Button>
   );
