@@ -25,7 +25,9 @@ const StyledTexts = styled.span({
   minWidth: 0,
 });
 
-const StyledRange = styled.span(krtekType.body);
+const StyledRange = styled.span(krtekType.body, {
+  color: colors.ink,
+});
 
 const StyledHelp = styled.span(krtekType.text, {
   color: colors.value,
@@ -68,7 +70,7 @@ export function RangeFields({
         <Group>
           {defaultRoutes.map((range) => (
             <StyledDefaultRoute key={range} data-testid="default-route">
-              <MaterialIcon name="block" />
+              <MaterialIcon name="block" color={colors.ink} />
               <StyledTexts>
                 <StyledRange>{range}</StyledRange>
                 <StyledHelp>

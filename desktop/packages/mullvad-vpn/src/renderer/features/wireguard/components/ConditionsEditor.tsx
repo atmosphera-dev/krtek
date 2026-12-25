@@ -47,8 +47,12 @@ const StyledLive = styled.div<{ $dimmed: boolean }>((props) => ({
   },
 }));
 
-const StyledNetwork = styled.p(krtekType.body, oneLine);
-const StyledStatus = styled.p(krtekType.text, oneLine);
+const StyledNetwork = styled.p(krtekType.body, oneLine, {
+  color: colors.ink,
+});
+const StyledStatus = styled.p(krtekType.text, oneLine, {
+  color: colors.ink,
+});
 
 const StyledDimmable = styled.div<{ $dimmed: boolean }>((props) => ({
   opacity: props.$dimmed ? 0.36 : 1,
@@ -147,7 +151,8 @@ export function ConditionsEditor({ opened }: { opened: LocalNetworkAccess }) {
           <StyledNetwork>{editor.networkText}</StyledNetwork>
           <div role="status">
             <StyledStatus>{editor.liveText}</StyledStatus>
-            <StyledStatus>{editor.futureText}</StyledStatus>
+            {/* About the conditions, which do nothing while they are off. */}
+            <StyledStatus>{enabled && editor.futureText}</StyledStatus>
           </div>
         </StyledLive>
       </Section>

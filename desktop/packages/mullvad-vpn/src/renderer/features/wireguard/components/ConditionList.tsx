@@ -36,6 +36,7 @@ const StyledEntry = styled.div({
 const StyledEntryText = styled.span<{ $dimmed: boolean }>(krtekType.body, oneLine, (props) => ({
   flex: 1,
   minWidth: 0,
+  color: colors.ink,
   opacity: props.$dimmed ? 0.36 : 1,
 }));
 

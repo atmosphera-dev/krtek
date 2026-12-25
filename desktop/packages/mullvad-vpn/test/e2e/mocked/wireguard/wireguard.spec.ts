@@ -138,6 +138,25 @@ test.describe('WireGuard', () => {
     expect(logged.join()).not.toContain(CANARY);
   };
 
+  // Text without a color of its own is black, on a black page.
+  const expectNoBlackText = async () => {
+    const black = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[data-testid="page-column"] *'))
+        .filter((element) =>
+          Array.from(element.childNodes).some(
+            (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+          ),
+        )
+        .filter((element) => {
+          const { color } = getComputedStyle(element);
+          // Buttons with a bright background have black text.
+          return color === 'rgb(0, 0, 0)' && element.closest('footer') === null;
+        })
+        .map((element) => element.textContent),
+    );
+    expect(black).toEqual([]);
+  };
+
   const expectNoSidewaysScrolling = async () => {
     const tooWide = await page.evaluate(() =>
       Array.from(document.querySelectorAll('[data-testid="page-column"] *'))
@@ -164,6 +183,7 @@ test.describe('WireGuard', () => {
       await expect(page.getByTestId('default-route')).toContainText('0.0.0.0/0');
       await expect(field('Routed range')).toHaveValue('10.8.0.0/24');
       await expect(page.getByText('Suggested from your tunnel address')).toBeVisible();
+      await expectNoBlackText();
 
       await button('Add range').click();
       await expect(field('Routed range').nth(1)).toBeFocused();
@@ -329,7 +349,8 @@ test.describe('WireGuard', () => {
   });
 
   test.describe('Details', () => {
-    const states: Array<[string, WireGuardState]> = [
+    // The time counts from when this is called.
+    const getStates = (): Array<[string, WireGuardState]> => [
       [
         'Connected. Last handshake 5 min ago',
         { type: 'connected', lastHandshake: Date.now() - 5.5 * 60_000 },
@@ -352,12 +373,13 @@ test.describe('WireGuard', () => {
         await openDetails();
         const expected = await positions();
         expect(expected.length).toBeGreaterThan(7);
-        for (const [text, state] of states) {
+        for (const [text, state] of getStates()) {
           await setStatus(state, onBurrow);
           await expect(page.getByTestId('tunnel-enabled')).toContainText(text);
           expect(await positions(), text).toEqual(expected);
         }
         await expectNoSidewaysScrolling();
+        await expectNoBlackText();
       });
     }
 
@@ -530,6 +552,9 @@ test.describe('WireGuard', () => {
       await expect(live()).toContainText('After saving: WireGuard will pause');
       await page.getByRole('radio', { name: /Connect only on matching networks/ }).check();
       await expect(live()).toContainText('After saving: WireGuard will connect');
+      await page.getByTestId('conditions-enabled').click();
+      await expect(live()).not.toContainText('After saving');
+      await page.getByTestId('conditions-enabled').click();
       await button('Remove Shed').click();
       await button('Save').click();
 
@@ -569,6 +594,7 @@ test.describe('WireGuard', () => {
           expect(await rows(), state.type).toEqual(expected);
         }
         await expectNoSidewaysScrolling();
+        await expectNoBlackText();
       });
     }
 
