@@ -2,8 +2,12 @@ import { BrowserWindow, Display, screen, Tray, WebContents } from 'electron';
 
 import { IWindowShapeParameters } from '../shared/ipc-types';
 import { Scheduler } from '../shared/scheduler';
+import { defaultWindowSize, fitWindowBounds, fitWindowSize, Size } from '../shared/window-size';
 import { IpcMainEventChannel } from './ipc-event-channel';
 import { isWindows11OrNewer } from './platform-version';
+import { WindowStateStore } from './window-state';
+
+const SAVE_WINDOW_STATE_DELAY = 500;
 
 interface IPosition {
   x: number;
@@ -23,14 +27,8 @@ export interface WindowControllerDelegate {
 class StandaloneWindowPositioning implements IWindowPositioning {
   public getPosition(window: BrowserWindow): IPosition {
     const windowBounds = window.getContentBounds();
-
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const workArea = primaryDisplay.workArea;
-    const maxX = workArea.x + workArea.width - windowBounds.width;
-    const maxY = workArea.y + workArea.height - windowBounds.height;
-
-    const x = Math.min(Math.max(windowBounds.x, workArea.x), maxX);
-    const y = Math.min(Math.max(windowBounds.y, workArea.y), maxY);
+    const workArea = screen.getDisplayMatching(windowBounds).workArea;
+    const { x, y } = fitWindowBounds(windowBounds, workArea);
 
     return { x, y };
   }
@@ -150,6 +148,7 @@ export default class WindowController {
   private windowPositioning: IWindowPositioning;
 
   private windowPositioningScheduler = new Scheduler();
+  private windowStateScheduler = new Scheduler();
 
   get window(): BrowserWindow | undefined {
     return this.windowValue.isDestroyed() ? undefined : this.windowValue;
@@ -162,6 +161,7 @@ export default class WindowController {
   constructor(
     private delegate: WindowControllerDelegate,
     windowValue: BrowserWindow,
+    private windowState: WindowStateStore,
   ) {
     this.windowValue = windowValue;
     this.webContentsValue = windowValue.webContents;
@@ -171,6 +171,7 @@ export default class WindowController {
 
     this.installDisplayMetricsHandler();
     this.installHideHandler();
+    this.installWindowStateHandler();
   }
 
   public show(whenReady = true) {
@@ -198,10 +199,10 @@ export default class WindowController {
   }
 
   public updatePosition() {
-    if (this.window) {
+    // A maximized window already has the size and position that the user wants.
+    if (this.window && !this.window.isMaximized()) {
       const position = this.windowPositioning.getPosition(this.window);
-      const size = WindowController.getContentSize(this.delegate.isUnpinnedWindow());
-      this.window.setContentBounds({ ...position, ...size }, false);
+      this.window.setContentBounds({ ...position, ...this.getCurrentContentSize() }, false);
     }
 
     this.notifyUpdateWindowShape();
@@ -215,16 +216,52 @@ export default class WindowController {
     }
   }
 
-  public static getContentSize(unpinnedWindow: boolean): { width: number; height: number } {
-    return {
-      width: WindowController.getContentWidth(unpinnedWindow),
-      height: WindowController.getContentHeight(unpinnedWindow),
-    };
+  // The size to open a window with. A window that is attached to the tray always has the same size.
+  public static getContentSize(unpinnedWindow: boolean, windowState: WindowStateStore): Size {
+    const workArea = screen.getPrimaryDisplay().workArea;
+    return unpinnedWindow
+      ? fitWindowSize(windowState.state, workArea)
+      : addPinnedWindowOffset(fitWindowSize(defaultWindowSize, workArea));
+  }
+
+  private getCurrentContentSize(): Size {
+    const window = this.window;
+    if (window && this.delegate.isUnpinnedWindow()) {
+      const [width, height] = window.getContentSize();
+      return fitWindowSize(
+        { width, height },
+        screen.getDisplayMatching(window.getContentBounds()).workArea,
+      );
+    }
+    return WindowController.getContentSize(false, this.windowState);
+  }
+
+  // Remembers the size and position that the user gives the window.
+  private installWindowStateHandler() {
+    if (this.delegate.isUnpinnedWindow()) {
+      const save = () =>
+        this.windowStateScheduler.schedule(() => this.saveWindowState(), SAVE_WINDOW_STATE_DELAY);
+
+      this.window?.on('resize', save);
+      this.window?.on('move', save);
+    }
+  }
+
+  private saveWindowState() {
+    const window = this.window;
+    if (window && window.isVisible() && !window.isMinimized() && !window.isMaximized()) {
+      const [width, height] = window.getContentSize();
+      const [x, y] = window.getPosition();
+      this.windowState.save({ width, height, position: { x, y } });
+    }
   }
 
   private installHideHandler() {
     this.window?.addListener('hide', () => this.windowPositioningScheduler.cancel());
-    this.window?.addListener('closed', () => this.windowPositioningScheduler.cancel());
+    this.window?.addListener('closed', () => {
+      this.windowPositioningScheduler.cancel();
+      this.windowStateScheduler.cancel();
+    });
   }
 
   private showImmediately() {
@@ -301,7 +338,12 @@ export default class WindowController {
   }
 
   private forceResizeWindow() {
-    const { width, height } = WindowController.getContentSize(this.delegate.isUnpinnedWindow());
+    // The size that comes with the new scale factor is not one that the user chose.
+    this.windowStateScheduler.cancel();
+    const { width, height } = WindowController.getContentSize(
+      this.delegate.isUnpinnedWindow(),
+      this.windowState,
+    );
     this.window?.setContentSize(width, height);
   }
 
@@ -314,42 +356,17 @@ export default class WindowController {
       });
     }
   }
+}
 
-  private static getContentWidth(unpinnedWindow: boolean): number {
-    // The width we want to achieve.
-    const contentWidth = 320;
-
-    switch (process.platform) {
-      case 'win32':
-        // On Windows when the window is pinned the window is 16px less in width than the bounds we set.
-        // Likely related to the following issue:
-        // https://github.com/electron/electron/issues/50783
-        // See also:
-        // https://github.com/electron/electron/pull/51179
-        // https://github.com/electron/electron/pull/50706
-        return unpinnedWindow ? contentWidth : contentWidth + 16;
-      default:
-        return contentWidth;
-    }
-  }
-
-  // On Windows the app height is applied incorrectly:
-  // https://github.com/electron/electron/issues/28777
-  private static getContentHeight(unpinnedWindow: boolean): number {
-    // The height we want to achieve.
-    const contentHeight = 568;
-
-    switch (process.platform) {
-      case 'win32':
-        // On Windows when the window is pinned the window is 8px less in height than the bounds we set.
-        // Likely related to the following:
-        // https://github.com/electron/electron/issues/50783
-        // See also:
-        // https://github.com/electron/electron/pull/51179
-        // https://github.com/electron/electron/pull/50706
-        return unpinnedWindow ? contentHeight : contentHeight + 8;
-      default:
-        return contentHeight;
-    }
-  }
+// On Windows a pinned window is 16px narrower and 8px lower than the bounds we set. Likely related to
+// the following issue:
+// https://github.com/electron/electron/issues/50783
+// See also:
+// https://github.com/electron/electron/issues/28777
+// https://github.com/electron/electron/pull/51179
+// https://github.com/electron/electron/pull/50706
+function addPinnedWindowOffset({ width, height }: Size): Size {
+  return process.platform === 'win32'
+    ? { width: width + 16, height: height + 8 }
+    : { width, height };
 }

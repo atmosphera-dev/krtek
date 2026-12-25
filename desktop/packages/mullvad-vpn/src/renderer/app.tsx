@@ -48,6 +48,7 @@ import log, { ConsoleOutput } from '../shared/logging';
 import { LogLevel } from '../shared/logging-types';
 import { RoutePath } from '../shared/routes';
 import { Scheduler } from '../shared/scheduler';
+import { minWindowSize } from '../shared/window-size';
 import AppRouter from './components/AppRouter';
 import ErrorBoundary from './components/ErrorBoundary';
 import { KeyboardNavigation } from './components/keyboard-navigation';
@@ -810,17 +811,16 @@ export default class AppRenderer {
     }
   }
 
-  // Make sure that the content height is correct and log if it isn't. This is mostly for debugging
-  // purposes since there's a bug in Electron that causes the app height to be another value than
-  // the one we have set.
+  // Log if the content is smaller than the smallest window. This is mostly for debugging purposes
+  // since there's a bug in Electron that causes the app height to be another value than the one we
+  // have set.
   // https://github.com/electron/electron/issues/28777
   private checkContentHeight(resize: boolean): void {
-    const expectedContentHeight = 568;
     const contentHeight = window.innerHeight;
-    if (contentHeight !== expectedContentHeight) {
+    if (contentHeight < minWindowSize.height) {
       log.verbose(
         resize ? 'Resize:' : 'Initial:',
-        `Wrong content height: ${contentHeight}, expected ${expectedContentHeight}`,
+        `Wrong content height: ${contentHeight}, expected at least ${minWindowSize.height}`,
       );
     }
   }
