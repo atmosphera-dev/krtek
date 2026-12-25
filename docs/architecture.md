@@ -73,7 +73,7 @@ conditions, sockets, tasks or gRPC types, and `talpid-*` crates never depend on
 it. The settings and observation types it works on are in `mullvad-types`, with
 no platform numbers in them. The daemon converts what the platform reports,
 saves settings, keeps the locks that make a withdrawal immediate, and moves the
-packets. See [Android](#android) for how that works there.
+packets. See [Android](#android-1) for how that works there.
 
 ### Problem reports
 
