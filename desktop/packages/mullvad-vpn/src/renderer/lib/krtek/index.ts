@@ -1,4 +1,5 @@
 export * from './ActionButton';
+export * from './ChoiceGroup';
 export * from './ConfirmDialog';
 export * from './Dropdown';
 export * from './Field';
@@ -7,6 +8,7 @@ export * from './leave-guard';
 export * from './MaterialIcon';
 export * from './RepeatedFields';
 export * from './Row';
+export * from './SettingSwitchRow';
 export * from './SplitDnsFields';
 export * from './SwitchRow';
 export * from './TextAction';
