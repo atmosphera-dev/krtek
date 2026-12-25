@@ -109,7 +109,9 @@ test.describe('Settings overview', () => {
       ['multihop', RoutePath.multihopSettings],
       ['api-access', RoutePath.apiAccessMethods],
       ['wireguard-settings', RoutePath.wireGuardSettings],
+      ['split-dns', RoutePath.splitDns],
       ['split-tunneling', RoutePath.splitTunneling],
+      ['local-network-sharing', RoutePath.localNetworkSharing],
       ['auto-connect', RoutePath.autoConnect],
       ['ping', RoutePath.ping],
       ['dns-check', RoutePath.dnsCheck],
@@ -122,6 +124,15 @@ test.describe('Settings overview', () => {
       await util.expectRoute(route);
       await page.getByTestId('back-button').click();
       await util.expectRoute(RoutePath.settings);
+    }
+  });
+
+  test('Should not have the settings with a page of their own twice', async () => {
+    await row('mullvad-settings').click();
+    await util.expectRoute(RoutePath.vpnSettings);
+    await expect(page.getByRole('switch', { name: 'Launch app on start-up' })).toBeVisible();
+    for (const name of ['Auto-connect', 'Lockdown mode', 'Local network sharing']) {
+      await expect(page.getByRole('switch', { name })).toHaveCount(0);
     }
   });
 
