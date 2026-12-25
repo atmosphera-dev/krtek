@@ -42,4 +42,8 @@ export type LocalizationContexts =
   | 'anti-censorship-view'
   | 'lwo-settings-view'
   | 'custom-list-feature'
-  | 'locations-feature';
+  | 'locations-feature'
+  | 'wireguard-tunnel-feature'
+  | 'local-network-rules-feature'
+  | 'split-dns-feature'
+  | 'tools-feature';
