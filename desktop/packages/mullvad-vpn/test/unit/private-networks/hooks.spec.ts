@@ -320,6 +320,15 @@ describe('Hooks', () => {
     });
   });
 
+  it('should send the user to the editor for split DNS settings that it can repair', () => {
+    const splitDns = { enabled: true, suffixes: ['home.'] };
+    setPolicy(localNetworkAccess({ rules: [rule], splitDns }));
+    const page = render(useSplitDns);
+    expect(page.current).toMatchObject({ needsRepair: true, canChange: false });
+    expect(page.current.conditionText).toMatch(/Edit them to fix this/);
+    expect(render(useLocalRules).current.conditionText).toMatch(/Editing is unavailable/);
+  });
+
   it('should not offer to change settings that it can not read', async () => {
     const result = render(useLocalRules);
     setPolicy('unreadable');
