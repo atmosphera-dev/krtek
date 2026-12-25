@@ -126,7 +126,7 @@ impl AccountHistory {
 
 #[cfg(test)]
 mod test {
-    use super::AccountHistory;
+    use super::{AccountHistory, Error};
 
     /// Another account may have been logged in to while the first one was being deleted.
     #[tokio::test]
@@ -150,5 +150,27 @@ mod test {
 
         drop(history);
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// The number must not be offered anymore, even if it could not be removed from the file.
+    #[tokio::test]
+    async fn test_forget_with_unwritable_file() {
+        let path =
+            std::env::temp_dir().join(format!("krtek-history-{:016x}", rand::random::<u64>()));
+        std::fs::write(&path, "1234123412341234").unwrap();
+        let read_only_file = tokio::fs::File::open(&path).await.unwrap();
+
+        let mut history = AccountHistory {
+            file: tokio::io::BufWriter::new(read_only_file),
+            number: Some("1234123412341234".to_owned()),
+        };
+        assert!(matches!(
+            history.forget("1234123412341234").await,
+            Err(Error::Write(_))
+        ));
+        assert_eq!(history.get(), None);
+
+        drop(history);
+        std::fs::remove_file(&path).unwrap();
     }
 }

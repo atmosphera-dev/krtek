@@ -641,11 +641,11 @@ impl ManagementService for ManagementServiceImpl {
         log::debug!("delete_account");
         let account_number = request.into_inner();
         let (tx, rx) = oneshot::channel();
-        self.send_command_to_daemon(DaemonCommand::DeleteAccount(tx, account_number.clone()))?;
-        self.wait_for_result(rx).await?.map_err(map_daemon_error)?;
-        // The number is of no use anymore. It still is when the account was not deleted.
-        self.send_command_to_daemon(DaemonCommand::ForgetAccount(account_number))?;
-        Ok(Response::new(()))
+        self.send_command_to_daemon(DaemonCommand::DeleteAccount(tx, account_number))?;
+        self.wait_for_result(rx)
+            .await?
+            .map(Response::new)
+            .map_err(map_daemon_error)
     }
 
     async fn get_account_data(
@@ -1921,5 +1921,23 @@ fn map_version_check_error(error: crate::version::Error) -> Status {
 fn map_protobuf_type_err(err: types::FromProtobufTypeError) -> Status {
     match err {
         types::FromProtobufTypeError::InvalidArgument(err) => Status::invalid_argument(err),
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::{Code, map_daemon_error};
+    use crate::{Error, device};
+
+    /// The apps only say that the number does not match when that is the reason.
+    #[test]
+    fn test_refused_deletion_codes() {
+        for (error, code) in [
+            (device::Error::OtherAccount, Code::InvalidArgument),
+            (device::Error::NoDevice, Code::NotFound),
+        ] {
+            let status = map_daemon_error(Error::DeleteAccountError(error));
+            assert_eq!(status.code(), code);
+        }
     }
 }

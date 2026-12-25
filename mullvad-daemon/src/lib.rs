@@ -2,6 +2,7 @@
 #![allow(rustdoc::private_intra_doc_links)]
 
 mod access_method;
+mod account_deletion;
 pub mod account_history;
 mod android_dns;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
@@ -2537,15 +2538,10 @@ impl Daemon {
 
     fn on_delete_account(&mut self, tx: ResponseTx<(), Error>, account_number: AccountNumber) {
         let account_manager = self.account_manager.clone();
+        let daemon_tx = self.tx.to_specialized_sender();
         tokio::spawn(async move {
-            let result = account_manager
-                .delete(account_number)
-                .await
-                .map_err(|error| {
-                    log::error!("{}", error.display_chain_with_msg("Delete account failed"));
-                    Error::DeleteAccountError(error)
-                });
-            Self::oneshot_send(tx, result, "delete_account response");
+            let deletion = account_manager.delete(account_number.clone());
+            account_deletion::delete_and_forget(deletion, account_number, daemon_tx, tx).await;
         });
     }
 

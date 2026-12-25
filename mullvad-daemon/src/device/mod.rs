@@ -134,7 +134,7 @@ impl PrivateDeviceState {
     /// Checks that `account_number` may be deleted: it has to be the account that is logged in, and
     /// no login may be in progress. The user may have changed accounts since confirming.
     fn confirm_deletion(&self, account_number: &str, logging_in: bool) -> Result<(), Error> {
-        if logging_in || self.logged_out() {
+        if logging_in {
             return Err(Error::AccountChange);
         }
         let device = self.device().ok_or(Error::NoDevice)?;
@@ -1509,14 +1509,12 @@ mod test {
                 Err(Error::OtherAccount)
             ));
         }
-        assert!(matches!(
-            PrivateDeviceState::LoggedOut.confirm_deletion("1234123412341234", false),
-            Err(Error::AccountChange)
-        ));
-        assert!(matches!(
-            PrivateDeviceState::Revoked.confirm_deletion("1234123412341234", false),
-            Err(Error::NoDevice)
-        ));
+        for state in [PrivateDeviceState::LoggedOut, PrivateDeviceState::Revoked] {
+            assert!(matches!(
+                state.confirm_deletion("1234123412341234", false),
+                Err(Error::NoDevice)
+            ));
+        }
     }
 
     /// Verify that a device check is triggered 'when expected', i.e. when the current attempt
