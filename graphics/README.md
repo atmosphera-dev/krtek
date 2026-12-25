@@ -9,6 +9,15 @@ The `Android-feature-graphics.psd` file should be used to generate a PNG image t
 feature graphics in the app's Google Play Store listing. The PNG image should be placed in the
 `android/app/src/main/play/listings/en-US/graphics/feature-graphics/` directory.
 
+## Krtek's desktop icons
+
+Krtek's logo for desktop is in `dist-assets/linux/icons`, one PNG file per size. After changing it,
+run `desktop/packages/mullvad-vpn/scripts/build-logo-icons.py` to update the macOS, Windows and
+notification icons. The tray icons have their own script, see
+`desktop/packages/mullvad-vpn/assets/images/menubar-icons/README.md`.
+
+The rest of this folder is Mullvad's artwork, and is not used by Krtek on desktop.
+
 ## Icons (The mole logo in different versions)
 
 ### `icon.svg`
@@ -16,7 +25,6 @@ feature graphics in the app's Google Play Store listing. The PNG image should be
 The main and official mole logo. Used to generate icons on a bunch of platforms.
 
 If `icon.svg` is changed. You need to run the following to generate new assets:
-* Desktop: `desktop/packages/mullvad-vpn/scripts/build-logo-icons.sh`
 * Android: `android/scripts/generate-pngs.sh`
 
 ### `icon-square.svg`
@@ -24,15 +32,6 @@ If `icon.svg` is changed. You need to run the following to generate new assets:
 This is the regular mole but instead of being placed in a blue circle the entire background is just blue.
 The mole is placed slightly to the right compared to `icon.svg` to appear more centered. And the mole
 is a little bit smaller so it fits better when corners are rounded off during icon creation.
-
-#### Desktop
-
-The square icon is used on desktop as the base for the macOS icons. To update them:
-
-1. Create the macOS icons by inserting the updated `/graphics/icon-square.svg` into Apple's macOS
-icon template available at https://developer.apple.com/design/resources/.
-1. Save the icons to `/graphics/macOS/`
-1. Run `scripts/build-logo-icons.sh`
 
 #### Android
 

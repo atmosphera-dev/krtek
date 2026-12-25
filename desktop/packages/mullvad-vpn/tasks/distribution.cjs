@@ -184,7 +184,7 @@ function newConfig() {
       executableName: 'mullvad-vpn',
       artifactName: 'MullvadVPN-${version}_${arch}.${ext}',
       category: 'Network',
-      icon: distAssets('icon.icns'),
+      icon: distAssets('linux/icons'),
       extraFiles: [{ from: distAssets('linux/mullvad-gui-launcher.sh'), to: '.' }],
       extraResources: [
         { from: distAssets(path.join(getLinuxTargetSubdir(), 'mullvad-problem-report')), to: '.' },
