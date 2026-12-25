@@ -1,7 +1,7 @@
 import { JSHandle, Page } from 'playwright';
 
 import { ILinuxSplitTunnelingApplication } from '../../../../src/shared/application-types';
-import { ErrorStateCause, IDevice } from '../../../../src/shared/daemon-rpc-types';
+import { IDevice } from '../../../../src/shared/daemon-rpc-types';
 import { RoutePath } from '../../../../src/shared/routes';
 import { RoutesObjectModel } from '../../route-object-models';
 import { MockedTestUtils } from '../mocked-utils';
@@ -66,16 +66,9 @@ export const createScreens = (page: Page, routes: RoutesObjectModel, util: Mocke
     await routes.main.gotoSettings();
     await clickButton('App info', RoutePath.appInfo);
   };
-  // Settings opens support in the browser. Only a notice about an error leads to this page.
   const openProblemReport = async () => {
-    await util.ipc.tunnel[''].notify({
-      state: 'error',
-      details: { cause: ErrorStateCause.setDnsError },
-    });
-    await page.getByRole('button', { name: 'Troubleshoot' }).click();
-    await page.getByRole('button', { name: 'Send problem report' }).click();
-    await util.expectRoute(RoutePath.problemReport);
-    await util.ipc.tunnel[''].notify({ state: 'disconnected', lockedDown: false });
+    await openAppInfo();
+    await clickButton('Report a problem', RoutePath.problemReport);
   };
 
   const mockData = async () => {

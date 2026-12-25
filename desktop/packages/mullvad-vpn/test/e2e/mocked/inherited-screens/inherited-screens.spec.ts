@@ -286,15 +286,16 @@ test.describe('Inherited screens stay in place', () => {
   test('Should not move the rows of app info when an update is found', async () => {
     await open('app-info');
     const changelog = page.getByRole('button', { name: 'What’s new' });
+    const report = page.getByTestId('page-column').getByText('Report a problem');
     const beta = page.getByRole('switch', { name: 'Beta program' });
-    const tops = [await getTop(changelog), await getTop(beta)];
+    const tops = [await getTop(changelog), await getTop(report), await getTop(beta)];
 
     await util.ipc.upgradeVersion[''].notify({
       supported: true,
       suggestedUpgrade: { version: '2100.1', changelog: [] },
     });
     await expect(page.getByText('2100.1')).toBeVisible();
-    expect([await getTop(changelog), await getTop(beta)]).toEqual(tops);
+    expect([await getTop(changelog), await getTop(report), await getTop(beta)]).toEqual(tops);
 
     await util.ipc.upgradeVersion[''].notify({ supported: true, suggestedUpgrade: undefined });
   });
