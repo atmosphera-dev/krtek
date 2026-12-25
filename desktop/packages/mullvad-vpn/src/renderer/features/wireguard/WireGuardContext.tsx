@@ -1,10 +1,17 @@
 import React from 'react';
 
-import { noWireGuard, WireGuardSummary } from './wireguard-summary';
+import { useWireGuardTunnel } from '../private-networks/hooks';
+import { useTemporaryText } from './hooks';
+import { getWireGuardSummary, WireGuardSummary } from './utils';
 
 interface WireGuardContextValue {
   wireGuard: WireGuardSummary;
+  /** False while there is nothing to switch, or while a change is being saved. */
+  canChange: boolean;
+  /** Why the last change was not saved. The left column shows it for a while, on every page. */
+  problemText?: string;
   setEnabled: (enabled: boolean) => void;
+  setRouteThroughMullvad: (routeThroughMullvad: boolean) => void;
 }
 
 const WireGuardContext = React.createContext<WireGuardContextValue | undefined>(undefined);
@@ -17,24 +24,30 @@ export function useWireGuard(): WireGuardContextValue {
   return context;
 }
 
-// Placeholder until the daemon's WireGuard state is in the store. There is no tunnel, so nothing can
-// be switched. The end-to-end tests put every state in through `window.e2e`.
+// The one place that switches WireGuard, for the main screen and the WireGuard page.
 export function WireGuardProvider({ children }: React.PropsWithChildren) {
-  const [wireGuard, setWireGuard] = React.useState<WireGuardSummary>(noWireGuard);
+  const {
+    tunnel,
+    status,
+    canChange,
+    errorText,
+    setEnabled,
+    setRouteThroughMullvad,
+  } = useWireGuardTunnel();
 
-  const setEnabled = React.useCallback((enabled: boolean) => {
-    setWireGuard((state) =>
-      state.tunnel ? { ...state, tunnel: { ...state.tunnel, enabled } } : state,
-    );
-  }, []);
+  const problemText = useTemporaryText(errorText);
+  const wireGuard = React.useMemo(() => getWireGuardSummary(tunnel, status), [tunnel, status]);
 
-  React.useEffect(() => {
-    if (window.env.e2e) {
-      window.e2e.setWireGuard = setWireGuard;
-    }
-  }, []);
-
-  const value = React.useMemo(() => ({ wireGuard, setEnabled }), [wireGuard, setEnabled]);
+  const value = React.useMemo(
+    () => ({
+      wireGuard,
+      canChange,
+      problemText,
+      setEnabled: (enabled: boolean) => void setEnabled(enabled),
+      setRouteThroughMullvad: (enabled: boolean) => void setRouteThroughMullvad(enabled),
+    }),
+    [wireGuard, canChange, problemText, setEnabled, setRouteThroughMullvad],
+  );
 
   return <WireGuardContext.Provider value={value}>{children}</WireGuardContext.Provider>;
 }

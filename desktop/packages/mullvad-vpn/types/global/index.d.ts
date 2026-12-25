@@ -1,4 +1,3 @@
-import { WireGuardSummary } from '../../src/renderer/features/wireguard';
 import { IpcRendererEventChannel } from '../../src/renderer/lib/ipc-event-channel';
 
 // The ViewTransition types can be removed from here whenever TS adds support for them.
@@ -11,7 +10,7 @@ declare global {
   interface Window {
     ipc: typeof IpcRendererEventChannel;
     env: { platform: NodeJS.Platform; development: boolean; e2e: boolean };
-    e2e: { location: string; setWireGuard?: (wireGuard: WireGuardSummary) => void };
+    e2e: { location: string };
   }
 
   // The ViewTransition types can be removed from here whenever TS adds support for them.
