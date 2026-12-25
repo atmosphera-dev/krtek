@@ -686,7 +686,17 @@ profile's sealed credentials through its restart-recoverable deletion journal.
 An import can also be AmneziaWG, versions 1.0 to 3.1. Its parameters are saved with
 the tunnel as text, and its header protection key is sealed with the other keys. If
 either cannot be read, or they do not match, the tunnel does not start. It never falls
-back to plain WireGuard. Only another import can change these settings.
+back to plain WireGuard. Only another import can change these settings. A policy with
+parameters that cannot be read is saved only if they are the ones already saved and the
+tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or left,
+without blocking other changes.
+
+The input can also be a `vpn://` link from Amnezia, for AmneziaWG or WireGuard. A link
+only gives the daemon the text of a client configuration, and the DNS servers and MTU
+that the text leaves open; the same parser reads it. Links are unpacked within fixed
+limits. A link that carries access to a server or a subscription is refused, and its
+secrets are never read. The preview answers with a draft or with a reason, which names a
+setting at most and never holds anything from the input.
 
 Conditional Home compares the current selected non-VPN network's assigned IPv4
 addresses and the permission-scoped Wi-Fi identity for that exact handle. A

@@ -60,7 +60,10 @@ internal fun AutoSwitchWireGuardScreen(
         modifier = modifier.testTag("home_conditions_editor"),
         title = null,
         save = R.string.home_tunnel_save,
-        error = state.error?.let { R.string.home_conditions_save_failed } ?: draft.saveProblem,
+        error =
+            (state.error?.let { R.string.home_conditions_save_failed } ?: draft.saveProblem)?.let {
+                stringResource(it)
+            },
         canSave = draft.saveProblem == null,
         canCancel = !state.saving,
         onSave = { onAction(HomeTunnelAction.SaveConditions) },

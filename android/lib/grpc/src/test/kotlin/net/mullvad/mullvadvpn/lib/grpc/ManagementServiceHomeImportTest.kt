@@ -117,11 +117,15 @@ class ManagementServiceHomeImportTest {
     fun `should return a refusal without recording a draft`() = runTest {
         val fixture = Fixture(this)
         coEvery { fixture.rpc.PreviewHomeImport().execute(any()) } returns
-            HomeImportResult(HomeImportResult.Result.Refusal(HomeImportRefusal()))
+            HomeImportResult(
+                HomeImportResult.Result.Refusal(
+                    HomeImportRefusal(reason = HomeImportRefusal.Reason.ADMIN_LINK)
+                )
+            )
         fixture.service.start()
 
         assertEquals(
-            Either.Left(HomeImportError.InvalidInput),
+            Either.Left(HomeImportError.AdminLink),
             fixture.service.previewHomeImport(SOURCE) { error("Unexpected draft") },
         )
     }

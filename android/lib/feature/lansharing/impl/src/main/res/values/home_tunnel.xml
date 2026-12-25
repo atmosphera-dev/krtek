@@ -74,7 +74,15 @@
     <string name="home_tunnel_save">Save</string>
     <string name="home_tunnel_invalid_config">Check your WireGuard configuration and try
     again.</string>
-    <string name="home_tunnel_config_too_large">This WireGuard configuration is too large.</string>
+    <string name="home_tunnel_config_too_large">This configuration is too large.</string>
+    <string name="home_tunnel_invalid_setting">Check %1$s in your configuration.</string>
+    <string name="home_tunnel_link_damaged">This link is damaged or incomplete. Copy it again.</string>
+    <string name="home_tunnel_link_too_new">This link was made by a newer Amnezia version.</string>
+    <string name="home_tunnel_link_subscription">Amnezia Premium and Free keys aren\'t supported.</string>
+    <string name="home_tunnel_link_admin">This link gives full access to a server. Share a connection instead.</string>
+    <string name="home_tunnel_link_protocol">This link uses a protocol Krtek doesn\'t support.</string>
+    <string name="home_tunnel_link_several">This link has several connections. Share just one.</string>
+    <string name="home_tunnel_link_incomplete">This link has no client configuration.</string>
     <string name="home_tunnel_document_unreadable">Couldn\'t read the configuration file. Choose a
     .conf file and try again.</string>
     <string name="home_tunnel_preview_expired">This review expired. Cancel and import the

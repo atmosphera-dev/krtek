@@ -10,6 +10,7 @@ import mullvad_daemon.management_interface.HomeImportConfirm
 import mullvad_daemon.management_interface.HomeImportDraft as WireHomeImportDraft
 import mullvad_daemon.management_interface.HomeImportManual
 import mullvad_daemon.management_interface.HomeImportPreview as WireHomeImportPreview
+import mullvad_daemon.management_interface.HomeImportRefusal
 import mullvad_daemon.management_interface.HomeImportRequest
 import mullvad_daemon.management_interface.HomeImportResult
 import mullvad_daemon.management_interface.HomeImportRoutes
@@ -61,8 +62,25 @@ internal fun HomeImportConfirmation.toHomeImportConfirm() =
 internal fun HomeImportResult.toHomeImportResult(): Either<HomeImportError, HomeImportPreview> =
     when (val result = result) {
         is HomeImportResult.Result.Draft -> result.value.toHomeImportPreview().right()
-        is HomeImportResult.Result.Refusal -> HomeImportError.InvalidInput.left()
+        is HomeImportResult.Result.Refusal -> result.value.toHomeImportError().left()
         null -> HomeImportError.Unexpected.left()
+    }
+
+internal fun HomeImportRefusal.toHomeImportError(): HomeImportError =
+    when (reason) {
+        HomeImportRefusal.Reason.TOO_LARGE -> HomeImportError.InputTooLarge
+        HomeImportRefusal.Reason.DAMAGED -> HomeImportError.LinkDamaged
+        HomeImportRefusal.Reason.NEWER_FORMAT -> HomeImportError.LinkFormatTooNew
+        HomeImportRefusal.Reason.SUBSCRIPTION -> HomeImportError.SubscriptionLink
+        HomeImportRefusal.Reason.ADMIN_LINK -> HomeImportError.AdminLink
+        HomeImportRefusal.Reason.OTHER_PROTOCOL -> HomeImportError.UnsupportedProtocol
+        HomeImportRefusal.Reason.AMBIGUOUS -> HomeImportError.SeveralConnections
+        HomeImportRefusal.Reason.INCOMPLETE -> HomeImportError.NoClientConfiguration
+        HomeImportRefusal.Reason.INVALID_FIELD ->
+            if (field.isEmpty()) HomeImportError.InvalidInput
+            else HomeImportError.InvalidSetting(field)
+        // Wire also decodes a reason it does not know as this one.
+        HomeImportRefusal.Reason.UNRECOGNIZED -> HomeImportError.InvalidInput
     }
 
 internal fun WireHomeImportPreview.toHomeImportPreview() =

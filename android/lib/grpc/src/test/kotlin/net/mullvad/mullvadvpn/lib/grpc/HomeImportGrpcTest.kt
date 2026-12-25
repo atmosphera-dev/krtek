@@ -10,6 +10,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import mullvad_daemon.management_interface.HomeImportConfirm
 import mullvad_daemon.management_interface.HomeImportPreview as WireHomeImportPreview
+import mullvad_daemon.management_interface.HomeImportRefusal
 import mullvad_daemon.management_interface.HomeImportRequest
 import mullvad_daemon.management_interface.HomeImportResult
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
@@ -126,6 +127,41 @@ class HomeImportGrpcTest {
         assertNull(preview.peer.persistentKeepalive)
         assertNull(preview.network.mtu)
         assertEquals(HomeImportError.Unexpected, IOException("private-canary").toHomeImportError())
+    }
+
+    @Test
+    fun `ensure each refusal reason has its own error`() {
+        val errors =
+            HomeImportRefusal.Reason.entries.associateWith {
+                HomeImportRefusal(reason = it, field = "MTU").toHomeImportError()
+            }
+        assertEquals(
+            mapOf(
+                HomeImportRefusal.Reason.UNRECOGNIZED to HomeImportError.InvalidInput,
+                HomeImportRefusal.Reason.TOO_LARGE to HomeImportError.InputTooLarge,
+                HomeImportRefusal.Reason.DAMAGED to HomeImportError.LinkDamaged,
+                HomeImportRefusal.Reason.NEWER_FORMAT to HomeImportError.LinkFormatTooNew,
+                HomeImportRefusal.Reason.SUBSCRIPTION to HomeImportError.SubscriptionLink,
+                HomeImportRefusal.Reason.ADMIN_LINK to HomeImportError.AdminLink,
+                HomeImportRefusal.Reason.OTHER_PROTOCOL to HomeImportError.UnsupportedProtocol,
+                HomeImportRefusal.Reason.AMBIGUOUS to HomeImportError.SeveralConnections,
+                HomeImportRefusal.Reason.INCOMPLETE to HomeImportError.NoClientConfiguration,
+                HomeImportRefusal.Reason.INVALID_FIELD to HomeImportError.InvalidSetting("MTU"),
+            ),
+            errors,
+        )
+    }
+
+    @Test
+    fun `ensure an unknown reason and a missing setting name give the general error`() {
+        // Field 2 of the result, holding a refusal with reason 99.
+        val unknown = byteArrayOf(0x12, 2, 0x08, 99)
+        assertEquals(
+            HomeImportError.InvalidInput.left(),
+            HomeImportResult.ADAPTER.decode(unknown).toHomeImportResult(),
+        )
+        val unnamed = HomeImportRefusal(reason = HomeImportRefusal.Reason.INVALID_FIELD)
+        assertEquals(HomeImportError.InvalidInput, unnamed.toHomeImportError())
     }
 
     @Test
