@@ -1,9 +1,10 @@
-package net.mullvad.mullvadvpn.feature.lansharing.impl
+package net.mullvad.mullvadvpn.lib.ui.component.permission
 
 import android.os.Build
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
 import net.mullvad.mullvadvpn.lib.common.constant.LOCAL_NETWORK_PERMISSION_API
+import net.mullvad.mullvadvpn.lib.ui.component.R
 
 internal data class LocalPermissionGrants(
     val sdk: Int,

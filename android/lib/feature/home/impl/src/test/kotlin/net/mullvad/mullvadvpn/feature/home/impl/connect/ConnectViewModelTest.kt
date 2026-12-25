@@ -37,6 +37,7 @@ import net.mullvad.mullvadvpn.lib.model.DeviceState
 import net.mullvad.mullvadvpn.lib.model.DisconnectReason
 import net.mullvad.mullvadvpn.lib.model.ErrorState
 import net.mullvad.mullvadvpn.lib.model.GeoIpLocation
+import net.mullvad.mullvadvpn.lib.model.HomeConditions
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.InAppNotification
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -44,6 +45,7 @@ import net.mullvad.mullvadvpn.lib.model.PrepareError
 import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.SetLocalNetworkAccessError
 import net.mullvad.mullvadvpn.lib.model.Settings
+import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import net.mullvad.mullvadvpn.lib.model.TunnelEndpoint
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.model.WebsiteAuthToken
@@ -423,6 +425,73 @@ class ConnectViewModelTest {
         }
         coVerify(exactly = 0) { mockConnectionProxy.connect() }
     }
+
+    @Test
+    fun `should ask for wifi names once a tunnel that compares them is saved as on`() = runTest {
+        val conditional = conditionalPolicy(ssids = listOf("Home"))
+        settings.value = mockk { every { localNetworkAccess } returns conditional }
+        coEvery { mockSettingsRepository.setLocalNetworkAccess(any(), any()) } returnsMany
+            listOf(SetLocalNetworkAccessError.Conflict.left(), Unit.right())
+        viewModel.uiSideEffect.test {
+            viewModel.onWireGuardChanged(conditional, true)
+            assertEquals(ConnectViewModel.UiSideEffect.ConnectError.Generic, awaitItem())
+            runCurrent()
+            expectNoEvents()
+            viewModel.onWireGuardChanged(conditional, true)
+            assertEquals(ConnectViewModel.UiSideEffect.RequestWifiNames, awaitItem())
+            coVerify(exactly = 2) {
+                mockSettingsRepository.setLocalNetworkAccess(
+                    conditional.withWireGuardEnabled(true)!!,
+                    conditional,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `should not ask for wifi names when none are compared or the tunnel is turned off`() =
+        runTest {
+            val names = conditionalPolicy(ssids = listOf("Home"))
+            coEvery { mockSettingsRepository.setLocalNetworkAccess(any(), any()) } returns
+                Unit.right()
+            viewModel.uiSideEffect.test {
+                for ((current, enable) in
+                    listOf(
+                        policy to true,
+                        conditionalPolicy(cidrs = listOf("10.4.0.0/16")) to true,
+                        names.withWireGuardEnabled(true)!! to false,
+                    )) {
+                    settings.value = mockk { every { localNetworkAccess } returns current }
+                    viewModel.onWireGuardChanged(current, enable)
+                    runCurrent()
+                    coVerify(exactly = 1) {
+                        mockSettingsRepository.setLocalNetworkAccess(
+                            current.withWireGuardEnabled(enable)!!,
+                            current,
+                        )
+                    }
+                    expectNoEvents()
+                }
+            }
+        }
+
+    private fun conditionalPolicy(
+        ssids: List<String> = emptyList(),
+        cidrs: List<String> = emptyList(),
+    ) =
+        policy.copy(
+            homeTunnels =
+                listOf(
+                    home.copy(
+                        conditions =
+                            HomeConditions(
+                                enabled = true,
+                                ssids = ssids.map { SsidIdentity.fromUserText(it)!! },
+                                cidrs = cidrs,
+                            )
+                    )
+                )
+        )
 
     @Test
     fun `ensure Home grant resumes only original action and duplicate result is ignored`() =

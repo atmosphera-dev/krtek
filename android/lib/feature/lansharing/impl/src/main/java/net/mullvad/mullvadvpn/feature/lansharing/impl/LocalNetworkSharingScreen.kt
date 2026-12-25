@@ -64,6 +64,8 @@ import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateBackIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.button.NavigateCloseIconButton
 import net.mullvad.mullvadvpn.lib.ui.component.drawVerticalScrollbar
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
+import net.mullvad.mullvadvpn.lib.ui.component.permission.rememberLocalAccessRequest
+import net.mullvad.mullvadvpn.lib.ui.component.permission.rememberWifiNamesRequest
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadCircularProgressIndicatorLarge
 import net.mullvad.mullvadvpn.lib.ui.tag.LOCAL_NETWORK_SHARING_SCREEN_TEST_TAG
@@ -103,15 +105,15 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
 ) {
     val viewModel = koinViewModel<LocalNetworkSharingViewModel> { parametersOf(isModal) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val requestAccess = localPermissionRequester()
-    val requestLocation = localPermissionRequester { localGrants().copy(local = true) }
+    val requestAccess = rememberLocalAccessRequest()
+    val requestLocation = rememberWifiNamesRequest()
     val location by rememberLocationAccess()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     CollectLocalNetworkSharingEffects(
         viewModel,
         requestAccess,
-        { requestLocation(true) },
+        requestLocation,
         snackbarHostState,
     )
 
@@ -162,7 +164,7 @@ internal fun SharedTransitionScope.LocalNetworkSharing(
         policyActions = actions,
         page = page,
         snackbarHostState = snackbarHostState,
-        onRequestHomeLocation = { requestLocation(true) },
+        onRequestHomeLocation = requestLocation,
         homeLocationMissing = !location.wifiNames,
     )
 }

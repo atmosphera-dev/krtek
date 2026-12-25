@@ -45,6 +45,14 @@ sealed interface HomePauseReason {
     data object Unknown : HomePauseReason
 }
 
+/** Whether a change turned on a tunnel that compares Wi-Fi names, or edited its conditions. */
+fun turnsOnWifiNames(before: LocalNetworkAccess, after: LocalNetworkAccess): Boolean {
+    val old = before.homeTunnels.singleOrNull()
+    val new = after.homeTunnels.singleOrNull() ?: return false
+    val turnedOn = new.enabled && old?.enabled != true
+    return new.conditions.usesWifiNames && (turnedOn || new.conditions != old?.conditions)
+}
+
 /** Accept host bits and report the canonical network. IPv6 is not a Home condition. */
 fun normalizeIpv4Cidr(input: String): String? {
     val text = input.trim()

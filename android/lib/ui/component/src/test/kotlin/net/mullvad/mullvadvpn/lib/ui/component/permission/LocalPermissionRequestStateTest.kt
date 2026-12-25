@@ -1,9 +1,10 @@
-package net.mullvad.mullvadvpn.feature.lansharing.impl
+package net.mullvad.mullvadvpn.lib.ui.component.permission
 
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import net.mullvad.mullvadvpn.lib.ui.component.R
 import org.junit.jupiter.api.Test
 
 class LocalPermissionRequestStateTest {
