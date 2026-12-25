@@ -3,9 +3,11 @@ import path from 'path';
 // The crates keep their upstream names, so that is what a development build finds in the cargo
 // target directory. Everything that is installed is named after the app.
 export function resolveBin(name: 'daemon' | 'problem-report' | 'setup') {
-  const prefix = process.env.NODE_ENV === 'development' ? 'mullvad' : 'krtek';
+  return path.resolve(getBasePath(), `${getBinaryName(name)}${getExtension()}`);
+}
 
-  return path.resolve(getBasePath(), `${prefix}-${name}${getExtension()}`);
+export function getBinaryName(name: 'daemon' | 'exclude' | 'problem-report' | 'setup') {
+  return process.env.NODE_ENV === 'development' ? `mullvad-${name}` : `krtek-${name}`;
 }
 
 function getBasePath(): string {

@@ -14,6 +14,7 @@ import {
   readDesktopEntry,
   shouldShowApplication,
 } from './linux-desktop-entry';
+import { getBinaryName } from './proc';
 
 const PROBLEMATIC_APPLICATIONS = {
   launchingInExistingProcess: [
@@ -44,7 +45,9 @@ export async function launchApplication(
 
   return new Promise((resolve, _reject) => {
     const scheduler = new Scheduler();
-    const proc = child_process.spawn('krtek-exclude', excludeArguments, { detached: true });
+    const proc = child_process.spawn(getBinaryName('exclude'), excludeArguments, {
+      detached: true,
+    });
 
     // If the process exits within 200 milliseconds the user is notified that it failed to launch.
     scheduler.schedule(() => {

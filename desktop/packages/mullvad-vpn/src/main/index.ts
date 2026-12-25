@@ -547,6 +547,7 @@ class ApplicationMain
     this.beforeFirstDaemonConnection = false;
 
     log.info('Connected to the daemon');
+    void this.checkMullvadService();
 
     this.notificationController.closeNotificationsInCategory(
       SystemNotificationCategory.tunnelState,
