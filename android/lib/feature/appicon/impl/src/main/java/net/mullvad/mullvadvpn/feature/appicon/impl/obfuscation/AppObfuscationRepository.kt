@@ -22,9 +22,7 @@ import net.mullvad.mullvadvpn.lib.ui.theme.color.AppAccent
 class AppObfuscationRepository(
     private val packageManager: PackageManager,
     private val self: PackageName,
-    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
-    private val changesIconsTogether: Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     private val _currentAppObfuscation = MutableStateFlow(identityToKeep(enabledIdentities()))
     val currentAppObfuscation: StateFlow<AppObfuscation> = _currentAppObfuscation
@@ -48,7 +46,7 @@ class AppObfuscationRepository(
 
     private fun enableOnly(identity: AppObfuscation) {
         val changes = launcherIconChanges(enabledIdentities(), identity)
-        if (changesIconsTogether) {
+        if (changesIconsTogether()) {
             // The system refuses an empty list
             if (changes.isNotEmpty()) {
                 packageManager.setComponentEnabledSettings(
@@ -71,6 +69,9 @@ class AppObfuscationRepository(
             }
         }
     }
+
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.TIRAMISU)
+    private fun changesIconsTogether(): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU
 
     private fun enabledIdentities(): List<AppObfuscation> =
         AppObfuscation.entries.filter(::isEnabled)

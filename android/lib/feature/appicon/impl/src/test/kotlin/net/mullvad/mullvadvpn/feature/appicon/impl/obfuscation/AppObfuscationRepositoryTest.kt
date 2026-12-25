@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
 import android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+import android.os.Build
 import io.mockk.EqMatcher
 import io.mockk.every
 import io.mockk.mockk
@@ -138,7 +139,7 @@ class AppObfuscationRepositoryTest {
         AppObfuscation.entries.forEach {
             enableIcons(it)
             repository().repairLauncherIcon()
-            repository(changesIconsTogether = true).repairLauncherIcon()
+            repository(sdkInt = Build.VERSION_CODES.TIRAMISU).repairLauncherIcon()
         }
 
         verify(exactly = 0) { packageManager.setComponentEnabledSetting(any(), any(), any()) }
@@ -147,7 +148,7 @@ class AppObfuscationRepositoryTest {
 
     @Test
     fun `a switch should be a single call where the system supports it`() {
-        repository(changesIconsTogether = true).setAppObfuscation(AppObfuscation.WEATHER)
+        repository(sdkInt = Build.VERSION_CODES.TIRAMISU).setAppObfuscation(AppObfuscation.WEATHER)
 
         verify(exactly = 1) { packageManager.setComponentEnabledSettings(match { it.size == 2 }) }
         verify(exactly = 0) { packageManager.setComponentEnabledSetting(any(), any(), any()) }
@@ -183,8 +184,8 @@ class AppObfuscationRepositoryTest {
         assertEquals(AppObfuscation.DEFAULT, identityToKeep(emptyList()))
     }
 
-    private fun repository(changesIconsTogether: Boolean = false) =
-        AppObfuscationRepository(packageManager, PackageName(PACKAGE), changesIconsTogether)
+    private fun repository(sdkInt: Int = Build.VERSION_CODES.S_V2) =
+        AppObfuscationRepository(packageManager, PackageName(PACKAGE), sdkInt)
 
     private fun enableIcons(vararg identities: AppObfuscation) {
         AppObfuscation.entries.forEach {
