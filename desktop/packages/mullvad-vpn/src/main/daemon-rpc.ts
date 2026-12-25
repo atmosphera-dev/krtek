@@ -325,13 +325,15 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> implements Pr
     await this.callString(this.client.logoutAccount, prefixedSource);
   }
 
-  public async deleteAccount(): Promise<DeleteAccountResult> {
+  public async deleteAccount(accountNumber: AccountNumber): Promise<DeleteAccountResult> {
     try {
-      await this.callEmpty(this.client.deleteAccount);
+      await this.callString(this.client.deleteAccount, accountNumber);
       return { type: 'success' };
     } catch (e) {
       const error = e as grpc.ServiceError;
       switch (error.code) {
+        case grpc.status.INVALID_ARGUMENT:
+          return { type: 'error', error: 'number-differs' };
         case grpc.status.DEADLINE_EXCEEDED:
         case grpc.status.UNAVAILABLE:
           return { type: 'error', error: 'unreachable' };

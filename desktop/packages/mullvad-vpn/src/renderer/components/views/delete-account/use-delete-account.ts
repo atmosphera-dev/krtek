@@ -2,7 +2,11 @@ import React from 'react';
 
 import { RoutePath } from '../../../../shared/routes';
 import { useAppContext } from '../../../context';
-import { DeleteAccountProblem, getNumberProblem } from '../../../features/account/utils';
+import {
+  DeleteAccountProblem,
+  getNumberProblem,
+  normalizeAccountNumber,
+} from '../../../features/account/utils';
 import { TransitionType, useHistory } from '../../../lib/history';
 import { useSelector } from '../../../redux/store';
 
@@ -25,13 +29,15 @@ export function useDeleteAccount() {
   /** Resolves to true once the account is gone. */
   const confirm = React.useCallback(
     async (input: string): Promise<boolean> => {
-      const numberProblem = getNumberProblem(input, accountNumber);
+      const typedNumber = normalizeAccountNumber(input);
+      const numberProblem = getNumberProblem(typedNumber, accountNumber);
       setProblem(numberProblem);
       if (numberProblem || deleting) {
         return false;
       }
       setDeleting(true);
-      const result = await deleteAccount().catch(
+      // What was compared, because the current account may be another one by now.
+      const result = await deleteAccount(typedNumber).catch(
         () => ({ type: 'error', error: 'failed' }) as const,
       );
       if (result.type === 'error') {

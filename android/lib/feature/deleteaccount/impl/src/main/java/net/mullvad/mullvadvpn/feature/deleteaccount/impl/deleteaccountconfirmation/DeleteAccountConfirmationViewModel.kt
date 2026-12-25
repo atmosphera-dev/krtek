@@ -87,7 +87,7 @@ class DeleteAccountConfirmationViewModel(
             return@launch
         }
 
-        delayAtLeast(1.seconds) { accountRepository.deleteAccount() }
+        delayAtLeast(1.seconds) { accountRepository.deleteAccount(accountNumber) }
             .fold(
                 {
                     _uiSideEffect.send(
