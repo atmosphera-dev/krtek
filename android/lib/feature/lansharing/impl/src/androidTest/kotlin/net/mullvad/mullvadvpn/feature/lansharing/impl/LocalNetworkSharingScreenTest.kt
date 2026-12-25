@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -46,6 +47,7 @@ import net.mullvad.mullvadvpn.lib.model.ConnectedWifi
 import net.mullvad.mullvadvpn.lib.model.ForwardingAvailability
 import net.mullvad.mullvadvpn.lib.model.HomeDnsResolver
 import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
+import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
@@ -113,6 +115,23 @@ class LocalNetworkSharingScreenTest {
         onNodeWithText("Local network sharing").assertExists()
         onNodeWithTag("home_tunnel_add").assertDoesNotExist()
         onNodeWithTag("split_dns_enabled").assertDoesNotExist()
+    }
+
+    @Test
+    fun unreadableWireGuardFileOffersToTryAgain() = composeExtension.use {
+        val editor =
+            HomeTunnelEditor.Import(
+                requestId = UUID.randomUUID(),
+                mode = HomeImportMode.Document,
+                failure = HomeImportError.DocumentUnreadable,
+            )
+        initScreen(
+            state = createDefaultUiState().copy(homeEditor = editor).toLc(),
+            page = PolicySettingsPage.WireGuard,
+        )
+        onNodeWithText(copy(R.string.home_tunnel_document_unreadable)).assertExists()
+        onNodeWithTag("home_tunnel_save").assertTextEquals("Try again").assertIsEnabled()
+        onNodeWithText("Allow access").assertDoesNotExist()
     }
 
     @Test

@@ -44,6 +44,7 @@ Line wrap the file at 100 chars.                                              Th
 - Keep an unsaved note when changing the app icon. The icon now changes once the note is
   saved or discarded.
 - Make Previous and Next change the quote from the first day in the Quote of the Day disguise.
+- Offer "Try again" instead of "Allow access" when a WireGuard file cannot be read.
 
 
 ## [android/0.1.0] - 2026-12-18
