@@ -77,7 +77,7 @@ class RecentsMockApiTest : MockApiTest() {
             val recentCell = device.findObjectWithTimeout(By.res(RECENT_CELL_TEST_TAG))
 
             // Check that the previously selected relay is in the recents list
-            assertNotNull(recentCell.findObject(By.text("Albania")))
+            assertNotNull(recentCell.findObject(By.text("Any, Albania")))
         }
     }
 
@@ -103,7 +103,7 @@ class RecentsMockApiTest : MockApiTest() {
         on<SelectLocationPage> {
             // Check that we have a recent entry
             val recentCell = device.findObjectWithTimeout(By.res(RECENT_CELL_TEST_TAG))
-            assertNotNull(recentCell.findObject(By.text(initialLocation)))
+            assertNotNull(recentCell.findObject(By.text("Any, $initialLocation")))
 
             // Set exit relay to Albania
             clickCountry("Albania")
@@ -115,8 +115,8 @@ class RecentsMockApiTest : MockApiTest() {
             // Check that the exit recent lists contain the initial location and Albania
             device.findOneOrMoreObjectsWithTimeout(By.res(RECENT_CELL_TEST_TAG)).forEach {
                 assert(
-                    it.findObject(By.text(initialLocation)) != null ||
-                        it.findObject(By.text("Albania")) != null
+                    it.findObject(By.text("Any, $initialLocation")) != null ||
+                        it.findObject(By.text("Any, Albania")) != null
                 )
             }
 
@@ -126,7 +126,7 @@ class RecentsMockApiTest : MockApiTest() {
 
             // Check that the entry recent list only contains the initial location
             device.findOneOrMoreObjectsWithTimeout(By.res(RECENT_CELL_TEST_TAG)).forEach {
-                assertNotNull(it.findObject(By.text(initialLocation)))
+                assertNotNull(it.findObject(By.text("Any, $initialLocation")))
             }
         }
     }
