@@ -15,14 +15,18 @@ export type TextFieldInputProps = Omit<React.ComponentPropsWithRef<'input'>, 'ch
 
 const variants = {
   primary: {
-    padding: spacings.small,
-    height: '36px',
-    borderRadius: Radius.radius4,
+    padding: `${spacings.small} 12px`,
+    height: '40px',
+    borderRadius: Radius.radius12,
+    background: colors.black,
+    outline: colors.controlOutline,
   },
   secondary: {
-    padding: `${spacings.tiny} ${spacings.small}`,
-    height: '32px',
-    borderRadius: Radius.radius12,
+    padding: `${spacings.tiny} ${spacings.medium}`,
+    height: '48px',
+    borderRadius: Radius.radius16,
+    background: colors.panel,
+    outline: colors.edge,
   },
 };
 
@@ -35,13 +39,14 @@ export const StyledTextFieldInput = styled.input<{ $variant?: TextFieldProps['va
       height: ${variant.height};
 
       color: ${colors.white};
-      background-color: ${colors.blue40};
+      background-color: ${variant.background};
       padding: ${variant.padding};
       border-radius: ${variant.borderRadius};
       font-family: ${fontFamilies['--font-family-open-sans']};
-      font-size: ${fontSizes['--font-size-small']};
-      line-height: ${lineHeights['--line-height-small']};
-      outline: 1px solid ${colors.chalkAlpha40};
+      font-size: ${fontSizes['--font-size-medium']};
+      line-height: ${lineHeights['--line-height-medium']};
+      outline: 1px solid ${variant.outline};
+      outline-offset: -1px;
       width: 100%;
 
       &&::placeholder {
@@ -50,8 +55,7 @@ export const StyledTextFieldInput = styled.input<{ $variant?: TextFieldProps['va
 
       &&:disabled {
         color: ${colors.whiteAlpha20};
-        background-color: ${colors.whiteOnDarkBlue5};
-        outline-color: transparent;
+        outline-color: ${colors.edge};
       }
 
       &&:disabled::placeholder {
@@ -63,14 +67,14 @@ export const StyledTextFieldInput = styled.input<{ $variant?: TextFieldProps['va
       }
 
       &&:not(:disabled):not([aria-invalid='true']):hover {
-        outline-color: ${colors.chalkAlpha80};
+        outline-color: ${colors.chevron};
       }
       &&:not(:disabled):focus-visible {
         outline-width: 2px;
-        outline-offset: -1px;
+        outline-offset: -2px;
       }
       &&:not(:disabled):not([aria-invalid='true']):focus-visible {
-        outline-color: ${colors.chalk};
+        outline-color: ${colors.hatYellow};
       }
     `;
   }}

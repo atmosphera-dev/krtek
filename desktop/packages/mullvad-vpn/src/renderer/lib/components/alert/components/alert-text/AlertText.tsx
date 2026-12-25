@@ -4,7 +4,7 @@ export type AlertTextProps = TextProps;
 
 export function AlertText({ children, ...props }: AlertTextProps) {
   return (
-    <Text variant="labelTinySemiBold" color="whiteAlpha60" {...props}>
+    <Text variant="labelTiny" color="whiteAlpha60" {...props}>
       {children}
     </Text>
   );
