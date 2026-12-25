@@ -61,15 +61,19 @@ const StyledSubtitle = styled.span<{ $color: string }>(krtekType.text, singleLin
   color: props.$color,
 }));
 
-const StyledValue = styled.span<{ $last: boolean; $color: string }>(krtekType.text, singleLine, (props) => ({
-  flex: 1,
-  minWidth: 0,
-  maxWidth: '190px',
-  marginLeft: 'auto',
-  textAlign: 'right',
-  color: props.$color,
-  paddingRight: props.$last ? '8px' : 0,
-}));
+const StyledValue = styled.span<{ $last: boolean; $color: string }>(
+  krtekType.text,
+  singleLine,
+  (props) => ({
+    flex: 1,
+    minWidth: 0,
+    maxWidth: '190px',
+    marginLeft: 'auto',
+    textAlign: 'right',
+    color: props.$color,
+    paddingRight: props.$last ? '8px' : 0,
+  }),
+);
 
 interface RowContentProps {
   icon?: MaterialIconName;

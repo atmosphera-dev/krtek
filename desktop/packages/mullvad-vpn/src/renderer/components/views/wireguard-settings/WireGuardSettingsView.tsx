@@ -2,6 +2,7 @@ import React from 'react';
 
 import { useWireGuardImport, useWireGuardTunnel } from '../../../features/private-networks/hooks';
 import { Page } from '../../../features/shell';
+import { getImportPage, getWireGuardSettingsTitle, ImportForm } from '../../../features/wireguard';
 import {
   FileImport,
   ImportChoices,
@@ -10,9 +11,8 @@ import {
   PasteImport,
   TunnelDetails,
 } from '../../../features/wireguard/components';
-import { getImportPage, getWireGuardSettingsTitle, ImportForm } from '../../../features/wireguard';
-import { Note } from '../../../lib/krtek';
 import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
+import { Note } from '../../../lib/krtek';
 
 /**
  * The tunnel, or the ways to add one. The pages of an import are part of this view instead of the

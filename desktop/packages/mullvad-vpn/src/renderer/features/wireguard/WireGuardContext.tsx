@@ -26,14 +26,8 @@ export function useWireGuard(): WireGuardContextValue {
 
 // The one place that switches WireGuard, for the main screen and the WireGuard page.
 export function WireGuardProvider({ children }: React.PropsWithChildren) {
-  const {
-    tunnel,
-    status,
-    canChange,
-    errorText,
-    setEnabled,
-    setRouteThroughMullvad,
-  } = useWireGuardTunnel();
+  const { tunnel, status, canChange, errorText, setEnabled, setRouteThroughMullvad } =
+    useWireGuardTunnel();
 
   const problemText = useTemporaryText(errorText);
   const wireGuard = React.useMemo(() => getWireGuardSummary(tunnel, status), [tunnel, status]);

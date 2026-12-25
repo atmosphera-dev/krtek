@@ -236,7 +236,10 @@ export const otherStates: MainState[] = [
     name: 'waiting for network',
     account: 'logged-in',
     tunnel: disconnected,
-    wireGuard: { tunnel: { enabled: true, routedPrefixes }, state: { type: 'waiting-for-network' } },
+    wireGuard: {
+      tunnel: { enabled: true, routedPrefixes },
+      state: { type: 'waiting-for-network' },
+    },
     headline: 'Waiting for network',
     subtitle: 'WireGuard',
     mascot: 'disconnected',

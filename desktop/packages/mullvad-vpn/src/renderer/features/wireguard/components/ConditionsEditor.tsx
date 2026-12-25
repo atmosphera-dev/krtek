@@ -108,7 +108,7 @@ export function ConditionsEditor({ opened }: { opened: LocalNetworkAccess }) {
         />
       </Group>
       <ChoiceGroup<ConditionMode>
-        aria-label={messages.pgettext('wireguard-tunnel-feature', 'Auto-switch WireGuard')}
+        label={messages.pgettext('wireguard-tunnel-feature', 'Auto-switch WireGuard')}
         choices={[
           {
             value: 'pause-on-match',

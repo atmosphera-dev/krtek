@@ -417,7 +417,9 @@ test.describe('WireGuard', () => {
       });
       await button('Delete').click();
       await dialog().getByRole('button', { name: 'Delete' }).click();
-      await expect(dialog().getByRole('alert')).toContainText('Split DNS uses the WireGuard tunnel.');
+      await expect(dialog().getByRole('alert')).toContainText(
+        'Split DNS uses the WireGuard tunnel.',
+      );
       await dialog().getByRole('button', { name: 'Cancel' }).click();
       await expect(page.getByTestId('tunnel-enabled')).toBeVisible();
     });
@@ -482,7 +484,9 @@ test.describe('WireGuard', () => {
     test('Should name what is wrong with a range', async () => {
       await openRanges();
       await field('Routed range').fill('0.0.0.0/0');
-      await expect(page.getByText('Default routes can’t be selected. Choose specific')).toBeVisible();
+      await expect(
+        page.getByText('Default routes can’t be selected. Choose specific'),
+      ).toBeVisible();
       await expect(button('Add range')).toBeDisabled();
       await button('Remove range 1').click();
       await expect(field('Routed range')).toBeFocused();

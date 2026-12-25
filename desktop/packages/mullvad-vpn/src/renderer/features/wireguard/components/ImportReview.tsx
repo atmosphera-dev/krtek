@@ -122,10 +122,7 @@ export function ImportReview({ wireGuardImport, onSaved, onClose }: ImportReview
         </Section>
       )}
       <Note>
-        {messages.pgettext(
-          'wireguard-tunnel-feature',
-          'WireGuard stays off until you turn it on.',
-        )}
+        {messages.pgettext('wireguard-tunnel-feature', 'WireGuard stays off until you turn it on.')}
       </Note>
     </EditorPage>
   );
