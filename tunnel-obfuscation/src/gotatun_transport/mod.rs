@@ -3,6 +3,7 @@
 //! [`MaybeObfuscatingTransportFactory`] either passes through to another transport factory, or
 //! applies obfuscation.
 
+mod amnezia;
 mod lwo;
 mod transport;
 
@@ -19,6 +20,7 @@ use crate::ObfuscatedTransport;
 use lwo::{LwoKeys, LwoRecv, LwoSend, LwoUdpTransportFactory};
 use transport::{ObfuscatingRecv, ObfuscatingSend};
 
+pub use amnezia::{AmneziaRecv, AmneziaSend, AmneziaUdpTransportFactory};
 pub use lwo::lwo_timer_params;
 
 /// A running obfuscated transport.

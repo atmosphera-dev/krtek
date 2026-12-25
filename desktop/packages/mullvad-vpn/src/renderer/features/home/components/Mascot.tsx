@@ -91,7 +91,10 @@ export function Mascot({ state }: { state: MascotState }) {
       if (wipe) {
         const elapsed = previousTime === undefined ? 0 : time - previousTime;
         previousTime = time;
-        wipe.progress = advanceWipe(wipe.progress, elapsed, wipe.transition.mode === 'loop');
+        // Reduced motion can be switched on while a wipe is running.
+        wipe.progress = getReduceMotion()
+          ? 1
+          : advanceWipe(wipe.progress, elapsed, wipe.transition.mode === 'loop');
         draw();
         frame = wipe.progress < 1 ? requestAnimationFrame(animate) : undefined;
       }

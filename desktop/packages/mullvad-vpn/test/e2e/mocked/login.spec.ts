@@ -71,6 +71,25 @@ test.describe('Login view', () => {
     await routes.main.waitForRoute();
   });
 
+  test('Should leave login when it finished while settings were open', async () => {
+    await routes.login.fillAccountNumber('1234 1234 1234 1234');
+    await Promise.all([util.ipc.account.login.expect(), routes.login.loginByClickingLoginButton()]);
+    await routes.main.gotoSettings();
+
+    await util.ipc.account.device.notify({
+      type: 'logged in',
+      deviceState: { type: 'logged in', accountAndDevice: { accountNumber: '1234123412341234' } },
+    });
+    await util.ipc.account[''].notify(NON_EXPIRED_EXPIRY);
+    await expect(routes.main.selectors.accountPill()).not.toHaveText('Log in');
+    await util.expectRoute(RoutePath.settings);
+
+    await routes.main.selectors.backButton().click();
+    await routes.login.waitForRoute();
+    await page.clock.fastForward(1000);
+    await routes.main.waitForRoute();
+  });
+
   test('Should try to login when pressing enter', async () => {
     await routes.login.fillAccountNumber('1234 1234 1234 1234');
 

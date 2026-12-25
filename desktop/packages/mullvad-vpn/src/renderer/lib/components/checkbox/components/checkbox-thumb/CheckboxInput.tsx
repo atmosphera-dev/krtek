@@ -17,7 +17,7 @@ export const StyledCheckmarkIcon = styled(Icon)`
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  color: ${colors.green};
+  color: ${colors.black};
   pointer-events: none;
   width: 12px;
 `;
@@ -68,7 +68,7 @@ export function CheckboxInput(props: CheckboxInputProps) {
         aria-describedby={descriptionId}
         {...props}
       />
-      {checked && <StyledCheckmarkIcon icon="checkbox-checkmark" color="green" aria-hidden />}
+      {checked && <StyledCheckmarkIcon icon="checkbox-checkmark" color="black" aria-hidden />}
     </StyledDiv>
   );
 }

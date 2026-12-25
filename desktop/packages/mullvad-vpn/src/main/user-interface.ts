@@ -233,6 +233,8 @@ export default class UserInterface implements WindowControllerDelegate {
       // Remove window close handler that calls `preventDefault` when closed.
       this.windowController.window?.removeListener('close', this.windowCloseHandler);
 
+      // The new window opens where the old one is.
+      this.windowController.saveChangedWindowState();
       const window = this.createWindow();
       changeIpcWebContents(window.webContents);
 

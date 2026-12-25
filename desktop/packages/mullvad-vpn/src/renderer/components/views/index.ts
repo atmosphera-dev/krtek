@@ -35,3 +35,7 @@ export * from './connection-details';
 export * from './wireguard-auto-switch';
 export * from './wireguard-ranges';
 export * from './wireguard-settings';
+export * from './local-network-sharing';
+export * from './local-network-rule';
+export * from './split-dns';
+export * from './split-dns-editor';

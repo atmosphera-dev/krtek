@@ -88,7 +88,9 @@ export function SwitchRow({
         subtitle={subtitle}
         subtitleColor={subtitleColor}
         subtitleId={subtitleId}>
-        <SwitchTrack checked={checked} disabled={disabled} />
+        <StyledTrack $checked={checked} $disabled={disabled} data-testid="switch-track">
+          <StyledThumb $checked={checked} $disabled={disabled} />
+        </StyledTrack>
       </RowContent>
     </RowButton>
   );

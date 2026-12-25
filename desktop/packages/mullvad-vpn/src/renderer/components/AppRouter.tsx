@@ -28,6 +28,8 @@ import {
   ExpiredAccountErrorView,
   FilterView,
   LaunchView,
+  LocalNetworkRuleView,
+  LocalNetworkSharingView,
   LoginView,
   LwoSettingsView,
   MainView,
@@ -40,6 +42,8 @@ import {
   SettingsTextImportView,
   SettingsView,
   ShadowsocksSettingsView,
+  SplitDnsEditorView,
+  SplitDnsView,
   SplitTunnelingView,
   SupportView,
   TooManyDevicesView,
@@ -75,6 +79,10 @@ export default function AppRouter() {
             <Route exact path={RoutePath.wireGuardSettings} component={WireGuardSettingsView} />
             <Route exact path={RoutePath.wireGuardRanges} component={WireGuardRangesView} />
             <Route exact path={RoutePath.wireGuardAutoSwitch} component={WireGuardAutoSwitchView} />
+            <Route exact path={RoutePath.localNetworkSharing} component={LocalNetworkSharingView} />
+            <Route exact path={RoutePath.localNetworkRule} component={LocalNetworkRuleView} />
+            <Route exact path={RoutePath.splitDns} component={SplitDnsView} />
+            <Route exact path={RoutePath.splitDnsEditor} component={SplitDnsEditorView} />
             <Route exact path={RoutePath.expired} component={ExpiredAccountErrorView} />
             <Route exact path={RoutePath.redeemVoucher} component={VoucherInput} />
             <Route exact path={RoutePath.voucherSuccess} component={VoucherVerificationSuccess} />

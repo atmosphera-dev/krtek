@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import History from '../../src/renderer/lib/history';
+import { leaveGuard } from '../../src/renderer/lib/krtek/leave-guard';
 import { RoutePath } from '../../src/shared/routes';
 
 const BASE_PATH = RoutePath.launch;
@@ -57,6 +58,17 @@ describe('History', () => {
     expect(history.length).to.equal(6);
   });
 
+  it('should forget locations but stay where it is', () => {
+    history.forget((pathname) => pathname === SECOND_PATH || pathname === FOURTH_PATH);
+    expect(history.location.pathname).to.equal(FOURTH_PATH);
+    expect(history.length).to.equal(4);
+
+    history.pop();
+    expect(history.location.pathname).to.equal(THIRD_PATH);
+    history.pop();
+    expect(history.location.pathname).to.equal(FIRST_PATH);
+  });
+
   it('should go backward to base path', () => {
     history.pop(true);
     expect(history.location.pathname).to.equal(BASE_PATH);
@@ -67,6 +79,27 @@ describe('History', () => {
     history.reset(THIRD_PATH);
     expect(history.location.pathname).to.equal(THIRD_PATH);
     expect(history.length).to.equal(1);
+  });
+
+  it('should let an editor ask before it is left', () => {
+    let leave: (() => void) | undefined;
+    const stopAsking = leaveGuard.protect((question) => (leave = question));
+    for (const go of [() => history.push(FIFTH_PATH), () => history.pop()]) {
+      go();
+      expect(history.location.pathname).to.equal(FOURTH_PATH);
+    }
+    stopAsking();
+    leave?.();
+    expect(history.location.pathname).to.equal(THIRD_PATH);
+  });
+
+  it('should not ask when the page can not stay', () => {
+    const ask = vi.fn();
+    const stopAsking = leaveGuard.protect(ask);
+    history.reset(BASE_PATH);
+    stopAsking();
+    expect(ask).not.toHaveBeenCalled();
+    expect(history.location.pathname).to.equal(BASE_PATH);
   });
 
   it('should add a listener', () => {

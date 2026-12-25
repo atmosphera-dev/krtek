@@ -483,17 +483,24 @@ function forwardingOffText(policy: LocalNetworkAccess): string {
   return messages.pgettext('local-network-rules-feature', 'Local delivery is off.');
 }
 
-/** The body of "Enable local network rules?". Android adds how the phone handles the rest. */
+/** The body of "Enable local network rules?", in paragraphs. */
 export function enableRulesText(status?: LocalNetworkStatus): string {
-  return status === undefined || status.forwarding === 'not-available'
-    ? messages.pgettext(
-        'local-network-rules-feature',
-        'You can add rules now. Local forwarding is not available in this version yet.',
-      )
-    : messages.pgettext(
-        'local-network-rules-feature',
-        'Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect.',
-      );
+  if (status === undefined || status.forwarding === 'not-available') {
+    return messages.pgettext(
+      'local-network-rules-feature',
+      'You can add rules now. Local forwarding is not available in this version yet.',
+    );
+  }
+  const delivery = messages.pgettext(
+    'local-network-rules-feature',
+    'Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect.',
+  );
+  // New wording: Android names its own "Block connections without VPN".
+  const rest = messages.pgettext(
+    'local-network-rules-feature',
+    'While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off.',
+  );
+  return `${delivery}\n\n${rest}`;
 }
 
 export function ruleStateText(state?: LocalRuleState): string {

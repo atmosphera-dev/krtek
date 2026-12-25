@@ -32,7 +32,7 @@ describe('WireGuard on the main screen', () => {
     expect(getWireGuardRowLabel('paused', {})).toBe('Paused');
   });
 
-  it('should first answer what the user just did', () => {
+  it('should answer what the user just did, unless traffic might be leaking', () => {
     const input = {
       known: true,
       mullvad: 'connecting',
@@ -43,6 +43,9 @@ describe('WireGuard on the main screen', () => {
     expect(getNotice({ ...input, wireGuardProblem: 'Not saved' })).toEqual({
       type: 'wireguard-problem',
       text: 'Not saved',
+    });
+    expect(getNotice({ ...input, mullvad: 'error', wireGuardProblem: 'Not saved' })).toEqual({
+      type: 'notification',
     });
   });
 });

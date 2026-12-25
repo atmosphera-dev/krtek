@@ -3818,6 +3818,7 @@ name = "talpid-types"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "hex",
  "ipnetwork 0.21.1",
  "itertools 0.14.0",
  "jnix",
@@ -3826,6 +3827,7 @@ dependencies = [
  "safelog",
  "serde",
  "shadowsocks-crypto",
+ "subtle",
  "thiserror 2.0.18",
  "tokio",
  "x25519-dalek",
