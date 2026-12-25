@@ -65,11 +65,12 @@ function getNextAddTimeRoute(
   loginState: Extract<LoginState, { type: 'ok' }>,
 ): RoutePath | undefined {
   switch (loginState.expiredState) {
-    case 'expired':
-      return undefined;
     case 'time_added':
       return RoutePath.timeAdded;
+    // Time can also be added before it runs out. The account is read again every now and then, and
+    // that must not take the user away from the page.
+    case 'expired':
     case undefined:
-      return RoutePath.main;
+      return undefined;
   }
 }

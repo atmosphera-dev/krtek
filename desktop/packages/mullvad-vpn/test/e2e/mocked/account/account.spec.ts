@@ -67,6 +67,31 @@ test.describe('Account', () => {
     await util.expectRoute(RoutePath.expired);
   });
 
+  test('Should add time before it runs out', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const refresh = (days: number) =>
+      util.ipc.account[''].notify({ expiry: new Date(Date.now() + days * day).toISOString() });
+    const title = page.getByTestId('page-column').getByTestId('title');
+
+    await button('Add time').click();
+    await util.expectRoute(RoutePath.expired);
+    await expect(title).toHaveText('Add time');
+    // The account is read again in the background, which leaves the page open.
+    await refresh(200);
+    await expect(page.getByTestId('time-left')).toHaveText('199 days left');
+    await util.expectRoute(RoutePath.expired);
+
+    await routes.expired.gotoRedeemVoucher();
+    await refresh(100);
+    await expect(page.getByTestId('time-left')).toHaveText('99 days left');
+    await util.expectRoute(RoutePath.redeemVoucher);
+
+    await page.keyboard.press('Escape');
+    await util.expectRoute(RoutePath.expired);
+    await refresh(-1);
+    await expect(title).toHaveText('Out of time');
+  });
+
   test('Should log out and go back to the main screen', async () => {
     const [source] = await Promise.all([
       util.ipc.account.logout.expect(),

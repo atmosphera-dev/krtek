@@ -6,6 +6,7 @@ import { messages } from '../../../../shared/gettext';
 import log from '../../../../shared/logging';
 import { RoutePath } from '../../../../shared/routes';
 import { useAppContext } from '../../../context';
+import { getMullvadAccess } from '../../../features/mullvad-access';
 import { LockdownModeSwitch } from '../../../features/tunnel/components';
 import { Button, Flex } from '../../../lib/components';
 import { FlexColumn } from '../../../lib/components/flex-column';
@@ -156,6 +157,19 @@ function WelcomeView() {
 
 function Content() {
   const { recoveryMessage } = useRecoveryAction();
+  const outOfTime = useSelector(
+    (state) => getMullvadAccess(state.account.status) === 'out-of-time',
+  );
+
+  // The account page also leads here, and most accounts still have time then.
+  if (!outOfTime) {
+    return (
+      <>
+        <StyledTitle data-testid="title">{messages.gettext('Add time')}</StyledTitle>
+        <StyledMessage>{recoveryMessage}</StyledMessage>
+      </>
+    );
+  }
 
   return (
     <>
