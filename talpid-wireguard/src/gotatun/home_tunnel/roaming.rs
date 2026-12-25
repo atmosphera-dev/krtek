@@ -7,26 +7,31 @@ use std::{
 };
 
 use ipnetwork::IpNetwork;
-use talpid_tunnel::{
-    packet_attachment::{
-        AttachmentBroker, AttemptControl, HomeCaptureAdmission, MullvadCarrierAdmission,
-    },
-    tun_provider::transport::LOCAL_ONLY_MTU,
+use talpid_tunnel::packet_attachment::{
+    AttachmentBroker, AttemptControl, HomeCaptureAdmission, MullvadCarrierAdmission,
 };
 use talpid_types::{
     home_network::HomeNetwork,
-    net::wireguard::{PeerConfig, PresharedKey, PrivateKey, PublicKey},
+    net::{
+        amnezia::ConfigError,
+        wireguard::{PeerConfig, PresharedKey, PrivateKey, PublicKey},
+    },
     relay_flow::{RelayAttempt, RelaySources},
 };
 use tokio::sync::{Notify, watch};
+use tunnel_obfuscation::amnezia::Codec;
 
-use self::nested::{effective_nested_mtu, nested_assigned_sources, resolve_endpoint};
+pub use self::amnezia::Amnezia;
+use self::nested::{
+    assigned_sources_for_mtu, effective_direct_mtu, effective_nested_mtu, resolve_endpoint,
+};
 pub(in crate::gotatun) use self::udp::Platform;
-use self::udp::{PreparedUdp, prepare};
+use self::udp::{PreparedUdp, WireUdp, prepare};
 use super::{
     Activation, HomeDevice, HomeDeviceConfig, HomeTransport, HomeUdpConfig, HomeUdpEndpoint,
 };
 
+mod amnezia;
 #[cfg(target_os = "android")]
 mod android;
 mod nested;
@@ -54,9 +59,30 @@ pub struct HomeRoamingConfig {
     pub configured_mtu: Option<u16>,
     /// Use only the verified Mullvad carrier, including for endpoint DNS.
     pub route_through_mullvad: bool,
+    /// AmneziaWG settings; `None` speaks standard WireGuard.
+    pub amnezia: Option<Amnezia>,
 }
 
 impl HomeRoamingConfig {
+    fn codec(&self) -> Result<Option<Arc<Codec>>, ConfigError> {
+        self.amnezia
+            .as_ref()
+            .map(|amnezia| amnezia.codec(&self.private_key.public_key(), &self.public_key))
+            .transpose()
+    }
+
+    /// MTU and usable addresses of a direct connection, or `None` if AmneziaWG padding leaves
+    /// no room for any assigned address. Plain WireGuard keeps its configured values.
+    fn direct_limits(&self, endpoint_is_ipv6: bool) -> Option<(u16, RelaySources)> {
+        let s4 = self.amnezia.as_ref().map(Amnezia::transport_padding);
+        let mtu = effective_direct_mtu(endpoint_is_ipv6, self.configured_mtu, s4);
+        if s4.is_none() {
+            return Some((mtu, self.assigned));
+        }
+        let assigned = assigned_sources_for_mtu(self.assigned, mtu);
+        (assigned.ipv4.is_some() || assigned.ipv6.is_some()).then_some((mtu, assigned))
+    }
+
     fn resolved(&self, endpoint: SocketAddr, assigned: RelaySources, mtu: u16) -> HomeDeviceConfig {
         HomeDeviceConfig {
             private_key: self.private_key.clone(),
@@ -70,6 +96,7 @@ impl HomeRoamingConfig {
             keepalive: self.keepalive,
             assigned,
             mtu,
+            timer_params: self.amnezia.as_ref().map(Amnezia::timer_params),
         }
     }
 }
@@ -429,7 +456,7 @@ impl<P: Platform> Worker<P> {
 
     async fn observe_until_change(
         &mut self,
-        device: &mut Option<HomeDevice<PreparedUdp>>,
+        device: &mut Option<HomeDevice<WireUdp>>,
     ) -> (Option<bool>, bool) {
         // A fixed clock anchor per attempt avoids wall-clock jumps changing a
         // timestamp when GotaTun reports the same handshake with an older age.
@@ -470,7 +497,8 @@ impl<P: Platform> Worker<P> {
         &self,
         admission: HomeCaptureAdmission,
         network: Arc<HomeNetwork>,
-    ) -> Option<HomeDevice<PreparedUdp>> {
+    ) -> Option<HomeDevice<WireUdp>> {
+        let codec = self.config.codec().ok()?;
         let platform = self.platform.clone();
         let host = self.config.endpoint_host.clone();
         let port = self.config.endpoint_port;
@@ -483,11 +511,8 @@ impl<P: Platform> Worker<P> {
                 .ok()?
                 .ok()?;
         let socket = tokio::net::UdpSocket::from_std(prepared.socket).ok()?;
-        let config = self.config.resolved(
-            prepared.endpoint,
-            self.config.assigned,
-            self.config.configured_mtu.unwrap_or(LOCAL_ONLY_MTU),
-        );
+        let (mtu, assigned) = self.config.direct_limits(prepared.endpoint.is_ipv6())?;
+        let config = self.config.resolved(prepared.endpoint, assigned, mtu);
         let transport =
             network.with_current(|| self.owner.acquire(&self.broker, admission, &config))??;
         HomeDevice::start_inner(
@@ -496,7 +521,7 @@ impl<P: Platform> Worker<P> {
             config,
             Activation::Home(&network),
             self.dns.as_ref(),
-            |attempt| PreparedUdp::new(socket, attempt),
+            |attempt| WireUdp::new(PreparedUdp::new(socket, attempt), codec),
         )
         .await
         .ok()
@@ -507,10 +532,21 @@ impl<P: Platform> Worker<P> {
         admission: HomeCaptureAdmission,
         carrier: &MullvadCarrierAdmission,
         address: std::net::IpAddr,
-    ) -> Option<HomeDevice<PreparedUdp>> {
+    ) -> Option<HomeDevice<WireUdp>> {
+        let codec = self.config.codec().ok()?;
         let endpoint = SocketAddr::new(address, self.config.endpoint_port);
-        let mtu = effective_nested_mtu(carrier.mtu, address.is_ipv6(), self.config.configured_mtu);
-        let assigned = nested_assigned_sources(self.config.assigned, mtu);
+        let s4 = self
+            .config
+            .amnezia
+            .as_ref()
+            .map_or(0, Amnezia::transport_padding);
+        let mtu = effective_nested_mtu(
+            carrier.mtu,
+            address.is_ipv6(),
+            self.config.configured_mtu,
+            s4,
+        );
+        let assigned = assigned_sources_for_mtu(self.config.assigned, mtu);
         if assigned.ipv4.is_none() && assigned.ipv6.is_none() {
             return None;
         }
@@ -526,7 +562,7 @@ impl<P: Platform> Worker<P> {
             config,
             Activation::Mullvad(carrier),
             self.dns.as_ref(),
-            |attempt| PreparedUdp::inside_mullvad(socket, attempt),
+            |attempt| WireUdp::new(PreparedUdp::inside_mullvad(socket, attempt), codec),
         )
         .await
         .ok()
@@ -546,7 +582,7 @@ async fn inputs_changed(
     }
 }
 
-async fn wait_for_device(device: &mut Option<HomeDevice<PreparedUdp>>) -> bool {
+async fn wait_for_device(device: &mut Option<HomeDevice<WireUdp>>) -> bool {
     match device {
         Some(device) => tokio::select! {
             biased;
@@ -592,6 +628,50 @@ fn retired() -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use talpid_types::net::amnezia::{AmneziaConfig, Padding};
+
+    #[test]
+    fn home_direct_limits_drop_families_only_for_amnezia() {
+        let dual = RelaySources {
+            ipv4: Some([10, 0, 0, 2].into()),
+            ipv6: Some("fd00::2".parse().unwrap()),
+        };
+        let v4 = RelaySources { ipv6: None, ..dual };
+        let v6 = RelaySources { ipv4: None, ..dual };
+        let limits = |s4: Option<usize>, assigned, mtu| {
+            let key = PrivateKey::new_from_random();
+            HomeRoamingConfig {
+                endpoint_host: "192.0.2.1".into(),
+                endpoint_port: 51820,
+                public_key: key.public_key(),
+                private_key: key,
+                psk: None,
+                allowed_ips: vec![],
+                keepalive: None,
+                assigned,
+                configured_mtu: Some(mtu),
+                route_through_mullvad: false,
+                amnezia: s4.map(|transport| {
+                    let padding = Padding {
+                        transport,
+                        ..Default::default()
+                    };
+                    let config = AmneziaConfig {
+                        padding,
+                        ..Default::default()
+                    };
+                    Amnezia::new(config, None).ok().unwrap()
+                }),
+            }
+            .direct_limits(false)
+        };
+        assert_eq!(limits(None, dual, 1000), Some((1000, dual)));
+        assert_eq!(limits(None, v6, 500), Some((500, v6)));
+        assert_eq!(limits(Some(60), dual, 1420), Some((1380, dual)));
+        assert_eq!(limits(Some(200), dual, 1420), Some((1240, v4)));
+        assert_eq!(limits(Some(200), v6, 1420), None);
+        assert_eq!(limits(Some(0), dual, 500), None);
+    }
 
     #[test]
     fn home_tunnel_status_dates_and_deduplicates_the_same_handshake_age() {

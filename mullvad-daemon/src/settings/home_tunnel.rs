@@ -74,6 +74,7 @@ impl Credentials {
             configured_mtu: profile.mtu,
             route_through_mullvad: profile.route_through_mullvad,
             assigned,
+            amnezia: None,
         }
     }
 }

@@ -194,6 +194,7 @@ async fn home_tunnel_second_device_translates_both_families_and_retires_exact_ou
                 ipv6: config.tunnel_ipv6(),
             },
             mtu: 1300,
+            timer_params: None,
         },
         gotatun::udp::socket::UdpSocketFactory::default(),
     )
