@@ -25,6 +25,10 @@ const val Alpha80 = 0.8f
 val ColorScheme.positive: Color
     @Composable get() = LocalAppAccent.current
 
+// Reason for a paused WireGuard connection. The same green in every app theme.
+val ColorScheme.pauseReason: Color
+    @Composable get() = AppAccent.GrassGreen.color
+
 // Static defined warning color
 val ColorScheme.warning: Color
     @Composable get() = error

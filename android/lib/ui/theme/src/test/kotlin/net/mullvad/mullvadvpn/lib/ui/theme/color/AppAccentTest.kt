@@ -43,6 +43,21 @@ class AppAccentTest {
     }
 
     @Test
+    fun `pause reason should stay grass green under every accent`() {
+        AppAccent.entries.forEach { accent ->
+            withThemeComposition { composition ->
+                var pauseReason = Color.Unspecified
+                composition.setContent {
+                    AppTheme(accent = accent.color) {
+                        pauseReason = MaterialTheme.colorScheme.pauseReason
+                    }
+                }
+                assertEquals(Color(0xFF6EC244), pauseReason, accent.name)
+            }
+        }
+    }
+
+    @Test
     fun `app theme should expose the selected mascot helmet and default to none`() {
         withThemeComposition { composition ->
             val helmet = 42
