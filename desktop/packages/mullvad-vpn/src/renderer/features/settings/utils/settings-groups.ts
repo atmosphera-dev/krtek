@@ -20,8 +20,7 @@ export type SettingsRowId =
   | 'faqs-and-guides'
   | 'privacy-policy';
 
-export type SettingsGroupId =
-  'mullvad' | 'wireguard' | 'vpn' | 'tools' | 'application' | 'support';
+export type SettingsGroupId = 'mullvad' | 'wireguard' | 'vpn' | 'tools' | 'application' | 'support';
 
 export type SettingsValue = 'on' | 'off' | 'needs-attention' | MultihopMode;
 
