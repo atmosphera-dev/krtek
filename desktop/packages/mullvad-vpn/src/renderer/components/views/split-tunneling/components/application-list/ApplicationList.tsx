@@ -1,9 +1,9 @@
 import styled from 'styled-components';
 
 import { IApplication } from '../../../../../../shared/application-types';
-import { Flex, Spinner } from '../../../../../lib/components';
-import { colors, spacings } from '../../../../../lib/foundations';
-import { CellButton } from '../../../../cell';
+import { Spinner } from '../../../../../lib/components';
+import { colors, krtekRadius, spacings } from '../../../../../lib/foundations';
+import { CellButton, PanelGroup } from '../../../../cell';
 import { measurements } from '../../../../common-styles';
 import List from '../../../../List';
 import { applicationGetKey } from './utils';
@@ -14,7 +14,8 @@ export const StyledSpinnerRow = styled(CellButton)({
   justifyContent: 'center',
   padding: `${spacings.small} 0`,
   marginBottom: measurements.rowVerticalMargin,
-  background: colors.blue40,
+  borderRadius: krtekRadius.group,
+  background: colors.panel,
 });
 
 export type ApplicationListProps<T extends IApplication> = {
@@ -38,11 +39,11 @@ export function ApplicationList<T extends IApplication>({
     const items = applications.slice().sort((a, b) => a.name.localeCompare(b.name));
 
     return (
-      <Flex flexDirection="column" data-testid={props['data-testid']}>
+      <PanelGroup data-testid={props['data-testid']}>
         <List items={items} getKey={applicationGetKey}>
           {rowRenderer}
         </List>
-      </Flex>
+      </PanelGroup>
     );
   }
 }

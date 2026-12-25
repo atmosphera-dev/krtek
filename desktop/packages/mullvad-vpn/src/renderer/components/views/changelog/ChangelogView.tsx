@@ -1,5 +1,5 @@
 import { messages } from '../../../../shared/gettext';
-import { Flex, TitleBig, TitleLarge } from '../../../lib/components';
+import { Flex, TitleLarge } from '../../../lib/components';
 import { View } from '../../../lib/components/view';
 import { useHistory } from '../../../lib/history';
 import { useVersionCurrent } from '../../../redux/hooks';
@@ -8,6 +8,7 @@ import { ChangelogList } from '../../changelog-list';
 import { BackAction } from '../../keyboard-navigation';
 import { NavigationContainer } from '../../NavigationContainer';
 import { NavigationScrollbars } from '../../NavigationScrollbars';
+import { HeaderTitle } from '../../SettingsHeader';
 import { NoChangelogUpdates } from './components';
 import { useChangelog, useShowChangelogList } from './hooks';
 
@@ -30,21 +31,21 @@ export const ChangelogView = () => {
           />
 
           <NavigationScrollbars>
-            <View.Content gap="large">
+            <View.Content>
               <View.Container horizontalMargin="medium">
-                <TitleBig as="h1">
+                <HeaderTitle>
                   {
                     // TRANSLATORS: Heading for the view of the changes and updates in the
                     // TRANSLATORS: current version compared to the old version.
                     messages.pgettext('changelog-view', 'What’s new')
                   }
-                </TitleBig>
+                </HeaderTitle>
               </View.Container>
               <Flex flexDirection="column" gap="small">
                 <View.Container horizontalMargin="medium">
                   <TitleLarge as="h2">{current}</TitleLarge>
                 </View.Container>
-                <View.Container horizontalMargin="large" flexDirection="column">
+                <View.Container horizontalMargin="medium" flexDirection="column">
                   {showChangelogList ? (
                     <ChangelogList changelog={changelog} />
                   ) : (

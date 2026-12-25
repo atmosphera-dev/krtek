@@ -6,7 +6,7 @@ import { Icon } from '../../lib/components';
 import { colors } from '../../lib/foundations';
 import { useBoolean, useEffectEvent } from '../../lib/utility-hooks';
 import { AriaInput } from '../AriaGroup';
-import { smallNormalText } from '../common-styles';
+import { normalText } from '../common-styles';
 import CustomScrollbars from '../CustomScrollbars';
 import { BackAction } from '../keyboard-navigation';
 
@@ -15,20 +15,14 @@ export interface SettingsSelectItem<T extends string> {
   label: string;
 }
 
-const StyledSelect = styled.div.attrs({ tabIndex: 0 })(smallNormalText, {
+const StyledSelect = styled.div.attrs({ tabIndex: 0 })(normalText, {
   display: 'flex',
   flex: 1,
   position: 'relative',
   background: colors.transparent,
   border: 'none',
   color: colors.white,
-  borderRadius: '4px',
-  height: '26px',
-
-  '&&:focus': {
-    outline: `1px ${colors.darkBlue} solid`,
-    backgroundColor: colors.blue,
-  },
+  height: '40px',
 });
 
 const StyledItems = styled.div<{ $direction: 'down' | 'up' }>((props) => ({
@@ -38,10 +32,10 @@ const StyledItems = styled.div<{ $direction: 'down' | 'up' }>((props) => ({
   top: props.$direction === 'down' ? 'calc(100% + 4px)' : 'auto',
   bottom: props.$direction === 'up' ? 'calc(100% + 4px)' : 'auto',
   right: '-1px',
-  backgroundColor: colors.darkBlue,
-  border: `1px ${colors.darkerBlue50} solid`,
-  borderRadius: '4px',
-  padding: '4px 8px',
+  backgroundColor: colors.menuPanel,
+  border: `1px ${colors.menuEdge} solid`,
+  borderRadius: '16px',
+  padding: '8px 0',
   maxHeight: '250px',
   overflowY: 'hidden',
   zIndex: 2,
@@ -80,7 +74,6 @@ const StyledInvisibleItemsInner = styled.div({
 
 const StyledChevron = styled(Icon)({
   marginLeft: '6px',
-  marginRight: '5px',
 });
 
 interface SettingsSelectProps<T extends string> {
@@ -217,10 +210,9 @@ function findSearchedValue<T extends string>(
 const StyledItem = styled.div<{ $selected: boolean }>((props) => ({
   display: 'flex',
   alignItems: 'center',
-  borderRadius: '4px',
   lineHeight: '22px',
-  paddingLeft: props.$selected ? '0px' : '23px',
-  paddingRight: '18px',
+  padding: '9px 16px',
+  paddingLeft: props.$selected ? '12px' : '44px',
   whiteSpace: 'nowrap',
   '&&:hover': {
     backgroundColor: colors.blue,
@@ -228,8 +220,7 @@ const StyledItem = styled.div<{ $selected: boolean }>((props) => ({
 }));
 
 const TickIcon = styled(Icon)({
-  marginLeft: '5px',
-  marginRight: '6px',
+  marginRight: '8px',
 });
 
 interface ItemProps<T extends string> {
@@ -251,7 +242,7 @@ function Item<T extends string>(props: ItemProps<T>) {
       role="option"
       $selected={props.selected}
       aria-selected={props.selected}>
-      {props.selected && <TickIcon icon="checkmark" size="small" />}
+      {props.selected && <TickIcon icon="checkmark" color="hatYellow" />}
       {props.item.label}
     </StyledItem>
   );

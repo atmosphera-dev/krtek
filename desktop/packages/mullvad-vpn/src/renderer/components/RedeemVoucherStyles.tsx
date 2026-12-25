@@ -10,10 +10,14 @@ export const StyledInput = styled(FormattableTextInput)(normalText, {
   padding: '14px',
   fontWeight: 600,
   lineHeight: '26px',
-  color: colors.blue,
-  backgroundColor: colors.white,
-  border: 'none',
-  borderRadius: '4px',
+  color: colors.white,
+  backgroundColor: colors.panel,
+  border: `1px solid ${colors.controlOutline}`,
+  borderRadius: '16px',
+  '&&:focus': {
+    outline: `2px solid ${colors.hatYellow}`,
+    outlineOffset: '-2px',
+  },
   '&&::placeholder': {
     color: colors.whiteOnBlue60,
   },
