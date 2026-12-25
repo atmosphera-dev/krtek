@@ -356,10 +356,10 @@ Krtek does not notice Mullvad being started later, while Krtek is already runnin
 
 On Linux, Krtek's firewall rules are in their own nftables table, `krtek`, next to Mullvad's table
 `mullvad`. Krtek never changes Mullvad's table. `krtek-setup reset-firewall`, and with it the removal
-of the package, only removes Krtek's, so it does not need to know whose rules are in place. On macOS
-and Windows the firewall names are still Mullvad's.
+of the package, only removes Krtek's, so it does not need to know whose rules are in place. On
+Windows the firewall names are still Mullvad's.
 
-If both tables exist, traffic has to be allowed by both. Either app can leave its rules in place when
+If both nftables tables exist, traffic has to be allowed by both. Either app can leave its rules in place when
 it stops, for example in Lockdown mode, and then the other one stays offline too. Nothing leaks, but
 the rules have to be removed by the app they belong to:
 
@@ -368,6 +368,21 @@ the rules have to be removed by the app they belong to:
 - Krtek's rules: turn off its Lockdown mode before stopping it, or run
   `sudo /opt/Krtek/resources/krtek-setup reset-firewall`. This is also the way out if Mullvad was
   started in between, so that `krtek-daemon` steps back and can't remove the rules itself.
+
+On macOS, Krtek's rules are in their own `pf` anchor, `krtek`, and removing Krtek leaves the rules in
+Mullvad's anchor `mullvad` alone. Apart from that, running next to Mullvad is **unfinished and
+untested** there. Krtek does not check for a running Mullvad, and two anchors do not add up like two
+nftables tables:
+
+- `pf` stops at the first matching `quick` rule. The rules of both apps are `quick`, and end with one
+  that blocks everything else. So only the anchor which comes first in the main ruleset decides, and
+  the other one has no effect. A new anchor is added after the existing ones, so the app which was
+  first to set rules wins, until it removes its anchor.
+- Traffic which Mullvad would block can therefore get out, if Krtek's anchor comes first and allows
+  it, and the other way around. Lockdown mode of the second app does not protect.
+- Turning `pf` on and off, and its connection states, are shared. If `pf` was off when Krtek first
+  set rules, Krtek turns it off again when it removes them, also if Mullvad needs it by then. Krtek
+  also drops connection states that do not fit its own rules, including Mullvad's.
 
 ### Android
 

@@ -21,7 +21,7 @@ type Result<T> = std::result::Result<T, Error>;
 
 /// TODO(linus): This crate is not supposed to be Mullvad-aware. So at some point this should be
 /// replaced by allowing the anchor name to be configured from the public API of this crate.
-const ANCHOR_NAME: &str = "mullvad";
+const ANCHOR_NAME: &str = "krtek";
 
 /// If NAT firewall rules should be applied to force Apple services through the tunnel.
 ///
@@ -1052,4 +1052,15 @@ fn enable_forwarding_for_family(ipv4: bool) -> io::Result<()> {
         return Err(io::Error::from_raw_os_error(result));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ANCHOR_NAME;
+
+    /// Mullvad VPN can be installed too. Removing its anchor would remove its rules.
+    #[test]
+    fn the_anchor_is_not_mullvads() {
+        assert_ne!(ANCHOR_NAME, "mullvad");
+    }
 }
