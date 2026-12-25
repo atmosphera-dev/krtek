@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Run one reference case of the home tunnel against a real amneziawg-go server.
+#
+# usage: amneziawg_peer.sh CASE AMNEZIAWG_GO OUT -- COMMAND...
+#
+# Run only inside the assigned test guest, with passwordless sudo and a disk-backed TMPDIR.
+# AMNEZIAWG_GO is a build of github.com/amnezia-vpn/amneziawg-go, tag v3.1.20261221.
+# CASE is one of 1-6, 7a, 7b, 8 and 10; amneziawg_peer.py describes them.
+# The server runs in its own network namespace with throwaway keys. COMMAND finds it through
+# the KRTEK_AWG_* variables and must run exactly one test. OUT receives the capture and logs.
+set -euo pipefail
+
+: "${TMPDIR:?Set TMPDIR inside the assigned guest workspace}"
+if [[ $# -lt 5 || $4 != -- ]]; then
+    echo "usage: $0 CASE AMNEZIAWG_GO OUT -- COMMAND..." >&2
+    exit 2
+fi
+case_id=$1
+server=$(realpath "$2")
+mkdir -p "$3"
+out=$(realpath "$3")
+shift 4
+peer=$(realpath "$(dirname "$0")")/amneziawg_peer.py
+scratch=$(mktemp -d "$TMPDIR/amneziawg-peer.XXXXXXXX")
+namespace=awgpeer
+created=
+export PYTHONDONTWRITEBYTECODE=1
+
+in_namespace() {
+    sudo -n ip netns exec "$namespace" "$@"
+}
+
+stop_capture() {
+    if [[ -s $scratch/tcpdump.pid ]]; then
+        sudo -n kill -INT "$(<"$scratch/tcpdump.pid")" 2>/dev/null || true
+        wait "$capture" || true
+        rm "$scratch/tcpdump.pid"
+    fi
+}
+
+cleanup() {
+    stop_capture
+    if [[ -n $created ]]; then
+        sudo -n ip netns pids "$namespace" | xargs -r sudo -n kill 2>/dev/null || true
+        wait
+        sudo -n ip netns delete "$namespace"
+        sudo -n rm -f /var/run/amneziawg/awg0.sock
+    fi
+    rm -r -- "$scratch"
+}
+trap cleanup EXIT
+
+wait_until() {
+    local what=$1
+    shift
+    for _ in {1..100}; do
+        if "$@"; then return; fi
+        sleep 0.1
+    done
+    echo "timed out waiting for $what" >&2
+    exit 1
+}
+
+listening() {
+    [[ -n $(in_namespace ss -Hlun "sport = :51820") ]]
+}
+
+complete_capture() {
+    local captured received
+    captured=$(sed -n 's/^\([0-9]*\) packets\? captured$/\1/p' "$out/tcpdump.log")
+    received=$(sed -n 's/^\([0-9]*\) packets\? received by filter$/\1/p' "$out/tcpdump.log")
+    [[ -n $captured && $captured == "$received" ]] &&
+        grep -q '^0 packets dropped by kernel' "$out/tcpdump.log"
+}
+
+(
+    umask 077
+    for name in server client header other; do wg genkey >"$scratch/$name.key"; done
+    for name in server client; do wg pubkey <"$scratch/$name.key" >"$scratch/$name.pub"; done
+)
+client_header=$scratch/header.key
+if [[ $case_id == 7a ]]; then client_header=$scratch/other.key; fi
+case $case_id in
+    3) mtu=1380 ;;
+    10) mtu=1288 ;;
+    *) mtu=1280 ;;
+esac
+
+sudo -n ip netns add "$namespace"
+created=1
+sudo -n ip link add awgc type veth peer name awgs netns "$namespace"
+sudo -n ip address add 10.77.20.1/30 dev awgc
+sudo -n ip link set awgc mtu 1500 up
+sudo -n ip -n "$namespace" address add 10.77.20.2/30 dev awgs
+# One segment per packet: the capture must show the datagrams as a real link carries them.
+sudo -n ip -n "$namespace" link set awgs mtu 1500 gso_max_segs 1 up
+sudo -n ip -n "$namespace" link set lo up
+
+run=()
+# One CPU gives the server a single handshake worker, so a flood can put it under load.
+if [[ $case_id == 6 ]]; then run=(taskset -c 0); fi
+in_namespace env LOG_LEVEL=verbose "${run[@]}" "$server" -f awg0 >"$out/server.log" 2>&1 &
+wait_until "the server's UAPI socket" sudo -n test -S /var/run/amneziawg/awg0.sock
+sudo -n python3 "$peer" configure "$case_id" --private-key "$scratch/server.key" \
+    --client-public-key "$scratch/client.pub" --header-key "$scratch/header.key"
+sudo -n ip -n "$namespace" address add 203.0.113.20/32 dev awg0
+sudo -n ip -n "$namespace" address add 2001:db8:240::20/128 dev awg0 nodad
+sudo -n ip -n "$namespace" link set awg0 mtu "$mtu" up
+sudo -n ip -n "$namespace" route add 10.12.34.56/32 dev awg0
+sudo -n ip -n "$namespace" route add fd00:1234::56/128 dev awg0
+wait_until "the server's UDP port" listening
+
+in_namespace python3 "$peer" echo "$scratch/echo.ready" >"$out/echo.log" 2>&1 &
+wait_until "the echo service" test -e "$scratch/echo.ready"
+
+# The inner shell expands its own variables, and the caller owns the capture.
+# shellcheck disable=SC2016,SC2024
+sudo -n sh -c 'echo $$ >"$1"; shift; exec "$@"' sh "$scratch/tcpdump.pid" \
+    tcpdump -i awgc -s0 -U -B 16384 -w - 'udp or ip[6:2] & 0x3fff != 0' \
+    >"$out/wire.pcap" 2>"$out/tcpdump.log" &
+capture=$!
+wait_until "the capture" grep -q "listening on" "$out/tcpdump.log"
+
+export KRTEK_AWG_CASE=$case_id
+export KRTEK_AWG_ENDPOINT=10.77.20.2:51820
+KRTEK_AWG_CLIENT_KEY=$(<"$scratch/client.key")
+KRTEK_AWG_SERVER_PUBLIC_KEY=$(<"$scratch/server.pub")
+KRTEK_AWG_HEADER_KEY=$(<"$client_header")
+export KRTEK_AWG_CLIENT_KEY KRTEK_AWG_SERVER_PUBLIC_KEY KRTEK_AWG_HEADER_KEY
+"$@" 2>&1 | tee "$out/test.log"
+
+# A filter that matches no test also exits with 0.
+if [[ $(grep -c '^test result: ok\. 1 passed; 0 failed' "$out/test.log") != 1 ]]; then
+    echo "case $case_id: the command did not run exactly one test" >&2
+    exit 1
+fi
+# The kernel hands over captured packets up to a second late.
+sleep 2
+stop_capture
+if ! complete_capture; then
+    echo "case $case_id: the capture is incomplete" >&2
+    exit 1
+fi
+result=$(python3 "$peer" check "$case_id" --header-key "$client_header" "$out/wire.pcap")
+echo "case $case_id: PASS $result" | tee "$out/verdict.txt"

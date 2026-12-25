@@ -7,6 +7,9 @@ use talpid_types::net::amnezia::{
 };
 use tunnel_obfuscation::{amnezia::Codec, gotatun_transport::AmneziaUdpTransportFactory};
 
+#[path = "home_amneziawg_reference.rs"]
+mod home_amneziawg_reference;
+
 /// An address literal needs no resolver and the test host no socket protection.
 struct LiteralEndpoint;
 
