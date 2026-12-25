@@ -199,6 +199,14 @@ def restore_management():
     path.unlink()
 
 
+RESOLVED = "systemd-resolved.service systemd-resolved-varlink.socket systemd-resolved-monitor.socket"
+
+
+def stop_resolved():
+    """Its sockets start it again at the next lookup, so stopping the service is not enough."""
+    sh(f"systemctl mask --runtime --now {RESOLVED}", check=False)
+
+
 def use_resolved():
     """systemd-resolved is what Mullvad prefers when it runs. Q6 tests the other managers."""
     saved = STATE / "resolv.conf.machine"
@@ -206,6 +214,7 @@ def use_resolved():
         saved.write_text(RESOLV_CONF.read_text())
     RESOLV_CONF.unlink(missing_ok=True)
     RESOLV_CONF.symlink_to("/run/systemd/resolve/stub-resolv.conf")
+    sh(f"systemctl unmask --runtime {RESOLVED}", check=False)
     sh("systemctl start systemd-resolved")
     sh(f"resolvectl dns phys1 {LAN_GATEWAY}")
     sh("resolvectl default-route phys1 yes")
@@ -214,7 +223,8 @@ def use_resolved():
 def restore_machine_dns():
     saved = STATE / "resolv.conf.machine"
     if saved.exists():
-        sh("systemctl stop systemd-resolved", check=False)
+        stop_resolved()
+        sh(f"systemctl unmask --runtime {RESOLVED}", check=False)
         RESOLV_CONF.unlink(missing_ok=True)
         RESOLV_CONF.write_text(saved.read_text())
         saved.unlink()

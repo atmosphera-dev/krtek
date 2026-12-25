@@ -117,12 +117,12 @@ def switch_wifi(station, how):
     time.sleep(1.5)
     wifi.join(station, second)
     sender.communicate()
+    # Before anything is taken down: the open connection still retries afterwards.
+    arrived = {node: seen(node, since, [f"{wifi.DEVICE}/32"]) for node in wifi.ACCESS_POINTS}
     sh("systemctl stop pp-events")
     sh("nft delete table netdev krtek", check=False)
     krtek.down()
-    return reached, [json.loads(line) for line in log.read_text().splitlines()], {
-        node: seen(node, since, [f"{wifi.DEVICE}/32"]) for node in wifi.ACCESS_POINTS
-    }
+    return reached, [json.loads(line) for line in log.read_text().splitlines()], arrived
 
 
 def describe(events, arrived):

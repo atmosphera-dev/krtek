@@ -3,7 +3,7 @@
 import time
 
 import net
-from check import leaks, probe
+from check import leaks, probe, seen
 from client import KRTEK_TABLE, MULLVAD_TABLE, Krtek, carrier_up, wait_for
 from net import sh
 
@@ -108,10 +108,42 @@ def reverse_path(report, mullvad):
                    not results["rp_filter=1 src_valid_mark=1 replies_marked=False"])
 
 
+def mullvads_own_addresses(report, mullvad):
+    """A home range that covers Mullvad's gateway and SOCKS proxies."""
+    gateway, proxy = net.MULLVAD_GW4, "10.124.0.5"
+    outcomes = {}
+    for reserved in ([], [f"{gateway}/32", "10.124.0.0/23"]):
+        mullvad.connect()
+        krtek = Krtek()
+        krtek.ranges4 = [*net.HOME_RANGES4, "10.64.0.0/16", "10.124.0.0/16"]
+        krtek.reserved = reserved
+        krtek.up()
+        since = time.time()
+        reached = probe("tcp", gateway)
+        probe("udp", proxy)
+        neighbor = probe("udp", "10.64.0.99")
+        outcomes["reserved" if reserved else "not reserved"] = {
+            "gateway answers": reached.get("node") == "pp-mullvad",
+            "proxy packets into Mullvad": len(seen("pp-mullvad", since, [f"{proxy}/32"])),
+            "neighbor packets into Mullvad": len(seen("pp-mullvad", since, ["10.64.0.99/32"])),
+            "neighbor packets at home": len(seen("pp-home", since, ["10.64.0.99/32"])),
+        }
+        time.sleep(5)
+        outcomes["reserved" if reserved else "not reserved"]["Mullvad 5 s later"] = mullvad.state()
+        krtek.down()
+        mullvad.disconnect()
+    report.note("home range over Mullvad's own addresses, without an exception", **outcomes["not reserved"])
+    kept = outcomes["reserved"]
+    report.expect("with the exception Mullvad keeps its gateway and proxies, the rest of the range goes home",
+                  kept["gateway answers"] and kept["proxy packets into Mullvad"] and kept["neighbor packets at home"]
+                  and not kept["neighbor packets into Mullvad"], **kept)
+
+
 def run(report, mullvad):
     order_without_help(report, mullvad)
     fixed_low_priority(report, mullvad)
     reverse_path(report, mullvad)
+    mullvads_own_addresses(report, mullvad)
     krtek = Krtek()
     krtek.up()
     krtek.follow_mullvad()

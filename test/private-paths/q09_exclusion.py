@@ -94,6 +94,13 @@ def disconnected(report, mullvad):
     krtek.up()
     excluded = probe("tcp", net.HOME_DEVICE4, prefix=EXCLUDE)
     report.note("Mullvad off, skip=True, relying on Mullvad's mark: excluded app reaches home", reached=excluded["ok"])
+    krtek.mark_excluded = True
+    krtek.refresh()
+    since = time.time()
+    app, excluded = probe("tcp", net.HOME_DEVICE4), probe("tcp", net.HOME_DEVICE4, prefix=EXCLUDE)
+    report.expect("Mullvad off, skip=True, Krtek marks excluded apps itself: they skip home, others use it",
+                  app.get("node") == "pp-home" and not excluded["ok"] and leaks(since).get("pp-lan1"),
+                  app=app, excluded=excluded, leaks=leaks(since))
     krtek.down()
 
 

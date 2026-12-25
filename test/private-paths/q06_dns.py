@@ -32,8 +32,8 @@ def resolved_point():
 
 
 def nm_setup():
-    sh("systemctl stop systemd-resolved")
-    NM_CONF.write_text("[main]\ndns=default\nrc-manager=file\n")
+    net.stop_resolved()
+    NM_CONF.write_text("[main]\ndns=default\nrc-manager=file\nno-auto-default=*\n")
     sh("systemctl restart NetworkManager")
     time.sleep(2)
     sh("nmcli connection delete pp-lan", check=False)
@@ -57,14 +57,14 @@ def nm_point():
 
 
 def resolvconf_setup():
-    sh("systemctl stop systemd-resolved")
+    net.stop_resolved()
     write_resolv_conf(net.LAN_GATEWAY)
+    sh("resolvconf -u")  # makes it accept /etc/resolv.conf as its own
     sh("resolvconf -a phys1", stdin=f"nameserver {net.LAN_GATEWAY}\n")
-    sh("resolvconf -u")
 
 
 def file_setup():
-    sh("systemctl stop systemd-resolved")
+    net.stop_resolved()
     write_resolv_conf(net.LAN_GATEWAY)
 
 
@@ -177,7 +177,8 @@ def check_manager(report, mullvad, manager):
         down = ask_both()
         report.expect(f"{manager}, home down: listed names fail and are asked nowhere",
                       not down["answers"]["listed"] and not down["listed_asked"] and hosts(down["other_asked"]) == {"pp-lan1"}, **down)
-        sh("systemctl kill --signal=KILL pp-forwarder")
+        # A crash ends the main process only. Killing the whole unit also kills the restore step.
+        sh("systemctl kill --kill-whom=main --signal=KILL pp-forwarder")
         time.sleep(2)
         after = ask_both()
         report.expect(f"{manager}, forwarder killed: system DNS is back", hosts(after["other_asked"]) == {"pp-lan1"}, **after)
@@ -244,6 +245,8 @@ def one_setting_for_both(report, mullvad):
 
 
 def restore_machine():
+    sh(f"nmcli connection delete {DNS_LINK}", check=False)
+    sh(f"ip link del {DNS_LINK}", check=False)
     sh("nmcli connection delete pp-lan", check=False)
     sh("nmcli device set phys1 managed no", check=False)
     sh("resolvconf -d phys1", check=False)

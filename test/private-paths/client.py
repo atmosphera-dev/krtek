@@ -19,6 +19,7 @@ BIN = pathlib.Path(os.environ.get("PP_BIN", "/home/tester/work/bin"))
 
 MULLVAD_MARK = 0x6D6F6C65
 MULLVAD_TABLE = 0x6D6F6C65
+EXCLUDED_CGROUP = 0x4D9F41  # net_cls class of mullvad-exclude; a cgroup2 build matches the path instead
 MULLVAD_IFACE = "wg0-mullvad"
 KRTEK_TABLE = 0x6B72
 # Set on the nested tunnel's socket. Not Mullvad's mark, so routing sends it into Mullvad.
@@ -141,6 +142,7 @@ class Krtek:
     def __init__(self):
         self.path = "direct"  # or "nested": through Mullvad
         self.ranges4, self.ranges6 = net.HOME_RANGES4, net.HOME_RANGES6
+        self.reserved = []  # Mullvad's own addresses, which win over every range
         self.unreachable = True  # routes that stay when the interface is gone
         self.firewall = True  # Krtek's own table
         self.nested_guard = True  # nested outer packets may only leave through Mullvad
@@ -148,6 +150,7 @@ class Krtek:
         self.block_after_reroute = True  # the half in postrouting, which knows the final interface
         self.mark_replies = True  # reverse path: mark the server's replies like Mullvad does
         self.skip_excluded = False  # "Excluded apps skip local rules"
+        self.mark_excluded = False  # do Mullvad's marking of excluded apps, for when Mullvad is off
         self.rule_skips_mark = None  # routing rule ignores Mullvad's mark; None: as skip_excluded
         self.openings = "rules"  # in Mullvad's table: "rules", "ctmark" or None
         self.skip_openings = ()  # leave these out, to learn which are required
@@ -206,6 +209,11 @@ class Krtek:
             for line in old:
                 sh(f"ip {family} rule del priority {line.split(':')[0]} table {KRTEK_TABLE}")
 
+    def apply_reserved(self):
+        for address in self.reserved:
+            # "throw" ends the lookup in this table only, so Mullvad's rules decide.
+            sh(f"ip -4 route replace throw {address} table {KRTEK_TABLE}")
+
     def apply_routes(self):
         source4, source6 = net.HOME_CLIENT
         for family, source, ranges in (("-4", source4, self.ranges4), ("-6", source6, self.ranges6)):
@@ -236,12 +244,23 @@ class Krtek:
         replies = ""
         if self.mark_replies and self.path == "direct":
             replies = f"ip saddr {net.HOME_ENDPOINT} udp sport {net.WG_PORT} meta mark set {MULLVAD_MARK}"
+        if self.reserved:
+            block = f'ip daddr {elements(self.reserved)} oifname "{MULLVAD_IFACE}" accept\n' + block
         ctmark = ""
         if self.openings == "ctmark":
             ctmark = f"""
               oifname "{HOME_IFACE}" ct mark set {net.MULLVAD_EXCLUDED_CT_MARK}
               ip daddr {net.HOME_ENDPOINT} udp dport {net.WG_PORT} meta mark {MULLVAD_MARK} ct mark set {net.MULLVAD_EXCLUDED_CT_MARK}
             """
+        excluding = ""
+        if self.mark_excluded:
+            excluding = f"""
+            chain excluded {{ type route hook output priority mangle; policy accept;
+              meta cgroup {EXCLUDED_CGROUP} ct mark set {net.MULLVAD_EXCLUDED_CT_MARK} meta mark set {MULLVAD_MARK}
+            }}
+            chain source {{ type nat hook postrouting priority srcnat; policy accept;
+              oifname != "lo" ct mark {net.MULLVAD_EXCLUDED_CT_MARK} masquerade
+            }}"""
         late = block.replace("VERDICT", "drop") if self.block_after_reroute else ""
         rejected = block.replace("VERDICT", "reject") if self.block_before_reroute else ""
         return f"""
@@ -249,6 +268,7 @@ class Krtek:
             chain local {{
               {allowed}
             }}
+            {excluding}
             chain replies {{ type filter hook prerouting priority mangle; policy accept;
               {replies}
             }}
@@ -348,6 +368,7 @@ class Krtek:
     def up(self):
         """Block first, then open: no step leaves a range unprotected."""
         self.apply_firewall()
+        self.apply_reserved()
         for family, ranges in (("-4", self.ranges4), ("-6", self.ranges6)):
             for prefix in ranges if self.unreachable else []:
                 sh(f"ip {family} route replace unreachable {prefix} table {KRTEK_TABLE} metric 4096")
@@ -362,6 +383,7 @@ class Krtek:
     def refresh(self):
         """Apply the current plan again after an input changed."""
         self.apply_firewall()
+        self.apply_reserved()
         self.apply_rules()
         self.apply_openings()
 
