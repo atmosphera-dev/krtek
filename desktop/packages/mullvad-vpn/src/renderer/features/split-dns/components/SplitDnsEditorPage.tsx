@@ -1,5 +1,3 @@
-import React from 'react';
-
 import { messages } from '../../../../shared/gettext';
 import { LocalNetworkAccess, LocalRule } from '../../../../shared/private-networks/types';
 import { RoutePath } from '../../../../shared/routes';

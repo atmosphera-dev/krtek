@@ -39,7 +39,13 @@ export function LocalRules() {
   const { condition, saving, setEnabled, setSkipForExcludedApps, clearError } = rules;
   const { errorText, conditionText, forwardingText } = rules;
   const [askingToEnable, setAskingToEnable] = React.useState(false);
-  const deletion = useRuleDeletion(rules);
+  const addButtonRef = React.useRef<HTMLButtonElement>(null);
+  // The button that had the focus is gone with its rule.
+  const focusAddButton = React.useCallback(
+    () => addButtonRef.current?.focus({ preventScroll: true }),
+    [],
+  );
+  const deletion = useRuleDeletion(rules, focusAddButton);
 
   const canChange = condition === 'ready';
   // The question about deleting shows its own errors.
@@ -126,7 +132,7 @@ export function LocalRules() {
         )
       )}
       <ActionButton
-        ref={deletion.nextFocusRef}
+        ref={addButtonRef}
         $variant="secondary"
         disabled={!canChange}
         onClick={addRule}>
@@ -166,11 +172,11 @@ function deleteRuleText(rule: LocalRule): string {
 }
 
 /** Asks about the rule as it was shown, and keeps asking while it could not be deleted. */
-function useRuleDeletion({ deleteRule, clearError }: LocalRules) {
-  const nextFocusRef = React.useRef<HTMLButtonElement>(null);
+function useRuleDeletion({ deleteRule, clearError }: LocalRules, onDeleted: () => void) {
   const [open, setOpen] = React.useState(false);
   // Stays when the question closes, so that its text doesn't change while it fades away.
   const [rule, setRule] = React.useState<LocalRule>();
+  const deleted = React.useRef(false);
 
   const ask = React.useCallback(
     (rule: LocalRule) => {
@@ -186,13 +192,20 @@ function useRuleDeletion({ deleteRule, clearError }: LocalRules) {
   }, [clearError]);
   const confirm = React.useCallback(async () => {
     if (rule && (await deleteRule(rule))) {
+      deleted.current = true;
       setOpen(false);
-      // The button that had the focus is gone.
-      nextFocusRef.current?.focus({ preventScroll: true });
     }
   }, [rule, deleteRule]);
 
-  return { open, rule, ask, cancel, confirm, nextFocusRef };
+  // Nothing behind the question can have the focus before it has closed.
+  React.useEffect(() => {
+    if (!open && deleted.current) {
+      deleted.current = false;
+      onDeleted();
+    }
+  }, [open, onDeleted]);
+
+  return { open, rule, ask, cancel, confirm };
 }
 
 const StyledRule = styled.li({

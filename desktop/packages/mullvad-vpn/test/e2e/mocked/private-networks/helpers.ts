@@ -102,7 +102,7 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     page.evaluate(() => {
       const column = document.querySelector('[data-testid="page-column"]')!;
       const right = column.getBoundingClientRect().right;
-      return [...column.querySelectorAll('main, main *, footer, footer *')]
+      return Array.from(column.querySelectorAll('main, main *, footer, footer *'))
         .filter((element) => element.getBoundingClientRect().right > right + 0.5)
         .map((element) => element.outerHTML.slice(0, 120));
     });
