@@ -152,6 +152,14 @@ class AmneziaWgPeerTest(unittest.TestCase):
         self.refuses("8", quiet + [server(filled), client(empty)], "one keepalive")
         self.refuses("8", quiet[:4] + [server(empty), client(empty)], "no zero filling")
 
+    def test_capture_has_to_end_with_its_marker(self):
+        end = client(peer.CAPTURE_END, FLOOD, marker=True)
+        wire = tunnel("1")
+        self.assertEqual(peer.complete([*wire, end]), wire)
+        for datagrams in ([], wire, [*wire, end, server(b"late")], [client(peer.CAPTURE_END)]):
+            with self.assertRaisesRegex(CheckError, "end with its marker"):
+                peer.complete(datagrams)
+
     def test_nested_tunnel_sends_only_between_the_markers(self):
         settings = CASES["10"]
         up, down = (client(text, FLOOD, marker=True) for text in (b"carrier connected", b"carrier dropped"))

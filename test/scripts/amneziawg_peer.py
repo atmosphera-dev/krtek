@@ -17,6 +17,7 @@ import threading
 
 CLIENT, SERVER = "10.77.20.1", "10.77.20.2"
 PORT, MARKER_PORT = 51820, 9
+CAPTURE_END = b"capture end"
 ECHO_ADDRESSES = ("203.0.113.20", "2001:db8:240::20")
 ALLOWED_IPS = ("10.12.34.56/32", "fd00:1234::56/128")
 # The test's packet helper puts this many bytes in front of its text.
@@ -235,6 +236,13 @@ def parse_capture(data):
     return datagrams
 
 
+def complete(datagrams):
+    """The datagrams before the end marker, which has to be the last one captured."""
+    need(datagrams and datagrams[-1].marker and datagrams[-1].payload == CAPTURE_END,
+         "the capture does not end with its marker")
+    return datagrams[:-1]
+
+
 def check_prelude(sent, settings):
     """Everything up to the first initiation: I1, junk, initiation, in this order."""
     count, low, high = settings.junk
@@ -381,7 +389,8 @@ def main():
                                read_key(options.client_public_key), header_key))
     else:
         try:
-            print(check(options.case, parse_capture(Path(options.capture).read_bytes()), header_key))
+            datagrams = complete(parse_capture(Path(options.capture).read_bytes()))
+            print(check(options.case, datagrams, header_key))
         except CheckError as error:
             raise SystemExit(f"case {options.case}: {error}") from None
 

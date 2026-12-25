@@ -24,6 +24,7 @@ peer=$(realpath "$(dirname "$0")")/amneziawg_peer.py
 scratch=$(mktemp -d "$TMPDIR/amneziawg-peer.XXXXXXXX")
 namespace=awgpeer
 created=
+services=()
 export PYTHONDONTWRITEBYTECODE=1
 
 in_namespace() {
@@ -38,11 +39,16 @@ stop_capture() {
     fi
 }
 
+stop_server() {
+    sudo -n ip netns pids "$namespace" | xargs -r sudo -n kill 2>/dev/null || true
+    wait "${services[@]}" || true
+    services=()
+}
+
 cleanup() {
     stop_capture
     if [[ -n $created ]]; then
-        sudo -n ip netns pids "$namespace" | xargs -r sudo -n kill 2>/dev/null || true
-        wait
+        stop_server
         sudo -n ip netns delete "$namespace"
         sudo -n rm -f /var/run/amneziawg/awg0.sock
     fi
@@ -65,12 +71,11 @@ listening() {
     [[ -n $(in_namespace ss -Hlun "sport = :51820") ]]
 }
 
-complete_capture() {
-    local captured received
-    captured=$(sed -n 's/^\([0-9]*\) packets\? captured$/\1/p' "$out/tcpdump.log")
-    received=$(sed -n 's/^\([0-9]*\) packets\? received by filter$/\1/p' "$out/tcpdump.log")
-    [[ -n $captured && $captured == "$received" ]] &&
-        grep -q '^0 packets dropped by kernel' "$out/tcpdump.log"
+# The capture keeps the order of the wire, so it is complete once it holds this last datagram.
+end_capture() {
+    printf 'capture end' >/dev/udp/10.77.20.2/9
+    wait_until "the end of the capture" grep -aq 'capture end' "$out/wire.pcap"
+    stop_capture
 }
 
 (
@@ -100,6 +105,7 @@ run=()
 # One CPU gives the server a single handshake worker, so a flood can put it under load.
 if [[ $case_id == 6 ]]; then run=(taskset -c 0); fi
 in_namespace env LOG_LEVEL=verbose "${run[@]}" "$server" -f awg0 >"$out/server.log" 2>&1 &
+services+=($!)
 wait_until "the server's UAPI socket" sudo -n test -S /var/run/amneziawg/awg0.sock
 sudo -n python3 "$peer" configure "$case_id" --private-key "$scratch/server.key" \
     --client-public-key "$scratch/client.pub" --header-key "$scratch/header.key"
@@ -111,12 +117,14 @@ sudo -n ip -n "$namespace" route add fd00:1234::56/128 dev awg0
 wait_until "the server's UDP port" listening
 
 in_namespace python3 "$peer" echo "$scratch/echo.ready" >"$out/echo.log" 2>&1 &
+services+=($!)
 wait_until "the echo service" test -e "$scratch/echo.ready"
 
 # The inner shell expands its own variables, and the caller owns the capture.
 # shellcheck disable=SC2016,SC2024
 sudo -n sh -c 'echo $$ >"$1"; shift; exec "$@"' sh "$scratch/tcpdump.pid" \
-    tcpdump -i awgc -s0 -U -B 16384 -w - 'udp or ip[6:2] & 0x3fff != 0' \
+    tcpdump -i awgc -s0 -U -B 16384 -w - \
+    '(udp and host 10.77.20.2) or ip[6:2] & 0x3fff != 0' \
     >"$out/wire.pcap" 2>"$out/tcpdump.log" &
 capture=$!
 wait_until "the capture" grep -q "listening on" "$out/tcpdump.log"
@@ -134,10 +142,10 @@ if [[ $(grep -c '^test result: ok\. 1 passed; 0 failed' "$out/test.log") != 1 ]]
     echo "case $case_id: the command did not run exactly one test" >&2
     exit 1
 fi
-# The kernel hands over captured packets up to a second late.
-sleep 2
-stop_capture
-if ! complete_capture; then
+# Left alone, the server would start another handshake and send past the end.
+stop_server
+end_capture
+if ! grep -q '^0 packets dropped by kernel' "$out/tcpdump.log"; then
     echo "case $case_id: the capture is incomplete" >&2
     exit 1
 fi
