@@ -122,11 +122,14 @@ export type PrivateNetworksHelpers = ReturnType<typeof createHelpers>;
 /** Where these controls are, to compare before and after something changes. */
 export async function positions(controls: Locator): Promise<number[][]> {
   // The browser keeps the page in place while something above grows, but only in the next frame.
-  await controls
-    .page()
-    .evaluate(
-      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-    );
+  // A dialog also grows a little while it opens.
+  await controls.page().evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const transitions = document
+      .getAnimations()
+      .filter((animation) => animation instanceof CSSTransition);
+    await Promise.allSettled(transitions.map(({ finished }) => finished));
+  });
   return controls.evaluateAll((elements) =>
     elements.map((element) => {
       const { x, y, width, height } = element.getBoundingClientRect();

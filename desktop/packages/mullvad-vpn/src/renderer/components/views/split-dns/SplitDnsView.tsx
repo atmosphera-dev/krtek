@@ -34,8 +34,7 @@ export function SplitDnsView() {
   }, [needsRepair, history]);
   const stopRepair = React.useCallback(() => setRepair(undefined), []);
   const stageRule = React.useCallback(
-    (rule: LocalRule) =>
-      setRepair((repair) => ({ step: 'split-dns', rule, draft: repair?.draft })),
+    (rule: LocalRule) => setRepair((repair) => ({ step: 'split-dns', rule, draft: repair?.draft })),
     [],
   );
   const editStagedRule = React.useCallback(
