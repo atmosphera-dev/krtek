@@ -1,29 +1,39 @@
 package net.mullvad.mullvadvpn.test.common.page
 
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
 import androidx.test.uiautomator.waitForStableInActiveWindow
+import java.util.regex.Pattern
 import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.CONNECT_CARD_HEADER_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.LOCATION_INFO_CONNECTION_IN_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.LOCATION_INFO_CONNECTION_OUT_TEST_TAG
+import net.mullvad.mullvadvpn.lib.ui.tag.MAIN_STATUS_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.SELECT_LOCATION_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
 import net.mullvad.mullvadvpn.lib.ui.tag.TOP_BAR_SETTINGS_BUTTON_TEST_TAG
+import net.mullvad.mullvadvpn.test.common.constant.DEFAULT_TIMEOUT
 import net.mullvad.mullvadvpn.test.common.constant.VERY_LONG_TIMEOUT
 import net.mullvad.mullvadvpn.test.common.extension.findObjectByCaseInsensitiveText
 import net.mullvad.mullvadvpn.test.common.extension.findObjectWithTimeout
 import net.mullvad.mullvadvpn.test.common.extension.hasObjectWithTimeout
 
 class ConnectPage internal constructor() : Page() {
-    private val disconnectSelector = By.text("Disconnect")
-    private val cancelSelector = By.text("Cancel")
-    private val connectedSelector = By.text("CONNECTED")
-    private val connectingSelector = By.text("CONNECTING...")
-    private val disconnectedSelector = By.text("DISCONNECTED")
-    private val blockedSelector = By.text("BLOCKED CONNECTION")
+    private val statusSelector = By.res(MAIN_STATUS_TEST_TAG)
+    // The Mullvad row is one switch, described by what a click on it does.
+    private val disconnectSelector = By.res(CONNECT_BUTTON_TEST_TAG).desc("Disconnect")
+    private val cancelSelector = By.res(CONNECT_BUTTON_TEST_TAG).desc("Cancel")
+    private val detailsSelector = By.res(CONNECT_CARD_HEADER_TEST_TAG)
+    private val wireGuardSelector = By.res("home_tunnel_enabled")
+    // Text exist and contains IP address
+    private val outIpv4Selector = By.res(LOCATION_INFO_CONNECTION_OUT_TEST_TAG).textContains(".")
+    private val outIpv6Selector = By.res(LOCATION_INFO_CONNECTION_OUT_TEST_TAG).textContains(":")
 
     override fun assertIsDisplayed() {
-        uiDevice.findObjectWithTimeout(By.res(CONNECT_CARD_HEADER_TEST_TAG))
+        uiDevice.findObjectWithTimeout(statusSelector)
     }
 
     fun clickSettings() {
@@ -39,7 +49,7 @@ class ConnectPage internal constructor() : Page() {
     }
 
     fun clickConnect() {
-        uiDevice.findObjectWithTimeout(By.res(CONNECT_BUTTON_TEST_TAG)).click()
+        uiDevice.findObjectWithTimeout(By.res(CONNECT_BUTTON_TEST_TAG).desc("Connect")).click()
     }
 
     fun clickDisconnect() {
@@ -51,38 +61,59 @@ class ConnectPage internal constructor() : Page() {
     }
 
     fun waitForConnectedLabel(timeout: Long = VERY_LONG_TIMEOUT) {
-        uiDevice.findObjectWithTimeout(connectedSelector, timeout)
+        waitForStatus("Connected", timeout)
     }
 
     fun waitForDisconnectedLabel(timeout: Long = VERY_LONG_TIMEOUT) {
-        uiDevice.findObjectWithTimeout(disconnectedSelector, timeout)
+        waitForStatus("Disconnected", timeout)
     }
 
     fun waitForConnectingLabel() {
-        uiDevice.findObjectWithTimeout(connectingSelector)
+        waitForStatus("Connecting...", DEFAULT_TIMEOUT)
     }
 
     fun waitForBlockedLabel(timeout: Long = VERY_LONG_TIMEOUT) {
-        uiDevice.findObjectWithTimeout(blockedSelector, timeout)
+        waitForStatus("Blocked", timeout)
     }
 
+    private fun waitForStatus(status: String, timeout: Long) {
+        uiDevice.findObjectWithTimeout(By.res(MAIN_STATUS_TEST_TAG).text(status), timeout)
+    }
+
+    /** The active features row lists the names of all features in one text. */
     fun waitForFeatureIndicator(featureIndicator: String) {
-        uiDevice.findObjectByCaseInsensitiveText(featureIndicator, VERY_LONG_TIMEOUT)
+        uiDevice.findObjectByCaseInsensitiveText(
+            "(.*, )?${Pattern.quote(featureIndicator)}(, .*)?",
+            VERY_LONG_TIMEOUT,
+        )
     }
 
-    private fun expandConnectionCard() {
-        uiDevice.findObjectWithTimeout(By.res(CONNECT_CARD_HEADER_TEST_TAG)).click()
-    }
-
-    /** Extracts the ip address, port and protocol from the connection card. */
-    private fun extractInIpInformation(): Triple<String, String, String> {
-        val inString =
+    /** Finds a row, scrolling down to it if it is below the visible part of the screen. */
+    private fun findRow(selector: BySelector): UiObject2 {
+        if (!uiDevice.hasObjectWithTimeout(selector)) {
             uiDevice
-                .findObjectWithTimeout(
-                    By.res(LOCATION_INFO_CONNECTION_IN_TEST_TAG),
-                    VERY_LONG_TIMEOUT,
-                )
-                .text
+                .findObject(By.scrollable(true))
+                ?.scrollUntil(Direction.DOWN, Until.hasObject(selector))
+        }
+        return uiDevice.findObjectWithTimeout(selector, VERY_LONG_TIMEOUT)
+    }
+
+    private fun scrollToStatus() {
+        uiDevice
+            .findObject(By.scrollable(true))
+            ?.scrollUntil(Direction.UP, Until.hasObject(statusSelector))
+    }
+
+    /** Expands the connection details, reads from them and returns to the top of the screen. */
+    private fun <T> readConnectionDetails(read: () -> T): T {
+        findRow(detailsSelector).click()
+        uiDevice.waitForStableInActiveWindow()
+        return read().also { scrollToStatus() }
+    }
+
+    /** Extracts the ip address, port and protocol from the connection details. */
+    private fun extractInIpInformation(): Triple<String, String, String> {
+        val inString = findRow(By.res(LOCATION_INFO_CONNECTION_IN_TEST_TAG)).text
 
         val splitString = inString.split(" ")
         val ipString = splitString[0].substringBeforeLast(":", "")
@@ -91,52 +122,34 @@ class ConnectPage internal constructor() : Page() {
     }
 
     /**
-     * Extracts the in IPv4 address from the connection card. It is a prerequisite that the
-     * connection card is in collapsed state.
+     * Extracts the in IPv4 address from the connection details. It is a prerequisite that the
+     * connection details are in collapsed state.
      */
-    fun extractInIpAddress(): String {
-        expandConnectionCard()
-        uiDevice.waitForStableInActiveWindow()
-        return extractInIpInformation().first
-    }
+    fun extractInIpAddress(): String = readConnectionDetails { extractInIpInformation().first }
 
     /**
-     * Extracts the in IPv4 port from the connection card. It is a prerequisite that the connection
-     * card is in collapsed state.
+     * Extracts the in IPv4 port from the connection details. It is a prerequisite that the
+     * connection details are in collapsed state.
      */
-    fun extractInIpPort(): String {
-        expandConnectionCard()
-        uiDevice.waitForStableInActiveWindow()
-        return extractInIpInformation().second
-    }
+    fun extractInIpPort(): String = readConnectionDetails { extractInIpInformation().second }
 
     /**
-     * Extracts the out IPv4 address from the connection card. It is a prerequisite that the
-     * connection card is in collapsed state.
+     * Extracts the out IPv4 address from the connection details. It is a prerequisite that the
+     * connection details are in collapsed state.
      */
-    fun extractOutIpv4Address(): String {
-        uiDevice.findObjectWithTimeout(By.res(CONNECT_CARD_HEADER_TEST_TAG)).click()
-        return uiDevice
-            .findObjectWithTimeout(
-                // Text exist and contains IP address
-                By.res(LOCATION_INFO_CONNECTION_OUT_TEST_TAG).textContains("."),
-                VERY_LONG_TIMEOUT,
-            )
-            .text
-    }
+    fun extractOutIpv4Address(): String = readConnectionDetails { findRow(outIpv4Selector).text }
 
     /**
-     * Makes sure the connection card does not have an IPv6 out address. It is a prerequisite that
-     * the connection card is in an expanded state.
+     * Makes sure the connection details do not have an IPv6 out address. It is a prerequisite that
+     * the connection details are in an expanded state.
      */
     fun ensureNoOutIpv6Address() {
-        val hasObject =
-            uiDevice.hasObjectWithTimeout(
-                // Text exist and contains IPv6 address
-                By.res(LOCATION_INFO_CONNECTION_OUT_TEST_TAG).textContains(":")
-            )
-        if (hasObject) {
+        // The IPv6 address would be between these two, so with both visible it can't be off screen.
+        findRow(wireGuardSelector)
+        uiDevice.findObjectWithTimeout(outIpv4Selector)
+        if (uiDevice.hasObjectWithTimeout(outIpv6Selector)) {
             error("Expected to not find an out IPv6 address, but one was found.")
         }
+        scrollToStatus()
     }
 }
