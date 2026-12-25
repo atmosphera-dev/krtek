@@ -180,11 +180,13 @@ export function OutlinedField({
   );
 }
 
+// Next to a button it takes the width that is left. The height is the same with and without a value.
 const StyledFilledBox = styled.div({
   position: 'relative',
-  flex: 1,
+  flex: '1 1 auto',
   minWidth: 0,
   height: HEIGHT,
+  minHeight: HEIGHT,
   borderBottom: `1px solid ${colors.value}`,
   borderRadius: '4px 4px 0 0',
   backgroundColor: colors.panel,

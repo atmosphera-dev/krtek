@@ -115,10 +115,11 @@ export type PrivateNetworksHelpers = ReturnType<typeof createHelpers>;
 /** Where these controls are, to compare before and after something changes. */
 export async function positions(controls: Locator): Promise<number[][]> {
   // The browser keeps the page in place while something above grows, but only in the next frame.
-  await controls.page().evaluate(
-    () =>
-      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
+  await controls
+    .page()
+    .evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
   return controls.evaluateAll((elements) =>
     elements.map((element) => {
       const { x, y, width, height } = element.getBoundingClientRect();
