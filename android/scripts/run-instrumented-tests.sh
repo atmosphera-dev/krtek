@@ -36,25 +36,54 @@ cleanup() {
     if [[ -n ${TEMP_DOWNLOAD_DIR-} ]]; then
         rm -rf "$TEMP_DOWNLOAD_DIR"
     fi
+    if [[ -n ${PREVIOUS_HIDE_ERROR_DIALOGS-} ]]; then
+        restore_error_dialogs || echo "Could not restore the error dialogs setting"
+    fi
 }
 trap cleanup EXIT
 
-# A system app that hangs while the device boots leaves an error dialog that keeps the input focus,
-# so no key press or window lookup reaches the tested app. Stop that app, and don't show new dialogs.
-close_not_responding_dialogs() {
-    local app
+hide_error_dialogs() {
+    PREVIOUS_HIDE_ERROR_DIALOGS=$(adb shell settings get global hide_error_dialogs)
+    PREVIOUS_HIDE_ERROR_DIALOGS=${PREVIOUS_HIDE_ERROR_DIALOGS:-null}
     adb shell settings put global hide_error_dialogs 1
-    for _ in {1..10}; do
-        app=$(adb shell dumpsys window windows |
-            sed -nE 's/.*Application Not Responding: ([A-Za-z0-9_.]+).*/\1/p' | head -n 1)
-        if [[ -z $app ]]; then
+}
+
+restore_error_dialogs() {
+    if [[ $PREVIOUS_HIDE_ERROR_DIALOGS == "null" ]]; then
+        adb shell settings delete global hide_error_dialogs
+    else
+        adb shell settings put global hide_error_dialogs "$PREVIOUS_HIDE_ERROR_DIALOGS"
+    fi
+}
+
+# Prints the packages that run in the given process, which can have a name of its own.
+packages_in_process() {
+    adb shell dumpsys activity processes | awk -v process="$1" '
+        /^  [*](APP|PERS)[*]/ { found = index($0, ":" process "/") > 0 }
+        found && /packageList=[{]/ {
+            gsub(/.*packageList=[{]|[}].*|,/, "")
+            print
+            exit
+        }'
+}
+
+# A system app that hangs while the device boots leaves an error dialog that keeps the input focus,
+# so no key press or window lookup reaches the tested app. Stop that app.
+close_not_responding_dialogs() {
+    local process package
+    for _ in {1..5}; do
+        process=$(adb shell dumpsys window windows |
+            sed -nE 's/.*Application Not Responding: ([A-Za-z0-9_.:]+).*/\1/p' | head -n 1)
+        if [[ -z $process ]]; then
             return 0
         fi
-        echo "Stopping $app, which is not responding"
-        adb shell am force-stop "$app"
+        echo "Stopping $process, which is not responding"
+        for package in $(packages_in_process "$process"); do
+            adb shell am force-stop "$package"
+        done
         sleep 1
     done
-    echo "Error: $app keeps showing a not responding dialog"
+    echo "Error: $process keeps showing a not responding dialog"
     return 1
 }
 
@@ -274,6 +303,7 @@ adb uninstall androidx.test.orchestrator || echo "Test orchestrator package not 
 echo ""
 
 echo "### Close error dialogs of other apps ###"
+hide_error_dialogs
 close_not_responding_dialogs
 echo ""
 

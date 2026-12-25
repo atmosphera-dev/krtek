@@ -40,8 +40,17 @@ def main():
         hung = Path(os.environ["HUNG_APP"])
         if args[:3] == ["shell", "dumpsys", "window"] and hung.exists():
             print(f"  Window #1 Window{{1a u0 Application Not Responding: {hung.read_text()}}}:")
-        if args[:3] == ["shell", "am", "force-stop"] and os.environ.get("HANGS_AGAIN") != "true":
-            hung.unlink()
+        if args[:4] == ["shell", "dumpsys", "activity", "processes"]:
+            print("  *APP* UID 10001 ProcessRecord{1a 11:com.example.other/u0a1}")
+            print("    packageList={com.example.other}")
+            print("  *APP* UID 10002 ProcessRecord{2b 22:example.process.shared/u0a2}")
+            print("    user #0 uid=10002 gids={50002, 20002}")
+            print("    packageList={com.example.contacts, com.example.calls}")
+        if args == ["shell", "am", "force-stop", "com.example.calls"]:
+            if os.environ.get("HANGS_AGAIN") != "true":
+                hung.unlink()
+        if args == ["shell", "settings", "get", "global", "hide_error_dialogs"]:
+            print(os.environ.get("HIDE_ERROR_DIALOGS", "null"))
     else:
         return 99  # No network tools may be used by these fixtures.
     return 0
@@ -180,24 +189,39 @@ class InstrumentedPackagesTest(unittest.TestCase):
                     self.assertIn("-e mullvad.test.benchmark.target.password synthetic-password", command)
                 self.assertFalse(any(call[0] == "curl" for call in calls))
 
-    def test_app_that_is_not_responding_is_stopped_before_the_tests(self):
+    def test_packages_of_a_hung_process_are_stopped_before_the_tests(self):
         self.fixtures()
-        Path(self.env["HUNG_APP"]).write_text("com.example.launcher")
+        Path(self.env["HUNG_APP"]).write_text("example.process.shared")
         result = self.run_runner()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.calls()
-        stop = calls.index(["adb", "shell", "am", "force-stop", "com.example.launcher"])
+        stops = [i for i, call in enumerate(calls) if call[:4] == ["adb", "shell", "am", "force-stop"]]
+        self.assertEqual([calls[i][4] for i in stops], ["com.example.contacts", "com.example.calls"])
         tests = next(i for i, call in enumerate(calls) if call[:2] == ["adb", "shell"] and "am instrument" in call[2])
-        self.assertLess(stop, tests)
+        self.assertLess(stops[-1], tests)
 
     def test_dialog_that_stays_fails_the_run_before_the_tests(self):
         self.fixtures()
-        Path(self.env["HUNG_APP"]).write_text("com.example.launcher")
+        Path(self.env["HUNG_APP"]).write_text("example.process.shared")
         self.env["HANGS_AGAIN"] = "true"
         result = self.run_runner()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("com.example.launcher keeps showing", result.stdout)
+        self.assertIn("example.process.shared keeps showing", result.stdout)
         self.assertFalse(any("am instrument" in arg for call in self.calls() for arg in call))
+        self.assertEqual(self.calls()[-1], ["adb", "shell", "settings", "delete", "global", "hide_error_dialogs"])
+
+    def test_error_dialogs_setting_is_restored(self):
+        for previous, restore in (("null", ["delete", "global", "hide_error_dialogs"]),
+                                  ("0", ["put", "global", "hide_error_dialogs", "0"])):
+            with self.subTest(previous=previous):
+                self.fixtures()
+                self.env["HIDE_ERROR_DIALOGS"] = previous
+                self.assertEqual(self.run_runner().returncode, 0)
+                settings = [call[3:] for call in self.calls() if call[:3] == ["adb", "shell", "settings"]]
+                self.assertEqual(settings, [
+                    ["get", "global", "hide_error_dialogs"],
+                    ["put", "global", "hide_error_dialogs", "1"], restore,
+                ])
 
     def test_wrong_application_id_in_either_apk_is_refused(self):
         for index in (0, 1):
