@@ -1,0 +1,272 @@
+use super::*;
+use crate::gotatun::home_carrier::{Amnezia, DirectUdp, SendPermission};
+use gotatun::{packet::Packet, udp::UdpSend};
+use std::{
+    net::Ipv4Addr,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+use talpid_types::net::{
+    amnezia::{AmneziaConfig, Padding},
+    wireguard::PrivateKey,
+};
+use tokio::net::UdpSocket;
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+fn config(host: &str, route_through_mullvad: bool) -> HomeRoamingConfig {
+    let key = PrivateKey::new_from_random();
+    HomeRoamingConfig {
+        endpoint_host: host.into(),
+        endpoint_port: 51820,
+        public_key: key.public_key(),
+        private_key: key,
+        psk: None,
+        allowed_ips: vec![],
+        keepalive: None,
+        assigned: RelaySources {
+            ipv4: Some([10, 50, 0, 2].into()),
+            ipv6: Some("fd50::2".parse().unwrap()),
+        },
+        configured_mtu: None,
+        route_through_mullvad,
+        amnezia: None,
+    }
+}
+
+fn names() -> NativeNames {
+    NativeNames {
+        interface: "krtek-test".into(),
+        direct_mark: 1,
+        nested_mark: 2,
+    }
+}
+
+fn mullvad() -> MullvadTunnel {
+    MullvadTunnel {
+        interface: "krtek-no-such".into(),
+        addresses: vec![Ipv4Addr::new(10, 100, 0, 2).into()],
+        dns_servers: vec![Ipv4Addr::new(10, 64, 0, 1).into()],
+    }
+}
+
+/// Counts lookups, which never succeed, and must never be asked to open anything.
+#[derive(Default)]
+struct NoSystem(AtomicUsize);
+
+impl HomeSystem for NoSystem {
+    fn resolve(&self, _: &str) -> io::Result<Vec<IpAddr>> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err(io::ErrorKind::NotFound.into())
+    }
+
+    async fn open(&self, _: HomeLink) -> io::Result<()> {
+        panic!("asked to open a connection that has no endpoint");
+    }
+}
+
+async fn wait_for(home: &HomeNative, changed: &Notify, expected: HomeCarrierStatus) {
+    tokio::time::timeout(TIMEOUT, async {
+        while home.status() != expected {
+            changed.notified().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_tunnel_through_mullvad_waits_and_never_uses_the_plain_network() {
+    let system = Arc::new(NoSystem::default());
+    let changed = Arc::<Notify>::default();
+    let (connected, mullvad_changes) = watch::channel(None);
+    let home = HomeNative::spawn(
+        config("home.example", true),
+        names(),
+        system.clone(),
+        mullvad_changes,
+        changed.clone(),
+    );
+    wait_for(&home, &changed, HomeCarrierStatus::WaitingForMullvad).await;
+
+    // Its interface does not exist, so nothing can be sent, and nothing else may be tried.
+    connected.send_replace(Some(mullvad()));
+    wait_for(&home, &changed, HomeCarrierStatus::Failed).await;
+    connected.send_replace(None);
+    wait_for(&home, &changed, HomeCarrierStatus::WaitingForMullvad).await;
+    tokio::time::timeout(TIMEOUT, home.stop())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        system.0.load(Ordering::SeqCst),
+        0,
+        "asked the plain network"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_lookup_is_reported_and_tried_again() {
+    let system = Arc::new(NoSystem::default());
+    let changed = Arc::<Notify>::default();
+    let (_mullvad, mullvad_changes) = watch::channel(None);
+    let home = HomeNative::spawn(
+        config("home.example", false),
+        names(),
+        system.clone(),
+        mullvad_changes,
+        changed.clone(),
+    );
+    wait_for(&home, &changed, HomeCarrierStatus::Failed).await;
+    tokio::time::timeout(TIMEOUT, async {
+        while system.0.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    home.revoke();
+    assert_eq!(home.status(), HomeCarrierStatus::Connecting);
+    home.stop().await.unwrap();
+}
+
+/// A socket to `peer` that sends only while its connection may.
+async fn permitted(
+    mullvad: Option<watch::Receiver<Option<MullvadTunnel>>>,
+) -> (HomeNetworkFeed, DirectUdp<Permission>) {
+    let networks = HomeNetworkFeed::default();
+    networks.publish(
+        1,
+        Some(HomeNetworkObservation {
+            handle: 1,
+            transport: 0,
+            addresses: vec![],
+        }),
+    );
+    let network = networks.subscribe().borrow().clone().unwrap();
+    let udp = DirectUdp {
+        socket: Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap()),
+        attempt: Arc::new(Permission::new(network, mullvad)),
+    };
+    (networks, udp)
+}
+
+#[tokio::test]
+async fn sending_ends_when_mullvad_is_withdrawn_or_replaced() {
+    let peer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let to = peer.local_addr().unwrap();
+    for next in [None, Some(mullvad())] {
+        let (signal, mut changes) = watch::channel(Some(mullvad()));
+        changes.borrow_and_update();
+        let (_networks, udp) = permitted(Some(changes)).await;
+        udp.send_to(Packet::copy_from(b"before".as_slice()), to)
+            .await
+            .unwrap();
+        // The worker has not run yet, and need not.
+        signal.send_replace(next);
+        udp.send_to(Packet::copy_from(b"after".as_slice()), to)
+            .await
+            .unwrap_err();
+        assert!(!udp.attempt.live());
+    }
+    let mut seen = [0; 16];
+    for _ in 0..2 {
+        let size = peer.recv(&mut seen).await.unwrap();
+        assert_eq!(&seen[..size], b"before");
+    }
+    assert!(peer.try_recv(&mut seen).is_err());
+}
+
+#[tokio::test]
+async fn sending_ends_when_the_connection_or_the_engine_is_retired() {
+    let retire: [fn(&HomeNetworkFeed); 2] = [|feed| feed.publish(2, None), HomeNetworkFeed::close];
+    for retire in retire {
+        let (networks, udp) = permitted(None).await;
+        assert_eq!(udp.attempt.with_live(|| 1), Some(1));
+        retire(&networks);
+        assert_eq!(udp.attempt.with_live(|| 1), None);
+    }
+}
+
+#[test]
+fn a_direct_tunnel_uses_the_profile_or_the_network_for_its_mtu() {
+    let limits = |configured, link, padding: Option<usize>, ipv6| {
+        let mut config = config("192.0.2.1", false);
+        config.configured_mtu = configured;
+        config.amnezia = padding.map(|transport| {
+            let padding = Padding {
+                transport,
+                ..Default::default()
+            };
+            let config = AmneziaConfig {
+                padding,
+                ..Default::default()
+            };
+            Amnezia::new(config, None).ok().unwrap()
+        });
+        let (mtu, assigned) = direct_limits(&config, link, ipv6)?;
+        Some((mtu, assigned.ipv4.is_some(), assigned.ipv6.is_some()))
+    };
+    assert_eq!(limits(None, None, None, false), Some((1420, true, true)));
+    assert_eq!(
+        limits(None, Some(1500), None, true),
+        Some((1420, true, true))
+    );
+    assert_eq!(
+        limits(None, Some(9000), None, false),
+        Some((1420, true, true))
+    );
+    assert_eq!(
+        limits(None, Some(1492), None, false),
+        Some((1412, true, true))
+    );
+    assert_eq!(
+        limits(None, Some(1500), Some(60), true),
+        Some((1360, true, true))
+    );
+    assert_eq!(
+        limits(None, Some(1300), None, false),
+        Some((1220, true, false))
+    );
+    assert_eq!(
+        limits(Some(1380), Some(1500), None, false),
+        Some((1380, true, true))
+    );
+    assert_eq!(limits(Some(500), Some(1500), None, false), None);
+}
+
+#[test]
+fn only_a_different_network_means_a_new_connection() {
+    let first = Underlay::default();
+    let mut second = first.clone();
+    second.mtu = Some(1);
+    assert!(!network_changed(Some(&first), Some(&first)));
+    assert!(!network_changed(Some(&first), None));
+    assert!(!network_changed(None, None));
+    assert!(network_changed(Some(&first), Some(&second)));
+    assert!(network_changed(None, Some(&first)));
+}
+
+#[test]
+fn an_endpoint_has_moved_only_if_its_address_is_no_longer_listed() {
+    let ip = |last| IpAddr::from([192, 0, 2, last]);
+    assert!(!endpoint_moved(ip(1), &[ip(2), ip(1)]));
+    assert!(endpoint_moved(ip(1), &[ip(2)]));
+    assert!(
+        !endpoint_moved(ip(1), &[]),
+        "a failed lookup changes nothing"
+    );
+}
+
+#[test]
+fn retries_slow_down_to_a_limit() {
+    let delays = [0, 1, 2, 4, 5, 40, u32::MAX].map(|n| retry_delay(n).as_secs());
+    assert_eq!(delays, [1, 2, 4, 16, 30, 30, 30]);
+}
+
+#[test]
+fn errors_name_the_step_and_no_key_name_or_address() {
+    let error = ConnectError::Lookup(io::ErrorKind::NotFound.into());
+    let text = describe(&error);
+    assert!(text.contains("the endpoint was not found"), "{text}");
+    assert!(!text.contains("home.example"));
+}

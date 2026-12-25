@@ -2,7 +2,7 @@
 //! address families, timers, AmneziaWG and the outer datagrams.
 //!
 //! The engines differ in where packets come from and go to. On Android they belong to the
-//! packet broker (`home_tunnel`).
+//! packet broker (`home_tunnel`), on Linux to a TUN device (`home_native`).
 
 use std::{
     io,
@@ -73,6 +73,7 @@ impl HomeRoamingConfig {
 
     /// MTU and usable addresses of a direct connection, or `None` if AmneziaWG padding leaves
     /// no room for any assigned address. Plain WireGuard keeps its configured values.
+    #[cfg(any(target_os = "android", test))]
     pub(super) fn direct_limits(&self, endpoint_is_ipv6: bool) -> Option<(u16, RelaySources)> {
         let mtu = self.direct_mtu(endpoint_is_ipv6, self.configured_mtu);
         if self.amnezia.is_none() {

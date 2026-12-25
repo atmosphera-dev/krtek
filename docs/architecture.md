@@ -75,6 +75,15 @@ no platform numbers in them. The daemon converts what the platform reports,
 saves settings, keeps the locks that make a withdrawal immediate, and moves the
 packets. See [Android](#android-1) for how that works there.
 
+Both WireGuard engines are in `talpid-wireguard` and share `home_carrier`: endpoint lookup
+inside Mullvad, sizes, address families, timers, AmneziaWG and the outer datagrams. On
+Android, `home_tunnel` takes packets from the broker. On Linux, `home_native` owns a TUN
+device and an ordinary socket. It asks its caller to open routes and firewall before each
+connection sends, and connects again by itself when the network, the endpoint's address or
+Mullvad's tunnel changes. Through Mullvad, the socket is bound to Mullvad's interface, so its
+packets have no other way out even if routes and firewall are wrong. One engine per key: the
+old one is stopped and joined first.
+
 ### Problem reports
 
 On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad
