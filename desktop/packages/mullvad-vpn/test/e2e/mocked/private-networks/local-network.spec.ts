@@ -264,11 +264,21 @@ test.describe('Local network sharing', () => {
     await expect(page.getByTestId('wifi-text')).toHaveText('Waiting for the Wi-Fi name');
     const enabled = toggle('Enable rule');
     const before = await positions(enabled);
+    const dump = () =>
+      page.evaluate(() =>
+        Array.from(document.querySelectorAll('main, main > *, main > * > *, footer *')).map((e) => {
+          const { y, height } = e.getBoundingClientRect();
+          return `DUMP ${e.tagName} ${y} ${height} ${e.textContent?.slice(0, 30)}`;
+        }),
+      );
+    console.log((await dump()).join('\n'));
     await helpers.changeStatus({
       connectedWifi: { type: 'known', wifiName: workshopRule.wifiNames[0] },
     });
     await expect(field('Wi-Fi name')).toHaveValue('Shed');
     await expect(page.getByTestId('wifi-text')).toHaveText('');
+    await positions(enabled);
+    console.log((await dump()).join('\n'));
     expect(await positions(enabled)).toEqual(before);
   });
 
