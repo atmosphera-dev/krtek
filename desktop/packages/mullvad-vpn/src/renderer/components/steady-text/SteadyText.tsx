@@ -13,7 +13,7 @@ const StyledText = styled.span<{ $shown: boolean }>((props) => ({
 export interface SteadyTextProps {
   // Every text that can be in this place.
   texts: React.ReactNode[];
-  // Which of them is shown.
+  // Which of them is shown. With -1 there is only the space for them.
   shown: number;
 }
 
