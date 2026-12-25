@@ -241,7 +241,7 @@ export const findLayoutProblems = (page: Page) =>
       }
 
       // Text and controls, but not the boxes that they are in, which can be as wide as the column.
-      const hasText = [...element.childNodes].some(
+      const hasText = Array.from(element.childNodes).some(
         (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
       );
       if (hasText || element.matches('button, input, textarea, img, [role="option"]')) {
