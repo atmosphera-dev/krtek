@@ -6,8 +6,8 @@ import android.content.Intent
 import android.content.res.Resources
 import androidx.core.app.NotificationCompat
 import java.time.Duration
-import net.mullvad.mullvadvpn.lib.common.constant.MAIN_ACTIVITY_CLASS
 import net.mullvad.mullvadvpn.lib.common.util.getSupportedPendingIntentFlags
+import net.mullvad.mullvadvpn.lib.common.util.openAppIntent
 import net.mullvad.mullvadvpn.lib.model.Notification
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 
@@ -23,10 +23,8 @@ internal fun Notification.AccountExpiry.toNotification(context: Context) =
 
 private fun contentIntent(context: Context): PendingIntent {
     val intent =
-        Intent().apply {
-            setClassName(context.packageName, MAIN_ACTIVITY_CLASS)
+        openAppIntent(context.packageName).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            action = Intent.ACTION_MAIN
         }
     return PendingIntent.getActivity(context, 1, intent, getSupportedPendingIntentFlags())
 }

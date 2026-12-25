@@ -22,11 +22,11 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
-import net.mullvad.mullvadvpn.lib.common.constant.MAIN_ACTIVITY_CLASS
 import net.mullvad.mullvadvpn.lib.common.constant.VPN_SERVICE_CLASS
 import net.mullvad.mullvadvpn.lib.common.constant.connectAction
 import net.mullvad.mullvadvpn.lib.common.constant.disconnectAction
 import net.mullvad.mullvadvpn.lib.common.util.getSupportedPendingIntentFlags
+import net.mullvad.mullvadvpn.lib.common.util.openAppIntent
 import net.mullvad.mullvadvpn.lib.common.util.prepareVpnSafe
 import net.mullvad.mullvadvpn.lib.grpc.GrpcConnectivityState
 import net.mullvad.mullvadvpn.lib.grpc.ManagementService
@@ -113,13 +113,11 @@ class MullvadTileService : TileService() {
             Logger.i("TileService: VPN service not setup, starting main activity")
 
             val intent =
-                Intent().apply {
-                    setClassName(applicationContext.packageName, MAIN_ACTIVITY_CLASS)
+                openAppIntent(applicationContext.packageName).apply {
                     flags =
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP or
                             Intent.FLAG_ACTIVITY_NEW_TASK
-                    action = Intent.ACTION_MAIN
                 }
             startActivityAndCollapseCompat(intent)
         }

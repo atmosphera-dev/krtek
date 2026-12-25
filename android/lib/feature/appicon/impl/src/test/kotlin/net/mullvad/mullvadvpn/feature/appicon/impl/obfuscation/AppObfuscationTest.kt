@@ -2,13 +2,20 @@ package net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation
 
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.lib.ui.resource.R
 import net.mullvad.mullvadvpn.lib.ui.theme.color.AppAccent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AppObfuscationTest {
     @Test
     fun `each icon choice should have distinct resources and a stable alias`() {
@@ -56,10 +63,6 @@ class AppObfuscationTest {
             )
             assertEquals("true", alias.getAttribute("android:exported"))
             assertEquals(
-                "net.mullvad.mullvadvpn.app.MainActivity",
-                alias.getAttribute("android:targetActivity"),
-            )
-            assertEquals(
                 listOf(
                     "android.intent.action.MAIN",
                     "android.service.quicksettings.action.QS_TILE_PREFERENCES",
@@ -69,6 +72,7 @@ class AppObfuscationTest {
             )
             assertEquals(
                 listOf(
+                    "android.intent.category.DEFAULT",
                     "android.intent.category.LAUNCHER",
                     "android.intent.category.LEANBACK_LAUNCHER",
                 ),
@@ -117,7 +121,7 @@ class AppObfuscationTest {
     }
 
     @Test
-    fun `advanced should open initially only for active disguises`() {
+    fun `only disguises should count as such and open advanced initially`() {
         val disguises =
             setOf(
                 AppObfuscation.GAME,
@@ -129,6 +133,7 @@ class AppObfuscationTest {
             )
         AppObfuscation.entries.forEach { entry ->
             assertEquals(entry in disguises, initialAdvancedExpanded(entry), entry.name)
+            assertEquals(entry in disguises, isDisguise(entry), entry.name)
         }
         assertFalse(initialAdvancedExpanded(null))
     }
@@ -175,6 +180,21 @@ class AppObfuscationTest {
         AppObfuscation.entries.forEach { entry ->
             assertEquals(overlays[entry], entry.mascotHelmetRes, entry.name)
         }
+    }
+
+    @Test
+    fun `identity change should only be reported when another identity becomes active`() = runTest {
+        val identity = MutableStateFlow(AppObfuscation.DEFAULT)
+        val change = launch { identity.awaitIdentityChange() }
+
+        runCurrent()
+        identity.value = AppObfuscation.DEFAULT
+        runCurrent()
+        assertTrue(change.isActive)
+
+        identity.value = AppObfuscation.NOTES
+        runCurrent()
+        assertTrue(change.isCompleted)
     }
 
     private fun Element.intentNames(tag: String): List<String> {

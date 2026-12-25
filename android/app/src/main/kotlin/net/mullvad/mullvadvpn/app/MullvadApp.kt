@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.scene.DialogSceneStrategy
@@ -134,6 +136,7 @@ fun MullvadApp(obfuscationRepository: AppObfuscationRepository) {
         }
     }
 
+    val identity by obfuscationRepository.currentAppObfuscation.collectAsStateWithLifecycle()
     val decoyDocuments = rememberDecoyDocumentActions()
     val entryProvider = entryProvider {
         accountEntry(nav3)
@@ -159,7 +162,7 @@ fun MullvadApp(obfuscationRepository: AppObfuscationRepository) {
         manageDevicesEntry(nav3)
         multihopEntry(nav3)
         multihopMigrationEntry(nav3)
-        noDaemonEntry(nav3)
+        noDaemonEntry(nav3, identity)
         notificationEntry(nav3)
         problemReportEntry(nav3)
         redeemVoucherEntry(nav3)
@@ -167,7 +170,7 @@ fun MullvadApp(obfuscationRepository: AppObfuscationRepository) {
         selectLocationEntry(nav3)
         serverIpOverrideEntry(nav3)
         settingsEntry(nav3)
-        splashEntry(nav3)
+        splashEntry(nav3, identity)
         splitTunnelingEntry(nav3)
         vpnSettingsEntry(nav3)
         dnsSettingsEntry(nav3)

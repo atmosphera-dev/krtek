@@ -4,12 +4,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
-import net.mullvad.mullvadvpn.lib.common.constant.MAIN_ACTIVITY_CLASS
 import net.mullvad.mullvadvpn.lib.common.constant.connectAction
 import net.mullvad.mullvadvpn.lib.common.constant.disconnectAction
 import net.mullvad.mullvadvpn.lib.common.constant.reconnectAction
 import net.mullvad.mullvadvpn.lib.common.constant.requestVpnProfileAction
 import net.mullvad.mullvadvpn.lib.common.util.getSupportedPendingIntentFlags
+import net.mullvad.mullvadvpn.lib.common.util.openAppIntent
 import net.mullvad.mullvadvpn.lib.model.Notification
 import net.mullvad.mullvadvpn.lib.model.NotificationAction
 import net.mullvad.mullvadvpn.lib.model.NotificationTunnelState
@@ -29,10 +29,8 @@ fun Notification.Tunnel.toNotification(context: Context) =
 
 private fun Notification.Tunnel.contentIntent(context: Context): PendingIntent {
     val intent =
-        Intent().apply {
-            setClassName(context.packageName, MAIN_ACTIVITY_CLASS)
+        openAppIntent(context.packageName).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            action = Intent.ACTION_MAIN
         }
 
     return PendingIntent.getActivity(context, 1, intent, getSupportedPendingIntentFlags())
@@ -85,12 +83,14 @@ internal fun NotificationAction.Tunnel.toCompatAction(context: Context): Notific
     val pendingIntent =
         if (this is NotificationAction.Tunnel.RequestVpnProfile) {
             val intent =
-                Intent().apply {
-                    setClassName(context.packageName, MAIN_ACTIVITY_CLASS)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    setAction(requestVpnProfileAction(context.packageName))
-                }
+                openAppIntent(
+                        context.packageName,
+                        action = requestVpnProfileAction(context.packageName),
+                    )
+                    .apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    }
 
             PendingIntent.getActivity(context, 1, intent, getSupportedPendingIntentFlags())
         } else {
