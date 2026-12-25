@@ -35,6 +35,8 @@ use gotatun::tun::pcap::{PcapSniffer, PcapStream};
 
 mod conversions;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+pub mod home_carrier;
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub mod home_tunnel;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(super) mod managed_control;

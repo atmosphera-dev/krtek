@@ -38,6 +38,8 @@ use tokio::sync::Mutex as AsyncMutex;
 mod gotatun;
 
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+pub use gotatun::home_carrier;
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub use gotatun::home_tunnel;
 
 /// Default-off private diagnostic ownership and durable observation barriers.
