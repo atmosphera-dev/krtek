@@ -273,7 +273,10 @@ export const findLayoutProblems = (page: Page) =>
     }
 
     for (const popup of Array.from(document.querySelectorAll('dialog[open]'))) {
-      if (popup.scrollHeight > popup.clientHeight + 1 || popup.scrollWidth > popup.clientWidth + 1) {
+      if (
+        popup.scrollHeight > popup.clientHeight + 1 ||
+        popup.scrollWidth > popup.clientWidth + 1
+      ) {
         problems.add(`the menu or dialog ${describe(popup)} is cut off`);
       }
     }
