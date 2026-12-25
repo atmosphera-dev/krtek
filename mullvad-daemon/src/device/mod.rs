@@ -1451,12 +1451,12 @@ impl TunnelStateChangeHandler {
 
 #[cfg(test)]
 mod test {
+    use chrono::Utc;
+    use mullvad_types::wireguard::{AssociatedAddresses, WireguardData};
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     };
-    use chrono::Utc;
-    use mullvad_types::wireguard::{AssociatedAddresses, WireguardData};
     use talpid_types::{net::wireguard::PrivateKey, tunnel::TunnelStateTransition};
 
     use super::{
