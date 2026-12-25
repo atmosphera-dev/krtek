@@ -7,40 +7,39 @@ import { AccountDataError, AccountNumber } from '../../../../shared/daemon-rpc-t
 import { messages } from '../../../../shared/gettext';
 import { useAppContext } from '../../../context';
 import { usePopOrMain } from '../../../history/hooks';
-import { formatAccountNumber } from '../../../lib/account';
+import { formatAccountNumber, maskAccountNumber } from '../../../lib/account';
 import useActions from '../../../lib/actionsHook';
-import { Box, Button, Flex, Icon, Spinner, Text, TitleMedium } from '../../../lib/components';
-import { FlexColumn } from '../../../lib/components/flex-column';
-import { Label } from '../../../lib/components/label';
-import { Link } from '../../../lib/components/link';
+import { Button, Flex, Spinner, Text } from '../../../lib/components';
 import { View } from '../../../lib/components/view';
-import { colors } from '../../../lib/foundations';
 import { formatHtml } from '../../../lib/html-formatter';
-import { IconBadge } from '../../../lib/icon-badge';
+import { MaterialIcon, TextAction } from '../../../lib/krtek';
 import accountActions from '../../../redux/account/actions';
 import { LoginState } from '../../../redux/account/reducers';
 import { useSelector } from '../../../redux/store';
 import { AppNavigationHeader } from '../..';
-import Accordion from '../../Accordion';
+import CustomScrollbars from '../../CustomScrollbars';
 import { BackAction } from '../../keyboard-navigation';
 import ClearAccountHistoryDialog from './ClearAccountHistoryDialog';
 import CreateAccountDialog from './CreateAccountDialog';
 import { isBlockingInternet } from './is-blocking-internet';
 import {
-  StyledAccountDropdownContainer,
-  StyledAccountDropdownItem,
-  StyledAccountDropdownItemButton,
-  StyledAccountDropdownItemIconButton,
-  StyledAccountInputBackdrop,
-  StyledAccountInputGroup,
+  StyledAccountInputBox,
   StyledBlockMessage,
-  StyledBlockMessageContainer,
-  StyledBlockTitle,
-  StyledDropdownSpacer,
+  StyledFields,
+  StyledForgetButton,
+  StyledForm,
+  StyledIconButton,
   StyledInput,
-  StyledLine,
-  StyledStatusIcon,
+  StyledInputLabel,
+  StyledOr,
+  StyledSavedAccount,
+  StyledSavedAccountButton,
+  StyledStatus,
 } from './LoginStyles';
+
+const StyledCustomScrollbars = styled(CustomScrollbars)({
+  flex: 1,
+});
 
 export function LoginView() {
   const back = usePopOrMain();
@@ -90,7 +89,9 @@ interface IProps {
 }
 
 interface IState {
-  isActive: boolean;
+  numberHidden: boolean;
+  // Stays as it was while logging in, so that nothing moves then.
+  savedAccount?: AccountNumber;
   clearAccountHistoryDialogVisible: boolean;
   createAccountDialogVisible: boolean;
 }
@@ -99,7 +100,7 @@ const MIN_ACCOUNT_NUMBER_LENGTH = 10;
 
 class Login extends React.Component<IProps, IState> {
   public state: IState = {
-    isActive: true,
+    numberHidden: false,
     clearAccountHistoryDialogVisible: false,
     createAccountDialogVisible: false,
   };
@@ -113,6 +114,10 @@ class Login extends React.Component<IProps, IState> {
     if (props.loginState.type === 'failed') {
       this.shouldResetLoginError = true;
     }
+  }
+
+  public static getDerivedStateFromProps(props: IProps): Partial<IState> | null {
+    return allowsInteraction(props) ? { savedAccount: props.accountHistory } : null;
   }
 
   public componentDidUpdate(prevProps: IProps, _prevState: IState) {
@@ -132,50 +137,35 @@ class Login extends React.Component<IProps, IState> {
       <View backgroundColor="darkBlue">
         <BackAction action={this.props.back}>
           <AppNavigationHeader title={this.formTitle()} aria-live="polite" />
-          <View.Content>
-            <View.Container
-              flexDirection="column"
-              horizontalMargin="medium"
-              justifyContent="center">
-              <FlexColumn gap="medium">
-                <Flex justifyContent="center">
-                  {this.props.showBlockMessage ? <BlockMessage /> : this.getStatusIcon()}
-                </Flex>
-
-                <View.Container
-                  gap="large"
-                  horizontalMargin="small"
-                  justifyContent="center"
-                  flexDirection="column">
-                  <FlexColumn gap="small">{this.createLoginForm()}</FlexColumn>
-                  <Flex justifyContent="center">
-                    <StyledLine margin={{ vertical: 'small', right: 'small' }} />
-                    <Text variant="labelTinySemiBold">
-                      {
-                        // TRANSLATORS: Text shown between two horizontal lines above the "create account" button.
-                        // TRANSLATORS: In this context it is used to separate the users alternative of logging in
-                        // TRANSLATORS: or creating a new account, "Login or Create a new account".
-                        messages.pgettext('login-view', 'Or')
-                      }
-                    </Text>
-                    <StyledLine margin={{ vertical: 'small', left: 'small' }} />
-                  </Flex>
-                </View.Container>
+          <StyledCustomScrollbars fillContainer>
+            <View.Content>
+              <View.Container
+                flexDirection="column"
+                horizontalMargin="medium"
+                gap="medium"
+                padding={{ top: 'tiny' }}>
+                {this.createLoginForm()}
+                <StyledOr>
+                  {
+                    // TRANSLATORS: Text shown between two horizontal lines above the "create account" button.
+                    // TRANSLATORS: In this context it is used to separate the users alternative of logging in
+                    // TRANSLATORS: or creating a new account, "Login or Create a new account".
+                    messages.pgettext('login-view', 'Or')
+                  }
+                </StyledOr>
                 {this.createFooter()}
-              </FlexColumn>
-            </View.Container>
-          </View.Content>
+                {/* Last, so that nothing moves when the internet gets blocked. */}
+                {this.props.showBlockMessage && <BlockMessage />}
+              </View.Container>
+            </View.Content>
+          </StyledCustomScrollbars>
         </BackAction>
       </View>
     );
   }
 
-  private onFocus = () => {
-    this.setState({ isActive: true });
-  };
-
-  private onBlur = () => {
-    this.setState({ isActive: false });
+  private toggleNumberHidden = () => {
+    this.setState(({ numberHidden }) => ({ numberHidden: !numberHidden }));
   };
 
   private onSubmit = (event?: React.FormEvent) => {
@@ -216,11 +206,12 @@ class Login extends React.Component<IProps, IState> {
           ? messages.pgettext('login-view', 'Logged in')
           : messages.pgettext('login-view', 'Account created');
       default:
-        return messages.pgettext('login-view', 'Login');
+        return messages.gettext('Log in');
     }
   }
 
-  private formSubtitle() {
+  // What happens with the login, or why it failed.
+  private statusText() {
     if (this.props.isPerformingPostUpgrade) {
       return messages.pgettext('login-view', 'Finishing upgrade.');
     }
@@ -241,7 +232,7 @@ class Login extends React.Component<IProps, IState> {
           ? messages.pgettext('login-view', 'Valid account number')
           : messages.pgettext('login-view', 'Logged in');
       default:
-        return messages.pgettext('login-view', 'Enter your account number');
+        return undefined;
     }
   }
 
@@ -266,34 +257,12 @@ class Login extends React.Component<IProps, IState> {
     }
   }
 
-  private getStatusIcon() {
-    return <StyledStatusIcon>{this.getStatusIconPath()}</StyledStatusIcon>;
-  }
-
-  private getStatusIconPath() {
-    if (this.props.isPerformingPostUpgrade) {
-      return <Spinner size="big" />;
-    }
-
-    switch (this.props.loginState.type) {
-      case 'logging in':
-        return <Spinner size="big" />;
-      case 'failed':
-        return <IconBadge state="negative" />;
-      case 'ok':
-        return <IconBadge state="positive" />;
-      default:
-        return null;
-    }
+  private isWaiting() {
+    return this.props.isPerformingPostUpgrade || this.props.loginState.type === 'logging in';
   }
 
   private allowInteraction() {
-    return (
-      !this.props.isPerformingPostUpgrade &&
-      this.props.loginState.type !== 'logging in' &&
-      this.props.loginState.type !== 'ok' &&
-      this.props.loginState.type !== 'too many devices'
-    );
+    return allowsInteraction(this.props);
   }
 
   private allowCreateAccount() {
@@ -304,10 +273,6 @@ class Login extends React.Component<IProps, IState> {
   private accountNumberValid(): boolean {
     const { accountNumber } = this.props;
     return accountNumber !== undefined && accountNumber.length >= MIN_ACCOUNT_NUMBER_LENGTH;
-  }
-
-  private shouldShowAccountHistory() {
-    return this.allowInteraction() && this.props.accountHistory !== undefined;
   }
 
   private onSelectAccountFromHistory = (accountNumber: string) => {
@@ -361,73 +326,64 @@ class Login extends React.Component<IProps, IState> {
 
   private createLoginForm() {
     const inputId = 'account-number-input';
+    const statusId = 'login-status';
     const allowInteraction = this.allowInteraction();
     const allowLogin = allowInteraction && this.accountNumberValid();
-    const hasError =
-      this.props.loginState.type === 'failed' &&
-      this.props.loginState.method === 'existing_account';
+    const { numberHidden, savedAccount } = this.state;
+    const failed = this.props.loginState.type === 'failed';
+    const hasError = failed && this.props.loginState.method === 'existing_account';
 
     return (
       <>
-        <Flex flexDirection="column" gap="tiny">
-          <Label
-            htmlFor={inputId}
-            variant="labelTinySemiBold"
-            color="whiteAlpha60"
-            data-testid="subtitle">
-            {this.formSubtitle()}
-          </Label>
-          <form onSubmit={this.onSubmit}>
-            <FlexColumn gap="large">
-              <StyledAccountInputGroup
-                $active={allowInteraction && this.state.isActive}
-                $editable={allowInteraction}
-                $error={hasError}>
-                <StyledAccountInputBackdrop>
-                  <StyledInput
-                    id={inputId}
-                    allowedCharacters="[0-9]"
-                    separator=" "
-                    groupLength={4}
-                    placeholder="0000 0000 0000 0000"
-                    value={this.props.accountNumber || ''}
-                    disabled={!allowInteraction}
-                    onFocus={this.onFocus}
-                    onBlur={this.onBlur}
-                    handleChange={this.onInputChange}
-                    autoFocus={true}
-                    ref={this.accountInput}
-                    aria-autocomplete="list"
-                  />
-                </StyledAccountInputBackdrop>
-                <Accordion expanded={this.shouldShowAccountHistory()}>
-                  <StyledAccountDropdownContainer>
-                    <AccountDropdown
-                      item={this.props.accountHistory}
-                      onSelect={this.onSelectAccountFromHistory}
-                      onRemove={this.onClearAccountHistory}
-                    />
-                  </StyledAccountDropdownContainer>
-                </Accordion>
-              </StyledAccountInputGroup>
-              <Button
-                type="submit"
-                color="success"
-                disabled={!allowLogin}
+        <StyledForm onSubmit={this.onSubmit}>
+          <StyledFields>
+            <StyledInputLabel htmlFor={inputId}>
+              {messages.pgettext('account-view', 'Account number')}
+            </StyledInputLabel>
+            <StyledAccountInputBox $disabled={!allowInteraction} $error={hasError}>
+              <StyledInput
+                id={inputId}
+                allowedCharacters="[0-9]"
+                separator=" "
+                groupLength={4}
+                placeholder="0000 0000 0000 0000"
+                value={this.props.accountNumber || ''}
+                disabled={!allowInteraction}
+                handleChange={this.onInputChange}
+                autoFocus={true}
+                ref={this.accountInput}
+                aria-describedby={statusId}
+                aria-invalid={hasError}
+                $hidden={numberHidden}
+              />
+              <StyledIconButton
+                type="button"
+                onClick={this.toggleNumberHidden}
                 aria-label={
-                  // TRANSLATORS: This is used by screenreaders to communicate the login button.
-                  messages.pgettext('accessibility', 'Login')
+                  numberHidden
+                    ? messages.pgettext('accessibility', 'Show account number')
+                    : messages.pgettext('accessibility', 'Hide account number')
                 }>
-                <Button.Text>
-                  {
-                    // TRANSLATORS: Label for the login button.
-                    messages.pgettext('login-view', 'Login')
-                  }
-                </Button.Text>
-              </Button>
-            </FlexColumn>
-          </form>
-        </Flex>
+                <MaterialIcon name={numberHidden ? 'visibility-off' : 'visibility'} />
+              </StyledIconButton>
+            </StyledAccountInputBox>
+            <StyledStatus id={statusId} role="status" $error={failed} data-testid="subtitle">
+              {this.isWaiting() && <Spinner size="small" />}
+              {this.statusText()}
+            </StyledStatus>
+            {savedAccount && (
+              <SavedAccount
+                accountNumber={savedAccount}
+                disabled={!allowInteraction}
+                onSelect={this.onSelectAccountFromHistory}
+                onForget={this.onClearAccountHistory}
+              />
+            )}
+          </StyledFields>
+          <Button type="submit" color="success" disabled={!allowLogin}>
+            <Button.Text>{messages.gettext('Log in')}</Button.Text>
+          </Button>
+        </StyledForm>
 
         <ClearAccountHistoryDialog
           open={this.state.clearAccountHistoryDialogVisible}
@@ -441,15 +397,10 @@ class Login extends React.Component<IProps, IState> {
   private createFooter() {
     return (
       <>
-        <Flex flexDirection="column" gap="small" alignItems="center">
-          <Link as="button" onClick={this.onCreateNewAccount} disabled={!this.allowCreateAccount()}>
-            <Link.Text>
-              {
-                // TRANSLATORS: Text in button that allows user to create a new account.
-                messages.pgettext('login-view', 'Create a new account')
-              }
-            </Link.Text>
-          </Link>
+        <Flex justifyContent="center">
+          <TextAction onClick={this.onCreateNewAccount} disabled={!this.allowCreateAccount()}>
+            {messages.pgettext('login-view', 'Create new account')}
+          </TextAction>
         </Flex>
         <CreateAccountDialog
           open={this.state.createAccountDialogVisible}
@@ -461,95 +412,66 @@ class Login extends React.Component<IProps, IState> {
   }
 }
 
-interface IAccountDropdownProps {
-  item?: AccountNumber;
-  onSelect: (value: AccountNumber) => void;
-  onRemove: (value: AccountNumber) => void;
-}
-
-function AccountDropdown(props: IAccountDropdownProps) {
-  const accountNumber = props.item;
-  if (!accountNumber) {
-    return null;
-  }
-  const label = formatAccountNumber(accountNumber);
+function allowsInteraction({
+  isPerformingPostUpgrade,
+  loginState,
+}: Pick<IProps, 'isPerformingPostUpgrade' | 'loginState'>) {
   return (
-    <AccountDropdownItem
-      value={accountNumber}
-      label={label}
-      onSelect={props.onSelect}
-      onRemove={props.onRemove}
-    />
+    !isPerformingPostUpgrade &&
+    loginState.type !== 'logging in' &&
+    loginState.type !== 'ok' &&
+    loginState.type !== 'too many devices'
   );
 }
 
-interface AccountDropdownItemProps {
-  label: string;
-  value: AccountNumber;
-  onRemove: (value: AccountNumber) => void;
-  onSelect: (value: AccountNumber) => void;
+interface SavedAccountProps {
+  accountNumber: AccountNumber;
+  disabled: boolean;
+  onSelect: (accountNumber: AccountNumber) => void;
+  onForget: () => void;
 }
 
-const StyledIcon = styled(Icon)({
-  backgroundColor: colors.whiteOnBlue20,
-});
-
-function AccountDropdownItem({ label, onRemove, onSelect, value }: AccountDropdownItemProps) {
-  const handleSelect = useCallback(() => {
-    onSelect(value);
-  }, [onSelect, value]);
-
-  const handleRemove = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      // Prevent login form from submitting
-      event.preventDefault();
-      onRemove(value);
-    },
-    [onRemove, value],
-  );
-
+// Logs in with the account that was used before.
+function SavedAccount({ accountNumber, disabled, onSelect, onForget }: SavedAccountProps) {
+  const handleSelect = useCallback(() => onSelect(accountNumber), [accountNumber, onSelect]);
   const itemId = React.useId();
+  const label = formatAccountNumber(accountNumber);
 
   return (
-    <>
-      <StyledDropdownSpacer />
-      <StyledAccountDropdownItem>
-        <Flex alignItems="center" justifyContent="space-between" flexGrow={1}>
-          <StyledAccountDropdownItemButton
-            id={itemId}
-            onClick={handleSelect}
-            type="button"
-            aria-label={sprintf(
-              // TRANSLATORS: This is used by screenreaders to communicate logging in with a saved account number.
-              // TRANSLATORS: Available placeholders:
-              // TRANSLATORS: %(accountNumber)s - the saved account number
-              messages.pgettext('accessibility', 'Login with account number %(accountNumber)s'),
-              {
-                accountNumber: label,
-              },
-            )}>
-            <TitleMedium color="blue80">{label}</TitleMedium>
-          </StyledAccountDropdownItemButton>
-          <Box $height="48px" $width="48px" center>
-            <StyledAccountDropdownItemIconButton
-              onClick={handleRemove}
-              type="button"
-              aria-controls={itemId}
-              aria-label={sprintf(
-                // TRANSLATORS: This is used by screenreaders to communicate the "x" button next to a saved account number.
-                // TRANSLATORS: Available placeholders:
-                // TRANSLATORS: %(accountNumber)s - the account number to the left of the button
-                messages.pgettext('accessibility', 'Forget account number %(accountNumber)s'),
-                {
-                  accountNumber: label,
-                },
-              )}>
-              <StyledIcon icon="cross-circle" size="small" />
-            </StyledAccountDropdownItemIconButton>
-          </Box>
-        </Flex>
-      </StyledAccountDropdownItem>
-    </>
+    <StyledSavedAccount>
+      <StyledSavedAccountButton
+        id={itemId}
+        onClick={handleSelect}
+        type="button"
+        disabled={disabled}
+        aria-label={sprintf(
+          // TRANSLATORS: This is used by screenreaders to communicate logging in with a saved account number.
+          // TRANSLATORS: Available placeholders:
+          // TRANSLATORS: %(accountNumber)s - the saved account number
+          messages.pgettext('accessibility', 'Login with account number %(accountNumber)s'),
+          {
+            accountNumber: label,
+          },
+        )}>
+        {maskAccountNumber(accountNumber)}
+      </StyledSavedAccountButton>
+      <StyledForgetButton
+        onClick={onForget}
+        type="button"
+        disabled={disabled}
+        aria-controls={itemId}
+        aria-label={sprintf(
+          // TRANSLATORS: This is used by screenreaders to communicate the "x" button next to a saved account number.
+          // TRANSLATORS: Available placeholders:
+          // TRANSLATORS: %(accountNumber)s - the account number to the left of the button
+          messages.pgettext('accessibility', 'Forget account number %(accountNumber)s'),
+          {
+            accountNumber: label,
+          },
+        )}>
+        <MaterialIcon name="close" size={20} />
+      </StyledForgetButton>
+    </StyledSavedAccount>
   );
 }
 
@@ -590,12 +512,14 @@ function BlockMessage() {
   const buttonText = lockdownMode ? messages.gettext('Disable') : messages.gettext('Unblock');
 
   return (
-    <StyledBlockMessageContainer>
-      <StyledBlockTitle>{messages.gettext('Blocking internet')}</StyledBlockTitle>
-      <StyledBlockMessage>{message}</StyledBlockMessage>
+    <StyledBlockMessage>
+      <Text variant="bodySmallSemibold">{messages.gettext('Blocking internet')}</Text>
+      <Text variant="labelTiny" color="whiteAlpha60">
+        {message}
+      </Text>
       <Button color="destructive" onClick={unlock}>
         <Button.Text>{buttonText}</Button.Text>
       </Button>
-    </StyledBlockMessageContainer>
+    </StyledBlockMessage>
   );
 }

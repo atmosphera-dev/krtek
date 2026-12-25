@@ -1,128 +1,135 @@
 import styled from 'styled-components';
 
-import { Icon, Layout } from '../../../lib/components';
-import { colors, spacings } from '../../../lib/foundations';
-import { hugeText, largeText, smallText, tinyText } from '../../common-styles';
+import { colors, krtekRadius, krtekType } from '../../../lib/foundations';
 import FormattableTextInput from '../../FormattableTextInput';
 
-export const StyledAccountDropdownContainer = styled.ul({
+export const StyledForm = styled.form({
   display: 'flex',
   flexDirection: 'column',
+  gap: '16px',
 });
 
-export const StyledInputSubmitIcon = styled(Icon)<{ $visible: boolean }>((props) => ({
-  opacity: props.$visible ? 1 : 0,
+export const StyledFields = styled.div({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '8px',
+});
+
+export const StyledInputLabel = styled.label(krtekType.text, {
+  paddingLeft: '4px',
+  color: colors.value,
+});
+
+export const StyledAccountInputBox = styled.div<{ $disabled: boolean; $error: boolean }>(
+  (props) => ({
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    height: '64px',
+    padding: '0 16px',
+    border: `1px solid ${props.$error ? colors.nosePink : colors.controlOutline}`,
+    borderRadius: '4px',
+    backgroundColor: colors.panel,
+    '&:focus-within:has(input:focus)': {
+      borderColor: props.$error ? colors.nosePink : colors.hatYellow,
+    },
+    '& > input': {
+      opacity: props.$disabled ? 0.6 : 1,
+    },
+  }),
+);
+
+// All digits have the same width, so they stay in place while a number is typed.
+export const StyledInput = styled(FormattableTextInput)<{ $hidden: boolean }>((props) => ({
+  ...krtekType.title,
+  flex: 1,
+  minWidth: 0,
+  height: '100%',
+  padding: 0,
+  border: 'none',
+  fontSize: '20px',
+  lineHeight: '26px',
+  fontVariantNumeric: 'tabular-nums',
+  color: colors.ink,
+  caretColor: colors.hatYellow,
+  backgroundColor: 'transparent',
+  WebkitTextSecurity: props.$hidden ? 'disc' : 'none',
+  '&&::placeholder': {
+    fontWeight: 400,
+    color: colors.value,
+  },
 }));
 
-export const StyledAccountDropdownItem = styled.li({
-  display: 'flex',
-  flex: 1,
+export const StyledIconButton = styled.button({
+  flex: 'none',
+  borderRadius: '50%',
+  color: colors.ink,
+  '&:not(:disabled):hover': {
+    color: colors.hatYellow,
+  },
+  '&:disabled': {
+    opacity: 0.36,
+  },
 });
 
-const baseButtonStyles = {
-  width: '100%',
-  height: '100%',
-  backgroundColor: colors.whiteAlpha60,
-  cursor: 'default',
-  '&&:hover': {
-    backgroundColor: colors.whiteAlpha40,
-  },
-  '&:focus-visible': {
-    outline: `2px solid ${colors.white}`,
-    outlineOffset: '-2px',
-  },
-};
-
-export const StyledAccountDropdownItemButton = styled.button({
-  ...baseButtonStyles,
-  paddingLeft: spacings.medium,
-});
-
-export const StyledAccountDropdownItemIconButton = styled.button({
-  ...baseButtonStyles,
+// Always has the height of a line, so that the button below stays in place.
+export const StyledStatus = styled.div<{ $error: boolean }>(krtekType.text, (props) => ({
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'center',
-});
-
-export const StyledStatusIcon = styled.div({
-  display: 'flex',
-  alignSelf: 'end',
-  flex: 0,
-  justifyContent: 'center',
-  marginTop: spacings.large,
-  height: '48px',
-  minHeight: '48px',
-});
-
-interface IStyledAccountInputGroupProps {
-  $editable: boolean;
-  $active: boolean;
-  $error: boolean;
-}
-
-export const StyledAccountInputGroup = styled.div<IStyledAccountInputGroupProps>((props) => ({
-  borderWidth: '2px',
-  borderStyle: 'solid',
-  borderRadius: '8px',
-  overflow: 'hidden',
-  borderColor: props.$error ? colors.red40 : props.$active ? colors.darkBlue : colors.transparent,
-  opacity: props.$editable ? 1 : 0.6,
+  gap: '8px',
+  minHeight: '20px',
+  paddingLeft: '4px',
+  color: props.$error ? colors.nosePink : colors.value,
 }));
 
-export const StyledAccountInputBackdrop = styled.div({
+export const StyledSavedAccount = styled.div({
   display: 'flex',
-  backgroundColor: colors.white,
-  borderColor: colors.darkBlue,
+  alignItems: 'center',
+  alignSelf: 'flex-start',
+  height: '48px',
+  border: `1px solid ${colors.edge}`,
+  borderRadius: krtekRadius.group,
+  backgroundColor: colors.panel,
 });
 
-export const StyledDropdownSpacer = styled.div({
-  height: 1,
-  backgroundColor: colors.darkBlue,
-});
-
-export const StyledTitle = styled.h1(hugeText, {
-  lineHeight: '40px',
-  marginBottom: '7px',
-  flex: 0,
-});
-
-export const StyledInput = styled(FormattableTextInput)(largeText, {
-  fontWeight: 700,
-  minWidth: 0,
-  borderWidth: 0,
-  padding: '12px 12px 12px',
-  color: colors.blue,
-  backgroundColor: 'transparent',
-  flex: 1,
-  '&&::placeholder': {
-    color: colors.whiteOnBlue60,
+export const StyledSavedAccountButton = styled.button(krtekType.noticeTitle, {
+  height: '100%',
+  padding: '0 12px 0 16px',
+  borderRadius: '15px 0 0 15px',
+  color: colors.ink,
+  fontVariantNumeric: 'tabular-nums',
+  '&:not(:disabled):hover': {
+    color: colors.hatYellow,
+  },
+  '&:disabled': {
+    opacity: 0.36,
   },
 });
 
-export const StyledBlockMessageContainer = styled.div({
+export const StyledForgetButton = styled(StyledIconButton)({
+  height: '100%',
+  padding: '0 14px 0 12px',
+  borderRadius: '0 15px 15px 0',
+});
+
+export const StyledOr = styled.div(krtekType.text, {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '16px',
+  color: colors.ink,
+  '&::before, &::after': {
+    content: '""',
+    flex: 1,
+    borderTop: `1px solid ${colors.controlOutline}`,
+  },
+});
+
+export const StyledBlockMessage = styled.div({
   display: 'flex',
   flexDirection: 'column',
-  flex: 1,
-  alignSelf: 'start',
-  backgroundColor: colors.darkBlue,
-  borderRadius: '8px',
+  gap: '8px',
   padding: '16px',
+  border: `1px solid ${colors.nosePinkAlpha30}`,
+  borderRadius: krtekRadius.group,
+  backgroundColor: colors.panel,
 });
-
-export const StyledBlockTitle = styled.div(smallText, {
-  color: colors.white,
-  marginBottom: '5px',
-  fontWeight: 700,
-});
-
-export const StyledBlockMessage = styled.div(tinyText, {
-  color: colors.white,
-  marginBottom: '10px',
-});
-
-export const StyledLine = styled(Layout)`
-  height: 1px;
-  width: 100%;
-  background-color: ${colors.whiteAlpha20};
-`;

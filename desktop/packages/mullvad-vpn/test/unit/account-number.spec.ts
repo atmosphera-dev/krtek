@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { maskAccountNumber } from '../../src/renderer/lib/account';
 import { isAccountNumber } from '../../src/shared/utils';
 
 describe('Account number validation', () => {
@@ -22,5 +23,16 @@ describe('Account number validation', () => {
 
   it('Should reject too short account number', () => {
     expect(isAccountNumber('123456789')).to.be.false;
+  });
+});
+
+describe('Masked account number', () => {
+  it('Should show only the last four digits', () => {
+    expect(maskAccountNumber('1234567890124821')).to.equal('•••• •••• •••• 4821');
+    expect(maskAccountNumber('1234 5678 9012 4821')).to.equal('•••• •••• •••• 4821');
+  });
+
+  it('Should keep the groups of a shorter number', () => {
+    expect(maskAccountNumber('1234567890')).to.equal('•••• ••78 90');
   });
 });
