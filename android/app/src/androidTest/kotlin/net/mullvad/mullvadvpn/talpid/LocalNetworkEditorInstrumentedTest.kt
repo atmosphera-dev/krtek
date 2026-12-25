@@ -421,7 +421,7 @@ class LocalNetworkEditorInstrumentedTest {
 
     /**
      * Waits for a text in the app's own window. Unlike the active accessibility window, that also
-     * works while a window of another app is on top. The app is still visible then, but not resumed.
+     * works while a window of another app is on top. The app is visible then, but not resumed.
      */
     internal fun awaitTextInAppWindow(expected: String) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
