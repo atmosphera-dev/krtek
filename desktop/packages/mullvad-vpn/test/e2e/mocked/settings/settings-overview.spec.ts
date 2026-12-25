@@ -172,13 +172,14 @@ test.describe('Settings overview', () => {
 
     await quitButton().scrollIntoViewIfNeeded();
     const before = await quitButton().boundingBox();
-    let quit = false;
-    void util.ipc.app.quit.expect().then(() => (quit = true));
+    await app.evaluate(({ ipcMain }, event) => {
+      ipcMain.on(event, () => Object.assign(globalThis, { hasQuit: true }));
+    }, util.ipc.app.quit.eventKey);
     await quitButton().click();
     await expect(page.getByTestId('page-column').getByRole('alert')).not.toBeEmpty();
     await expect(quitButton()).toBeEnabled();
     expect(await quitButton().boundingBox()).toEqual(before);
-    expect(quit).toBe(false);
+    expect(await app.evaluate(() => 'hasQuit' in globalThis)).toBe(false);
   });
 });
 
