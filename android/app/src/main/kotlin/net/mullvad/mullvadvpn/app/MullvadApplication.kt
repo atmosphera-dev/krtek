@@ -22,6 +22,7 @@ import net.mullvad.mullvadvpn.app.util.FileLogWriter
 import net.mullvad.mullvadvpn.di.ApplicationScope
 import net.mullvad.mullvadvpn.di.KERMIT_FILE_LOG_DIR_NAME
 import net.mullvad.mullvadvpn.di.appModule
+import net.mullvad.mullvadvpn.feature.appicon.impl.obfuscation.AppObfuscationRepository
 import net.mullvad.mullvadvpn.lib.common.serviceconnection.bindVpnService
 import net.mullvad.mullvadvpn.lib.pushnotification.NotificationChannelFactory
 import net.mullvad.mullvadvpn.lib.pushnotification.NotificationManager
@@ -57,6 +58,7 @@ class MullvadApplication : Application() {
         startKoin { androidContext(this@MullvadApplication) }
         loadKoinModules(listOf(appModule))
         with(getKoin()) {
+            get<AppObfuscationRepository>().repairLauncherIcon()
             get<NotificationChannelFactory>()
             get<NotificationManager>()
             initFileLogger(get<ApplicationScope>())
