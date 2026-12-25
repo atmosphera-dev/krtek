@@ -50,7 +50,7 @@ fn snapshot(sequence: i64) -> LocalNetworkSnapshot {
                     usable: address.usable,
                 })
                 .collect(),
-            routes: network.routes.clone(),
+            routes: routes(),
             ssid_hex: Some("73796e746865746963".into()),
         }],
     }

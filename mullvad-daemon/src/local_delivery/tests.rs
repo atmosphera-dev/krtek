@@ -1,5 +1,5 @@
 use super::*;
-use crate::local_network::{LocalNetworkRuntime, TunnelPhase};
+use crate::local_network::{LocalNetworkRuntime, TunnelPhase, observation::physical_route};
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, SsidIdentity,
     eligibility::{PermissionState, PhysicalAddress, PhysicalNetwork, PhysicalTransport},
@@ -125,10 +125,15 @@ pub(crate) fn observation() -> NetworkObservation {
                     usable: true,
                 },
             ],
-            routes: vec![route("10.0.2.0", 24), route("fe80::", 64)],
+            routes: routes().iter().map(physical_route).collect(),
             ssid: Some(SsidIdentity::from_bytes(b"synthetic".to_vec()).unwrap()),
         }],
     }
+}
+
+/// The routes of [`observation`], as the platform reports them.
+fn routes() -> Vec<LocalPhysicalRoute> {
+    vec![route("10.0.2.0", 24), route("fe80::", 64)]
 }
 
 fn route(address: &str, prefix_length: i16) -> LocalPhysicalRoute {

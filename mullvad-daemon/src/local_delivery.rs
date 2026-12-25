@@ -1,4 +1,5 @@
 //! Daemon-owned delivery decisions and joined frontend reconciliation.
+use crate::local_network::observation::network_observation;
 pub use krtek_private_paths::{OwnerState, availability};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
@@ -592,7 +593,7 @@ impl DeliveryAuthority {
         let observation = snapshot
             .as_deref()
             .filter(|s| s.observer_running)
-            .map(NetworkObservation::from);
+            .map(network_observation);
         let mut inputs = self.inputs.write().unwrap();
         let previous = std::mem::replace(&mut inputs.observation, observation);
         inputs.observation_confirmed = confirmed;

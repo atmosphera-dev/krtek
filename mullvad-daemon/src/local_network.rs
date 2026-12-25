@@ -10,6 +10,7 @@ use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
 };
 use mullvad_types::states::TargetState;
+use observation::network_observation;
 use std::sync::Arc;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, BrokerSnapshot};
 use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
@@ -20,6 +21,7 @@ use krtek_private_paths::home_decision_after_observation;
 
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) mod home;
+pub(crate) mod observation;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod tools;
 
@@ -303,7 +305,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         self.feed.as_ref().and_then(|feed| {
             let state = feed.latest();
             (!state.closed)
-                .then(|| state.latest.as_deref().map(NetworkObservation::from))
+                .then(|| state.latest.as_deref().map(network_observation))
                 .flatten()
         })
     }

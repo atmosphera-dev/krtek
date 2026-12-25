@@ -345,7 +345,7 @@ fn physical_snapshot() -> LocalNetworkSnapshot {
                         usable: true,
                     })
                     .collect(),
-                routes: network.routes,
+                routes: routes(),
                 ssid_hex: network.ssid.map(|ssid| ssid.encoded_bytes()),
             })
             .collect(),
@@ -1171,10 +1171,7 @@ async fn production_factory_mtu_changes_preserve_local_session_and_cancelled_tar
     let factory = super::super::managed_platform::PlatformFactory(deferred.clone());
     let buffers = DeliveryBuffers::new();
     let auth = authority();
-    auth.update(
-        &policy(),
-        Some(NetworkObservation::from(&physical_snapshot())),
-    );
+    auth.update(&policy(), Some(network_observation(&physical_snapshot())));
     let mut delivery = Delivery::new(factory, auth.clone(), buffers.local.clone(), broker.clone());
     let projected = |mtu: u16, dual: bool| {
         let mut target = assigned_config();
