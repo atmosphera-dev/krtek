@@ -37,6 +37,7 @@ export type LocalizationContexts =
   | 'tray-icon-tooltip'
   | 'troubleshoot'
   | 'app-info-view'
+  | 'privacy-policy-view'
   | 'changelog-view'
   | 'app-upgrade-view'
   | 'anti-censorship-view'

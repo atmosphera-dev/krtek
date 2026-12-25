@@ -123,7 +123,7 @@ const featureIndicatorWithOption: FeatureIndicatorWithOptionTestOption[] = [
   {
     testId: 'lockdown mode',
     featureIndicator: FeatureIndicator.lockdownMode,
-    route: RoutePath.vpnSettings,
+    route: RoutePath.autoConnect,
     featureIndicatorLabel: 'Lockdown mode',
     option: { name: 'Lockdown mode', type: 'switch' },
   },
