@@ -2,7 +2,9 @@ import { messages } from '../../../../../../../../shared/gettext';
 import { FlexColumn } from '../../../../../../../lib/components/flex-column';
 import { FooterText } from '../footer-text';
 
+// With Lockdown mode on, a stopped Mullvad VPN keeps blocking the internet, for Krtek too.
 const COMMANDS = [
+  'mullvad lockdown-mode set off',
   'sudo systemctl disable --now mullvad-daemon.service',
   'sudo systemctl start krtek-daemon.service',
 ];

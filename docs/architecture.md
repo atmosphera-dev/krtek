@@ -363,7 +363,7 @@ If both tables exist, traffic has to be allowed by both. Either app can leave it
 it stops, for example in Lockdown mode, and then the other one stays offline too. Nothing leaks, but
 the rules have to be removed by the app they belong to:
 
-- Mullvad's rules: turn off its Lockdown mode before stopping it.
+- Mullvad's rules: turn off its Lockdown mode before stopping it, as the app's explanation says.
   `krtek-daemon` logs a warning if it finds the table `mullvad` when it starts.
 - Krtek's rules: turn off its Lockdown mode before stopping it, or run `krtek-setup reset-firewall`.
 

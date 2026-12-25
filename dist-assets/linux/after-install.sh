@@ -11,8 +11,8 @@ WAS_RUNNING_MARKER="/run/krtek-daemon-was-running"
 if [[ ! -e "$MULLVAD_UNIT" || -e "$WAS_RUNNING_MARKER" ]]; then
     systemctl start krtek-daemon.service || echo "Failed to start krtek-daemon.service"
 else
-    echo "Mullvad VPN is installed, and only one of the two can run. To use Krtek, turn off"
-    echo "mullvad-daemon.service and start krtek-daemon.service."
+    echo "Mullvad VPN is installed, and only one of the two can run. To use Krtek, turn off Mullvad"
+    echo "VPN's Lockdown mode and mullvad-daemon.service, and start krtek-daemon.service."
 fi
 rm -f "$WAS_RUNNING_MARKER"
 systemctl enable "/usr/lib/systemd/system/krtek-early-boot-blocking.service"
