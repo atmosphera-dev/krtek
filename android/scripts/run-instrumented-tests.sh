@@ -39,6 +39,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# A system app that hangs while the device boots leaves an error dialog that keeps the input focus,
+# so no key press or window lookup reaches the tested app. Stop that app, and don't show new dialogs.
+close_not_responding_dialogs() {
+    local app
+    adb shell settings put global hide_error_dialogs 1
+    for _ in {1..10}; do
+        app=$(adb shell dumpsys window windows |
+            sed -nE 's/.*Application Not Responding: ([A-Za-z0-9_.]+).*/\1/p' | head -n 1)
+        if [[ -z $app ]]; then
+            return 0
+        fi
+        echo "Stopping $app, which is not responding"
+        adb shell am force-stop "$app"
+        sleep 1
+    done
+    echo "Error: $app keeps showing a not responding dialog"
+    return 1
+}
+
 while [[ "$#" -gt 0 ]]; do
     case $1 in
         --test-type)
@@ -252,6 +271,10 @@ adb uninstall "$PACKAGE_NAME" || echo "App package not installed"
 adb uninstall "$TEST_PACKAGE_NAME" || echo "Test package not installed"
 adb uninstall androidx.test.services || echo "Test services package not installed"
 adb uninstall androidx.test.orchestrator || echo "Test orchestrator package not installed"
+echo ""
+
+echo "### Close error dialogs of other apps ###"
+close_not_responding_dialogs
 echo ""
 
 echo "Starting instrumented tests of type: $TEST_TYPE"

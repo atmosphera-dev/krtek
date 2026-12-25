@@ -245,6 +245,10 @@ jobs:
         if: ${{ matrix.test-repeat != 0 }}
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
+      - name: Test the instrumented test script
+        if: ${{ matrix.test-repeat != 0 }}
+        run: python3 -B -m unittest discover -s android/scripts/tests -p test_instrumented_packages.py
+
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
         if: ${{ matrix.test-repeat != 0 }}
         with:
@@ -280,6 +284,9 @@ jobs:
           arch: x86_64
           # Without a profile the emulator screen is only 320x640.
           profile: pixel_7
+          # With the default 2 cores and 2.5 GB, system apps hang or get killed during boot.
+          cores: 4
+          ram-size: 4096M
           script: ./android/scripts/run-instrumented-tests-repeat.sh ${{ matrix.test-repeat }}
 
       - name: Upload instrumentation report (${{ matrix.test-type }})

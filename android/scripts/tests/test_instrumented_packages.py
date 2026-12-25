@@ -37,6 +37,11 @@ def main():
                 signal.pause()
         if args[0] == "shell" and "am instrument" in args[1]:
             print("OK (1 test)")
+        hung = Path(os.environ["HUNG_APP"])
+        if args[:3] == ["shell", "dumpsys", "window"] and hung.exists():
+            print(f"  Window #1 Window{{1a u0 Application Not Responding: {hung.read_text()}}}:")
+        if args[:3] == ["shell", "am", "force-stop"] and os.environ.get("HANGS_AGAIN") != "true":
+            hung.unlink()
     else:
         return 99  # No network tools may be used by these fixtures.
     return 0
@@ -77,6 +82,7 @@ class InstrumentedPackagesTest(unittest.TestCase):
         self.env.update(
             PATH=f"{self.bin}:{os.environ['PATH']}",
             CALL_LOG=str(self.log),
+            HUNG_APP=str(self.root / "hung-app"),
             APK_BASE_DIR=str(self.root / "apk inputs"),
             REPORT_DIR=str(self.report),
             AUTO_FETCH_TEST_HELPER_APKS="false",
@@ -173,6 +179,25 @@ class InstrumentedPackagesTest(unittest.TestCase):
                     self.assertIn("-e mullvad.test.benchmark.target.username synthetic-user", command)
                     self.assertIn("-e mullvad.test.benchmark.target.password synthetic-password", command)
                 self.assertFalse(any(call[0] == "curl" for call in calls))
+
+    def test_app_that_is_not_responding_is_stopped_before_the_tests(self):
+        self.fixtures()
+        Path(self.env["HUNG_APP"]).write_text("com.example.launcher")
+        result = self.run_runner()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.calls()
+        stop = calls.index(["adb", "shell", "am", "force-stop", "com.example.launcher"])
+        tests = next(i for i, call in enumerate(calls) if call[:2] == ["adb", "shell"] and "am instrument" in call[2])
+        self.assertLess(stop, tests)
+
+    def test_dialog_that_stays_fails_the_run_before_the_tests(self):
+        self.fixtures()
+        Path(self.env["HUNG_APP"]).write_text("com.example.launcher")
+        self.env["HANGS_AGAIN"] = "true"
+        result = self.run_runner()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("com.example.launcher keeps showing", result.stdout)
+        self.assertFalse(any("am instrument" in arg for call in self.calls() for arg in call))
 
     def test_wrong_application_id_in_either_apk_is_refused(self):
         for index in (0, 1):
