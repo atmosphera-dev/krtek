@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 
 import { hasBackButton } from '../../features/shell/utils';
@@ -79,7 +79,8 @@ export function BackAction(props: IBackActionProps) {
   }, [props.action, childrenBackAction]);
 
   // Every time the action or the disabled property changes the action needs to be reregistered.
-  useEffect((): (() => void) | void => {
+  // All of it happens before anything is drawn, so that a key never does what it did before.
+  useLayoutEffect((): (() => void) | void => {
     if (!props.disabled && backAction) {
       registerBackAction(backAction);
       return () => removeBackAction(backAction);
@@ -121,7 +122,7 @@ function BackActionTracker(props: IBackActionTracker) {
     props.registerBackAction(backActions.at(0));
   });
 
-  useEffect(() => registerBackActionEvent(backActions), [backActions]);
+  useLayoutEffect(() => registerBackActionEvent(backActions), [backActions]);
 
   return (
     <BackActionContext.Provider value={backActionContext}>
