@@ -14,6 +14,7 @@ import {
   CustomProxy,
   DaemonAppUpgradeEvent,
   DaemonEvent,
+  DeleteAccountResult,
   DeviceState,
   DisconnectSource,
   IAppVersionInfo,
@@ -322,6 +323,16 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> implements Pr
   public async logoutAccount(source: LogoutSource): Promise<void> {
     const prefixedSource = `desktop ${source}`;
     await this.callString(this.client.logoutAccount, prefixedSource);
+  }
+
+  public async deleteAccount(): Promise<DeleteAccountResult> {
+    try {
+      await this.callEmpty(this.client.deleteAccount);
+      return { type: 'success' };
+    } catch (e) {
+      const { code } = e as grpc.ServiceError;
+      return { type: 'error', error: code === grpc.status.UNAVAILABLE ? 'unreachable' : 'failed' };
+    }
   }
 
   // TODO: Custom tunnel configurations are not supported by the GUI.

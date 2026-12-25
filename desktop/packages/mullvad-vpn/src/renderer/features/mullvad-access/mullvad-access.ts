@@ -22,6 +22,7 @@ const loginRoutes: string[] = [RoutePath.login, RoutePath.tooManyDevices];
 const addTimeRoutes: string[] = [RoutePath.expired, RoutePath.redeemVoucher];
 const accountRoutes: string[] = [
   RoutePath.account,
+  RoutePath.deleteAccount,
   RoutePath.manageDevices,
   RoutePath.timeAdded,
   RoutePath.setupFinished,

@@ -2,6 +2,7 @@ import { closeToExpiry, hasExpired } from '../shared/account-expiry';
 import {
   AccountDataError,
   AccountNumber,
+  DeleteAccountResult,
   DeviceEvent,
   DeviceState,
   IAccountData,
@@ -75,6 +76,7 @@ export default class Account {
       async (number: AccountNumber) => (await this.login(number)) ?? undefined,
     );
     IpcMainEventChannel.account.handleLogout((source) => this.logout(source));
+    IpcMainEventChannel.account.handleDelete(() => this.deleteAccount());
     IpcMainEventChannel.account.handleGetWwwAuthToken(() => this.daemonRpc.getWwwAuthToken());
     IpcMainEventChannel.account.handleSubmitVoucher(async (voucherCode: string) => {
       const currentAccountNumber = this.getAccountNumber();
@@ -183,16 +185,29 @@ export default class Account {
   private async logout(source: LogoutSource): Promise<void> {
     try {
       await this.daemonRpc.logoutAccount(source);
-
-      this.delegate.closeNotificationsInCategory(SystemNotificationCategory.expiry);
-      this.expiryNotificationFrequencyScheduler.cancel();
-      this.firstExpiryNotificationScheduler.cancel();
+      this.cancelExpiryNotifications();
     } catch (e) {
       const error = e as Error;
       log.info(`Failed to logout: ${error.message}`);
 
       throw error;
     }
+  }
+
+  private async deleteAccount(): Promise<DeleteAccountResult> {
+    const result = await this.daemonRpc.deleteAccount();
+    if (result.type === 'success') {
+      this.cancelExpiryNotifications();
+    } else {
+      log.error(`Failed to delete the account: ${result.error}`);
+    }
+    return result;
+  }
+
+  private cancelExpiryNotifications() {
+    this.delegate.closeNotificationsInCategory(SystemNotificationCategory.expiry);
+    this.expiryNotificationFrequencyScheduler.cancel();
+    this.firstExpiryNotificationScheduler.cancel();
   }
 
   private handleAccountData(accountData?: IAccountData) {

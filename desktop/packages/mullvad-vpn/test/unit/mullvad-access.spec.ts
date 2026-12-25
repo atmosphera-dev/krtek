@@ -71,6 +71,7 @@ describe('Account navigation', () => {
             RoutePath.timeAdded,
             RoutePath.setupFinished,
             RoutePath.account,
+            RoutePath.deleteAccount,
             RoutePath.manageDevices,
           ] as RoutePath[]
         ).includes(route),
@@ -120,6 +121,7 @@ describe('Account navigation', () => {
   it('should close the account screens when the account is gone', () => {
     for (const route of [
       RoutePath.account,
+      RoutePath.deleteAccount,
       RoutePath.manageDevices,
       RoutePath.expired,
       RoutePath.redeemVoucher,

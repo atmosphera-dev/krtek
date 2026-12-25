@@ -9,6 +9,7 @@ export * from './changelog';
 export * from './connection-details';
 export * from './daita-settings';
 export * from './debug';
+export * from './delete-account';
 export * from './dns-check';
 export * from './edit-api-access';
 export * from './error';

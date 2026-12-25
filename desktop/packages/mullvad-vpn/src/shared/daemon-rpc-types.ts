@@ -562,6 +562,10 @@ export type VoucherResponse =
   | { type: 'success'; newExpiry: string; secondsAdded: number }
   | { type: 'invalid' | 'already_used' | 'error' };
 
+export type DeleteAccountResult =
+  | { type: 'success' }
+  | { type: 'error'; error: 'unreachable' | 'failed' };
+
 export interface SocksAuth {
   username: string;
   password: string;
