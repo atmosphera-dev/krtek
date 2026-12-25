@@ -11,7 +11,10 @@ describe('Material icons', () => {
       path.join(root, 'src/renderer/lib/krtek/MaterialIcon.tsx'),
       'utf8',
     );
-    const union = source.slice(source.indexOf('MaterialIconName ='), source.indexOf(';\n\ninterface'));
+    const union = source.slice(
+      source.indexOf('MaterialIconName ='),
+      source.indexOf(';\n\ninterface'),
+    );
     const names = [...union.matchAll(/'([a-z-]+)'/g)].map(([, name]) => `${name}.svg`);
     const files = fs.readdirSync(path.join(root, 'assets/icons/material'));
 
