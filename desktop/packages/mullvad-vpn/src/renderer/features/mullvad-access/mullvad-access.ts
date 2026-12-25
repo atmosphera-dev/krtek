@@ -38,9 +38,7 @@ export function getNextAccountRoute(
   loginState: LoginState,
   previousLoginState?: LoginState,
 ): RoutePath | undefined {
-  if (loginRoutes.includes(currentPath) && loginState.type === 'ok') {
-    return getRouteAfterLogin(loginState);
-  } else if (addTimeRoutes.includes(currentPath) && loginState.type === 'ok') {
+  if (addTimeRoutes.includes(currentPath) && loginState.type === 'ok') {
     return getNextAddTimeRoute(loginState);
   } else if (currentPath === RoutePath.main && isNewAccount(loginState, previousLoginState)) {
     // The user went back while the account was being created, and still has to save its number.
@@ -53,10 +51,12 @@ export function getNextAccountRoute(
 // The screen to show instead of one that the login state has nothing for. This also covers screens
 // that are still in the history from before.
 export function getRedirect(currentPath: string, loginState: LoginState): RoutePath | undefined {
-  if (loginState.type === 'ok') {
+  if (loginRoutes.includes(currentPath)) {
+    return loginState.type === 'ok'
+      ? getRouteAfterLogin(loginState)
+      : getLoginRedirect(currentPath, loginState);
+  } else if (loginState.type === 'ok') {
     return undefined;
-  } else if (loginRoutes.includes(currentPath)) {
-    return getLoginRedirect(currentPath, loginState);
   } else if (isAccountRoute(currentPath)) {
     // The account is gone, so there is nothing left to show on its screens.
     return RoutePath.main;

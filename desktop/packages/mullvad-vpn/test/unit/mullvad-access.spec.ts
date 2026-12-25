@@ -112,6 +112,9 @@ describe('Account navigation', () => {
     expect(getRedirect(RoutePath.login, tooManyDevices)).toBe(RoutePath.tooManyDevices);
     expect(getRedirect(RoutePath.login, loggedOut)).toBeUndefined();
     expect(getRedirect(RoutePath.settings, revoked)).toBeUndefined();
+    // The login may have succeeded while something else was open.
+    expect(getRedirect(RoutePath.login, loggedIn)).toBe(RoutePath.main);
+    expect(getRedirect(RoutePath.login, newAccount)).toBe(RoutePath.expired);
     for (const loginState of [loggedIn, expired, timeAdded, newAccount]) {
       expect(getRedirect(RoutePath.expired, loginState)).toBeUndefined();
       expect(getRedirect(RoutePath.account, loginState)).toBeUndefined();
