@@ -277,3 +277,61 @@ export const findLayoutProblems = (page: Page) =>
     }
     return [...problems];
   });
+
+interface FocusedControl {
+  description: string;
+  inPage: boolean;
+  outlined: boolean;
+  onScreen: boolean;
+}
+
+const getFocusedControl = (page: Page): Promise<FocusedControl> =>
+  page.evaluate(() => {
+    const element = document.activeElement ?? document.body;
+    const column = document.querySelector('[data-testid="page-column"]')!;
+    const { top, bottom } = column.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+
+    // A field in a form is outlined together with its label.
+    const outlined = [element, element.closest('label')].some((candidate) => {
+      if (!candidate) {
+        return false;
+      }
+      const style = getComputedStyle(candidate);
+      const transparent = /, 0\)$/.test(style.outlineColor);
+      return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 && !transparent;
+    });
+
+    return {
+      description: `<${element.tagName.toLowerCase()}> "${
+        element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 40)
+      }"`,
+      inPage: column.contains(element),
+      outlined,
+      onScreen: box.bottom > top && box.top < bottom,
+    };
+  });
+
+// Goes through the page with the Tab key only. Returns what can be reached and what is wrong with it.
+export const walkWithKeyboard = async (page: Page, maxControls = 80) => {
+  const reached: string[] = [];
+  const problems: string[] = [];
+
+  for (let i = 0; i < maxControls; i++) {
+    await page.keyboard.press('Tab');
+    const { description, inPage, outlined, onScreen } = await getFocusedControl(page);
+    if (inPage) {
+      reached.push(description);
+      if (!outlined) {
+        problems.push(`${description} doesn't show that it is focused`);
+      }
+      if (!onScreen) {
+        problems.push(`${description} is focused but not on the screen`);
+      }
+    } else if (reached.length > 0) {
+      break;
+    }
+  }
+
+  return { reached, problems };
+};

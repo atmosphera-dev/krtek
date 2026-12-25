@@ -4,13 +4,19 @@ import path from 'path';
 import { Page } from 'playwright';
 
 import { getDefaultSettings } from '../../../../src/main/default-settings';
-import { ISettings } from '../../../../src/shared/daemon-rpc-types';
+import { ISettings, Ownership } from '../../../../src/shared/daemon-rpc-types';
 import { RoutePath } from '../../../../src/shared/routes';
 import { defaultWindowSize, minWindowSize } from '../../../../src/shared/window-size';
 import { RoutesObjectModel } from '../../route-object-models';
 import { createHelpers, MainLayoutHelpers } from '../main-layout/helpers';
 import { MockedTestUtils, startMockedApp } from '../mocked-utils';
-import { createScreens, devices, findLayoutProblems, Screen } from './helpers';
+import {
+  createScreens,
+  devices,
+  findLayoutProblems,
+  Screen,
+  walkWithKeyboard,
+} from './helpers';
 
 // Mullvad's screens in the right column. Set CAPTURE_DIR to also save a picture of each of them.
 
@@ -82,6 +88,108 @@ test.describe('Inherited screens', () => {
       expect(problems).toEqual({});
     });
   }
+
+  test('Should be usable with only the keyboard', async () => {
+    test.setTimeout(180_000);
+    await helpers.setWindowSize(minWindowSize);
+
+    const problems: Record<string, string[]> = {};
+    for (const screen of screens) {
+      await screen.open();
+      const { reached, problems: found } = await walkWithKeyboard(page);
+      // The changelog is only text.
+      if (reached.length === 0 && screen.name !== 'changelog') {
+        found.push('no control can be reached');
+      }
+      if (found.length > 0) {
+        problems[screen.name] = found;
+      }
+      await routes.vpnSettings.goBackToRoute(RoutePath.main);
+    }
+
+    expect(problems).toEqual({});
+  });
+});
+
+test.describe('Inherited screens with settings', () => {
+  test.beforeAll(startup);
+
+  test.afterAll(async () => {
+    await util?.closePage();
+  });
+
+  test.afterEach(async () => {
+    await routes.vpnSettings.goBackToRoute(RoutePath.main);
+  });
+
+  const open = async (name: string) => {
+    await screens.find((screen) => screen.name === name)!.open();
+  };
+
+  const longName = 'A name that is much longer than it needs to be, but still allowed';
+
+  const expectToFit = async (name: string) => {
+    for (const { name: sizeName, size } of windowSizes) {
+      await helpers.setWindowSize(size);
+      await helpers.waitForTransitions();
+      await capture(`${sizeName}-${name}`);
+      expect(await findLayoutProblems(page), `${name} at ${sizeName}`).toEqual([]);
+    }
+  };
+
+  test('Should fit locations with lists, filters and multihop', async () => {
+    const settings = getDefaultSettings();
+    if ('normal' in settings.relaySettings) {
+      settings.relaySettings.normal.ownership = Ownership.mullvadOwned;
+      settings.relaySettings.normal.providers = ['mullvad'];
+      settings.relaySettings.normal.wireguardConstraints.multihop = 'always';
+    }
+    settings.customLists = [
+      { id: '1', name: longName.slice(0, 30), locations: [{ country: 'se' }] },
+      { id: '2', name: 'Empty list', locations: [] },
+    ];
+    settings.recents = { entries: [], exits: [{ country: 'se', city: 'got' }] };
+    await setSettings(settings);
+
+    await open('select-location');
+    await routes.selectLocation.toggleAccordion('Sweden');
+    await routes.selectLocation.toggleAccordion('Gothenburg');
+    await expectToFit('select-location-expanded');
+  });
+
+  test('Should fit custom DNS servers and content blockers', async () => {
+    const settings = getDefaultSettings();
+    settings.tunnelOptions.dns.state = 'custom';
+    settings.tunnelOptions.dns.customOptions.addresses = ['192.0.2.53', '2001:db8:1234:5678::5353'];
+    await setSettings(settings);
+
+    await open('vpn-settings');
+    await page.getByText('DNS content blockers', { exact: true }).scrollIntoViewIfNeeded();
+    await page.getByText('Use custom DNS server', { exact: true }).last().scrollIntoViewIfNeeded();
+    await expect(page.getByText('2001:db8:1234:5678::5353').first()).toBeVisible();
+    await expectToFit('vpn-settings-custom-dns');
+  });
+
+  test('Should fit an open menu and a long name of an API access method', async () => {
+    const settings = getDefaultSettings();
+    settings.apiAccessMethods.custom = [
+      {
+        id: '1',
+        name: longName,
+        enabled: true,
+        type: 'socks5-remote',
+        ip: '192.0.2.1',
+        port: 1080,
+      },
+    ];
+    await setSettings(settings);
+
+    await open('api-access');
+    await page.getByTestId('access-method').first().getByRole('button').last().click();
+    await expect(page.getByRole('button', { name: 'Test', exact: true })).toBeVisible();
+    await expectToFit('api-access-menu');
+    await page.keyboard.press('Escape');
+  });
 });
 
 test.describe('Inherited screens stay in place', () => {
