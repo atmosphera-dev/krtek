@@ -474,8 +474,12 @@ fn home_policy_commit_restarts_only_for_the_enabled_tunnel_and_its_resolver() {
         rules: vec![rule.clone()],
         ..enabled(1)
     };
+    // Same tunnel as the step before it, so only validity can restart it.
     let invalid_rule = {
-        let mut policy = unrelated_rule.clone();
+        let mut policy = LocalNetworkAccess {
+            rules: vec![rule.clone()],
+            ..enabled(2)
+        };
         policy.rules[0].cidrs.clear();
         assert!(policy.validate().is_err());
         policy
@@ -713,6 +717,31 @@ fn home_policy_pending_wifi_name_keeps_a_pause() {
         assert_eq!(harness.effects_of(|| harness.select(next)), RESTART);
         assert_eq!(harness.decision(), HomeConditionDecision::Allow);
     }
+}
+
+/// A matching range is enough for "only on match", whatever the name turns out
+/// to be.
+#[test]
+fn home_policy_range_match_resumes_while_the_wifi_name_is_pending() {
+    let harness = Harness::new();
+    harness.commit(&conditional(
+        HomeConditionMode::ConnectOnlyOnMatch,
+        true,
+        true,
+    ));
+    harness.sample(inventory(Some("cafe")));
+    harness.select(wifi(HOME_WIFI));
+    harness.witness(inventory(Some("cafe")));
+    assert_eq!(
+        harness.decision(),
+        HomeConditionDecision::Pause(HomePauseReason::NoMatch)
+    );
+    harness.install_carrier();
+    assert_eq!(
+        harness.effects_of(|| harness.select(selected(HOME_WIFI, WIFI, "10.4.1.2"))),
+        RESTART
+    );
+    assert_eq!(harness.decision(), HomeConditionDecision::Allow);
 }
 
 /// Today's behavior in three corners that look surprising. Kept as they are.
