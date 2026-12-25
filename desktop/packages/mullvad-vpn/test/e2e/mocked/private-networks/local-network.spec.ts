@@ -283,19 +283,19 @@ test.describe('Local network sharing', () => {
 
     await rules().first().getByRole('button', { name: 'Edit' }).click();
     await field('Name').fill('Den');
-    const ways = [
-      () => page.getByTestId('back-button').click(),
-      () => page.keyboard.press('Escape'),
-      () => button('Cancel').click(),
-      () => page.getByTestId('settings-button').click(),
-      () => page.getByTestId('account-button').click(),
+    const ways: Array<[string, () => Promise<void>]> = [
+      ['Back', () => page.getByTestId('back-button').click()],
+      ['Escape', () => page.keyboard.press('Escape')],
+      ['Cancel', () => button('Cancel').click()],
+      ['gear', () => page.getByTestId('settings-button').click()],
+      ['account', () => page.getByTestId('account-button').click()],
     ];
-    for (const leave of ways) {
+    for (const [name, leave] of ways) {
       await leave();
-      await expect(dialog()).toContainText('Discard changes?');
+      await expect(dialog(), name).toContainText('Discard changes?');
       await button('Keep editing').click();
-      await expect(dialog()).toBeHidden();
-      await expect(field('Name')).toHaveValue('Den');
+      await expect(dialog(), name).toBeHidden();
+      await expect(field('Name'), name).toHaveValue('Den');
     }
 
     await page.getByTestId('settings-button').click();
