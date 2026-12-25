@@ -1,7 +1,7 @@
 import { expect, Locator, test } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
-import { Page } from 'playwright';
+import { ElectronApplication, Page } from 'playwright';
 
 import { getDefaultSettings } from '../../../../src/main/default-settings';
 import { ISettings, Ownership } from '../../../../src/shared/daemon-rpc-types';
@@ -21,6 +21,7 @@ const windowSizes = [
   { name: '640x480', size: minWindowSize },
 ];
 
+let app: ElectronApplication;
 let page: Page;
 let util: MockedTestUtils;
 let routes: RoutesObjectModel;
@@ -28,7 +29,6 @@ let helpers: MainLayoutHelpers;
 let screens: Screen[];
 
 const startup = async () => {
-  let app;
   ({ app, page, util } = await startMockedApp());
   routes = new RoutesObjectModel(page, util);
   helpers = createHelpers(app, page, util);
@@ -309,6 +309,46 @@ test.describe('Inherited screens stay in place', () => {
     await expect(page.getByText('Please enter a valid IPv4 or IPv6 address.')).toBeVisible();
     expect([await getTop(add), await getTop(port)]).toEqual(tops);
     await capture('640x480-api-access-add-error');
+  });
+
+  test('Should keep the buttons in place when the test of an API method fails', async () => {
+    type FailTest = { failTest: () => void };
+    await app.evaluate(({ ipcMain }, event) => {
+      ipcMain.removeHandler(event);
+      ipcMain.handle(event, () => {
+        return new Promise((resolve) => {
+          (globalThis as unknown as FailTest).failTest = () =>
+            resolve({ type: 'success', value: false });
+        });
+      });
+    }, util.ipc.settings.testCustomApiAccessMethod.eventKey);
+
+    await open('api-access-add');
+    await page.getByPlaceholder('Enter name').fill('Test');
+    await page.getByPlaceholder('Enter IP').fill('192.0.2.1');
+    await page.getByPlaceholder('Enter port').fill('443');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+
+    const dialog = page.getByRole('dialog');
+    const cancel = dialog.getByRole('button', { name: 'Cancel' });
+    const save = dialog.getByRole('button', { name: 'Save' });
+    await expect(dialog.getByText('Testing method...')).toBeVisible();
+    await expect(save).toBeDisabled();
+    await helpers.waitForTransitions();
+    const places = [await cancel.boundingBox(), await save.boundingBox()];
+    await cancel.focus();
+    await capture('640x480-api-access-testing');
+
+    await app.evaluate(() => (globalThis as unknown as FailTest).failTest());
+    await expect(dialog.getByText('API unreachable, add anyway?')).toBeVisible();
+    await expect(save).toBeEnabled();
+    await expect(cancel).toBeFocused();
+    await helpers.waitForTransitions();
+    expect([await cancel.boundingBox(), await save.boundingBox()]).toEqual(places);
+    await capture('640x480-api-access-unreachable');
+
+    await cancel.click();
+    await expect(dialog).not.toBeVisible();
   });
 
   test('Should keep the buttons for adding time in place', async () => {

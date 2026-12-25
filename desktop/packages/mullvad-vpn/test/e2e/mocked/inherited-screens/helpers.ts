@@ -1,4 +1,4 @@
-import { Page } from 'playwright';
+import { JSHandle, Page } from 'playwright';
 
 import { ILinuxSplitTunnelingApplication } from '../../../../src/shared/application-types';
 import { IDevice } from '../../../../src/shared/daemon-rpc-types';
@@ -293,11 +293,16 @@ interface FocusedControl {
   inPage: boolean;
   outlined: boolean;
   onScreen: boolean;
+  // Had the focus before in this walk.
+  repeated: boolean;
 }
 
-const getFocusedControl = (page: Page): Promise<FocusedControl> =>
-  page.evaluate(() => {
+// `visited` keeps the elements themselves, because two controls can have the same name.
+const getFocusedControl = (page: Page, visited: JSHandle<Set<Element>>): Promise<FocusedControl> =>
+  page.evaluate((visited) => {
     const element = document.activeElement ?? document.body;
+    const repeated = visited.has(element);
+    visited.add(element);
     const column = document.querySelector('[data-testid="page-column"]')!;
     const { top, bottom } = column.getBoundingClientRect();
     const box = element.getBoundingClientRect();
@@ -319,8 +324,9 @@ const getFocusedControl = (page: Page): Promise<FocusedControl> =>
       inPage: column.contains(element),
       outlined,
       onScreen: box.bottom > top && box.top < bottom,
+      repeated,
     };
-  });
+  }, visited);
 
 // Goes through the page with the Tab key only. Returns what can be reached and what is wrong with it.
 export const walkWithKeyboard = async (
@@ -330,12 +336,21 @@ export const walkWithKeyboard = async (
 ) => {
   const reached: string[] = [];
   const problems: string[] = [];
+  const visited = await page.evaluateHandle(() => new Set<Element>());
+  let left = false;
 
   for (let i = 0; i < maxControls; i++) {
     await page.keyboard.press('Tab');
     await waitForTransitions();
-    const { description, inPage, outlined, onScreen } = await getFocusedControl(page);
+    const { description, inPage, outlined, onScreen, repeated } = await getFocusedControl(
+      page,
+      visited,
+    );
     if (inPage) {
+      if (repeated) {
+        problems.push(`the focus goes back to ${description} and never leaves the page`);
+        break;
+      }
       reached.push(description);
       if (!outlined) {
         problems.push(`${description} doesn't show that it is focused`);
@@ -344,8 +359,14 @@ export const walkWithKeyboard = async (
         problems.push(`${description} is focused but not on the screen`);
       }
     } else if (reached.length > 0) {
+      left = true;
       break;
     }
+  }
+
+  await visited.dispose();
+  if (reached.length > 0 && !left && problems.length === 0) {
+    problems.push(`the focus is still in the page after ${maxControls} controls`);
   }
 
   return { reached, problems };
