@@ -6,7 +6,7 @@ import net.mullvad.mullvadvpn.lib.ui.tag.SERVER_IP_OVERRIDES_TEXT_INPUT_TEST_TAG
 import net.mullvad.mullvadvpn.test.common.extension.findObjectWithTimeout
 
 class ImportViaTextPage internal constructor() : Page() {
-    private val importViaTextSelector = By.text("Import via text")
+    private val importViaTextSelector = By.text("Import overrides by text")
 
     override fun assertIsDisplayed() {
         uiDevice.findObjectWithTimeout(importViaTextSelector)
