@@ -212,7 +212,7 @@ private fun HomeDocumentInput(
     HomeEditorLayout(
         modifier,
         R.string.home_tunnel_document,
-        R.string.local_access_retry,
+        R.string.try_again,
         editor.failure?.message(),
         editor.failure != null && !editor.previewLoading,
         true,

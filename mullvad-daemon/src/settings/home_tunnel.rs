@@ -71,6 +71,7 @@ pub(crate) fn into_runtime(
         configured_mtu: profile.mtu,
         route_through_mullvad: profile.route_through_mullvad,
         assigned: parts.assigned,
+        amnezia: None,
     }
 }
 

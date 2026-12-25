@@ -30,6 +30,7 @@ Line wrap the file at 100 chars.                                              Th
 - Require the post-quantum X25519MLKEM768 key exchange for TLS connections to the Mullvad API.
 - Disable TLS session tickets to reduce the ability to track clients over time.
 - Replace grpc-java with wire as grpc library.
+- Show in green that WireGuard is paused, and why.
 
 ### Removed
 - Remove the initial privacy consent screen. The app now shows the Login Screen on first start.
@@ -43,6 +44,9 @@ Line wrap the file at 100 chars.                                              Th
 - Keep an unsaved note when changing the app icon. The icon now changes once the note is
   saved or discarded.
 - Make Previous and Next change the quote from the first day in the Quote of the Day disguise.
+- Offer "Try again" instead of "Allow access" when a WireGuard file cannot be read.
+- Always keep an app icon in the launcher when the change to another icon is interrupted. If the
+  icon is already missing, it comes back as Krtek after this update.
 
 
 ## [android/0.1.0] - 2026-12-18
