@@ -9,10 +9,10 @@ license.workspace = true
 [dependencies]
 ipnetwork = { workspace = true }
 mullvad-types = { path = "../mullvad-types" }
+uuid = { version = "1.4.1", features = ["v4"] }
 
 [dev-dependencies]
 serde_json = { workspace = true }
-uuid = "1.4.1"
 
 [lints]
 workspace = true

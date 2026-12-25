@@ -1,11 +1,12 @@
 //! Credential custody for the daemon's single settings owner.
 
 use super::{Error, MadeChanges, SettingsPersister};
+use krtek_private_paths::import_candidate;
+#[cfg(any(target_os = "android", test))]
+use krtek_private_paths::{DeletionRefusal, deletable_profile};
 pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
 use mullvad_types::settings::local_network_access::{
-    LocalNetworkAccess, PolicyError as LocalPolicyError,
-    home_tunnel::HomeTunnel,
-    split_dns::{SplitDnsPolicy, SplitDnsPolicyError, TunnelDnsAssociation},
+    LocalNetworkAccess, home_tunnel::HomeTunnel, split_dns::SplitDnsPolicy,
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -124,50 +125,14 @@ pub enum DeleteError {
     Vault(#[from] Unavailable),
 }
 
-/// A current CAS holder can edit the switch, routes and conditions, not replace an import.
-pub(super) fn allows_policy_update(
-    current: &[HomeTunnel],
-    next: &[HomeTunnel],
-    compared: bool,
-) -> bool {
-    if current == next {
-        return true;
-    }
-    match (current, next) {
-        ([current], [next]) if compared => {
-            let mut editable = current.clone();
-            editable.enabled = next.enabled;
-            editable.route_through_mullvad = next.route_through_mullvad;
-            editable.routed_prefixes.clone_from(&next.routed_prefixes);
-            editable.conditions.clone_from(&next.conditions);
-            editable == *next
+#[cfg(any(target_os = "android", test))]
+impl From<DeletionRefusal> for DeleteError {
+    fn from(refusal: DeletionRefusal) -> Self {
+        match refusal {
+            DeletionRefusal::Conflict => Self::Conflict,
+            DeletionRefusal::SplitDnsInUse => Self::SplitDnsInUse,
         }
-        _ => false,
     }
-}
-
-fn validate_import_candidate(
-    current: &LocalNetworkAccess,
-    mut profile: HomeTunnel,
-    split_dns: Option<SplitDnsPolicy>,
-) -> Result<LocalNetworkAccess, LocalPolicyError> {
-    // Replacing the one profile must not orphan policy references to its ID.
-    if let Some(existing) = current.home_tunnels.first() {
-        profile.id = existing.id;
-    }
-    let mut next = current.clone();
-    if let Some(mut dns) = split_dns {
-        dns.enabled = true;
-        dns.home_tunnel = Some(TunnelDnsAssociation {
-            profile_id: Some(profile.id),
-        });
-        dns.normalize_suffixes()
-            .map_err(|_| SplitDnsPolicyError::InvalidDomain)?;
-        next.split_dns = dns;
-    }
-    next.home_tunnels = vec![profile];
-    next.validate()?;
-    Ok(next)
 }
 
 impl SettingsPersister {
@@ -181,13 +146,10 @@ impl SettingsPersister {
         expected: &LocalNetworkAccess,
         split_dns: Option<SplitDnsPolicy>,
     ) -> Result<MadeChanges, Error> {
-        let current = &self.settings.local_network_access;
-        if expected != current {
-            return Err(Error::UpdateFailed(Box::new(LocalPolicyError::Conflict)));
-        }
         profile.id = Uuid::new_v4();
         profile.secret_ref = Uuid::new_v4();
-        let next = validate_import_candidate(current, profile, split_dns)
+        let current = &self.settings.local_network_access;
+        let next = import_candidate(current, expected, profile, split_dns)
             .map_err(|err| Error::UpdateFailed(Box::new(err)))?;
         let reference = CredentialRef::from(&next.home_tunnels[0]);
         vault
@@ -231,17 +193,7 @@ impl SettingsPersister {
         vault: &dyn Vault,
         expected: &LocalNetworkAccess,
     ) -> Result<(), DeleteError> {
-        let current = &self.settings.local_network_access;
-        let [profile] = current.home_tunnels.as_slice() else {
-            return Err(DeleteError::Conflict);
-        };
-        if current != expected {
-            return Err(DeleteError::Conflict);
-        }
-        if current.split_dns.enabled && current.split_dns.home_tunnel.is_some() {
-            return Err(DeleteError::SplitDnsInUse);
-        }
-        let id = profile.id;
+        let id = deletable_profile(&self.settings.local_network_access, expected)?;
         self.finish_home_retirement(vault).await?;
         #[cfg(windows)]
         replace_home_file_durably(&self.home_retirement_path(), id.as_bytes().to_vec()).await?;
@@ -401,7 +353,9 @@ async fn replace_home_file_durably(path: &std::path::Path, bytes: Vec<u8>) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mullvad_types::settings::local_network_access::LocalBypassRule;
+    use mullvad_types::settings::local_network_access::{
+        LocalBypassRule, PolicyError as LocalPolicyError, split_dns::TunnelDnsAssociation,
+    };
     use std::{
         collections::HashMap,
         sync::{
@@ -454,26 +408,6 @@ mod tests {
                 .retain(|key, _| key.profile != profile);
             Ok(())
         }
-    }
-
-    #[test]
-    fn conditions_are_editable_only_with_the_whole_policy_comparison() {
-        let current = profile();
-        let mut changed = current.clone();
-        changed.conditions.enabled = true;
-        changed.conditions.cidrs = vec!["192.168.8.0/24".parse().unwrap()];
-        assert!(!allows_policy_update(
-            std::slice::from_ref(&current),
-            std::slice::from_ref(&changed),
-            false,
-        ));
-        assert!(allows_policy_update(
-            std::slice::from_ref(&current),
-            std::slice::from_ref(&changed),
-            true,
-        ));
-        changed.secret_ref = Uuid::new_v4();
-        assert!(!allows_policy_update(&[current], &[changed], true));
     }
 
     fn profile() -> HomeTunnel {
