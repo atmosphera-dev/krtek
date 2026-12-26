@@ -10,6 +10,7 @@ license.workspace = true
 base64 = "0.22.0"
 ipnetwork = { workspace = true }
 mullvad-types = { path = "../mullvad-types" }
+talpid-types = { path = "../talpid-types" }
 thiserror = { workspace = true }
 uuid = { version = "1.4.1", features = ["v4"] }
 zeroize = { workspace = true }

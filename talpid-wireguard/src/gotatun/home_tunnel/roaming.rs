@@ -438,11 +438,11 @@ impl<P: Platform> Worker<P> {
         let endpoint = SocketAddr::new(address, self.config.endpoint_port);
         let (mtu, assigned) = self.config.nested_limits(carrier.mtu, address.is_ipv6())?;
         let config = self.config.resolved(endpoint, assigned, mtu);
+        let transport = self.owner.acquire(&self.broker, admission, &config)?;
         let socket = self
             .broker
-            .open_managed_udp(&carrier.context, endpoint)
+            .open_managed_udp(&carrier.context, &transport.control.0, endpoint)
             .ok()?;
-        let transport = self.owner.acquire(&self.broker, admission, &config)?;
         HomeDevice::start_inner(
             &self.broker,
             transport,

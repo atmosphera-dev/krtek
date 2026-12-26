@@ -14,7 +14,7 @@ pub fn replace_policy(
     if expected.is_some_and(|expected| expected != current) {
         return Err(PolicyError::Conflict);
     }
-    next.normalize()?;
+    next.normalize_replacement(current)?;
     if !allows_policy_update(
         &current.home_tunnels,
         &next.home_tunnels,
@@ -125,6 +125,7 @@ pub fn deletable_profile(
 mod tests {
     use super::*;
     use crate::fixtures::home_profile;
+    use mullvad_types::settings::local_network_access::home_tunnel::HomeAmnezia;
 
     fn with_tunnel() -> LocalNetworkAccess {
         LocalNetworkAccess {
@@ -159,6 +160,86 @@ mod tests {
         ));
         changed.secret_ref = Uuid::new_v4();
         assert!(!allows_policy_update(&[current], &[changed], true));
+    }
+
+    #[test]
+    fn policy_edits_cannot_add_change_or_remove_amnezia_settings() {
+        let with = |parameters: &str, header_protection| {
+            let mut policy = with_tunnel();
+            policy.home_tunnels[0].amnezia = Some(HomeAmnezia {
+                parameters: parameters.into(),
+                header_protection,
+            });
+            policy
+        };
+        let plain = with_tunnel();
+        let saved = with("S1 = 12\nS2 = 12\nS3 = 12\nS4 = 12\n", false);
+        let other = with("S1 = 13\nS2 = 12\nS3 = 12\nS4 = 12\n", false);
+        let with_key = with("S1 = 12\nS2 = 12\nS3 = 12\nS4 = 12\n", true);
+        for (current, next) in [
+            (&plain, &saved),
+            (&saved, &plain),
+            (&saved, &other),
+            (&saved, &with_key),
+        ] {
+            assert_eq!(
+                replace_policy(current, next.clone(), Some(current)),
+                Err(home_tunnel::PolicyError::CredentialOwnerRequired.into())
+            );
+        }
+
+        let mut on = saved.clone();
+        on.home_tunnels[0].enabled = true;
+        let next = replace_policy(&saved, on.clone(), Some(&saved)).unwrap();
+        assert_eq!(next, on);
+        let imported = plain.home_tunnels[0].clone();
+        let next = import_candidate(&saved, &saved, imported, None).unwrap();
+        assert_eq!(next.home_tunnels[0].amnezia, None);
+    }
+
+    #[test]
+    fn a_tunnel_with_unreadable_settings_can_only_be_left_off() {
+        let mut saved = with_tunnel();
+        saved.home_tunnels[0].enabled = true;
+        saved.home_tunnels[0].amnezia = Some(HomeAmnezia {
+            parameters: "Later = 1".into(),
+            header_protection: false,
+        });
+        let mut off = saved.clone();
+        off.home_tunnels[0].enabled = false;
+        assert_eq!(
+            replace_policy(&saved, off.clone(), Some(&saved)),
+            Ok(off.clone())
+        );
+        let mut rules_changed = off.clone();
+        rules_changed.enabled = true;
+        for expected in [Some(&off), None] {
+            assert_eq!(
+                replace_policy(&off, rules_changed.clone(), expected),
+                Ok(rules_changed.clone())
+            );
+        }
+
+        for current in [&saved, &off] {
+            let mut on = saved.clone();
+            on.enabled = true;
+            assert_eq!(
+                replace_policy(current, on, Some(current)),
+                Err(home_tunnel::PolicyError::InvalidAmnezia.into())
+            );
+        }
+        let mut other = off.clone();
+        other.home_tunnels[0].amnezia.as_mut().unwrap().parameters = "Later = 2".into();
+        assert_eq!(
+            replace_policy(&off, other, Some(&off)),
+            Err(home_tunnel::PolicyError::InvalidAmnezia.into())
+        );
+        let mut second_fault = off.clone();
+        second_fault.home_tunnels[0].routed_prefixes = vec!["::/0".parse().unwrap()];
+        assert_eq!(
+            replace_policy(&off, second_fault, Some(&off)),
+            Err(home_tunnel::PolicyError::InvalidRoute.into())
+        );
     }
 
     #[test]

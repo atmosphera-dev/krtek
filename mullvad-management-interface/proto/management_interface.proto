@@ -701,6 +701,14 @@ message HomeTunnel {
   string secret_ref = 12;
   bool route_through_mullvad = 13;
   HomeConditions conditions = 14 [ (redacted) = true ];
+  // Absent for a plain WireGuard tunnel. Clients return it unchanged.
+  HomeAmnezia amnezia = 15 [ (redacted) = true ];
+}
+
+// The header protection key itself never leaves the daemon.
+message HomeAmnezia {
+  string parameters = 1 [ (redacted) = true ];
+  bool header_protection = 2 [ (redacted) = true ];
 }
 
 message HomeConditions {

@@ -5,9 +5,12 @@
 #
 # Run only inside the assigned test guest, with passwordless sudo and a disk-backed TMPDIR.
 # AMNEZIAWG_GO is a build of github.com/amnezia-vpn/amneziawg-go, tag v3.1.20261221.
-# CASE is one of 1-6, 7a, 7b, 8 and 10; amneziawg_peer.py describes them.
+# CASE is one of 1-6, 7a, 7b, 8 and 10-13; amneziawg_peer.py describes them.
 # The server runs in its own network namespace with throwaway keys. COMMAND finds it through
 # the KRTEK_AWG_* variables and must run exactly one test. OUT receives the capture and logs.
+# In cases 11-13 the client's settings are a configuration file, KRTEK_AWG_CONFIG. COMMAND must
+# run two tests: import_amneziawg_reference_config, which reads that file and writes what it
+# saved to KRTEK_AWG_IMPORTED, and then the usual one, which connects with it.
 set -euo pipefail
 
 : "${TMPDIR:?Set TMPDIR inside the assigned guest workspace}"
@@ -92,11 +95,15 @@ end_capture() {
 
 (
     umask 077
-    for name in server client header other; do wg genkey >"$scratch/$name.key"; done
+    for name in server client header other psk; do wg genkey >"$scratch/$name.key"; done
     for name in server client; do wg pubkey <"$scratch/$name.key" >"$scratch/$name.pub"; done
 )
 client_header=$scratch/header.key
 if [[ $case_id == 7a ]]; then client_header=$scratch/other.key; fi
+expected_tests=1
+case $case_id in
+    11 | 12 | 13) expected_tests=2 ;;
+esac
 case $case_id in
     3) mtu=1380 ;;
     10) mtu=1288 ;;
@@ -120,7 +127,8 @@ in_namespace env LOG_LEVEL=verbose "${run[@]}" "$server" -f awg0 >"$out/server.l
 services+=($!)
 wait_until "the server's UAPI socket" sudo -n test -S /var/run/amneziawg/awg0.sock
 sudo -n python3 "$peer" configure "$case_id" --private-key "$scratch/server.key" \
-    --client-public-key "$scratch/client.pub" --header-key "$scratch/header.key"
+    --client-public-key "$scratch/client.pub" --header-key "$scratch/header.key" \
+    --preshared-key "$scratch/psk.key"
 sudo -n ip -n "$namespace" address add 203.0.113.20/32 dev awg0
 sudo -n ip -n "$namespace" address add 2001:db8:240::20/128 dev awg0 nodad
 sudo -n ip -n "$namespace" link set awg0 mtu "$mtu" up
@@ -147,11 +155,17 @@ KRTEK_AWG_CLIENT_KEY=$(<"$scratch/client.key")
 KRTEK_AWG_SERVER_PUBLIC_KEY=$(<"$scratch/server.pub")
 KRTEK_AWG_HEADER_KEY=$(<"$client_header")
 export KRTEK_AWG_CLIENT_KEY KRTEK_AWG_SERVER_PUBLIC_KEY KRTEK_AWG_HEADER_KEY
+if [[ $expected_tests == 2 ]]; then
+    export KRTEK_AWG_CONFIG=$scratch/client.conf KRTEK_AWG_IMPORTED=$scratch/imported.txt
+    python3 "$peer" client-config "$case_id" --client-key "$scratch/client.key" \
+        --server-public-key "$scratch/server.pub" --header-key "$scratch/header.key" \
+        --preshared-key "$scratch/psk.key" --endpoint "$KRTEK_AWG_ENDPOINT" >"$KRTEK_AWG_CONFIG"
+fi
 "$@" 2>&1 | tee "$out/test.log"
 
 # A filter that matches no test also exits with 0.
-if [[ $(grep -c '^test result: ok\. 1 passed; 0 failed' "$out/test.log") != 1 ]]; then
-    echo "case $case_id: the command did not run exactly one test" >&2
+if [[ $(grep -c '^test result: ok\. 1 passed; 0 failed' "$out/test.log") != "$expected_tests" ]]; then
+    echo "case $case_id: the command did not run exactly $expected_tests test(s)" >&2
     exit 1
 fi
 require_server

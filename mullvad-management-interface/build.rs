@@ -10,6 +10,7 @@ fn main() {
             ".mullvad_daemon.management_interface.HomeImportDraft",
             ".mullvad_daemon.management_interface.HomeImportRoutes",
             ".mullvad_daemon.management_interface.HomeConditions",
+            ".mullvad_daemon.management_interface.HomeAmnezia",
             ".mullvad_daemon.management_interface.HomeConditionNetwork",
             ".mullvad_daemon.management_interface.HomeConditionPause",
             ".mullvad_daemon.management_interface.HomeConditionPause.reason",

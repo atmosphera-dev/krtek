@@ -439,6 +439,9 @@ Home is a separate WireGuard target. Its default transport uses a protected,
 physical-network-bound UDP socket. "Route through Mullvad" instead sends outer
 UDP and endpoint DNS through the exact Mullvad attempt admitted by the Connected
 state. Without that admission, Home waits and never falls back to Direct.
+One permission covers each outer datagram up to its hand-over to Mullvad's device.
+Retiring either the Home or the Mullvad attempt revokes it under the broker lock,
+so sends in progress and queued datagrams or fragments stop with the attempt.
 Only selected non-default peer prefixes can be routed to Home; disabling it or
 losing its attempt does not send those ranges to Mullvad or the physical network.
 Eligible Local rules still take precedence.
@@ -778,6 +781,14 @@ the exact displayed policy for compare-and-set; Android waits for persisted
 readback. Deletion refuses an enabled split DNS policy that selects the tunnel.
 The daemon revokes admission when it publishes the removal and retires the
 profile's sealed credentials through its restart-recoverable deletion journal.
+
+An import can also be AmneziaWG, versions 1.0 to 3.1. Its parameters are saved with
+the tunnel as text, and its header protection key is sealed with the other keys. If
+either cannot be read, or they do not match, the tunnel does not start. It never falls
+back to plain WireGuard. Only another import can change these settings. A policy with
+parameters that cannot be read is saved only if they are the ones already saved and the
+tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or left,
+without blocking other changes.
 
 Conditional Home compares the current selected non-VPN network's assigned IPv4
 addresses and the permission-scoped Wi-Fi identity for that exact handle. A

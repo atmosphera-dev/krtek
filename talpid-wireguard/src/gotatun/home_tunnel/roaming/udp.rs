@@ -39,7 +39,7 @@ impl PreparedUdp {
     pub(super) fn inside_mullvad(socket: ManagedUdpSocket, attempt: Arc<AttemptControl>) -> Self {
         let send = socket.sender();
         Self(Some((
-            CarrierSend::Mullvad(send, attempt.clone()),
+            CarrierSend::Mullvad(send),
             CarrierRecv::Mullvad(socket, attempt),
         )))
     }
@@ -54,9 +54,9 @@ impl UdpTransportFactory for PreparedUdp {
         _: &UdpTransportFactoryParams,
     ) -> io::Result<(Self::Send, Self::Recv)> {
         let (send, recv) = self.0.take().ok_or_else(retired)?;
-        let attempt = match &send {
-            CarrierSend::Direct(udp) => &udp.attempt,
-            CarrierSend::Mullvad(_, attempt) => attempt,
+        let attempt = match &recv {
+            CarrierRecv::Direct(udp) => &udp.attempt,
+            CarrierRecv::Mullvad(_, attempt) => attempt,
         };
         attempt.live().then_some((send, recv)).ok_or_else(retired)
     }
@@ -65,7 +65,8 @@ impl UdpTransportFactory for PreparedUdp {
 #[derive(Clone)]
 pub(super) enum CarrierSend {
     Direct(DirectUdp),
-    Mullvad(ManagedUdpSend, Arc<AttemptControl>),
+    /// The socket is bound to the Home attempt, whose retirement ends every send.
+    Mullvad(ManagedUdpSend),
 }
 
 pub(super) enum CarrierRecv {
@@ -79,14 +80,11 @@ impl UdpSend for CarrierSend {
     async fn send_to(&self, packet: Packet, destination: SocketAddr) -> io::Result<()> {
         match self {
             Self::Direct(udp) => udp.send_to(packet, destination).await,
-            Self::Mullvad(udp, attempt) => {
+            Self::Mullvad(udp) => {
                 if udp.peer_addr() != destination {
                     return Err(io::ErrorKind::PermissionDenied.into());
                 }
-                tokio::select! { biased;
-                    _ = attempt.cancelled() => Err(retired()),
-                    result = udp.send_to(packet.as_ref()) => result,
-                }
+                udp.send_to(packet.as_ref()).await
             }
         }
     }
@@ -94,7 +92,7 @@ impl UdpSend for CarrierSend {
     fn local_addr(&self) -> io::Result<Option<SocketAddr>> {
         match self {
             Self::Direct(udp) => udp.local_addr(),
-            Self::Mullvad(udp, _) => Ok(Some(udp.local_addr())),
+            Self::Mullvad(udp) => Ok(Some(udp.local_addr())),
         }
     }
 }
@@ -121,7 +119,140 @@ impl UdpRecv for CarrierRecv {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use talpid_types::net::amnezia::AmneziaConfig;
+    use futures::FutureExt;
+    use std::sync::Mutex;
+    use talpid_netstack::buffer_budget::BufferBudget;
+    use talpid_tunnel::{
+        packet_attachment::{AttachmentBroker, AttachmentMode},
+        tun_provider::blocking_config,
+    };
+    use talpid_types::{
+        net::amnezia::{AmneziaConfig, Junk},
+        relay_flow::{
+            RelayBufferAllocator, RelayBufferReservation, RelayFlowError, RelaySources,
+            RelayTargetId,
+        },
+    };
+
+    /// Runs one action when a send takes its next datagram buffer: after the send's own
+    /// permission checks and before the broker queues the datagram for Mullvad. The test
+    /// controls the order this way, without a pause or a hook in the sender.
+    struct Interrupting {
+        budget: BufferBudget,
+        action: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    }
+
+    impl RelayBufferAllocator for Interrupting {
+        fn try_reserve(
+            &self,
+            bytes: usize,
+        ) -> Result<Arc<dyn RelayBufferReservation>, RelayFlowError> {
+            // The packet encoder's own reservations are far larger than these datagrams.
+            if bytes < 1024 {
+                let action = self.action.lock().unwrap().take();
+                if let Some(action) = action {
+                    action();
+                }
+            }
+            self.budget.try_reserve(bytes)
+        }
+    }
+
+    /// Retire Home on another thread in the middle of a send, and count the datagrams that
+    /// still leave through Mullvad.
+    async fn departures_after_retirement(codec: Option<Arc<Codec>>) -> usize {
+        let sources = RelaySources {
+            ipv4: Some([172, 27, 1, 1].into()),
+            ipv6: None,
+        };
+        let application = Arc::new(Interrupting {
+            budget: BufferBudget::new(22 * 1024 * 1024),
+            action: Mutex::new(None),
+        });
+        let broker = AttachmentBroker::new(
+            application.clone(),
+            Arc::new(BufferBudget::new(2 * 1024 * 1024)),
+            Arc::new(BufferBudget::new(8 * 1024 * 1024)),
+        )
+        .unwrap();
+        broker.set_mode(AttachmentMode::ManagedRequired).unwrap();
+        let mut config = blocking_config();
+        config.addresses = vec![[172, 27, 1, 1].into()];
+        config.mtu = 1420;
+        let mut request = broker.request_capture(config).unwrap();
+        let pending = broker.pending_request().unwrap();
+        let capture = broker.open_capture(Some(&pending)).unwrap();
+        let receipt = capture
+            .bind_observed_identity("tun7", 99, sources, 1420)
+            .unwrap();
+        broker.acknowledge(&pending, &receipt).unwrap();
+        let receipt = request.configured().await.unwrap();
+        let mut mullvad = broker.acquire(&receipt).unwrap();
+        mullvad.control.activate().unwrap();
+        let _connected = mullvad
+            .control
+            .mullvad_candidate()
+            .connected(vec![])
+            .unwrap();
+        let admission = broker.mullvad_carrier_changes().borrow().clone().unwrap();
+
+        let peer = "192.0.2.90:51820".parse().unwrap();
+        let home = broker
+            .acquire_home(broker.home_admission().unwrap(), sources, 1280)
+            .unwrap();
+        let home = Arc::new(home.control);
+        let socket = broker
+            .open_managed_udp(&admission.context, &home, peer)
+            .unwrap();
+        assert!(admission.bind_home(&home));
+        home.activate().unwrap();
+        let params = UdpTransportFactoryParams {
+            addr: None,
+            port: 0,
+            #[cfg(target_os = "linux")]
+            fwmark: None,
+        };
+        let (send, _recv) = WireUdp::new(PreparedUdp::inside_mullvad(socket, home.clone()), codec)
+            .bind(&params)
+            .await
+            .unwrap();
+
+        let retired = home.clone();
+        *application.action.lock().unwrap() = Some(Box::new(move || {
+            std::thread::spawn(move || retired.detach()).join().unwrap();
+        }));
+        // Shaped like a handshake initiation, which AmneziaWG precedes with junk.
+        let mut initiation = [0; 148];
+        initiation[0] = 1;
+        let _ = send.send_to(Packet::copy_from(&initiation), peer).await;
+        assert!(!home.live(), "Home retired during the send");
+        let mut left = 0;
+        while let Some(packet) = mullvad.receive.recv().now_or_never() {
+            left += usize::from(packet.unwrap().handoff(|_| ()).is_ok());
+        }
+
+        capture.try_send_to(RelayTargetId::MULLVAD, b"app").unwrap();
+        let app = mullvad.receive.recv().now_or_never().unwrap().unwrap();
+        assert_eq!(app.handoff(<[u8]>::to_vec).unwrap(), b"app");
+        left
+    }
+
+    #[tokio::test]
+    async fn home_nested_send_in_progress_stops_when_home_retires() {
+        let (own, peer) = ([1; 32].into(), [2; 32].into());
+        let junk = AmneziaConfig {
+            junk: Junk {
+                count: 3,
+                min: 40,
+                max: 70,
+            },
+            ..Default::default()
+        };
+        let codec = Arc::new(Codec::new(junk, None, &own, &peer).unwrap());
+        let plain = departures_after_retirement(None).await;
+        let amnezia = departures_after_retirement(Some(codec)).await;
+        assert_eq!((plain, amnezia), (0, 0));
+    }
 
     #[test]
     fn home_without_amnezia_uses_the_plain_transport() {

@@ -2,6 +2,7 @@
 //!
 //! `test/scripts/amneziawg_peer.sh` starts the server for one case, runs this test and checks
 //! the captured datagrams. The client settings below are deliberately written a second time.
+//! In cases 11 to 13 they come from a configuration file, imported and saved by the daemon.
 use super::*;
 use rand::RngCore;
 use talpid_lan_forwarder::packet as ip_packet;
@@ -47,6 +48,10 @@ impl Reference {
     }
 
     fn settings(&self, config: &Config) -> HomeRoamingConfig {
+        if matches!(self.case.as_str(), "11" | "12" | "13") {
+            let path = std::env::var_os("KRTEK_AWG_IMPORTED").expect("the imported settings");
+            return imported(config, &std::fs::read_to_string(path).unwrap());
+        }
         let (parameters, header_key) = self.parameters();
         let mut settings = literal(config, self.endpoint);
         settings.private_key = self.client_key.clone();
@@ -57,6 +62,36 @@ impl Reference {
         }
         settings
     }
+}
+
+/// What `import_amneziawg_reference_config` in the daemon read back after saving the import.
+fn imported(config: &Config, text: &str) -> HomeRoamingConfig {
+    let (values, parameters) = text.split_once("\nparameters\n").unwrap();
+    let value = |name: &str| {
+        values
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+    };
+    let key = |name: &str| -> Option<[u8; 32]> {
+        Some(PrivateKey::from_base64(value(name)?).unwrap().to_bytes())
+    };
+    let mut settings = literal(config, value("endpoint").unwrap().parse().unwrap());
+    settings.private_key = key("private_key").unwrap().into();
+    settings.public_key = key("public_key").unwrap().into();
+    settings.psk = Some(Box::new(key("preshared_key").unwrap()).into());
+    settings.keepalive = value("keepalive").map(|seconds| seconds.parse().unwrap());
+    settings.configured_mtu = None;
+    settings.assigned = RelaySources {
+        ipv4: Some(value("ipv4").unwrap().parse().unwrap()),
+        ipv6: Some(value("ipv6").unwrap().parse().unwrap()),
+    };
+    settings.amnezia = amnezia(
+        &AmneziaConfig::from_text(parameters).unwrap(),
+        key("header_key")
+            .and_then(HeaderProtectionKey::new)
+            .as_ref(),
+    );
+    settings
 }
 
 fn client_parameters(case: &str) -> AmneziaConfig {
@@ -275,7 +310,7 @@ async fn direct(reference: &Reference) {
     feed.publish(1, selected_network());
     started(&owner).await;
     match reference.case.as_str() {
-        "1" | "2" | "3" | "4" => {
+        "1" | "2" | "3" | "4" | "11" | "12" | "13" => {
             echoes(&config, capture, 1000).await;
             pings(&config, capture).await;
             if reference.case == "3" {
@@ -407,7 +442,8 @@ async fn nested(reference: &Reference) {
     wait_for_status(&owner, |_| connected(&owner)).await;
 
     drop(connection);
-    // A send already in progress may still leave through Mullvad. Let it pass first.
+    // Nothing more leaves through Mullvad, but this test's own channels can still hold datagrams
+    // that did. Let them pass first.
     tokio::time::sleep(Duration::from_millis(200)).await;
     mark(reference, b"carrier dropped").await;
     refused().await;

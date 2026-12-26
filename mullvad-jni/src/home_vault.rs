@@ -2,6 +2,7 @@ use jnix::jni::{
     JNIEnv, JavaVM,
     errors::Result as JniResult,
     objects::{GlobalRef, JObject, JValue},
+    sys::jbyteArray,
 };
 use mullvad_daemon::settings::home_tunnel::{CredentialRef, Credentials, Unavailable, Vault};
 use std::sync::Arc;
@@ -50,9 +51,10 @@ impl Vault for AndroidVault {
                 &[JValue::Object(id.into()), JValue::Object(secret.into())],
             );
             if result.is_err() {
-                env.exception_clear()?;
+                // The array cannot be wiped while an exception is pending.
+                let _ = env.exception_clear();
             }
-            env.set_byte_array_region(secret, 0, &[0; 65])?;
+            wipe(env, secret)?;
             result.map(|_| ())
         })
     }
@@ -68,9 +70,11 @@ impl Vault for AndroidVault {
                     &[JValue::Object(id.into())],
                 )?
                 .l()?;
-            let bytes = Zeroizing::new(env.convert_byte_array(returned.into_inner())?);
-            env.set_byte_array_region(returned.into_inner(), 0, &[0; 65])?;
-            Ok(Credentials::decode(&bytes))
+            let bytes = env
+                .convert_byte_array(returned.into_inner())
+                .map(Zeroizing::new);
+            wipe(env, returned.into_inner())?;
+            Ok(Credentials::decode(&bytes?))
         })?
     }
 
@@ -99,6 +103,13 @@ impl Vault for AndroidVault {
             Ok(())
         })
     }
+}
+
+/// Overwrite a whole Java array, whatever its length.
+fn wipe(env: &JNIEnv<'_>, array: jbyteArray) -> JniResult<()> {
+    let length = env.get_array_length(array)?;
+    let zeros = vec![0; usize::try_from(length).unwrap_or_default()];
+    env.set_byte_array_region(array, 0, &zeros)
 }
 
 fn label(reference: CredentialRef) -> String {
