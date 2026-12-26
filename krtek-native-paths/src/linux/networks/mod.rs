@@ -1,0 +1,282 @@
+//! Which networks exist, read from the kernel whenever something changes.
+
+mod snapshot;
+
+use super::{
+    Error, Result,
+    netlink::Connection,
+    wifi::{Family, Wifi, WifiInterfaces},
+};
+use crate::networks::{Networks, Transport};
+use netlink_packet_core::NLM_F_DUMP;
+use netlink_packet_route::{
+    RouteNetlinkMessage, address::AddressMessage, link::LinkMessage, route::RouteMessage,
+};
+use netlink_sys::{
+    AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket,
+    protocols::{NETLINK_GENERIC, NETLINK_ROUTE},
+};
+use snapshot::Listed;
+use std::{io, time::Duration};
+use tokio::{
+    sync::watch,
+    time::{Instant, sleep_until},
+};
+
+/// The kernel drops messages about changes when there are too many. So look anyway.
+const CHECK_INTERVAL: Duration = Duration::from_secs(10);
+/// Between two looks, so that a machine that starts many containers does nothing else.
+const PAUSE: Duration = Duration::from_millis(50);
+/// After connecting to an access point, until it has proved that it knows the password. Not every
+/// kernel and supplicant report that. It doubles each time.
+const FIRST_WIFI_PAUSE: Duration = Duration::from_millis(100);
+/// After the networks could not be read.
+const RETRY_PAUSE: Duration = Duration::from_secs(1);
+/// How often to start over in one look, when something changes during it.
+const ATTEMPTS: u32 = 10;
+const ATTEMPT_PAUSE: Duration = Duration::from_millis(10);
+
+/// The networks of this machine, a new value whenever something about them changes. `None` before
+/// the first look, and while they can't be read.
+///
+/// Has to be called inside a Tokio runtime. It ends when nobody has the receiver any more.
+pub fn watch_networks() -> Result<watch::Receiver<Option<Networks>>> {
+    let watcher = Watcher {
+        reader: Some(Reader::new().map_err(Error::Watch)?),
+        changes: Changes::new().map_err(Error::Watch)?,
+        networks: watch::Sender::default(),
+    };
+    let networks = watcher.networks.subscribe();
+    tokio::spawn(watcher.run());
+    Ok(networks)
+}
+
+struct Watcher {
+    /// Not here while it is looking.
+    reader: Option<Reader>,
+    changes: Changes,
+    networks: watch::Sender<Option<Networks>>,
+}
+
+impl Watcher {
+    async fn run(mut self) {
+        let mut wifi_pause = FIRST_WIFI_PAUSE;
+        let mut next_look = Instant::now();
+        loop {
+            tokio::select! {
+                () = self.networks.closed() => return,
+                () = self.changes.changed() => {
+                    wifi_pause = FIRST_WIFI_PAUSE;
+                    next_look = next_look.min(Instant::now() + PAUSE);
+                    continue;
+                }
+                () = sleep_until(next_look) => (),
+            }
+            let Some((networks, family)) = self.look().await else {
+                return;
+            };
+            let pause = match &networks {
+                Err(error) => {
+                    log::error!("The networks of this machine can't be read: {error}");
+                    RETRY_PAUSE
+                }
+                Ok(networks) if waits_for_wifi(networks) => {
+                    let pause = wifi_pause;
+                    wifi_pause = (2 * wifi_pause).min(CHECK_INTERVAL);
+                    pause
+                }
+                Ok(_) => CHECK_INTERVAL,
+            };
+            next_look = Instant::now() + pause;
+            self.publish(networks.ok());
+            match self.changes.follow_wifi(family) {
+                // What happened before that was not reported.
+                Ok(true) => next_look = Instant::now(),
+                Ok(false) => (),
+                Err(error) => log::warn!("Changes of Wi-Fi are noticed late: {error}"),
+            }
+        }
+    }
+
+    /// `None` if the runtime is shutting down.
+    async fn look(&mut self) -> Option<(io::Result<Networks>, Option<Family>)> {
+        let mut reader = self.reader.take()?;
+        let looked = tokio::task::spawn_blocking(move || {
+            let networks = reader.look();
+            (reader, networks)
+        });
+        let (reader, networks) = looked.await.ok()?;
+        let family = reader.family;
+        self.reader = Some(reader);
+        Some((networks, family))
+    }
+
+    fn publish(&self, networks: Option<Networks>) {
+        self.networks.send_if_modified(|current| {
+            let changed = *current != networks;
+            if changed {
+                *current = networks;
+            }
+            changed
+        });
+    }
+}
+
+/// Whether a Wi-Fi network is there of which it is not known yet which one it is.
+fn waits_for_wifi(networks: &Networks) -> bool {
+    let mut networks = networks.list.iter();
+    networks.any(|network| network.transport == Transport::Wifi && network.wifi.is_none())
+}
+
+/// Reads everything at once. It waits for nothing but the kernel.
+struct Reader {
+    routing: Connection,
+    wifi: Wifi,
+    /// As of the last look.
+    family: Option<Family>,
+}
+
+impl Reader {
+    fn new() -> io::Result<Self> {
+        Ok(Reader {
+            routing: Connection::new(NETLINK_ROUTE)?,
+            wifi: Wifi::new()?,
+            family: None,
+        })
+    }
+
+    fn look(&mut self) -> io::Result<Networks> {
+        let mut attempt = 1;
+        loop {
+            match self.look_once() {
+                Err(error) if is_change(&error) && attempt < ATTEMPTS => {
+                    attempt += 1;
+                    std::thread::sleep(ATTEMPT_PAUSE);
+                }
+                result => return result,
+            }
+        }
+    }
+
+    /// Wi-Fi is read before and after everything else. When it has changed, the addresses and
+    /// routes could be the ones of another Wi-Fi network.
+    fn look_once(&mut self) -> io::Result<Networks> {
+        self.family = self.wifi.family()?;
+        let wifi = self.wifi_interfaces()?;
+        let listed = Listed {
+            links: self.links()?,
+            addresses: self.addresses()?,
+            routes: self.routes()?,
+        };
+        if self.wifi_interfaces()? != wifi {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        Ok(listed.networks(&wifi))
+    }
+
+    fn wifi_interfaces(&mut self) -> io::Result<WifiInterfaces> {
+        let family = self.family;
+        family.map_or_else(
+            || Ok(WifiInterfaces::new()),
+            |family| self.wifi.interfaces(family),
+        )
+    }
+
+    fn links(&mut self) -> io::Result<Vec<LinkMessage>> {
+        let all = RouteNetlinkMessage::GetLink(LinkMessage::default());
+        self.list(all, |answer| match answer {
+            RouteNetlinkMessage::NewLink(link) => Some(link),
+            _ => None,
+        })
+    }
+
+    fn addresses(&mut self) -> io::Result<Vec<AddressMessage>> {
+        let all = RouteNetlinkMessage::GetAddress(AddressMessage::default());
+        self.list(all, |answer| match answer {
+            RouteNetlinkMessage::NewAddress(address) => Some(address),
+            _ => None,
+        })
+    }
+
+    fn routes(&mut self) -> io::Result<Vec<RouteMessage>> {
+        let all = RouteNetlinkMessage::GetRoute(RouteMessage::default());
+        self.list(all, |answer| match answer {
+            RouteNetlinkMessage::NewRoute(route) => Some(route),
+            _ => None,
+        })
+    }
+
+    fn list<T>(
+        &mut self,
+        request: RouteNetlinkMessage,
+        wanted: impl Fn(RouteNetlinkMessage) -> Option<T>,
+    ) -> io::Result<Vec<T>> {
+        let answers = self.routing.request(request, NLM_F_DUMP)?;
+        if !answers.is_consistent {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        if answers.has_unreadable {
+            log::debug!("Something about the networks of this machine could not be read");
+        }
+        Ok(answers.messages.into_iter().filter_map(wanted).collect())
+    }
+}
+
+/// Something changed while it was read. Looking again helps.
+fn is_change(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::Interrupted
+}
+
+/// Hears from the kernel that something has changed. What it was is looked up.
+struct Changes {
+    routing: TokioSocket,
+    wifi: TokioSocket,
+    /// The group that `wifi` listens to.
+    wifi_group: Option<u32>,
+}
+
+impl Changes {
+    fn new() -> io::Result<Self> {
+        // Links, and addresses and routes of both families. As bits.
+        const GROUPS: u32 = (libc::RTMGRP_LINK
+            | libc::RTMGRP_IPV4_IFADDR
+            | libc::RTMGRP_IPV4_ROUTE
+            | libc::RTMGRP_IPV6_IFADDR
+            | libc::RTMGRP_IPV6_ROUTE) as u32;
+        let mut routing = TokioSocket::new(NETLINK_ROUTE)?;
+        routing.socket_mut().bind(&SocketAddr::new(0, GROUPS))?;
+        let mut wifi = TokioSocket::new(NETLINK_GENERIC)?;
+        wifi.socket_mut().bind(&SocketAddr::new(0, 0))?;
+        Ok(Changes {
+            routing,
+            wifi,
+            wifi_group: None,
+        })
+    }
+
+    /// Returns whether it listens to another group than before.
+    fn follow_wifi(&mut self, family: Option<Family>) -> io::Result<bool> {
+        let wanted = family.map(|family| family.connection_events);
+        if self.wifi_group == wanted {
+            return Ok(false);
+        }
+        let socket = self.wifi.socket_mut();
+        if let Some(old) = self.wifi_group.take() {
+            // It may be gone together with the module.
+            let _ = socket.drop_membership(old);
+        }
+        if let Some(new) = wanted {
+            socket.add_membership(new)?;
+            self.wifi_group = wanted;
+        }
+        Ok(true)
+    }
+
+    /// An error means that messages were dropped, and so that something has changed.
+    async fn changed(&self) {
+        tokio::select! {
+            _ = self.routing.recv_from_full() => (),
+            _ = self.wifi.recv_from_full() => (),
+        }
+    }
+}

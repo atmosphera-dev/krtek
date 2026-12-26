@@ -11,7 +11,7 @@ mod networks;
 mod plan;
 
 #[cfg(target_os = "linux")]
-pub use linux::{Error, HookError, NativePaths, Result, Status, boot_block, clear};
+pub use linux::{Error, HookError, NativePaths, Result, Status, boot_block, clear, watch_networks};
 pub use networks::{
     BootTime, InterfaceIndex, MacAddress, Network, Networks, Route, Transport, WifiConnection,
 };

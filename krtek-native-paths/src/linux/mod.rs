@@ -3,9 +3,11 @@
 mod firewall;
 mod neighbours;
 mod netlink;
+mod networks;
 mod nft;
 mod permissions;
 mod routing;
+mod wifi;
 mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
@@ -13,6 +15,7 @@ use firewall::Firewall;
 use futures::FutureExt;
 use ipnetwork::IpNetwork;
 use netlink_packet_route::rule::RuleMessage;
+pub use networks::watch_networks;
 use permissions::Permissions;
 use routing::Routing;
 use std::{io, sync::Arc};
