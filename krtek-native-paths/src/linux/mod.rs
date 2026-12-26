@@ -1,5 +1,6 @@
 //! Linux: an own nftables table, an own routing table, and routing rules ahead of Mullvad's.
 
+mod dns;
 mod firewall;
 mod neighbours;
 mod netlink;
@@ -11,6 +12,7 @@ mod wifi;
 mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
+pub use dns::DnsForwarder;
 use firewall::Firewall;
 use futures::FutureExt;
 use ipnetwork::IpNetwork;
@@ -46,6 +48,10 @@ pub enum Error {
     Setting(#[source] io::Error),
     #[error("Failed to watch the system's network")]
     Watch(#[source] io::Error),
+    #[error("Failed to create the link of the DNS forwarder")]
+    DnsLink(#[source] io::Error),
+    #[error("The DNS forwarder can't listen on its addresses")]
+    DnsServer(#[source] io::Error),
     #[error("The private paths have stopped")]
     Stopped,
 }

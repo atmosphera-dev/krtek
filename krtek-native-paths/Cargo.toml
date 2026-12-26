@@ -12,21 +12,26 @@ talpid-types = { path = "../talpid-types" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 futures = { workspace = true }
+hickory-net = { workspace = true }
+hickory-proto = { workspace = true }
+krtek-dns = { path = "../krtek-dns" }
+krtek-private-paths = { path = "../krtek-private-paths" }
 libc = "0.2"
 log = { workspace = true }
 mnl = { version = "0.3.1", features = ["mnl-1-0-4"] }
+mullvad-types = { path = "../mullvad-types" }
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
 netlink-sys = { workspace = true, features = ["tokio_socket"] }
 nftnl = { version = "0.9.2", features = ["nftnl-1-2-0"] }
-nix = { workspace = true, features = ["socket"] }
+nix = { workspace = true, features = ["net", "socket"] }
 rtnetlink = { workspace = true }
+socket2 = { workspace = true, features = ["all"] }
 talpid-dns = { path = "../talpid-dns" }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-mullvad-types = { path = "../mullvad-types" }
 nix = { workspace = true, features = ["sched"] }
 serde_json = { workspace = true }
 talpid-core = { path = "../talpid-core" }

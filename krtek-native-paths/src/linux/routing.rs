@@ -653,7 +653,7 @@ pub fn respect_marks_in_reverse_path() -> io::Result<()> {
     Ok(())
 }
 
-fn has_ipv6() -> bool {
+pub fn has_ipv6() -> bool {
     FilePath::new("/proc/sys/net/ipv6").exists()
 }
 

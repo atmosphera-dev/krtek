@@ -3093,7 +3093,11 @@ name = "krtek-native-paths"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "hickory-net",
+ "hickory-proto",
  "ipnetwork",
+ "krtek-dns",
+ "krtek-private-paths",
  "libc",
  "log",
  "mnl",
@@ -3105,6 +3109,7 @@ dependencies = [
  "nix 0.31.3",
  "rtnetlink",
  "serde_json",
+ "socket2",
  "talpid-core",
  "talpid-dns",
  "talpid-routing",
