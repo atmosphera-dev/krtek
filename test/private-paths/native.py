@@ -80,7 +80,10 @@ class System:
     """The crate, in a process of its own."""
 
     def __init__(self):
-        self.process = subprocess.Popen([PROGRAM, "serve", HOOK], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.last_words = net.LOGS / "native-paths.stderr"
+        with open(self.last_words, "w", encoding="utf-8") as errors:
+            self.process = subprocess.Popen(
+                [PROGRAM, "serve", HOOK], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True)
         self.answers, self.statuses = queue.Queue(), []
         self.lock, self.state = threading.RLock(), None
         threading.Thread(target=self._read, daemon=True).start()
@@ -98,9 +101,30 @@ class System:
         with self.lock:
             self.process.stdin.write(json.dumps(order) + "\n")
             self.process.stdin.flush()
-            error = self.answers.get(timeout=20)
+            error = self._answer()
         if error:
             raise RuntimeError(f"the crate: {error}")
+
+    def _answer(self):
+        """A program that ended and one that is stuck are different faults. On a busy host the
+        start of `openings.py` alone has taken 16 seconds, so there is a lot of time."""
+        for _ in range(1200):
+            try:
+                return self.answers.get(timeout=0.1)
+            except queue.Empty:
+                if self.process.poll() is not None and self.answers.empty():
+                    raise RuntimeError(f"the crate's program ended with {self.process.returncode}: {self.last_words.read_text()}") from None
+        raise RuntimeError(f"the crate does not answer: {self.waits_for()}")
+
+    def waits_for(self):
+        """Where the process and its helper are stuck."""
+        found = {}
+        for pid in [str(self.process.pid), *sh(f"pgrep -P {self.process.pid}", check=False).split()]:
+            for name in ("comm", "syscall", "wchan", "stack"):
+                found[f"{pid} {name}"] = sh(f"cat /proc/{pid}/{name}", check=False)
+        found["user stack"] = sh(f"timeout 20 gdb -p {self.process.pid} -batch -ex 'thread apply all bt 40'", check=False)[-6000:]
+        found["netlink sockets"] = sh(f"ss -f netlink -anp | grep {self.process.pid}", check=False)
+        return found
 
     def restrict(self, krtek):
         self.state = mullvad_state(mullvad_table())
