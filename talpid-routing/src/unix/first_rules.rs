@@ -18,6 +18,8 @@ impl RouteManagerHandle {
     /// Keep `rules` ahead of Mullvad's, now and whenever Mullvad connects. The first is evaluated
     /// first. They must not have a priority.
     ///
+    /// They belong to the caller alone: the same rule from anyone else is removed with them.
+    ///
     /// Replaces the rules of an earlier call, so an empty list removes them. Rules that were
     /// removed or moved by someone else are put back by another call. Stopping the route manager
     /// leaves them in place.
@@ -36,21 +38,48 @@ impl RouteManagerHandle {
     }
 }
 
+/// What the route manager remembers. Nothing, until someone sets first rules.
+#[derive(Default)]
+pub(super) struct FirstRules {
+    wanted: Vec<RuleMessage>,
+    /// Rules of earlier calls that could not be removed yet.
+    obsolete: Vec<RuleMessage>,
+}
+
+impl FirstRules {
+    fn replace(&mut self, rules: Vec<RuleMessage>) {
+        let previous = std::mem::replace(&mut self.wanted, rules);
+        self.obsolete.extend(previous);
+        self.obsolete
+            .retain(|old| !self.wanted.iter().any(|new| same_rule(old, new)));
+    }
+
+    /// Every rule of ours that may exist.
+    fn known(&self) -> Vec<RuleMessage> {
+        [&self.wanted[..], &self.obsolete].concat()
+    }
+}
+
 impl RouteManagerImpl {
+    /// All rules but the first rules, for Mullvad's search for its own.
+    pub(super) async fn get_other_rules(&mut self) -> Result<Vec<RuleMessage>> {
+        let existing = self.get_rules().await?;
+        Ok(others(existing, &self.first_rules.known()))
+    }
+
     /// Create Mullvad's rules, and have the first rules ahead of them afterwards.
     pub(super) async fn create_routing_rules_after_first(
         &mut self,
         enable_ipv6: bool,
     ) -> Result<()> {
-        if self.first_rules.is_empty() {
+        if self.first_rules.known().is_empty() {
             return self.create_routing_rules(enable_ipv6).await;
         }
         // Taken away before, not after: each rule gets a priority one below the lowest that
         // exists, and with one left in place they would reach zero after many attempts to connect.
-        let rules = self.first_rules.clone();
-        let removed = self.remove_rules(&rules).await;
+        let removed = self.remove_first_rules().await;
         let result = self.create_routing_rules(enable_ipv6).await;
-        let added = self.add_first_rules(&rules).await;
+        let added = self.add_first_rules().await;
         // Mullvad's connection does not depend on them.
         if let Err(error) = removed.and(added) {
             log::error!(
@@ -62,47 +91,47 @@ impl RouteManagerImpl {
     }
 
     pub(super) async fn set_first_rules(&mut self, rules: Vec<RuleMessage>) -> Result<()> {
-        let previous = std::mem::replace(&mut self.first_rules, rules.clone());
-        let obsolete: Vec<_> = previous
-            .into_iter()
-            .filter(|old| !rules.iter().any(|new| same_rule(old, new)))
-            .collect();
+        self.first_rules.replace(rules);
         let existing = self.get_rules().await?;
-        if are_first(&existing, &rules) && matching(&existing, &obsolete).is_empty() {
+        if are_first(&existing, &self.first_rules.wanted)
+            && matching(&existing, &self.first_rules.obsolete).is_empty()
+        {
+            self.first_rules.obsolete.clear();
             return Ok(());
         }
-        self.remove_rules(&[obsolete, rules.clone()].concat())
-            .await?;
-        self.add_first_rules(&rules).await
+        self.remove_first_rules().await?;
+        self.add_first_rules().await
     }
 
-    /// Remove every rule that is the same as one of `rules`, whatever its priority.
-    async fn remove_rules(&mut self, rules: &[RuleMessage]) -> Result<()> {
+    /// Remove every rule of ours, whatever its priority.
+    async fn remove_first_rules(&mut self) -> Result<()> {
         let existing = self.get_rules().await?;
-        for rule in matching(&existing, rules) {
+        for rule in matching(&existing, &self.first_rules.known()) {
             match self.handle.rule().del(rule.clone()).execute().await {
                 Err(rtnetlink::Error::NetlinkError(error)) if error.raw_code() == -libc::ENOENT => {
                 }
                 result => result.map_err(Error::Netlink)?,
             }
         }
+        self.first_rules.obsolete.clear();
         Ok(())
     }
 
     /// Add all rules that can be added, and return the first error.
-    async fn add_first_rules(&mut self, rules: &[RuleMessage]) -> Result<()> {
+    async fn add_first_rules(&self) -> Result<()> {
         let mut result = Ok(());
         // The last one that is added ends up in front.
-        for rule in rules.iter().rev() {
+        for rule in self.first_rules.wanted.iter().rev() {
             result = result.and(self.add_rule_in_front(rule).await);
         }
         result
     }
 
-    async fn add_rule_in_front(&mut self, rule: &RuleMessage) -> Result<()> {
+    async fn add_rule_in_front(&self, rule: &RuleMessage) -> Result<()> {
         let mut request = NetlinkMessage::from(RouteNetlinkMessage::NewRule(rule.clone()));
         request.header.flags = NLM_F_REQUEST | NLM_F_ACK | NLM_F_CREATE;
-        let mut response = self.handle.request(request).map_err(Error::Netlink)?;
+        let mut handle = self.handle.clone();
+        let mut response = handle.request(request).map_err(Error::Netlink)?;
         while let Some(message) = response.next().await {
             if let NetlinkPayload::Error(error) = message.payload {
                 return Err(Error::Netlink(rtnetlink::Error::NetlinkError(error)));
@@ -116,6 +145,13 @@ fn matching<'a>(existing: &'a [RuleMessage], rules: &[RuleMessage]) -> Vec<&'a R
     existing
         .iter()
         .filter(|found| rules.iter().any(|rule| same_rule(found, rule)))
+        .collect()
+}
+
+fn others(existing: Vec<RuleMessage>, rules: &[RuleMessage]) -> Vec<RuleMessage> {
+    existing
+        .into_iter()
+        .filter(|found| !rules.iter().any(|rule| same_rule(found, rule)))
         .collect()
 }
 
@@ -163,15 +199,29 @@ fn same_rule(a: &RuleMessage, b: &RuleMessage) -> bool {
         && (a.header.src_len, a.header.dst_len, a.header.tos)
             == (b.header.src_len, b.header.dst_len, b.header.tos)
         && inverted(a) == inverted(b)
+        && table(a) == table(b)
         && covers(a, b)
         && covers(b, a)
 }
 
-/// What the kernel adds to a rule when it lists it, without a meaning of its own.
+/// The header only has room for small numbers. The attribute wins when there is one.
+fn table(rule: &RuleMessage) -> u32 {
+    rule.attributes
+        .iter()
+        .find_map(|attribute| match attribute {
+            RuleAttribute::Table(table) => Some(*table),
+            _ => None,
+        })
+        .unwrap_or(rule.header.table.into())
+}
+
+/// What the kernel adds to a rule when it lists it, without a meaning of its own. The table is
+/// compared separately.
 fn is_bookkeeping(attribute: &RuleAttribute) -> bool {
     matches!(
         attribute,
         RuleAttribute::Priority(_)
+            | RuleAttribute::Table(_)
             | RuleAttribute::Protocol(_)
             | RuleAttribute::FwMask(u32::MAX)
             | RuleAttribute::SuppressPrefixLen(u32::MAX)
@@ -237,6 +287,47 @@ mod test {
         for rule in all_rules(MULLVAD, MULLVAD) {
             assert!(same_rule(&listed(rule.clone(), 32765), &rule));
         }
+    }
+
+    #[test]
+    fn the_table_counts_wherever_it_is_given() {
+        let in_header = |table| {
+            let mut rule = rule(AddressFamily::Inet, &[]);
+            rule.header.table = table;
+            rule
+        };
+        assert!(!same_rule(&in_header(100), &in_header(101)));
+        let attribute = rule(AddressFamily::Inet, &[RuleAttribute::Table(100)]);
+        assert!(same_rule(&in_header(100), &attribute));
+    }
+
+    /// A rule that could not be removed must not be forgotten, or the next attempt would report
+    /// success with the rule still there.
+    #[test]
+    fn rules_are_remembered_until_they_are_removed() {
+        let (old, new) = (home(AddressFamily::Inet), home(AddressFamily::Inet6));
+        let mut rules = FirstRules::default();
+        rules.replace(vec![old.clone()]);
+        rules.replace(vec![]);
+        rules.replace(vec![]);
+        assert_eq!(rules.known(), std::slice::from_ref(&old));
+        rules.replace(vec![new.clone()]);
+        assert_eq!(rules.known(), [new.clone(), old.clone()]);
+        // Wanted again.
+        rules.replace(vec![old.clone()]);
+        assert_eq!(rules.wanted, [old]);
+        assert_eq!(rules.obsolete, [new]);
+    }
+
+    /// Mullvad's search for its own rules ignores further attributes.
+    #[test]
+    fn mullvad_does_not_find_first_rules() {
+        let [_, _, mullvad, _] = all_rules(MULLVAD, MULLVAD);
+        let mut similar = mullvad.clone();
+        similar.attributes.push(RuleAttribute::FwMark(HOME));
+        let existing = vec![listed(similar.clone(), 32764), listed(mullvad, 32765)];
+        let mullvads = existing[1].clone();
+        assert_eq!(others(existing, &[similar]), [mullvads]);
     }
 
     /// Otherwise a newer kernel would get one more copy with every connection.

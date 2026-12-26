@@ -162,7 +162,7 @@ pub struct RouteManagerImpl {
     fwmark: u32,
 
     /// Krtek's rules that stay ahead of the routing rules.
-    first_rules: Vec<RuleMessage>,
+    first_rules: first_rules::FirstRules,
 }
 
 impl RouteManagerImpl {
@@ -190,7 +190,7 @@ impl RouteManagerImpl {
             added_routes: HashSet::new(),
             table_id,
             fwmark,
-            first_rules: vec![],
+            first_rules: Default::default(),
         };
 
         monitor.clear_routing_rules().await?;
@@ -220,7 +220,7 @@ impl RouteManagerImpl {
     }
 
     async fn clear_routing_rules(&mut self) -> Result<()> {
-        let rules = self.get_rules().await?;
+        let rules = self.get_other_rules().await?;
         for rule in all_rules(self.fwmark, self.table_id) {
             let mut matching_rule = None;
 
