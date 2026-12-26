@@ -2,9 +2,12 @@
 
 use std::{fmt, ops::RangeInclusive};
 
-use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
+
+mod text;
+
+pub use text::{Parameter, ParameterReader, TextError, parse_range};
 
 const MAX_NON_DATA_DATAGRAM: usize = 1452;
 const MAX_JUNK_COUNT: usize = 128;
@@ -12,7 +15,7 @@ const MAX_TRANSPORT_PADDING: usize = 844;
 const HEADER_NONCE_SIZE: usize = 12;
 
 /// Parameters shared by the local AmneziaWG codec and the home tunnel.
-#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct AmneziaConfig {
     pub junk: Junk,
     pub padding: Padding,
@@ -22,14 +25,14 @@ pub struct AmneziaConfig {
     pub timers: Timers,
 }
 
-#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Junk {
     pub count: usize,
     pub min: usize,
     pub max: usize,
 }
 
-#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Padding {
     pub init: usize,
     pub response: usize,
@@ -37,7 +40,7 @@ pub struct Padding {
     pub transport: usize,
 }
 
-#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Headers {
     pub init: RangeInclusive<u32>,
     pub response: RangeInclusive<u32>,
@@ -56,7 +59,7 @@ impl Default for Headers {
     }
 }
 
-#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Timers {
     pub rekey_after: Option<RangeInclusive<u32>>,
     pub rekey_timeout: Option<RangeInclusive<u32>>,
@@ -65,10 +68,10 @@ pub struct Timers {
     pub handshake_attempts: Option<RangeInclusive<u32>>,
 }
 
-#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SignaturePacket(Vec<SignatureTag>);
 
-#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum SignatureTag {
     Bytes(Vec<u8>),
     Timestamp,

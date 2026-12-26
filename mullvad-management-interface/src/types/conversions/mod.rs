@@ -7,7 +7,7 @@ mod custom_tunnel;
 mod device;
 mod features;
 mod local_network_access;
-pub use local_network_access::local_policy_for_compare_set;
+pub use local_network_access::{local_policy_for_compare_set, local_policy_replacement};
 mod home_tunnel_status;
 mod local_network_status;
 mod location;

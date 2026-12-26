@@ -9,7 +9,7 @@ use crate::{
 use futures::FutureExt;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, SsidIdentity,
-    home_tunnel::{HomeConditions, HomePauseReason},
+    home_tunnel::{HomeAmnezia, HomeConditions, HomePauseReason},
     split_dns::SplitDnsPolicy,
 };
 use std::{
@@ -132,9 +132,10 @@ impl HomeCarrier for FakeCarrier {
     type Config = u128;
     type DnsLease = FakeLease;
 
-    fn configure(credentials: Credentials, profile: HomeTunnel) -> u128 {
+    fn configure(credentials: Credentials, profile: HomeTunnel) -> Result<u128, Unavailable> {
         assert_eq!(credentials.as_bytes()[1..33], [7; 32]);
-        profile.secret_ref.as_u128()
+        credentials.amnezia(profile.amnezia.as_ref())?;
+        Ok(profile.secret_ref.as_u128())
     }
     fn spawn(
         world: &Arc<World>,
@@ -311,6 +312,7 @@ fn profile(secret: u128) -> HomeTunnel {
         mtu: None,
         dns_servers: vec![],
         secret_ref: Uuid::from_u128(secret),
+        amnezia: None,
     }
 }
 
@@ -980,6 +982,36 @@ async fn home_worker_missing_key_is_reported_and_waits_for_a_change() {
         HomeTunnelState::Connecting,
         "a change clears the old failure"
     );
+    harness.world.wait_for(Spawned(2, None)).await;
+    assert_eq!(harness.world.take(), [Published, Read(2), Spawned(2, None)]);
+    harness.policy.revoke();
+    bounded(worker).await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn home_worker_never_starts_a_tunnel_whose_keys_do_not_match_its_settings() {
+    let harness = Harness::new();
+    let broker = broker();
+    let mut policy = enabled(1);
+    policy.home_tunnels[0].amnezia = Some(HomeAmnezia {
+        parameters: "Jc = 4\nJmin = 40\nJmax = 70\n".into(),
+        header_protection: false,
+    });
+    assert!(policy.validate().is_ok());
+    harness.commit(&policy);
+    let worker = harness.start();
+    bounded(async {
+        while harness.policy.sample_status(&broker).0.state
+            != HomeTunnelState::CredentialsUnavailable
+        {
+            harness.policy.status_changed.notified().await;
+        }
+    })
+    .await;
+    settle().await;
+    assert_eq!(harness.world.take(), [Published, Read(1)], "no carrier");
+
+    harness.commit(&enabled(2));
     harness.world.wait_for(Spawned(2, None)).await;
     assert_eq!(harness.world.take(), [Published, Read(2), Spawned(2, None)]);
     harness.policy.revoke();

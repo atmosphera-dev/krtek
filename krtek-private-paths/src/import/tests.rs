@@ -130,3 +130,194 @@ fn edited_routes_are_canonical_unique_and_never_default() {
         Err(ImportError::TooLarge)
     );
 }
+
+const PARAMETERS: &str = "Jc = 4\nJmin = 10\nJmax = 50\nS1 = 15\nS2 = 33\nS3 = 47\nS4 = 60\n\
+    H1 = 100000-199999\nH2 = 200000\nH3 = 300000\nH4 = 400000\nI1 = <r 2><b 0x4711>\n\
+    RekeyTimeout = 3-7\nRandomTrailers = on\n";
+
+/// The usual configuration with more lines at the end of its interface section.
+fn with_interface_lines(lines: &str) -> String {
+    config().replacen("[Peer]", &format!("{lines}[Peer]"), 1)
+}
+
+fn imported(config: &str) -> Draft {
+    text(config.as_bytes()).unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn refusal(config: &str) -> ImportError {
+    text(config.as_bytes()).err().expect("accepted")
+}
+
+#[test]
+fn amnezia_settings_and_the_header_key_are_stored_apart() {
+    let key = STANDARD.encode([4; 32]);
+    let lines = format!("{PARAMETERS}HeaderProtectionKey = {key}\n");
+    for (lines, header_protection, flags) in [(lines.as_str(), true, 3), (PARAMETERS, false, 1)] {
+        let draft = imported(&with_interface_lines(lines));
+        let amnezia = draft.profile.amnezia.as_ref().unwrap();
+        assert_eq!(amnezia.parameters, PARAMETERS);
+        assert_eq!(amnezia.header_protection, header_protection);
+        assert_eq!(draft.credentials.as_bytes().len(), 97);
+        assert_eq!(draft.credentials.as_bytes()[0], flags);
+        let (config, header_key) = draft.credentials.amnezia(Some(amnezia)).unwrap().unwrap();
+        assert_eq!(config.to_text(), PARAMETERS);
+        assert_eq!(
+            header_key.map(|key| *key.as_bytes()),
+            header_protection.then_some([4; 32])
+        );
+        // Only the hook of the usual configuration is unsupported.
+        assert_eq!(draft.ignored.len(), 1);
+        let shown = format!("{:?} {:?}", draft.profile, draft.ignored)
+            + &serde_json::to_string(&draft.profile).unwrap();
+        assert!(!shown.contains(&key));
+    }
+}
+
+#[test]
+fn defaults_without_a_header_key_stay_plain_wireguard() {
+    let plain = imported(&config());
+    assert_eq!(plain.profile.amnezia, None);
+    let zero_key = format!("HeaderProtectionKey = {}\n", STANDARD.encode([0; 32]));
+    for lines in [
+        "Jc = 0\nS1 = 0\nH1 = 1\nH2 = 2\nH3 = 3\nH4 = 4\nRandomTrailers = off\n",
+        "Jc =\nH1 = \nI1 =\nHeaderProtectionKey =\n",
+        "ContentPaddingAddition = 10-100\nDisableCookies = on\nRekeyTimeout = 0\n",
+        &zero_key,
+    ] {
+        let draft = imported(&with_interface_lines(lines));
+        assert_eq!(draft.profile, plain.profile);
+        assert_eq!(draft.credentials.as_bytes(), plain.credentials.as_bytes());
+        assert_eq!(draft.ignored.len(), 1);
+    }
+}
+
+#[test]
+fn amnezia_errors_name_the_key_and_never_its_value() {
+    let field = |field, line| ImportError::Field { field, line };
+    let too_large = ConfigError::TooLarge("Jc");
+    let padding = ConfigError::MissingNoncePadding("S1");
+    let key = STANDARD.encode([4; 32]);
+    for (lines, error) in [
+        ("Jc = 4711x\n", field("Jc", 7)),
+        ("H1 = 4711-471\n", field("H1", 7)),
+        ("I1 = <x 4711>\n", field("I1", 7)),
+        ("Jc = $JUNK_4711\n", field("Jc", 7)),
+        (
+            "ContentPaddingAddition = 4711x\n",
+            field("ContentPaddingAddition", 7),
+        ),
+        ("DisableCookies = 4711x\n", field("DisableCookies", 7)),
+        (
+            "HeaderProtectionKey = 4711\n",
+            field("HeaderProtectionKey", 7),
+        ),
+        (
+            "S1 = 4711\ns1 = 4711\n",
+            ImportError::Duplicate {
+                field: "S1",
+                line: 8,
+            },
+        ),
+        ("Jc = 4711\n", ImportError::Amnezia(too_large)),
+        (
+            &format!("HeaderProtectionKey = {key}\n"),
+            ImportError::Amnezia(padding),
+        ),
+    ] {
+        let refused = refusal(&with_interface_lines(lines));
+        assert_eq!(refused, error);
+        let shown = format!("{refused} {refused:?}");
+        assert!(!shown.contains("471") && !shown.contains(&key), "{shown}");
+    }
+    // Ignoring them would import plain WireGuard for a server that does not speak it.
+    assert_eq!(refusal(&(config() + "S1 = 15\n")), field("S1", 13));
+    let misplaced = refusal(&(config() + &format!("HeaderProtectionKey = {key}\n")));
+    assert_eq!(misplaced, field("HeaderProtectionKey", 13));
+    let ignored = imported(&(config() + "AdvancedSecurity = on\n")).ignored;
+    assert_eq!(ignored[1].key, "AdvancedSecurity");
+}
+
+#[test]
+fn keepalive_takes_the_lower_end_of_a_range_unless_it_is_zero() {
+    for (value, expected) in [
+        ("25", Some(25)),
+        ("+25", Some(25)),
+        ("25-35", Some(25)),
+        ("0-35", Some(35)),
+        ("0", None),
+        ("0-0", None),
+        ("off", None),
+        ("(off)", None),
+        ("", None),
+    ] {
+        let line = format!("PersistentKeepalive = {value}\n");
+        let draft = imported(&config().replace("PersistentKeepalive = 25\n", &line));
+        assert_eq!(draft.profile.persistent_keepalive, expected, "{value}");
+    }
+    for value in ["35-25", "25-65536", "65536", "often", "25,35"] {
+        let line = format!("PersistentKeepalive = {value}\n");
+        assert!(matches!(
+            refusal(&config().replace("PersistentKeepalive = 25\n", &line)),
+            ImportError::Field {
+                field: "PersistentKeepalive",
+                ..
+            }
+        ));
+    }
+}
+
+#[test]
+fn only_the_two_dns_placeholders_are_dropped() {
+    let with_dns = |dns: &str| config().replace(DNS, dns);
+    let draft = imported(&with_dns("$PRIMARY_DNS, $SECONDARY_DNS"));
+    assert!(draft.profile.dns_servers.is_empty() && draft.dns_search.is_empty());
+    let draft = imported(&with_dns("$PRIMARY_DNS, 10.0.0.1"));
+    assert_eq!(
+        draft.profile.dns_servers,
+        ["10.0.0.1".parse::<IpAddr>().unwrap()]
+    );
+    for dns in ["$OTHER_DNS", "10.0.0.1, $PRIMARY", "$primary_dns"] {
+        assert_eq!(
+            refusal(&with_dns(dns)),
+            ImportError::Field {
+                field: "DNS",
+                line: 4
+            }
+        );
+    }
+    let endpoint = config().replace(ENDPOINT, "$SERVER_IP_ADDRESS:51820");
+    assert!(matches!(
+        refusal(&endpoint),
+        ImportError::Field {
+            field: "Endpoint",
+            ..
+        }
+    ));
+}
+
+#[test]
+fn empty_values_and_list_entries_count_as_missing() {
+    let (_, _, psk) = source();
+    let without = config()
+        .replace(&format!("PresharedKey = {psk}\n"), "")
+        .replace(&format!("DNS = {DNS}\n"), "")
+        .replace("MTU = 1420\n", "");
+    let empty = config()
+        .replace(&psk, "")
+        .replace(DNS, " , ")
+        .replace("MTU = 1420", "MTU =")
+        .replace(ALLOWED, &format!("{ALLOWED},"));
+    let (without, empty) = (imported(&without), imported(&empty));
+    assert_eq!(without.profile, empty.profile);
+    assert_eq!(without.credentials.as_bytes(), empty.credentials.as_bytes());
+    for (value, field) in [
+        (ADDRESSES, "Address"),
+        (ALLOWED, "AllowedIPs"),
+        (ENDPOINT, "Endpoint"),
+    ] {
+        assert_eq!(
+            refusal(&config().replace(value, "")),
+            ImportError::Missing(field)
+        );
+    }
+}
