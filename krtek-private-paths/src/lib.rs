@@ -8,6 +8,7 @@ mod changes;
 mod credentials;
 mod decision;
 mod dns;
+pub mod holding;
 pub mod import;
 mod intent;
 mod pause;

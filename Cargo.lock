@@ -3085,6 +3085,7 @@ dependencies = [
  "ipnetwork",
  "mullvad-types",
  "serde_json",
+ "talpid-types",
  "thiserror 2.0.19",
  "uuid",
  "zeroize",

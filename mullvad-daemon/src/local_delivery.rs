@@ -1,7 +1,7 @@
 //! Daemon-owned delivery decisions and joined frontend reconciliation.
-use crate::local_network::{holding::Interface, observation::network_observation};
+use crate::local_network::observation::network_observation;
 pub use krtek_private_paths::{OwnerState, availability};
-use krtek_private_paths::{PathInputs, is_reserved};
+use krtek_private_paths::{PathInputs, holding::Interface, is_reserved};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
     eligibility::{NetworkLease, NetworkObservation},
