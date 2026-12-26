@@ -69,8 +69,10 @@ fn same_rule(one: &RuleMessage, other: &RuleMessage) -> bool {
     key(one) == key(other) && selects_by_mark_only(one) && selects_by_mark_only(other)
 }
 
-/// The mark and its mask. A rule without a mark is another one than a rule for the mark zero,
-/// which the kernel lists as a mask alone.
+/// The mark and its mask. `None` if packets with any mark are selected.
+///
+/// The defaults are the kernel's: without a mask all bits of a mark count, but the mark zero alone
+/// selects nothing. Only a mask makes it a rule for packets without a mark.
 fn mark_of_rule(rule: &RuleMessage) -> Option<(u32, u32)> {
     let (mut mark, mut mask) = (None, None);
     for attribute in &rule.attributes {
@@ -80,8 +82,9 @@ fn mark_of_rule(rule: &RuleMessage) -> Option<(u32, u32)> {
             _ => (),
         }
     }
-    let selects = mark.is_some() || mask.is_some_and(|mask| mask != 0);
-    selects.then(|| (mark.unwrap_or(0), mask.unwrap_or(u32::MAX)))
+    let mark = mark.unwrap_or(0);
+    let mask = mask.unwrap_or(if mark == 0 { 0 } else { u32::MAX });
+    (mask != 0).then_some((mark, mask))
 }
 
 /// Whether the rule looks up a table, for all packets or for those with a mark.
@@ -820,6 +823,16 @@ mod tests {
         let mut for_more_marks = ours()[0].clone();
         for_more_marks.attributes.push(RuleAttribute::FwMask(0xff));
         assert!(!is_own(&for_more_marks, &ours()));
+    }
+
+    /// The kernel lists it without a mark, like ours.
+    #[test]
+    fn the_mark_zero_without_a_mask_selects_nothing() {
+        let mut ours_too = ours()[2].clone();
+        ours_too.attributes.push(RuleAttribute::FwMark(0));
+        assert!(is_own(&ours_too, &ours()));
+        ours_too.attributes.push(RuleAttribute::FwMask(u32::MAX));
+        assert!(!is_own(&ours_too, &ours()));
     }
 
     #[test]
