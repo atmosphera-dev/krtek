@@ -2,9 +2,9 @@
 
 use super::{
     Error, HookError, LocalGuard, Result, Status, guard::Guard, local_table::LocalTable,
-    neighbours, nft, permissions::Permissions, reverse_path,
+    neighbours, networks, nft, permissions::Permissions, reverse_path,
 };
-use crate::{InterfaceIndex, Openings, SystemPlan};
+use crate::{Confirmed, InterfaceIndex, Openings, SystemPlan};
 use ipnetwork::IpNetwork;
 use std::{
     collections::HashSet,
@@ -138,19 +138,53 @@ impl Firewall {
 
     fn close_ended_locked(&self, state: &mut State, plan: &SystemPlan) -> Result<()> {
         let has_ended = |connection: &_| !self.guard.is_current(connection);
-        let now = state.permissions.clone().unwrap_or_default();
-        let mut closed = Ok(());
-        if now.connections().iter().any(has_ended) {
-            let left = now.only_with(|connection| !has_ended(connection));
-            self.guard.close_all_but(&left.connections());
-            let openings = left.openings();
-            let table = self.take_away(state, left);
-            closed = table.and(self.open_in_mullvad(state, openings));
-        }
+        let closed = self.close_locked(state, has_ended);
         if Permissions::of(plan).connections().iter().any(has_ended) {
             state.local_guard = LocalGuard::Ended;
         }
         closed
+    }
+
+    /// Close the local networks of the connections that have ended.
+    fn close_locked(
+        &self,
+        state: &mut State,
+        has_ended: impl Fn(&Confirmed) -> bool,
+    ) -> Result<()> {
+        let now = state.permissions.clone().unwrap_or_default();
+        if !now.connections().iter().any(&has_ended) {
+            return Ok(());
+        }
+        let left = now.only_with(|connection| !has_ended(connection));
+        self.guard.close_all_but(&left.connections());
+        let openings = left.openings();
+        let table = self.take_away(state, left);
+        state.local_guard = LocalGuard::Ended;
+        table.and(self.open_in_mullvad(state, openings))
+    }
+
+    /// A device has told its hardware address. For kernels that don't tell the guard by themselves.
+    ///
+    /// The message can be late, and the device in the next network. So the connection has to be the
+    /// permitted one before and after.
+    pub fn learn(&self, interface: InterfaceIndex, address: [u8; 6]) -> Result<()> {
+        if !self.guard.has_to_be_told() {
+            return Ok(());
+        }
+        let mut state = self.lock();
+        let permissions = state.permissions.as_ref();
+        let connections = permissions.map(Permissions::connections);
+        let mut connections = connections.unwrap_or_default().into_iter();
+        let Some(connection) = connections.find(|one| one.interface == interface) else {
+            return Ok(());
+        };
+        if networks::still_has(&connection).map_err(Error::Watch)? {
+            self.guard.learn(interface, address);
+        }
+        if networks::still_has(&connection).map_err(Error::Watch)? {
+            return Ok(());
+        }
+        self.close_locked(&mut state, |one| *one == connection)
     }
 
     /// Approve the local networks, before anything lets packets through to where that is asked.

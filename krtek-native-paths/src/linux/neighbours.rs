@@ -72,6 +72,13 @@ fn forget(kernel: &mut Connection, neighbour: NeighbourMessage) -> io::Result<()
     }
 }
 
+/// The interface and the hardware address, when a device has just told its own.
+pub fn told_address(neighbour: &NeighbourMessage) -> Option<(InterfaceIndex, [u8; 6])> {
+    let is_told = neighbour.header.state == NeighbourState::Reachable;
+    let address = hardware_address(neighbour).filter(|_| is_told)?;
+    Some((InterfaceIndex(neighbour.header.ifindex), address))
+}
+
 /// `None` as long as it is not known, and for links with other kinds of addresses.
 fn hardware_address(neighbour: &NeighbourMessage) -> Option<[u8; 6]> {
     neighbour

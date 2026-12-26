@@ -9,7 +9,7 @@ use super::{
     netlink::Connection,
     wifi::{Family, Wifi, WifiInterfaces},
 };
-use crate::networks::{Networks, Transport};
+use crate::networks::{Confirmed, Network, Networks, Transport};
 use dns::DnsServers;
 use netlink_packet_core::NLM_F_DUMP;
 use netlink_packet_route::{
@@ -59,6 +59,14 @@ pub fn watch_networks(guard: &Guard) -> Result<watch::Receiver<Option<Networks>>
     let networks = watcher.networks.subscribe();
     tokio::spawn(watcher.run());
     Ok(networks)
+}
+
+/// Whether an interface still has this connection, asked right now.
+pub fn still_has(connection: &Confirmed) -> io::Result<bool> {
+    let networks = Reader::new(Guard::default())?.look()?;
+    let network = networks.get(connection.interface);
+    let now = network.and_then(Network::confirmed);
+    Ok(now.is_some_and(|now| now.connection == connection.connection))
 }
 
 struct Watcher {

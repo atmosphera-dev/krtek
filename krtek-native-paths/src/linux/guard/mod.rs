@@ -85,8 +85,10 @@ struct Programs {
     guarded: Vec<(InterfaceIndex, IpNetwork)>,
     /// The connections it lets packets through for.
     open: BTreeMap<InterfaceIndex, Confirmed>,
-    /// Kept, because they stop counting when they are closed.
-    _cable: Vec<OwnedFd>,
+    /// Counts lost carriers until it is closed. `None`: this kernel can't.
+    carrier: Option<OwnedFd>,
+    /// Remembers devices until it is closed. `None`: this kernel can't, and has to be told.
+    learner: Option<OwnedFd>,
     wifi: Wifi,
 }
 
@@ -205,7 +207,14 @@ impl Guard {
         programs.is_none_or(|programs| programs.knows(interface, address))
     }
 
-    /// Somebody has given the kernel this address by hand.
+    /// Whether [`Self::learn`] has to be called for every device that tells its address.
+    pub(super) fn has_to_be_told(&self) -> bool {
+        let state = self.lock();
+        let programs = state.programs.as_ref();
+        programs.is_some_and(|programs| programs.learner.is_none())
+    }
+
+    /// A device of the connection that is open now has this address.
     pub(super) fn learn(&self, interface: InterfaceIndex, address: [u8; 6]) {
         let state = self.lock();
         if let Some(programs) = &state.programs {
@@ -262,11 +271,21 @@ impl Programs {
         let gate = gate(tables, [DIRECT_CARRIER_MARK, DNS_DIRECT_MARK]);
         let gate = bpf::load(Place::Leaving, &gate, "krtek_gate", LICENSE)?;
 
-        let types = kernel_types()?;
-        let kernel = Kernel::new(&types, None);
-        let place = Attachment::new(&kernel, None)?;
-        let carrier = place.count(CARRIER_FUNCTION, &counts)?;
-        let learner = place.learn(NEIGHBOUR_FUNCTION, counted, &devices)?;
+        // The gate needs nothing of this. Without it, Krtek has to tell when it closes.
+        let types = kernel_types().unwrap_or_else(|error| {
+            log::warn!("This kernel does not describe itself: {error}");
+            None
+        });
+        let kernel = types.as_ref().map(|types| Kernel::new(types, None));
+        let attach = |program: &dyn Fn(Attachment<'_>) -> io::Result<OwnedFd>| {
+            let place = Attachment::new(kernel.as_ref()?, None);
+            let attached = place.and_then(program);
+            let explain =
+                |error| log::warn!("This kernel can't guard every local network: {error}");
+            attached.map_err(explain).ok()
+        };
+        let carrier = attach(&|place| place.count(CARRIER_FUNCTION, &counts));
+        let learner = attach(&|place| place.learn(NEIGHBOUR_FUNCTION, counted, &devices));
         Ok(Programs {
             links,
             counts,
@@ -278,7 +297,8 @@ impl Programs {
             gates: BTreeMap::new(),
             guarded: vec![],
             open: BTreeMap::new(),
-            _cable: vec![carrier, learner],
+            carrier,
+            learner,
             wifi: Wifi::Unused,
         })
     }
@@ -297,7 +317,10 @@ impl Programs {
                 );
                 continue;
             }
-            let is_counted = candidate.counted.is_some() && (counts_wifi || !candidate.is_wifi);
+            let is_counted = match candidate.is_wifi {
+                true => counts_wifi,
+                false => self.carrier.is_some() && candidate.counted.is_some(),
+            };
             if let Some(count) = self.count(interface).filter(|_| is_counted) {
                 counts.insert(interface, count);
             }
@@ -438,7 +461,7 @@ impl Programs {
 }
 
 fn count_wifi(module: Option<&ModuleTypes>, counts: &Map<u32, u64>) -> io::Result<Vec<OwnedFd>> {
-    let types = kernel_types()?;
+    let types = kernel_types()?.ok_or_else(|| io::Error::other("it does not describe itself"))?;
     let module_types = match module {
         Some(_) => Some(Types::read_module(
             format!("/sys/kernel/btf/{WIFI_MODULE}"),
@@ -452,8 +475,12 @@ fn count_wifi(module: Option<&ModuleTypes>, counts: &Map<u32, u64>) -> io::Resul
     functions.map(|name| place.count(name, counts)).collect()
 }
 
-fn kernel_types() -> io::Result<Types> {
-    Types::read("/sys/kernel/btf/vmlinux")
+/// `None` if the kernel was built without them.
+fn kernel_types() -> io::Result<Option<Types>> {
+    match Types::read("/sys/kernel/btf/vmlinux") {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        types => types.map(Some),
+    }
 }
 
 /// What it takes to attach a program to a function of this kernel.

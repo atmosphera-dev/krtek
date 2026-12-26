@@ -299,3 +299,44 @@ fn without_the_guard_a_quick_change_is_a_leak() {
         assert_eq!(arriving(&lan), [0, 0]);
     });
 }
+
+/// Without the kernel's description of itself nobody counts, and Krtek learns the devices.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_kernel_that_does_not_describe_itself_gets_the_best_effort() {
+    nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNS).unwrap();
+    sh("mount --make-rprivate / && mount -t tmpfs none /sys/kernel/btf");
+    in_namespace(async |lan, paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let first = confirmed(&mut networks, None).await;
+        assert_eq!(first.count, None);
+        paths.apply(plan(1, Some(first))).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::BestEffort));
+        // Nobody can have learned their addresses in this moment, so they are stopped.
+        assert_eq!(arriving(&lan), [0, 0]);
+        assert!(paths.guard().dropped(first.interface).unwrap() > 0);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(arriving(&lan), [3, 3]);
+
+        // Another connection starts from nothing.
+        lan.unplug_for_a_moment();
+        let second = confirmed(&mut networks, Some(first)).await;
+        paths.apply(plan(2, Some(second))).await.unwrap();
+        assert_eq!(arriving(&lan), [0, 0]);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(arriving(&lan), [3, 3]);
+
+        // It is over before the message about a device is read, so that one is not learned.
+        lan.unplug_for_a_moment();
+        let third = confirmed(&mut networks, Some(second)).await;
+        paths.apply(plan(3, Some(third))).await.unwrap();
+        assert_eq!(arriving(&lan), [0, 0]);
+        lan.unplug_for_a_moment();
+        let mut status = paths.status();
+        let ended = applied(3, LocalGuard::Ended);
+        let ended = status.wait_for(|status| *status == ended);
+        let ended = tokio::time::timeout(Duration::from_secs(12), ended).await;
+        ended.expect("it to be closed").unwrap();
+        assert_eq!(arriving(&lan), [0, 0]);
+    });
+}

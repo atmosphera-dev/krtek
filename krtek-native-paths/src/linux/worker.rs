@@ -3,6 +3,7 @@
 use super::{
     Error, HookError, Result, Status, clear_system,
     firewall::{Decision, Firewall},
+    neighbours::told_address,
     nft::Watcher,
     reverse_path,
     routing::{self, Interface, LocalInterface, Routing},
@@ -18,8 +19,9 @@ use tokio::{
     time::{Instant, sleep_until},
 };
 
-const GROUPS: [MulticastGroup; 7] = [
+const GROUPS: [MulticastGroup; 8] = [
     MulticastGroup::Link,
+    MulticastGroup::Neigh,
     MulticastGroup::Ipv4Ifaddr,
     MulticastGroup::Ipv6Ifaddr,
     MulticastGroup::Ipv4Route,
@@ -133,6 +135,16 @@ impl Worker {
         let Target::Plan(plan) = &self.target else {
             return;
         };
+        if let NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewNeighbour(neighbour)) =
+            &change.payload
+        {
+            if let Some((interface, address)) = told_address(neighbour)
+                && let Err(error) = self.firewall.learn(interface, address)
+            {
+                log::warn!("A device stays blocked: {}", describe(&error));
+            }
+            return;
+        }
         if let NetlinkPayload::InnerMessage(change) = &change.payload
             && routing::concerns_us(change, plan)
         {

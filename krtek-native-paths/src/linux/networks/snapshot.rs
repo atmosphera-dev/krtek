@@ -73,9 +73,11 @@ impl Listed {
     }
 }
 
-/// The link whose carrier is that of the cable: for a virtual LAN the one below it, which the
-/// kernel tells about later, and not at all when the cable is back by then. `None` for a bond, which
-/// can move to another cable by itself.
+/// The link whose carrier is that of the cable. For a virtual LAN and a bridge that is a link below
+/// it, of which the kernel tells them later, and not at all when the cable is back by then.
+///
+/// `None` for a bond, which can move to another cable by itself, and for a bridge that does not have
+/// exactly one cable. Its other ports are of containers and virtual machines.
 fn carrying<'a>(link: &'a LinkMessage, links: &'a [LinkMessage]) -> Option<&'a LinkMessage> {
     match kind(link) {
         Some(InfoKind::Bond | InfoKind::Team) => None,
@@ -92,6 +94,18 @@ fn carrying<'a>(link: &'a LinkMessage, links: &'a [LinkMessage]) -> Option<&'a L
                 .filter(|one| one.header.index < link.header.index);
             let below = links_below.find(|one| one.header.index == below)?;
             carrying(below, links)
+        }
+        Some(InfoKind::Bridge) => {
+            let belongs_to_it = LinkAttribute::Controller(link.header.index);
+            let ports = links
+                .iter()
+                .filter(|one| one.attributes.contains(&belongs_to_it));
+            let of_containers = [InfoKind::Veth, InfoKind::Tun, InfoKind::Bridge];
+            let is_cable =
+                |port: &&LinkMessage| kind(port).is_none_or(|kind| !of_containers.contains(kind));
+            let mut cables = ports.filter(is_cable);
+            let cable = cables.next().filter(|_| cables.next().is_none())?;
+            carrying(cable, links)
         }
         _ => Some(link),
     }
@@ -439,6 +453,29 @@ mod tests {
         let list = networks(links, vec![]).list;
         let losses: Vec<_> = list.iter().map(|network| network.carrier_losses).collect();
         assert_eq!(losses, [Some(5), Some(5), Some(5), None, None, None]);
+    }
+
+    #[test]
+    fn the_carrier_of_a_bridge_is_that_of_its_only_cable() {
+        let port = |index, kind| {
+            let mut port = link(index, kind);
+            port.attributes.push(LinkAttribute::Controller(9));
+            port
+        };
+        let counted = |ports: &[LinkMessage]| {
+            let bridge = link(9, Some(InfoKind::Bridge));
+            carrying(&bridge, ports).map(|link| link.header.index)
+        };
+        let machine = port(5, Some(InfoKind::Tun));
+        let container = port(6, Some(InfoKind::Veth));
+        let cable = port(3, None);
+        assert_eq!(
+            counted(&[machine.clone(), cable.clone(), container]),
+            Some(3)
+        );
+        assert_eq!(counted(&[machine]), None);
+        assert_eq!(counted(&[cable, port(4, None)]), None);
+        assert_eq!(counted(&[link(3, None)]), None);
     }
 
     #[test]
