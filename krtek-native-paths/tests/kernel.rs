@@ -16,6 +16,13 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
+use talpid_core::{
+    firewall::{Firewall, FirewallArguments, FirewallPolicy, InitialFirewallState},
+    tunnel_state_machine::LinuxNetworkingIdentifiers,
+};
+use talpid_dns::DnsConfig;
+use talpid_routing::RouteManagerHandle;
+use talpid_tunnel::TunnelMetadata;
 
 const HOME: &str = "krtek-wg";
 const TABLE: &str = "table inet krtek-private";
@@ -72,10 +79,11 @@ type Opened = Arc<Mutex<Vec<Openings>>>;
 fn native_paths() -> (NativePaths, Opened) {
     let opened = Opened::default();
     let log = opened.clone();
-    let paths = NativePaths::new(move |openings| {
+    let set_openings = move |openings| {
         log.lock().unwrap().push(openings);
         Ok(())
-    });
+    };
+    let paths = NativePaths::new(set_openings, |_| async { Ok(()) });
     (paths.unwrap(), opened)
 }
 
@@ -83,11 +91,45 @@ fn native_paths() -> (NativePaths, Opened) {
 fn breakable_native_paths() -> (NativePaths, Arc<Mutex<bool>>) {
     let broken = Arc::new(Mutex::new(false));
     let switch = broken.clone();
-    let paths = NativePaths::new(move |_| match *switch.lock().unwrap() {
+    let set_openings = move |_| match *switch.lock().unwrap() {
         true => Err("on purpose".into()),
         false => Ok(()),
-    });
+    };
+    let paths = NativePaths::new(set_openings, |_| async { Ok(()) });
     (paths.unwrap(), broken)
+}
+
+/// With the hooks in Mullvad's own code, connected as the daemon has to do it.
+async fn with_mullvads_code() -> (NativePaths, RouteManagerHandle, Firewall) {
+    let (fwmark, table_id) = (mullvad_types::TUNNEL_FWMARK, mullvad_types::TUNNEL_TABLE_ID);
+    let routes = RouteManagerHandle::spawn(fwmark, table_id).await.unwrap();
+    let firewall = Firewall::from_args(FirewallArguments {
+        initial_state: InitialFirewallState::None,
+        allow_lan: false,
+        linux_ids: LinuxNetworkingIdentifiers {
+            fwmark,
+            table_id,
+            excluded_cgroup2: None,
+            net_cls: None,
+            private_paths: Default::default(),
+        },
+    });
+    let firewall = firewall.unwrap();
+    let openings = firewall.openings();
+    let hook = routes.clone();
+    let set_first_rules = move |rules| {
+        let hook = hook.clone();
+        async move {
+            use talpid_routing::Error::{ManagerChannelDown, RouteManagerDown};
+            match hook.set_first_rules(rules).await {
+                Err(RouteManagerDown | ManagerChannelDown) => Ok(()),
+                result => result.map_err(Into::into),
+            }
+        }
+    };
+    let set_openings = move |wanted| openings.set(wanted).map_err(Into::into);
+    let paths = NativePaths::new(set_openings, set_first_rules);
+    (paths.unwrap(), routes, firewall)
 }
 
 fn plan(revision: u64) -> SystemPlan {
@@ -824,5 +866,182 @@ fn a_plan_after_a_flush_opens_mullvads_firewall_again() {
         paths.apply(plan(2)).await.unwrap();
         assert_eq!(*paths.status().borrow(), applied(2, false));
         assert!(opened.lock().unwrap().len() > before);
+    });
+}
+
+fn has_own_rules() -> bool {
+    let rules = sh("ip -4 rule; ip -6 rule");
+    ["0x6b76", "0x6b73", "27506"]
+        .iter()
+        .any(|own| rules.contains(own))
+}
+
+/// Mullvad puts its rules ahead of all others each time it connects.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_routing_hook_leaves_no_gap_when_mullvad_connects() {
+    let are_first = || own_rules_are_first("-4") && own_rules_are_first("-6");
+    in_namespace(async || {
+        let (paths, routes, _firewall) = with_mullvads_code().await;
+        paths.apply(plan(1)).await.unwrap();
+        // The crate looks at the rules a little after each change, so also while they change.
+        for pause in 0..30 {
+            routes.create_routing_rules(true).await.unwrap();
+            assert!(are_first(), "{}", system());
+            assert!(sh("ip rule").contains("not from all fwmark 0x6d6f6c65"));
+            tokio::time::sleep(Duration::from_millis(35 + pause)).await;
+        }
+        let status = paths.status();
+        wait_for("the plan", || *status.borrow() == applied(1, false)).await;
+        assert!(are_first());
+        for command in ["ip rule flush; ip -6 rule flush", "ip rule del table 27506"] {
+            sh(command);
+            wait_for(command, are_first).await;
+        }
+    });
+    // Without the hook there is one, until the crate notices.
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        let mark = mullvad_types::TUNNEL_FWMARK;
+        let routes = RouteManagerHandle::spawn(mark, mark).await.unwrap();
+        paths.apply(plan(1)).await.unwrap();
+        routes.create_routing_rules(true).await.unwrap();
+        assert!(!are_first());
+        wait_for("the rules", are_first).await;
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn rules_do_not_come_back_when_mullvad_connects_after_the_end() {
+    in_namespace(async || {
+        let (paths, routes, _firewall) = with_mullvads_code().await;
+        for revision in [1, 3] {
+            paths.apply(plan(revision)).await.unwrap();
+            routes.create_routing_rules(true).await.unwrap();
+            assert!(has_own_rules());
+            if revision == 1 {
+                paths.clear().await.unwrap();
+            } else {
+                paths.apply(SystemPlan::off(4)).await.unwrap();
+            }
+            routes.create_routing_rules(true).await.unwrap();
+            assert!(!has_own_rules(), "{}", system());
+        }
+    });
+}
+
+/// The route manager leaves the rules in place when it stops.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn clear_removes_the_rules_when_the_route_manager_has_stopped() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, routes, _firewall) = with_mullvads_code().await;
+        paths.apply(plan(1)).await.unwrap();
+        routes.stop().await;
+        assert!(has_own_rules());
+        paths.clear().await.unwrap();
+        assert_eq!(system(), before);
+        assert_eq!(*paths.status().borrow(), Status::Off);
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_routing_hook_blocks_and_does_not_stop_a_removal() {
+    in_namespace(async || {
+        let before = system();
+        let broken = Arc::new(Mutex::new(true));
+        let switch = broken.clone();
+        let set_first_rules = move |_| {
+            let result = match *switch.lock().unwrap() {
+                true => Err("on purpose".into()),
+                false => Ok(()),
+            };
+            async { result }
+        };
+        let paths = NativePaths::new(|_| Ok(()), set_first_rules).unwrap();
+        let status = paths.status();
+        assert!(matches!(
+            paths.apply(plan(1)).await,
+            Err(Error::FirstRules(_))
+        ));
+        assert!(is_unreachable("192.168.50.20"));
+        assert!(!permits_tunnel());
+        *broken.lock().unwrap() = false;
+        wait_for("the plan", || *status.borrow() == applied(1, false)).await;
+        assert!(permits_tunnel());
+
+        *broken.lock().unwrap() = true;
+        assert!(matches!(paths.clear().await, Err(Error::FirstRules(_))));
+        assert_eq!(system(), before);
+        *broken.lock().unwrap() = false;
+        wait_for("the removal", || *status.borrow() == Status::Off).await;
+    });
+}
+
+/// Mullvad's policy names its interface, so the kernel refuses every change to it when that is
+/// gone. What is open there stays open.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_own_table_blocks_while_mullvads_interface_is_missing() {
+    const MULLVAD: &str = "wg0-mullvad";
+    in_namespace(async || {
+        let (paths, _routes, mut firewall) = with_mullvads_code().await;
+        sh(&format!("ip tuntap add {MULLVAD} mode tun"));
+        sh(&format!("ip link set {MULLVAD} up"));
+        sh(&format!("ip addr add 10.64.0.2/32 dev {MULLVAD}"));
+        create_tunnel();
+        let gateway = "10.64.0.1".parse().unwrap();
+        let connected = FirewallPolicy::Connected {
+            peer_endpoints: vec![],
+            tunnel: TunnelMetadata {
+                interface: MULLVAD.to_owned(),
+                dummy_dns: None,
+                ips: vec!["10.64.0.2".parse().unwrap()],
+                ipv4_gateway: gateway,
+                ipv6_gateway: None,
+            },
+            allow_lan: false,
+            dns_config: DnsConfig::default().resolve(&[gateway.into()]),
+        };
+        firewall.apply_policy(connected).unwrap();
+        let mut nested = plan(1);
+        nested.tunnel.as_mut().unwrap().carrier = Carrier::ThroughMullvad {
+            endpoint: "198.51.100.22:51820".parse().unwrap(),
+        };
+        nested.mullvad = MullvadState::Connected {
+            interface: MULLVAD.to_owned(),
+        };
+        paths.apply(nested).await.unwrap();
+        let is_open_in_mullvad =
+            |rule: &str| sh("nft list table inet krtek").contains(&format!("{rule} accept"));
+        // Everything may enter Mullvad's own tunnel, so that needs no opening for the carrier.
+        let (tunnel, carrier) = ("oifname \"krtek-wg\"", "meta mark 0x00006b76");
+        assert!(is_open_in_mullvad(tunnel) && permits_tunnel());
+
+        sh(&format!("ip link del {MULLVAD}"));
+        let mut direct = plan(2);
+        direct.mullvad = MullvadState::Blocked;
+        assert!(!is_open_in_mullvad(carrier));
+        assert!(matches!(
+            paths.restrict(&direct.blocked()),
+            Err(Error::Openings(_))
+        ));
+        assert!(is_open_in_mullvad(tunnel) && !permits_tunnel());
+        assert!(matches!(paths.apply(direct).await, Err(Error::Openings(_))));
+        assert!(is_open_in_mullvad(tunnel) && !permits_tunnel());
+
+        // Mullvad notices, and has another policy.
+        let blocked = FirewallPolicy::Blocked {
+            allow_lan: false,
+            allowed_endpoint: None,
+        };
+        firewall.apply_policy(blocked).unwrap();
+        let status = paths.status();
+        wait_for("the plan", || *status.borrow() == applied(2, true)).await;
+        assert!(is_open_in_mullvad(tunnel) && is_open_in_mullvad(carrier));
+        assert!(permits_tunnel());
     });
 }

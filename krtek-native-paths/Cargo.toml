@@ -26,6 +26,10 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 mullvad-types = { path = "../mullvad-types" }
+talpid-core = { path = "../talpid-core" }
+talpid-dns = { path = "../talpid-dns" }
+talpid-routing = { path = "../talpid-routing" }
+talpid-tunnel = { path = "../talpid-tunnel" }
 nix = { workspace = true, features = ["sched"] }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["io-std", "io-util"] }

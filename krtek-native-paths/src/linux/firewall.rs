@@ -1,6 +1,6 @@
 //! What the firewall permits right now. The one place where it can become more or less.
 
-use super::{Error, OpeningsError, Result, Status, neighbours, nft, permissions::Permissions};
+use super::{Error, HookError, Result, Status, neighbours, nft, permissions::Permissions};
 use crate::{Openings, SystemPlan};
 use std::{
     collections::HashSet,
@@ -8,8 +8,7 @@ use std::{
 };
 use tokio::sync::{Notify, watch};
 
-pub type SetOpenings =
-    Box<dyn Fn(Openings) -> std::result::Result<(), OpeningsError> + Send + Sync>;
+pub type SetOpenings = Box<dyn Fn(Openings) -> std::result::Result<(), HookError> + Send + Sync>;
 
 /// One lock covers the decision and the kernel call, so that a plan that is being applied can't
 /// open what a newer one has just taken away.

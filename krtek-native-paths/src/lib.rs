@@ -10,8 +10,6 @@ pub mod names;
 mod plan;
 
 #[cfg(target_os = "linux")]
-pub use linux::{
-    Error, NativePaths, OpeningsError, Result, Status, boot_block, clear, routing_rules,
-};
+pub use linux::{Error, HookError, NativePaths, Result, Status, boot_block, clear};
 pub use plan::{Carrier, MullvadState, Path, PlanError, SystemPlan, Tunnel};
 pub use talpid_types::net::openings::{CarrierOpening, Openings};

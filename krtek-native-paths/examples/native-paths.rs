@@ -25,7 +25,7 @@ fn main() {}
 #[cfg(target_os = "linux")]
 mod linux {
     use krtek_native_paths::{
-        Carrier, MullvadState, NativePaths, Openings, OpeningsError, Path, SystemPlan, Tunnel,
+        Carrier, HookError, MullvadState, NativePaths, Openings, Path, SystemPlan, Tunnel,
         boot_block, clear,
     };
     use serde_json::{Value, json};
@@ -49,7 +49,12 @@ mod linux {
     }
 
     async fn serve(program: String) -> Result<()> {
-        let paths = NativePaths::new(move |openings| run_program(&program, &openings))?;
+        // Without the hook in Mullvad's routing rules: a route manager of our own would remove the
+        // rules of the Mullvad app it is tested with.
+        let paths = NativePaths::new(
+            move |openings| run_program(&program, &openings),
+            |_| async { Ok(()) },
+        )?;
         let mut status = paths.status();
         tokio::spawn(async move {
             while status.changed().await.is_ok() {
@@ -80,7 +85,7 @@ mod linux {
         let _ = writeln!(out, "{message}").and_then(|()| out.flush());
     }
 
-    fn run_program(program: &str, openings: &Openings) -> std::result::Result<(), OpeningsError> {
+    fn run_program(program: &str, openings: &Openings) -> std::result::Result<(), HookError> {
         let carrier = openings.carrier.map(|carrier| {
             json!({
                 "address": carrier.endpoint.ip().to_string(),

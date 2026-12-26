@@ -31,15 +31,15 @@ const MAIN_RULE_PRIORITY: u32 = 32766;
 const TUNNEL_PRIORITY: u32 = 10;
 const BLOCK_PRIORITY: u32 = 4096;
 
-/// The rules of the private paths for IPv4 and IPv6, in the order in which they are looked at.
-/// They only work when they come before Mullvad's.
+/// The rules of the private paths, in the order in which they are looked at. They only work when
+/// they come before Mullvad's.
 ///
 /// They have no priority, for the hook in Mullvad's code: the kernel puts a rule without one
-/// before all others but the one for local addresses. Mullvad relies on that, so the hook has
-/// to add these again after Mullvad's, last one first.
+/// before all others but the one for local addresses. Mullvad relies on that, so the hook adds
+/// these again after Mullvad's.
 pub fn routing_rules() -> Vec<RuleMessage> {
-    let families = [AddressFamily::Inet, AddressFamily::Inet6];
-    families.into_iter().flat_map(rules_of).collect()
+    let versions = Routing::versions().into_iter();
+    versions.flat_map(|(_, family)| rules_of(family)).collect()
 }
 
 fn rules_of(family: AddressFamily) -> [RuleMessage; 3] {

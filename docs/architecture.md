@@ -105,11 +105,14 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   hardware address. `apply` blocks first, then adds rules, openings and routes. An older
   plan can't open what a newer one has closed. After an error the ranges stay
   blocked and it is tried again.
-- **Mullvad's table is Mullvad's.** What has to be open there is handed over as
-  `Openings`. A packet passes when both tables agree.
-- **Rules come before Mullvad's.** Both rely on the kernel putting the last rule
-  added first. The crate notices when its rules, routes or table are changed or
-  behind Mullvad's, says so in its status, and puts them back.
+- **The main table belongs to Mullvad's code.** What has to be open there is
+  handed over as `Openings`. A packet passes when both tables agree. The main
+  table can't be changed while Mullvad's interface is missing; the crate's own
+  table blocks by itself meanwhile, and the change is tried again.
+- **Rules come before Mullvad's.** The crate puts its routing rules first and
+  hands them to the route manager (`set_first_rules`), which keeps them there
+  when Mullvad connects. The crate also notices when its rules, routes or table
+  are changed by others, says so in its status, and puts them back.
 - **A crash leaves the blocks.** Only `clear` removes them.
 
 ### Problem reports

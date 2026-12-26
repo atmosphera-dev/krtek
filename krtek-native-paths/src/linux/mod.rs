@@ -9,17 +9,17 @@ mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
 use firewall::Firewall;
+use futures::FutureExt;
 use ipnetwork::IpNetwork;
+use netlink_packet_route::rule::RuleMessage;
 use permissions::Permissions;
 use routing::Routing;
 use std::{io, sync::Arc};
 use tokio::sync::{mpsc, oneshot, watch};
 use worker::{Command, Worker};
 
-pub use routing::routing_rules;
-
-/// Whatever went wrong while Mullvad's firewall was changed.
-pub type OpeningsError = Box<dyn std::error::Error + Send + Sync>;
+/// Whatever went wrong in Mullvad's code.
+pub type HookError = Box<dyn std::error::Error + Send + Sync>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -33,7 +33,9 @@ pub enum Error {
     #[error("Failed to drop the packets that wait for a hardware address")]
     WaitingPackets(#[source] io::Error),
     #[error("Failed to change what Mullvad's firewall lets through")]
-    Openings(#[source] OpeningsError),
+    Openings(#[source] HookError),
+    #[error("Failed to keep the routing rules ahead of Mullvad's")]
+    FirstRules(#[source] HookError),
     #[error("Failed to change the routes of the private paths")]
     Routing(#[from] rtnetlink::Error),
     #[error("Failed to change a network setting of the kernel")]
@@ -82,15 +84,22 @@ impl NativePaths {
     /// that are not listed must be gone. It is called from `restrict` too, so it must not wait
     /// for whoever calls that.
     ///
+    /// `set_first_rules` hands rules to `RouteManagerHandle::set_first_rules`, which keeps them
+    /// ahead of Mullvad's whenever that connects. It gets an empty list when the private paths
+    /// are removed. A route manager that has stopped is no error: it adds no rules any more.
+    ///
     /// Has to be called inside a Tokio runtime.
-    pub fn new<F>(set_openings: F) -> Result<Self>
+    pub fn new<F, G, R>(set_openings: F, set_first_rules: G) -> Result<Self>
     where
-        F: Fn(Openings) -> std::result::Result<(), OpeningsError> + Send + Sync + 'static,
+        F: Fn(Openings) -> std::result::Result<(), HookError> + Send + Sync + 'static,
+        G: Fn(Vec<RuleMessage>) -> R + Send + Sync + 'static,
+        R: Future<Output = std::result::Result<(), HookError>> + Send + 'static,
     {
+        let set_first_rules = move |rules| set_first_rules(rules).boxed();
         let (status_tx, status) = watch::channel(Status::Unknown);
         let firewall = Arc::new(Firewall::new(Box::new(set_openings), status_tx));
         let (commands, command_rx) = mpsc::unbounded_channel();
-        let worker = Worker::new(firewall.clone(), command_rx)?;
+        let worker = Worker::new(firewall.clone(), Box::new(set_first_rules), command_rx)?;
         tokio::spawn(worker.run());
         Ok(NativePaths {
             firewall,

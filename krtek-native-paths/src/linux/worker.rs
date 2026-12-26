@@ -1,15 +1,15 @@
 //! Applies one plan after the other, and puts back what others change in between.
 
 use super::{
-    Error, Result, Status, clear_system,
+    Error, HookError, Result, Status, clear_system,
     firewall::{Decision, Firewall},
     nft::Watcher,
     routing::{self, Interface, Routing},
 };
 use crate::SystemPlan;
-use futures::{StreamExt, channel::mpsc::UnboundedReceiver as MessageReceiver};
+use futures::{StreamExt, channel::mpsc::UnboundedReceiver as MessageReceiver, future::BoxFuture};
 use netlink_packet_core::{NetlinkMessage, NetlinkPayload};
-use netlink_packet_route::RouteNetlinkMessage;
+use netlink_packet_route::{RouteNetlinkMessage, rule::RuleMessage};
 use rtnetlink::{MulticastGroup, sys::SocketAddr};
 use std::{error::Error as _, sync::Arc, time::Duration};
 use tokio::{
@@ -30,13 +30,19 @@ const GROUPS: [MulticastGroup; 7] = [
 /// Between two repairs, so that two programs that both insist do not fill the CPU.
 const REPAIR_PAUSE: Duration = Duration::from_millis(100);
 /// After a change to the routing rules. The hook in Mullvad's code takes them away and puts them
-/// back each time Mullvad connects. Repairing in the middle of that would only double them. The
-/// firewall blocks meanwhile.
+/// back each time Mullvad connects, which is no reason to report anything. The firewall blocks
+/// meanwhile.
 const HOOK_PAUSE: Duration = Duration::from_millis(50);
 /// After something failed.
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
 /// The kernel drops messages about changes when there are too many. So look anyway.
 const CHECK_INTERVAL: Duration = Duration::from_secs(10);
+
+pub type SetFirstRules = Box<
+    dyn Fn(Vec<RuleMessage>) -> BoxFuture<'static, std::result::Result<(), HookError>>
+        + Send
+        + Sync,
+>;
 
 pub enum Command {
     Apply(SystemPlan, Decision, oneshot::Sender<Result<()>>),
@@ -56,6 +62,7 @@ enum Target {
 pub struct Worker {
     firewall: Arc<Firewall>,
     routing: Routing,
+    set_first_rules: SetFirstRules,
     commands: mpsc::UnboundedReceiver<Command>,
     changes: MessageReceiver<(NetlinkMessage<RouteNetlinkMessage>, SocketAddr)>,
     table_changes: Watcher,
@@ -73,6 +80,7 @@ pub struct Worker {
 impl Worker {
     pub fn new(
         firewall: Arc<Firewall>,
+        set_first_rules: SetFirstRules,
         commands: mpsc::UnboundedReceiver<Command>,
     ) -> Result<Self> {
         let (connection, handle, changes) =
@@ -82,6 +90,7 @@ impl Worker {
         Ok(Worker {
             firewall,
             routing: Routing::new(handle),
+            set_first_rules,
             commands,
             changes,
             table_changes,
@@ -212,7 +221,7 @@ impl Worker {
     async fn take_steps(&mut self, plan: &SystemPlan) -> Result<bool> {
         let firewall = self.firewall.restrict(plan);
         let routes = self.routing.restrict(plan).await;
-        let rules = self.routing.ensure_rules().await;
+        let rules = self.put_rules_first().await;
         firewall?;
         routes?;
         rules?;
@@ -221,6 +230,20 @@ impl Worker {
         }
         self.firewall.permit(plan)?;
         self.route(plan, Reason::NewPlan).await
+    }
+
+    /// The hook in Mullvad's code does it, and does it again whenever Mullvad connects. Asking it
+    /// first also waits until it is done with that. Two writers at the same time would add the
+    /// rules twice. What it can't do is done here, such as the right order after `ip rule flush`.
+    async fn put_rules_first(&self) -> Result<()> {
+        let kept = self.keep_first(routing::routing_rules()).await;
+        self.routing.ensure_rules().await?;
+        kept
+    }
+
+    async fn keep_first(&self, rules: Vec<RuleMessage>) -> Result<()> {
+        let kept = (self.set_first_rules)(rules).await;
+        kept.map_err(Error::FirstRules)
     }
 
     /// Look whether everything is still as it should be, and put it right.
@@ -269,7 +292,7 @@ impl Worker {
         if !self.routing.has_rules().await? {
             log::info!("The private paths' routing rules are missing or not the first");
             self.somebody_else_changed(plan);
-            self.routing.ensure_rules().await?;
+            self.put_rules_first().await?;
         }
         self.route(plan, Reason::Check).await
     }
@@ -347,8 +370,14 @@ impl Worker {
         self.target = Target::Any;
         self.complete = true;
         let closed = self.firewall.close();
+        // Before they are removed, or Mullvad's next connection would bring them back.
+        let forgotten = self.keep_first(vec![]).await;
         let cleared = clear_system(&self.routing, || self.firewall.delete(decision)).await;
-        let result = closed.and(cleared);
+        // Superseded wins: what else went wrong no longer matters then.
+        let result = match cleared {
+            Err(Error::Superseded) => Err(Error::Superseded),
+            cleared => closed.and(forgotten).and(cleared),
+        };
         let status = match &result {
             Ok(()) => Status::Off,
             // An `apply` is on the way.
