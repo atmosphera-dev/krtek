@@ -132,6 +132,12 @@ fun InAppNotification.toNotificationData(
                 title = stringResource(id = R.string.blocking_internet),
                 statusLevel = StatusLevel.None,
             )
+        is InAppNotification.RangesUnprotected ->
+            NotificationData(
+                title = stringResource(id = R.string.ranges_unprotected_title),
+                message = stringResource(id = reason.message()),
+                statusLevel = statusLevel,
+            )
         is InAppNotification.TunnelStateError ->
             errorMessageBannerData(statusLevel, error, onClickShowWireguardPortSettings)
         is InAppNotification.UnsupportedVersion ->

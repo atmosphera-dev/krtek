@@ -2,7 +2,7 @@
 name = "mullvad-exclude"
 edition.workspace = true
 rust-version.workspace = true
-description = "Runs programs outside the Mullvad VPN tunnel on Linux"
+description = "Runs programs outside the Krtek VPN tunnel on Linux"
 repository.workspace = true
 license.workspace = true
 

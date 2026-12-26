@@ -34,17 +34,17 @@ pub fn get_default_log_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// Returns the directory where any Mullvad-related frontend stores its logs.
+/// Returns the directory where any Krtek frontend stores its logs.
 /// Logging to this folder does not require root-permissions.
 #[cfg(not(target_os = "android"))]
 pub fn frontend_log_dir() -> Result<PathBuf> {
     use crate::Error;
-    let mullvad_dir = cfg_select! {
-        any(target_os = "linux", target_os = "windows") => { "Mullvad VPN/logs" }
-        target_os = "macos" => { "Library/Logs/Mullvad VPN" }
+    let product_dir = cfg_select! {
+        any(target_os = "linux", target_os = "windows") => { "Krtek/logs" }
+        target_os = "macos" => { "Library/Logs/Krtek" }
     };
     local_log_dir()
-        .map(|config_dir| config_dir.join(mullvad_dir))
+        .map(|config_dir| config_dir.join(product_dir))
         .map_err(Error::FindDirError)
 }
 

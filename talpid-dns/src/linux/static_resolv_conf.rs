@@ -6,7 +6,7 @@ use std::{fs, io, net::IpAddr, path::Path, sync::Arc};
 use talpid_error::ErrorExt;
 use triggered::{Listener, Trigger, trigger};
 
-const RESOLV_CONF_BACKUP_PATH: &str = "/etc/resolv.conf.mullvadbackup";
+const RESOLV_CONF_BACKUP_PATH: &str = "/etc/resolv.conf.krtekbackup";
 const RESOLV_CONF_PATH: &str = "/etc/resolv.conf";
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -3,7 +3,12 @@ import { Page } from 'playwright';
 
 import { getDefaultSettings } from '../../../src/main/default-settings';
 import { colorTokens } from '../../../src/renderer/lib/foundations';
-import { Constraint, ErrorStateCause, TunnelState } from '../../../src/shared/daemon-rpc-types';
+import {
+  Constraint,
+  ErrorStateCause,
+  FirewallPolicyErrorType,
+  TunnelState,
+} from '../../../src/shared/daemon-rpc-types';
 import { RoutesObjectModel } from '../route-object-models';
 import { getBackgroundColor } from '../utils';
 import { MockedTestUtils, startMockedApp } from './mocked-utils';
@@ -181,25 +186,15 @@ test.describe('Unsupported wireguard port', () => {
       await updatePort(port);
       await updateTunnelState(tunnelState);
 
-      const subTitle = page.getByTestId('notificationSubTitle');
-
       // TODO: Remove these test cases which test for the absence of a specific
       // notification. We prefer to have tests which test for something, rather
       // than the absence of something.
-      await expect(async () => {
-        const visible = await subTitle.isVisible();
-        if (visible) {
-          // EITHER: A notification is displayed, but not for unsupported WireGuard port
-          expect(await subTitle.innerText()).not.toMatch(
-            /The selected WireGuard port is not supported/i,
-          );
-        } else {
-          // OR: no notification is displayed at all
-          // NO OP
-        }
-      }).toPass({
-        timeout: 5000,
-      });
+      //
+      // Either there is no notification at all, or one that isn't about the port.
+      const unsupportedPort = page
+        .getByTestId('notificationSubTitle')
+        .filter({ hasText: /The selected WireGuard port is not supported/i });
+      await expect(unsupportedPort).toHaveCount(0);
     });
   });
 
@@ -210,10 +205,24 @@ test.describe('Unsupported wireguard port', () => {
       details: { cause: ErrorStateCause.startTunnelError },
     });
 
-    const title = page.getByTestId('notificationTitle');
     const subTitle = page.getByTestId('notificationSubTitle');
-    await expect(title).toHaveText('BLOCKING INTERNET');
+    await expect(routes.main.selectors.headline()).toHaveText('Blocked');
     await expect(subTitle).toContainText(/The selected WireGuard port is not supported/i);
+  });
+
+  test('Should warn about leaking traffic instead when blocking failed', async () => {
+    await updatePort({ only: portOutOfRange });
+    await updateTunnelState({
+      state: 'error',
+      details: {
+        cause: ErrorStateCause.startTunnelError,
+        blockingError: { type: FirewallPolicyErrorType.generic },
+      },
+    });
+
+    await expect(page.getByTestId('notificationTitle')).toHaveText(
+      'NETWORK TRAFFIC MIGHT BE LEAKING',
+    );
   });
 });
 

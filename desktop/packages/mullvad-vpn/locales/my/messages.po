@@ -1581,8 +1581,8 @@ msgstr "စစ်ဆေးမှု မအောင်မြင်ပါ"
 
 #. Status text app is trying to connect to the system service.
 msgctxt "launch-view"
-msgid "Connecting to Mullvad system service..."
-msgstr "Mullvad စနစ် ဝန်ဆောင်မှုနှင့် ချိတ်ဆက်နေဆဲ..."
+msgid "Connecting to Krtek system service..."
+msgstr "Krtek စနစ် ဝန်ဆောင်မှုနှင့် ချိတ်ဆက်နေဆဲ..."
 
 #. Button label for opening dialog with troubleshooting details.
 msgctxt "launch-view"
@@ -1606,8 +1606,8 @@ msgstr "ဤအဆင့်များ အလုပ်မဖြစ်ပါက �
 
 #. Message in launch view when the background process permissions have been revoked.
 msgctxt "launch-view"
-msgid "Permission for the Mullvad VPN service has been revoked. Please go to System Settings and allow Mullvad VPN under the “Allow in the Background” setting."
-msgstr "Mullvad VPN ဝန်ဆောင်မှုအတွက် ခွင့်ပြုချက်ကို ရုပ်သိမ်းထားပါသည်။ System Settings သို့ သွားပြီး “Allow in the Background” ဆက်တင်အောက်တွင် Mullvad VPN ကို ခွင့်ပြုပါ။"
+msgid "Permission for the Krtek service has been revoked. Please go to System Settings and allow Krtek under the “Allow in the Background” setting."
+msgstr "Krtek ဝန်ဆောင်မှုအတွက် ခွင့်ပြုချက်ကို ရုပ်သိမ်းထားပါသည်။ System Settings သို့ သွားပြီး “Allow in the Background” ဆက်တင်အောက်တွင် Krtek ကို ခွင့်ပြုပါ။"
 
 #. List item in troubleshooting modal advising user to reinstall the app.
 msgctxt "launch-view"
@@ -1616,13 +1616,13 @@ msgstr "အက်ပ်ကို ပြန်လည် ထည့်သွင်�
 
 #. List item in troubleshooting modal advising user to restart background process.
 msgctxt "launch-view"
-msgid "Restarting the Mullvad background process"
-msgstr "Mullvad နောက်ခံလုပ်ငန်းစဉ်ကို ပြန်လည်စတင်ခြင်း"
+msgid "Restarting the Krtek background process"
+msgstr "Krtek နောက်ခံလုပ်ငန်းစဉ်ကို ပြန်လည်စတင်ခြင်း"
 
 #. List item in troubleshooting modal instructing user how to restart the background process.
 msgctxt "launch-view"
-msgid "Restarting the Mullvad background process by clicking \"Back\", then \"Try again\""
-msgstr "\"နောက်သို့\"၊ ထို့နောက်\"ထပ်ကြိုးစားရန်\"ကို နှိပ်ခြင်းဖြင့် Mullvad နောက်ခံလုပ်ငန်းစဉ်ကို ပြန်လည်စတင်ခြင်း"
+msgid "Restarting the Krtek background process by clicking \"Back\", then \"Try again\""
+msgstr "\"နောက်သို့\"၊ ထို့နောက်\"ထပ်ကြိုးစားရန်\"ကို နှိပ်ခြင်းဖြင့် Krtek နောက်ခံလုပ်ငန်းစဉ်ကို ပြန်လည်စတင်ခြင်း"
 
 #. List item in troubleshooting modal advising user to restart their computer.
 msgctxt "launch-view"
@@ -1641,8 +1641,8 @@ msgstr "စက် စတင်နေသည်...."
 
 #. Message in troubleshooting modal when the background process failed to start.
 msgctxt "launch-view"
-msgid "The Mullvad background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
-msgstr "Mullvad နောက်ခံလုပ်ငန်းစဉ်ကို စတင်၍ မရပါ။ နောက်ခံလုပ်ငန်းစဉ်က လုံခြုံရေး၊ kill switch နှင့် VPN tunnel ကို စီမံထိန်းချုပ်ပါသည်။ ဤသည်ကို လုပ်ကြည့်ပါ-"
+msgid "The Krtek background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
+msgstr "Krtek နောက်ခံလုပ်ငန်းစဉ်ကို စတင်၍ မရပါ။ နောက်ခံလုပ်ငန်းစဉ်က လုံခြုံရေး၊ kill switch နှင့် VPN tunnel ကို စီမံထိန်းချုပ်ပါသည်။ ဤသည်ကို လုပ်ကြည့်ပါ-"
 
 #. Button label for trying to restart the daemon again.
 msgctxt "launch-view"
@@ -1651,8 +1651,8 @@ msgstr "ထပ်ကြိုးစားရန်"
 
 #. Message in launch view when the mullvad service cannot be contacted.
 msgctxt "launch-view"
-msgid "Unable to contact the Mullvad system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button."
-msgstr "Mullvad စနစ် ဝန်ဆောင်မှုကို ဆက်သွယ်၍ မရနိုင်သဖြင့် သင့်ချိတ်ဆက်မှုသည် လုံခြုံမှု မရှိနိုင်ပါ။ ပြစ်ချက် ရှာဖွေ ဖယ်ရှားကြည့်ပါ သို့မဟုတ် \"နောက်ထပ် လေ့လာရန်\" ခလုတ်ကို နှိပ်ခြင်း၍ ပြဿနာ ရီပို့တ်ကို ပေးပို့ပါ။"
+msgid "Unable to contact the Krtek system service, your connection might be unsecure. Please troubleshoot or send a problem report by clicking the \"Learn more\" button."
+msgstr "Krtek စနစ် ဝန်ဆောင်မှုကို ဆက်သွယ်၍ မရနိုင်သဖြင့် သင့်ချိတ်ဆက်မှုသည် လုံခြုံမှု မရှိနိုင်ပါ။ ပြစ်ချက် ရှာဖွေ ဖယ်ရှားကြည့်ပါ သို့မဟုတ် \"နောက်ထပ် လေ့လာရန်\" ခလုတ်ကို နှိပ်ခြင်း၍ ပြဿနာ ရီပို့တ်ကို ပေးပို့ပါ။"
 
 #. This is used for appending information about a location.
 #. E.g. "Gothenburg (Entry)" if Gothenburg has been selected as the entrypoint.
@@ -2356,8 +2356,8 @@ msgid "Please try again or send a problem report."
 msgstr "ထပ်ကြိုးစားကြည့်ပါ သို့မဟုတ် ပြဿနာ ရီပို့တ်တစ်ခု ပေးပို့ပေးပါ။"
 
 msgctxt "split-tunneling-view"
-msgid "Restart Mullvad Service"
-msgstr "Mullvad ဝန်ဆောင်မှုကို ပြန်လည်စတင်ရန်"
+msgid "Restart Krtek Service"
+msgstr "Krtek ဝန်ဆောင်မှုကို ပြန်လည်စတင်ရန်"
 
 #. Information about split tunneling being unavailable due to
 #. missing support in the user's operating system.
@@ -2368,13 +2368,45 @@ msgid "To use %(splitTunneling)s, please change to a Linux kernel version that s
 msgstr "%(splitTunneling)s ကိုသုံးလိုပါက cgroup v1 ကို ပံ့ပိုးပေးသည့် Linux Kernel ဗားရှင်းသို့ ပြောင်းပါ။"
 
 msgctxt "split-tunneling-view"
-msgid "To use split tunneling please enable “Full disk access” for “Mullvad VPN” in the macOS system settings."
-msgstr "Split tunneling ကို အသုံးပြုရန်အတွက် macOS  စနစ်ဆက်တင်ထဲရှိ “Mullvad VPN” အတွက်  “Full disk access” ကို ဖွင့်ပေးပါ။"
+msgid "To use split tunneling please enable “Full disk access” for “Krtek” in the macOS system settings."
+msgstr "Split tunneling ကို အသုံးပြုရန်အတွက် macOS  စနစ်ဆက်တင်ထဲရှိ “Krtek” အတွက်  “Full disk access” ကို ဖွင့်ပေးပါ။"
 
 #. Error message showed in a dialog when an application fails to launch.
 msgctxt "split-tunneling-view"
 msgid "Unable to launch selection. %(detailedErrorMessage)s"
 msgstr "ရွေးချယ်မှုကို စတင်ဆောင်ရွက်၍ မရနိုင်ပါ။ %(detailedErrorMessage)s"
+
+msgctxt "support-view"
+msgid "Krtek support uses public GitHub issues. Opening the link shares the reviewed text with your browser and GitHub. Never include your account number."
+msgstr "Krtek အကူအညီအတွက် အများမြင်နိုင်သော GitHub ပြဿနာတင်ပြချက်များကို သုံးသည်။ လင့်ခ်ကိုဖွင့်လျှင် စစ်ဆေးထားသောစာသားကို သင့်ဘရောက်ဇာနှင့် GitHub သို့ မျှဝေမည်။ သင့်အကောင့်နံပါတ်ကို လုံးဝမထည့်ပါနှင့်။"
+
+msgctxt "support-view"
+msgid "What happened?"
+msgstr "မက်ဆေ့ချ်"
+
+msgctxt "support-view"
+msgid "Open GitHub issue"
+msgstr "GitHub ပြဿနာဖွင့်ရန်"
+
+msgctxt "support-view"
+msgid "No logs or account data are attached automatically. Review logs before you choose to share them."
+msgstr "မှတ်တမ်းများ သို့မဟုတ် အကောင့်ဒေတာကို အလိုအလျောက် မပူးတွဲပါ။ မျှဝေရန် မရွေးချယ်မီ မှတ်တမ်းများကို စစ်ဆေးပါ။"
+
+msgctxt "support-view"
+msgid "Review issue"
+msgstr "တင်ပြချက် စစ်ဆေးရန်"
+
+msgctxt "support-view"
+msgid "Issue review"
+msgstr "တင်ပြချက် စစ်ဆေးခြင်း"
+
+msgctxt "support-view"
+msgid "Copy issue text"
+msgstr "စာသားကူးယူရန်"
+
+msgctxt "support-view"
+msgid "Copy the complete text, open GitHub, then paste it into a new issue."
+msgstr "စာသားအပြည့်အစုံကို ကူးယူပါ၊ GitHub ကိုဖွင့်ပြီး တင်ပြချက်အသစ်ထဲသို့ ကူးထည့်ပါ။"
 
 #. Button label for continuing problem report submission with an outdated app version.
 msgctxt "support-view"
@@ -2503,8 +2535,8 @@ msgid "Disable split tunneling"
 msgstr "Split Tunneling ကို ပိတ်ရန်"
 
 msgctxt "troubleshoot"
-msgid "Enable “Full Disk Access” for “Mullvad VPN” in the macOS system settings."
-msgstr "macOS စနစ်ဆက်တင်တွင် “Mullvad VPN” အတွက် “Full Disk Access” ကို ဖွင့်ပါ။"
+msgid "Enable “Full Disk Access” for “Krtek” in the macOS system settings."
+msgstr "macOS စနစ်ဆက်တင်တွင် “Krtek” အတွက် “Full Disk Access” ကို ဖွင့်ပါ။"
 
 msgctxt "troubleshoot"
 msgid "Failed to enable split tunneling. This is because the app is missing system permissions. What you can do:"
@@ -2527,8 +2559,8 @@ msgid "Open system settings"
 msgstr "စနစ်ဆက်တင်ကို ဖွင့်ရန်"
 
 msgctxt "troubleshoot"
-msgid "This error can happen when something other than Mullvad is actively updating the DNS."
-msgstr "Mullvad အပြင် အခြားတစ်စုံတစ်ခုက DNS ကို ထိထိရောက်ရောက် အပ်ဒိတ်လုပ်နေသည့်အခါ ဤချို့ယွင်းချက် ဖြစ်ပေါ်နိုင်ပါသည်။"
+msgid "This error can happen when something other than Krtek is actively updating the DNS."
+msgstr "Krtek အပြင် အခြားတစ်စုံတစ်ခုက DNS ကို ထိထိရောက်ရောက် အပ်ဒိတ်လုပ်နေသည့်အခါ ဤချို့ယွင်းချက် ဖြစ်ပေါ်နိုင်ပါသည်။"
 
 msgctxt "troubleshoot"
 msgid "This might be caused by an outdated kernel."

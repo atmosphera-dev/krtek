@@ -48,6 +48,14 @@
     <string name="main_wireguard_lockdown">Other traffic is blocked: Block connections without VPN is on.</string>
     <string name="main_blocked_while_connecting">Internet blocked while connecting</string>
     <string name="main_blocked_while_connecting_detail">Internet traffic waits until Mullvad is up.</string>
+    <string name="ranges_unprotected_title">Private ranges are not protected</string>
+    <string name="ranges_unprotected_other_vpn">Another VPN is on. Until it is off, traffic to your WireGuard and local ranges can go out directly.</string>
+    <string name="ranges_unprotected_permission">VPN permission is missing, so traffic to your WireGuard and local ranges can go out directly. To allow it, switch WireGuard or Mullvad off and on.</string>
+    <string name="ranges_unprotected_interrupted">The VPN was interrupted and is being set up again. Until then, traffic to your WireGuard and local ranges can go out directly.</string>
+    <string name="ranges_unprotected_status">Not protected</string>
+    <string name="ranges_unprotected_other_vpn_short">Another VPN is on</string>
+    <string name="ranges_unprotected_permission_short">VPN permission is missing</string>
+    <string name="ranges_unprotected_interrupted_short">The VPN is being set up again</string>
     <string name="main_location">Location</string>
     <string name="main_out_address">Out %1$s</string>
     <string name="main_days_left">%1$s left</string>

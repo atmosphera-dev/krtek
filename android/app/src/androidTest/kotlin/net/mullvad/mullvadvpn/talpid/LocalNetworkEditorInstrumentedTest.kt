@@ -8,7 +8,10 @@ import android.content.Intent
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -39,6 +42,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.AndroidComposeUiTestEnvironment
 import androidx.compose.ui.test.v2.runEmptyComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.view.children
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
@@ -62,6 +66,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.SsidIdentity
 import net.mullvad.mullvadvpn.lib.repository.ProblemReportRepository
 import net.mullvad.mullvadvpn.lib.repository.SettingsRepository
+import net.mullvad.mullvadvpn.lib.repository.SplashCompleteRepository
 import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.usecase.SupportIssueUseCase
 import org.json.JSONObject
@@ -83,8 +88,27 @@ class LocalNetworkEditorInstrumentedTest {
     private val target = instrumentation.targetContext
 
     private fun withLiveActivity(block: () -> Unit) = withResumedMainActivity {
+        awaitSplashComplete()
         compose.waitForIdle()
         block()
+    }
+
+    /**
+     * The system splash holds back every frame until the app has picked its first screen, so the
+     * main loop is never idle before that. The app picks it on the test clock, which waitForIdle
+     * only advances once the main loop is idle.
+     */
+    private fun awaitSplashComplete() {
+        val splash =
+            (target.applicationContext as MullvadApplication)
+                .getKoin()
+                .get<SplashCompleteRepository>()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        while (!splash.isSplashComplete()) {
+            check(System.nanoTime() < deadline) { "The app did not pick its first screen" }
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(25)
+        }
     }
 
     internal fun withForegroundActivity(block: () -> Unit) = runEmptyComposeUiTest {
@@ -394,6 +418,47 @@ class LocalNetworkEditorInstrumentedTest {
     internal fun requireRenderedText(expected: String) {
         awaitNode(true) { it.text?.toString() == expected }
     }
+
+    /**
+     * Waits for a text in the app's own window. Unlike the active accessibility window, that also
+     * works while a window of another app is on top. The app is visible then, but not resumed.
+     */
+    internal fun awaitTextInAppWindow(expected: String) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        while (expected !in textsInAppWindow()) {
+            check(System.nanoTime() < deadline) { "The app does not show the expected text" }
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(25)
+        }
+    }
+
+    /** The texts inside the visible area of the app's screen. */
+    internal fun textsInAppWindow(): Set<String> {
+        val texts = mutableSetOf<String>()
+        instrumentation.runOnMainSync {
+            val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+            listOf(Stage.RESUMED, Stage.PAUSED)
+                .flatMap(monitor::getActivitiesInStage)
+                .filterIsInstance<MainActivity>()
+                .flatMap { composeRoots(it.window.decorView) }
+                .flatMap { withDescendants(it.semanticsOwner.unmergedRootSemanticsNode) }
+                .filterNot { it.boundsInRoot.isEmpty }
+                .forEach { node ->
+                    node.config.getOrNull(SemanticsProperties.Text)?.mapTo(texts) { it.text }
+                }
+        }
+        return texts
+    }
+
+    private fun composeRoots(view: View): List<RootForTest> =
+        when (view) {
+            is RootForTest -> listOf(view)
+            is ViewGroup -> view.children.flatMap(::composeRoots).toList()
+            else -> emptyList()
+        }
+
+    private fun withDescendants(node: SemanticsNode): List<SemanticsNode> =
+        listOf(node) + node.children.flatMap(::withDescendants)
 
     internal fun requireToggle(tag: String, expected: Boolean) =
         interact(hasTestTag(tag), "toggle=$tag") {

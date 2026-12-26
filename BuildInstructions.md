@@ -183,7 +183,7 @@ Building this requires at least 1GB of memory.
 
 ## Notes on options
 
-- `--daemon-only` - This will build daemon only Linux packages (e.g. `mullvad-vpn-daemon`). You will need to install additional build tools: `cargo install cargo-deb cargo-generate-rpm`.
+- `--daemon-only` - This will build daemon only Linux packages (e.g. `krtek-daemon`). You will need to install additional build tools: `cargo install cargo-deb cargo-generate-rpm`.
 
 ## Notes on targeting ARM64
 
@@ -225,12 +225,12 @@ Build and package:
 
 Install on Debian/Ubuntu:
 ```bash
-sudo dpkg -i dist/mullvad-vpn-daemon_<version>_riscv64.deb
+sudo dpkg -i dist/krtek-daemon_<version>_riscv64.deb
 ```
 
 Install on Fedora:
 ```bash
-sudo dnf install dist/mullvad-vpn-daemon_<version>_riscv64.rpm
+sudo dnf install dist/krtek-daemon_<version>_riscv64.rpm
 ```
 
 ### Cross-compiling for RISC-V from other hosts such as Debian/Ubuntu AMD64

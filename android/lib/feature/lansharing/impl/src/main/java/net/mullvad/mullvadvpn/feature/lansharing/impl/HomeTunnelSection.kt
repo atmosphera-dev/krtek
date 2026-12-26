@@ -37,11 +37,13 @@ import net.mullvad.mullvadvpn.lib.model.HomeTunnel
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelStatus
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.UnprotectedReason
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
 import net.mullvad.mullvadvpn.lib.ui.component.homePauseStatus
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.NavigationListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
+import net.mullvad.mullvadvpn.lib.ui.component.message
 import net.mullvad.mullvadvpn.lib.ui.component.text.ScreenDescription
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
@@ -107,7 +109,7 @@ private fun HomeTunnelControls(
         isToggled = profile.enabled,
         isEnabled = state.policyEditable,
         onCellClicked = { onAction(HomeTunnelAction.Enabled(profile, it)) },
-        subtitle = { HomeStatusLine(profile, state.homeTunnelStatus) },
+        subtitle = { HomeStatusLine(profile, state.homeTunnelStatus, state.status?.unprotected) },
     )
     SwitchListItem(
         testTag = "home_tunnel_route_through_mullvad",
@@ -139,7 +141,7 @@ private fun HomeTunnelControls(
             )
         }
         ScreenDescription(
-            stringResource(R.string.home_tunnel_scope),
+            stringResource(tunnelScope(state.status?.unprotected)),
             Modifier.padding(horizontal = Dimens.mediumPadding),
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -304,12 +306,17 @@ private val HomeImportMethods =
     )
 
 @Composable
-private fun HomeStatusLine(profile: HomeTunnel, status: HomeTunnelStatus?) {
+private fun HomeStatusLine(
+    profile: HomeTunnel,
+    status: HomeTunnelStatus?,
+    unprotected: UnprotectedReason?,
+) {
     val state = status?.state
     val network = status?.network
     val text =
         when {
             !profile.enabled -> stringResource(R.string.home_tunnel_off)
+            unprotected != null -> stringResource(CommonR.string.ranges_unprotected_status)
             state is HomeTunnelState.Connected -> handshakeText(state.lastHandshake)
             state is HomeTunnelState.Connecting -> stringResource(R.string.home_tunnel_connecting)
             state is HomeTunnelState.WaitingForMullvad ->
@@ -328,10 +335,15 @@ private fun HomeStatusLine(profile: HomeTunnel, status: HomeTunnelStatus?) {
         modifier = Modifier.testTag("home_tunnel_status"),
         style = MaterialTheme.typography.bodyMedium,
         color =
-            if (showsPause(profile, state)) MaterialTheme.colorScheme.paused
+            if (profile.enabled && unprotected != null) MaterialTheme.colorScheme.error
+            else if (showsPause(profile, state)) MaterialTheme.colorScheme.paused
             else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
+/** The ranges are only blocked while this app has the VPN. */
+internal fun tunnelScope(unprotected: UnprotectedReason?): Int =
+    unprotected?.message() ?: R.string.home_tunnel_scope
 
 internal fun showsPause(profile: HomeTunnel, state: HomeTunnelState?): Boolean =
     profile.enabled && state is HomeTunnelState.PausedByCondition

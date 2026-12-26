@@ -39,6 +39,15 @@ impl FrontendFactory for PlatformFactory {
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         Some(self.0.capture_feed().lockdown_changes())
     }
+    fn set_ranges_waiting(&self, waiting: bool) {
+        self.0.set_ranges_waiting(waiting);
+    }
+    fn set_up_block(&self) -> Option<SetUpBlock> {
+        self.0.set_up_block()
+    }
+    fn set_up_changes(&self) -> Option<watch::Receiver<SetUpChanges>> {
+        Some(self.0.capture_feed().set_up_changes())
+    }
     fn start(
         &self,
         config: DeliveryConfig,

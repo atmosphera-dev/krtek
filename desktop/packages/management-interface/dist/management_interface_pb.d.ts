@@ -4130,6 +4130,11 @@ export class LocalNetworkStatus extends jspb.Message {
     getObservationSequence(): number;
     setObservationSequence(value: number): LocalNetworkStatus;
 
+    hasUnprotected(): boolean;
+    clearUnprotected(): void;
+    getUnprotected(): LocalNetworkStatus.UnprotectedReason | undefined;
+    setUnprotected(value: LocalNetworkStatus.UnprotectedReason): LocalNetworkStatus;
+
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
     static toObject(includeInstance: boolean, msg: LocalNetworkStatus): LocalNetworkStatus.AsObject;
@@ -4148,6 +4153,7 @@ export namespace LocalNetworkStatus {
         currentWifi?: ConnectedWifi.AsObject,
         rulesList: Array<LocalRuleStatus.AsObject>,
         observationSequence: number,
+        unprotected?: LocalNetworkStatus.UnprotectedReason,
     }
 
     export enum ForwardingAvailability {
@@ -4156,6 +4162,12 @@ export namespace LocalNetworkStatus {
     ACTIVE = 2,
     PAUSED_WHILE_CONNECTED = 3,
     FAILED = 4,
+    }
+
+    export enum UnprotectedReason {
+    INTERRUPTED = 0,
+    OTHER_VPN = 1,
+    VPN_PERMISSION_MISSING = 2,
     }
 
 }

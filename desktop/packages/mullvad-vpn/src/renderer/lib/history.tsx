@@ -89,6 +89,15 @@ export default class History {
     this.notify(nextState?.transition ?? TransitionType.none);
   };
 
+  // Takes locations out of what the user can go back to. The current one always stays.
+  public forget(isForgotten: (pathname: string) => boolean) {
+    const current = this.location;
+    this.entries = this.entries.filter(
+      (location) => location === current || !isForgotten(location.pathname),
+    );
+    this.index = this.entries.indexOf(current);
+  }
+
   public listen(callback: LocationListener) {
     this.listeners.push(callback);
     return () => (this.listeners = this.listeners.filter((listener) => listener !== callback));

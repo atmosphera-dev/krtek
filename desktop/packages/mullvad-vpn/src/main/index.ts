@@ -9,7 +9,7 @@ import {
   ISplitTunnelingApplication,
   ISplitTunnelingAppListRetriever,
 } from '../shared/application-types';
-import { urls } from '../shared/constants';
+import { APP_ID, PRODUCT_NAME, urls } from '../shared/constants';
 import {
   AccessMethodSetting,
   DaemonAppUpgradeEvent,
@@ -59,11 +59,14 @@ import {
   IpcInput,
   OLD_LOG_FILES,
 } from './logging';
+import { isMullvadRunning } from './mullvad-service';
 import NotificationController, {
   NotificationControllerDelegate,
   NotificationSender,
 } from './notification-controller';
 import { isMacOs13OrNewer } from './platform-version';
+import PrivateNetworks from './private-networks';
+import { readQrCode } from './private-networks/qr-code';
 import * as problemReport from './problem-report';
 import { resolveBin } from './proc';
 import ReconnectionBackoff from './reconnection-backoff';
@@ -104,6 +107,7 @@ class ApplicationMain
   private settings: Settings;
   private account: Account;
   private appUpgrade: AppUpgrade;
+  private privateNetworks: PrivateNetworks;
   private userInterface?: UserInterface;
   private tunnelState = new TunnelStateHandler(this);
 
@@ -113,6 +117,7 @@ class ApplicationMain
   private beforeFirstDaemonConnection = true;
   private isPerformingPostUpgrade = false;
   private daemonAllowed?: boolean;
+  private mullvadRunning?: boolean;
   private quitInitiated = false;
 
   private linuxSplitTunneling?: typeof import('./linux-split-tunneling');
@@ -157,6 +162,9 @@ class ApplicationMain
     this.settings = new Settings(this, this.daemonRpc, this.version.currentVersion);
     this.account = new Account(this, this.daemonRpc);
     this.appUpgrade = new AppUpgrade(this.daemonRpc);
+    this.privateNetworks = new PrivateNetworks(this.daemonRpc, readQrCode, (state) =>
+      IpcMainEventChannel.privateNetworks.notify?.(state),
+    );
   }
 
   public run() {
@@ -201,7 +209,7 @@ class ApplicationMain
     log.info(`Running version ${this.version.currentVersion.gui}`);
 
     if (process.platform === 'win32') {
-      app.setAppUserModelId('net.mullvad.vpn');
+      app.setAppUserModelId(APP_ID);
     }
 
     // While running in development the watch script triggers a reload of the renderer by sending
@@ -443,6 +451,7 @@ class ApplicationMain
     await this.loadSplitTunneling();
 
     this.connectToDaemon();
+    void this.checkMullvadService();
 
     if (process.platform === 'darwin') {
       await this.updateMacOsScrollbarVisibility();
@@ -488,7 +497,7 @@ class ApplicationMain
     // needed for the tests this block has been disabled when running e2e tests.
     if (process.platform === 'linux' && process.env.CI !== 'e2e') {
       try {
-        const icon = await findIconPath('mullvad-vpn', ['png']);
+        const icon = await findIconPath(APP_ID, ['png']);
         if (icon) {
           this.userInterface.setWindowIcon(icon);
         }
@@ -544,6 +553,7 @@ class ApplicationMain
     this.beforeFirstDaemonConnection = false;
 
     log.info('Connected to the daemon');
+    void this.checkMullvadService();
 
     this.notificationController.closeNotificationsInCategory(
       SystemNotificationCategory.tunnelState,
@@ -558,6 +568,7 @@ class ApplicationMain
 
       return this.handleBootstrapError(error);
     }
+    void this.privateNetworks.onDaemonConnected();
 
     // subscribe to app upgrade events
     try {
@@ -747,6 +758,7 @@ class ApplicationMain
     }
 
     this.tunnelState.resetFallback();
+    this.privateNetworks.onDaemonDisconnected();
 
     if (wasConnected) {
       // update the tray icon to indicate that the computer is not secure anymore
@@ -772,6 +784,7 @@ class ApplicationMain
     if (process.platform === 'darwin') {
       void this.checkMacOsLaunchDaemon();
     }
+    void this.checkMullvadService();
   };
 
   private connectToDaemon() {
@@ -813,6 +826,10 @@ class ApplicationMain
           IpcMainEventChannel.settings.notifyApiAccessMethodSettingChange?.(
             daemonEvent.accessMethodSetting,
           );
+        } else if ('wireGuardStatus' in daemonEvent) {
+          this.privateNetworks.handleWireGuardStatus(daemonEvent.wireGuardStatus);
+        } else if ('localNetworkStatus' in daemonEvent) {
+          this.privateNetworks.handleLocalNetworkStatus(daemonEvent.localNetworkStatus);
         }
       },
       (error: Error) => {
@@ -874,6 +891,7 @@ class ApplicationMain
       settings: this.settings.all,
       isPerformingPostUpgrade: this.isPerformingPostUpgrade,
       daemonAllowed: this.daemonAllowed,
+      mullvadRunning: this.mullvadRunning,
       deviceState: this.account.deviceState,
       relayList: this.relayList,
       currentVersion: this.version.currentVersion,
@@ -888,6 +906,7 @@ class ApplicationMain
       currentApiAccessMethod: this.currentApiAccessMethod,
       isMacOs13OrNewer: isMacOs13OrNewer(),
       shadowsocksCiphers: this.shadowsocksCiphers,
+      privateNetworks: this.privateNetworks.state,
     }));
 
     IpcMainEventChannel.map.handleGetData(async () => {
@@ -1003,6 +1022,7 @@ class ApplicationMain
     this.settings.registerIpcListeners();
     this.account.registerIpcListeners();
     this.appUpgrade.registerIpcListeners();
+    this.privateNetworks.registerIpcListeners();
 
     if (this.splitTunneling) {
       this.settings.gui.browsedForSplitTunnelingApplications.forEach((application) => {
@@ -1142,8 +1162,14 @@ class ApplicationMain
     return this.settings.gui.unpinnedWindow && !this.settings.gui.startMinimized;
   }
 
+  // Krtek's daemon doesn't start while Mullvad VPN is running, and the user needs to know why.
+  private async checkMullvadService(): Promise<void> {
+    this.mullvadRunning = await isMullvadRunning();
+    IpcMainEventChannel.daemon.notifyMullvadRunning?.(this.mullvadRunning);
+  }
+
   private checkMacOsLaunchDaemon(): Promise<void> {
-    const daemonBin = resolveBin('mullvad-daemon');
+    const daemonBin = resolveBin('daemon');
     const args = ['--launch-daemon-status'];
     return new Promise((resolve, _reject) => {
       execFile(daemonBin, args, { windowsHide: true }, (error, stdout, stderr) => {
@@ -1272,8 +1298,8 @@ class ApplicationMain
 }
 
 if (CommandLineOptions.help.match) {
-  console.log('Mullvad VPN');
-  console.log('Graphical interface for managing the Mullvad VPN daemon');
+  console.log(PRODUCT_NAME);
+  console.log('Graphical interface for managing the Krtek daemon');
 
   console.log('');
   console.log('OPTIONS:');

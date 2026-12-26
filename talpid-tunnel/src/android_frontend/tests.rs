@@ -1,5 +1,6 @@
 use super::*;
 use nix::sys::socket::{AddressFamily, SockFlag, SockType, socketpair};
+use observation::OBSERVATION_TIMEOUT;
 use smoltcp::{
     iface::{Config, Interface, SocketHandle, SocketSet},
     phy::{self, Device, DeviceCapabilities, Medium},
@@ -774,6 +775,60 @@ async fn observation_loss_revokes_both_protocols_without_replacing_the_interface
     owner.stop().await.unwrap();
     tcp_server.abort();
     udp_server.abort();
+}
+
+fn unattested(handle: i64, lost: bool) -> talpid_types::capture_network::CaptureNetworkObservation {
+    talpid_types::capture_network::CaptureNetworkObservation {
+        network_handle: handle,
+        network: String::new(),
+        interface_name: "tun-test".into(),
+        owner_uid: None,
+        routes: vec![],
+        addresses: vec![],
+        dns_servers: vec![],
+        mtu: None,
+        fresh: !lost,
+        lost,
+        api_level: 33,
+    }
+}
+
+#[tokio::test]
+async fn an_interface_without_attestation_ends_when_android_takes_it_away() {
+    const HANDLE: i64 = 257 << 32;
+    for revoked in [true, false] {
+        let (platform, _peer) = Platform::new();
+        let (_updates, updates) = watch::channel(0);
+        let mut owner = start(
+            platform.clone(),
+            routes(),
+            test_forwarder(Arc::new(Authority::default())),
+            updates,
+        )
+        .await
+        .unwrap();
+        let generation = platform.generation.load(SeqCst) as i64;
+        let feed = platform.capture_feed();
+        let mut state = owner.state();
+        assert!(!feed.publish(1, generation - 1, unattested(0, true)));
+        // A new network for the same interface is not a loss.
+        assert!(feed.publish(1, generation, unattested(HANDLE, true)));
+        tokio::time::sleep(OBSERVATION_TIMEOUT / 4).await;
+        assert!(feed.publish(1, generation, unattested(HANDLE + 1, false)));
+        assert!(
+            tokio::time::timeout(OBSERVATION_TIMEOUT * 5 / 4, state.changed())
+                .await
+                .is_err()
+        );
+        let handle = if revoked { 0 } else { HANDLE + 1 };
+        assert!(feed.publish(1, generation, unattested(handle, true)));
+        bounded(state.wait_for(|state| *state == FrontendState::Failed))
+            .await
+            .unwrap();
+        owner.stop().await.unwrap();
+        assert_eq!(platform.closed.load(SeqCst), 1);
+        assert!(!feed.publish(1, generation, unattested(0, true)));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

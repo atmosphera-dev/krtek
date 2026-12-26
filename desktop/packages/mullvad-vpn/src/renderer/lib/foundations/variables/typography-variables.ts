@@ -3,11 +3,13 @@ import { FontFamilyTokens, FontSizeTokens, FontWeightTokens, LineHeightTokens } 
 export const fontFamilies = {
   '--font-family-open-sans': FontFamilyTokens.openSans,
   '--font-family-source-sans-pro': FontFamilyTokens.sourceSansPro,
+  '--font-family-display': FontFamilyTokens.display,
 };
 
 export enum FontFamilies {
   openSans = 'var(--font-family-open-sans)',
   sourceSansPro = 'var(--font-family-source-sans-pro)',
+  display = 'var(--font-family-display)',
 }
 
 export const fontWeights = {
@@ -85,14 +87,14 @@ export interface TypographyProperties {
 
 export const typography: Record<Typography, TypographyProperties> = {
   titleBig: {
-    fontFamily: Fonts.title,
-    fontWeight: FontWeights.bold,
+    fontFamily: FontFamilies.display,
+    fontWeight: FontWeights.semiBold,
     fontSize: FontSizes.big,
     lineHeight: LineHeights.big,
   },
   titleLarge: {
-    fontFamily: Fonts.title,
-    fontWeight: FontWeights.bold,
+    fontFamily: FontFamilies.display,
+    fontWeight: FontWeights.semiBold,
     fontSize: FontSizes.large,
     lineHeight: LineHeights.large,
   },

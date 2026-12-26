@@ -25,6 +25,28 @@ pub fn replace_policy(
     Ok(next)
 }
 
+/// Did the user switch something on? Unlike other edits, that is a request to
+/// have the ranges, even if another app is the VPN.
+pub fn switched_on(current: &LocalNetworkAccess, next: &LocalNetworkAccess) -> bool {
+    let rule = |id| {
+        next.rules
+            .iter()
+            .any(|rule| rule.id == id && rule.enabled && next.enabled)
+    };
+    let tunnel = |id| {
+        next.home_tunnels
+            .iter()
+            .any(|tunnel| tunnel.id == id && tunnel.enabled)
+    };
+    (next.enabled && !current.enabled)
+        || (next.split_dns.enabled && !current.split_dns.enabled)
+        || current.rules.iter().any(|r| !r.enabled && rule(r.id))
+        || current
+            .home_tunnels
+            .iter()
+            .any(|t| !t.enabled && tunnel(t.id))
+}
+
 /// A current CAS holder can edit the switch, routes and conditions, not replace an import.
 fn allows_policy_update(current: &[HomeTunnel], next: &[HomeTunnel], compared: bool) -> bool {
     if current == next {
@@ -306,5 +328,50 @@ mod tests {
         );
         using_dns.split_dns.enabled = false;
         assert!(deletable_profile(&using_dns, &using_dns).is_ok());
+    }
+
+    #[test]
+    fn only_switching_something_on_is_a_request() {
+        use mullvad_types::settings::local_network_access::LocalBypassRule;
+        let off = LocalNetworkAccess {
+            enabled: true,
+            rules: vec![LocalBypassRule {
+                id: uuid::Uuid::from_u128(7),
+                name: String::new(),
+                enabled: false,
+                cidrs: vec!["10.0.0.0/8".parse().unwrap()],
+                ssid_ids: vec![],
+            }],
+            home_tunnels: vec![home_profile(false)],
+            ..Default::default()
+        };
+        let mut on = off.clone();
+        on.rules[0].enabled = true;
+        on.home_tunnels[0].enabled = true;
+        on.split_dns.enabled = true;
+        assert!(!switched_on(&off, &off));
+        assert!(!switched_on(&on, &on));
+        assert!(!switched_on(&on, &off), "switching off");
+        type Change = fn(&mut LocalNetworkAccess);
+        for (change, request) in [
+            ((|p| p.rules[0].enabled = true) as Change, true),
+            (|p| p.home_tunnels[0].enabled = true, true),
+            (|p| p.split_dns.enabled = true, true),
+            (|p| p.rules[0].cidrs.clear(), false),
+            (|p| p.home_tunnels[0].routed_prefixes.clear(), false),
+            (|p| p.rules.push(p.rules[0].clone()), false),
+        ] {
+            let mut next = off.clone();
+            change(&mut next);
+            assert_eq!(switched_on(&off, &next), request);
+        }
+        let all_off = LocalNetworkAccess {
+            enabled: false,
+            ..off.clone()
+        };
+        assert!(switched_on(&all_off, &off));
+        let mut rule_only = all_off.clone();
+        rule_only.rules[0].enabled = true;
+        assert!(!switched_on(&all_off, &rule_only), "Local rules stay off");
     }
 }

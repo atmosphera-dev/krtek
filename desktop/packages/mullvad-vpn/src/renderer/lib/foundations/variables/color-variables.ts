@@ -62,6 +62,21 @@ export const colorPrimitives = {
   '--color-chalk-alpha40': colorTokens.chalkAlpha40,
   '--color-chalk80': colorTokens.chalk80,
 
+  '--color-panel': colorTokens.panel,
+  '--color-edge': colorTokens.edge,
+  '--color-menu-panel': colorTokens.menuPanel,
+  '--color-menu-edge': colorTokens.menuEdge,
+  '--color-hat-yellow': colorTokens.hatYellow,
+  '--color-nose-pink': colorTokens.nosePink,
+  '--color-nose-pink-alpha30': colorTokens.nosePinkAlpha30,
+  '--color-nose-pink-alpha12': colorTokens.nosePinkAlpha12,
+  '--color-grass-green': colorTokens.grassGreen,
+  '--color-ink': colorTokens.ink,
+  '--color-value': colorTokens.value,
+  '--color-chevron': colorTokens.chevron,
+  '--color-control-outline': colorTokens.controlOutline,
+  '--color-scrim': colorTokens.scrim,
+
   '--transparent': 'transparent',
 } as const;
 
@@ -126,6 +141,21 @@ export const colors: Record<keyof typeof colorTokens, `var(${keyof typeof colorP
   chalkAlpha40: 'var(--color-chalk-alpha40)',
   chalkAlpha80: 'var(--color-chalk-alpha80)',
   chalk80: 'var(--color-chalk80)',
+
+  panel: 'var(--color-panel)',
+  edge: 'var(--color-edge)',
+  menuPanel: 'var(--color-menu-panel)',
+  menuEdge: 'var(--color-menu-edge)',
+  hatYellow: 'var(--color-hat-yellow)',
+  nosePink: 'var(--color-nose-pink)',
+  nosePinkAlpha30: 'var(--color-nose-pink-alpha30)',
+  nosePinkAlpha12: 'var(--color-nose-pink-alpha12)',
+  grassGreen: 'var(--color-grass-green)',
+  ink: 'var(--color-ink)',
+  value: 'var(--color-value)',
+  chevron: 'var(--color-chevron)',
+  controlOutline: 'var(--color-control-outline)',
+  scrim: 'var(--color-scrim)',
 
   transparent: 'var(--transparent)',
 } as const;

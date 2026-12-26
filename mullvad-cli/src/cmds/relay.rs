@@ -46,26 +46,26 @@ pub enum Relay {
 #[derive(Subcommand, Debug, Clone)]
 pub enum SetCommands {
     /// Select a relay using country, city or hostname.
-    /// The 'mullvad relay list' command shows the available relays and their
+    /// The 'krtek relay list' command shows the available relays and their
     /// geographical location.
     #[command(
-        override_usage = "mullvad relay set location <COUNTRY> [CITY] [HOSTNAME] | <HOSTNAME>
+        override_usage = "krtek relay set location <COUNTRY> [CITY] [HOSTNAME] | <HOSTNAME>
 
   Select relay using a country:
 
-\tmullvad relay set location se
+\tkrtek relay set location se
 
   Select relay using a country and city:
 
-\tmullvad relay set location se got
+\tkrtek relay set location se got
 
   Select relay using a country, city and hostname:
 
-\tmullvad relay set location se got se-got-wg-004
+\tkrtek relay set location se got se-got-wg-004
 
   Select relay using only its hostname:
 
-\tmullvad relay set location se-got-wg-004"
+\tkrtek relay set location se-got-wg-004"
     )]
     Location(LocationArgs),
 
@@ -130,23 +130,23 @@ pub enum EntryArgs {
     /// Location of entry relay. This can be 'any' or any location that is valid with 'set
     /// location', such as 'se got'.
     #[command(
-        override_usage = "mullvad relay set tunnel wireguard entry-location <COUNTRY> [CITY] [HOSTNAME] | <HOSTNAME>
+        override_usage = "krtek relay set tunnel wireguard entry-location <COUNTRY> [CITY] [HOSTNAME] | <HOSTNAME>
 
   Select entry location using a country:
 
-\tmullvad relay set tunnel wireguard entry-location se
+\tkrtek relay set tunnel wireguard entry-location se
 
   Select entry location using a country and city:
 
-\tmullvad relay set tunnel wireguard entry-location se got
+\tkrtek relay set tunnel wireguard entry-location se got
 
   Select entry location using a country, city and hostname:
 
-\tmullvad relay set tunnel wireguard entry-location se got se-got-wg-004
+\tkrtek relay set tunnel wireguard entry-location se got se-got-wg-004
 
   Select entry location using only its hostname:
 
-\tmullvad relay set tunnel wireguard entry-location se-got-wg-004"
+\tkrtek relay set tunnel wireguard entry-location se-got-wg-004"
     )]
     Location(LocationArgs),
     /// Name of custom list to use to pick entry endpoint.
@@ -691,7 +691,7 @@ fn relay_to_geographical_constraint(
 
 /// Parses the [`LocationArgs`] into a [`Constraint<GeographicLocationConstraint>`].
 ///
-/// See the documentation of [`mullvad relay set location`](SetCommands) for a description
+/// See the documentation of [`krtek relay set location`](SetCommands) for a description
 /// of what arguments are valid.
 ///
 /// Usually, only a subset of relays are relevant, e.g. only active server of a certain type.

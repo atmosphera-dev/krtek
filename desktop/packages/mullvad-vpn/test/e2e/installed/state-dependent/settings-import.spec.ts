@@ -88,7 +88,7 @@ test('App should succeed to import text', async () => {
 
   await expect(textarea).toHaveValue('');
 
-  await page.click('button[aria-label="Close"]');
+  await page.click('button[aria-label="Back"]');
   await util.expectRoute(RoutePath.settingsImport);
 });
 

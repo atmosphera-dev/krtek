@@ -44,13 +44,13 @@ impl Drop for RMSession {
 ///
 /// # Note
 ///
-/// This function intentionally does not kill the Mullvad VPN service. The installer must manually
+/// This function intentionally does not kill the Krtek service. The installer must manually
 /// shut this down.
 pub fn terminate_processes(
     dir_path: impl AsRef<Path>,
     allow_cancellation: bool,
 ) -> anyhow::Result<bool> {
-    const MULLVAD_SERVICE: *const u16 = windows_sys::w!("mullvadvpn");
+    const KRTEK_SERVICE: *const u16 = windows_sys::w!("krtek");
 
     // Text-Encoded session key defined in RestartManager.h
     // WCHAR sessKey[CCH_RM_SESSION_KEY+1];
@@ -73,15 +73,15 @@ pub fn terminate_processes(
         return Ok(true);
     }
 
-    // Don't stop the Mullvad VPN service
+    // Don't stop the Krtek service
     // TODO: consider letting RestartManager stop the service
-    // SAFETY: `MULLVAD_SERVICE` is a valid pointer to a null-terminated UTF-16 string
+    // SAFETY: `KRTEK_SERVICE` is a valid pointer to a null-terminated UTF-16 string
     let status = unsafe {
         RestartManager::RmAddFilter(
             handle,
             ptr::null(),
             ptr::null(),
-            MULLVAD_SERVICE,
+            KRTEK_SERVICE,
             RestartManager::RmNoShutdown,
         )
     };

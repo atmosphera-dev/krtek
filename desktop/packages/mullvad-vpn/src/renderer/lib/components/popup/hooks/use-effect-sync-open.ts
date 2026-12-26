@@ -4,7 +4,8 @@ import { usePopupContext } from '../PopupContext';
 
 export function useEffectSyncOpen() {
   const { popupRef, open, onOpenChange } = usePopupContext();
-  React.useEffect(() => {
+  // Before anything is drawn, so that Escape is about the popup as soon as there is one.
+  React.useLayoutEffect(() => {
     const popup = popupRef.current;
     if (!popup || !popup.isConnected) return;
 
