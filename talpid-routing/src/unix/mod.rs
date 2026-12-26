@@ -94,6 +94,11 @@ pub(crate) enum RouteManagerCommand {
     Shutdown(oneshot::Sender<()>),
     CreateRoutingRules(bool, oneshot::Sender<Result<(), PlatformError>>),
     ClearRoutingRules(oneshot::Sender<Result<(), PlatformError>>),
+    /// Set the rules that stay ahead of the routing rules.
+    SetFirstRules(
+        Vec<netlink_packet_route::rule::RuleMessage>,
+        oneshot::Sender<Result<(), PlatformError>>,
+    ),
     NewChangeListener(oneshot::Sender<mpsc::UnboundedReceiver<CallbackMessage>>),
     GetMtuForRoute(IpAddr, oneshot::Sender<Result<u16, PlatformError>>),
     /// Attempt to fetch a route for the given destination with an optional firewall mark.

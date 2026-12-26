@@ -37,6 +37,8 @@ use rtnetlink::{
     sys::SocketAddr,
 };
 
+mod first_rules;
+
 /// A routing table rule that directs IPv4 packets to look up routes from the main
 /// routing table, but to skip default routes, i.e. routes with prefix length 0.
 static SUPPRESS_RULE_V4: LazyLock<RuleMessage> = LazyLock::new(|| {
@@ -158,6 +160,9 @@ pub struct RouteManagerImpl {
     /// Firewall mark identifies traffic which shouldn't be routed via the tunnel routing table. It
     /// is used to construct a routing rule.
     fwmark: u32,
+
+    /// Krtek's rules that stay ahead of the routing rules.
+    first_rules: Vec<RuleMessage>,
 }
 
 impl RouteManagerImpl {
@@ -185,6 +190,7 @@ impl RouteManagerImpl {
             added_routes: HashSet::new(),
             table_id,
             fwmark,
+            first_rules: vec![],
         };
 
         monitor.clear_routing_rules().await?;
@@ -380,10 +386,13 @@ impl RouteManagerImpl {
                 let _ = result_tx.send(self.add_required_routes(routes.clone()).await);
             }
             RouteManagerCommand::CreateRoutingRules(enable_ipv6, result_tx) => {
-                let _ = result_tx.send(self.create_routing_rules(enable_ipv6).await);
+                let _ = result_tx.send(self.create_routing_rules_after_first(enable_ipv6).await);
             }
             RouteManagerCommand::ClearRoutingRules(result_tx) => {
                 let _ = result_tx.send(self.clear_routing_rules().await);
+            }
+            RouteManagerCommand::SetFirstRules(rules, result_tx) => {
+                let _ = result_tx.send(self.set_first_rules(rules).await);
             }
             RouteManagerCommand::NewChangeListener(result_tx) => {
                 let _ = result_tx.send(self.listen());
