@@ -323,10 +323,13 @@ impl ManagementService for ManagementServiceImpl {
     async fn preview_home_import(
         &self,
         request: Request<types::HomeImportRequest>,
-    ) -> ServiceResult<types::HomeImportPreview> {
+    ) -> ServiceResult<types::HomeImportResult> {
         #[cfg(target_os = "android")]
         {
-            let draft = home_import::parse(request.into_inner())?;
+            let draft = match home_import::parse(request.into_inner())? {
+                Ok(draft) => draft,
+                Err(refusal) => return Ok(Response::new(home_import::refused(refusal))),
+            };
             let (tx, rx) = oneshot::channel();
             self.send_command_to_daemon(DaemonCommand::PreviewHomeImport(tx, draft))?;
             let preview = self.wait_for_result(rx).await??;

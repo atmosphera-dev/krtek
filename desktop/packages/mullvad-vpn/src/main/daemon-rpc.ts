@@ -73,7 +73,7 @@ import {
 } from './grpc-type-convertions';
 import {
   convertFromDnsCheckAnswer,
-  convertFromImportPreview,
+  convertFromImportResult,
   convertFromLocalNetworkStatus,
   convertFromToolRoute,
   convertFromWireGuardStatus,
@@ -727,8 +727,8 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> implements Pr
   public async previewImport(request: grpcTypes.HomeImportRequest): Promise<ImportPreviewResult> {
     return this.result(
       async () =>
-        convertFromImportPreview(
-          await this.call<grpcTypes.HomeImportRequest, grpcTypes.HomeImportPreview>(
+        convertFromImportResult(
+          await this.call<grpcTypes.HomeImportRequest, grpcTypes.HomeImportResult>(
             this.client.previewHomeImport,
             request,
           ),

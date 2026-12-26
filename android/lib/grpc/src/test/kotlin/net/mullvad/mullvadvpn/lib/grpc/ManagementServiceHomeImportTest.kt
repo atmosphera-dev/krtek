@@ -22,6 +22,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mullvad_daemon.management_interface.DaemonEvent
 import mullvad_daemon.management_interface.HomeImportPreview as WireHomeImportPreview
+import mullvad_daemon.management_interface.HomeImportRefusal
+import mullvad_daemon.management_interface.HomeImportResult
 import mullvad_daemon.management_interface.ManagementServiceClient
 import net.mullvad.mullvadvpn.lib.model.ApiAccessMethodSetting
 import net.mullvad.mullvadvpn.lib.model.AppVersionInfo
@@ -95,7 +97,7 @@ class ManagementServiceHomeImportTest {
     @Test
     fun `should record an in-flight draft when its caller is cancelled`() = runTest {
         val fixture = Fixture(this)
-        val response = CompletableDeferred<WireHomeImportPreview>()
+        val response = CompletableDeferred<HomeImportResult>()
         coEvery { fixture.rpc.PreviewHomeImport().execute(any()) } coAnswers { response.await() }
         fixture.service.start()
         var draft: HomeImportDraft? = null
@@ -104,11 +106,28 @@ class ManagementServiceHomeImportTest {
         coVerify(exactly = 1) { fixture.rpc.PreviewHomeImport().execute(any()) }
 
         preview.cancel()
-        response.complete(fixture.wirePreview)
+        response.complete(fixture.wireResult)
         preview.join()
 
         assertTrue(preview.isCancelled)
         assertEquals(DRAFT, draft)
+    }
+
+    @Test
+    fun `should return a refusal without recording a draft`() = runTest {
+        val fixture = Fixture(this)
+        coEvery { fixture.rpc.PreviewHomeImport().execute(any()) } returns
+            HomeImportResult(
+                HomeImportResult.Result.Refusal(
+                    HomeImportRefusal(reason = HomeImportRefusal.Reason.ADMIN_LINK)
+                )
+            )
+        fixture.service.start()
+
+        assertEquals(
+            Either.Left(HomeImportError.AdminLink),
+            fixture.service.previewHomeImport(SOURCE) { error("Unexpected draft") },
+        )
     }
 
     @Test
@@ -165,6 +184,7 @@ class ManagementServiceHomeImportTest {
         var reply = CompletableDeferred(Unit)
         val rpc = mockk<ManagementServiceClient>(relaxed = true)
         val wirePreview = WireHomeImportPreview(draft = DRAFT.toWireDraft())
+        val wireResult = HomeImportResult(HomeImportResult.Result.Draft(wirePreview))
         val service =
             spyk(
                 ManagementService(
@@ -193,7 +213,7 @@ class ManagementServiceHomeImportTest {
             coEvery { rpc.PreviewHomeImport().execute(any()) } coAnswers
                 {
                     if (!reply.isCompleted) throw IOException("daemon is rebinding")
-                    wirePreview
+                    wireResult
                 }
             coEvery { rpc.ConfirmHomeImport().execute(any()) } returns Unit
             coEvery { rpc.CancelHomeImport().execute(any()) } returns Unit

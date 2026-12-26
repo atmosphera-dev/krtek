@@ -321,3 +321,41 @@ fn empty_values_and_list_entries_count_as_missing() {
         );
     }
 }
+
+#[test]
+fn every_error_becomes_a_reason_that_names_at_most_the_setting() {
+    let (private, _, _) = source();
+    for (input, reason) in [
+        (" ".repeat(MAX_INPUT_BYTES + 1), Refusal::TooLarge),
+        (String::new(), Refusal::Unrecognized),
+        ("hello".to_owned(), Refusal::Unrecognized),
+        (config() + "[Peer]\n", Refusal::Unrecognized),
+        (
+            config().replace(&private, "canary"),
+            Refusal::InvalidField("PrivateKey"),
+        ),
+        (
+            config().replace(ENDPOINT, ""),
+            Refusal::InvalidField("Endpoint"),
+        ),
+        (
+            with_interface_lines("MTU = 1420\n"),
+            Refusal::InvalidField("MTU"),
+        ),
+        (
+            config() + "PersistentKeepalive = 25\n",
+            Refusal::InvalidField("PersistentKeepalive"),
+        ),
+        (
+            with_interface_lines("Jc = 4711\n"),
+            Refusal::InvalidField("Jc"),
+        ),
+        (
+            with_interface_lines("H1 = 5-9\nH3 = 7\n"),
+            Refusal::InvalidField("H1"),
+        ),
+    ] {
+        assert_eq!(Refusal::from(&refusal(&input)), reason);
+    }
+    assert_eq!(Refusal::from(&ImportError::Encoding), Refusal::Unrecognized);
+}

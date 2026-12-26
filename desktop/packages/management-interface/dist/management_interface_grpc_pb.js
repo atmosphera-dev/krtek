@@ -317,17 +317,6 @@ function deserialize_mullvad_daemon_management_interface_HomeImportDraft(buffer_
   return management_interface_pb.HomeImportDraft.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
-function serialize_mullvad_daemon_management_interface_HomeImportPreview(arg) {
-  if (!(arg instanceof management_interface_pb.HomeImportPreview)) {
-    throw new Error('Expected argument of type mullvad_daemon.management_interface.HomeImportPreview');
-  }
-  return Buffer.from(arg.serializeBinary());
-}
-
-function deserialize_mullvad_daemon_management_interface_HomeImportPreview(buffer_arg) {
-  return management_interface_pb.HomeImportPreview.deserializeBinary(new Uint8Array(buffer_arg));
-}
-
 function serialize_mullvad_daemon_management_interface_HomeImportRequest(arg) {
   if (!(arg instanceof management_interface_pb.HomeImportRequest)) {
     throw new Error('Expected argument of type mullvad_daemon.management_interface.HomeImportRequest');
@@ -337,6 +326,17 @@ function serialize_mullvad_daemon_management_interface_HomeImportRequest(arg) {
 
 function deserialize_mullvad_daemon_management_interface_HomeImportRequest(buffer_arg) {
   return management_interface_pb.HomeImportRequest.deserializeBinary(new Uint8Array(buffer_arg));
+}
+
+function serialize_mullvad_daemon_management_interface_HomeImportResult(arg) {
+  if (!(arg instanceof management_interface_pb.HomeImportResult)) {
+    throw new Error('Expected argument of type mullvad_daemon.management_interface.HomeImportResult');
+  }
+  return Buffer.from(arg.serializeBinary());
+}
+
+function deserialize_mullvad_daemon_management_interface_HomeImportResult(buffer_arg) {
+  return management_interface_pb.HomeImportResult.deserializeBinary(new Uint8Array(buffer_arg));
 }
 
 function serialize_mullvad_daemon_management_interface_HomeTunnelStatus(arg) {
@@ -886,11 +886,11 @@ getSettings: {
     requestStream: false,
     responseStream: false,
     requestType: management_interface_pb.HomeImportRequest,
-    responseType: management_interface_pb.HomeImportPreview,
+    responseType: management_interface_pb.HomeImportResult,
     requestSerialize: serialize_mullvad_daemon_management_interface_HomeImportRequest,
     requestDeserialize: deserialize_mullvad_daemon_management_interface_HomeImportRequest,
-    responseSerialize: serialize_mullvad_daemon_management_interface_HomeImportPreview,
-    responseDeserialize: deserialize_mullvad_daemon_management_interface_HomeImportPreview,
+    responseSerialize: serialize_mullvad_daemon_management_interface_HomeImportResult,
+    responseDeserialize: deserialize_mullvad_daemon_management_interface_HomeImportResult,
   },
   confirmHomeImport: {
     path: '/mullvad_daemon.management_interface.ManagementService/ConfirmHomeImport',
