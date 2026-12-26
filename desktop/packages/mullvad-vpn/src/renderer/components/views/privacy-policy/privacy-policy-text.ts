@@ -14,7 +14,7 @@ export function getPrivacyPolicyParagraphs(): string[] {
     ),
     messages.pgettext(
       'privacy-policy-view',
-      'A WireGuard tunnel connects directly to the server you set. If you enter a hostname, your computer looks it up with your current network’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS.',
+      'Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS.',
     ),
     messages.pgettext(
       'privacy-policy-view',
