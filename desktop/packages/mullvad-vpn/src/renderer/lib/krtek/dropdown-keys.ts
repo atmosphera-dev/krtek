@@ -4,7 +4,7 @@ export type DropdownKeyAction =
   | { type: 'highlight'; index: number }
   | { type: 'select'; index: number };
 
-/** The options can become fewer while the menu is open. */
+/** The options can become fewer while the menu is open, or all go away. Then this is 0. */
 export function highlightedOption(highlighted: number, count: number): number {
   return Math.max(Math.min(highlighted, count - 1), 0);
 }
@@ -21,13 +21,13 @@ export function dropdownKeyAction(
   }
   switch (key) {
     case 'ArrowDown':
-      return { type: 'highlight', index: Math.min(highlighted + 1, count - 1) };
+      return { type: 'highlight', index: highlightedOption(highlighted + 1, count) };
     case 'ArrowUp':
-      return { type: 'highlight', index: Math.max(highlighted - 1, 0) };
+      return { type: 'highlight', index: highlightedOption(highlighted - 1, count) };
     case 'Home':
       return { type: 'highlight', index: 0 };
     case 'End':
-      return { type: 'highlight', index: count - 1 };
+      return { type: 'highlight', index: highlightedOption(count - 1, count) };
     case 'Enter':
     case ' ':
       return { type: 'select', index: highlighted };

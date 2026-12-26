@@ -148,6 +148,8 @@ export function Dropdown<T extends string>({
       );
       // Only scrolls when it fits on neither side.
       menu.scrollIntoView({ block: 'nearest' });
+      // And in a menu that is taller than the page, to what is chosen now.
+      menu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
     }
   }, [open]);
 
@@ -203,7 +205,7 @@ export function Dropdown<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-activedescendant={open ? optionId(highlighted) : undefined}
+        aria-activedescendant={open && options.length > 0 ? optionId(highlighted) : undefined}
         disabled={disabled}
         $open={open}
         onClick={open ? close : show}

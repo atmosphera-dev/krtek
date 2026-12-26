@@ -267,6 +267,25 @@ test.describe('Split DNS', () => {
     expect(await helpers.readPolicy()).toMatchObject({ splitDns: changed, rules: [] });
   });
 
+  test('Should show what is chosen when a menu is taller than the page', async () => {
+    const rules = Array.from({ length: 20 }, (_, index) => ({
+      ...homeRule,
+      id: `00000000-0000-0000-0000-0000000001${String(index).padStart(2, '0')}`,
+      name: `Home ${index}`,
+    }));
+    const chosen = rules[rules.length - 1];
+    await helpers.changePolicy({
+      rules,
+      tunnels: [tunnel],
+      splitDns: { ...splitDns, localRuleId: chosen.id, path: 'local' },
+    });
+    await helpers.setWindowSize(minWindowSize);
+    await helpers.open(EDITOR);
+    await localNetwork().click();
+    await expect(page.getByRole('option', { selected: true })).toContainText(chosen.name);
+    await expect(page.getByRole('option', { selected: true })).toBeInViewport({ ratio: 1 });
+  });
+
   test('Should fit in the smallest window', async () => {
     await helpers.setWindowSize(minWindowSize);
     await openSummary();

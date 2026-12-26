@@ -64,6 +64,12 @@ describe('Dropdown keys', () => {
     expect(dropdownKeyAction('End', true, 0, 3)).toEqual({ type: 'highlight', index: 2 });
   });
 
+  it('should stay at the start when there are no options left', () => {
+    for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End']) {
+      expect(dropdownKeyAction(key, true, 0, 0)).toEqual({ type: 'highlight', index: 0 });
+    }
+  });
+
   it('should highlight the last option when the one after it is gone', () => {
     expect(highlightedOption(2, 3)).toBe(2);
     expect(highlightedOption(2, 1)).toBe(0);
