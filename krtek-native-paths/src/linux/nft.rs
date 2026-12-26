@@ -8,7 +8,10 @@ use netlink_sys::{
 };
 use nftnl::{
     Batch, FinalizedBatch, MsgType, ProtoFamily, Table,
-    expr::{IcmpCode, InterfaceName, Nat, NatType, Register, RejectionType, Verdict},
+    expr::{
+        IcmpCode, Icmpv6HeaderField, InterfaceName, Nat, NatType, Payload, Register, RejectionType,
+        TransportHeaderField, Verdict,
+    },
     nft_expr,
 };
 use nix::sys::socket::{setsockopt, sockopt};
@@ -225,6 +228,20 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&nft_expr!(cmp == number as u8));
             rule.add_expr(&field);
             rule.add_expr(&nft_expr!(cmp == port.to_be()));
+        }
+        Match::NeighborDiscovery => {
+            const SOLICITATION: u8 = 135;
+            const ADVERTISEMENT: u8 = 136;
+            rule.add_expr(&nft_expr!(meta l4proto));
+            rule.add_expr(&nft_expr!(cmp == libc::IPPROTO_ICMPV6 as u8));
+            rule.add_expr(&Payload::Transport(TransportHeaderField::Icmpv6(
+                Icmpv6HeaderField::Type,
+            )));
+            rule.add_expr(&nft_expr!(cmp >= SOLICITATION));
+            rule.add_expr(&Payload::Transport(TransportHeaderField::Icmpv6(
+                Icmpv6HeaderField::Type,
+            )));
+            rule.add_expr(&nft_expr!(cmp <= ADVERTISEMENT));
         }
         Match::Mark(mark) => {
             rule.add_expr(&nft_expr!(meta mark));

@@ -190,6 +190,12 @@ impl Permissions {
         };
         for server in self.dns.iter().flat_map(|dns| &dns.direct) {
             rules.extend(to_dns(chain, *server, &conditions, action));
+            // Or it can't find out where to send its answer. Over IPv4, that is not the firewall's
+            // business.
+            if server.is_ipv6() {
+                let to_server = Match::To((*server).into());
+                rules.push(Rule::accept(chain, [to_server, Match::NeighborDiscovery]));
+            }
         }
         rules.push(Rule::block(chain, [Match::Mark(DNS_DIRECT_MARK)]));
         rules
@@ -445,6 +451,8 @@ pub enum Match {
     From(IpAddr),
     To(IpNetwork),
     ToPort(Protocol, u16),
+    /// A question for a hardware address or the answer to one, which never leave the link.
+    NeighborDiscovery,
     Mark(u32),
     ConnectionMark(u32),
     ArrivingOn(InterfaceIndex),
@@ -540,6 +548,7 @@ mod tests {
                 Match::From(address) => *address == packet.from.parse::<IpAddr>().unwrap(),
                 Match::To(range) => range.contains(to),
                 Match::ToPort(protocol, port) => *protocol == Protocol::Udp && packet.port == *port,
+                Match::NeighborDiscovery => false,
                 Match::Mark(mark) => packet.mark == *mark,
                 Match::ConnectionMark(_) => false,
                 Match::ArrivingOn(_) | Match::ArrivingFrom(_) | Match::NotArrivingFrom(_) => {
@@ -994,6 +1003,26 @@ mod tests {
         // An old forwarder, or one of a plan that is over.
         assert!(!passes(&up(direct(), connected()), ask));
         assert!(!passes(&down(), ask));
+    }
+
+    /// It asks for our hardware address with its own one as the sender.
+    #[test]
+    fn a_server_inside_a_private_range_can_find_this_machine() {
+        const SERVER: &str = "fd50:0:50::1";
+        let mut plan = plan(&HOME_RANGES, Some(direct()), MullvadState::Off);
+        plan.dns = Some(DnsRedirect {
+            direct: vec![SERVER.parse().unwrap(), ROUTER.parse().unwrap()],
+            ..DnsRedirect::default()
+        });
+        let discovery: Vec<_> = Permissions::of(&plan)
+            .rules()
+            .into_iter()
+            .filter(|rule| rule.matches.contains(&Match::NeighborDiscovery))
+            .collect();
+        let to_server = [Match::To(SERVER.parse().unwrap()), Match::NeighborDiscovery];
+        let expected =
+            [Chain::Output, Chain::Leaving].map(|chain| Rule::accept(chain, to_server.clone()));
+        assert_eq!(discovery, expected);
     }
 
     /// Without the link, the redirected query would follow the default route.
