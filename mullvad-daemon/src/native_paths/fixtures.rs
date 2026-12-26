@@ -6,6 +6,8 @@ use mullvad_types::settings::local_network_access::{
     home_tunnel::HomeTunnel,
     split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
+use talpid_core::private_paths::MullvadConnection;
+use talpid_tunnel::TunnelMetadata;
 use talpid_types::net::{
     GenericTunnelOptions,
     wireguard::{
@@ -62,6 +64,22 @@ pub fn home_link(through_mullvad: bool) -> HomeLink {
         mtu: 1420,
         endpoint: "198.51.100.22:51820".parse().unwrap(),
         through_mullvad,
+    }
+}
+
+/// Mullvad is connected, and was not in between if the number is another one.
+pub fn connection(generation: u64) -> MullvadConnection {
+    MullvadConnection {
+        generation,
+        tunnel: TunnelMetadata {
+            interface: "wg0-mullvad".into(),
+            dummy_dns: None,
+            ips: vec!["10.64.0.2".parse().unwrap()],
+            ipv4_gateway: "10.64.0.1".parse().unwrap(),
+            ipv6_gateway: None,
+        },
+        dns_servers: vec![],
+        network_dns_servers: vec![],
     }
 }
 

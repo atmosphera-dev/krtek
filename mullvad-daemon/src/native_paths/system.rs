@@ -7,7 +7,7 @@ use super::{
 };
 use crate::settings::home_tunnel::into_runtime;
 use krtek_native_paths::{
-    Error, HookError, NativePaths, Networks, Status, SystemPlan,
+    DnsPlan, Error, HookError, InterfaceIndex, NativePaths, Networks, Status, SystemPlan,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
@@ -67,6 +67,29 @@ pub struct Shared {
     /// other's work without end.
     settling: tokio::sync::Mutex<()>,
     status: watch::Sender<ImplementationStatus>,
+}
+
+/// Which way everything takes at one moment, for the tools.
+pub struct Ways {
+    pub system: SystemPlan,
+    /// Whether the system is as `system` says.
+    pub ranges: Applied,
+    pub connection: Option<MullvadConnection>,
+    pub mullvad_interface: Option<InterfaceIndex>,
+    pub networks: Networks,
+    /// Whom the DNS forwarder asks, or would ask.
+    pub asks: DnsPlan,
+    /// Apps' questions go to the forwarder.
+    pub is_redirecting: bool,
+}
+
+impl Ways {
+    /// Another one means that Mullvad was not connected in between.
+    pub fn connection_number(&self) -> u64 {
+        self.connection
+            .as_ref()
+            .map_or(0, |mullvad| mullvad.generation)
+    }
 }
 
 /// One lock, so that an engine that was replaced can't open anything any more.
@@ -344,6 +367,28 @@ impl Shared {
             ranges,
             dns: state.dns.applied(state.wants_split_dns()),
             wireguard: state.engine.state(),
+        }
+    }
+
+    pub fn ways(&self) -> Ways {
+        let state = self.lock();
+        let connection = state.mullvad.connection.clone();
+        let index = |mullvad: &MullvadConnection| {
+            nix::net::if_::if_nametoindex(mullvad.tunnel.interface.as_str()).ok()
+        };
+        Ways {
+            ranges: applied(&self.system.status().borrow(), state.system.revision),
+            mullvad_interface: connection.as_ref().and_then(index).map(InterfaceIndex),
+            asks: dns_plan(
+                &state.plan,
+                &state.system,
+                connection.as_ref(),
+                &state.networks,
+            ),
+            is_redirecting: state.dns.is_redirecting(),
+            system: state.system.clone(),
+            networks: state.networks.clone(),
+            connection,
         }
     }
 
@@ -637,7 +682,7 @@ mod tests {
     use crate::{
         native_paths::{
             LocalNetworkRuntime,
-            fixtures::{home_policy, parameters},
+            fixtures::{connection, home_policy, parameters},
             policy::Policy,
         },
         settings::file_vault::FileVault,
@@ -679,21 +724,6 @@ mod tests {
         paths.block().await;
         assert!(left().contains("krtek-private"), "{}", left());
         paths
-    }
-
-    fn connection(generation: u64) -> MullvadConnection {
-        MullvadConnection {
-            generation,
-            tunnel: talpid_tunnel::TunnelMetadata {
-                interface: "wg0-mullvad".into(),
-                dummy_dns: None,
-                ips: vec!["10.64.0.2".parse().unwrap()],
-                ipv4_gateway: "10.64.0.1".parse().unwrap(),
-                ipv6_gateway: None,
-            },
-            dns_servers: vec![],
-            network_dns_servers: vec![],
-        }
     }
 
     fn sh(command: &str) -> String {

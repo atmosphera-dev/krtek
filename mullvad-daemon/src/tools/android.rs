@@ -1,6 +1,8 @@
 use super::{
-    Kind, ToolRouteInfo, bounded_dns_exchange, classify_ping_route, dns_question,
+    Kind, PROBE_TIMEOUT, ToolRouteInfo, answer, blocked, bounded_dns_exchange, classify_ping_route,
+    dns_question,
     physical::{attach_physical_egress, interface_name, observe_local_network, tunnel_dns_route},
+    relay_label, unanswered,
 };
 use crate::{
     android_dns::AndroidDnsResolver,
@@ -11,10 +13,7 @@ use crate::{
         transport::{ExchangeError, Protocol, validate_reply},
     },
 };
-use hickory_proto::{
-    op::{DnsResponse, Message},
-    rr::{Name, RData},
-};
+use hickory_proto::{op::Message, rr::Name};
 use krtek_private_paths::tools::{
     BlockReason, PingLane, QuestionLane, only_rule_name, ordinary_lane, ping_verdict,
     question_lane, through_mullvad, wireguard_block_reason, wireguard_range,
@@ -28,18 +27,14 @@ use mullvad_types::{
 };
 use std::{
     future::Future,
-    io,
     net::{IpAddr, SocketAddr},
     sync::Arc,
-    time::Duration,
 };
 use talpid_tunnel::{
     android_frontend::{CaptureDisposition, SystemDnsSnapshot},
     packet_attachment::{AttachmentBroker, MullvadCarrierAdmission},
 };
 use talpid_types::relay_flow::{RelayCapture, RelayTargetId};
-
-const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 impl LocalNetworkRuntime {
     pub(crate) fn inspect_ping_route(
@@ -359,15 +354,7 @@ impl DnsCheck {
     }
 
     fn blocked(&self, ipv6: bool, reason: BlockReason) -> DnsCheckAnswer {
-        let mut route = classify_ping_route(PingLane::Blocked(reason));
-        route.suffix = self.suffix.clone();
-        DnsCheckAnswer {
-            ipv6,
-            outcome: Outcome::Blocked as i32,
-            response_code: (reason == BlockReason::SplitDnsUnavailable).then_some(2),
-            route: Some(route),
-            ..Default::default()
-        }
+        blocked(ipv6, reason, self.suffix.clone())
     }
 }
 
@@ -395,14 +382,6 @@ fn current_ordinary_lane(
 ) -> QuestionLane {
     ordinary_lane(target, TunnelPhase::from(state), || {
         resolver.probe_platform().weather_lockdown().ok().flatten()
-    })
-}
-
-fn relay_label(state: &TunnelState) -> Option<String> {
-    let location = state.get_location()?;
-    Some(match &location.city {
-        Some(city) => format!("{city}, {}", location.country),
-        None => location.country.clone(),
     })
 }
 
@@ -447,53 +426,4 @@ fn prepare_mullvad(
         .ok_or(ExchangeError::Closed)?;
     let wire = request.to_vec().map_err(|_| ExchangeError::Malformed)?;
     Ok((SocketAddr::new(peer, 53), wire))
-}
-
-fn unanswered(ipv6: bool, outcome: Outcome) -> DnsCheckAnswer {
-    DnsCheckAnswer {
-        ipv6,
-        outcome: outcome as i32,
-        route: Some(ToolRouteInfo::default()),
-        ..Default::default()
-    }
-}
-
-fn answer(
-    ipv6: bool,
-    route: ToolRouteInfo,
-    peer: SocketAddr,
-    elapsed: Duration,
-    result: Result<DnsResponse, ExchangeError>,
-) -> DnsCheckAnswer {
-    let (outcome, response_code, addresses) = match result {
-        Ok(reply) => {
-            let addresses = reply
-                .answers
-                .iter()
-                .filter_map(|record| match &record.data {
-                    RData::A(ip) if !ipv6 => Some(ip.0.to_string()),
-                    RData::AAAA(ip) if ipv6 => Some(ip.0.to_string()),
-                    _ => None,
-                })
-                .collect();
-            (
-                Outcome::Response,
-                Some(u32::from(u16::from(reply.metadata.response_code))),
-                addresses,
-            )
-        }
-        Err(ExchangeError::Io(error)) if error.kind() == io::ErrorKind::TimedOut => {
-            (Outcome::Timeout, None, vec![])
-        }
-        Err(_) => return unanswered(ipv6, Outcome::Unavailable),
-    };
-    DnsCheckAnswer {
-        ipv6,
-        outcome: outcome as i32,
-        response_code,
-        addresses,
-        latency_ms: elapsed.as_millis().try_into().unwrap_or(u64::MAX),
-        server: Some(peer.ip().to_string()),
-        route: Some(route),
-    }
 }

@@ -155,13 +155,12 @@ fn each_once(servers: impl Iterator<Item = IpAddr>) -> Vec<IpAddr> {
 mod tests {
     use super::*;
     use crate::native_paths::{
-        fixtures::{home_link, home_policy, network, networks, split_dns_through_wireguard},
+        fixtures::{self, home_link, home_policy, network, networks, split_dns_through_wireguard},
         system_plan::{Mullvad, system_plan},
     };
     use krtek_native_paths::{Network, Route, Transport};
     use krtek_private_paths::{PathInputs, WireGuardIntent};
     use mullvad_types::settings::local_network_access::{LocalNetworkAccess, split_dns::DnsLane};
-    use talpid_tunnel::TunnelMetadata;
 
     const MULLVAD: &str = "wg0-mullvad";
     const HOME_DNS: &str = "192.168.50.53";
@@ -180,16 +179,9 @@ mod tests {
     fn connection(servers: &[&str], on_the_network: &[&str]) -> MullvadConnection {
         let addresses = |list: &[&str]| list.iter().map(|address| ip(address)).collect::<Vec<_>>();
         MullvadConnection {
-            generation: 1,
-            tunnel: TunnelMetadata {
-                interface: MULLVAD.into(),
-                dummy_dns: None,
-                ips: vec![ip("10.64.0.2")],
-                ipv4_gateway: "10.64.0.1".parse().unwrap(),
-                ipv6_gateway: None,
-            },
             dns_servers: addresses(servers),
             network_dns_servers: addresses(on_the_network),
+            ..fixtures::connection(1)
         }
     }
 

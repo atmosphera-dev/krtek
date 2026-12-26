@@ -87,9 +87,9 @@ service ManagementService {
 
   // Android only; uses the current daemon-owned DNS and HTTPS route.
   rpc FetchWeather(WeatherRequest) returns (WeatherResponse) {}
-  // Android only; inspect the route to a literal destination.
+  // Android and Linux; inspect the route to a literal destination.
   rpc InspectPingRoute(PingRouteRequest) returns (ToolRouteInfo) {}
-  // Android only; query A and AAAA under the current DNS admission.
+  // Android and Linux; query A and AAAA under the current DNS admission.
   rpc RunDnsCheck(DnsCheckRequest) returns (DnsCheckResponse) {}
 
   // Control the daemon and receive events

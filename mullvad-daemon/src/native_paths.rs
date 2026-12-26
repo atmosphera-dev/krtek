@@ -30,6 +30,7 @@ mod policy;
 mod split_dns;
 mod system;
 mod system_plan;
+mod tools;
 mod unavailable;
 
 pub use unavailable::asks_for_unavailable;

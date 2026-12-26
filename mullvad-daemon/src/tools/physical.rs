@@ -70,7 +70,7 @@ pub(super) fn observe_local_network(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::local_network::tools::{PingLane, classify_ping_route};
+    use crate::tools::{PingLane, classify_ping_route};
     use mullvad_types::settings::local_network_access::{
         SsidIdentity, eligibility::PhysicalNetwork,
     };
