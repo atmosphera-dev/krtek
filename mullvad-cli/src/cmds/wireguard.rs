@@ -182,7 +182,7 @@ fn describe_state(enabled: bool, state: &HomeTunnelState, now: i64) -> String {
         HomeTunnelState::Connecting => "Connecting".to_owned(),
         HomeTunnelState::Inactive => blocked("Not running"),
         HomeTunnelState::WaitingForMullvad => blocked("Waiting for Mullvad to connect"),
-        HomeTunnelState::WaitingForNetwork => blocked("Waiting for a network"),
+        HomeTunnelState::WaitingForNetwork => blocked("Waiting until the network is known"),
         HomeTunnelState::CredentialsUnavailable => {
             blocked("Its keys can't be read. Import the tunnel again")
         }

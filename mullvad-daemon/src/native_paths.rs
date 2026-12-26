@@ -35,6 +35,8 @@ mod system_plan;
 
 const REMOVAL_ATTEMPTS: u32 = 5;
 const REMOVAL_PAUSE: Duration = Duration::from_millis(500);
+/// Before the networks are watched again after that has failed.
+const WATCH_PAUSE: Duration = Duration::from_secs(10);
 
 pub struct LocalNetworkRuntime {
     /// Status of the Local rules, and the bookkeeping of Mullvad's commands.
@@ -90,21 +92,13 @@ impl LocalNetworkRuntime {
     /// Follow the networks of this machine from now on. Until then, and if they can't be read, a
     /// tunnel with conditions waits.
     pub fn observe_networks(&mut self) {
-        match watch_networks() {
-            Ok(networks) => {
-                let observer = NetworkObserver {
-                    policy: self.policy.clone(),
-                    paths: self.paths.shared(),
-                    status_changed: self.status_changed.clone(),
-                    network_changed: self.network_changed.clone(),
-                };
-                self.network_observer = Some(tokio::spawn(observer.follow(networks)));
-            }
-            Err(error) => {
-                let message = "WireGuard can't follow the networks of this machine";
-                log::error!("{}", error.display_chain_with_msg(message));
-            }
-        }
+        let observer = NetworkObserver {
+            policy: self.policy.clone(),
+            paths: self.paths.shared(),
+            status_changed: self.status_changed.clone(),
+            network_changed: self.network_changed.clone(),
+        };
+        self.network_observer = Some(tokio::spawn(observer.run()));
     }
 
     /// Block the private ranges, before anything else of the daemon starts.
@@ -286,12 +280,33 @@ struct NetworkObserver {
 }
 
 impl NetworkObserver {
-    async fn follow(self, mut networks: watch::Receiver<Option<Networks>>) {
+    async fn run(self) {
+        let mut is_failing = false;
+        loop {
+            match watch_networks() {
+                Ok(networks) => {
+                    is_failing = false;
+                    self.follow(networks).await;
+                    log::error!("The networks of this machine are no longer watched");
+                }
+                Err(error) if !is_failing => {
+                    is_failing = true;
+                    let message = "The networks of this machine can't be watched";
+                    log::error!("{}", error.display_chain_with_msg(message));
+                }
+                Err(_) => (),
+            }
+            self.observe(None);
+            tokio::time::sleep(WATCH_PAUSE).await;
+        }
+    }
+
+    /// Until they are no longer watched.
+    async fn follow(&self, mut networks: watch::Receiver<Option<Networks>>) {
         loop {
             self.observe(networks.borrow_and_update().as_ref());
             if networks.changed().await.is_err() {
-                log::error!("The networks of this machine are no longer watched");
-                return self.observe(None);
+                return;
             }
         }
     }
@@ -300,6 +315,14 @@ impl NetworkObserver {
         let restrict = |plan: &Arc<Plan>| self.paths.restrict(plan);
         let change = self.policy.observe_networks(observed(networks), restrict);
         if change.restart {
+            // Not which network: its name and addresses stay out of the log.
+            log::info!(
+                "WireGuard {} because of the network",
+                match self.policy.plan().wireguard.spec() {
+                    Some(_) => "starts",
+                    None => "stops",
+                }
+            );
             self.network_changed.notify_one();
         }
         if change.status {
