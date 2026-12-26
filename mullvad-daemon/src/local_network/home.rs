@@ -1,6 +1,6 @@
 //! Reconcile committed Home policy with one joined carrier at a time.
 use super::observation::{network_observation, selected_network};
-use crate::settings::home_tunnel::{Credentials, Vault};
+use crate::settings::home_tunnel::{Credentials, Unavailable, Vault};
 use krtek_private_paths::{IntentChange, WireGuardIntent};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
@@ -37,7 +37,10 @@ pub(crate) trait HomeCarrier: Send + Sized + 'static {
     /// Permission to send DNS through exactly this carrier.
     type DnsLease;
 
-    fn configure(credentials: Credentials, profile: HomeTunnel) -> Self::Config;
+    fn configure(
+        credentials: Credentials,
+        profile: HomeTunnel,
+    ) -> Result<Self::Config, Unavailable>;
     fn spawn(
         runtime: &Self::Runtime,
         config: Self::Config,
@@ -206,7 +209,7 @@ impl<C: HomeCarrier> HomePolicyOwner<C> {
                 let config = tokio::task::spawn_blocking(move || {
                     vault
                         .read((&profile).into())
-                        .map(|credentials| C::configure(credentials, profile))
+                        .and_then(|credentials| C::configure(credentials, profile))
                 })
                 .await
                 .map_err(io::Error::other)?;

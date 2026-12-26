@@ -1,7 +1,6 @@
 //! Authority scoped to a verified Mullvad connection, separate from Ordinary.
 use super::*;
 use std::{hash::Hash, net::IpAddr};
-use talpid_lan_forwarder::{ReceiveScope, authority::WeakReceiveScope};
 
 /// The exact carrier from the managed WireGuard Up event. Only the state
 /// machine can accept it after its firewall and DNS setup have succeeded.
@@ -33,6 +32,16 @@ impl AttemptControl {
             inner: self.inner.clone(),
             attempt: Arc::downgrade(&self.attempt),
         }
+    }
+
+    /// Let this live Home attempt's retirement revoke the scope of its nested
+    /// socket, including datagrams already queued for Mullvad. The broker lock
+    /// orders this against retirement. An attempt has at most one such socket.
+    pub(super) fn bind_nested_send(&self, scope: &ReceiveScope) -> bool {
+        self.attempt.target == RelayTargetId::HOME
+            && self
+                .with_live(|| self.attempt.nested_send.set(scope.downgrade()).is_ok())
+                .unwrap_or(false)
     }
 }
 

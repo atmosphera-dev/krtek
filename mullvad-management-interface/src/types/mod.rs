@@ -35,6 +35,7 @@ redacted_debug!(
     HomeImportDraft,
     HomeImportRoutes,
     HomeConditions,
+    HomeAmnezia,
     HomeConditionNetwork,
     HomeConditionPause,
     home_condition_pause::Reason,

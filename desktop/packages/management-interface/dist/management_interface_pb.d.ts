@@ -2259,6 +2259,11 @@ export class HomeTunnel extends jspb.Message {
     getConditions(): HomeConditions | undefined;
     setConditions(value?: HomeConditions): HomeTunnel;
 
+    hasAmnezia(): boolean;
+    clearAmnezia(): void;
+    getAmnezia(): HomeAmnezia | undefined;
+    setAmnezia(value?: HomeAmnezia): HomeTunnel;
+
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): HomeTunnel.AsObject;
     static toObject(includeInstance: boolean, msg: HomeTunnel): HomeTunnel.AsObject;
@@ -2285,6 +2290,30 @@ export namespace HomeTunnel {
         secretRef: string,
         routeThroughMullvad: boolean,
         conditions?: HomeConditions.AsObject,
+        amnezia?: HomeAmnezia.AsObject,
+    }
+}
+
+export class HomeAmnezia extends jspb.Message { 
+    getParameters(): string;
+    setParameters(value: string): HomeAmnezia;
+    getHeaderProtection(): boolean;
+    setHeaderProtection(value: boolean): HomeAmnezia;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeAmnezia.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeAmnezia): HomeAmnezia.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeAmnezia, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeAmnezia;
+    static deserializeBinaryFromReader(message: HomeAmnezia, reader: jspb.BinaryReader): HomeAmnezia;
+}
+
+export namespace HomeAmnezia {
+    export type AsObject = {
+        parameters: string,
+        headerProtection: boolean,
     }
 }
 

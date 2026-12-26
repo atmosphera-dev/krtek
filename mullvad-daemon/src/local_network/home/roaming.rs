@@ -1,6 +1,6 @@
 //! The WireGuard carrier behind the Home policy on Android.
 use super::HomeCarrier;
-use crate::settings::home_tunnel::{Credentials, into_runtime};
+use crate::settings::home_tunnel::{Credentials, Unavailable, into_runtime};
 use mullvad_types::settings::local_network_access::home_tunnel::{HomeTunnel, HomeTunnelState};
 use std::{io, net::IpAddr, sync::Arc};
 use talpid_netstack::{home_tcp_ports::HomeTcpPorts, home_udp_ports::HomeUdpPorts};
@@ -41,7 +41,10 @@ impl HomeCarrier for HomeRoaming {
     type Config = HomeRoamingConfig;
     type DnsLease = HomeUdpLease;
 
-    fn configure(credentials: Credentials, profile: HomeTunnel) -> HomeRoamingConfig {
+    fn configure(
+        credentials: Credentials,
+        profile: HomeTunnel,
+    ) -> Result<HomeRoamingConfig, Unavailable> {
         into_runtime(credentials, profile)
     }
 
