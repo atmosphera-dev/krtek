@@ -42,7 +42,7 @@ fn runtime_regions_share_one_root_and_local_exhaustion_preserves_control() {
     let pools = DeliveryBuffers::new();
     let root = pools._root.clone();
     assert_eq!(root.limit(), 64 * 1024 * 1024);
-    assert_eq!(root.used(), 62 * 1024 * 1024 + 512);
+    assert_eq!(root.used(), 63 * 1024 * 1024 + 512);
     let local = pools.local.try_reserve(30 * 1024 * 1024 - 512).unwrap();
     assert!(pools.local.try_reserve(1).is_err());
     let application = pools
@@ -50,11 +50,11 @@ fn runtime_regions_share_one_root_and_local_exhaustion_preserves_control() {
         .try_reserve(22 * 1024 * 1024 - 512)
         .unwrap();
     let control = pools._control.try_reserve(8 * 1024 * 1024 - 512).unwrap();
-    let capture = pools._capture.try_reserve(2 * 1024 * 1024 - 512).unwrap();
+    let capture = pools._capture.try_reserve(3 * 1024 * 1024 - 512).unwrap();
     assert!(pools._application.try_reserve(1).is_err());
     assert!(pools._control.try_reserve(1).is_err());
     assert!(pools._capture.try_reserve(1).is_err());
-    assert_eq!(root.used(), 62 * 1024 * 1024 + 512);
+    assert_eq!(root.used(), 63 * 1024 * 1024 + 512);
     drop((pools, application, control, capture));
     assert_eq!(
         root.used(),

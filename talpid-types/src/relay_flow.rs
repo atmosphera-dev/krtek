@@ -211,10 +211,11 @@ struct CaptureState {
 
 /// Routing identity, separate from the unrepeatable lifetime of an attempt.
 /// The bounded slots hold independently owned carriers on one capture.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct RelayTargetId(u64);
 
-pub const MAX_TARGETS: usize = 2;
+/// One primary Mullvad carrier plus up to 8 independently owned auxiliary carriers.
+pub const MAX_TARGETS: usize = 9;
 
 impl RelayTargetId {
     pub const MULLVAD: Self = Self(1);
@@ -225,6 +226,11 @@ impl RelayTargetId {
             return Err(RelayFlowError::Invalid);
         }
         Ok(Self(id))
+    }
+
+    /// Map a zero-based auxiliary carrier slot (`0..MAX_TARGETS - 1`) to its target ID.
+    pub fn auxiliary_slot(index: usize) -> Option<Self> {
+        (index < MAX_TARGETS - 1).then(|| Self(2 + index as u64))
     }
 
     pub fn get(self) -> u64 {
@@ -771,6 +777,11 @@ impl RelayAttempt {
         self.0.target
     }
 
+    /// Whether oversized outbound ingress on this attempt should emit synthetic ICMP PMTU feedback.
+    pub fn pmtu_feedback(&self) -> bool {
+        self.0.target != RelayTargetId::MULLVAD
+    }
+
     pub fn sink(&self) -> Option<RelaySink> {
         RelayCapture(self.0.capture.clone()).sink()
     }
@@ -863,6 +874,18 @@ impl RelaySocketContext {
     /// The sink pinned at authorization, not the latest descriptor epoch.
     pub fn sink(&self) -> &RelaySink {
         &self.sink
+    }
+
+    pub fn target(&self) -> RelayTargetId {
+        self.attempt.target()
+    }
+
+    pub fn mtu(&self) -> u16 {
+        self.attempt.mtu()
+    }
+
+    pub fn sources(&self) -> RelaySources {
+        self.attempt.sources()
     }
 
     pub fn current(&self) -> bool {

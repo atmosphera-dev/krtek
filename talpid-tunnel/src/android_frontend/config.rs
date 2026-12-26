@@ -1,3 +1,4 @@
+use super::flow::FlowContext;
 use crate::{
     packet_attachment::{AttachmentBroker, PendingCaptureRequest},
     tun_provider::{
@@ -23,7 +24,30 @@ pub enum CaptureDropReason {
     NoTarget,
 }
 
-pub type CaptureClassifier = Arc<dyn Fn(IpAddr, IpAddr) -> CaptureDisposition + Send + Sync>;
+/// Policy classifier for captured IP packets.
+///
+/// Versioned classifiers return `Some(revision)` to enable O(1) conntrack
+/// caching in the capture reactor; bumping the revision invalidates cached
+/// flow verdicts without taking locks on hot-path hits. Unversioned closures
+/// return `None` and bypass caching.
+pub trait FlowClassifier: Send + Sync {
+    fn policy_revision(&self) -> Option<u64> {
+        None
+    }
+
+    fn classify(&self, flow: &FlowContext) -> CaptureDisposition;
+}
+
+impl<F> FlowClassifier for F
+where
+    F: Fn(IpAddr, IpAddr) -> CaptureDisposition + Send + Sync,
+{
+    fn classify(&self, flow: &FlowContext) -> CaptureDisposition {
+        self(flow.key.source, flow.key.destination)
+    }
+}
+
+pub type CaptureClassifier = Arc<dyn FlowClassifier>;
 
 #[derive(Clone)]
 pub enum CaptureConfig {
@@ -146,13 +170,19 @@ impl CaptureConfig {
         Self::Partial(config, Arc::new(|_, _| CaptureDisposition::Local))
     }
 
-    pub(super) fn disposition(&self, source: IpAddr, destination: IpAddr) -> CaptureDisposition {
+    pub(super) fn classifier(&self) -> &dyn FlowClassifier {
         match self {
             Self::Partial(_, disposition)
             | Self::Router { disposition, .. }
-            | Self::Secured { disposition, .. } => disposition(source, destination),
-            Self::ManagedHome(managed) => managed.intent.disposition(source, destination),
+            | Self::Secured { disposition, .. } => disposition.as_ref(),
+            Self::ManagedHome(managed) => managed.intent.classifier(),
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn disposition(&self, source: IpAddr, destination: IpAddr) -> CaptureDisposition {
+        self.classifier()
+            .classify(&FlowContext::l3_only(source, destination))
     }
 
     pub(super) fn applied(&self, profile: crate::tun_provider::AndroidTunConfig) -> Self {

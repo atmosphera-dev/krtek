@@ -55,7 +55,9 @@ impl DeliveryBuffers {
             local: Arc::new(region(30)),
             _application: Arc::new(region(22)),
             _control: Arc::new(region(8)),
-            _capture: Arc::new(region(2)),
+            // 3 MiB covers MAX_TARGETS = 9 bridges plus roaming overlap (~2.39 MiB)
+            // while keeping 1 MiB inside the 64 MiB root for metadata & conntrack.
+            _capture: Arc::new(region(3)),
             _metadata: root.try_reserve(512).expect("root metadata"),
             _root: root,
         }
@@ -451,7 +453,22 @@ pub struct DeliveryAuthority {
     inputs: RwLock<Inputs>,
     preparer: Arc<SocketPreparer>,
     revalidate: watch::Sender<u64>,
+    policy_revision: AtomicU64,
     retired_receive: Arc<Mutex<Vec<RetiredReceive>>>,
+}
+
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+impl talpid_tunnel::android_frontend::FlowClassifier for DeliveryAuthority {
+    fn policy_revision(&self) -> Option<u64> {
+        Some(self.policy_revision.load(Ordering::Acquire))
+    }
+
+    fn classify(
+        &self,
+        flow: &talpid_tunnel::android_frontend::FlowContext,
+    ) -> talpid_tunnel::android_frontend::CaptureDisposition {
+        self.capture_destination(flow.key.source, flow.key.destination)
+    }
 }
 
 impl DeliveryAuthority {
@@ -520,6 +537,7 @@ impl DeliveryAuthority {
             }),
             preparer,
             revalidate: watch::channel(0).0,
+            policy_revision: AtomicU64::new(1),
             retired_receive: Arc::default(),
         }
     }
@@ -604,6 +622,7 @@ impl DeliveryAuthority {
     }
 
     fn wake(&self) {
+        self.policy_revision.fetch_add(1, Ordering::Release);
         self.revalidate.send_modify(|revision| {
             *revision = revision
                 .checked_add(1)
@@ -1176,9 +1195,7 @@ impl DeliveryConfig {
                 .with_managed_home_dns(&reserved)
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error));
         }
-        let disposition = Arc::new(move |source, destination| {
-            classifier.capture_destination(source, destination)
-        });
+        let disposition: talpid_tunnel::android_frontend::CaptureClassifier = classifier;
         Ok(match self {
             Self::Partial(routes) => CaptureConfig::Partial(routes, disposition),
             Self::Router(config) => CaptureConfig::Router {

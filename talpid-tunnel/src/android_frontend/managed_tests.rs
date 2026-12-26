@@ -157,7 +157,7 @@ async fn carrier_ready_forwards_before_up_without_dropping_pending_ingress() {
     let enabled = Arc::new(AtomicBool::new(false));
     let policy = enabled.clone();
     if let CaptureConfig::Secured { disposition, .. } = &mut config {
-        *disposition = Arc::new(move |_, destination| {
+        *disposition = Arc::new(move |_, destination: IpAddr| {
             if policy.load(SeqCst) && destination.is_loopback() {
                 CaptureDisposition::Local
             } else {
@@ -276,7 +276,7 @@ fn configuration(broker: &AttachmentBroker) -> CaptureConfig {
     CaptureConfig::Secured {
         broker: broker.clone(),
         request: broker.pending_request().unwrap(),
-        disposition: Arc::new(|_, destination| {
+        disposition: Arc::new(|_, destination: IpAddr| {
             if destination.is_loopback() {
                 CaptureDisposition::Local
             } else {
@@ -874,7 +874,7 @@ fn managed(broker: &AttachmentBroker) -> (ConfigurationRequest, CaptureConfig) {
     let config = CaptureConfig::Secured {
         broker: broker.clone(),
         request: broker.pending_request().unwrap(),
-        disposition: Arc::new(|_, destination| {
+        disposition: Arc::new(|_, destination: IpAddr| {
             if destination.is_loopback() {
                 CaptureDisposition::Local
             } else {

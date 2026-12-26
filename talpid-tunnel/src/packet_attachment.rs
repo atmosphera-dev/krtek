@@ -3,11 +3,11 @@
 //! have separate lifetimes; retiring a capture cannot cancel its successor request.
 use crate::tun_provider::{ConfigurationError, ConfigurationPurpose, TunConfig};
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     io,
     sync::{
         Arc, Mutex, Weak,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
     },
 };
 use talpid_types::relay_flow::{
@@ -22,9 +22,18 @@ mod managed_udp;
 mod mullvad_carrier;
 
 pub use managed_udp::{ManagedUdpSend, ManagedUdpSocket};
-pub use mullvad_carrier::{MullvadCarrierAdmission, MullvadCarrierCandidate, MullvadConnected};
+pub use mullvad_carrier::{
+    CarrierAdmission, CarrierCandidate, CarrierConnected, MullvadCarrierAdmission,
+    MullvadCarrierCandidate, MullvadConnected,
+};
 
 pub const PACKET_CAPACITY: usize = 256;
+/// Maximum nested carrier-in-carrier depth (e.g. Mullvad -> Amnezia -> Custom WG).
+pub const MAX_NESTING_DEPTH: usize = 3;
+/// Per-target outbound byte soft caps inside the shared application buffer pool so
+/// one stalled carrier cannot starve primary Mullvad or sibling tunnels.
+const MAX_PRIMARY_QUEUED_BYTES: usize = 4 * 1024 * 1024;
+const MAX_AUXILIARY_QUEUED_BYTES: usize = 2 * 1024 * 1024;
 // Both queue allocations, their insertion peaks, notifications, watch state and
 // half metadata. Withheld before allocating, retained by every queue/half/reply.
 const CHANNEL_STORAGE: usize = 2 * PACKET_CAPACITY * 256 + 8192;
@@ -76,6 +85,7 @@ pub struct BrokerSnapshot {
     pub capture_ready: bool,
     pub attachment: Option<u64>,
     pub ordinary_ready: bool,
+    pub ready_targets_mask: u16,
 }
 
 struct Configuration {
@@ -168,13 +178,19 @@ enum OutboundPacket {
 }
 
 impl OutboundPacket {
+    fn len(&self) -> usize {
+        match self {
+            Self::Ordinary(bytes) => bytes.len(),
+            Self::Original(original) => original.bytes().len(),
+            Self::Pinned(packet) => packet.view().bytes().len(),
+        }
+    }
+
     fn bytes(&self) -> &[u8] {
         match self {
             Self::Ordinary(bytes) => bytes,
             Self::Original(original) => original.bytes(),
-            // Pinned items are admitted only to Mullvad, so the Home PMTU
-            // feedback path cannot ask for their bytes.
-            Self::Pinned(_) => unreachable!("Mullvad ingress never uses Home feedback"),
+            Self::Pinned(_) => unreachable!("Pinned ingress never requests PMTU feedback"),
         }
     }
 
@@ -204,9 +220,28 @@ impl OutboundPacket {
 
 struct Queues {
     outbound: VecDeque<OutboundPacket>,
+    outbound_bytes: usize,
     inbound: VecDeque<RelayPacket>,
     generation: u64,
     retired: bool,
+}
+
+impl Queues {
+    fn push_outbound(&mut self, packet: OutboundPacket) {
+        self.outbound_bytes = self.outbound_bytes.saturating_add(packet.len());
+        self.outbound.push_back(packet);
+    }
+
+    fn pop_outbound(&mut self) -> Option<OutboundPacket> {
+        let packet = self.outbound.pop_front()?;
+        self.outbound_bytes = self.outbound_bytes.saturating_sub(packet.len());
+        Some(packet)
+    }
+
+    fn clear_outbound(&mut self) {
+        self.outbound.clear();
+        self.outbound_bytes = 0;
+    }
 }
 
 struct Bridge {
@@ -224,6 +259,7 @@ impl Bridge {
         Ok(Arc::new(Self {
             queues: Mutex::new(Queues {
                 outbound: VecDeque::with_capacity(PACKET_CAPACITY),
+                outbound_bytes: 0,
                 inbound: VecDeque::with_capacity(PACKET_CAPACITY),
                 generation: 0,
                 retired: false,
@@ -250,7 +286,7 @@ impl Bridge {
         let mut queues = self.queues.lock().expect("attachment queues");
         queues.retired = true;
         queues.generation = queues.generation.checked_add(1).expect("bridge generation");
-        queues.outbound.clear();
+        queues.clear_outbound();
         queues.inbound.clear();
         self.wake();
         self.outbound.notify_one();
@@ -265,6 +301,8 @@ struct Attempt {
     bridge: Arc<Bridge>,
     cancelled: watch::Sender<bool>,
     connected_dns: Mutex<Option<Arc<[std::net::IpAddr]>>>,
+    parent_target: Mutex<Option<RelayTargetId>>,
+    managed_udp_count: AtomicUsize,
     _storage: Arc<dyn RelayBufferReservation>,
 }
 
@@ -389,6 +427,15 @@ impl State {
             ordinary_ready: self
                 .attempt(RelayTargetId::MULLVAD)
                 .is_some_and(|a| a.owner.capability().current()),
+            ready_targets_mask: self
+                .attempts
+                .iter()
+                .flatten()
+                .filter(|a| a.owner.capability().current())
+                .fold(0u16, |mask, a| {
+                    let shift = u32::try_from(a.target.get()).unwrap_or(16);
+                    mask | 1u16.checked_shl(shift).unwrap_or(0)
+                }),
         }
     }
 }
@@ -397,7 +444,7 @@ struct Inner {
     state: Mutex<State>,
     changes: watch::Sender<BrokerSnapshot>,
     home_changes: watch::Sender<Option<HomeCaptureAdmission>>,
-    mullvad_changes: watch::Sender<Option<MullvadCarrierAdmission>>,
+    carrier_changes: Mutex<HashMap<RelayTargetId, watch::Sender<Option<CarrierAdmission>>>>,
     release_changes: watch::Sender<u64>,
     replies: Notify,
     application: Arc<dyn RelayBufferAllocator>,
@@ -410,7 +457,7 @@ struct Inner {
 
 impl Inner {
     fn publish(self: &Arc<Self>, state: &State) {
-        self.publish_mullvad_carrier(state);
+        self.publish_carriers(state);
         // Capacity and selector loss share the same exact bridge wake. Waiters
         // subscribe before rechecking, and never hold these locks while asleep.
         for attempt in state.attempts.iter().flatten() {
@@ -541,10 +588,18 @@ pub struct PendingIngress {
     inner: Weak<Inner>,
     request: Option<Arc<Configuration>>,
     target: RelayTargetId,
+    pmtu_feedback: bool,
+    blocking_backpressure: bool,
     bridge: Arc<Bridge>,
     generation: u64,
     sink: RelaySink,
     packet: Option<OutboundPacket>,
+}
+
+impl PendingIngress {
+    pub fn blocks_reader(&self) -> bool {
+        self.blocking_backpressure
+    }
 }
 
 impl AttachmentBroker {
@@ -572,12 +627,14 @@ impl AttachmentBroker {
             next_reply: 0,
         };
         let changes = watch::channel(state.snapshot()).0;
+        let mut carrier_changes = HashMap::new();
+        carrier_changes.insert(RelayTargetId::MULLVAD, watch::channel(None).0);
         Ok(Self {
             inner: Arc::new(Inner {
                 state: Mutex::new(state),
                 changes,
                 home_changes: watch::channel(None).0,
-                mullvad_changes: watch::channel(None).0,
+                carrier_changes: Mutex::new(carrier_changes),
                 release_changes: watch::channel(0).0,
                 replies: Notify::new(),
                 application,
@@ -1106,11 +1163,16 @@ impl AttachmentBroker {
 
     /// Classifier probe only; the packet lease independently checks exact admission.
     pub fn home_ready(&self) -> bool {
+        self.target_ready(RelayTargetId::HOME)
+    }
+
+    /// Classifier probe for any target slot; the packet lease independently checks exact admission.
+    pub fn target_ready(&self, target: RelayTargetId) -> bool {
         self.inner
             .state
             .lock()
             .expect("attachment state")
-            .attempt(RelayTargetId::HOME)
+            .attempt(target)
             .is_some_and(|attempt| attempt.owner.capability().current())
     }
 
@@ -1127,6 +1189,20 @@ impl AttachmentBroker {
         sources: RelaySources,
         mtu: u16,
     ) -> Result<TransportPair, AttachmentError> {
+        self.acquire_independent(admission, RelayTargetId::HOME, sources, mtu)
+    }
+
+    /// Attach any independent auxiliary target without borrowing or delaying a Mullvad request.
+    pub fn acquire_independent(
+        &self,
+        admission: HomeCaptureAdmission,
+        target: RelayTargetId,
+        sources: RelaySources,
+        mtu: u16,
+    ) -> Result<TransportPair, AttachmentError> {
+        if target == RelayTargetId::MULLVAD {
+            return Err(AttachmentError::Invalid);
+        }
         let bridge = Bridge::new(self.inner.capture.as_ref())?;
         let mut state = self.inner.state.lock().expect("attachment state");
         if !Weak::ptr_eq(&admission.inner, &Arc::downgrade(&self.inner))
@@ -1136,7 +1212,7 @@ impl AttachmentBroker {
         {
             return Err(AttachmentError::CaptureUnready);
         }
-        self.attach(&mut state, RelayTargetId::HOME, sources, mtu, bridge, None)
+        self.attach(&mut state, target, sources, mtu, bridge, None)
     }
 
     fn attach(
@@ -1177,6 +1253,8 @@ impl AttachmentBroker {
             bridge: bridge.clone(),
             cancelled: watch::channel(false).0,
             connected_dns: Mutex::new(None),
+            parent_target: Mutex::new(None),
+            managed_udp_count: AtomicUsize::new(0),
             _storage: bridge._storage.clone(),
         });
         bridge.queues.lock().expect("attachment queues").retired = false;
@@ -1583,11 +1661,13 @@ impl CaptureLease {
             unbound: Mutex::new(Some(generation)),
             completed: false,
         };
-        if state
-            .attempt(RelayTargetId::HOME)
-            .is_some_and(|attempt| attempt.configuration.is_none())
-        {
-            state.detach_target(RelayTargetId::HOME);
+        for slot in &mut state.attempts {
+            if slot
+                .as_ref()
+                .is_some_and(|attempt| attempt.configuration.is_none())
+            {
+                slot.take().expect("independent target").retire();
+            }
         }
         self.inner.publish(&state);
         self.inner.replies.notify_one();
@@ -1770,7 +1850,7 @@ fn pinned_ingress(
     select_pending_ingress(
         inner,
         generation,
-        RelayTargetId::MULLVAD,
+        context.target(),
         Some(source),
         Some(context),
         |buffers| {
@@ -1856,10 +1936,14 @@ fn select_pending_ingress(
         }
         AttachmentError::from(error)
     })?;
+    let pmtu_feedback = target != RelayTargetId::MULLVAD;
+    let blocking_backpressure = target == RelayTargetId::MULLVAD || pinned.is_some();
     Ok(PendingIngress {
         inner: Arc::downgrade(inner),
         request: request.cloned(),
         target,
+        pmtu_feedback,
+        blocking_backpressure,
         bridge: bridge.clone(),
         generation: queues.generation,
         sink,
@@ -2133,7 +2217,7 @@ impl PendingIngress {
             return Err(AttachmentError::Stale);
         }
         let packet = self.packet.as_ref().ok_or(AttachmentError::Closed)?;
-        if self.target == RelayTargetId::HOME {
+        if self.pmtu_feedback && !matches!(packet, OutboundPacket::Pinned(_)) {
             let attempt = attached.ok_or(AttachmentError::Stale)?.owner.capability();
             if !attempt.current() {
                 return Err(AttachmentError::OrdinaryUnready);
@@ -2154,17 +2238,22 @@ impl PendingIngress {
                 return Ok(());
             }
         }
-        if queues.outbound.len() == PACKET_CAPACITY {
+        let max_bytes = if self.target == RelayTargetId::MULLVAD {
+            MAX_PRIMARY_QUEUED_BYTES
+        } else {
+            MAX_AUXILIARY_QUEUED_BYTES
+        };
+        if queues.outbound.len() == PACKET_CAPACITY
+            || queues.outbound_bytes.saturating_add(packet.len()) > max_bytes
+        {
             return Err(AttachmentError::Full);
         }
-        queues
-            .outbound
-            .push_back(self.packet.take().ok_or(AttachmentError::Closed)?);
+        queues.push_outbound(self.packet.take().ok_or(AttachmentError::Closed)?);
         self.bridge.outbound.notify_one();
         Ok(())
     }
     pub async fn send(&mut self) -> Result<(), AttachmentError> {
-        if self.target == RelayTargetId::HOME {
+        if !self.blocking_backpressure {
             return self.try_send();
         }
         let mut changed = self.bridge.changed.subscribe();
@@ -2339,8 +2428,7 @@ impl TransportReceive {
                         .queues
                         .lock()
                         .expect("attachment queues")
-                        .outbound
-                        .pop_front()
+                        .pop_outbound()
                     {
                         self.control.attempt.bridge.wake();
                         let attempt = self.control.capability();

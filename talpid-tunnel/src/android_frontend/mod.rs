@@ -11,11 +11,13 @@ mod fd_format;
 pub use fd_format::{CaptureFormat, UnsupportedCaptureFormat};
 mod config;
 mod dns;
+pub mod flow;
 mod observation;
 mod owner;
 mod receiver;
-pub use config::{CaptureConfig, CaptureDisposition, CaptureDropReason};
+pub use config::{CaptureClassifier, CaptureConfig, CaptureDisposition, CaptureDropReason, FlowClassifier};
 pub use dns::{DnsFuture, DnsReceiver};
+pub use flow::{FlowContext, FlowKey, FlowTable, extract_flow_context};
 use observation::Observation;
 pub use receiver::LocalReceiver;
 use receiver::Receiver;
@@ -242,6 +244,7 @@ async fn drive<A: LocalAuthority>(
         reply: None,
         pending: None,
         raw_first: false,
+        flows: FlowTable::default(),
     };
     match drive_epoch(
         capture,
@@ -264,6 +267,7 @@ struct DriveBuffers {
     reply: Option<AttachmentReply>,
     pending: Option<PendingIngress>,
     raw_first: bool,
+    flows: FlowTable,
 }
 
 fn read_buffer(
@@ -289,6 +293,7 @@ async fn drive_epoch<A: LocalAuthority>(
         reply,
         pending,
         raw_first,
+        flows,
     } = buffers;
     let mut updates_open = true;
     let mut observation_updates = session.and_then(|(_, o)| o.updates.clone());
@@ -312,7 +317,7 @@ async fn drive_epoch<A: LocalAuthority>(
             _ = async {}, if pending.is_none() && forwarder.has_original() => {
                 *pending = checked_capture(session, || {
                     let original = forwarder.original()?;
-                    dispatch(forwarder, Ingress::Original(original), session)
+                    dispatch(forwarder, Ingress::Original(original), session, flows)
                 }).flatten();
             },
             command = commands.recv() => match command {
@@ -323,13 +328,19 @@ async fn drive_epoch<A: LocalAuthority>(
                 return owner::Event::Released(result.map_err(io::Error::other).and_then(|result| result));
             },
             _ = async { match &mut observation_updates { Some(updates) => { let _ = updates.changed().await; }, None => std::future::pending().await } } => {},
-            _ = async { match &mut broker_updates { Some(updates) => { let _ = updates.changed().await; }, None => std::future::pending().await } } => { forwarder.revalidate(); },
+            _ = async { match &mut broker_updates { Some(updates) => { let _ = updates.changed().await; }, None => std::future::pending().await } } => {
+                flows.clear();
+                forwarder.revalidate();
+            },
             _ = async { match pending { Some(packet) => send_pending(packet, session).await, None => std::future::pending().await } } => { pending.take(); },
             result = async { match lease { Some(lease) => lease.reply().await, None => std::future::pending().await } }, if reply.is_none() => {
                 match result { Ok(packet) => *reply = Some(packet), Err(_) => return owner::Event::Terminal(FrontendState::Failed) }
             },
             result = revalidate.changed(), if updates_open => {
-                if result.is_ok() { forwarder.revalidate(); }
+                if result.is_ok() {
+                    flows.clear();
+                    forwarder.revalidate();
+                }
                 else { updates_open = false; }
             }
             result = capture.readable(), if pending.is_none() && !forwarder.has_original() => {
@@ -343,7 +354,7 @@ async fn drive_epoch<A: LocalAuthority>(
                     match read {
                         Ok(Ok(0)) => return owner::Event::Terminal(FrontendState::Failed),
                         Ok(Ok(len)) => {
-                            let Some(admitted) = checked_capture(session, || ingest(forwarder, &packet[..len], session)) else { break; };
+                            let Some(admitted) = checked_capture(session, || ingest(forwarder, &packet[..len], session, flows)) else { break; };
                             *pending = admitted;
                             if pending.is_some() || forwarder.has_original() { break; }
                         },
@@ -433,6 +444,7 @@ fn ingest<A: LocalAuthority>(
     forwarder: &mut impl Receiver<A>,
     bytes: &[u8],
     session: Option<(&CaptureConfig, &Observation)>,
+    flows: &mut FlowTable,
 ) -> Option<PendingIngress> {
     if let Some((config, observation)) = session {
         let advertised = &observation.dns_servers;
@@ -446,7 +458,7 @@ fn ingest<A: LocalAuthority>(
             return None;
         }
     }
-    dispatch(forwarder, Ingress::New(bytes), session)
+    dispatch(forwarder, Ingress::New(bytes), session, flows)
 }
 
 enum Ingress<'a> {
@@ -458,6 +470,7 @@ fn dispatch<A: LocalAuthority>(
     forwarder: &mut impl Receiver<A>,
     ingress: Ingress<'_>,
     session: Option<(&CaptureConfig, &Observation)>,
+    flows: &mut FlowTable,
 ) -> Option<PendingIngress> {
     let bytes = match &ingress {
         Ingress::New(bytes) => bytes,
@@ -507,7 +520,8 @@ fn dispatch<A: LocalAuthority>(
         ) {
         CaptureDisposition::Tunnel(RelayTargetId::MULLVAD)
     } else {
-        config.disposition(source, destination)
+        let flow = extract_flow_context(bytes, source, destination);
+        flows.classify(&flow, config.classifier(), std::time::Instant::now())
     };
     let partial = config.is_partial();
     let selected = if partial && selected == CaptureDisposition::Tunnel(RelayTargetId::MULLVAD) {
@@ -534,9 +548,9 @@ fn dispatch<A: LocalAuthority>(
             };
             if let Ok(mut packet) = pending
                 && packet.try_send() == Err(AttachmentError::Full)
-                && target == RelayTargetId::MULLVAD
+                && packet.blocks_reader()
             {
-                // Preserve Ordinary backpressure. A full Home lane must
+                // Preserve Ordinary backpressure. A full auxiliary lane must
                 // not stop this reader from admitting unrelated packets.
                 return Some(packet);
             }

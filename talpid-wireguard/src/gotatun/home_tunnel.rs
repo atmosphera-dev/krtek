@@ -126,7 +126,7 @@ impl Activation<'_> {
                 }
                 Ok(Some(retire))
             }
-            Self::Mullvad(admission) if admission.bind_home(control) => Ok(None),
+            Self::Mullvad(admission) if admission.bind_child(control) => Ok(None),
             Self::Mullvad(_) => Err(StartError::Retired),
             #[cfg(test)]
             Self::Fixture(_) => Ok(None),

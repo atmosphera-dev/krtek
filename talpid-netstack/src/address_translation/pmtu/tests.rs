@@ -5,7 +5,9 @@ use crate::{
     },
     buffer_budget::BufferBudget,
 };
-use talpid_types::relay_flow::{RelayAttemptOwner, RelayCaptureGeneration, RelayCaptureOwner};
+use talpid_types::relay_flow::{
+    RelayAttemptOwner, RelayCaptureGeneration, RelayCaptureOwner, RelayTargetId,
+};
 
 const HOME_MTU: u16 = 1280;
 

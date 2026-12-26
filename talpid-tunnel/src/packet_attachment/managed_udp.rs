@@ -15,14 +15,16 @@ const HORIZON: Duration = Duration::from_secs(30);
 type Hosts = (IpAddr, IpAddr);
 type Ports = (u16, u16);
 type Tuple = (Hosts, Ports);
+type AttemptTuple = (u64, Tuple);
 
 #[derive(Default)]
 pub(super) struct Replies {
-    tuples: HashMap<Tuple, TupleOwner>,
+    tuples: HashMap<AttemptTuple, TupleOwner>,
     fragments: HashMap<(u64, Hosts, u32), FragmentGroup>,
 }
 
 struct TupleOwner {
+    attempt: Weak<Attempt>,
     context: RelaySocketContext,
     sender: mpsc::Sender<RelayPacket>,
     // Only reserves the native port against ordinary UDP sockets. Never
@@ -30,6 +32,14 @@ struct TupleOwner {
     _port: socket2::Socket,
     release: Option<Instant>,
     _credit: Arc<dyn RelayBufferReservation>,
+}
+
+impl Drop for TupleOwner {
+    fn drop(&mut self) {
+        if let Some(attempt) = self.attempt.upgrade() {
+            attempt.managed_udp_count.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
 }
 
 struct FragmentGroup {
@@ -134,7 +144,10 @@ impl Replies {
         let mut ports = parsed.ports;
         if let Some(key) = key
             && (self.fragments.contains_key(&key)
-                || self.tuples.keys().any(|(hosts, _)| *hosts == parsed.hosts))
+                || self
+                    .tuples
+                    .keys()
+                    .any(|(attempt_id, (hosts, _))| *attempt_id == id && *hosts == parsed.hosts))
         {
             let group = match self.fragments.entry(key) {
                 std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
@@ -152,7 +165,7 @@ impl Replies {
                 }
             };
             if let Some(first_ports) = ports {
-                let private = self.tuples.contains_key(&(parsed.hosts, first_ports));
+                let private = self.tuples.contains_key(&(id, (parsed.hosts, first_ports)));
                 group.is_private = Some(private);
                 group.ports = Some(first_ports);
                 pending = std::mem::take(&mut group.held);
@@ -170,7 +183,8 @@ impl Replies {
             }
         }
         pending.push_back(packet);
-        let Some(owner) = ports.and_then(|ports| self.tuples.get(&(parsed.hosts, ports))) else {
+        let Some(owner) = ports.and_then(|ports| self.tuples.get(&(id, (parsed.hosts, ports))))
+        else {
             return pending;
         };
         for packet in pending {
@@ -187,7 +201,7 @@ impl Replies {
 
 struct Registration {
     inner: Arc<Inner>,
-    tuple: Tuple,
+    tuple: AttemptTuple,
     queued: AtomicBool,
 }
 
@@ -209,7 +223,7 @@ impl TransportSend {
         &self,
         packet: RelayPacket,
     ) -> Result<VecDeque<RelayPacket>, AttachmentError> {
-        if self.control.attempt.target != RelayTargetId::MULLVAD {
+        if self.control.attempt.managed_udp_count.load(Ordering::Acquire) == 0 {
             return Ok([packet].into());
         }
         let inner = self
@@ -287,7 +301,7 @@ impl ManagedUdpSend {
     pub async fn send_to(&self, payload: &[u8]) -> io::Result<()> {
         let socket = &self.0;
         let inner = &socket.registration.inner;
-        let mut changes = inner.mullvad_changes.subscribe();
+        let mut changes = inner.carrier_subscribe(socket.context.target());
         let mut query = socket
             .receiver
             .lock()
@@ -345,7 +359,10 @@ impl ManagedUdpSocket {
     ) -> io::Result<T> {
         let socket = &self.send.0;
         let mut changes = socket.registration.inner.changes.subscribe();
-        let mut carrier = socket.registration.inner.mullvad_changes.subscribe();
+        let mut carrier = socket
+            .registration
+            .inner
+            .carrier_subscribe(socket.context.target());
         loop {
             if !socket.scope.current() || !socket.context.current() {
                 return Err(io::ErrorKind::BrokenPipe.into());
@@ -389,9 +406,7 @@ impl AttachmentBroker {
     ) -> io::Result<ManagedUdpSocket> {
         let admission = self
             .inner
-            .mullvad_changes
-            .borrow()
-            .clone()
+            .carrier_admission(context.target())
             .filter(|admission| {
                 admission.context.same_attempt_and_sink(context) && context.current()
             })
@@ -425,11 +440,12 @@ impl AttachmentBroker {
         peer: SocketAddr,
         owns_scope: bool,
     ) -> io::Result<ManagedUdpSocket> {
-        let (capture, mtu, source) = {
+        let (attempt, capture, mtu, source) = {
             let state = self.inner.state.lock().expect("attachment state");
             let attempt = state
-                .attempt(RelayTargetId::MULLVAD)
+                .attempt(context.target())
                 .filter(|a| context.matches_attempt(&a.owner.capability()))
+                .cloned()
                 .ok_or(io::ErrorKind::PermissionDenied)?;
             let capture = state
                 .capture
@@ -437,6 +453,7 @@ impl AttachmentBroker {
                 .ok_or(io::ErrorKind::PermissionDenied)?;
             let capability = attempt.owner.capability();
             (
+                attempt,
                 capture.generation,
                 capability.mtu(),
                 source(context, capability.sources(), peer.ip())?,
@@ -472,7 +489,7 @@ impl AttachmentBroker {
             .ok_or(io::ErrorKind::AddrNotAvailable)?
             .port();
         let local = SocketAddr::new(source, port);
-        let tuple = ((peer.ip(), source), (peer.port(), port));
+        let tuple = (attempt.id, ((peer.ip(), source), (peer.port(), port)));
         let (sender, packets) = mpsc::channel(PACKET_CAPACITY);
         let registration = {
             let mut replies = self.inner.managed_udp.lock().expect("managed UDP replies");
@@ -482,12 +499,14 @@ impl AttachmentBroker {
                 return Err(io::ErrorKind::AddrInUse.into());
             };
             entry.insert(TupleOwner {
+                attempt: Arc::downgrade(&attempt),
                 context: context.clone(),
                 sender,
                 _port: socket,
                 release: None,
                 _credit: charge,
             });
+            attempt.managed_udp_count.fetch_add(1, Ordering::AcqRel);
             Registration {
                 inner: self.inner.clone(),
                 tuple,

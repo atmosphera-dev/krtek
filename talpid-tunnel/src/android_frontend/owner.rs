@@ -342,6 +342,7 @@ async fn run<A: LocalAuthority>(actor: Actor<A>) -> io::Result<()> {
         reply: None,
         pending: None,
         raw_first: false,
+        flows: FlowTable::default(),
     });
     let mut terminal = loop {
         let event = {

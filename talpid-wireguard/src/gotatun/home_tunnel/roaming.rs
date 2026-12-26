@@ -16,7 +16,7 @@ use talpid_types::{
         amnezia::ConfigError,
         wireguard::{PeerConfig, PresharedKey, PrivateKey, PublicKey},
     },
-    relay_flow::{RelayAttempt, RelaySources},
+    relay_flow::{RelayAttempt, RelaySources, RelayTargetId},
 };
 use tokio::sync::{Notify, watch};
 use tunnel_obfuscation::amnezia::Codec;
@@ -159,9 +159,30 @@ impl HomeRoaming {
         dns: HomeUdpConfig,
         status_changed: Arc<Notify>,
     ) -> Self {
+        Self::spawn_target_android(
+            broker,
+            RelayTargetId::HOME,
+            config,
+            platform,
+            dns,
+            status_changed,
+        )
+    }
+
+    /// Start an auxiliary WireGuard/AmneziaWG carrier on an explicit broker target slot.
+    #[cfg(target_os = "android")]
+    pub fn spawn_target_android(
+        broker: AttachmentBroker,
+        target: RelayTargetId,
+        config: HomeRoamingConfig,
+        platform: talpid_tunnel::tun_provider::local_network::LocalNetworkPlatform,
+        dns: HomeUdpConfig,
+        status_changed: Arc<Notify>,
+    ) -> Self {
         let direct = platform.clone();
         Self::spawn_inner(
             broker,
+            target,
             config,
             move || direct.home_network(),
             platform,
@@ -177,11 +198,20 @@ impl HomeRoaming {
         network: watch::Receiver<Option<Arc<HomeNetwork>>>,
         platform: impl Platform,
     ) -> Self {
-        Self::spawn_inner(broker, config, || network, platform, None, Arc::default())
+        Self::spawn_inner(
+            broker,
+            RelayTargetId::HOME,
+            config,
+            || network,
+            platform,
+            None,
+            Arc::default(),
+        )
     }
 
     fn spawn_inner(
         broker: AttachmentBroker,
+        target: RelayTargetId,
         config: HomeRoamingConfig,
         direct: impl FnOnce() -> watch::Receiver<Option<Arc<HomeNetwork>>>,
         platform: impl Platform,
@@ -202,6 +232,7 @@ impl HomeRoaming {
         let worker = Worker {
             capture: broker.home_admission_changes(),
             broker,
+            target,
             config,
             network,
             platform: Arc::new(platform),
@@ -309,6 +340,7 @@ impl Owner {
         &self,
         broker: &AttachmentBroker,
         admission: HomeCaptureAdmission,
+        target: RelayTargetId,
         config: &HomeDeviceConfig,
     ) -> Option<HomeTransport> {
         let mut state = self.0.lock().expect("Home owner");
@@ -317,7 +349,7 @@ impl Owner {
         }
         let transport = HomeTransport::from(
             broker
-                .acquire_home(admission, config.assigned, config.mtu)
+                .acquire_independent(admission, target, config.assigned, config.mtu)
                 .ok()?,
         );
         state.attempt = Arc::downgrade(&transport.control.0);
@@ -336,6 +368,7 @@ impl Owner {
 struct Worker<P> {
     broker: AttachmentBroker,
     capture: watch::Receiver<Option<HomeCaptureAdmission>>,
+    target: RelayTargetId,
     config: HomeRoamingConfig,
     network: NetworkChanges,
     platform: Arc<P>,
@@ -513,8 +546,8 @@ impl<P: Platform> Worker<P> {
         let socket = tokio::net::UdpSocket::from_std(prepared.socket).ok()?;
         let (mtu, assigned) = self.config.direct_limits(prepared.endpoint.is_ipv6())?;
         let config = self.config.resolved(prepared.endpoint, assigned, mtu);
-        let transport =
-            network.with_current(|| self.owner.acquire(&self.broker, admission, &config))??;
+        let transport = network
+            .with_current(|| self.owner.acquire(&self.broker, admission, self.target, &config))??;
         HomeDevice::start_inner(
             &self.broker,
             transport,
@@ -555,7 +588,9 @@ impl<P: Platform> Worker<P> {
             .broker
             .open_managed_udp(&carrier.context, endpoint)
             .ok()?;
-        let transport = self.owner.acquire(&self.broker, admission, &config)?;
+        let transport = self
+            .owner
+            .acquire(&self.broker, admission, self.target, &config)?;
         HomeDevice::start_inner(
             &self.broker,
             transport,

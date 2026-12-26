@@ -357,7 +357,7 @@ fn secured(broker: &AttachmentBroker, config: TunConfig) -> (ConfigurationReques
         CaptureConfig::Secured {
             broker: broker.clone(),
             request: broker.pending_request().unwrap(),
-            disposition: Arc::new(|_, ip| {
+            disposition: Arc::new(|_, ip: IpAddr| {
                 if ip.is_loopback() {
                     CaptureDisposition::Local
                 } else {

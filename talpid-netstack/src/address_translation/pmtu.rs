@@ -2,10 +2,9 @@ use super::{Header, ParseContext};
 use std::net::IpAddr;
 use talpid_types::relay_flow::{
     BUFFER_OVERHEAD, RelayAttempt, RelayBuffer, RelayBufferAllocator, RelayFlowError, RelaySink,
-    RelayTargetId,
 };
 
-/// Build app-facing feedback from the original, untranslated Home ingress.
+/// Build app-facing feedback from the original, untranslated target ingress.
 /// The caller must never forward an oversized packet, even if it cannot be quoted.
 pub fn home_tunnel_mtu_feedback(
     bytes: &[u8],
@@ -13,7 +12,7 @@ pub fn home_tunnel_mtu_feedback(
     sink: &RelaySink,
     buffers: &dyn RelayBufferAllocator,
 ) -> Result<Option<RelayBuffer>, RelayFlowError> {
-    if attempt.target() != RelayTargetId::HOME || bytes.len() <= usize::from(attempt.mtu()) {
+    if !attempt.pmtu_feedback() || bytes.len() <= usize::from(attempt.mtu()) {
         return Ok(None);
     }
     let header = Header::base(bytes)

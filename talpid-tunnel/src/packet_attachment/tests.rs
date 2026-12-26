@@ -1939,3 +1939,132 @@ async fn storage_refusal_is_immediate_and_dropping_a_half_revokes_queued_packets
     assert_eq!(f.capture.used(), before + held.bytes());
     assert_eq!(f.broker.snapshot().attachment, None);
 }
+
+#[tokio::test]
+async fn multiple_independent_targets_attach_route_and_drain_concurrently() {
+    let f = Fixture::new();
+    let (_request, lease, mut primary) = f.active().await;
+    let admission = f.broker.home_admission().unwrap();
+    let mut targets = Vec::new();
+    for slot in 0..4 {
+        let id = RelayTargetId::auxiliary_slot(slot).unwrap();
+        let pair = f
+            .broker
+            .acquire_independent(admission.clone(), id, sources(), 1280)
+            .unwrap();
+        pair.control.activate().unwrap();
+        assert!(f.broker.target_ready(id));
+        targets.push((id, pair));
+    }
+    lease.try_send(b"primary").unwrap();
+    for (index, (id, _)) in targets.iter().enumerate() {
+        lease
+            .try_send_to(*id, format!("aux-{index}").as_bytes())
+            .unwrap();
+    }
+    primary
+        .receive
+        .recv()
+        .await
+        .unwrap()
+        .handoff(|bytes| assert_eq!(bytes, b"primary"))
+        .unwrap();
+    for (index, (_, pair)) in targets.iter_mut().enumerate() {
+        pair.receive
+            .recv()
+            .await
+            .unwrap()
+            .handoff(|bytes| assert_eq!(bytes, format!("aux-{index}").as_bytes()))
+            .unwrap();
+        pair.send
+            .try_send(format!("reply-{index}").as_bytes())
+            .unwrap();
+    }
+    let mut seen = Vec::new();
+    for _ in 0..targets.len() {
+        let mut reply = lease.reply().await.unwrap();
+        reply.write(|bytes| {
+            seen.push(bytes.to_vec());
+            Ok(bytes.len())
+        });
+    }
+    seen.sort();
+    assert_eq!(
+        seen,
+        vec![
+            b"reply-0".to_vec(),
+            b"reply-1".to_vec(),
+            b"reply-2".to_vec(),
+            b"reply-3".to_vec(),
+        ]
+    );
+    // Detaching one auxiliary target leaves its siblings active.
+    let (dropped_id, dropped) = targets.remove(1);
+    drop(dropped);
+    assert!(!f.broker.target_ready(dropped_id));
+    for (id, _) in &targets {
+        assert!(f.broker.target_ready(*id));
+    }
+}
+
+#[tokio::test]
+async fn generic_carrier_nesting_enforces_acyclic_depth_and_cascades_retirement() {
+    let f = Fixture::new();
+    let (_request, _lease, _primary) = f.active().await;
+    let admission = f.broker.home_admission().unwrap();
+    let target_a = RelayTargetId::auxiliary_slot(1).unwrap();
+    let target_b = RelayTargetId::auxiliary_slot(2).unwrap();
+    let target_c = RelayTargetId::auxiliary_slot(3).unwrap();
+    let target_d = RelayTargetId::auxiliary_slot(4).unwrap();
+
+    let pair_a = f
+        .broker
+        .acquire_independent(admission.clone(), target_a, sources(), 1380)
+        .unwrap();
+    pair_a.control.activate().unwrap();
+    let connected_a = pair_a
+        .control
+        .carrier_candidate()
+        .connected(vec!["10.64.0.1".parse().unwrap()])
+        .unwrap();
+    let carrier_a = f.broker.carrier_changes(target_a).borrow().clone().unwrap();
+
+    let pair_b = f
+        .broker
+        .acquire_independent(admission.clone(), target_b, sources(), 1300)
+        .unwrap();
+    assert!(carrier_a.bind_child(&pair_b.control));
+    assert!(!carrier_a.bind_child(&pair_a.control)); // self-loop refused
+    pair_b.control.activate().unwrap();
+    let _connected_b = pair_b
+        .control
+        .carrier_candidate()
+        .connected(vec!["10.64.0.2".parse().unwrap()])
+        .unwrap();
+    let carrier_b = f.broker.carrier_changes(target_b).borrow().clone().unwrap();
+    assert!(!carrier_b.bind_child(&pair_a.control)); // cycle A -> B -> A refused
+
+    let pair_c = f
+        .broker
+        .acquire_independent(admission.clone(), target_c, sources(), 1200)
+        .unwrap();
+    assert!(carrier_b.bind_child(&pair_c.control)); // depth 3 allowed (A -> B -> C)
+    pair_c.control.activate().unwrap();
+    let _connected_c = pair_c
+        .control
+        .carrier_candidate()
+        .connected(vec!["10.64.0.3".parse().unwrap()])
+        .unwrap();
+    let carrier_c = f.broker.carrier_changes(target_c).borrow().clone().unwrap();
+
+    let pair_d = f
+        .broker
+        .acquire_independent(admission, target_d, sources(), 1100)
+        .unwrap();
+    assert!(!carrier_c.bind_child(&pair_d.control)); // depth 4 refused (MAX_NESTING_DEPTH = 3)
+
+    // Disconnecting A cascades synchronously to B and C without blocking.
+    drop(connected_a);
+    assert!(!pair_b.control.current());
+    assert!(!pair_c.control.current());
+}
