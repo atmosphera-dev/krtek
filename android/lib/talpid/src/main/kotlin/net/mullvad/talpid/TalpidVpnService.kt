@@ -307,7 +307,7 @@ open class TalpidVpnService : LifecycleVpnService() {
                 EstablishError,
                 localFrontendOwnership.predecessorCurrent(predecessor),
             )
-        val knownNetwork = connectivityListener.currentDefaultNetworkState
+        val networkBefore = connectivityListener.networkStateSnapshot()
         var enteredEstablish = false
         val result =
             try {
@@ -322,7 +322,7 @@ open class TalpidVpnService : LifecycleVpnService() {
         // loss. Only an exact finish after joined fd closure may release either.
         if (enteredEstablish && !result.isOpen) {
             localFrontendOwnership.establishmentFailed(generation)
-            connectivityListener.restoreNetworkStateCache(knownNetwork)
+            connectivityListener.restoreNetworkStateCache(networkBefore)
         }
         return CaptureHandoverResult(result, !enteredEstablish)
     }
@@ -331,7 +331,7 @@ open class TalpidVpnService : LifecycleVpnService() {
 
     private fun openFrontend(generation: Long, create: () -> CreateTunResult): CreateTunResult {
         if (!localFrontendOwnership.tryFrontend(generation)) return EstablishError
-        val knownNetwork = connectivityListener.currentDefaultNetworkState
+        val networkBefore = connectivityListener.networkStateSnapshot()
         val result =
             try {
                 create()
@@ -341,7 +341,7 @@ open class TalpidVpnService : LifecycleVpnService() {
         if (!result.isOpen) {
             // No detached fd exists. Keep ownership if callback release fails.
             finishLocalFrontend(generation)
-            connectivityListener.restoreNetworkStateCache(knownNetwork)
+            connectivityListener.restoreNetworkStateCache(networkBefore)
         }
         return result
     }
