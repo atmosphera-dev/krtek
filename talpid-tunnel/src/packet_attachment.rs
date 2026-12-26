@@ -6,10 +6,11 @@ use std::{
     collections::VecDeque,
     io,
     sync::{
-        Arc, Mutex, Weak,
+        Arc, Mutex, OnceLock, Weak,
         atomic::{AtomicU64, Ordering},
     },
 };
+use talpid_lan_forwarder::{ReceiveScope, authority::WeakReceiveScope};
 use talpid_types::relay_flow::{
     MAX_TARGETS, RelayAttempt, RelayAttemptOwner, RelayBuffer, RelayBufferAllocator,
     RelayBufferReservation, RelayCapture, RelayCaptureGeneration, RelayCaptureOwner,
@@ -265,12 +266,19 @@ struct Attempt {
     bridge: Arc<Bridge>,
     cancelled: watch::Sender<bool>,
     connected_dns: Mutex<Option<Arc<[std::net::IpAddr]>>>,
+    /// Permission of this Home attempt's outer datagrams inside Mullvad.
+    nested_send: OnceLock<WeakReceiveScope>,
     _storage: Arc<dyn RelayBufferReservation>,
 }
 
 impl Attempt {
+    /// Runs under the broker lock. The nested permission has its own innermost
+    /// lock, taken after the capture and attempt locks are released.
     fn retire(&self) {
         self.owner.retire();
+        if let Some(scope) = self.nested_send.get().and_then(WeakReceiveScope::upgrade) {
+            scope.revoke();
+        }
         self.cancelled.send_replace(true);
         self.bridge.retire();
     }
@@ -1177,6 +1185,7 @@ impl AttachmentBroker {
             bridge: bridge.clone(),
             cancelled: watch::channel(false).0,
             connected_dns: Mutex::new(None),
+            nested_send: OnceLock::new(),
             _storage: bridge._storage.clone(),
         });
         bridge.queues.lock().expect("attachment queues").retired = false;

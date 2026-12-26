@@ -529,6 +529,99 @@ async fn home_nested_hostname_handshake_payload_and_small_mtu() {
 }
 
 #[tokio::test]
+async fn home_nested_retirement_spares_mullvad_traffic_and_the_next_attempt() {
+    use hickory_proto::{
+        op::{Message, Query},
+        rr::{Name, RecordType},
+    };
+    use talpid_lan_forwarder::{Flow, Transport, packet as wire_packet};
+
+    let Fixture {
+        broker,
+        capture,
+        ordinary,
+        _request,
+    } = attachment().await;
+    let config = config();
+    let resolver = SocketAddr::new("192.0.2.53".parse().unwrap(), 53);
+    let app = SocketAddr::new(config.tunnel_ipv4().unwrap().into(), 40000);
+    let mut settings = home(&config, None);
+    settings.route_through_mullvad = true;
+    settings.endpoint_port = 51820;
+    let _connected = ordinary
+        .control
+        .mullvad_candidate()
+        .connected(vec![resolver.ip()])
+        .unwrap();
+    let (wire, stop_peer, mut seen) = nested_peer(
+        &broker,
+        ordinary,
+        &mut settings,
+        "[2001:db8::20]:51820".parse().unwrap(),
+        resolver.ip(),
+    )
+    .await;
+    let peer_key = settings.public_key.clone();
+
+    // An app's own traffic through Mullvad: a DNS query which that side answers.
+    let ask = |id: u16| {
+        let mut query = Message::query();
+        query.metadata.id = id;
+        query.add_query(Query::query(
+            Name::from_ascii("home.example.").unwrap(),
+            RecordType::AAAA,
+        ));
+        let flow = Flow {
+            source: resolver,
+            destination: app,
+            transport: Transport::Udp,
+        };
+        let bytes = wire_packet::udp_reply(flow, &query.to_vec().unwrap()).unwrap();
+        capture.try_send(&bytes).unwrap();
+    };
+    let answered = async |id: u16| {
+        let bytes = capture_bytes(&capture).await;
+        let reply = wire_packet::parse(&bytes).unwrap();
+        assert_eq!((reply.flow.source, reply.flow.destination), (resolver, app));
+        assert_eq!(Message::from_vec(reply.payload).unwrap().metadata.id, id);
+    };
+
+    let feed = HomeNetworkFeed::default();
+    for round in 0..3 {
+        let mut settings = home(&config, None);
+        settings.route_through_mullvad = true;
+        settings.endpoint_port = 51820;
+        settings.public_key = peer_key.clone();
+        let owner = HomeRoaming::spawn(
+            broker.clone(),
+            settings,
+            feed.subscribe(),
+            NoPhysicalNetwork,
+        );
+        started(&owner).await;
+        let request = packet(&config, false, 17, b"through Home", false, false);
+        capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
+        assert_eq!(
+            observed(&mut seen).await,
+            packet(&config, false, 17, b"through Home", true, false)
+        );
+        assert_eq!(capture_bytes(&capture).await, application_reply(&request));
+
+        ask(3 * round);
+        owner.revoke();
+        ask(3 * round + 1);
+        owner.stop().await.unwrap();
+        ask(3 * round + 2);
+        for id in 3 * round..3 * round + 3 {
+            answered(id).await;
+        }
+    }
+    wire.abort();
+    assert!(wire.await.unwrap_err().is_cancelled());
+    stop_peer.await;
+}
+
+#[tokio::test]
 async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     let Fixture {
         broker,
