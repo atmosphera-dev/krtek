@@ -177,32 +177,32 @@ export function OutlinedField({
 }
 
 // Next to a button it takes the width that is left. The height is the same with and without a value.
-const StyledFilledBox = styled.div({
+const StyledFilledBox = styled.div<{ $invalid: boolean }>((props) => ({
   position: 'relative',
   flex: '1 1 auto',
   minWidth: 0,
   height: HEIGHT,
   minHeight: HEIGHT,
-  borderBottom: `1px solid ${colors.value}`,
+  borderBottom: `1px solid ${props.$invalid ? colors.nosePink : colors.value}`,
   borderRadius: '4px 4px 0 0',
   backgroundColor: colors.panel,
   '&:focus-within': {
-    borderBottomColor: colors.hatYellow,
-    boxShadow: `inset 0 -1px ${colors.hatYellow}`,
+    borderBottomColor: props.$invalid ? colors.nosePink : colors.hatYellow,
+    boxShadow: `inset 0 -1px ${props.$invalid ? colors.nosePink : colors.hatYellow}`,
   },
   '&:has(:disabled)': {
     opacity: 0.36,
   },
-});
+}));
 
-const StyledFilledLabel = styled.label(smallLabel, {
+const StyledFilledLabel = styled.label<{ $invalid: boolean }>(smallLabel, (props) => ({
   position: 'absolute',
   top: '7px',
   left: '16px',
   maxWidth: 'calc(100% - 32px)',
-  color: colors.ink,
+  color: props.$invalid ? colors.nosePink : colors.ink,
   pointerEvents: 'none',
-});
+}));
 
 // While the field is empty the label is where the value goes. It never changes the size of the box.
 const StyledFilledInput = styled(StyledInput)({
@@ -215,28 +215,52 @@ const StyledFilledInput = styled(StyledInput)({
     '&::placeholder': {
       color: colors.ink,
     },
+    '&[aria-invalid="true"]::placeholder': {
+      color: colors.nosePink,
+    },
     [`& + ${StyledFilledLabel}`]: {
       visibility: 'hidden',
     },
   },
 });
 
+export interface FilledFieldProps
+  extends Omit<FieldProps, 'placeholder'>,
+    Pick<React.ComponentPropsWithRef<'input'>, 'inputMode' | 'onKeyDown' | 'readOnly'> {
+  /** Hides what is typed. */
+  secret?: boolean;
+  /** Takes the place of the label while the value is wrong, so that nothing moves. */
+  problemText?: string;
+}
+
 // A field for names.
-export function FilledField({ label, onValueChange, ...props }: Omit<FieldProps, 'placeholder'>) {
+export function FilledField({
+  label: normalLabel,
+  onValueChange,
+  secret = false,
+  problemText,
+  ...props
+}: FilledFieldProps) {
   const id = React.useId();
   const onChange = useValueChange(onValueChange);
+  const label = problemText ?? normalLabel;
+  const invalid = problemText !== undefined;
 
   return (
-    <StyledFilledBox>
+    <StyledFilledBox $invalid={invalid}>
       <StyledFilledInput
         {...plainInput}
         {...props}
         id={id}
+        type={secret ? 'password' : 'text'}
         placeholder={label}
         aria-label={label}
+        aria-invalid={invalid}
         onChange={onChange}
       />
-      <StyledFilledLabel htmlFor={id}>{label}</StyledFilledLabel>
+      <StyledFilledLabel htmlFor={id} $invalid={invalid}>
+        {label}
+      </StyledFilledLabel>
     </StyledFilledBox>
   );
 }

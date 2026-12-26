@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
 import { urls } from '../../../src/shared/constants';
+import { ErrorStateCause } from '../../../src/shared/daemon-rpc-types';
 import { RoutePath } from '../../../src/shared/routes';
 import { MockedTestUtils, startMockedApp } from './mocked-utils';
 
@@ -14,9 +15,12 @@ test.describe('Problem report', () => {
   test.beforeEach(async () => {
     ({ page, util } = await startMockedApp());
     await util.expectRoute(RoutePath.main);
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: 'Support' }).click();
-    await page.getByRole('button', { name: 'Report a problem' }).click();
+    await util.ipc.tunnel[''].notify({
+      state: 'error',
+      details: { cause: ErrorStateCause.setDnsError },
+    });
+    await page.getByRole('button', { name: 'Troubleshoot' }).click();
+    await page.getByRole('button', { name: 'Send problem report' }).click();
     await util.expectRoute(RoutePath.problemReport);
   });
 

@@ -63,7 +63,7 @@ test.describe('Escape', () => {
 
   test('Should open a dialog again right after Escape closed it', async () => {
     await routes.main.gotoSettings();
-    await routes.settings.gotoVpnSettings();
+    await routes.settings.gotoAutoConnect();
     const dialog = page.locator('dialog[open]');
     const lockdownMode = page.getByRole('switch', { name: 'Lockdown mode' });
     await lockdownMode.click();
@@ -80,6 +80,6 @@ test.describe('Escape', () => {
 
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await util.expectRoute(RoutePath.vpnSettings);
+    await util.expectRoute(RoutePath.autoConnect);
   });
 });

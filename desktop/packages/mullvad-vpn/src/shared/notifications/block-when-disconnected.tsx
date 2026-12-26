@@ -65,17 +65,7 @@ export class LockdownModeNotificationProvider
 
     const formattedSubtitle = formatHtml(subtitle, {
       a: (value) => (
-        <InternalLink
-          to={RoutePath.vpnSettings}
-          variant="labelTinySemiBold"
-          locationState={{
-            options: [
-              {
-                type: 'scroll-to-anchor',
-                id: 'lockdown-mode-setting',
-              },
-            ],
-          }}>
+        <InternalLink to={RoutePath.autoConnect} variant="labelTinySemiBold">
           <InternalLink.Text>{value}</InternalLink.Text>
         </InternalLink>
       ),

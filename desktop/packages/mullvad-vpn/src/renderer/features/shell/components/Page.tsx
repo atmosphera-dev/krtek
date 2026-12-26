@@ -18,18 +18,20 @@ const StyledBody = styled.main({
 
 interface PageProps {
   title: string;
+  // At the right end of the title bar.
+  actions?: React.ReactNode;
   children: React.ReactNode;
 }
 
 // A page in the right column: a title that stays, and a body that scrolls.
-export function Page({ title, children }: PageProps) {
+export function Page({ title, actions, children }: PageProps) {
   const back = usePopOrMain();
 
   return (
     <View backgroundColor="darkBlue">
       <BackAction action={back}>
         <NavigationContainer>
-          <AppNavigationHeader title={title} />
+          <AppNavigationHeader title={title}>{actions}</AppNavigationHeader>
           <SettingsNavigationScrollbars fillContainer>
             <StyledBody>{children}</StyledBody>
           </SettingsNavigationScrollbars>
