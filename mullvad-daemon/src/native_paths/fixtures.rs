@@ -90,5 +90,6 @@ pub fn networks(list: &[Network]) -> Networks {
     Networks {
         list: list.to_vec(),
         selected: list.first().map(|network| network.interface),
+        ..Networks::default()
     }
 }

@@ -297,6 +297,41 @@ fn beside_another_dns_server_only_redirected_questions_are_answered() {
     });
 }
 
+/// The user's own server. Apps get the forwarder instead, and only that one asks it.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn questions_to_a_server_on_this_machine_are_redirected_too() {
+    in_namespace(async || {
+        let forwarder = start_forwarder().await;
+        let paths = native_paths();
+        for (revision, server) in [(1, "127.0.0.1:53"), (2, "[::1]:53")] {
+            let server: SocketAddr = server.parse().unwrap();
+            let own = UdpSocket::bind(server).await.unwrap();
+            forwarder.set_plan(DnsPlan::default());
+            let mut plan = redirecting(revision, &[], LAN);
+            plan.dns.as_mut().unwrap().advertised = vec![server.ip()];
+            paths.apply(plan).await.unwrap();
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+            assert_eq!(ask_over_tcp(server).await, [SERVFAIL; 2], "{server}");
+            let mut buffer = [0; 512];
+            assert!(own.try_recv(&mut buffer).is_err(), "{server} was asked");
+
+            forwarder.set_plan(DnsPlan {
+                other_servers: vec![Upstream {
+                    server: server.ip(),
+                    way: Way::Tunnel("lo".to_owned()),
+                }],
+                ..DnsPlan::default()
+            });
+            let answer = tokio::spawn(ask_over_udp(server));
+            let (length, client) = own.recv_from(&mut buffer).await.unwrap();
+            assert_eq!(&buffer[..length], QUESTION);
+            own.send_to(SERVFAIL, client).await.unwrap();
+            assert_eq!(answer.await.unwrap(), SERVFAIL);
+        }
+    });
+}
+
 /// The switch is there on some machines, and must not keep the plan from being applied.
 #[test]
 #[ignore = "needs root in a disposable machine"]

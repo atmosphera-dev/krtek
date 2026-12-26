@@ -58,7 +58,12 @@ impl Listed {
             .map(|link| InterfaceIndex(link.header.index))
             .collect();
         let selected = selected(&list, &hidden, &routes);
-        Networks { list, selected }
+        Networks {
+            list,
+            selected,
+            // Read elsewhere.
+            own_dns_servers: vec![],
+        }
     }
 }
 
