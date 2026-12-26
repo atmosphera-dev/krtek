@@ -230,7 +230,7 @@ impl SettingsPersister {
     }
 
     #[cfg(not(windows))]
-    async fn sync_home_settings_directory(&self) -> Result<(), Error> {
+    pub(super) async fn sync_home_settings_directory(&self) -> Result<(), Error> {
         let path = self.path.parent().expect("settings directory");
         async { tokio::fs::File::open(path).await?.sync_all().await }
             .await

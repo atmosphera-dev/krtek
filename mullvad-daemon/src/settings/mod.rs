@@ -411,13 +411,20 @@ impl SettingsPersister {
         if self.settings.local_network_access.home_tunnels.is_empty()
             && let Some(settings_dir) = self.path.parent()
         {
-            let vault = file_vault::FileVault::new(settings_dir);
-            vault
-                .clear()
-                .map_err(|error| Error::DeleteError(vault.root().display().to_string(), error))?;
+            self.delete_unused_keys(&file_vault::FileVault::new(settings_dir))
+                .await?;
         }
 
         Ok(())
+    }
+
+    /// Only once the settings that no longer name a profile would survive a power failure.
+    #[cfg(target_os = "linux")]
+    async fn delete_unused_keys(&self, vault: &file_vault::FileVault) -> Result<(), Error> {
+        self.sync_home_settings_directory().await?;
+        vault
+            .clear()
+            .map_err(|error| Error::DeleteError(vault.root().display().to_string(), error))
     }
 
     pub const fn settings(&self) -> &Settings {
