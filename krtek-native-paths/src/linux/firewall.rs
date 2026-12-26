@@ -21,10 +21,18 @@ pub struct Firewall {
     pub failed: Notify,
 }
 
+/// One call of `restrict`, `apply` or `clear`, in the order in which they were made. Work that is
+/// done later knows by it whether it is still wanted: a removal that is late would open what a
+/// newer plan has blocked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Decision(u64);
+
 #[derive(Default)]
 struct State {
     /// The newest plan that was seen.
     revision: u64,
+    /// The last one that was made.
+    decision: Decision,
     /// What the table has to say. `None`: there should be no table.
     permissions: Option<Permissions>,
     /// What was last opened in Mullvad's table. `None`: not known.
@@ -110,6 +118,30 @@ impl Firewall {
         self.lock().revision > revision
     }
 
+    /// To be called when the decision is made, before anything is done about it. An older plan
+    /// decides nothing.
+    pub fn decide_on(&self, plan: &SystemPlan) -> Decision {
+        let mut state = self.lock();
+        if plan.revision >= state.revision {
+            state.decision.0 += 1;
+        }
+        state.decision
+    }
+
+    pub fn decide_to_remove(&self) -> Decision {
+        let mut state = self.lock();
+        state.decision.0 += 1;
+        state.decision
+    }
+
+    pub fn is_the_last(&self, decision: Decision) -> bool {
+        self.lock().decision == decision
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.lock().revision
+    }
+
     /// Close Mullvad's table and permit nothing, but keep the ranges blocked.
     pub fn close(&self) -> Result<()> {
         let mut state = self.lock();
@@ -122,10 +154,10 @@ impl Firewall {
         table.and(mullvad)
     }
 
-    /// Remove the table, unless there is a newer plan than `revision`.
-    pub fn delete(&self, revision: Option<u64>) -> Result<()> {
+    /// Remove the table, unless something else was decided since.
+    pub fn delete(&self, decision: Decision) -> Result<()> {
         let mut state = self.lock();
-        if revision.is_some_and(|revision| revision < state.revision) {
+        if state.decision != decision {
             return Err(Error::Superseded);
         }
         let port = nft::delete_table().map_err(Error::Firewall)?;
@@ -145,12 +177,24 @@ impl Firewall {
     pub fn report(&self, revision: u64, status: Status) {
         let state = self.lock();
         if revision >= state.revision {
-            self.status.send_if_modified(|current| {
-                let changed = *current != status;
-                *current = status;
-                changed
-            });
+            self.publish(status);
         }
+    }
+
+    /// Say how far a removal is, unless something else was decided since.
+    pub fn report_removal(&self, decision: Decision, status: Status) {
+        let state = self.lock();
+        if state.decision == decision {
+            self.publish(status);
+        }
+    }
+
+    fn publish(&self, status: Status) {
+        self.status.send_if_modified(|current| {
+            let changed = *current != status;
+            *current = status;
+            changed
+        });
     }
 
     fn open_in_mullvad(&self, state: &mut State, openings: Openings) -> Result<()> {

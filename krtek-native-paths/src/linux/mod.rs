@@ -104,6 +104,7 @@ impl NativePaths {
     ///
     /// From here on no older plan is applied, also not one that is being applied right now.
     pub fn restrict(&self, plan: &SystemPlan) -> Result<()> {
+        self.firewall.decide_on(plan);
         self.firewall.restrict(&plan.canonical())
     }
 
@@ -114,14 +115,16 @@ impl NativePaths {
     /// tunnel's interface may come later, go away and come back: once it is up and has its
     /// addresses, the routes follow by themselves.
     pub async fn apply(&self, plan: SystemPlan) -> Result<()> {
-        self.command(|done| Command::Apply(plan.canonical(), done))
+        let decision = self.firewall.decide_on(&plan);
+        self.command(|done| Command::Apply(plan.canonical(), decision, done))
             .await
     }
 
     /// Remove everything. The private ranges are then ordinary addresses. After an error it is
-    /// tried again, until it works or there is another plan.
+    /// tried again, until it works or something is restricted or applied after this call.
     pub async fn clear(&self) -> Result<()> {
-        self.command(Command::Clear).await
+        let decision = self.firewall.decide_to_remove();
+        self.command(|done| Command::Clear(decision, done)).await
     }
 
     pub fn status(&self) -> watch::Receiver<Status> {

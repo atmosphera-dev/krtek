@@ -2,7 +2,7 @@
 
 use super::{
     Error, Result, Status, clear_system,
-    firewall::Firewall,
+    firewall::{Decision, Firewall},
     nft::Watcher,
     routing::{self, Interface, Routing},
 };
@@ -39,8 +39,8 @@ const RETRY_PAUSE: Duration = Duration::from_secs(1);
 const CHECK_INTERVAL: Duration = Duration::from_secs(10);
 
 pub enum Command {
-    Apply(SystemPlan, oneshot::Sender<Result<()>>),
-    Clear(oneshot::Sender<Result<()>>),
+    Apply(SystemPlan, Decision, oneshot::Sender<Result<()>>),
+    Clear(Decision, oneshot::Sender<Result<()>>),
 }
 
 /// What the system is kept at.
@@ -49,9 +49,8 @@ enum Target {
     /// Whatever it is. There was no plan yet, or everything has been removed.
     Any,
     Plan(SystemPlan),
-    /// Nothing of the private paths, which has not worked yet. With the revision of the plan that
-    /// says so, unless it is to go whatever any plan says.
-    Removal(Option<u64>),
+    /// Nothing of the private paths, which has not worked yet.
+    Removal(Decision),
 }
 
 pub struct Worker {
@@ -96,12 +95,12 @@ impl Worker {
         loop {
             tokio::select! {
                 command = self.commands.recv() => match command {
-                    Some(Command::Apply(plan, done)) => {
-                        let result = self.apply(plan).await;
+                    Some(Command::Apply(plan, decision, done)) => {
+                        let result = self.apply(plan, decision).await;
                         let _ = done.send(result);
                     }
-                    Some(Command::Clear(done)) => {
-                        let result = self.clear(None).await;
+                    Some(Command::Clear(decision, done)) => {
+                        let result = self.clear(decision).await;
                         let _ = done.send(result);
                     }
                     None => return,
@@ -162,13 +161,13 @@ impl Worker {
         self.next_check = self.next_check.min(due);
     }
 
-    async fn apply(&mut self, plan: SystemPlan) -> Result<()> {
+    async fn apply(&mut self, plan: SystemPlan, decision: Decision) -> Result<()> {
         if self.firewall.has_newer_than(plan.revision) {
             return Err(Error::Superseded);
         }
         if plan.is_off() {
             let restricted = self.firewall.restrict(&plan);
-            let cleared = self.clear(Some(plan.revision)).await;
+            let cleared = self.clear(decision).await;
             return restricted.and(cleared);
         }
         let checked = plan.check();
@@ -199,7 +198,16 @@ impl Worker {
             routing::respect_marks_in_reverse_path().map_err(Error::Setting)?;
         }
         self.firewall.permit(plan)?;
-        let tunnel_ready = self.route(plan, Reason::NewPlan).await?;
+        let tunnel_ready = match self.route(plan, Reason::NewPlan).await {
+            Ok(tunnel_ready) => tunnel_ready,
+            Err(error) => {
+                // A plan that failed permits nothing until the next try.
+                if let Err(error) = self.firewall.close() {
+                    log::error!("The private paths stay open: {}", describe(&error));
+                }
+                return Err(error);
+            }
+        };
         // `restrict` does not wait for this to end.
         if self.firewall.has_newer_than(plan.revision) {
             return Err(Error::Superseded);
@@ -213,9 +221,9 @@ impl Worker {
         let plan = match self.target.clone() {
             Target::Any => return,
             Target::Plan(plan) => plan,
-            Target::Removal(revision) => {
+            Target::Removal(decision) => {
                 // It has reported an error itself.
-                let _ = self.clear(revision).await;
+                let _ = self.clear(decision).await;
                 return;
             }
         };
@@ -223,9 +231,11 @@ impl Worker {
             self.repair_routing(&plan).await
         } else {
             self.last_repair = Some(Instant::now());
-            let restored = self.firewall.restore();
-            let carried_out = self.carry_out(&plan).await;
-            restored.and(carried_out)
+            if let Err(error) = self.firewall.restore() {
+                log::warn!("The firewall was not restored: {}", describe(&error));
+            }
+            // Writes it again if that failed.
+            self.carry_out(&plan).await
         };
         self.finish(&plan, &result);
     }
@@ -293,39 +303,33 @@ impl Worker {
             .report(revision, Status::NotApplied { revision, reason });
     }
 
-    /// `revision` is that of the plan that says so. `None`: whatever any plan says.
-    async fn clear(&mut self, revision: Option<u64>) -> Result<()> {
-        let last = match &self.target {
-            Target::Plan(plan) => plan.revision,
-            Target::Any | Target::Removal(_) => 0,
-        };
+    /// Remove everything, unless something else was decided since.
+    async fn clear(&mut self, decision: Decision) -> Result<()> {
         // From here on nothing is put back.
-        self.target = Target::Removal(revision);
+        self.target = Target::Any;
         self.complete = true;
+        if !self.firewall.is_the_last(decision) {
+            return Err(Error::Superseded);
+        }
         let closed = self.firewall.close();
-        let cleared = clear_system(&self.routing, || self.firewall.delete(revision)).await;
+        let cleared = clear_system(&self.routing, || self.firewall.delete(decision)).await;
         let result = closed.and(cleared);
         let status = match &result {
-            Ok(()) => {
-                self.target = Target::Any;
-                Status::Off
-            }
-            // Its `apply` is on the way.
-            Err(Error::Superseded) => {
-                self.target = Target::Any;
-                return result;
-            }
+            Ok(()) => Status::Off,
+            // An `apply` is on the way.
+            Err(Error::Superseded) => return result,
             Err(error) => {
                 let reason = describe(error);
                 log::error!("The private paths are not removed: {reason}");
+                self.target = Target::Removal(decision);
                 self.next_check = Instant::now() + RETRY_PAUSE;
                 Status::NotApplied {
-                    revision: revision.unwrap_or(last),
+                    revision: self.firewall.revision(),
                     reason: Some(reason),
                 }
             }
         };
-        self.firewall.report(revision.unwrap_or(u64::MAX), status);
+        self.firewall.report_removal(decision, status);
         result
     }
 }

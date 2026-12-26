@@ -450,22 +450,26 @@ impl Routing {
         Ok(routes)
     }
 
-    /// Block every range of `plan`, and take away every route that `plan` would not have. The
-    /// blocks of an older plan stay. This opens nothing.
+    /// Block every range of `plan`, and take away every route that `plan` would not have. This
+    /// opens nothing. Blocks of an older plan stay, and so do routes into the tunnel for ranges
+    /// that still go there, whatever their source: the plan's own replace them.
     pub async fn restrict(&self, plan: &SystemPlan) -> Result<(), Error> {
         let listed = self.listed_routes().await?;
         let present: Vec<_> = listed.iter().filter_map(Route::parse).collect();
+        // Each one makes it safer, so none is left out because of another one.
+        let mut result = Ok(());
         for route in wanted_routes(plan, None, has_ipv6()) {
             if !present.contains(&route) {
-                self.add_route(&route).await?;
+                result = result.and(self.add_route(&route).await);
             }
         }
         for message in listed {
             if !may_stay(Route::parse(&message), plan) {
-                ignore_missing(self.0.route().del(message).execute().await)?;
+                let deleted = self.0.route().del(message).execute().await;
+                result = result.and(ignore_missing(deleted));
             }
         }
-        Ok(())
+        result
     }
 
     /// What is missing from the routes of `plan`, and what should not be there. Routes into the

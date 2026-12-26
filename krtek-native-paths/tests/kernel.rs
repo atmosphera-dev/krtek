@@ -581,3 +581,65 @@ fn a_rule_that_only_looks_like_ours_does_not_count() {
         }
     });
 }
+
+/// The first removal fails, and before it is tried again there is a newer decision.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_removal_does_not_take_a_later_restriction_along() {
+    in_namespace(async || {
+        // Also when the later one has the same revision.
+        for later in [2, 1] {
+            let (paths, broken) = breakable_native_paths();
+            paths.apply(plan(1)).await.unwrap();
+            *broken.lock().unwrap() = true;
+            paths.clear().await.unwrap_err();
+            *broken.lock().unwrap() = false;
+            paths.restrict(&plan(later).blocked()).unwrap();
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            let table = sh(&format!("nft list {TABLE}"));
+            assert!(table.contains("192.168.50.0/24"));
+            assert_ne!(*paths.status().borrow(), Status::Off);
+            paths.apply(plan(later).blocked()).await.unwrap();
+            assert!(is_unreachable("192.168.50.20"));
+            paths.clear().await.unwrap();
+        }
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_removal_that_fails_again_still_names_its_plan() {
+    in_namespace(async || {
+        let (paths, broken) = breakable_native_paths();
+        paths.apply(plan(7)).await.unwrap();
+        *broken.lock().unwrap() = true;
+        paths.clear().await.unwrap_err();
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let status = paths.status().borrow().clone();
+        assert!(
+            matches!(status, Status::NotApplied { revision: 7, .. }),
+            "{status:?}"
+        );
+    });
+}
+
+/// A clean stop while a plan is still being applied.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn clearing_also_ends_a_plan_that_is_on_its_way() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, _) = native_paths();
+        paths.restrict(&plan(1)).unwrap();
+        let (applied, cleared) = tokio::join!(paths.apply(plan(1)), paths.clear());
+        applied.unwrap();
+        cleared.unwrap();
+        assert_eq!(system(), before);
+        assert_eq!(*paths.status().borrow(), Status::Off);
+        // And the other way round the plan counts.
+        let (cleared, applied) = tokio::join!(paths.clear(), paths.apply(plan(2)));
+        assert!(matches!(cleared, Err(Error::Superseded)));
+        applied.unwrap();
+        assert!(system().contains(TABLE));
+    });
+}
