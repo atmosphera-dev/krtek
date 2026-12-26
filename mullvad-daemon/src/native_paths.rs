@@ -19,10 +19,7 @@ use talpid_core::{private_paths::Hooks, tunnel_state_machine::TunnelCommand};
 use talpid_error::ErrorExt;
 use talpid_routing::RouteManagerHandle;
 use talpid_types::net::wireguard::TunnelParameters;
-use tokio::{
-    sync::{Notify, watch},
-    task::JoinHandle,
-};
+use tokio::sync::{Notify, watch};
 
 #[cfg(test)]
 mod auto_switch_tests;
@@ -32,6 +29,9 @@ mod observation;
 mod policy;
 mod system;
 mod system_plan;
+mod unavailable;
+
+pub use unavailable::asks_for_unavailable;
 
 const REMOVAL_ATTEMPTS: u32 = 5;
 const REMOVAL_PAUSE: Duration = Duration::from_millis(500);
@@ -46,7 +46,6 @@ pub struct LocalNetworkRuntime {
     status_changed: Arc<Notify>,
     /// Another plan was made because of the network, and has to be applied.
     network_changed: Arc<Notify>,
-    network_observer: Option<JoinHandle<()>>,
     /// The daemon will be back soon, or the machine is about to stop.
     keeps_blocks: bool,
 }
@@ -84,7 +83,6 @@ impl LocalNetworkRuntime {
             paths,
             status_changed,
             network_changed: Arc::default(),
-            network_observer: None,
             keeps_blocks: false,
         })
     }
@@ -98,7 +96,7 @@ impl LocalNetworkRuntime {
             status_changed: self.status_changed.clone(),
             network_changed: self.network_changed.clone(),
         };
-        self.network_observer = Some(tokio::spawn(observer.run()));
+        self.paths.end_with_paths(tokio::spawn(observer.run()));
     }
 
     /// Block the private ranges, before anything else of the daemon starts.
@@ -263,14 +261,6 @@ impl LocalNetworkRuntime {
     }
 }
 
-impl Drop for LocalNetworkRuntime {
-    fn drop(&mut self) {
-        if let Some(observer) = &self.network_observer {
-            observer.abort();
-        }
-    }
-}
-
 /// Lets the policy decide on every change of the networks.
 struct NetworkObserver {
     policy: Arc<Policy>,
@@ -304,7 +294,9 @@ impl NetworkObserver {
     /// Until they are no longer watched.
     async fn follow(&self, mut networks: watch::Receiver<Option<Networks>>) {
         loop {
-            self.observe(networks.borrow_and_update().as_ref());
+            // A copy, so that the next change can be reported meanwhile.
+            let current = networks.borrow_and_update().clone();
+            self.observe(current.as_ref());
             if networks.changed().await.is_err() {
                 return;
             }

@@ -319,6 +319,16 @@ fn an_endpoint_has_moved_only_if_its_address_is_no_longer_listed() {
 }
 
 #[test]
+fn every_tunnel_asks_the_server_by_itself_until_it_answers() {
+    for none in [None, Some(0)] {
+        assert_eq!(keepalive_until_answered(none), Some(25));
+        assert!(!has_keepalive(none));
+    }
+    assert_eq!(keepalive_until_answered(Some(7)), Some(7));
+    assert!(has_keepalive(Some(7)));
+}
+
+#[test]
 fn retries_slow_down_to_a_limit() {
     let delays = [0, 1, 2, 4, 5, 40, u32::MAX].map(|n| retry_delay(n).as_secs());
     assert_eq!(delays, [1, 2, 4, 16, 30, 30, 30]);
