@@ -10,7 +10,15 @@ use krtek_native_paths::{
     Confirmed, LocalGuard, LocalPath, MullvadState, NativePaths, Networks, Openings, Path, Status,
     SystemPlan, watch_networks,
 };
-use std::{net::UdpSocket, process::Command, sync::Mutex, time::Duration};
+use std::{
+    net::UdpSocket,
+    process::Command,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use tokio::sync::watch::Receiver;
 
 const DEVICES: [&str; 2] = ["192.168.7.20", "fd07::20"];
@@ -435,6 +443,9 @@ fn opens_a_network_until_it_is_killed() {
         let connection = confirmed(&mut networks, None).await;
         paths.apply(plan(1, Some(connection))).await.unwrap();
         assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::Kernel));
+        // It must not keep anything open.
+        #[expect(clippy::zombie_processes, reason = "it outlives this process")]
+        let _ = Command::new("sleep").arg("20").spawn().unwrap();
         std::future::pending().await
     });
 }
@@ -467,16 +478,23 @@ fn a_killed_process_leaves_no_network_open_without_its_guard() {
         sh(&format!("kill -STOP {}", killed.id()));
         lan.unplug_for_a_moment();
         let before = lan.received();
-        killed.kill().unwrap();
-        let sockets = ["0.0.0.0:0", "[::]:0"].map(|any| UdpSocket::bind(any).unwrap());
-        let mut tries = 0;
-        while killed.try_wait().unwrap().is_none() {
-            for (socket, device) in sockets.iter().zip(DEVICES) {
-                let _ = socket.send_to(b"test", (device, 7));
-            }
-            tries += 1;
-        }
-        assert!(tries > 10, "it was gone after {tries} tries");
+        // They are sent all the time, from before it dies until it is gone.
+        let is_gone = AtomicBool::new(false);
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                let sockets = ["0.0.0.0:0", "[::]:0"].map(|any| UdpSocket::bind(any).unwrap());
+                while !is_gone.load(Ordering::Relaxed) {
+                    for (socket, device) in sockets.iter().zip(DEVICES) {
+                        let _ = socket.send_to(b"test", (device, 7));
+                    }
+                }
+            });
+            std::thread::sleep(Duration::from_millis(100));
+            killed.kill().unwrap();
+            killed.wait().unwrap();
+            is_gone.store(true, Ordering::Relaxed);
+        });
+        assert!(!sh("nft list tables").contains("krtek-private-local"));
         assert_eq!(arriving(&lan), [0, 0]);
         assert_eq!(lan.received(), before);
     });

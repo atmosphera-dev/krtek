@@ -15,12 +15,15 @@ use crate::names::LOCAL_FIREWALL_TABLE;
 use nftnl::{MsgType, NlMsg, ProtoFamily, Table};
 use nix::{
     fcntl::{FcntlArg, fcntl},
-    sys::resource::{Resource, getrlimit},
+    sys::{
+        resource::{Resource, getrlimit},
+        socket::{AddressFamily, SockFlag, SockProtocol, SockType, socket},
+    },
 };
 use std::{
     ffi::{CString, c_void},
     io,
-    os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd},
+    os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
 };
 
 #[derive(Default)]
@@ -32,6 +35,8 @@ pub struct LocalTable {
 /// The kernel closes the files of a process that has died from the highest number to the lowest. So
 /// this one has a second, high number, and the guard's files, which get the lowest free ones, are
 /// closed after it. The table is gone when both numbers are.
+///
+/// No program that this process starts gets it. Otherwise the table would last as long as that.
 struct Socket {
     socket: mnl::Socket,
     #[expect(dead_code, reason = "it is there for its number")]
@@ -43,13 +48,27 @@ unsafe impl Send for Socket {}
 
 impl Socket {
     fn new() -> io::Result<Self> {
-        let socket = mnl::Socket::new(mnl::Bus::Netfilter)?;
+        let owner = socket(
+            AddressFamily::Netlink,
+            SockType::Raw,
+            SockFlag::SOCK_CLOEXEC,
+            SockProtocol::NetlinkNetFilter,
+        )?;
         let (limit, _) = getrlimit(Resource::RLIMIT_NOFILE)?;
-        // SAFETY: The socket is open for as long as this is used.
-        let borrowed = unsafe { BorrowedFd::borrow_raw(socket.as_raw_fd()) };
-        let closed_first = fcntl(borrowed, FcntlArg::F_DUPFD_CLOEXEC(high_number(limit)))?;
+        let closed_first = fcntl(&owner, FcntlArg::F_DUPFD_CLOEXEC(high_number(limit)))?;
         // SAFETY: It is a new descriptor, and nobody else has it.
         let closed_first = unsafe { OwnedFd::from_raw_fd(closed_first) };
+        // `mnl` can't open one that is not inherited. So it opens another one, and the number of
+        // that becomes one of this socket, before it is bound.
+        let socket = mnl::Socket::open(mnl::Bus::Netfilter)?;
+        // SAFETY: Both are open, and only `socket` uses the number that changes its meaning.
+        let replaced =
+            unsafe { libc::dup3(owner.as_raw_fd(), socket.as_raw_fd(), libc::O_CLOEXEC) };
+        if replaced == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        const ANY_PORT: libc::pid_t = 0;
+        socket.bind(0, ANY_PORT)?;
         Ok(Socket {
             socket,
             closed_first,
