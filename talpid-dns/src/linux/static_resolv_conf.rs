@@ -229,19 +229,22 @@ fn write_backup(backup: &Config) -> Result<()> {
         .map_err(|e| Error::WriteResolvConf(RESOLV_CONF_BACKUP_PATH, e))
 }
 
-/// Restore the file if it names only `server`, which a process that is gone has set. Another program
-/// may have written it since, and then it stays.
+/// Restore the file if it names only `server`, which a process that is gone has set, or no server at
+/// all, as after a write that failed. Another program may have written it since, and then it stays.
 pub fn restore_after(server: IpAddr) -> Result<()> {
     let config = read_config()?.unwrap_or_default();
-    match uses_only(&config, server) {
+    match is_left_over(&config, server) {
         true => restore_from_backup(),
         false => Ok(()),
     }
 }
 
-fn uses_only(config: &Config, server: IpAddr) -> bool {
-    let mut servers = config.nameservers.iter().map(IpAddr::from);
-    servers.next() == Some(server) && servers.next().is_none()
+fn is_left_over(config: &Config, server: IpAddr) -> bool {
+    match &config.nameservers[..] {
+        [] => true,
+        [only] => IpAddr::from(only) == server,
+        _ => false,
+    }
 }
 
 /// Swap `resolv.conf` config at [RESOLV_CONF_BACKUP_PATH] to [RESOLV_CONF_PATH], deleting file at
@@ -263,17 +266,17 @@ mod tests {
 
     #[test]
     fn a_file_that_somebody_else_wrote_is_told_apart() {
-        let uses_forwarder = |contents: &str| {
+        let is_left_over = |contents: &str| {
             let config = Config::parse(contents).unwrap();
-            uses_only(&config, [127, 0, 10, 53].into())
+            is_left_over(&config, [127, 0, 10, 53].into())
         };
-        assert!(uses_forwarder("search lan\nnameserver 127.0.10.53\n"));
+        assert!(is_left_over("search lan\nnameserver 127.0.10.53\n"));
+        assert!(is_left_over(""));
         for contents in [
-            "",
             "nameserver 192.168.1.1\n",
             "nameserver 127.0.10.53\nnameserver 192.168.1.1\n",
         ] {
-            assert!(!uses_forwarder(contents), "{contents}");
+            assert!(!is_left_over(contents), "{contents}");
         }
     }
 }
