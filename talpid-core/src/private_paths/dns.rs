@@ -1,0 +1,441 @@
+//! Krtek's hook in system DNS. While there is a forwarder, the system asks it in every state of the
+//! tunnel, and only Krtek may ask Mullvad's DNS servers. Without one, everything is upstream's.
+
+use super::Hooks;
+use std::{
+    net::IpAddr,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
+use talpid_dns::{DnsConfig, DnsMonitor, Error as DnsError, ResolvedDnsConfig};
+use talpid_error::ErrorExt;
+
+/// A DNS server on this machine that decides for each name whom to ask.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Forwarder {
+    /// A link that exists only for this. Some DNS managers attach servers to a link, and don't
+    /// accept the loopback one.
+    pub interface: String,
+    /// Where it listens, on port 53. This becomes the system's only DNS server.
+    pub address: IpAddr,
+    /// Packets with one of these marks may go to Mullvad's DNS servers: the forwarder's own, and
+    /// whatever else of Krtek asks them. No others may.
+    pub marks: Vec<u32>,
+    /// Is on connections that were redirected to the forwarder, which may pass.
+    pub connection_mark: u32,
+}
+
+impl Forwarder {
+    /// Every ordinary packet and connection has the mark zero.
+    fn is_marked(&self) -> bool {
+        self.connection_mark != 0 && !self.marks.contains(&0)
+    }
+
+    fn dns_config(&self) -> ResolvedDnsConfig {
+        DnsConfig::from_addresses(&[self.address], &[]).resolve(&[])
+    }
+}
+
+/// Why the forwarder is not, or not completely, in use or out of use.
+#[derive(Debug, thiserror::Error)]
+pub enum ForwarderError {
+    /// Zero would open Mullvad's DNS servers for everybody.
+    #[error("The DNS forwarder needs marks other than zero")]
+    Unmarked,
+    /// The firewall is as it was. The next policy follows the change.
+    #[error("Failed to change who may ask Mullvad's DNS servers")]
+    Firewall(#[source] crate::firewall::Error),
+    /// The next state of the tunnel tries again.
+    #[error("Failed to change the system's DNS server")]
+    Dns(#[source] DnsError),
+    /// The task that changes them was stopped.
+    #[error("The change of the DNS forwarder was interrupted")]
+    Interrupted,
+}
+
+impl Hooks {
+    /// Use this forwarder, or none. Can be called at any time, and again after an error.
+    ///
+    /// The forwarder has to answer already, and has to go on until it was replaced. Before the
+    /// state machine has started, system DNS is not changed yet. When the state machine ends, it
+    /// restores system DNS.
+    pub async fn set_forwarder(&self, forwarder: Option<Forwarder>) -> Result<(), ForwarderError> {
+        let hooks = self.clone();
+        // Setting DNS blocks, and waits for other programs.
+        let change = tokio::task::spawn_blocking(move || hooks.change_forwarder(forwarder));
+        change.await.map_err(|_| ForwarderError::Interrupted)?
+    }
+
+    fn change_forwarder(&self, forwarder: Option<Forwarder>) -> Result<(), ForwarderError> {
+        if forwarder.as_ref().is_some_and(|new| !new.is_marked()) {
+            return Err(ForwarderError::Unmarked);
+        }
+        // Held until the end, so that two changes don't mix.
+        let mut dns = self.dns.lock();
+        // Both, whatever happens to the first. Firewall before DNS, as upstream does it.
+        let firewall = self.openings.set_forwarder(forwarder.clone());
+        let system = dns.set_forwarder(forwarder);
+        firewall.map_err(ForwarderError::Firewall)?;
+        system.map_err(ForwarderError::Dns)
+    }
+}
+
+/// What the state machine does with system DNS.
+pub(super) trait SetDns: Send {
+    fn set(&mut self, interface: &str, config: ResolvedDnsConfig) -> Result<(), DnsError>;
+    fn reset(&mut self) -> Result<(), DnsError>;
+    fn reset_before_interface_removal(&mut self) -> Result<(), DnsError>;
+}
+
+impl SetDns for DnsMonitor {
+    fn set(&mut self, interface: &str, config: ResolvedDnsConfig) -> Result<(), DnsError> {
+        DnsMonitor::set(self, interface, config)
+    }
+
+    fn reset(&mut self) -> Result<(), DnsError> {
+        DnsMonitor::reset(self)
+    }
+
+    fn reset_before_interface_removal(&mut self) -> Result<(), DnsError> {
+        DnsMonitor::reset_before_interface_removal(self)
+    }
+}
+
+/// System DNS, shared between the state machine and the private paths.
+#[derive(Clone, Default)]
+pub(super) struct SharedDns(Arc<Mutex<State>>);
+
+struct State {
+    /// Only while the state machine runs. Nobody else sets system DNS.
+    monitor: Option<Box<dyn SetDns>>,
+    forwarder: Option<Forwarder>,
+    /// What the state of the tunnel asks for. `None`: the system's own servers.
+    mullvads: Option<(String, ResolvedDnsConfig)>,
+    /// Whether the system has what the fields above say.
+    in_place: bool,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        State {
+            monitor: None,
+            forwarder: None,
+            mullvads: None,
+            in_place: true,
+        }
+    }
+}
+
+impl SharedDns {
+    /// Mullvad's DNS must not fail because a user of the hook panicked.
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl State {
+    fn set_forwarder(&mut self, forwarder: Option<Forwarder>) -> Result<(), DnsError> {
+        if self.forwarder != forwarder {
+            self.forwarder = forwarder;
+            self.in_place = false;
+        }
+        self.settle()
+    }
+
+    /// Asked again and again, a forwarder stays where it is. Setting it anew would leave the
+    /// system with its own servers for a moment.
+    fn settle(&mut self) -> Result<(), DnsError> {
+        let Some(monitor) = self.monitor.as_mut().filter(|_| !self.in_place) else {
+            return Ok(());
+        };
+        let result = match (&self.forwarder, &self.mullvads) {
+            (Some(forwarder), _) => monitor.set(&forwarder.interface, forwarder.dns_config()),
+            (None, Some((interface, config))) => monitor.set(interface, config.clone()),
+            (None, None) => monitor.reset(),
+        };
+        self.in_place = result.is_ok();
+        result
+    }
+}
+
+/// Takes the place of upstream's [`DnsMonitor`] in the state machine. Restores system DNS when it
+/// is dropped with a forwarder in use.
+pub(crate) struct SystemDns(SharedDns);
+
+impl SystemDns {
+    pub(super) fn new(shared: SharedDns, monitor: impl SetDns + 'static) -> Self {
+        shared.lock().monitor = Some(Box::new(monitor));
+        SystemDns(shared)
+    }
+
+    /// Use a forwarder that was there before the state machine. Blocks.
+    pub(crate) fn start(&mut self) {
+        if let Err(error) = self.0.lock().settle() {
+            let message = "Failed to use the DNS forwarder";
+            log::error!("{}", error.display_chain_with_msg(message));
+        }
+    }
+
+    pub(crate) fn set(
+        &mut self,
+        interface: &str,
+        config: ResolvedDnsConfig,
+    ) -> Result<(), DnsError> {
+        let mullvads = Some((interface.to_owned(), config.clone()));
+        self.change(mullvads, |monitor| monitor.set(interface, config))
+    }
+
+    pub(crate) fn reset(&mut self) -> Result<(), DnsError> {
+        self.change(None, |monitor| monitor.reset())
+    }
+
+    pub(crate) fn reset_before_interface_removal(&mut self) -> Result<(), DnsError> {
+        self.change(None, |monitor| monitor.reset_before_interface_removal())
+    }
+
+    /// Without a forwarder, exactly the one call that upstream makes.
+    fn change(
+        &mut self,
+        mullvads: Option<(String, ResolvedDnsConfig)>,
+        upstream: impl FnOnce(&mut dyn SetDns) -> Result<(), DnsError>,
+    ) -> Result<(), DnsError> {
+        let mut state = self.0.lock();
+        state.mullvads = mullvads;
+        if state.forwarder.is_some() {
+            return state.settle();
+        }
+        let Some(monitor) = state.monitor.as_mut() else {
+            return Ok(());
+        };
+        let result = upstream(monitor.as_mut());
+        state.in_place = result.is_ok();
+        result
+    }
+}
+
+impl Drop for SystemDns {
+    fn drop(&mut self) {
+        let mut state = self.0.lock();
+        let monitor = state.monitor.take();
+        if state.forwarder.is_some()
+            && let Some(Err(error)) = monitor.map(|mut monitor| monitor.reset())
+        {
+            let message = "Failed to restore system DNS";
+            log::error!("{}", error.display_chain_with_msg(message));
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use std::net::Ipv4Addr;
+
+    const TUNNEL: &str = "wg0-mullvad";
+    const GATEWAY: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 64, 0, 1));
+    const CUSTOM: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53));
+
+    #[derive(Clone, Debug, PartialEq)]
+    enum Call {
+        Set(String, ResolvedDnsConfig),
+        Reset,
+        ResetBeforeRemoval,
+    }
+
+    /// Writes down what it is asked, and fails while `broken`.
+    #[derive(Clone, Default)]
+    struct Recorder {
+        calls: Arc<Mutex<Vec<Call>>>,
+        broken: Arc<Mutex<bool>>,
+    }
+
+    impl Recorder {
+        fn record(&self, call: Call) -> Result<(), DnsError> {
+            self.calls.lock().unwrap().push(call);
+            match *self.broken.lock().unwrap() {
+                true => Err(DnsError::NoDnsMonitor),
+                false => Ok(()),
+            }
+        }
+
+        fn take(&self) -> Vec<Call> {
+            std::mem::take(&mut *self.calls.lock().unwrap())
+        }
+    }
+
+    impl SetDns for Recorder {
+        fn set(&mut self, interface: &str, config: ResolvedDnsConfig) -> Result<(), DnsError> {
+            self.record(Call::Set(interface.to_owned(), config))
+        }
+
+        fn reset(&mut self) -> Result<(), DnsError> {
+            self.record(Call::Reset)
+        }
+
+        fn reset_before_interface_removal(&mut self) -> Result<(), DnsError> {
+            self.record(Call::ResetBeforeRemoval)
+        }
+    }
+
+    fn forwarder() -> Forwarder {
+        Forwarder {
+            interface: "krtek-dns".to_owned(),
+            address: [127, 0, 10, 53].into(),
+            marks: vec![0x6b74, 0x6b73],
+            connection_mark: 0x6b74,
+        }
+    }
+
+    fn config(server: IpAddr) -> ResolvedDnsConfig {
+        DnsConfig::default().resolve(&[server])
+    }
+
+    fn mullvads(server: IpAddr) -> Call {
+        Call::Set(TUNNEL.to_owned(), config(server))
+    }
+
+    fn forwarders() -> Call {
+        Call::Set("krtek-dns".to_owned(), config(forwarder().address))
+    }
+
+    fn system_dns(hooks: &Hooks) -> (SystemDns, Recorder) {
+        let recorder = Recorder::default();
+        let mut dns = SystemDns::new(hooks.dns.clone(), recorder.clone());
+        dns.start();
+        (dns, recorder)
+    }
+
+    /// Everything the states of the tunnel do with DNS: connect, change servers, lose the tunnel,
+    /// connect again, end in an error, and stop.
+    fn all_states(dns: &mut dyn SetDns) -> Vec<bool> {
+        let results = [
+            dns.reset(),
+            dns.set(TUNNEL, config(GATEWAY)),
+            dns.set(TUNNEL, config(CUSTOM)),
+            dns.reset_before_interface_removal(),
+            dns.set(TUNNEL, config(GATEWAY)),
+            dns.reset_before_interface_removal(),
+            dns.reset(),
+            dns.reset(),
+        ];
+        results.map(|result| result.is_ok()).into()
+    }
+
+    impl SetDns for SystemDns {
+        fn set(&mut self, interface: &str, config: ResolvedDnsConfig) -> Result<(), DnsError> {
+            SystemDns::set(self, interface, config)
+        }
+
+        fn reset(&mut self) -> Result<(), DnsError> {
+            SystemDns::reset(self)
+        }
+
+        fn reset_before_interface_removal(&mut self) -> Result<(), DnsError> {
+            SystemDns::reset_before_interface_removal(self)
+        }
+    }
+
+    /// The states themselves are upstream's code. This is all that stands between them and
+    /// upstream's monitor.
+    #[test]
+    fn without_a_forwarder_the_monitor_is_asked_exactly_what_upstream_asks() {
+        for broken in [false, true] {
+            let mut upstream = Recorder::default();
+            *upstream.broken.lock().unwrap() = broken;
+            let expected = all_states(&mut upstream);
+
+            let (mut dns, hooked) = system_dns(&Hooks::default());
+            *hooked.broken.lock().unwrap() = broken;
+            assert_eq!(all_states(&mut dns), expected);
+            drop(dns);
+            assert_eq!(hooked.take(), upstream.take());
+        }
+    }
+
+    #[test]
+    fn the_forwarder_stays_in_every_state_and_is_set_once() {
+        let hooks = Hooks::default();
+        let (mut dns, recorder) = system_dns(&hooks);
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        assert!(all_states(&mut dns).iter().all(|ok| *ok));
+        assert_eq!(recorder.take(), [forwarders()]);
+    }
+
+    #[test]
+    fn a_forwarder_that_was_there_first_is_used_from_the_start() {
+        let hooks = Hooks::default();
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        let (_dns, recorder) = system_dns(&hooks);
+        assert_eq!(recorder.take(), [forwarders()]);
+    }
+
+    #[test]
+    fn without_the_forwarder_the_system_gets_what_the_state_asked_for() {
+        let hooks = Hooks::default();
+        let (mut dns, recorder) = system_dns(&hooks);
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        dns.set(TUNNEL, config(CUSTOM)).unwrap();
+        hooks.change_forwarder(None).unwrap();
+        assert_eq!(recorder.take(), [forwarders(), mullvads(CUSTOM)]);
+
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        dns.reset_before_interface_removal().unwrap();
+        hooks.change_forwarder(None).unwrap();
+        assert_eq!(recorder.take(), [forwarders(), Call::Reset]);
+    }
+
+    #[test]
+    fn what_failed_is_tried_again() {
+        let hooks = Hooks::default();
+        let (mut dns, recorder) = system_dns(&hooks);
+        *recorder.broken.lock().unwrap() = true;
+        let failed = hooks.change_forwarder(Some(forwarder()));
+        assert!(matches!(failed, Err(ForwarderError::Dns(_))));
+        // Connecting without it would send listed names to Mullvad's servers.
+        assert!(dns.set(TUNNEL, config(GATEWAY)).is_err());
+        *recorder.broken.lock().unwrap() = false;
+        dns.set(TUNNEL, config(GATEWAY)).unwrap();
+        dns.set(TUNNEL, config(GATEWAY)).unwrap();
+        assert_eq!(recorder.take(), [forwarders(), forwarders(), forwarders()]);
+
+        *recorder.broken.lock().unwrap() = true;
+        assert!(hooks.change_forwarder(None).is_err());
+        *recorder.broken.lock().unwrap() = false;
+        hooks.change_forwarder(None).unwrap();
+        assert_eq!(recorder.take(), [mullvads(GATEWAY), mullvads(GATEWAY)]);
+    }
+
+    #[test]
+    fn system_dns_is_restored_when_the_state_machine_ends() {
+        let hooks = Hooks::default();
+        let (dns, recorder) = system_dns(&hooks);
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        drop(dns);
+        assert_eq!(recorder.take(), [forwarders(), Call::Reset]);
+        // From here on nobody owns system DNS.
+        hooks.change_forwarder(None).unwrap();
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        assert_eq!(recorder.take(), []);
+    }
+
+    #[test]
+    fn a_forwarder_without_marks_changes_nothing() {
+        let hooks = Hooks::default();
+        let (_dns, recorder) = system_dns(&hooks);
+        let unmarked = [
+            Forwarder {
+                marks: vec![0x6b74, 0],
+                ..forwarder()
+            },
+            Forwarder {
+                connection_mark: 0,
+                ..forwarder()
+            },
+        ];
+        for forwarder in unmarked {
+            let refused = hooks.change_forwarder(Some(forwarder));
+            assert!(matches!(refused, Err(ForwarderError::Unmarked)));
+        }
+        assert_eq!(recorder.take(), []);
+    }
+}
