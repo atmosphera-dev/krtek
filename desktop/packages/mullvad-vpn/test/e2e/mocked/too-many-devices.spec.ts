@@ -25,7 +25,7 @@ test.describe('Too many devices', () => {
       deviceState: { type: 'logged out' },
     });
 
-    await routes.login.waitForRoute();
+    await routes.main.gotoLogin();
   });
 
   test.beforeEach(async () => {

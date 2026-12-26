@@ -7,6 +7,7 @@ export type LocalizationContexts =
   | 'launch-view'
   | 'error-boundary-view'
   | 'connect-container'
+  | 'home-view'
   | 'connect-view'
   | 'tunnel-control'
   | 'connection-info'
@@ -41,4 +42,8 @@ export type LocalizationContexts =
   | 'anti-censorship-view'
   | 'lwo-settings-view'
   | 'custom-list-feature'
-  | 'locations-feature';
+  | 'locations-feature'
+  | 'wireguard-tunnel-feature'
+  | 'local-network-rules-feature'
+  | 'split-dns-feature'
+  | 'tools-feature';

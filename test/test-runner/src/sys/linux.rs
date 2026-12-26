@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use test_rpc::{meta::OsVersion, mullvad_daemon::Verbosity};
 
-const SYSTEMD_OVERRIDE_FILE: &str = "/etc/systemd/system/mullvad-daemon.service.d/override.conf";
+const SYSTEMD_OVERRIDE_FILE: &str = "/etc/systemd/system/krtek-daemon.service.d/override.conf";
 
 pub async fn set_daemon_log_level(verbosity_level: Verbosity) -> Result<(), test_rpc::Error> {
     use tokio::io::AsyncWriteExt;
@@ -15,7 +15,7 @@ pub async fn set_daemon_log_level(verbosity_level: Verbosity) -> Result<(), test
     let systemd_service_file_content = format!(
         r#"[Service]
 ExecStart=
-ExecStart=/usr/bin/mullvad-daemon --disable-stdout-timestamps {verbosity}"#
+ExecStart=/usr/bin/krtek-daemon --disable-stdout-timestamps {verbosity}"#
     );
 
     let override_path = std::path::Path::new(SYSTEMD_OVERRIDE_FILE);
@@ -52,7 +52,7 @@ ExecStart=/usr/bin/mullvad-daemon --disable-stdout-timestamps {verbosity}"#
 /// This function waits for the app to successfully start again.
 pub async fn restart_app() -> Result<(), test_rpc::Error> {
     tokio::process::Command::new("systemctl")
-        .args(["restart", "mullvad-daemon"])
+        .args(["restart", "krtek-daemon"])
         .status()
         .await
         .map_err(|e| test_rpc::Error::ServiceStart(e.to_string()))?;
@@ -65,7 +65,7 @@ pub async fn restart_app() -> Result<(), test_rpc::Error> {
 /// This function waits for the app to successfully shut down.
 pub async fn stop_app() -> Result<(), test_rpc::Error> {
     tokio::process::Command::new("systemctl")
-        .args(["stop", "mullvad-daemon"])
+        .args(["stop", "krtek-daemon"])
         .status()
         .await
         .map_err(|e| test_rpc::Error::ServiceStop(e.to_string()))?;
@@ -79,7 +79,7 @@ pub async fn stop_app() -> Result<(), test_rpc::Error> {
 /// This function waits for the app to successfully start again.
 pub async fn start_app() -> Result<(), test_rpc::Error> {
     tokio::process::Command::new("systemctl")
-        .args(["start", "mullvad-daemon"])
+        .args(["start", "krtek-daemon"])
         .status()
         .await
         .map_err(|e| test_rpc::Error::ServiceStart(e.to_string()))?;
@@ -163,7 +163,7 @@ pub async fn set_daemon_environment(env: HashMap<String, String>) -> Result<(), 
     };
 
     if tokio::process::Command::new("systemctl")
-        .args(["restart", "mullvad-daemon"])
+        .args(["restart", "krtek-daemon"])
         .status()
         .await
         .map_err(|e| test_rpc::Error::Io(e.to_string()))?
@@ -224,7 +224,7 @@ async fn wait_for_service_state(awaited_state: ServiceState) -> Result<(), test_
         }
 
         let output = tokio::process::Command::new("systemctl")
-            .args(["status", "mullvad-daemon"])
+            .args(["status", "krtek-daemon"])
             .output()
             .await
             .map_err(|e| test_rpc::Error::ServiceNotFound(e.to_string()))?

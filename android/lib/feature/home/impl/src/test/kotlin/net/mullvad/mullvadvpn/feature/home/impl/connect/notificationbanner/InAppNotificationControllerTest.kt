@@ -11,12 +11,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import net.mullvad.mullvadvpn.lib.common.test.TestCoroutineRule
 import net.mullvad.mullvadvpn.lib.model.ErrorState
 import net.mullvad.mullvadvpn.lib.model.InAppNotification
+import net.mullvad.mullvadvpn.lib.model.UnprotectedReason
 import net.mullvad.mullvadvpn.lib.usecase.inappnotification.AccountExpiryInAppNotificationUseCase
+import net.mullvad.mullvadvpn.lib.usecase.inappnotification.InAppNotificationUseCase
 import net.mullvad.mullvadvpn.lib.usecase.inappnotification.NewChangelogNotificationUseCase
 import net.mullvad.mullvadvpn.lib.usecase.inappnotification.NewDeviceNotificationUseCase
 import net.mullvad.mullvadvpn.lib.usecase.inappnotification.TunnelStateNotificationUseCase
@@ -111,4 +114,25 @@ class InAppNotificationControllerTest {
             )
         }
     }
+
+    @Test
+    fun `should put unprotected ranges below a Mullvad error but above a claim to block`() {
+        val ranges = InAppNotification.RangesUnprotected(UnprotectedReason.Interrupted)
+        val error = InAppNotification.TunnelStateError(ErrorState(mockk(), isBlocking = false))
+        val blocked = InAppNotification.TunnelStateBlocked
+        assertEquals(listOf(error, ranges), sorted(ranges, error))
+        assertEquals(listOf(ranges, blocked), sorted(blocked, ranges))
+    }
+
+    private fun sorted(vararg notifications: InAppNotification): List<InAppNotification> =
+        InAppNotificationController(
+                notifications.map {
+                    object : InAppNotificationUseCase {
+                        override fun invoke() = flowOf(it)
+                    }
+                },
+                CoroutineScope(job + UnconfinedTestDispatcher()),
+            )
+            .notifications
+            .value
 }

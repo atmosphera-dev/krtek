@@ -1,10 +1,12 @@
-// This should only contain links to the mullvad website
-// No links to other websites should be added
+// This should only contain links to the Mullvad website, for the service, and to Krtek's GitHub
+// repository, for the app. No links to other websites should be added
 export const urls = {
   purchase: 'https://mullvad.net/account/',
-  faq: 'https://mullvad.net/help/tag/mullvad-app/',
+  faq: 'https://github.com/atmosphera-dev/krtek/wiki',
+  issues: 'https://github.com/atmosphera-dev/krtek/issues',
+  newIssue: 'https://github.com/atmosphera-dev/krtek/issues/new',
   privacyGuide: 'https://mullvad.net/help/first-steps-towards-online-privacy/',
-  download: 'https://mullvad.net/download/vpn/',
+  download: 'https://github.com/atmosphera-dev/krtek/releases',
   lanShare: 'https://mullvad.net/help/using-mullvad-vpn-app#lan-share',
 } as const;
 

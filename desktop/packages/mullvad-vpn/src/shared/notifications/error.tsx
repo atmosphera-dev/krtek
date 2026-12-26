@@ -290,7 +290,7 @@ export class ErrorNotificationProvider
         troubleshoot: {
           details: messages.pgettext(
             'troubleshoot',
-            'This error can happen when something other than Mullvad is actively updating the DNS.',
+            'This error can happen when something other than Krtek is actively updating the DNS.',
           ),
           steps: troubleshootSteps,
         },
@@ -322,7 +322,7 @@ export class ErrorNotificationProvider
           steps: [
             messages.pgettext(
               'troubleshoot',
-              'Enable “Full Disk Access” for “Mullvad VPN” in the macOS system settings.',
+              'Enable “Full Disk Access” for “Krtek” in the macOS system settings.',
             ),
           ],
           buttons: troubleshootButtons,

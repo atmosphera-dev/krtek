@@ -6,7 +6,7 @@ use std::{
 
 use crate::{Error, Result, UserPermissions};
 
-pub const PRODUCT_NAME: &str = "mullvad-vpn";
+pub const PRODUCT_NAME: &str = "krtek";
 
 impl UserPermissions {
     fn fs_permissions(self) -> fs::Permissions {

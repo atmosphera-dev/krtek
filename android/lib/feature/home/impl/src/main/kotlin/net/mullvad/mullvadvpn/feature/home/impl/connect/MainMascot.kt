@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.withSaveLayer
+import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.res.painterResource
 import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
@@ -134,6 +135,15 @@ internal fun shouldKeepActivePass(
         (sameState && active.from != active.to && active.band == transition.band)
 }
 
+/**
+ * Runs an animation that only ends when it is cancelled, under the [InfiniteAnimationPolicy] if one
+ * is installed. Compose tests install one, because a screen that always animates never gets idle.
+ */
+internal suspend fun runInfiniteAnimation(animation: suspend () -> Unit) {
+    val policy = currentCoroutineContext()[InfiniteAnimationPolicy]
+    if (policy == null) animation() else policy.onInfiniteOperation(animation)
+}
+
 private class MascotMotion(initial: MascotState) {
     private var previous = initial
     var pass by
@@ -185,13 +195,16 @@ private class MascotPass(val spec: MascotPassSpec) {
     val reveal = Animatable(0f)
 
     suspend fun play(looping: Boolean) {
-        do {
+        if (looping) runInfiniteAnimation { loopWipe() } else finishWipe()
+    }
+
+    private suspend fun loopWipe() {
+        while (currentCoroutineContext().isActive) {
             finishWipe()
-            if (!looping) return
             // Keep even an immediately-completed pass frame-bound while motion settings change.
             withFrameNanos {}
             reveal.snapTo(0f)
-        } while (currentCoroutineContext().isActive)
+        }
     }
 
     private suspend fun finishWipe() {

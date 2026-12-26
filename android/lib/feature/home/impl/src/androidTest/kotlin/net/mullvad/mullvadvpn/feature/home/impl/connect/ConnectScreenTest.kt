@@ -764,7 +764,7 @@ class ConnectScreenTest {
             )
 
             // Act
-            onNodeWithTag(CONNECT_CARD_HEADER_TEST_TAG).performClick()
+            onNodeWithTag(CONNECT_CARD_HEADER_TEST_TAG).performScrollTo().performClick()
 
             // Assert
             onNodeWithText(mockHostName).assertExists()
@@ -995,7 +995,7 @@ class ConnectScreenTest {
             )
 
             // Act
-            onNodeWithTag(CONNECT_CARD_HEADER_TEST_TAG).performClick()
+            onNodeWithTag(CONNECT_CARD_HEADER_TEST_TAG).performScrollTo().performClick()
 
             // Assert
             onNodeWithText(mockHostName).assertExists()
@@ -1055,7 +1055,7 @@ class ConnectScreenTest {
             )
 
             // Act
-            onNodeWithTag(CONNECT_CARD_HEADER_TEST_TAG).performClick()
+            onNodeWithTag(CONNECT_CARD_HEADER_TEST_TAG).performScrollTo().performClick()
 
             // Assert
             onNodeWithText(mockHostName).assertExists()

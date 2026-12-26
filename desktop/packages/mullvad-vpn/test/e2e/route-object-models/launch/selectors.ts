@@ -1,7 +1,8 @@
 import { Page } from 'playwright';
 
 export const createSelectors = (page: Page) => ({
-  defaultFooterText: () => page.getByText('Unable to contact the Mullvad system service'),
+  defaultFooterText: () => page.getByText('Unable to contact the Krtek system service'),
+  mullvadRunningText: () => page.getByText('Mullvad VPN is running on this computer'),
   learnMoreButton: () => page.getByRole('button', { name: 'Learn more' }),
   tryAgainButton: () => page.getByRole('button', { name: 'Try again' }),
   detailsButton: () => page.getByRole('button', { name: 'Details' }),

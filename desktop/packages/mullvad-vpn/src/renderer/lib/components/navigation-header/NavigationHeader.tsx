@@ -2,7 +2,6 @@ import styled from 'styled-components';
 
 import { colors, spacings } from '../../foundations';
 import { TransientProps } from '../../types';
-import { Flex } from '../flex';
 import {
   NavigationHeaderButtonGroup,
   NavigationHeaderIconButton,
@@ -12,35 +11,27 @@ import { NavigationHeaderProvider } from './NavigationHeaderContext';
 
 export type NavigationHeaderProps = React.PropsWithChildren<{
   titleVisible?: boolean;
-}>;
+}> &
+  Pick<React.AriaAttributes, 'aria-live'>;
 
 const StyledHeader = styled.nav<TransientProps<NavigationHeaderProps>>({
   backgroundColor: colors.darkBlue,
 });
 
 export const StyledContent = styled.div({
-  display: 'grid',
-  gridTemplateColumns: '1fr auto 1fr',
-  placeContent: 'center',
-  minHeight: '24px',
-  height: '24px',
-  padding: `${spacings.medium} 0`,
-  gap: spacings.tiny,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  height: '64px',
+  padding: '0 24px 0 12px',
+  gap: spacings.medium,
 });
 
 const NavigationHeader = ({ titleVisible, children, ...props }: NavigationHeaderProps) => {
   return (
     <NavigationHeaderProvider titleVisible={!!titleVisible}>
       <StyledHeader {...props}>
-        <Flex
-          flexDirection="column"
-          justifyContent="center"
-          padding={{
-            horizontal: 'medium',
-            vertical: 'small',
-          }}>
-          <StyledContent>{children}</StyledContent>
-        </Flex>
+        <StyledContent>{children}</StyledContent>
       </StyledHeader>
     </NavigationHeaderProvider>
   );

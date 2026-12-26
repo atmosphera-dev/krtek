@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { ILinuxApplication } from '../shared/application-types';
+import { PRODUCT_NAME } from '../shared/constants';
 import log from '../shared/logging';
 
 type DirectoryDescription = string | RegExp;
@@ -190,7 +191,7 @@ export function shouldShowApplication(application: DesktopEntry): application is
 
   return (
     application.type === 'Application' &&
-    application.name !== 'Mullvad VPN' &&
+    application.name !== PRODUCT_NAME &&
     application.exec !== undefined &&
     application.noDisplay !== 'true' &&
     application.terminal !== 'true' &&

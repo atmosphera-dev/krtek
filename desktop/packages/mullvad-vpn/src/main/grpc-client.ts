@@ -45,8 +45,7 @@ export class ConnectionObserver {
   };
 }
 
-export const GRPC_CLIENT_PATH =
-  process.platform === 'win32' ? '//./pipe/Mullvad VPN' : '/var/run/mullvad-vpn';
+export const GRPC_CLIENT_PATH = process.platform === 'win32' ? '//./pipe/Krtek' : '/var/run/krtek';
 
 export abstract class GrpcClient<
   Client extends ManagementServiceClient | RelaySelectorServiceClient,

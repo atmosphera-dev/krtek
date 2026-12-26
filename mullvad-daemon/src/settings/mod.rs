@@ -19,6 +19,8 @@ use tokio::{
     io::{self, AsyncWriteExt},
 };
 
+#[cfg(target_os = "linux")]
+pub mod file_vault;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod home_import;
 pub mod home_tunnel;
@@ -401,6 +403,17 @@ impl SettingsPersister {
         }
 
         self.notify_listeners().await;
+
+        // Only now that no profile refers to them, also not on disk.
+        #[cfg(target_os = "linux")]
+        if self.settings.local_network_access.home_tunnels.is_empty()
+            && let Some(settings_dir) = self.path.parent()
+        {
+            let vault = file_vault::FileVault::new(settings_dir);
+            vault
+                .clear()
+                .map_err(|error| Error::DeleteError(vault.root().display().to_string(), error))?;
+        }
 
         Ok(())
     }

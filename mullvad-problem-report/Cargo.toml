@@ -2,16 +2,16 @@
 name = "mullvad-problem-report"
 edition.workspace = true
 rust-version.workspace = true
-description = "Collect Mullvad VPN logs into a report and send it to support"
+description = "Collect Krtek logs into a report"
 repository.workspace = true
 license.workspace = true
 
 [package.metadata.winresource]
-ProductName = "Mullvad VPN"
+ProductName = "Krtek"
 CompanyName = "Mullvad VPN AB"
 LegalCopyright = "(c) 2026 Mullvad VPN AB"
 InternalName = "mullvad-problem-report"
-OriginalFilename = "mullvad-problem-report.exe"
+OriginalFilename = "krtek-problem-report.exe"
 
 [dependencies]
 dirs = { workspace = true }

@@ -3,9 +3,10 @@ import styled from 'styled-components';
 
 import { Flex, LabelTinySemiBold, TitleBig } from '../lib/components';
 
+// The title is in the bar above the page, which no longer waits for the page to scroll. This keeps the
+// views as they are until they get their new layout.
 export const HeaderTitle = styled(TitleBig)({
-  wordWrap: 'break-word',
-  hyphens: 'auto',
+  display: 'none',
 });
 
 export const HeaderSubTitle = styled(LabelTinySemiBold).attrs({

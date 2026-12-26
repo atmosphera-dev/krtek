@@ -75,6 +75,18 @@ no platform numbers in them. The daemon converts what the platform reports,
 saves settings, keeps the locks that make a withdrawal immediate, and moves the
 packets. See [Android](#android-1) for how that works there.
 
+Both WireGuard engines are in `talpid-wireguard` and share `home_carrier`: endpoint lookup
+inside Mullvad, sizes, address families, timers, AmneziaWG and the outer datagrams. On
+Android, `home_tunnel` takes packets from the broker. On Linux, `home_native` owns a TUN
+device and an ordinary socket. It asks its caller to open routes and firewall before each
+connection sends, and connects again by itself when the network, the endpoint's address or
+Mullvad's tunnel changes. Through Mullvad, the socket is bound to Mullvad's interface, so its
+packets have no other way out even if routes and firewall are wrong. One engine per key: the
+old one is stopped and joined first.
+
+On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
+only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
+
 ### Problem reports
 
 On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad
@@ -102,6 +114,17 @@ Settings, and uses a scoped summary for Local status. Unknown envelope/Settings
 bytes are omitted because they can contain unrecognized Local data; subscriber
 messages are not modified. This is private on-device diagnostics, not automatic
 public disclosure.
+
+
+On desktop the flow is the same: `createSupportIssue` builds the complete text, the user reviews
+it, and the app opens a new issue in the browser or copies the text. The app and the
+`krtek-problem-report` command only collect logs locally. Neither can send anything to Mullvad.
+
+### Update checks
+
+Krtek has no update source of its own on any platform. `HAS_UPDATE_SOURCE` in
+`mullvad-daemon/src/version/check.rs` keeps the daemon from asking Mullvad's version API, so
+Mullvad is never offered as an upgrade and Krtek is never reported as unsupported.
 
 
 ## Talpid part of daemon
@@ -313,6 +336,66 @@ See the [split tunneling documentation](split-tunneling.md).
 
 ### Desktop Electron app
 
+#### Installing next to Mullvad VPN
+
+On desktop, everything that gets installed has its own name, so Krtek and Mullvad VPN share no
+files:
+
+| What | Krtek |
+| --- | --- |
+| App ID, desktop entry, icon, window | `io.github.alexindigo.krtek` |
+| App | `/opt/Krtek` |
+| Commands | `krtek`, `krtek-daemon`, `krtek-exclude`, `krtek-problem-report` |
+| Services | `krtek-daemon.service`, `krtek-early-boot-blocking.service` |
+| Settings, cache, logs | `/etc/krtek`, `/var/cache/krtek`, `/var/log/krtek`, `~/.config/Krtek` |
+| Management socket | `/var/run/krtek` |
+| Backup of a static `resolv.conf` | `/etc/resolv.conf.krtekbackup` |
+
+The crates, the cargo binaries and the `MULLVAD_*` environment variables keep their upstream names.
+`build.sh` renames the binaries when it collects them.
+
+Most names in the kernel are still the same as Mullvad's: the interface `wg0-mullvad`, the routing
+table and firewall mark (`0x6d6f6c65`), and the cgroup `mullvad-exclusions`. The two therefore can't
+run at the same time, and Krtek is the one that steps back:
+
+- `krtek-daemon` exits with code 3 if `mullvad-daemon.service` is running, before it touches
+  anything. It is ordered after that service, so Mullvad wins when both are enabled at boot.
+- The early boot blocking does nothing if Mullvad is running or enabled at boot.
+- Installing Krtek starts its service, except on computers which have Mullvad VPN.
+- The app asks systemd for the state of Mullvad's service and explains why Krtek has not started.
+
+Krtek does not notice Mullvad being started later, while Krtek is already running.
+
+On Linux, Krtek's firewall rules are in their own nftables table, `krtek`, next to Mullvad's table
+`mullvad`. Krtek never changes Mullvad's table. `krtek-setup reset-firewall`, and with it the removal
+of the package, only removes Krtek's, so it does not need to know whose rules are in place. On
+Windows the firewall names are still Mullvad's.
+
+If both nftables tables exist, traffic has to be allowed by both. Either app can leave its rules in place when
+it stops, for example in Lockdown mode, and then the other one stays offline too. Nothing leaks, but
+the rules have to be removed by the app they belong to:
+
+- Mullvad's rules: turn off its Lockdown mode before stopping it, as the app's explanation says.
+  `krtek-daemon` logs a warning if it finds the table `mullvad` when it starts.
+- Krtek's rules: turn off its Lockdown mode before stopping it, or run
+  `sudo /opt/Krtek/resources/krtek-setup reset-firewall`. This is also the way out if Mullvad was
+  started in between, so that `krtek-daemon` steps back and can't remove the rules itself.
+
+On macOS, Krtek's rules are in their own `pf` anchor, `krtek`, and removing Krtek leaves the rules in
+Mullvad's anchor `mullvad` alone. Apart from that, running next to Mullvad is **unfinished and
+untested** there. Krtek does not check for a running Mullvad, and two anchors do not add up like two
+nftables tables:
+
+- `pf` stops at the first matching `quick` rule. The rules of both apps are `quick`, and end with one
+  that blocks everything else. So only the anchor which comes first in the main ruleset decides, and
+  the other one has no effect. A new anchor is added after the existing ones, so the app which was
+  first to set rules wins, until it removes its anchor.
+- Traffic which Mullvad would block can therefore get out, if Krtek's anchor comes first and allows
+  it, and the other way around. Lockdown mode of the second app does not protect.
+- Turning `pf` on and off, and its connection states, are shared. If `pf` was off when Krtek first
+  set rules, Krtek turns it off again when it removes them, also if Mullvad needs it by then. Krtek
+  also drops connection states that do not fit its own rules, including Mullvad's.
+
 ### Android
 
 Krtek's logical Android identity uses the fixed private IPv4 address `172.27.1.1/32`
@@ -365,6 +448,19 @@ Eligible Local rules still take precedence.
 Import reviews public metadata and selected ranges before saving the tunnel off;
 imported DNS values do not change split DNS. Split DNS uses direct Local or the
 selected Home attempt, never both, and a failed Home lookup does not fall back.
+
+Android can take the interface away at any time. While Mullvad is off, the daemon
+owns that loss: revocation and the vanished VPN network are reports of the same
+one. It sets the interface up again after a pause that grows with every further
+loss or failure, and earlier when something changes that can help. The pause gives
+another VPN app that was just approved the time to connect. Another app's VPN is
+only ended when the user connects or switches something on. Before every other
+set-up the daemon reads whether another VPN is active and whether the permission
+exists, without `VpnService.prepare()`, which would claim the VPN. Until the ranges
+are held again, the Local status names the reason, also for WireGuard ranges.
+An interface that is missing for more than a few seconds counts as well, even if no
+error was reported, and also while Mullvad connects or is in its error state. Then
+Mullvad alone sets it up; the daemon only reports.
 
 Descriptor MTU and exposed-family configuration belong to the checked sink epoch,
 not the immutable logical session. Necessary sink handovers retain eligible Local
