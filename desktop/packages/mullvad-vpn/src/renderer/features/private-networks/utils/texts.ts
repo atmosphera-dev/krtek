@@ -252,6 +252,7 @@ export function wireGuardStatusText(
   tunnel: WireGuardTunnel,
   status: WireGuardStatus | undefined,
   now: number,
+  observesNetworks = true,
 ): string {
   if (!tunnel.enabled) {
     return messages.pgettext('wireguard-tunnel-feature', 'Off');
@@ -261,6 +262,14 @@ export function wireGuardStatusText(
       return handshakeText(now - status.state.lastHandshake);
     case 'paused':
       return pausedText(status.state.reason, status.network);
+    case 'waiting-for-network':
+      return observesNetworks
+        ? stateText(status.state)
+        : // New wording.
+          messages.pgettext(
+            'wireguard-tunnel-feature',
+            'Waiting. Conditions are not available yet.',
+          );
     default:
       return stateText(status?.state);
   }
