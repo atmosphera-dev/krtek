@@ -14,6 +14,7 @@ mod pause;
 mod phase;
 mod ranges;
 mod status;
+mod table;
 pub mod tools;
 mod wireguard_status;
 
@@ -30,3 +31,4 @@ pub use intent::{IntentChange, WireGuardIntent, WireGuardTarget};
 pub use phase::TunnelPhase;
 pub use ranges::{needs_policy_observation, private_capture_routes};
 pub use status::{OwnerState, availability, publish_status};
+pub use table::{Live, Ranges};
