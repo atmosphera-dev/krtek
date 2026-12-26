@@ -411,9 +411,9 @@ test.describe('WireGuard', () => {
 
       await button('Edit').click();
       await expect(field('Routed range')).toHaveCount(2);
-      await expect(page.getByText(`${text}.`)).toHaveCount(1);
+      await expect(page.getByText(`${text}: 192.168.7.0/24`)).toHaveCount(1);
       await field('Routed range').nth(1).fill('10.8.7.0/24');
-      await expect(page.getByText(`${text}.`)).toHaveCount(0);
+      await expect(page.getByText(text)).toHaveCount(0);
     });
 
     test('Should show in green that it is paused', async () => {

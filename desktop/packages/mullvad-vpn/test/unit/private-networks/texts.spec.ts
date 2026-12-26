@@ -100,13 +100,13 @@ describe('WireGuard texts', () => {
   });
 
   it('should name the ranges that are only blocked', () => {
-    const peerAllowedIps = ['192.168.0.0/16'];
-    const text = (routedPrefixes: string[]) =>
-      blockedRangesText({ ...tunnel, peerAllowedIps, routedPrefixes });
+    const text = (ranges: string[]) => blockedRangesText(ranges, ['192.168.0.0/16', 'fd60::/64']);
     expect(text(['192.168.50.0/24'])).toBeUndefined();
     expect(text(['192.168.50.0/24', '10.1.0.0/16', 'fd50::/64'])).toBe(
       'Not in the Allowed IPs of the tunnel, so only blocked: 10.1.0.0/16, fd50::/64',
     );
+    // 48 pieces are left of it.
+    expect(text(['fd60::/16'])).toMatch(/: (\S+, ){4}\.\.\.$/);
   });
 
   it('should name what it is paused on', () => {

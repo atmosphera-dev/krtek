@@ -1,9 +1,10 @@
 import {
-  cidrCovers,
+  Cidr,
   formatCidr,
   networkContaining,
   parseAddress,
   parseNetwork,
+  subtractCidrs,
 } from '../../../../shared/private-networks/cidr';
 import { ImportPreview, LocalNetworkAccess } from '../../../../shared/private-networks/types';
 
@@ -69,14 +70,20 @@ export function rangesProblem(
 }
 
 /**
- * The ranges that the tunnel can't carry, because the peer's allowed IPs leave them out. They are
- * blocked all the same.
+ * The parts of the ranges that the tunnel can't carry, because the peer's allowed IPs leave them
+ * out. They are blocked all the same.
  */
 export function rangesOutside(ranges: string[], allowedIps: string[]): string[] {
-  const allowed = allowedIps.map(parseNetwork).filter((parsed) => parsed.type === 'cidr');
-  return ranges.filter((range) => {
+  const allowed = parseNetworks(allowedIps);
+  return parseNetworks(ranges)
+    .flatMap((range) => subtractCidrs(range, allowed))
+    .map(formatCidr);
+}
+
+function parseNetworks(ranges: string[]): Cidr[] {
+  return ranges.flatMap((range) => {
     const parsed = parseNetwork(range);
-    return parsed.type === 'cidr' && !allowed.some(({ cidr }) => cidrCovers(cidr, parsed.cidr));
+    return parsed.type === 'cidr' ? [parsed.cidr] : [];
   });
 }
 
