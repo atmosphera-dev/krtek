@@ -200,6 +200,7 @@ fn same_rule(a: &RuleMessage, b: &RuleMessage) -> bool {
             == (b.header.src_len, b.header.dst_len, b.header.tos)
         && inverted(a) == inverted(b)
         && table(a) == table(b)
+        && mark(a) == mark(b)
         && covers(a, b)
         && covers(b, a)
 }
@@ -215,15 +216,31 @@ fn table(rule: &RuleMessage) -> u32 {
         .unwrap_or(rule.header.table.into())
 }
 
-/// What the kernel adds to a rule when it lists it, without a meaning of its own. The table is
-/// compared separately.
+/// The mark and its mask. A rule without a mark is another one than a rule for the mark zero,
+/// which the kernel lists as a mask alone.
+fn mark(rule: &RuleMessage) -> Option<(u32, u32)> {
+    let (mut mark, mut mask) = (None, None);
+    for attribute in &rule.attributes {
+        match attribute {
+            RuleAttribute::FwMark(value) => mark = Some(*value),
+            RuleAttribute::FwMask(value) => mask = Some(*value),
+            _ => (),
+        }
+    }
+    let selects = mark.is_some() || mask.is_some_and(|mask| mask != 0);
+    selects.then(|| (mark.unwrap_or(0), mask.unwrap_or(u32::MAX)))
+}
+
+/// What the kernel adds to a rule when it lists it, without a meaning of its own. The table and
+/// the mark are compared separately.
 fn is_bookkeeping(attribute: &RuleAttribute) -> bool {
     matches!(
         attribute,
         RuleAttribute::Priority(_)
             | RuleAttribute::Table(_)
             | RuleAttribute::Protocol(_)
-            | RuleAttribute::FwMask(u32::MAX)
+            | RuleAttribute::FwMark(_)
+            | RuleAttribute::FwMask(_)
             | RuleAttribute::SuppressPrefixLen(u32::MAX)
             | RuleAttribute::SuppressIfGroup(u32::MAX)
             // Unknown to this version. A newer kernel may list it with every rule.
@@ -363,6 +380,23 @@ mod test {
                 assert_eq!(same_rule(a, b), at == other, "{a:?} {b:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_rule_for_mark_zero_is_not_one_without_a_mark() {
+        let marked = |mark: &[RuleAttribute]| {
+            rule(
+                AddressFamily::Inet,
+                &[&[RuleAttribute::Table(HOME)], mark].concat(),
+            )
+        };
+        let zero = marked(&[RuleAttribute::FwMark(0)]);
+        // As the kernel lists it, and as it lists a rule without a mark.
+        let listed_zero = marked(&[RuleAttribute::FwMask(u32::MAX)]);
+        let unmarked = marked(&[RuleAttribute::FwMask(0)]);
+        assert!(same_rule(&zero, &listed_zero));
+        assert!(same_rule(&home(AddressFamily::Inet), &unmarked));
+        assert!(!same_rule(&home(AddressFamily::Inet), &listed_zero));
     }
 
     #[test]
