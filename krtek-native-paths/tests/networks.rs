@@ -6,7 +6,7 @@
 //! Wi-Fi needs simulated radios. That is tested with `examples/networks.rs`.
 #![cfg(target_os = "linux")]
 
-use krtek_native_paths::{InterfaceIndex, Networks, Transport, watch_networks};
+use krtek_native_paths::{Guard, InterfaceIndex, Networks, Transport, watch_networks};
 use std::{process::Command, time::Duration};
 use tokio::sync::watch::Receiver;
 
@@ -26,7 +26,7 @@ fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce(Receiver<Option<Networ
         .enable_all()
         .build()
         .unwrap();
-    runtime.block_on(async { test(watch_networks().unwrap()).await });
+    runtime.block_on(async { test(watch_networks(&Guard::default()).unwrap()).await });
 }
 
 /// A cable, plugged in. A virtual LAN counts as one, and the cable that carries it does not.

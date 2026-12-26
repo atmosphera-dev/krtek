@@ -100,6 +100,10 @@ fn mullvads_servers(
         }
         match path_to(system, server) {
             Some(Path::WireGuard) => return into_wireguard(system, server),
+            Some(Path::Local(local)) => {
+                let way = Way::Local(local.connection.interface);
+                return Some(Upstream { server, way });
+            }
             Some(Path::Blocked) => return None,
             None => (),
         }

@@ -3,12 +3,17 @@
 
 use super::*;
 use crate::private_paths::Forwarder;
+use nftnl::nftnl_sys as sys;
 use std::{
     ffi::CString,
     net::SocketAddr,
+    ptr::NonNull,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
-use talpid_types::net::openings::{CarrierOpening, Openings};
+use talpid_types::net::openings::{CarrierOpening, LocalOpening, LocalOpenings, Openings};
+
+/// What leaves for the ranges of the networks that this machine is on.
+const LOCAL_CHAIN_NAME: &CStr = c"private-local";
 
 /// The openings, shared between their owner and the firewall.
 ///
@@ -160,6 +165,9 @@ impl PolicyBatch<'_> {
             Some(carrier) => self.open_carrier(carrier),
             None => (),
         }
+        if !openings.local.ranges.is_empty() {
+            self.open_local(&openings.local);
+        }
     }
 
     /// As for Mullvad's own tunnel, but only answers may come in.
@@ -210,6 +218,58 @@ impl PolicyBatch<'_> {
         add_verdict(&mut in_rule, &Verdict::Accept);
         self.batch.add(&in_rule, nftnl::MsgType::Add);
     }
+
+    /// In a chain of its own, which is left again before a DNS query could be accepted.
+    fn open_local(&mut self, local: &LocalOpenings) {
+        let chain = Chain::new(LOCAL_CHAIN_NAME, self.out_chain.get_table());
+        self.batch.add(&chain, nftnl::MsgType::Add);
+        for protocol in [TransportProtocol::Udp, TransportProtocol::Tcp] {
+            let mut rule = Rule::new(&chain);
+            if local.dns_fwmark != 0 {
+                rule.add_expr(&nft_expr!(meta mark));
+                rule.add_expr(&nft_expr!(cmp != local.dns_fwmark));
+            }
+            check_port(&mut rule, protocol, End::Dst, 53);
+            add_verdict(&mut rule, &Verdict::Return);
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+        for LocalOpening { interface, range } in &local.ranges {
+            let mut rule = Rule::new(&chain);
+            rule.add_expr(&nft_expr!(meta oif));
+            rule.add_expr(&nft_expr!(cmp == *interface));
+            check_net(&mut rule, End::Dst, *range);
+            add_verdict(&mut rule, &Verdict::Accept);
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+        for base in [&self.out_chain, &self.forward_chain] {
+            let mut rule = Rule::new(base);
+            let chain = LOCAL_CHAIN_NAME.to_owned();
+            add_verdict(&mut rule, &Verdict::Jump { chain });
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+
+        for LocalOpening { interface, range } in &local.ranges {
+            for base in [&self.in_chain, &self.forward_chain] {
+                let mut rule = Rule::new(base);
+                rule.add_expr(&nft_expr!(meta iif));
+                rule.add_expr(&nft_expr!(cmp == *interface));
+                check_net(&mut rule, End::Src, *range);
+                check_ct_answer(&mut rule);
+                add_verdict(&mut rule, &Verdict::Accept);
+                self.batch.add(&rule, nftnl::MsgType::Add);
+
+                // A router on the way can have any address when it says that a packet was too big.
+                // Only about connections to the range: all others are Mullvad's business.
+                let mut rule = Rule::new(base);
+                rule.add_expr(&nft_expr!(meta iif));
+                rule.add_expr(&nft_expr!(cmp == *interface));
+                check_ct_error(&mut rule);
+                check_original_destination(&mut rule, *range);
+                add_verdict(&mut rule, &Verdict::Accept);
+                self.batch.add(&rule, nftnl::MsgType::Add);
+            }
+        }
+    }
 }
 
 fn server_endpoint(address: SocketAddr) -> Endpoint {
@@ -233,6 +293,62 @@ fn check_ct_answer(rule: &mut Rule<'_>) {
     rule.add_expr(&nft_expr!(cmp != 0u32));
 }
 
+/// Add `ct state related` to `rule`.
+fn check_ct_error(rule: &mut Rule<'_>) {
+    let related = expr::ct::States::RELATED.bits();
+    rule.add_expr(&nft_expr!(ct state));
+    rule.add_expr(&nft_expr!(bitwise mask related, xor 0u32));
+    rule.add_expr(&nft_expr!(cmp != 0u32));
+}
+
+/// The packet belongs to a connection that was opened to an address in `range`.
+fn check_original_destination(rule: &mut Rule<'_>, range: IpNetwork) {
+    rule.add_expr(&OriginalDestination {
+        is_ipv4: range.is_ipv4(),
+    });
+    match range {
+        IpNetwork::V4(_) => rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor 0u32)),
+        IpNetwork::V6(_) => {
+            rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor &[0u16; 8][..]));
+        }
+    }
+    rule.add_expr(&nft_expr!(cmp == range.ip()));
+}
+
+/// `ct original ip daddr` and `ct original ip6 daddr`, which nftnl has no expression for. A
+/// connection of the other family does not match.
+struct OriginalDestination {
+    is_ipv4: bool,
+}
+
+impl expr::Expression for OriginalDestination {
+    fn to_expr(&self, _rule: &Rule<'_>) -> NonNull<sys::nftnl_expr> {
+        /// Of `linux/netfilter/nf_tables.h`.
+        const DESTINATION_IPV4: u32 = 20;
+        const DESTINATION_IPV6: u32 = 22;
+        const ORIGINAL: u8 = 0;
+        let key = match self.is_ipv4 {
+            true => DESTINATION_IPV4,
+            false => DESTINATION_IPV6,
+        };
+        // SAFETY: The name ends with a zero. The expression is a new one, and these are attributes
+        // of its kind, with their types.
+        unsafe {
+            let expression = sys::nftnl_expr_alloc(c"ct".as_ptr());
+            let expression = NonNull::new(expression).expect("memory for a firewall rule");
+            let to = expression.as_ptr();
+            sys::nftnl_expr_set_u32(
+                to,
+                sys::NFTNL_EXPR_CT_DREG as u16,
+                sys::libc::NFT_REG_1 as u32,
+            );
+            sys::nftnl_expr_set_u32(to, sys::NFTNL_EXPR_CT_KEY as u16, key);
+            sys::nftnl_expr_set_u8(to, sys::NFTNL_EXPR_CT_DIR as u16, ORIGINAL);
+            expression
+        }
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::{super::policy_test::describe, *};
@@ -249,6 +365,7 @@ mod test {
                 endpoint: SERVER.into(),
                 fwmark: FWMARK,
             }),
+            local: LocalOpenings::default(),
         }
     }
 
@@ -352,7 +469,7 @@ mod test {
             assert_eq!(exact_interface(name), None);
             let openings = Openings {
                 tunnel_interface: Some(name.to_owned()),
-                carrier: None,
+                ..Openings::default()
             };
             let [policy, _] = policies();
             assert_eq!(
@@ -366,17 +483,50 @@ mod test {
     #[test]
     fn a_carrier_needs_a_mark() {
         let unmarked = Openings {
-            tunnel_interface: None,
             carrier: direct().carrier.map(|carrier| CarrierOpening {
                 fwmark: 0,
                 ..carrier
             }),
+            ..Openings::default()
         };
         let [policy, _] = policies();
         assert_eq!(
             lines(&policy, &unmarked),
             lines(&policy, &Openings::default())
         );
+    }
+
+    fn local() -> Openings {
+        let range = |range: &str| LocalOpening {
+            interface: 3,
+            range: range.parse().unwrap(),
+        };
+        Openings {
+            local: LocalOpenings {
+                ranges: vec![range("192.168.1.0/24"), range("fd01:0:1::/64")],
+                dns_fwmark: 0x6b74,
+            },
+            ..Openings::default()
+        }
+    }
+
+    #[test]
+    fn local_ranges_are_open_but_for_dns() {
+        for policy in policies() {
+            let without = lines(&policy, &Openings::default());
+            let mut with = lines(&policy, &local());
+            // The chain, before every rule. Then what is in it, and the ways into it and back.
+            let at = without.iter().position(|line| line.starts_with("add rule"));
+            let added: Vec<_> = with.drain(at.unwrap()..at.unwrap() + 15).collect();
+            assert_eq!(with, without);
+            insta::assert_snapshot!("local_rules", added.join("\n"));
+        }
+    }
+
+    #[test]
+    fn debug_output_does_not_tell_local_ranges() {
+        let text = format!("{:?}", local());
+        assert!(!text.contains("192.168") && !text.contains("fd01"));
     }
 
     /// Port 53, in the lines of the rules for TCP and UDP.

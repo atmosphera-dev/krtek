@@ -140,7 +140,12 @@ fn captured_lane(
         Some(Path::WireGuard) if !matches!(ways.ranges, Applied::Failed(_)) => {
             return PingLane::WireGuard;
         }
-        Some(Path::WireGuard | Path::Blocked) => return PingLane::Blocked(blocked()),
+        Some(Path::Local(_)) if !matches!(ways.ranges, Applied::Failed(_)) => {
+            return PingLane::Local;
+        }
+        Some(Path::WireGuard | Path::Local(_) | Path::Blocked) => {
+            return PingLane::Blocked(blocked());
+        }
         None => (),
     }
     let Some(interface) = interface.filter(|_| !destination.is_loopback()) else {

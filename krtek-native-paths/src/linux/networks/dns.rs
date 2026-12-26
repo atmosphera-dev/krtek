@@ -91,6 +91,9 @@ mod tests {
             routes: vec![],
             wifi: None,
             dns_servers: vec!["192.0.2.1".parse().unwrap()],
+            wifi_below: None,
+            carrier_losses: None,
+            count: None,
         }
     }
 

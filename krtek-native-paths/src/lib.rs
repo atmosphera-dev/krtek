@@ -16,13 +16,15 @@ mod plan;
 pub use dns::{Asker, DnsPlan, Upstream, Way};
 #[cfg(target_os = "linux")]
 pub use linux::{
-    DnsForwarder, Error, HookError, NativePaths, Result, Status, ask, boot_block, clear,
-    interface_for, restore_dns, watch_networks,
+    DnsForwarder, Error, Guard, HookError, LocalGuard, NativePaths, Result, Status, ask,
+    boot_block, clear, interface_for, restore_dns, watch_networks,
 };
 pub use networks::{
-    BootTime, InterfaceIndex, MacAddress, Network, Networks, Route, Transport, WifiConnection,
+    BootTime, Confirmed, Connection, InterfaceIndex, MacAddress, Network, Networks, Route,
+    Transport, WifiConnection,
 };
 pub use plan::{
-    AppGroup, Carrier, DnsRedirect, ExcludedApps, MullvadState, Path, PlanError, SystemPlan, Tunnel,
+    AppGroup, Carrier, DnsRedirect, ExcludedApps, LocalPath, MullvadState, Path, PlanError,
+    SystemPlan, Tunnel,
 };
-pub use talpid_types::net::openings::{CarrierOpening, Openings};
+pub use talpid_types::net::openings::{CarrierOpening, LocalOpening, LocalOpenings, Openings};
