@@ -2,6 +2,7 @@
 
 mod dns;
 mod firewall;
+mod lookup;
 mod neighbours;
 mod netlink;
 mod networks;
@@ -16,6 +17,7 @@ pub use dns::{DnsForwarder, ask, restore_dns};
 use firewall::Firewall;
 use futures::FutureExt;
 use ipnetwork::IpNetwork;
+pub use lookup::interface_for;
 use netlink_packet_route::rule::RuleMessage;
 pub use networks::watch_networks;
 use permissions::Permissions;

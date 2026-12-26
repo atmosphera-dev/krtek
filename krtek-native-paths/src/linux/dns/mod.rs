@@ -6,7 +6,7 @@ mod upstream;
 
 use super::{Error, Result, nft};
 use crate::{
-    dns::{DNS_PORT, DnsPlan, Upstream},
+    dns::{Asker, DNS_PORT, DnsPlan, Upstream},
     names::{DNS_ADDRESS, DNS_REDIRECT_PORT},
 };
 use hickory_proto::op::{DnsResponse, Message};
@@ -31,13 +31,14 @@ pub fn restore_dns() -> Result<()> {
 /// Send one question to a server on its way, past the forwarder and its plan. Nothing is tried
 /// again. The caller limits the time.
 ///
-/// What the firewall permits to the forwarder is permitted to this too, and nothing else.
+/// What the firewall permits to `asker` is permitted to this too, and nothing else.
 pub async fn ask(
+    asker: Asker,
     upstream: &Upstream,
     protocol: Protocol,
     question: Message,
 ) -> std::result::Result<DnsResponse, ExchangeError> {
-    let (sockets, server) = server::connect(upstream);
+    let (sockets, server) = server::connect_as(asker, upstream);
     exchange(sockets, server, protocol, question).await
 }
 

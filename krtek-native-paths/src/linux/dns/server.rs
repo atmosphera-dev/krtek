@@ -1,7 +1,7 @@
 //! The sockets that apps ask.
 
 use super::upstream::Sockets;
-use crate::dns::{DnsPlan, Upstream, answer};
+use crate::dns::{Asker, DnsPlan, Upstream, answer};
 use futures::StreamExt;
 use hickory_net::{runtime::iocompat::AsyncIoTokioAsStd, tcp, xfer::DnsStreamHandle};
 use hickory_proto::op::SerialMessage;
@@ -68,8 +68,13 @@ fn may_pass(error: &io::Error) -> bool {
     matches!(error.kind(), AddrInUse | AddrNotAvailable)
 }
 
-pub fn connect(upstream: &Upstream) -> (Sockets, SocketAddr) {
-    (Sockets(upstream.way.clone()), upstream.endpoint())
+fn connect(upstream: &Upstream) -> (Sockets, SocketAddr) {
+    connect_as(Asker::Forwarder, upstream)
+}
+
+pub fn connect_as(asker: Asker, upstream: &Upstream) -> (Sockets, SocketAddr) {
+    let way = upstream.way.clone();
+    (Sockets { way, asker }, upstream.endpoint())
 }
 
 async fn serve_udp(socket: UdpSocket, plan: watch::Receiver<DnsPlan>, limit: Arc<Semaphore>) {

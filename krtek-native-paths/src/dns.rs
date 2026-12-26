@@ -32,6 +32,15 @@ pub struct DnsPlan {
     pub other_servers: Vec<Upstream>,
 }
 
+/// Whose question the firewall sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asker {
+    /// The one that alone may ask while split DNS is on.
+    Forwarder,
+    /// Any program.
+    App,
+}
+
 /// A DNS server, and the only way on which it may be asked.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Upstream {

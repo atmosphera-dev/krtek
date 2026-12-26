@@ -13,11 +13,11 @@ mod networks;
 mod plan;
 
 #[cfg(target_os = "linux")]
-pub use dns::{DnsPlan, Upstream, Way};
+pub use dns::{Asker, DnsPlan, Upstream, Way};
 #[cfg(target_os = "linux")]
 pub use linux::{
     DnsForwarder, Error, HookError, NativePaths, Result, Status, ask, boot_block, clear,
-    restore_dns, watch_networks,
+    interface_for, restore_dns, watch_networks,
 };
 pub use networks::{
     BootTime, InterfaceIndex, MacAddress, Network, Networks, Route, Transport, WifiConnection,
