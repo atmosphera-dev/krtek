@@ -1549,15 +1549,17 @@ impl<F: FrontendFactory> Delivery<F> {
         self.failed_establishment = None;
         self.handover_failed = false;
         let retry_allowed = external_retry && self.can_retry_release();
-        let healthy = self
-            .owner
-            .as_ref()
-            .is_some_and(|owner| owner.state() == OwnerState::Running);
+        // An owner reports a failed set-up before it has cleaned up and says so.
+        let healthy = self.owner_ready
+            && self
+                .owner
+                .as_ref()
+                .is_some_and(|owner| owner.state() == OwnerState::Running);
         let same = wanted
             .as_ref()
             .zip(self.applied.as_ref())
             .is_some_and(|(a, b)| a.same_capture(b));
-        if healthy && self.owner_ready {
+        if healthy {
             let compatible = wanted
                 .as_ref()
                 .zip(self.applied.as_ref())

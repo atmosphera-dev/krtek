@@ -136,6 +136,26 @@ async fn a_set_up_that_times_out_is_reported_and_repeated() {
     }
 }
 
+/// The owner says that it is not ready before its state changes.
+#[tokio::test(start_paused = true)]
+async fn a_set_up_that_failed_late_can_be_repeated_at_once() {
+    let policy = policy();
+    let control = Arc::new(Control::default());
+    let mut runtime = make_runtime(None, control.clone());
+    control.hold_ready.store(true, SeqCst);
+    runtime.update(&policy, OFF.0, OFF.1).await;
+    control.fail_ready.store(true, SeqCst);
+    control.hold_ready.store(false, SeqCst);
+    run(&mut runtime, &policy, Duration::from_millis(1)).await;
+    assert_eq!(control.starts.load(SeqCst), 1);
+    control.fail_ready.store(false, SeqCst);
+    runtime.update(&policy, OFF.0, OFF.1).await;
+    assert_eq!(control.starts.load(SeqCst), 2);
+    run(&mut runtime, &policy, Duration::from_millis(1)).await;
+    assert_eq!(runtime.status().unprotected, None);
+    runtime.shutdown().await.unwrap();
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_set_up_without_any_answer_is_reported_until_it_comes() {
     let policy = wireguard_only_policy(true);
