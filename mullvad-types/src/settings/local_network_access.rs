@@ -326,6 +326,39 @@ impl LocalNetworkAccess {
             .flat_map(|tunnel| tunnel.routed_prefixes.iter().copied())
             .filter(|route| route.prefix() != 0 && route.ip() == route.network())
     }
+
+    /// Canonical default routes (`0.0.0.0/0`, `::/0`) claimed by enabled custom
+    /// tunnels. Kept separate from [`Self::selected_home_routes`] so `/0` never
+    /// enters reserved address sets or blocks Local bypass grants.
+    pub fn selected_home_default_routes(&self) -> impl Iterator<Item = IpNetwork> + '_ {
+        self.home_tunnels
+            .iter()
+            .filter(|tunnel| tunnel.enabled)
+            .flat_map(|tunnel| tunnel.routed_prefixes.iter().copied())
+            .filter(|route| route.prefix() == 0 && route.ip() == route.network())
+    }
+
+    /// Longest-prefix match for `destination` across all configured custom
+    /// tunnels, considering only canonical prefixes (including `/0` defaults).
+    /// Ties (only possible on unvalidated policies read from disk) prefer the
+    /// earlier tunnel in `self.home_tunnels`.
+    pub fn match_home_route(
+        &self,
+        destination: IpAddr,
+    ) -> Option<(usize, &home_tunnel::HomeTunnel, IpNetwork)> {
+        let mut best: Option<(usize, &home_tunnel::HomeTunnel, IpNetwork)> = None;
+        for (index, tunnel) in self.home_tunnels.iter().enumerate() {
+            for &route in &tunnel.routed_prefixes {
+                if route.ip() == route.network()
+                    && route.contains(destination)
+                    && best.is_none_or(|(_, _, current)| route.prefix() > current.prefix())
+                {
+                    best = Some((index, tunnel, route));
+                }
+            }
+        }
+        best
+    }
 }
 
 /// Physical link prefixes define broadcasts, not the policy's authorization CIDRs.

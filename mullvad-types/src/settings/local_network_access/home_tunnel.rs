@@ -258,11 +258,15 @@ pub fn evaluate_home_conditions(
     }
 }
 
+/// Maximum number of concurrent custom tunnels supported alongside Mullvad
+/// (matches `talpid_types::relay_flow::MAX_TARGETS - 1`).
+pub const MAX_HOME_TUNNELS: usize = 8;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum PolicyError {
-    #[error("only one Home tunnel is supported")]
+    #[error("too many custom tunnels configured (maximum {MAX_HOME_TUNNELS})")]
     TooManyTunnels,
-    #[error("Home route must be canonical and must not be a default route")]
+    #[error("Home route must be canonical")]
     InvalidRoute,
     #[error("Local and Home have an equal routed prefix")]
     LocalCollision,
@@ -270,29 +274,46 @@ pub enum PolicyError {
     CredentialOwnerRequired,
     #[error("Home tunnel conditions must be valid, unique and nonempty when enabled")]
     InvalidConditions,
+    #[error("duplicate custom tunnel identifier or credential reference")]
+    DuplicateTunnelId,
+    #[error("two custom tunnels share an equal routed prefix")]
+    TunnelRouteCollision,
 }
 
 pub(super) fn validate(
     tunnels: &[HomeTunnel],
     rules: &[LocalBypassRule],
 ) -> Result<(), PolicyError> {
-    if tunnels.len() > 1 {
+    if tunnels.len() > MAX_HOME_TUNNELS {
         return Err(PolicyError::TooManyTunnels);
     }
+    let mut ids = HashSet::with_capacity(tunnels.len());
+    let mut secret_refs = HashSet::with_capacity(tunnels.len());
+    let mut claimed_routes = HashSet::new();
     for tunnel in tunnels {
+        if !ids.insert(tunnel.id) || !secret_refs.insert(tunnel.secret_ref) {
+            return Err(PolicyError::DuplicateTunnelId);
+        }
         if !tunnel.conditions.valid() {
             return Err(PolicyError::InvalidConditions);
         }
-        for route in &tunnel.routed_prefixes {
-            if route.ip() != route.network() || route.prefix() == 0 {
+        let mut per_tunnel = HashSet::with_capacity(tunnel.routed_prefixes.len());
+        for &route in &tunnel.routed_prefixes {
+            if route.ip() != route.network() {
                 return Err(PolicyError::InvalidRoute);
             }
             if rules
                 .iter()
                 .flat_map(|rule| &rule.cidrs)
-                .any(|local| local.network() == *route)
+                .any(|local| local.network() == route)
             {
                 return Err(PolicyError::LocalCollision);
+            }
+            per_tunnel.insert(route);
+        }
+        for route in per_tunnel {
+            if !claimed_routes.insert(route) {
+                return Err(PolicyError::TunnelRouteCollision);
             }
         }
     }
@@ -497,7 +518,7 @@ mod tests {
     }
 
     #[test]
-    fn only_app_routes_collide_and_route_defaults_are_rejected() {
+    fn multi_tunnel_routes_allow_defaults_and_reject_collisions_and_excess() {
         let mut policy = LocalNetworkAccess {
             home_tunnels: vec![profile()],
             rules: vec![LocalBypassRule {
@@ -512,10 +533,52 @@ mod tests {
         assert_eq!(policy.normalize(), Err(PolicyError::LocalCollision.into()));
         policy.home_tunnels[0].routed_prefixes = vec!["fd00:1234::/80".parse().unwrap()];
         assert!(policy.normalize().is_ok());
-        policy.home_tunnels[0].routed_prefixes = vec!["::/0".parse().unwrap()];
+        // Non-canonical prefixes are still rejected.
+        policy.home_tunnels[0].routed_prefixes = vec!["fd00:1234::1/80".parse().unwrap()];
         assert_eq!(policy.normalize(), Err(PolicyError::InvalidRoute.into()));
-        let other = profile();
-        policy.home_tunnels.push(other);
+        // Canonical default routes (/0) are accepted for selectable default exit ownership.
+        policy.home_tunnels[0].routed_prefixes =
+            vec!["0.0.0.0/0".parse().unwrap(), "::/0".parse().unwrap()];
+        assert!(policy.normalize().is_ok());
+
+        // Duplicate tunnel IDs or secret_refs are rejected.
+        let mut dup = profile();
+        dup.id = policy.home_tunnels[0].id;
+        dup.routed_prefixes = vec!["10.20.0.0/16".parse().unwrap()];
+        policy.home_tunnels.push(dup);
+        assert_eq!(
+            policy.normalize(),
+            Err(PolicyError::DuplicateTunnelId.into())
+        );
+        policy.home_tunnels.pop();
+
+        // A second tunnel with a narrower specific prefix coexists with a /0 default tunnel.
+        let mut second = profile();
+        second.routed_prefixes = vec!["10.20.0.0/16".parse().unwrap()];
+        policy.home_tunnels.push(second);
+        assert!(policy.normalize().is_ok());
+
+        // Two tunnels claiming the same exact prefix (including /0) collide.
+        policy.home_tunnels[1]
+            .routed_prefixes
+            .push("0.0.0.0/0".parse().unwrap());
+        assert_eq!(
+            policy.normalize(),
+            Err(PolicyError::TunnelRouteCollision.into())
+        );
+        policy.home_tunnels[1].routed_prefixes.pop();
+
+        // Up to MAX_HOME_TUNNELS succeed; MAX_HOME_TUNNELS + 1 fails with TooManyTunnels.
+        policy.home_tunnels.clear();
+        for idx in 0..MAX_HOME_TUNNELS {
+            let mut tunnel = profile();
+            tunnel.routed_prefixes = vec![format!("10.{idx}.0.0/16").parse().unwrap()];
+            policy.home_tunnels.push(tunnel);
+        }
+        assert!(policy.normalize().is_ok());
+        let mut extra = profile();
+        extra.routed_prefixes = vec!["10.99.0.0/16".parse().unwrap()];
+        policy.home_tunnels.push(extra);
         assert_eq!(policy.normalize(), Err(PolicyError::TooManyTunnels.into()));
     }
 }

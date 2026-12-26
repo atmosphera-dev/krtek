@@ -758,3 +758,146 @@ async fn home_admission_ipv4_mullvad_does_not_accept_projected_ipv6() {
     home.control.detach();
     h.close().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn multi_tunnel_concurrent_default_and_specific_custom_tunnels_route_independently() {
+    use talpid_types::relay_flow::RelayTargetId;
+
+    let mut policy = home_only_policy();
+    // Tunnel 0: /0 default exit (e.g. AmneziaWG).
+    policy.home_tunnels[0].id = uuid::Uuid::from_u128(100);
+    policy.home_tunnels[0].secret_ref = uuid::Uuid::from_u128(101);
+    policy.home_tunnels[0].routed_prefixes = vec!["0.0.0.0/0".parse().unwrap()];
+    // Tunnel 1: specific LAN tunnel (e.g. Custom WireGuard).
+    let mut lan = policy.home_tunnels[0].clone();
+    lan.id = uuid::Uuid::from_u128(200);
+    lan.secret_ref = uuid::Uuid::from_u128(201);
+    lan.routed_prefixes = vec!["10.20.0.0/16".parse().unwrap()];
+    lan.addresses = vec!["10.0.4.2/32".parse().unwrap()];
+    policy.home_tunnels.push(lan);
+    assert!(policy.validate().is_ok());
+
+    let mut h = Handover::new(policy);
+    h.target = TargetState::Unsecured;
+    h.advance().await.unwrap();
+    h.settle_capture().await;
+
+    // Partial capture advertises both 0.0.0.0/0 (enabled default) and 10.20.0.0/16.
+    let partial = h.platform.partial.lock().unwrap().clone().unwrap();
+    assert!(partial.routes.iter().any(|r| r == "0.0.0.0/0"));
+    assert!(partial.routes.iter().any(|r| r == "10.20.0.0/16"));
+
+    let broker = h.runtime.broker();
+    let target_default = RelayTargetId::HOME;
+    let target_lan = RelayTargetId::auxiliary_slot(1).unwrap();
+    let mut default_pair = broker
+        .acquire_independent(
+            broker.home_admission().unwrap(),
+            target_default,
+            RelaySources {
+                ipv4: Some("10.0.3.2".parse().unwrap()),
+                ipv6: None,
+            },
+            1280,
+        )
+        .unwrap();
+    default_pair.control.activate().unwrap();
+    let mut lan_pair = broker
+        .acquire_independent(
+            broker.home_admission().unwrap(),
+            target_lan,
+            RelaySources {
+                ipv4: Some("10.0.4.2".parse().unwrap()),
+                ipv6: None,
+            },
+            1280,
+        )
+        .unwrap();
+    lan_pair.control.activate().unwrap();
+
+    let sender = peer(&h);
+    let internet = packet_to("198.51.100.7:443".parse().unwrap(), 49001, b"to-amnezia");
+    let office = packet_to("10.20.1.5:8080".parse().unwrap(), 49002, b"to-custom-wg");
+    sender.send(&internet).unwrap();
+    sender.send(&office).unwrap();
+    delivered(&mut default_pair, &internet).await;
+    delivered(&mut lan_pair, &office).await;
+
+    // Connect Mullvad (with Tunnel 0 disabled during Mullvad's 1.1.1.1 probe, then re-enabled):
+    // verify enabled /0 custom tunnel takes default traffic even with Mullvad connected,
+    // fails closed when detached while enabled, and falls back to Mullvad when disabled.
+    default_pair.control.detach();
+    lan_pair.control.detach();
+    h.policy.home_tunnels[0].enabled = false;
+    h.advance().await.unwrap();
+
+    h.target = TargetState::Secured;
+    h.continuation.connect();
+    assert_eq!(h.advance().await.unwrap(), Some("Connect"));
+    h.observe(TunnelPhase::Connecting);
+    h.connect_endpoint().await;
+
+    h.policy.home_tunnels[0].enabled = true;
+    h.advance().await.unwrap();
+
+    let mut default_pair = broker
+        .acquire_independent(
+            broker.home_admission().unwrap(),
+            target_default,
+            RelaySources {
+                ipv4: Some("10.0.3.2".parse().unwrap()),
+                ipv6: None,
+            },
+            1280,
+        )
+        .unwrap();
+    default_pair.control.activate().unwrap();
+    let mut lan_pair = broker
+        .acquire_independent(
+            broker.home_admission().unwrap(),
+            target_lan,
+            RelaySources {
+                ipv4: Some("10.0.4.2".parse().unwrap()),
+                ipv6: None,
+            },
+            1280,
+        )
+        .unwrap();
+    lan_pair.control.activate().unwrap();
+
+    let sender = peer(&h);
+    sender.send(&internet).unwrap();
+    sender.send(&office).unwrap();
+    delivered(&mut default_pair, &internet).await;
+    delivered(&mut lan_pair, &office).await;
+
+    // Detaching Tunnel 0 while enabled fails closed (never leaks to Mullvad),
+    // while Tunnel 1 continues delivering LAN packets.
+    default_pair.control.detach();
+    let while_down = packet_to("198.51.100.7:443".parse().unwrap(), 49004, b"fail-closed");
+    sender.send(&while_down).unwrap();
+    sender.send(&office).unwrap();
+    delivered(&mut lan_pair, &office).await;
+    assert!(
+        h.transport
+            .as_mut()
+            .unwrap()
+            .receive
+            .recv()
+            .now_or_never()
+            .is_none(),
+        "detached enabled /0 tunnel must fail closed, never leak to Mullvad"
+    );
+
+    // Disable Tunnel 0 -> internet traffic falls back to Mullvad, Tunnel 1 stays on LAN.
+    h.policy.home_tunnels[0].enabled = false;
+    h.advance().await.unwrap();
+    let after_disable = packet_to("198.51.100.8:443".parse().unwrap(), 49003, b"to-mullvad");
+    sender.send(&after_disable).unwrap();
+    sender.send(&office).unwrap();
+    delivered(h.transport.as_mut().unwrap(), &after_disable).await;
+    delivered(&mut lan_pair, &office).await;
+
+    lan_pair.control.detach();
+    h.close().await;
+}

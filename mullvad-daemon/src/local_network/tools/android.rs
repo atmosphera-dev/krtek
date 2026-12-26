@@ -53,17 +53,17 @@ impl LocalNetworkRuntime {
         let applied = self.delivery.applied_config();
         let physical = probe_physical(resolver);
         let mut route = self.ping_capture_lane(destination, applied.as_ref(), resolver, policy);
-        let home_range = policy
-            .selected_home_routes()
-            .filter(|range| range.contains(destination))
-            .max_by_key(|range| range.prefix());
-        if let Some(range) = home_range
+        let matched_home = policy.match_home_route(destination);
+        let home_range = matched_home.map(|(_, _, range)| range);
+        if let Some((_, tunnel, range)) = matched_home
             && route == PingLane::Unknown
             && !carrier.capture_ready
         {
             route = PingLane::Blocked(home_block_reason(
-                policy,
-                self.home_policy.sample_status(&self.broker).0.state,
+                Some(tunnel),
+                self.home_policy
+                    .sample_status_for(tunnel.id, &self.broker)
+                    .map_or(HomeTunnelState::Inactive, |status| status.state),
             ));
             let mut info = classify_ping_route(route);
             info.range = Some(range.to_string());
@@ -109,7 +109,10 @@ impl LocalNetworkRuntime {
                 .filter(|_| rules.next().is_none())
                 .map(|rule| rule.name.clone());
         }
-        if route == PingLane::Mullvad || route == PingLane::WireGuard && nested_home(policy) {
+        if route == PingLane::Mullvad
+            || route == PingLane::WireGuard
+                && matched_home.is_some_and(|(_, tunnel, _)| tunnel.route_through_mullvad)
+        {
             result.relay = relay_label(state);
         }
         result
@@ -155,17 +158,25 @@ impl LocalNetworkRuntime {
             .capture_destination(source, destination)
         {
             CaptureDisposition::Local => PingLane::Local,
-            CaptureDisposition::Tunnel(RelayTargetId::HOME) => PingLane::WireGuard,
+            CaptureDisposition::Tunnel(target) if target != RelayTargetId::MULLVAD => {
+                PingLane::WireGuard
+            }
             CaptureDisposition::Tunnel(RelayTargetId::MULLVAD)
                 if config.router_config().is_some()
                     && mullvad_admission(&self.broker).is_some() =>
             {
                 PingLane::Mullvad
             }
-            CaptureDisposition::Drop(_) => PingLane::Blocked(home_block_reason(
-                policy,
-                self.home_policy.sample_status(&self.broker).0.state,
-            )),
+            CaptureDisposition::Drop(_) => {
+                let matched = policy.match_home_route(destination).map(|(_, tunnel, _)| tunnel);
+                let status = matched
+                    .and_then(|tunnel| self.home_policy.sample_status_for(tunnel.id, &self.broker))
+                    .map_or_else(
+                        || self.home_policy.sample_status(&self.broker).0.state,
+                        |status| status.state,
+                    );
+                PingLane::Blocked(home_block_reason(matched, status))
+            }
             _ => PingLane::Unknown,
         }
     }
@@ -430,8 +441,11 @@ fn ordinary_lane(
     }
 }
 
-fn home_block_reason(policy: &LocalNetworkAccess, state: HomeTunnelState) -> BlockReason {
-    if !policy.home_tunnels.first().is_some_and(|home| home.enabled) {
+fn home_block_reason(
+    tunnel: Option<&mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel>,
+    state: HomeTunnelState,
+) -> BlockReason {
+    if !tunnel.is_some_and(|home| home.enabled) {
         BlockReason::WireguardOff
     } else if state == HomeTunnelState::WaitingForMullvad {
         BlockReason::WaitingForMullvad
@@ -441,10 +455,22 @@ fn home_block_reason(policy: &LocalNetworkAccess, state: HomeTunnelState) -> Blo
 }
 
 fn nested_home(policy: &LocalNetworkAccess) -> bool {
-    policy
-        .home_tunnels
-        .first()
-        .is_some_and(|home| home.route_through_mullvad)
+    let profile_id = policy
+        .split_dns
+        .tunnel_association()
+        .and_then(|association| association.profile_id);
+    if let Some(id) = profile_id {
+        policy
+            .home_tunnels
+            .iter()
+            .find(|home| home.id == id)
+            .is_some_and(|home| home.route_through_mullvad)
+    } else {
+        policy
+            .home_tunnels
+            .first()
+            .is_some_and(|home| home.route_through_mullvad)
+    }
 }
 
 fn relay_label(state: &TunnelState) -> Option<String> {

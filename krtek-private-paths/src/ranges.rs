@@ -15,6 +15,18 @@ pub fn private_capture_routes(policy: &LocalNetworkAccess) -> Vec<IpNetwork> {
     routes
 }
 
+/// App-facing coverage for Partial capture (when Mullvad is disconnected).
+/// Extends [`private_capture_routes`] with any canonical `/0` default routes
+/// owned by enabled custom tunnels so default-exit custom tunnels work even
+/// without Mullvad connected.
+pub fn partial_capture_routes(policy: &LocalNetworkAccess) -> Vec<IpNetwork> {
+    let mut routes = private_capture_routes(policy);
+    routes.extend(policy.selected_home_default_routes());
+    routes.sort_unstable_by_key(|route| (route.network(), route.prefix()));
+    routes.dedup();
+    routes
+}
+
 /// Does the policy need to know about networks and Wi-Fi at all?
 pub fn needs_policy_observation(policy: &LocalNetworkAccess) -> bool {
     policy.split_dns.enabled

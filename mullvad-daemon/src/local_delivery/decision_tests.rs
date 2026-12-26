@@ -251,3 +251,93 @@ fn capture_destination_without_a_capture() {
         );
     }
 }
+
+#[test]
+fn multi_tunnel_lpm_and_default_route_ownership() {
+    let target_default = RelayTargetId::HOME;
+    let target_lan = RelayTargetId::auxiliary_slot(1).unwrap();
+    let mut policy = decision_policy(true, true, true);
+    // Tunnel 0: /0 default exit (e.g. AmneziaWG).
+    policy.home_tunnels[0].id = uuid::Uuid::from_u128(10);
+    policy.home_tunnels[0].secret_ref = uuid::Uuid::from_u128(11);
+    policy.home_tunnels[0].routed_prefixes = vec!["0.0.0.0/0".parse().unwrap()];
+    // Tunnel 1: specific LAN range (e.g. Custom WireGuard).
+    let mut lan = policy.home_tunnels[0].clone();
+    lan.id = uuid::Uuid::from_u128(20);
+    lan.secret_ref = uuid::Uuid::from_u128(21);
+    lan.routed_prefixes = vec!["10.20.0.0/16".parse().unwrap()];
+    policy.home_tunnels.push(lan);
+    assert!(policy.validate().is_ok());
+
+    let broker = broker();
+    let sources = RelaySources {
+        ipv4: Some(ROUTER_IPV4),
+        ipv6: Some(ROUTER_IPV6),
+    };
+    let _lease = broker.open_capture(None).unwrap();
+    _lease.bind_partial_identity("tun7", sources, 1280).unwrap();
+    let default_pair = broker
+        .acquire_independent(
+            broker.home_admission().unwrap(),
+            target_default,
+            sources,
+            1280,
+        )
+        .unwrap();
+    default_pair.control.activate().unwrap();
+    let lan_pair = broker
+        .acquire_independent(broker.home_admission().unwrap(), target_lan, sources, 1280)
+        .unwrap();
+    lan_pair.control.activate().unwrap();
+
+    let authority = DeliveryAuthority::new(&policy, Arc::new(|_, _| Ok(())));
+    authority.install(CaptureAuthority::new(
+        vec![ROUTER_IPV4.into(), ROUTER_IPV6.into()],
+        Some(broker.clone()),
+        vec!["10.64.0.1/32".parse().unwrap()],
+    ));
+    authority.update(&policy, Some(observation()));
+    let decide = |ip: &str| authority.capture_destination(ROUTER_IPV4.into(), ip.parse().unwrap());
+
+    // Reserved Mullvad address still goes to Mullvad.
+    assert_eq!(decide("10.64.0.1"), MULLVAD);
+    // Eligible Local rule still wins over /0 default custom tunnel.
+    assert_eq!(decide("10.0.2.2"), LOCAL);
+    // Specific LAN prefix goes to tunnel 1 (LPM beats /0).
+    assert_eq!(decide("10.20.5.9"), CaptureDisposition::Tunnel(target_lan));
+    // General internet goes to tunnel 0 (/0 default owner).
+    assert_eq!(decide("1.1.1.1"), CaptureDisposition::Tunnel(target_default));
+
+    // Detaching tunnel 0 while enabled fails closed (never leaks to Mullvad),
+    // while tunnel 1 keeps routing its specific prefix.
+    default_pair.control.detach();
+    assert_eq!(decide("1.1.1.1"), BLOCKED);
+    assert_eq!(decide("10.20.5.9"), CaptureDisposition::Tunnel(target_lan));
+
+    // Disabling tunnel 0 lets default traffic fall back to Mullvad,
+    // while tunnel 1 stays unaffected.
+    policy.home_tunnels[0].enabled = false;
+    authority.update(&policy, Some(observation()));
+    assert_eq!(decide("1.1.1.1"), MULLVAD);
+    assert_eq!(decide("10.20.5.9"), CaptureDisposition::Tunnel(target_lan));
+
+    // Detaching tunnel 1 fails closed for its specific prefix.
+    lan_pair.control.detach();
+    assert_eq!(decide("10.20.5.9"), BLOCKED);
+
+    // Explicit target-map updates from HomePolicyOwner override index fallback
+    // (preserving a running sibling's RelayTargetId slot when another tunnel is removed).
+    let target_slot5 = RelayTargetId::auxiliary_slot(5).unwrap();
+    let slot5_pair = broker
+        .acquire_independent(broker.home_admission().unwrap(), target_slot5, sources, 1280)
+        .unwrap();
+    slot5_pair.control.activate().unwrap();
+    let lan_id = policy.home_tunnels[1].id;
+    let mut only_lan = policy.clone();
+    only_lan.home_tunnels.remove(0);
+    let mut targets = HashMap::new();
+    targets.insert(lan_id, target_slot5);
+    authority.update_policy_with_targets(&only_lan, targets);
+    assert_eq!(decide("10.20.5.9"), CaptureDisposition::Tunnel(target_slot5));
+    slot5_pair.control.detach();
+}

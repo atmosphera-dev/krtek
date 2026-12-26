@@ -7,12 +7,13 @@ use talpid_netstack::{home_tcp_ports::HomeTcpPorts, home_udp_ports::HomeUdpPorts
 use talpid_tunnel::{
     packet_attachment::AttachmentBroker, tun_provider::local_network::LocalNetworkPlatform,
 };
-use talpid_types::relay_flow::RelayCapture;
+use talpid_types::relay_flow::{RelayCapture, RelayTargetId};
 use talpid_wireguard::home_tunnel::{
     HomeCarrierStatus, HomeRoaming, HomeRoamingConfig, HomeUdpConfig, HomeUdpLease,
 };
 use tokio::sync::Notify;
 
+#[derive(Clone)]
 pub(crate) struct RoamingRuntime {
     broker: AttachmentBroker,
     platform: LocalNetworkPlatform,
@@ -47,12 +48,14 @@ impl HomeCarrier for HomeRoaming {
 
     fn spawn(
         runtime: &RoamingRuntime,
+        target: RelayTargetId,
         config: HomeRoamingConfig,
         resolver: Option<IpAddr>,
         status_changed: Arc<Notify>,
     ) -> Self {
-        Self::spawn_android(
+        Self::spawn_target_android(
             runtime.broker.clone(),
+            target,
             config,
             runtime.platform.clone(),
             HomeUdpConfig {

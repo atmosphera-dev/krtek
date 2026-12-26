@@ -5,7 +5,9 @@ use crate::local_delivery::{
 };
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
-use krtek_private_paths::{needs_policy_observation, private_capture_routes};
+use krtek_private_paths::{
+    needs_policy_observation, partial_capture_routes, private_capture_routes,
+};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
 };
@@ -261,17 +263,21 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         #[cfg(target_os = "android")]
         let home = Arc::downgrade(&self.home_policy);
         settings.register_change_listener(move |settings| {
-            let publish = || {
-                if let Some(authority) = authority.upgrade() {
-                    authority.update_policy(&settings.local_network_access);
-                }
-            };
             #[cfg(target_os = "android")]
             if let Some(home) = home.upgrade() {
-                home.commit(&settings.local_network_access, publish);
+                home.commit(&settings.local_network_access, |targets| {
+                    if let Some(authority) = authority.upgrade() {
+                        authority.update_policy_with_targets(
+                            &settings.local_network_access,
+                            targets.clone(),
+                        );
+                    }
+                });
                 return;
             }
-            publish();
+            if let Some(authority) = authority.upgrade() {
+                authority.update_policy(&settings.local_network_access);
+            }
         });
     }
 
@@ -287,7 +293,10 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             // The committed-policy observer, not coalesced updates here, owns
             // all subsequent revisions (including OFF followed by ON).
             ensure_home_worker(&mut self.home_worker, || {
-                self.home_policy.commit(policy, || {});
+                let authority = self.delivery.authority.clone();
+                self.home_policy.commit(policy, |targets| {
+                    authority.update_policy_with_targets(policy, targets.clone());
+                });
                 self.home_policy.start(
                     vault.clone(),
                     home::RoamingRuntime::new(self.broker.clone(), (**platform).clone()),
@@ -374,7 +383,10 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         let managed_home_dns = self.delivery.supports_managed_home_dns()
             && policy.home_tunnels.iter().any(|home| home.enabled);
         let partial = || {
-            let mut routes = routes.iter().map(ToString::to_string).collect::<Vec<_>>();
+            let mut routes = partial_capture_routes(policy)
+                .into_iter()
+                .map(|route| route.to_string())
+                .collect::<Vec<_>>();
             let dns_servers = if policy.split_dns.enabled || managed_home_dns {
                 self.delivery.partial_dns()
             } else {

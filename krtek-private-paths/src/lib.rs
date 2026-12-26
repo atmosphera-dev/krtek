@@ -15,9 +15,12 @@ mod status;
 #[cfg(test)]
 mod fixtures;
 
-pub use changes::{DeletionRefusal, deletable_profile, import_candidate, replace_policy};
+pub use changes::{
+    DeletionRefusal, deletable_profile, deletable_profile_by_id, import_candidate,
+    import_candidate_for, replace_policy,
+};
 pub use credentials::{CredentialRef, Credentials, Unavailable, Vault};
 pub use pause::home_decision_after_observation;
 pub use phase::TunnelPhase;
-pub use ranges::{needs_policy_observation, private_capture_routes};
+pub use ranges::{needs_policy_observation, partial_capture_routes, private_capture_routes};
 pub use status::{OwnerState, availability, publish_status};

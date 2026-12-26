@@ -1,10 +1,10 @@
 //! Credential custody for the daemon's single settings owner.
 
 use super::{Error, MadeChanges, SettingsPersister};
-use krtek_private_paths::import_candidate;
+use krtek_private_paths::import_candidate_for;
 pub use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
 #[cfg(any(target_os = "android", test))]
-use krtek_private_paths::{DeletionRefusal, deletable_profile};
+use krtek_private_paths::{DeletionRefusal, deletable_profile, deletable_profile_by_id};
 pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, home_tunnel::HomeTunnel, split_dns::SplitDnsPolicy,
@@ -109,17 +109,44 @@ impl SettingsPersister {
     pub async fn save_home_tunnel(
         &mut self,
         vault: &dyn Vault,
-        mut profile: HomeTunnel,
+        profile: HomeTunnel,
         credentials: &Credentials,
         expected: &LocalNetworkAccess,
         split_dns: Option<SplitDnsPolicy>,
     ) -> Result<MadeChanges, Error> {
-        profile.id = Uuid::new_v4();
+        let replace_id = self
+            .settings
+            .local_network_access
+            .home_tunnels
+            .first()
+            .map(|existing| existing.id);
+        self.save_home_tunnel_for(vault, profile, credentials, expected, replace_id, split_dns)
+            .await
+    }
+
+    /// Save a custom tunnel profile, replacing `replace_id` in place or adding
+    /// a new profile when `replace_id` is `None`.
+    pub async fn save_home_tunnel_for(
+        &mut self,
+        vault: &dyn Vault,
+        mut profile: HomeTunnel,
+        credentials: &Credentials,
+        expected: &LocalNetworkAccess,
+        replace_id: Option<Uuid>,
+        split_dns: Option<SplitDnsPolicy>,
+    ) -> Result<MadeChanges, Error> {
+        profile.id = replace_id.unwrap_or_else(Uuid::new_v4);
         profile.secret_ref = Uuid::new_v4();
+        let saved_id = profile.id;
         let current = &self.settings.local_network_access;
-        let next = import_candidate(current, expected, profile, split_dns)
+        let next = import_candidate_for(current, expected, profile, replace_id, split_dns)
             .map_err(|err| Error::UpdateFailed(Box::new(err)))?;
-        let reference = CredentialRef::from(&next.home_tunnels[0]);
+        let saved = next
+            .home_tunnels
+            .iter()
+            .find(|tunnel| tunnel.id == saved_id)
+            .expect("saved profile present in candidate policy");
+        let reference = CredentialRef::from(saved);
         vault
             .stage(reference, credentials)
             .map_err(|err| Error::UpdateFailed(Box::new(err)))?;
@@ -140,13 +167,14 @@ impl SettingsPersister {
         id: Uuid,
     ) -> Result<Credentials, Unavailable> {
         let policy = &self.settings.local_network_access;
-        if policy.home_tunnels.len() != 1 || policy.validate().is_err() {
+        if policy.validate().is_err() {
             return Err(Unavailable);
         }
-        let profile = &policy.home_tunnels[0];
-        if profile.id != id {
-            return Err(Unavailable);
-        }
+        let profile = policy
+            .home_tunnels
+            .iter()
+            .find(|tunnel| tunnel.id == id)
+            .ok_or(Unavailable)?;
         vault.read(profile.into())
     }
 }
@@ -162,6 +190,16 @@ impl SettingsPersister {
         expected: &LocalNetworkAccess,
     ) -> Result<(), DeleteError> {
         let id = deletable_profile(&self.settings.local_network_access, expected)?;
+        self.delete_home_tunnel_by_id(vault, expected, id).await
+    }
+
+    pub(crate) async fn delete_home_tunnel_by_id(
+        &mut self,
+        vault: &dyn Vault,
+        expected: &LocalNetworkAccess,
+        profile_id: Uuid,
+    ) -> Result<(), DeleteError> {
+        let id = deletable_profile_by_id(&self.settings.local_network_access, expected, profile_id)?;
         self.finish_home_retirement(vault).await?;
         #[cfg(windows)]
         replace_home_file_durably(&self.home_retirement_path(), id.as_bytes().to_vec()).await?;
@@ -170,8 +208,13 @@ impl SettingsPersister {
             Self::save_bytes(self.home_retirement_path(), id.as_bytes()).await?;
             self.sync_home_settings_directory().await?;
         }
-        self.update(|settings| settings.local_network_access.home_tunnels.clear())
-            .await?;
+        self.update(|settings| {
+            settings
+                .local_network_access
+                .home_tunnels
+                .retain(|tunnel| tunnel.id != id);
+        })
+        .await?;
         self.finish_home_retirement(vault).await
     }
 
@@ -846,5 +889,63 @@ mod tests {
             matches!(attempt, Err(Error::UpdateFailed(error)) if error.downcast_ref::<LocalPolicyError>() == Some(&PolicyError::LocalCollision.into()))
         );
         assert_eq!(persister.local_network_access, current);
+    }
+
+    #[tokio::test]
+    async fn multi_tunnel_save_read_and_delete_by_id_keeps_siblings_intact() {
+        let work = TestSettingsDir::new();
+        let mut persister = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let creds_a = Credentials::new(&[11; 32], None);
+        let creds_b = Credentials::new(&[22; 32], Some(&[33; 32]));
+
+        let empty = persister.local_network_access.clone();
+        persister
+            .save_home_tunnel_for(&vault, profile(), &creds_a, &empty, None, None)
+            .await
+            .unwrap();
+        let after_a = persister.local_network_access.clone();
+        let id_a = after_a.home_tunnels[0].id;
+
+        let mut profile_b = profile();
+        profile_b.routed_prefixes = vec!["0.0.0.0/0".parse().unwrap()];
+        persister
+            .save_home_tunnel_for(&vault, profile_b, &creds_b, &after_a, None, None)
+            .await
+            .unwrap();
+        let after_b = persister.local_network_access.clone();
+        assert_eq!(after_b.home_tunnels.len(), 2);
+        let id_b = after_b.home_tunnels[1].id;
+        assert_ne!(id_a, id_b);
+
+        assert_eq!(
+            persister
+                .read_home_credentials(&vault, id_a)
+                .unwrap()
+                .as_bytes(),
+            creds_a.as_bytes()
+        );
+        assert_eq!(
+            persister
+                .read_home_credentials(&vault, id_b)
+                .unwrap()
+                .as_bytes(),
+            creds_b.as_bytes()
+        );
+
+        persister
+            .delete_home_tunnel_by_id(&vault, &after_b, id_a)
+            .await
+            .unwrap();
+        assert_eq!(persister.local_network_access.home_tunnels.len(), 1);
+        assert_eq!(persister.local_network_access.home_tunnels[0].id, id_b);
+        assert!(persister.read_home_credentials(&vault, id_a).is_err());
+        assert_eq!(
+            persister
+                .read_home_credentials(&vault, id_b)
+                .unwrap()
+                .as_bytes(),
+            creds_b.as_bytes()
+        );
     }
 }

@@ -10,6 +10,8 @@ use mullvad_types::settings::local_network_access::{
 use mullvad_types::{
     settings::local_network_access::status::ForwardingAvailability, states::TargetState,
 };
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+use std::collections::HashMap;
 use std::{
     collections::BTreeMap,
     future::Future,
@@ -29,8 +31,12 @@ use talpid_netstack::buffer_budget::BufferBudget;
 use talpid_tunnel::packet_attachment::AttachmentMode;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, PendingCaptureRequest};
 use talpid_tunnel::tun_provider::transport::{ROUTER_IPV4, ROUTER_IPV6};
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+use talpid_types::relay_flow::RelayTargetId;
 use talpid_types::relay_flow::{RelayBufferAllocator, RelayBufferReservation};
 use tokio::sync::watch;
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+use uuid::Uuid;
 
 /// One root per runtime, retained across frontend replacements. Other regions
 /// remain protected until managed relay/control/capture consumers are installed.
@@ -79,6 +85,8 @@ pub type SocketPreparer =
 
 struct Inputs {
     policy: LocalNetworkAccess,
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+    tunnel_targets: HashMap<Uuid, RelayTargetId>,
     observation: Option<NetworkObservation>,
     observation_confirmed: bool,
     capture: Option<CaptureAuthority>,
@@ -479,14 +487,28 @@ impl DeliveryAuthority {
         destination: IpAddr,
     ) -> talpid_tunnel::android_frontend::CaptureDisposition {
         use talpid_tunnel::android_frontend::{CaptureDisposition, CaptureDropReason};
-        use talpid_types::relay_flow::RelayTargetId;
 
         let inputs = self.inputs.read().unwrap();
-        if !inputs.reserved(destination)
-            && inputs
-                .policy
-                .selected_home_routes()
-                .any(|route| route.contains(destination))
+        if inputs.reserved(destination) {
+            return CaptureDisposition::Tunnel(RelayTargetId::MULLVAD);
+        }
+        let target_for = |id: Uuid, index: usize| {
+            inputs
+                .tunnel_targets
+                .get(&id)
+                .copied()
+                .or_else(|| RelayTargetId::auxiliary_slot(index))
+        };
+        let target_ready = |target: RelayTargetId| {
+            inputs
+                .capture
+                .as_ref()
+                .and_then(|capture| capture.broker.as_ref())
+                .is_some_and(|broker| broker.target_ready(target))
+        };
+        let matched = inputs.policy.match_home_route(destination);
+        if let Some((index, tunnel, route)) = matched
+            && route.prefix() != 0
         {
             if inputs.observation_confirmed
                 && inputs
@@ -496,33 +518,36 @@ impl DeliveryAuthority {
                 return CaptureDisposition::Local;
             }
             // Selected ranges stay private even while disabled or between carriers.
-            return if inputs
-                .policy
-                .home_tunnels
-                .first()
-                .is_some_and(|home| home.enabled)
-                && inputs
-                    .capture
-                    .as_ref()
-                    .and_then(|capture| capture.broker.as_ref())
-                    .is_some_and(AttachmentBroker::home_ready)
-            {
-                CaptureDisposition::Tunnel(RelayTargetId::HOME)
-            } else {
-                CaptureDisposition::Drop(CaptureDropReason::NoTarget)
+            return match target_for(tunnel.id, index) {
+                Some(target) if tunnel.enabled && target_ready(target) => {
+                    CaptureDisposition::Tunnel(target)
+                }
+                _ => CaptureDisposition::Drop(CaptureDropReason::NoTarget),
             };
         }
         if inputs.selects_local(destination) {
-            CaptureDisposition::Local
-        } else {
-            CaptureDisposition::Tunnel(RelayTargetId::MULLVAD)
+            return CaptureDisposition::Local;
         }
+        if let Some((index, tunnel, route)) = matched
+            && route.prefix() == 0
+            && tunnel.enabled
+        {
+            // Enabled /0 default-route owner fails closed while connecting/paused;
+            // disabling it falls through to Mullvad below.
+            return match target_for(tunnel.id, index) {
+                Some(target) if target_ready(target) => CaptureDisposition::Tunnel(target),
+                _ => CaptureDisposition::Drop(CaptureDropReason::NoTarget),
+            };
+        }
+        CaptureDisposition::Tunnel(RelayTargetId::MULLVAD)
     }
 
     pub fn new(policy: &LocalNetworkAccess, preparer: Arc<SocketPreparer>) -> Self {
         Self {
             inputs: RwLock::new(Inputs {
                 policy: policy.clone(),
+                #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+                tunnel_targets: HashMap::new(),
                 observation: None,
                 observation_confirmed: false,
                 capture: Some(CaptureAuthority::partial()),
@@ -576,6 +601,34 @@ impl DeliveryAuthority {
             let previous = std::mem::replace(&mut inputs.policy, policy.clone());
             inputs.revalidate_receive(Some(&previous), None);
             self.reclaim_receive(&mut inputs);
+            drop(inputs);
+            self.wake();
+        }
+    }
+
+    /// Atomically publish policy and custom-tunnel `RelayTargetId` assignments
+    /// before any successor carrier worker can attach.
+    #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+    pub fn update_policy_with_targets(
+        &self,
+        policy: &LocalNetworkAccess,
+        targets: HashMap<Uuid, RelayTargetId>,
+    ) {
+        let mut inputs = self.inputs.write().unwrap();
+        let policy_changed = inputs.policy != *policy;
+        let targets_changed = inputs.tunnel_targets != targets;
+        if policy_changed || targets_changed {
+            inputs.tunnel_targets = targets;
+            if policy_changed {
+                inputs.dns_matcher = Inputs::compile_dns(policy);
+                inputs.dns_revision = inputs
+                    .dns_revision
+                    .checked_add(1)
+                    .expect("DNS policy revision exhausted");
+                let previous = std::mem::replace(&mut inputs.policy, policy.clone());
+                inputs.revalidate_receive(Some(&previous), None);
+                self.reclaim_receive(&mut inputs);
+            }
             drop(inputs);
             self.wake();
         }

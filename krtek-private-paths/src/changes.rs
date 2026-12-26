@@ -3,6 +3,7 @@ use mullvad_types::settings::local_network_access::{
     home_tunnel::{self, HomeTunnel},
     split_dns::{SplitDnsPolicy, SplitDnsPolicyError, TunnelDnsAssociation},
 };
+use std::collections::HashMap;
 use uuid::Uuid;
 
 /// Replace the whole policy, optionally only if it is still the expected one.
@@ -25,40 +26,62 @@ pub fn replace_policy(
     Ok(next)
 }
 
-/// A current CAS holder can edit the switch, routes and conditions, not replace an import.
+/// A current CAS holder can edit the switch, routes and conditions on existing
+/// tunnels, not add, remove or replace imported credentials.
 fn allows_policy_update(current: &[HomeTunnel], next: &[HomeTunnel], compared: bool) -> bool {
     if current == next {
         return true;
     }
-    match (current, next) {
-        ([current], [next]) if compared => {
-            let mut editable = current.clone();
-            editable.enabled = next.enabled;
-            editable.route_through_mullvad = next.route_through_mullvad;
-            editable.routed_prefixes.clone_from(&next.routed_prefixes);
-            editable.conditions.clone_from(&next.conditions);
-            editable == *next
-        }
-        _ => false,
+    if !compared || current.len() != next.len() {
+        return false;
     }
+    let current_by_id: HashMap<Uuid, &HomeTunnel> = current.iter().map(|t| (t.id, t)).collect();
+    if current_by_id.len() != current.len() {
+        return false;
+    }
+    next.iter().all(|next_tunnel| {
+        let Some(&current_tunnel) = current_by_id.get(&next_tunnel.id) else {
+            return false;
+        };
+        let mut editable = current_tunnel.clone();
+        editable.enabled = next_tunnel.enabled;
+        editable.route_through_mullvad = next_tunnel.route_through_mullvad;
+        editable
+            .routed_prefixes
+            .clone_from(&next_tunnel.routed_prefixes);
+        editable.conditions.clone_from(&next_tunnel.conditions);
+        editable == *next_tunnel
+    })
 }
 
-/// The policy after importing a tunnel, and turning on split DNS through it if
+/// The policy after importing a tunnel (replacing `replace_id` in place, or
+/// appending a new profile when `None`), and turning on split DNS through it if
 /// asked to.
-pub fn import_candidate(
+pub fn import_candidate_for(
     current: &LocalNetworkAccess,
     expected: &LocalNetworkAccess,
     mut profile: HomeTunnel,
+    replace_id: Option<Uuid>,
     split_dns: Option<SplitDnsPolicy>,
 ) -> Result<LocalNetworkAccess, PolicyError> {
     if expected != current {
         return Err(PolicyError::Conflict);
     }
-    // Replacing the one profile must not orphan policy references to its ID.
-    if let Some(existing) = current.home_tunnels.first() {
-        profile.id = existing.id;
-    }
     let mut next = current.clone();
+    if let Some(target_id) = replace_id {
+        let Some(slot) = next
+            .home_tunnels
+            .iter_mut()
+            .find(|existing| existing.id == target_id)
+        else {
+            return Err(PolicyError::Conflict);
+        };
+        // Replacing a profile must not orphan policy references to its ID.
+        profile.id = target_id;
+        *slot = profile.clone();
+    } else {
+        next.home_tunnels.push(profile.clone());
+    }
     if let Some(mut dns) = split_dns {
         dns.enabled = true;
         dns.home_tunnel = Some(TunnelDnsAssociation {
@@ -68,9 +91,20 @@ pub fn import_candidate(
             .map_err(|_| SplitDnsPolicyError::InvalidDomain)?;
         next.split_dns = dns;
     }
-    next.home_tunnels = vec![profile];
     next.validate()?;
     Ok(next)
+}
+
+/// The policy after importing a tunnel, replacing the first existing profile if
+/// one is present, and turning on split DNS through it if asked to.
+pub fn import_candidate(
+    current: &LocalNetworkAccess,
+    expected: &LocalNetworkAccess,
+    profile: HomeTunnel,
+    split_dns: Option<SplitDnsPolicy>,
+) -> Result<LocalNetworkAccess, PolicyError> {
+    let replace_id = current.home_tunnels.first().map(|existing| existing.id);
+    import_candidate_for(current, expected, profile, replace_id, split_dns)
 }
 
 /// Why a tunnel cannot be deleted.
@@ -82,7 +116,31 @@ pub enum DeletionRefusal {
     SplitDnsInUse,
 }
 
-/// The profile to delete, if the policy still allows it.
+/// Whether `profile_id` can be deleted under the confirmed policy.
+pub fn deletable_profile_by_id(
+    current: &LocalNetworkAccess,
+    expected: &LocalNetworkAccess,
+    profile_id: Uuid,
+) -> Result<Uuid, DeletionRefusal> {
+    if current != expected
+        || !current
+            .home_tunnels
+            .iter()
+            .any(|profile| profile.id == profile_id)
+    {
+        return Err(DeletionRefusal::Conflict);
+    }
+    if current.split_dns.enabled
+        && current.split_dns.home_tunnel.is_some_and(|association| {
+            association.profile_id.is_none() || association.profile_id == Some(profile_id)
+        })
+    {
+        return Err(DeletionRefusal::SplitDnsInUse);
+    }
+    Ok(profile_id)
+}
+
+/// The sole profile to delete, if the policy still allows it.
 pub fn deletable_profile(
     current: &LocalNetworkAccess,
     expected: &LocalNetworkAccess,
@@ -90,13 +148,7 @@ pub fn deletable_profile(
     let [profile] = current.home_tunnels.as_slice() else {
         return Err(DeletionRefusal::Conflict);
     };
-    if current != expected {
-        return Err(DeletionRefusal::Conflict);
-    }
-    if current.split_dns.enabled && current.split_dns.home_tunnel.is_some() {
-        return Err(DeletionRefusal::SplitDnsInUse);
-    }
-    Ok(profile.id)
+    deletable_profile_by_id(current, expected, profile.id)
 }
 
 #[cfg(test)]
@@ -146,7 +198,7 @@ mod tests {
         on.home_tunnels[0].enabled = true;
         let stale = LocalNetworkAccess::default();
         let mut invalid = on.clone();
-        invalid.home_tunnels[0].routed_prefixes = vec!["::/0".parse().unwrap()];
+        invalid.home_tunnels[0].routed_prefixes = vec!["fd00::1/64".parse().unwrap()];
 
         assert_eq!(
             replace_policy(&current, on.clone(), Some(&current)),
@@ -225,5 +277,39 @@ mod tests {
         );
         using_dns.split_dns.enabled = false;
         assert!(deletable_profile(&using_dns, &using_dns).is_ok());
+    }
+
+    #[test]
+    fn multi_tunnel_import_policy_update_and_targeted_deletion() {
+        let first = with_tunnel();
+        let first_id = first.home_tunnels[0].id;
+        let mut second_profile = home_profile(false);
+        second_profile.id = Uuid::from_u128(20);
+        second_profile.secret_ref = Uuid::from_u128(21);
+        second_profile.routed_prefixes = vec!["0.0.0.0/0".parse().unwrap()];
+
+        let both =
+            import_candidate_for(&first, &first, second_profile.clone(), None, Some(dns()))
+                .unwrap();
+        assert_eq!(both.home_tunnels.len(), 2);
+        assert_eq!(both.home_tunnels[0].id, first_id);
+        assert_eq!(both.home_tunnels[1].id, second_profile.id);
+
+        // Editing controls on both tunnels passes with exact CAS token.
+        let mut edited = both.clone();
+        edited.home_tunnels[0].enabled = true;
+        edited.home_tunnels[1].enabled = true;
+        edited.home_tunnels[1].route_through_mullvad = true;
+        assert_eq!(replace_policy(&both, edited.clone(), Some(&both)), Ok(edited.clone()));
+
+        // Split DNS pins second_profile; deleting first_id is allowed while deleting second_profile is refused.
+        assert_eq!(
+            deletable_profile_by_id(&edited, &edited, second_profile.id),
+            Err(DeletionRefusal::SplitDnsInUse)
+        );
+        assert_eq!(
+            deletable_profile_by_id(&edited, &edited, first_id),
+            Ok(first_id)
+        );
     }
 }

@@ -233,6 +233,11 @@ impl FlowTable {
         self.index.len()
     }
 
+    #[cfg(test)]
+    pub fn is_empty(&self) -> bool {
+        self.index.is_empty()
+    }
+
     pub fn classify(
         &mut self,
         flow: &FlowContext,

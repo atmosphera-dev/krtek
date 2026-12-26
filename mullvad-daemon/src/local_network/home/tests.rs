@@ -117,6 +117,7 @@ impl Vault for World {
 
 struct FakeCarrier {
     secret: u128,
+    target: RelayTargetId,
     world: Arc<World>,
 }
 
@@ -138,6 +139,7 @@ impl HomeCarrier for FakeCarrier {
     }
     fn spawn(
         world: &Arc<World>,
+        target: RelayTargetId,
         secret: u128,
         resolver: Option<IpAddr>,
         status_changed: Arc<Notify>,
@@ -146,6 +148,7 @@ impl HomeCarrier for FakeCarrier {
         status_changed.notify_one();
         Self {
             secret,
+            target,
             world: world.clone(),
         }
     }
@@ -222,7 +225,7 @@ impl Harness {
 
     fn commit(&self, policy: &LocalNetworkAccess) {
         self.policy
-            .commit(policy, || self.world.record(Event::Published));
+            .commit(policy, |_| self.world.record(Event::Published));
     }
 
     fn start(&self) -> JoinHandle<io::Result<()>> {
@@ -239,10 +242,17 @@ impl Harness {
 
     /// Stand in for a running tunnel when no worker is needed.
     fn install_carrier(&self) {
-        self.policy.intent.lock().unwrap().carrier = Some(FakeCarrier {
-            secret: 0,
-            world: self.world.clone(),
-        });
+        let mut intent = self.policy.intent.lock().unwrap();
+        let Some(&id) = intent.order.first() else {
+            return;
+        };
+        if let Some(entry) = intent.tunnels.get_mut(&id) {
+            entry.carrier = Some(FakeCarrier {
+                secret: 0,
+                target: entry.target,
+                world: self.world.clone(),
+            });
+        }
     }
 
     fn select(&self, network: Option<HomeNetworkObservation>) {
@@ -260,7 +270,9 @@ impl Harness {
     }
 
     fn decision(&self) -> HomeConditionDecision {
-        self.policy.intent.lock().unwrap().decision.clone()
+        let intent = self.policy.intent.lock().unwrap();
+        let id = intent.order[0];
+        intent.tunnels[&id].decision.clone()
     }
 
     fn effects_of(&self, act: impl FnOnce()) -> Effects {
@@ -505,7 +517,8 @@ fn home_policy_commit_restarts_only_for_the_enabled_tunnel_and_its_resolver() {
         ("valid again", &enabled(2), RESTART),
         ("off", &disabled(2), RESTART),
         ("removed while off", &removed, STATUS_ONLY),
-        ("added, on", &enabled(3), RESTART),
+        // Newly added profile had no prior carrier to revoke.
+        ("added, on", &enabled(3), Effects { revoked: false, ..RESTART }),
         ("removed while on", &removed, RESTART),
     ] {
         harness.install_carrier();
@@ -551,7 +564,7 @@ async fn home_policy_publishes_routes_before_the_new_tunnel_can_start() {
     let harness = Harness::new();
     harness.commit(&enabled(1));
     let worker = harness.running(1, None).await;
-    harness.policy.commit(&enabled(2), || {
+    harness.policy.commit(&enabled(2), |_| {
         assert!(
             matches!(
                 harness.policy.intent.try_lock(),
@@ -942,7 +955,7 @@ async fn home_worker_failure_is_replaced_and_the_same_intent_starts_again() {
 
         // As in `refresh_home`: the committed policy has not changed.
         ensure_home_worker(&mut worker, || {
-            harness.policy.commit(&enabled(2), || {});
+            harness.policy.commit(&enabled(2), |_| {});
             harness.start()
         });
         harness.world.wait_for(Spawned(2, None)).await;
@@ -1015,37 +1028,39 @@ async fn home_status_order_and_revision() {
     // Every reason at once, then remove the strongest one each time.
     let mut through_mullvad = profile(1);
     through_mullvad.route_through_mullvad = true;
+    let id = through_mullvad.id;
+    harness.commit(&disabled(1));
     harness.install_carrier();
     carrier_says(connected.clone());
     {
         let mut intent = intent();
         intent.stopped = true;
-        intent.has_profile = true;
-        intent.profile = Some(through_mullvad.clone());
-        intent.decision = HomeConditionDecision::Pause(HomePauseReason::NoMatch);
-        intent.credentials_unavailable = true;
+        let entry = intent.tunnels.get_mut(&id).unwrap();
+        entry.profile = Some(through_mullvad.clone());
+        entry.decision = HomeConditionDecision::Pause(HomePauseReason::NoMatch);
+        entry.credentials_unavailable = true;
     }
     expect(Inactive, "stopped");
     {
         let mut intent = intent();
         intent.stopped = false;
-        intent.profile = None;
+        intent.tunnels.get_mut(&id).unwrap().profile = None;
     }
     expect(Inactive, "no enabled profile");
-    intent().profile = Some(through_mullvad);
+    intent().tunnels.get_mut(&id).unwrap().profile = Some(through_mullvad);
     expect(
         PausedByCondition {
             reason: HomePauseReason::NoMatch,
         },
         "paused",
     );
-    intent().decision = HomeConditionDecision::WaitForNetwork;
+    intent().tunnels.get_mut(&id).unwrap().decision = HomeConditionDecision::WaitForNetwork;
     expect(WaitingForNetwork, "no network");
-    intent().decision = HomeConditionDecision::Allow;
+    intent().tunnels.get_mut(&id).unwrap().decision = HomeConditionDecision::Allow;
     expect(WaitingForMullvad, "Mullvad is not verified");
     let mullvad = verified_mullvad(&broker).await;
     expect(CredentialsUnavailable, "no key");
-    intent().credentials_unavailable = false;
+    intent().tunnels.get_mut(&id).unwrap().credentials_unavailable = false;
     expect(connected.clone(), "the carrier decides");
     expect(connected, "unchanged");
     for state in [CarrierFailed, WaitingForMullvad, Connecting] {
@@ -1054,11 +1069,18 @@ async fn home_status_order_and_revision() {
     }
     carrier_says(CarrierFailed);
     expect(CarrierFailed, "the carrier decides");
-    intent().carrier = None;
+    intent().tunnels.get_mut(&id).unwrap().carrier = None;
     expect(Connecting, "no carrier yet");
     drop(mullvad);
     expect(WaitingForMullvad, "Mullvad is gone");
-    intent().profile.as_mut().unwrap().route_through_mullvad = false;
+    intent()
+        .tunnels
+        .get_mut(&id)
+        .unwrap()
+        .profile
+        .as_mut()
+        .unwrap()
+        .route_through_mullvad = false;
     expect(Connecting, "a direct tunnel does not wait for Mullvad");
 }
 
@@ -1134,18 +1156,45 @@ fn home_dns_lease_needs_the_running_allowed_tunnel_and_its_resolver() {
     let refusals: [(&str, Change); 7] = [
         ("stopped", |h| h.policy.revoke()),
         ("paused", |h| {
-            h.policy.intent.lock().unwrap().decision =
-                HomeConditionDecision::Pause(HomePauseReason::NoMatch)
+            h.policy
+                .intent
+                .lock()
+                .unwrap()
+                .tunnels
+                .get_mut(&Uuid::from_u128(1))
+                .unwrap()
+                .decision = HomeConditionDecision::Pause(HomePauseReason::NoMatch)
         }),
         ("no network", |h| {
-            h.policy.intent.lock().unwrap().decision = HomeConditionDecision::WaitForNetwork
+            h.policy
+                .intent
+                .lock()
+                .unwrap()
+                .tunnels
+                .get_mut(&Uuid::from_u128(1))
+                .unwrap()
+                .decision = HomeConditionDecision::WaitForNetwork
         }),
         ("DNS no longer uses the tunnel", |h| h.commit(&enabled(1))),
         ("turned off, resolver still set", |h| {
-            h.policy.intent.lock().unwrap().profile = None
+            h.policy
+                .intent
+                .lock()
+                .unwrap()
+                .tunnels
+                .get_mut(&Uuid::from_u128(1))
+                .unwrap()
+                .profile = None
         }),
         ("no carrier", |h| {
-            h.policy.intent.lock().unwrap().carrier = None
+            h.policy
+                .intent
+                .lock()
+                .unwrap()
+                .tunnels
+                .get_mut(&Uuid::from_u128(1))
+                .unwrap()
+                .carrier = None
         }),
         ("carrier has no DNS for this capture", |h| {
             h.world.dns_attached.store(false, SeqCst)
@@ -1166,4 +1215,99 @@ fn home_dns_lease_needs_the_running_allowed_tunnel_and_its_resolver() {
             "another profile"
         );
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn multi_tunnel_workers_run_independently_with_stable_targets() {
+    let harness = Harness::new();
+    let mut first = profile(10);
+    first.id = Uuid::from_u128(100);
+    first.routed_prefixes = vec!["0.0.0.0/0".parse().unwrap()];
+    first.conditions = HomeConditions {
+        enabled: true,
+        mode: HomeConditionMode::PauseOnMatch,
+        ssids: vec![home_ssid()],
+        cidrs: vec![],
+    };
+
+    let mut second = profile(20);
+    second.id = Uuid::from_u128(200);
+    second.routed_prefixes = vec!["10.20.0.0/16".parse().unwrap()];
+
+    let mut both = LocalNetworkAccess {
+        home_tunnels: vec![first.clone(), second.clone()],
+        ..Default::default()
+    };
+    both.split_dns = SplitDnsPolicy {
+        enabled: true,
+        suffixes: vec!["home.".into()],
+        home_resolver: Some(resolver()),
+        local_rule_id: None,
+        home_tunnel: Some(TunnelDnsAssociation {
+            profile_id: Some(second.id),
+        }),
+        path_mode: None,
+    };
+    assert!(both.validate().is_ok());
+
+    harness.sample(inventory(Some("cafe")));
+    harness.select(wifi(OTHER_WIFI));
+    let mut targets_seen = HashMap::new();
+    harness.policy.commit(&both, |targets| {
+        targets_seen = targets.clone();
+    });
+    assert_eq!(targets_seen.get(&first.id), Some(&RelayTargetId::HOME));
+    assert_eq!(
+        targets_seen.get(&second.id),
+        RelayTargetId::auxiliary_slot(1).as_ref()
+    );
+
+    let worker = harness.start();
+    harness.world.wait_for(Spawned(10, None)).await;
+    harness.world.wait_for(Spawned(20, Some(resolver()))).await;
+    harness.world.take();
+
+    // Verify both carriers got distinct RelayTargetId slots.
+    {
+        let intent = harness.policy.intent.lock().unwrap();
+        assert_eq!(
+            intent.tunnels[&first.id].carrier.as_ref().unwrap().target,
+            RelayTargetId::HOME
+        );
+        assert_eq!(
+            intent.tunnels[&second.id].carrier.as_ref().unwrap().target,
+            RelayTargetId::auxiliary_slot(1).unwrap()
+        );
+    }
+
+    // Pausing tunnel 1 via Wi-Fi condition must NOT revoke or disturb tunnel 2.
+    harness.sample(inventory(Some("home")));
+    harness.select(wifi(HOME_WIFI));
+    harness.world.wait_for(Joined(10)).await;
+    settle().await;
+    assert_eq!(harness.world.take(), [Revoked(10), Stopping(10), Joined(10)]);
+
+    // Removing tunnel 1 leaves tunnel 2 running on its exact same RelayTargetId slot!
+    let mut only_second = both.clone();
+    only_second.home_tunnels.retain(|t| t.id == second.id);
+    harness.policy.commit(&only_second, |targets| {
+        targets_seen = targets.clone();
+    });
+    assert_eq!(targets_seen.len(), 1);
+    assert_eq!(
+        targets_seen.get(&second.id),
+        RelayTargetId::auxiliary_slot(1).as_ref()
+    );
+    settle().await;
+    assert!(harness.world.take().is_empty());
+
+    // Sample statuses reports only tunnel 2.
+    let broker = broker();
+    let statuses = harness.policy.sample_statuses(&broker);
+    assert_eq!(statuses.len(), 1);
+    assert_eq!(statuses[0].0, second.id);
+
+    harness.policy.revoke();
+    bounded(worker).await.unwrap().unwrap();
+    assert_eq!(harness.world.take(), [Revoked(20), Stopping(20), Joined(20)]);
 }

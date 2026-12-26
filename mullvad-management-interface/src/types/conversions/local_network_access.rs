@@ -1,6 +1,6 @@
 use crate::types::{FromProtobufTypeError, proto};
 use mullvad_types::settings::local_network_access::home_tunnel::{
-    HomeConditionMode, HomeConditions, HomeTunnel,
+    HomeConditionMode, HomeConditions, HomeTunnel, MAX_HOME_TUNNELS,
 };
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, MAX_CIDRS_PER_RULE, MAX_RULE_NAME_CHARS, MAX_RULES,
@@ -69,7 +69,7 @@ fn local_policy_for_update(
     policy: proto::LocalNetworkAccess,
 ) -> Result<LocalNetworkAccess, FromProtobufTypeError> {
     // Refuse oversized repeated fields before allocating a second policy.
-    if policy.rules.len() > MAX_RULES || policy.home_tunnels.len() > 1 {
+    if policy.rules.len() > MAX_RULES || policy.home_tunnels.len() > MAX_HOME_TUNNELS {
         return Err(FromProtobufTypeError::invalid_argument(
             "too many Local or Home records",
         ));
