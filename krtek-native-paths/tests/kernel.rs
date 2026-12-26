@@ -150,6 +150,7 @@ fn plan(revision: u64) -> SystemPlan {
         }),
         mullvad: MullvadState::Off,
         dns: None,
+        excluded_apps: None,
     }
 }
 

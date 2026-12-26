@@ -17,6 +17,25 @@ pub struct SystemPlan {
     pub mullvad: MullvadState,
     /// Only while the DNS forwarder answers.
     pub dns: Option<DnsRedirect>,
+    /// `None`: the apps that are excluded from Mullvad use the private paths like all others.
+    pub excluded_apps: Option<ExcludedApps>,
+}
+
+/// For the apps that are excluded from Mullvad everything is as if there were no private paths. They
+/// use the plain network, also for addresses in private ranges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExcludedApps {
+    /// How to know their packets while Mullvad is off and does not mark them itself.
+    pub to_mark: Option<AppGroup>,
+}
+
+/// How the kernel tells excluded apps from others. It depends on how Krtek was built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppGroup {
+    /// Class of the `net_cls` controller.
+    NetClass(u32),
+    /// Number of the directory of a second-version control group, directly below the root.
+    Cgroup(u64),
 }
 
 /// Apps that ask one of these servers are answered by the DNS forwarder. What still reaches for
@@ -125,6 +144,7 @@ impl SystemPlan {
             tunnel: None,
             mullvad: MullvadState::Off,
             dns: None,
+            excluded_apps: None,
         }
     }
 
@@ -199,6 +219,7 @@ impl SystemPlan {
             mullvad: self.mullvad.clone(),
             // Without it, listed names would leave.
             dns: self.dns.clone(),
+            excluded_apps: self.excluded_apps,
         }
     }
 
@@ -278,6 +299,7 @@ mod tests {
             tunnel,
             mullvad: MullvadState::Off,
             dns: None,
+            excluded_apps: None,
         }
     }
 

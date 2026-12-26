@@ -163,6 +163,10 @@ enum Cli {
     #[clap(subcommand)]
     Wireguard(wireguard::Wireguard),
 
+    /// Manage rules for devices on your local networks, which are reached directly.
+    #[clap(subcommand)]
+    LocalNetwork(local_network::LocalNetwork),
+
     /// Look up your own domains only at your own DNS server.
     ///
     /// They are never looked up anywhere else, also when that server can't be reached.
@@ -269,6 +273,7 @@ async fn main() -> Result<()> {
         Cli::Relay(cmd) => cmd.handle().await,
         Cli::Tunnel(cmd) => cmd.handle().await,
         Cli::Wireguard(cmd) => cmd.handle().await,
+        Cli::LocalNetwork(cmd) => cmd.handle().await,
         Cli::SplitDns(cmd) => cmd.handle().await,
         Cli::Ping { host, count } => tools::ping(host, count).await,
         Cli::DnsCheck { domain } => tools::dns_check(domain).await,

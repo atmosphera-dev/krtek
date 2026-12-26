@@ -22,5 +22,7 @@ pub use linux::{
 pub use networks::{
     BootTime, InterfaceIndex, MacAddress, Network, Networks, Route, Transport, WifiConnection,
 };
-pub use plan::{Carrier, DnsRedirect, MullvadState, Path, PlanError, SystemPlan, Tunnel};
+pub use plan::{
+    AppGroup, Carrier, DnsRedirect, ExcludedApps, MullvadState, Path, PlanError, SystemPlan, Tunnel,
+};
 pub use talpid_types::net::openings::{CarrierOpening, Openings};

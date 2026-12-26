@@ -7,7 +7,7 @@ use super::{
 };
 use crate::settings::home_tunnel::into_runtime;
 use krtek_native_paths::{
-    DnsPlan, Error, HookError, InterfaceIndex, NativePaths, Networks, Status, SystemPlan,
+    AppGroup, DnsPlan, Error, HookError, InterfaceIndex, NativePaths, Networks, Status, SystemPlan,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
@@ -100,6 +100,8 @@ struct State {
     mullvad: Mullvad,
     networks: Networks,
     dns: forwarder::State,
+    /// How to tell the apps that are excluded from Mullvad. `None`: there can be none.
+    excluded_apps: Option<AppGroup>,
     /// Of the engine that runs. Its packets may leave.
     link: Option<HomeLink>,
     engine: Engine,
@@ -150,7 +152,8 @@ impl State {
             return false;
         }
         let revision = self.system.revision + 1;
-        let mut next = system_plan(revision, &self.plan, self.link.as_ref(), &self.mullvad);
+        let (link, apps) = (self.link.as_ref(), self.excluded_apps);
+        let mut next = system_plan(revision, &self.plan, link, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
         let asks = dns_plan(&self.plan, &next, connection, &self.networks);
         if self.dns.is_redirecting() {
@@ -199,6 +202,7 @@ impl LinuxPaths {
                 mullvad: Mullvad::default(),
                 networks: Networks::default(),
                 dns: forwarder::State::default(),
+                excluded_apps: None,
                 link: None,
                 engine: Engine::None,
                 stopped: false,
@@ -251,6 +255,13 @@ impl LinuxPaths {
     pub async fn block(&self) {
         self.shared.settle_and_report().await;
         self.shared.dns_wanted.notify_one();
+    }
+
+    /// Has to be applied.
+    pub fn set_excluded_apps(&self, apps: Option<AppGroup>) {
+        let mut state = self.shared.lock();
+        state.excluded_apps = apps;
+        self.shared.restrict_to_state(&mut state);
     }
 
     pub fn split_dns_state(&self) -> SplitDnsState {

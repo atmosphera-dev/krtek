@@ -233,7 +233,7 @@ mod tests {
             let plan = plan(&self.policy, other);
             let link = home_link(false);
             let link = self.has_link.then_some(&link);
-            let system = system_plan(1, &plan, link, &Mullvad::default());
+            let system = system_plan(1, &plan, link, &Mullvad::default(), None);
             dns_plan(&plan, &system, self.mullvad.as_ref(), &self.networks)
         }
     }
@@ -267,14 +267,14 @@ mod tests {
             let policy = split_dns_through_wireguard(&["192.168.50.0/24"], server);
             let plan = plan(&policy, OtherDns::System);
             let mullvad = Mullvad::default();
-            let system = system_plan(1, &plan, Some(&home_link(false)), &mullvad);
+            let system = system_plan(1, &plan, Some(&home_link(false)), &mullvad, None);
             assert_eq!(path_to(&system, ip(server)), path);
             let asks = dns_plan(&plan, &system, None, &two_networks());
             let redirect = dns_redirect(&asks, None, &two_networks());
             assert_eq!(redirect.tunnel_server, Some(ip(server)));
             assert!(!redirect.advertised.contains(&ip(server)));
 
-            let system = system_plan(1, &plan, None, &mullvad);
+            let system = system_plan(1, &plan, None, &mullvad, None);
             assert_eq!(path_to(&system, ip(server)), path.map(|_| Path::Blocked));
             let asks = dns_plan(&plan, &system, None, &two_networks());
             assert_eq!(

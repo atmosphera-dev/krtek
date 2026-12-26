@@ -1,7 +1,13 @@
 //! The private paths' own nftables table: writing it, and noticing when others change it.
 
 use super::permissions::{Action, Chain, Match, Protocol, Rule};
-use crate::names::{DNS_FIREWALL_TABLE, DNS_REDIRECT_PORT, DNS_REDIRECTED_MARK, FIREWALL_TABLE};
+use crate::{
+    AppGroup,
+    names::{
+        DNS_FIREWALL_TABLE, DNS_REDIRECT_PORT, DNS_REDIRECTED_MARK, EXCLUDED_CONNECTION_MARK,
+        EXCLUDED_MARK, FIREWALL_TABLE,
+    },
+};
 use ipnetwork::IpNetwork;
 use netlink_sys::{
     AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket, protocols::NETLINK_NETFILTER,
@@ -25,11 +31,13 @@ use std::{
 /// After the source address has been rewritten (`srcnat` is 100).
 const AFTER_SOURCE_NAT: i32 = libc::NF_IP_PRI_NAT_SRC + 10;
 
-const CHAINS: [Chain; 4] = [
+const CHAINS: [Chain; 6] = [
     Chain::Output,
     Chain::Forward,
     Chain::Leaving,
     Chain::Arriving,
+    Chain::Excluding,
+    Chain::ExcludedSource,
 ];
 const DNS_CHAINS: [Chain; 5] = [
     Chain::OwnQueries,
@@ -48,6 +56,8 @@ impl Chain {
             Chain::Arriving => c"arriving",
             Chain::OwnQueries => c"own-queries",
             Chain::ForwardedQueries => c"forwarded-queries",
+            Chain::Excluding => c"excluding",
+            Chain::ExcludedSource => c"excluded-source",
         }
     }
 
@@ -59,12 +69,17 @@ impl Chain {
             Chain::Arriving => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_MANGLE),
             Chain::OwnQueries => (nftnl::Hook::Out, libc::NF_IP_PRI_NAT_DST),
             Chain::ForwardedQueries => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_NAT_DST),
+            Chain::Excluding => (nftnl::Hook::Out, libc::NF_IP_PRI_MANGLE),
+            Chain::ExcludedSource => (nftnl::Hook::PostRouting, libc::NF_IP_PRI_NAT_SRC),
         }
     }
 
     fn kind(self) -> nftnl::ChainType {
         match self {
-            Chain::OwnQueries | Chain::ForwardedQueries => nftnl::ChainType::Nat,
+            Chain::OwnQueries | Chain::ForwardedQueries | Chain::ExcludedSource => {
+                nftnl::ChainType::Nat
+            }
+            Chain::Excluding => nftnl::ChainType::Route,
             _ => nftnl::ChainType::Filter,
         }
     }
@@ -76,9 +91,7 @@ impl Chain {
             Chain::Output | Chain::Forward => {
                 Verdict::Reject(RejectionType::Icmp(IcmpCode::PortUnreach))
             }
-            Chain::Leaving | Chain::Arriving | Chain::OwnQueries | Chain::ForwardedQueries => {
-                Verdict::Drop
-            }
+            _ => Verdict::Drop,
         }
     }
 }
@@ -157,6 +170,13 @@ fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::R
             nft_rule.add_expr(&nft_expr!(immediate data mark));
             nft_rule.add_expr(&nft_expr!(meta mark set));
         }
+        Action::Exclude => {
+            nft_rule.add_expr(&nft_expr!(immediate data EXCLUDED_CONNECTION_MARK));
+            nft_rule.add_expr(&nft_expr!(ct mark set));
+            nft_rule.add_expr(&nft_expr!(immediate data EXCLUDED_MARK));
+            nft_rule.add_expr(&nft_expr!(meta mark set));
+        }
+        Action::Masquerade => nft_rule.add_expr(&nft_expr!(masquerade)),
         Action::Redirect(address) => {
             nft_rule.add_expr(&nft_expr!(immediate data DNS_REDIRECTED_MARK));
             nft_rule.add_expr(&nft_expr!(ct mark set));
@@ -261,6 +281,14 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&nft_expr!(
                 cmp == InterfaceName::Exact(CString::new(name.as_str())?)
             ));
+        }
+        Match::SentBy(AppGroup::NetClass(class)) => {
+            rule.add_expr(&nft_expr!(meta cgroup));
+            rule.add_expr(&nft_expr!(cmp == *class));
+        }
+        Match::SentBy(AppGroup::Cgroup(number)) => {
+            rule.add_expr(&nft_expr!(socket cgroupv2 level 1));
+            rule.add_expr(&nft_expr!(cmp == *number));
         }
         Match::NotArrivingFrom(name) => {
             rule.add_expr(&nft_expr!(meta iifname));

@@ -1,5 +1,4 @@
-//! What Linux keeps in the settings but does not carry out yet: Local rules, split DNS over them, and
-//! whether excluded apps skip all that.
+//! What Linux keeps in the settings but does not carry out yet: Local rules, and split DNS over them.
 
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
@@ -17,9 +16,7 @@ pub fn asks_for_unavailable(current: &LocalNetworkAccess, next: &LocalNetworkAcc
         resolve_effective_split_dns_mode(&next.split_dns) == Ok(SplitDnsPathMode::Tunnel);
     let split_dns =
         next.split_dns.enabled && next.split_dns != current.split_dns && !through_wireguard;
-    let excluded_apps =
-        next.skip_local_rules_for_excluded_apps != current.skip_local_rules_for_excluded_apps;
-    rules || split_dns || excluded_apps
+    rules || split_dns
 }
 
 #[cfg(test)]
@@ -45,7 +42,7 @@ mod tests {
 
     type Change = fn(&mut LocalNetworkAccess);
 
-    const UNAVAILABLE: [Change; 4] = [
+    const UNAVAILABLE: [Change; 3] = [
         |policy| policy.enabled = true,
         |policy| {
             policy.split_dns = SplitDnsPolicy {
@@ -66,7 +63,6 @@ mod tests {
                 ..Default::default()
             };
         },
-        |policy| policy.skip_local_rules_for_excluded_apps = false,
     ];
 
     const CONDITIONS: Change = |policy| {
@@ -137,8 +133,9 @@ mod tests {
         for change in UNAVAILABLE {
             change(&mut current);
         }
-        let works: [Change; 6] = [
+        let works: [Change; 7] = [
             |_| (),
+            |policy| policy.skip_local_rules_for_excluded_apps = false,
             CONDITIONS,
             |policy| policy.home_tunnels[0].enabled = false,
             |policy| policy.home_tunnels[0].route_through_mullvad = true,

@@ -3,7 +3,7 @@
 //! rules are kept but not carried out yet.
 
 use crate::{local_network_common::ConnectContinuation, local_network_inert};
-use krtek_native_paths::{Networks, watch_networks};
+use krtek_native_paths::{AppGroup, Networks, watch_networks};
 use krtek_private_paths::{Plan, PrivatePaths, TunnelPhase, Vault};
 use mullvad_types::{
     settings::local_network_access::{
@@ -15,7 +15,9 @@ use observation::observed;
 use policy::{Policy, cause};
 use std::{future::Pending, io, sync::Arc, time::Duration};
 use system::{LinuxPaths, Shared};
-use talpid_core::{private_paths::Hooks, tunnel_state_machine::TunnelCommand};
+use talpid_core::{
+    private_paths::Hooks, split_tunnel::PidManager, tunnel_state_machine::TunnelCommand,
+};
 use talpid_error::ErrorExt;
 use talpid_routing::RouteManagerHandle;
 use talpid_types::net::wireguard::TunnelParameters;
@@ -125,6 +127,14 @@ impl LocalNetworkRuntime {
 
     pub fn set_route_manager(&self, router: RouteManagerHandle) {
         self.paths.set_route_manager(router);
+    }
+
+    /// To be called before the first update.
+    pub fn set_excluded_apps(&self, apps: &PidManager) {
+        let cgroup = apps.excluded_cgroup();
+        let cgroup = cgroup.map(|cgroup| AppGroup::Cgroup(cgroup.inode()));
+        let class = apps.net_cls_classid().map(AppGroup::NetClass);
+        self.paths.set_excluded_apps(cgroup.or(class));
     }
 
     /// Restrict with every saved change, before any other listener hears of it.

@@ -10,6 +10,7 @@ pub mod custom_list;
 pub mod debug;
 pub mod dns;
 pub mod lan;
+pub mod local_network;
 pub mod lockdown;
 pub mod log;
 pub mod patch;

@@ -113,6 +113,10 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   hands them to the route manager (`set_first_rules`), which keeps them there
   when Mullvad connects. The crate also notices when its rules, routes or table
   are changed by others, says so in its status, and puts them back.
+- **Excluded apps skip all of it**, if the user wants that and always while Mullvad is
+  on, as on Android. They are known by the marks that Mullvad gives them, and while
+  Mullvad is off the crate gives them the same ones. Their packets take the main routing
+  table, get the source address that belongs to it, and never enter the tunnel.
 - **A crash leaves the blocks.** Only `clear` removes them.
 
 #### Split DNS on Linux

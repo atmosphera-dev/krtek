@@ -216,11 +216,11 @@ impl Worker {
     async fn take_steps(&mut self, plan: &SystemPlan) -> Result<bool> {
         let firewall = self.firewall.restrict(plan);
         let routes = self.routing.restrict(plan).await;
-        let rules = self.put_rules_first().await;
+        let rules = self.put_rules_first(plan).await;
         firewall?;
         routes?;
         rules?;
-        if plan.tunnel.is_some() || plan.dns.is_some() {
+        if plan.tunnel.is_some() || plan.dns.is_some() || plan.excluded_apps.is_some() {
             routing::respect_marks_in_reverse_path().map_err(Error::Setting)?;
         }
         self.firewall.permit(plan)?;
@@ -230,9 +230,10 @@ impl Worker {
     /// The hook in Mullvad's code does it, and does it again whenever Mullvad connects. Asking it
     /// first also waits until it is done with that. Two writers at the same time would add the
     /// rules twice. What it can't do is done here, such as the right order after `ip rule flush`.
-    async fn put_rules_first(&self) -> Result<()> {
-        let kept = self.keep_first(routing::routing_rules()).await;
-        self.routing.ensure_rules().await?;
+    async fn put_rules_first(&self, plan: &SystemPlan) -> Result<()> {
+        let skipping = plan.excluded_apps.is_some();
+        let kept = self.keep_first(routing::routing_rules(skipping)).await;
+        self.routing.ensure_rules(skipping).await?;
         kept
     }
 
@@ -294,10 +295,11 @@ impl Worker {
     }
 
     async fn repair_routing(&mut self, plan: &SystemPlan) -> Result<bool> {
-        if !self.routing.has_rules().await? {
+        let skipping = plan.excluded_apps.is_some();
+        if !self.routing.has_rules(skipping).await? {
             log::info!("The private paths' routing rules are missing or not the first");
             self.somebody_else_changed(plan);
-            self.put_rules_first().await?;
+            self.put_rules_first(plan).await?;
         }
         self.route(plan, Reason::Check).await
     }

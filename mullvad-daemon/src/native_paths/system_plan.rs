@@ -1,7 +1,7 @@
 //! What the Linux system has to do for a plan, given what is known about the two tunnels.
 
 use ipnetwork::IpNetwork;
-use krtek_native_paths::{Carrier, MullvadState, Path, SystemPlan, Tunnel};
+use krtek_native_paths::{AppGroup, Carrier, ExcludedApps, MullvadState, Path, SystemPlan, Tunnel};
 use krtek_private_paths::{Destination, Live, Plan, TunnelPhase};
 use std::net::IpAddr;
 use talpid_core::private_paths::MullvadConnection;
@@ -91,6 +91,7 @@ pub fn system_plan(
     plan: &Plan,
     link: Option<&HomeLink>,
     mullvad: &Mullvad,
+    apps: Option<AppGroup>,
 ) -> SystemPlan {
     let live = Live {
         reserved: &mullvad.addresses,
@@ -106,7 +107,17 @@ pub fn system_plan(
         tunnel: link.map(tunnel),
         mullvad: mullvad.state(),
         dns: None,
+        excluded_apps: excluded_apps(plan.excluded_apps_skip, mullvad, apps),
     }
+}
+
+/// As on Android: while Mullvad is on, excluded apps use no private path. While it is off, that is the
+/// user's choice, and nobody else marks them.
+fn excluded_apps(skip: bool, mullvad: &Mullvad, apps: Option<AppGroup>) -> Option<ExcludedApps> {
+    let is_off = mullvad.state() == MullvadState::Off;
+    (skip || !is_off).then(|| ExcludedApps {
+        to_mark: apps.filter(|_| is_off),
+    })
 }
 
 /// A plan without private paths is the same whatever Mullvad does, so that nothing is touched when
@@ -162,7 +173,7 @@ mod tests {
     fn ranges_enter_the_tunnel_only_while_there_is_one() {
         let plan = plan(&home_policy(&["192.168.50.0/24"]));
         let mullvad = Mullvad::default();
-        let without = system_plan(7, &plan, None, &mullvad);
+        let without = system_plan(7, &plan, None, &mullvad, None);
         assert_eq!(without.revision, 7);
         assert_eq!(path_to(&without, "192.168.50.20"), Some(Path::Blocked));
         assert_eq!(without.tunnel, None);
@@ -170,7 +181,7 @@ mod tests {
 
         for through_mullvad in [false, true] {
             let link = link(through_mullvad);
-            let with = system_plan(8, &plan, Some(&link), &mullvad);
+            let with = system_plan(8, &plan, Some(&link), &mullvad, None);
             assert_eq!(path_to(&with, "192.168.50.20"), Some(Path::WireGuard));
             assert_eq!(path_to(&with, "192.168.51.20"), None);
             assert_eq!(with.check(), Ok(()));
@@ -193,9 +204,37 @@ mod tests {
             cidrs: vec!["192.168.1.0/24".parse().unwrap()],
             ssid_ids: vec![],
         }];
-        let system = system_plan(1, &plan(&policy), Some(&link(false)), &Mullvad::default());
+        let system = system_plan(
+            1,
+            &plan(&policy),
+            Some(&link(false)),
+            &Mullvad::default(),
+            None,
+        );
         for address in ["192.168.50.20", "192.168.1.20"] {
             assert_eq!(path_to(&system, address), Some(Path::Blocked), "{address}");
+        }
+    }
+
+    #[test]
+    fn excluded_apps_use_private_paths_only_while_mullvad_is_off_and_if_the_user_wants() {
+        let apps = Some(AppGroup::NetClass(7));
+        let mut mullvad = Mullvad::default();
+        for (phase, skips_anyway) in [
+            (TunnelPhase::Disconnected, false),
+            (TunnelPhase::Connecting, true),
+            (TunnelPhase::Error, true),
+        ] {
+            mullvad.observe(phase);
+            for skip in [false, true] {
+                let mut policy = home_policy(&["192.168.50.0/24"]);
+                policy.skip_local_rules_for_excluded_apps = skip;
+                let system = system_plan(1, &plan(&policy), None, &mullvad, apps);
+                let expected = (skip || skips_anyway).then_some(ExcludedApps {
+                    to_mark: apps.filter(|_| !skips_anyway),
+                });
+                assert_eq!(system.excluded_apps, expected, "{phase:?}, {skip}");
+            }
         }
     }
 
@@ -206,7 +245,7 @@ mod tests {
         for phase in [TunnelPhase::Connecting, TunnelPhase::Connected] {
             mullvad.prepare(&parameters());
             mullvad.observe(phase);
-            let system = system_plan(5, &plan, None, &mullvad);
+            let system = system_plan(5, &plan, None, &mullvad, None);
             assert_eq!(or_off(system), SystemPlan::off(5));
         }
     }
@@ -218,7 +257,7 @@ mod tests {
         const MULLVADS: [&str; 3] = ["10.64.0.1", "10.124.1.9", "198.51.100.10"];
         let mut mullvad = Mullvad::default();
         let is_free = |mullvad: &Mullvad| {
-            let system = system_plan(1, &plan, None, mullvad);
+            let system = system_plan(1, &plan, None, mullvad, None);
             assert_eq!(system.check(), Ok(()));
             assert_eq!(path_to(&system, "10.64.0.2"), Some(Path::Blocked));
             let free = MULLVADS.map(|address| path_to(&system, address).is_none());

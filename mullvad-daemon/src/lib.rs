@@ -1095,6 +1095,8 @@ impl Daemon {
 
         #[cfg(target_os = "linux")]
         let split_tunneling_pid_manager = split_tunnel::PidManager::default();
+        #[cfg(target_os = "linux")]
+        local_network.set_excluded_apps(&split_tunneling_pid_manager);
 
         let parameters_generator = tunnel::ParametersGenerator::new(
             account_manager.clone(),

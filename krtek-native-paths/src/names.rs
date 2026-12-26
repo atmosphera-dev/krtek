@@ -74,6 +74,12 @@ pub const DIRECT_CARRIER_MARK: u32 = 0x6b76;
 /// Equal to `mullvad_types::TUNNEL_TABLE_ID`; a test keeps it so.
 pub const MULLVAD_ROUTING_TABLE: u32 = 0x6d6f_6c65;
 
+/// Mullvad puts these on the packets and on the connections of the apps that are excluded from it.
+/// Equal to `mullvad_types::TUNNEL_FWMARK` and `talpid_core::split_tunnel::MARK`; a test keeps them
+/// so.
+pub const EXCLUDED_MARK: u32 = 0x6d6f_6c65;
+pub const EXCLUDED_CONNECTION_MARK: u32 = 0xf41;
+
 /// Mullvad's numbers only exist on Linux, like the ones here.
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
@@ -103,6 +109,12 @@ mod tests {
     }
 
     #[test]
+    fn excluded_apps_have_the_marks_that_mullvad_gives_them() {
+        assert_eq!(EXCLUDED_MARK, mullvad_types::TUNNEL_FWMARK);
+        assert_eq!(EXCLUDED_CONNECTION_MARK, talpid_core::split_tunnel::MARK);
+    }
+
+    #[test]
     fn a_mark_and_its_table_have_the_same_number_on_purpose() {
         assert_eq!(DNS_LISTED_MARK, DNS_ROUTING_TABLE);
         const { assert!(DNS_ROUTING_TABLE != ROUTING_TABLE) };
@@ -110,12 +122,10 @@ mod tests {
 
     #[test]
     fn numbers_differ_from_mullvads() {
-        /// `talpid_core::split_tunnel::MARK`, the connection mark of excluded apps.
-        const EXCLUDED: u32 = 0xf41;
         for number in MARKS.into_iter().chain([ROUTING_TABLE]) {
             assert_ne!(number, mullvad_types::TUNNEL_TABLE_ID);
             assert_ne!(number, mullvad_types::TUNNEL_FWMARK);
-            assert_ne!(number, EXCLUDED);
+            assert_ne!(number, EXCLUDED_CONNECTION_MARK);
         }
     }
 

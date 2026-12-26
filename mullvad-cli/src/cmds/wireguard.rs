@@ -1,11 +1,14 @@
 use super::{BooleanOption, receive_confirmation};
 use anyhow::{Context, Result, bail, ensure};
-use clap::Subcommand;
-use ipnetwork::IpNetwork;
+use clap::{Args, Subcommand};
+use ipnetwork::{IpNetwork, Ipv4Network};
 use mullvad_management_interface::{MullvadProxyClient, types};
 use mullvad_types::settings::local_network_access::{
-    LocalNetworkAccess,
-    home_tunnel::{HomePauseReason, HomeTunnel, HomeTunnelState},
+    LocalNetworkAccess, SsidIdentity,
+    home_tunnel::{
+        HomeConditionMode, HomeConditionNetwork, HomeConditionTransport, HomeConditions,
+        HomePauseReason, HomeTunnel, HomeTunnelState,
+    },
 };
 use std::{
     fs::File,
@@ -48,8 +51,43 @@ pub enum Wireguard {
     #[clap(subcommand)]
     Ranges(Ranges),
 
+    /// Manage on which networks the tunnel runs
+    #[clap(subcommand)]
+    Conditions(Conditions),
+
     /// Set whether the tunnel goes through Mullvad. If so, it waits until Mullvad is connected
     ThroughMullvad { policy: BooleanOption },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Conditions {
+    /// Show the conditions, and the network that they look at
+    Get,
+
+    /// Pause the tunnel on these networks, for example at home
+    PauseOn(NetworkList),
+
+    /// Run the tunnel only on these networks
+    OnlyOn(NetworkList),
+
+    /// Use the conditions that are saved
+    On,
+
+    /// Run the tunnel on every network. The conditions stay saved
+    Off,
+}
+
+/// The networks of a condition. One of them is enough.
+#[derive(Args, Debug)]
+#[group(required = true, multiple = true)]
+pub struct NetworkList {
+    /// Name of a Wi-Fi network. Can be repeated
+    #[arg(long)]
+    wifi: Vec<String>,
+
+    /// Range that this computer's address is in, for example 192.168.1.0/24. Can be repeated
+    #[arg(long)]
+    range: Vec<Ipv4Network>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -75,6 +113,8 @@ impl Wireguard {
             Wireguard::Delete { assume_yes } => delete(assume_yes).await,
             Wireguard::Ranges(Ranges::Get) => show_ranges().await,
             Wireguard::Ranges(Ranges::Set { ranges }) => set_ranges(ranges).await,
+            Wireguard::Conditions(Conditions::Get) => show_conditions().await,
+            Wireguard::Conditions(command) => change_conditions(command).await,
             Wireguard::ThroughMullvad { policy } => set_through_mullvad(*policy).await,
         }
     }
@@ -304,6 +344,121 @@ async fn set_ranges(ranges: Vec<IpNetwork>) -> Result<()> {
     Ok(())
 }
 
+async fn show_conditions() -> Result<()> {
+    let mut rpc = MullvadProxyClient::new().await?;
+    let mut policy = current_policy(&mut rpc).await?;
+    let conditions = &the_tunnel(&mut policy)?.conditions;
+    let network = rpc.get_home_tunnel_status().await?.network;
+    print!("{}", describe_conditions(conditions, network.as_ref()));
+    Ok(())
+}
+
+async fn change_conditions(command: Conditions) -> Result<()> {
+    change_policy(|policy| set_conditions(&mut the_tunnel(policy)?.conditions, command)).await?;
+    println!("Changed the conditions of the WireGuard tunnel");
+    Ok(())
+}
+
+fn set_conditions(conditions: &mut HomeConditions, command: Conditions) -> Result<()> {
+    let (mode, networks) = match command {
+        Conditions::Get => return Ok(()),
+        Conditions::Off => {
+            conditions.enabled = false;
+            return Ok(());
+        }
+        Conditions::On => {
+            ensure!(
+                !conditions.ssids.is_empty() || !conditions.cidrs.is_empty(),
+                "There are no conditions. Set them with \"pause-on\" or \"only-on\""
+            );
+            conditions.enabled = true;
+            return Ok(());
+        }
+        Conditions::PauseOn(networks) => (HomeConditionMode::PauseOnMatch, networks),
+        Conditions::OnlyOn(networks) => (HomeConditionMode::ConnectOnlyOnMatch, networks),
+    };
+    let mut ranges = vec![];
+    for range in networks.range {
+        let range = Ipv4Network::new(range.network(), range.prefix())?;
+        if !ranges.contains(&range) {
+            ranges.push(range);
+        }
+    }
+    *conditions = HomeConditions {
+        enabled: true,
+        mode,
+        ssids: wifi_names(&networks.wifi)?,
+        cidrs: ranges,
+    };
+    Ok(())
+}
+
+fn describe_conditions(
+    conditions: &HomeConditions,
+    network: Option<&HomeConditionNetwork>,
+) -> String {
+    let mode = match conditions.mode {
+        HomeConditionMode::PauseOnMatch => "Paused on these networks",
+        HomeConditionMode::ConnectOnlyOnMatch => "Only on these networks",
+    };
+    let names: Vec<_> = conditions.ssids.iter().map(wifi_name).collect();
+    let ranges: Vec<_> = conditions
+        .cidrs
+        .iter()
+        .map(Ipv4Network::to_string)
+        .collect();
+    let mut text = line(
+        "Conditions",
+        &BooleanOption::from(conditions.enabled).to_string(),
+    );
+    if !names.is_empty() || !ranges.is_empty() {
+        text += &line("Tunnel", mode);
+        text += &line("Wi-Fi", &list_or_none(&names));
+        text += &line("Ranges", &list_or_none(&ranges));
+    }
+    text + &line("This network", &describe_network(network))
+}
+
+fn describe_network(network: Option<&HomeConditionNetwork>) -> String {
+    let Some(network) = network else {
+        return "not known".to_owned();
+    };
+    let kind = match (network.transport, &network.ssid) {
+        (HomeConditionTransport::Wifi, Some(name)) => format!("Wi-Fi {}", wifi_name(name)),
+        (HomeConditionTransport::Wifi, None) => "Wi-Fi, its name is not known".to_owned(),
+        (HomeConditionTransport::Ethernet, _) => "Cable".to_owned(),
+        (HomeConditionTransport::Cellular, _) => "Cellular".to_owned(),
+        (HomeConditionTransport::Other, _) => "Other".to_owned(),
+    };
+    let addresses = network.addresses.iter().map(Ipv4Network::to_string);
+    [kind]
+        .into_iter()
+        .chain(addresses)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Each name once.
+pub(super) fn wifi_names(names: &[String]) -> Result<Vec<SsidIdentity>> {
+    let mut found = vec![];
+    for name in names {
+        let identity = SsidIdentity::from_bytes(name.clone().into_bytes());
+        let identity = identity.context("A Wi-Fi name has 1 to 32 bytes")?;
+        if !found.contains(&identity) {
+            found.push(identity);
+        }
+    }
+    Ok(found)
+}
+
+/// A name is bytes, and need not be text.
+pub(super) fn wifi_name(name: &SsidIdentity) -> String {
+    match std::str::from_utf8(name.bytes()) {
+        Ok(text) if !text.chars().any(char::is_control) => text.to_owned(),
+        _ => format!("(bytes {})", name.encoded_bytes()),
+    }
+}
+
 /// The parts of the ranges that the tunnel can't carry, because it was imported without them.
 fn outside(ranges: &[IpNetwork], allowed: &[IpNetwork]) -> Vec<IpNetwork> {
     let parts_of = |range: &IpNetwork| {
@@ -473,6 +628,44 @@ mod tests {
         for wrong in ["import", "ranges set", "ranges set home", "through-mullvad"] {
             assert!(parse(wrong).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn conditions_are_set_kept_while_off_and_shown() {
+        let mut conditions = HomeConditions::default();
+        let mut run = |command: &str| {
+            let Wireguard::Conditions(command) = parse(command).unwrap() else {
+                panic!("another command");
+            };
+            set_conditions(&mut conditions, command).map(|()| conditions.clone())
+        };
+        assert!(run("conditions on").is_err(), "there are none yet");
+        let paused = run("conditions pause-on --wifi Home --range 192.168.1.7/24").unwrap();
+        assert!(paused.enabled && paused.mode == HomeConditionMode::PauseOnMatch);
+        assert_eq!(paused.cidrs, ["192.168.1.0/24".parse().unwrap()]);
+        let off = run("conditions off").unwrap();
+        assert!(!off.enabled && off.ssids == paused.ssids);
+        assert!(run("conditions on").unwrap() == paused);
+        let only = run("conditions only-on --wifi Work").unwrap();
+        assert_eq!(only.mode, HomeConditionMode::ConnectOnlyOnMatch);
+        assert!(only.cidrs.is_empty());
+        for wrong in ["conditions pause-on", "conditions only-on --range home"] {
+            assert!(parse(wrong).is_err(), "{wrong}");
+        }
+
+        let network = HomeConditionNetwork {
+            transport: HomeConditionTransport::Wifi,
+            ssid: SsidIdentity::from_bytes(b"\xffcafe".to_vec()),
+            addresses: vec!["192.168.7.5/24".parse().unwrap()],
+        };
+        assert_eq!(
+            describe_conditions(&paused, Some(&network)),
+            "Conditions:      on\n\
+             Tunnel:          Paused on these networks\n\
+             Wi-Fi:           Home\n\
+             Ranges:          192.168.1.0/24\n\
+             This network:    Wi-Fi (bytes ff63616665), 192.168.7.5/24\n"
+        );
     }
 
     #[test]
