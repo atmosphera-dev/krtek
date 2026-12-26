@@ -112,7 +112,12 @@ fn decide(facts: Facts) -> CaptureDisposition {
     ));
     authority.update(&policy, (facts.local != NoNetwork).then(observation));
     authority.endpoint(facts.local != CaptureNotReady);
-    authority.inputs.write().unwrap().observation_confirmed = facts.observation_confirmed;
+    authority
+        .inputs
+        .write()
+        .unwrap()
+        .paths
+        .observation_confirmed = facts.observation_confirmed;
     authority.capture_destination(ROUTER_IPV4.into(), destination())
 }
 
