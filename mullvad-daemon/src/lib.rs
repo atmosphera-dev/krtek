@@ -920,11 +920,13 @@ impl Daemon {
 
         // Before anything that takes time or uses the network.
         #[cfg(target_os = "linux")]
-        let local_network =
+        let mut local_network =
             LocalNetworkRuntime::new(&settings.local_network_access, home_vault.clone())
                 .map_err(Error::PrivatePaths)?;
         #[cfg(target_os = "linux")]
         local_network.block().await;
+        #[cfg(target_os = "linux")]
+        local_network.observe_networks();
 
         let relay_selector = {
             let (initial_relay_list, initial_bridge_list) = initial_relay_list

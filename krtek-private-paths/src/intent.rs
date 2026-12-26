@@ -111,6 +111,26 @@ impl WireGuardIntent {
         }
     }
 
+    /// A sample that also says which network is selected, for a system that reports both at once.
+    /// Nothing is decided on a selected network together with the sample before it.
+    pub fn observe_both(
+        &mut self,
+        observation: NetworkObservation,
+        complete: bool,
+    ) -> IntentChange {
+        self.observation.selected_home = observation.selected_home.clone();
+        let networks = self.observe_networks(observation, complete);
+        if complete {
+            return networks;
+        }
+        // Without the Wi-Fi name, the rest of the selected network still counts.
+        let selected = self.update_decision(self.evaluate(&self.observation));
+        IntentChange {
+            restart: networks.restart || selected.restart,
+            status: networks.status || selected.status,
+        }
+    }
+
     /// Nothing may start any more.
     pub fn stop(&mut self) -> IntentChange {
         self.stopped = true;
@@ -351,6 +371,75 @@ mod tests {
 
         assert_eq!(intent.observe_networks(sample("cafe"), true), RESTART);
         assert!(intent.target().profile.is_some());
+    }
+
+    /// The Wi-Fi network of [`sample`], selected, with this address.
+    fn both(name: &str, address: &str) -> NetworkObservation {
+        let selected = wifi().map(|network| SelectedNetwork {
+            addresses: vec![address.parse().unwrap()],
+            ..network
+        });
+        NetworkObservation {
+            selected_home: selected,
+            ..sample(name)
+        }
+    }
+
+    #[test]
+    fn a_sample_with_its_selected_network_is_decided_at_once() {
+        let mut intent = WireGuardIntent::default();
+        assert_eq!(intent.commit(&pause_at_home()), RESTART);
+        let elsewhere = "192.0.2.5/24";
+        assert_eq!(intent.observe_both(both("cafe", elsewhere), true), RESTART);
+        assert!(intent.target().profile.is_some());
+
+        // Another handle, as when a second interface takes over. The old one is not in the
+        // sample, and that alone is no reason to replace the carrier.
+        let mut other = both("bar", elsewhere);
+        other.networks[0].handle = 2;
+        other.selected_home.as_mut().unwrap().handle = 2;
+        assert_eq!(intent.observe_both(other, true), STATUS_ONLY);
+
+        assert_eq!(intent.observe_both(both("home", elsewhere), true), RESTART);
+        assert!(intent.target().profile.is_none());
+        assert_eq!(
+            intent.observe_both(NetworkObservation::default(), true),
+            STATUS_ONLY
+        );
+        assert_eq!(intent.decision, HomeConditionDecision::WaitForNetwork);
+    }
+
+    #[test]
+    fn without_the_name_a_pause_stays_and_a_range_still_counts() {
+        let elsewhere = "192.0.2.5/24";
+        let mut intent = WireGuardIntent::default();
+        let _ = intent.commit(&pause_at_home());
+        let _ = intent.observe_both(both("home", elsewhere), true);
+        let unnamed = |address| {
+            let mut sample = both("home", address);
+            sample.networks[0].ssid = None;
+            sample
+        };
+        assert_eq!(intent.observe_both(unnamed(elsewhere), false), STATUS_ONLY);
+        assert!(intent.target().profile.is_none(), "it may still be home");
+        assert_eq!(intent.observe_both(both("cafe", elsewhere), true), RESTART);
+        assert!(intent.target().profile.is_some());
+
+        let mut only_at_work = pause_at_home();
+        only_at_work.home_tunnels[0].conditions = HomeConditions {
+            enabled: true,
+            mode: HomeConditionMode::ConnectOnlyOnMatch,
+            ssids: vec![home_ssid()],
+            cidrs: vec!["10.4.0.0/16".parse().unwrap()],
+        };
+        let _ = intent.commit(&only_at_work);
+        let _ = intent.observe_both(unnamed(elsewhere), false);
+        assert_eq!(
+            intent.decision,
+            HomeConditionDecision::Pause(HomePauseReason::Unknown)
+        );
+        assert_eq!(intent.observe_both(unnamed("10.4.1.2/24"), false), RESTART);
+        assert_eq!(intent.decision, HomeConditionDecision::Allow);
     }
 
     #[test]

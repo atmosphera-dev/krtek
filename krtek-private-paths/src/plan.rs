@@ -214,7 +214,7 @@ mod tests {
         assert!(paused.spec().is_none() && stopped.spec().is_none());
     }
 
-    /// Nothing observes networks on Linux yet, so such a tunnel must not start.
+    /// Before a network was seen, such a tunnel must not start.
     #[test]
     fn conditions_wait_for_a_network_and_ask_for_observation() {
         let mut policy = policy(true);

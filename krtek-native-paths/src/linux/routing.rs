@@ -21,7 +21,7 @@ use std::{
     path::Path as FilePath,
 };
 
-const MAIN_TABLE: u32 = libc::RT_TABLE_MAIN as u32;
+pub const MAIN_TABLE: u32 = libc::RT_TABLE_MAIN as u32;
 const LOCAL_TABLE: u32 = libc::RT_TABLE_LOCAL as u32;
 
 /// Of the system's own rule for the main table.
@@ -311,7 +311,7 @@ impl Route {
     }
 }
 
-fn ip(address: &RouteAddress) -> Option<IpAddr> {
+pub fn ip(address: &RouteAddress) -> Option<IpAddr> {
     match address {
         RouteAddress::Inet(address) => Some((*address).into()),
         RouteAddress::Inet6(address) => Some((*address).into()),
@@ -319,7 +319,7 @@ fn ip(address: &RouteAddress) -> Option<IpAddr> {
     }
 }
 
-fn table_of_route(message: &RouteMessage) -> u32 {
+pub fn table_of_route(message: &RouteMessage) -> u32 {
     let table = message
         .attributes
         .iter()

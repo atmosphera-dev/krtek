@@ -117,6 +117,13 @@ impl NetworkManager {
         })
     }
 
+    /// With a connection of its own, for reading without holding up whoever changes something.
+    pub fn new_connection() -> Result<Self> {
+        Ok(Self {
+            connection: Arc::new(SyncConnection::new_system()?),
+        })
+    }
+
     pub fn create_network_device(&self, config: &DeviceConfig) -> Result<NMDevice> {
         let device = self.create_network_device_inner(config)?;
         if let Err(err) = self.wait_until_device_is_ready(&device.device_path) {
@@ -510,6 +517,37 @@ impl NetworkManager {
 
         self.reapply_settings(&device_path, settings, version_id)?;
         Ok(settings_backup)
+    }
+
+    /// The DNS servers that a device has now, from its network or from its settings.
+    pub fn get_dns(&self, interface_name: &str) -> Result<Vec<IpAddr>> {
+        let device_path = self.fetch_device(interface_name)?;
+        let device = self.as_path(&device_path);
+        let mut servers = vec![];
+
+        let ip4_config: dbus::Path<'_> = device.get(NM_DEVICE, "Ip4Config")?;
+        // This is the path when there is none.
+        if &*ip4_config != "/" {
+            let nameservers: Vec<HashMap<String, Variant<Box<dyn RefArg>>>> = self
+                .as_path(&ip4_config)
+                .get(NM_IP4_CONFIG, "NameserverData")?;
+            let addresses = nameservers
+                .iter()
+                .filter_map(|nameserver| nameserver.get("address")?.0.as_str()?.parse().ok());
+            servers.extend(addresses.map(IpAddr::V4));
+        }
+
+        let ip6_config: dbus::Path<'_> = device.get(NM_DEVICE, "Ip6Config")?;
+        if &*ip6_config != "/" {
+            let nameservers: Vec<Vec<u8>> = self
+                .as_path(&ip6_config)
+                .get(NM_IP6_CONFIG, "Nameservers")?;
+            let addresses = nameservers
+                .into_iter()
+                .filter_map(|address| <[u8; 16]>::try_from(address).ok());
+            servers.extend(addresses.map(IpAddr::from));
+        }
+        Ok(servers)
     }
 
     /// Attempts to update the configuration of a device without deactivating it.

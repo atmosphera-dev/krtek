@@ -1,3 +1,6 @@
+use krtek_native_paths::{
+    InterfaceIndex, MacAddress, Network, Networks, Route, Transport, WifiConnection,
+};
 use mullvad_types::settings::local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnel};
 use talpid_types::net::{
     GenericTunnelOptions,
@@ -60,5 +63,32 @@ pub fn parameters() -> TunnelParameters {
         },
         generic_options: GenericTunnelOptions { enable_ipv6: true },
         obfuscation: None,
+    }
+}
+
+/// A network with a default route. `wifi` is the name of a confirmed connection.
+pub fn network(number: u32, transport: Transport, address: &str, wifi: Option<&[u8]>) -> Network {
+    Network {
+        interface: InterfaceIndex(number),
+        transport,
+        addresses: vec![address.parse().unwrap()],
+        routes: vec![Route {
+            destination: "0.0.0.0/0".parse().unwrap(),
+            gateway: Some("192.168.7.1".parse().unwrap()),
+        }],
+        wifi: wifi.map(|name| WifiConnection {
+            ssid: name.to_vec(),
+            access_point: MacAddress([2; 6]),
+            since: None,
+        }),
+        dns_servers: vec![],
+    }
+}
+
+/// The first one is selected.
+pub fn networks(list: &[Network]) -> Networks {
+    Networks {
+        list: list.to_vec(),
+        selected: list.first().map(|network| network.interface),
     }
 }
