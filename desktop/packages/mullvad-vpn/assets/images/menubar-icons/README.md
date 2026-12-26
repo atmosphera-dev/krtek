@@ -1,5 +1,6 @@
 This directory contains the images for the menubar/traybar. The content consists of:
-  * SVG files for the colored version of each frame
+  * SVG files with the padlock for the colored version of each frame
+  * `mole.png` and `mole_mono.png`, the same artwork as in the Android app, which the padlock is put on
   * png/ico files which are created from the svg files. These should not be edited or replaced
   manually.
 

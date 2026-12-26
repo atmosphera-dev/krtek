@@ -4,17 +4,19 @@
 # traffic before any network configuration will be applied.
 #
 [Unit]
-Description=Mullvad early boot network blocker
+Description=Krtek early boot network blocker
 DefaultDependencies=no
 # systemd docs: "network-pre.target is used to order services before any network interfaces start to be configured. Its primary purpose is for usage with firewall services that want to establish a firewall before any network interface is up."
-Before=network-pre.target mullvad-daemon.service
+Before=network-pre.target krtek-daemon.service
 # Mount local filesystems (/var) before starting the early-boot service,
 # else persisting logs will fail.
 After=local-fs.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/mullvad-daemon -v --initialize-early-boot-firewall
+ExecStart=/usr/bin/krtek-daemon -v --initialize-early-boot-firewall
+# Exit code 3: Mullvad VPN runs on this computer, so Krtek leaves the firewall alone
+SuccessExitStatus=3
 
 [Install]
-WantedBy=mullvad-daemon.service
+WantedBy=krtek-daemon.service

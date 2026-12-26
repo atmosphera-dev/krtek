@@ -210,10 +210,21 @@ impl ConnectedState {
             );
         }
 
+        // The firewall is always set before DNS.
+        #[cfg(target_os = "linux")]
+        shared_values.connection_reporter.connected(
+            &self.metadata,
+            Self::resolve_dns(&self.metadata, shared_values),
+        );
+
         Ok(())
     }
 
     fn reset_dns(shared_values: &mut SharedTunnelStateValues) {
+        // Before anything else of the connection is taken away.
+        #[cfg(target_os = "linux")]
+        shared_values.connection_reporter.withdraw();
+
         #[cfg(not(target_os = "macos"))]
         if let Err(error) = shared_values.dns_monitor.reset_before_interface_removal() {
             log::error!("{}", error.display_chain_with_msg("Unable to reset DNS"));

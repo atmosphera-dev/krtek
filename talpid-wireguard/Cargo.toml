@@ -36,23 +36,20 @@ zerocopy = { workspace = true, features = ["derive"] }
 [dev-dependencies]
 insta = { workspace = true }
 proptest = { workspace = true }
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["signal", "test-util"] }
 
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+hickory-proto.workspace = true
 talpid-lan-forwarder = { path = "../talpid-lan-forwarder" }
 talpid-netstack = { path = "../talpid-netstack" }
 
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dev-dependencies]
-hickory-proto.workspace = true
 smoltcp = { version = "0.13", default-features = false, features = [
   "medium-ip",
   "proto-ipv4",
   "socket-tcp",
   "std"
 ] }
-
-[target.'cfg(target_os = "android")'.dependencies]
-hickory-proto.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 netlink-packet-core = { workspace = true }

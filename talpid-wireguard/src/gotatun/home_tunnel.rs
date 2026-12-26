@@ -3,12 +3,11 @@
 use std::{
     io,
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use gotatun::{
     device::{Device, DeviceBuilder},
-    noise::TimerParams,
     packet::{Ip, Packet, PacketBufPool},
     tun::{IpRecv, IpSend, MtuWatcher},
     udp::UdpTransportFactory,
@@ -31,12 +30,12 @@ use talpid_tunnel::packet_attachment::{
 };
 use talpid_types::{
     home_network::HomeNetwork,
-    net::wireguard::{PeerConfig, PrivateKey},
-    relay_flow::{RelayAttempt, RelayBufferAllocator, RelayFlowError, RelayPacket, RelaySources},
+    relay_flow::{RelayAttempt, RelayBufferAllocator, RelayFlowError, RelayPacket},
 };
 use zerocopy::IntoBytes;
 
-use super::{SourceFilter, to_gotatun_peer};
+pub use super::home_carrier::HomeDeviceConfig;
+use super::{SourceFilter, home_carrier::home_peer};
 
 mod dns_udp;
 mod roaming;
@@ -44,22 +43,6 @@ pub use dns_udp::{HomeUdpConfig, HomeUdpEndpoint, HomeUdpLease};
 #[cfg(test)]
 pub(super) use roaming::Platform;
 pub use roaming::{Amnezia, HomeCarrierStatus, HomeRoaming, HomeRoamingConfig};
-
-/// Runtime configuration after resolving the endpoint on the selected physical network.
-pub struct HomeDeviceConfig {
-    /// Private key of the local Home WireGuard interface.
-    pub private_key: PrivateKey,
-    /// Home peer and its resolved UDP endpoint and AllowedIPs.
-    pub peer: PeerConfig,
-    /// Persistent keepalive interval in seconds; `None` and zero disable it.
-    pub keepalive: Option<u16>,
-    /// Home-assigned source addresses used inside WireGuard.
-    pub assigned: RelaySources,
-    /// Home interface MTU, independent of the shared capture MTU.
-    pub mtu: u16,
-    /// WireGuard timers that differ from the standard ones.
-    pub timer_params: Option<TimerParams>,
-}
 
 /// Failure to attach or start the Home device.
 #[derive(Debug, thiserror::Error)]
@@ -245,9 +228,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
                 Err(_) => log::warn!("Home DNS stack storage unavailable"),
             }
         }
-        let mut peer = to_gotatun_peer(&peer, None);
-        peer.keepalive = keepalive.filter(|seconds| *seconds != 0);
-        peer.danger_timer_params = timer_params;
+        let peer = home_peer(&peer, keepalive, timer_params);
         let device = DeviceBuilder::new()
             .with_private_key(StaticSecret::from(private_key.to_bytes()))
             .with_peer(peer)
@@ -315,16 +296,10 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
     /// Carrier activation admits packets; only an authenticated handshake establishes connectivity.
     #[cfg(test)]
     pub async fn has_handshake(&self) -> bool {
-        self.handshake_age().await.is_some() && self.control.0.current()
-    }
-
-    async fn handshake_age(&self) -> Option<Duration> {
-        // This device has exactly one configured peer (the Home peer).
-        self.device
-            .read(async |device| device.peers().await)
+        super::home_carrier::handshake_age(&self.device)
             .await
-            .iter()
-            .find_map(|peer| peer.stats.last_handshake)
+            .is_some()
+            && self.control.0.current()
     }
 
     /// Detach this attempt without waiting for the device tasks to stop.

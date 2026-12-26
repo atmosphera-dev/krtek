@@ -9,7 +9,8 @@ use cmds::*;
 
 use crate::cmds::{reset::SettingsKey, split_tunnel::shared::SplitTunnel};
 
-pub const BIN_NAME: &str = env!("CARGO_BIN_NAME");
+/// Name the command is installed as. The cargo binary keeps its upstream name.
+pub const BIN_NAME: &str = "krtek";
 
 /// Shell with auto-generated completion script available.
 ///
@@ -59,7 +60,7 @@ impl CompletionShell {
 }
 
 #[derive(Debug, Parser)]
-#[command(version = mullvad_version::VERSION, about, long_about = None)]
+#[command(name = BIN_NAME, version = mullvad_version::VERSION, about, long_about = None)]
 #[command(propagate_version = true)]
 enum Cli {
     /// Control and display information about your Mullvad account
@@ -123,7 +124,7 @@ enum Cli {
     /// Mullvad's bridge servers or a custom proxy (SOCKS5 & Shadowsocks) when
     /// and where establishing a direct connection does not work.
     ///
-    /// If the Mullvad daemon is unable to connect to the Mullvad API, it will
+    /// If the Krtek daemon is unable to connect to the Mullvad API, it will
     /// automatically try to use any other configured access method and re-try
     /// the API call. If it succeeds, all subsequent API calls are made using
     /// the new access method. Otherwise it will re-try using yet another access
@@ -156,7 +157,7 @@ enum Cli {
     #[clap(subcommand)]
     Tunnel(tunnel::Tunnel),
 
-    /// Show information about the current Mullvad version
+    /// Show information about the current Krtek version
     /// and available versions
     Version,
 

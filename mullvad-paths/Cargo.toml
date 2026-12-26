@@ -2,7 +2,7 @@
 name = "mullvad-paths"
 edition.workspace = true
 rust-version.workspace = true
-description = "Mullvad VPN application paths and directories"
+description = "Krtek application paths and directories"
 repository.workspace = true
 license.workspace = true
 

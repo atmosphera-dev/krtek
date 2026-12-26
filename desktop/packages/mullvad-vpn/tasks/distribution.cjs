@@ -4,8 +4,11 @@ const builder = require('electron-builder');
 const { Arch } = require('electron-builder');
 const { execFileSync } = require('child_process');
 
-const { author } = require('../package.json');
 const { signWindows } = require('./sign-windows.cjs');
+
+// Also names the desktop entry, the icons and the window on Linux.
+const APP_ID = 'io.github.alexindigo.krtek';
+const MAINTAINER = 'Krtek <https://github.com/atmosphera-dev/krtek>';
 
 const noCompression = process.argv.includes('--no-compression');
 const shouldNotarize = process.argv.includes('--notarize');
@@ -26,9 +29,9 @@ function getOptionValue(option) {
 
 function newConfig() {
   return {
-    appId: 'net.mullvad.vpn',
+    appId: APP_ID,
     copyright: 'Mullvad VPN AB',
-    productName: 'Mullvad VPN',
+    productName: 'Krtek',
     publish: null,
     asar: true,
     compression: noCompression ? 'store' : 'normal',
@@ -44,7 +47,7 @@ function newConfig() {
     },
 
     extraMetadata: {
-      name: 'mullvad-vpn',
+      name: 'krtek',
       version: productVersion(),
     },
 
@@ -88,7 +91,7 @@ function newConfig() {
       },
       x64ArchFiles:
         'Contents/Resources/app.asar.unpacked/node_modules/nseventforwarder/dist/*/index.node',
-      artifactName: 'MullvadVPN-${version}.${ext}',
+      artifactName: 'Krtek-${version}.${ext}',
       category: 'public.app-category.tools',
       icon: distAssets('icon-macos.icns'),
       notarize: shouldNotarize,
@@ -97,14 +100,14 @@ function newConfig() {
         NSUserNotificationAlertStyle: 'banner',
       },
       extraResources: [
-        { from: distAssets(path.join('${env.BINARIES_PATH}', 'mullvad')), to: '.' },
-        { from: distAssets(path.join('${env.BINARIES_PATH}', 'mullvad-problem-report')), to: '.' },
-        { from: distAssets(path.join('${env.BINARIES_PATH}', 'mullvad-daemon')), to: '.' },
-        { from: distAssets(path.join('${env.BINARIES_PATH}', 'mullvad-setup')), to: '.' },
+        { from: distAssets(path.join('${env.BINARIES_PATH}', 'krtek')), to: '.' },
+        { from: distAssets(path.join('${env.BINARIES_PATH}', 'krtek-problem-report')), to: '.' },
+        { from: distAssets(path.join('${env.BINARIES_PATH}', 'krtek-daemon')), to: '.' },
+        { from: distAssets(path.join('${env.BINARIES_PATH}', 'krtek-setup')), to: '.' },
         { from: distAssets('uninstall_macos.sh'), to: './uninstall.sh' },
-        { from: buildAssets('shell-completions/_mullvad'), to: '.' },
-        { from: buildAssets('shell-completions/mullvad.fish'), to: '.' },
-        { from: buildAssets('shell-completions/mullvad.nu'), to: '.' },
+        { from: buildAssets('shell-completions/_krtek'), to: '.' },
+        { from: buildAssets('shell-completions/krtek.fish'), to: '.' },
+        { from: buildAssets('shell-completions/krtek.nu'), to: '.' },
       ],
     },
 
@@ -116,7 +119,6 @@ function newConfig() {
     },
 
     nsis: {
-      guid: '2A356FD4-03B7-4F45-99B4-737BE580DC82',
       oneClick: false,
       perMachine: true,
       allowElevation: true,
@@ -127,16 +129,16 @@ function newConfig() {
 
     win: {
       target: [],
-      artifactName: 'MullvadVPN-${version}_${arch}.${ext}',
+      artifactName: 'Krtek-${version}_${arch}.${ext}',
       extraResources: [
-        { from: distAssets(path.join('${env.DIST_SUBDIR}', 'mullvad.exe')), to: '.' },
+        { from: distAssets(path.join('${env.DIST_SUBDIR}', 'krtek.exe')), to: '.' },
         {
-          from: distAssets(path.join('${env.DIST_SUBDIR}', 'mullvad-problem-report.exe')),
+          from: distAssets(path.join('${env.DIST_SUBDIR}', 'krtek-problem-report.exe')),
           to: '.',
         },
-        { from: distAssets(path.join('${env.DIST_SUBDIR}', 'mullvad-daemon.exe')), to: '.' },
+        { from: distAssets(path.join('${env.DIST_SUBDIR}', 'krtek-daemon.exe')), to: '.' },
         {
-          from: distAssets(path.join('${env.DIST_SUBDIR}', 'mullvad-setup.exe')),
+          from: distAssets(path.join('${env.DIST_SUBDIR}', 'krtek-setup.exe')),
           to: '.',
         },
         {
@@ -181,15 +183,16 @@ function newConfig() {
           arch: getLinuxTargetArch(),
         },
       ],
-      executableName: 'mullvad-vpn',
-      artifactName: 'MullvadVPN-${version}_${arch}.${ext}',
+      executableName: APP_ID,
+      maintainer: MAINTAINER,
+      artifactName: 'Krtek-${version}_${arch}.${ext}',
       category: 'Network',
-      icon: distAssets('icon.icns'),
-      extraFiles: [{ from: distAssets('linux/mullvad-gui-launcher.sh'), to: '.' }],
+      icon: distAssets('linux/icons'),
+      extraFiles: [{ from: distAssets('linux/krtek-gui-launcher.sh'), to: '.' }],
       extraResources: [
-        { from: distAssets(path.join(getLinuxTargetSubdir(), 'mullvad-problem-report')), to: '.' },
-        { from: distAssets(path.join(getLinuxTargetSubdir(), 'mullvad-setup')), to: '.' },
-        { from: distAssets(path.join('linux', 'apparmor_mullvad')), to: '.' },
+        { from: distAssets(path.join(getLinuxTargetSubdir(), 'krtek-problem-report')), to: '.' },
+        { from: distAssets(path.join(getLinuxTargetSubdir(), 'krtek-setup')), to: '.' },
+        { from: distAssets(path.join('linux', 'apparmor_krtek')), to: '.' },
       ],
     },
 
@@ -202,21 +205,19 @@ function newConfig() {
         distAssets('linux/before-install.sh'),
         '--before-remove',
         distAssets('linux/before-remove.sh'),
-        distAssets('linux/mullvad-daemon.service') +
-          '=/usr/lib/systemd/system/mullvad-daemon.service',
-        distAssets('linux/mullvad-early-boot-blocking.service') +
-          '=/usr/lib/systemd/system/mullvad-early-boot-blocking.service',
-        distAssets(path.join(getLinuxTargetSubdir(), 'mullvad')) + '=/usr/bin/',
-        distAssets(path.join(getLinuxTargetSubdir(), 'mullvad-daemon')) + '=/usr/bin/',
-        distAssets(path.join(getLinuxTargetSubdir(), 'mullvad-exclude')) + '=/usr/bin/',
-        distAssets('linux/problem-report-link') + '=/usr/bin/mullvad-problem-report',
-        buildAssets('shell-completions/mullvad.bash') +
-          '=/usr/share/bash-completion/completions/mullvad',
-        buildAssets('shell-completions/_mullvad') + '=/usr/local/share/zsh/site-functions/_mullvad',
-        buildAssets('shell-completions/mullvad.fish') +
-          '=/usr/share/fish/vendor_completions.d/mullvad.fish',
-        buildAssets('shell-completions/mullvad.nu') +
-          '=/usr/share/nushell/vendor/autoload/mullvad.nu',
+        distAssets('linux/krtek-daemon.service') + '=/usr/lib/systemd/system/krtek-daemon.service',
+        distAssets('linux/krtek-early-boot-blocking.service') +
+          '=/usr/lib/systemd/system/krtek-early-boot-blocking.service',
+        distAssets(path.join(getLinuxTargetSubdir(), 'krtek')) + '=/usr/bin/',
+        distAssets(path.join(getLinuxTargetSubdir(), 'krtek-daemon')) + '=/usr/bin/',
+        distAssets(path.join(getLinuxTargetSubdir(), 'krtek-exclude')) + '=/usr/bin/',
+        distAssets('linux/problem-report-link') + '=/usr/bin/krtek-problem-report',
+        buildAssets('shell-completions/krtek.bash') +
+          '=/usr/share/bash-completion/completions/krtek',
+        buildAssets('shell-completions/_krtek') + '=/usr/local/share/zsh/site-functions/_krtek',
+        buildAssets('shell-completions/krtek.fish') +
+          '=/usr/share/fish/vendor_completions.d/krtek.fish',
+        buildAssets('shell-completions/krtek.nu') + '=/usr/share/nushell/vendor/autoload/krtek.nu',
       ],
       afterInstall: distAssets('linux/after-install.sh'),
       afterRemove: distAssets('linux/after-remove.sh'),
@@ -240,28 +241,26 @@ function newConfig() {
         // Written by writeRpmChangelog. The entry fpm generates on its own carries the build date
         '--rpm-changelog',
         rpmChangelogPath(),
-        '--directories=/opt/Mullvad VPN/',
+        '--directories=/opt/Krtek/',
         '--before-install',
         distAssets('linux/before-install.sh'),
         '--before-remove',
         distAssets('linux/before-remove.sh'),
         '--rpm-posttrans',
         distAssets('linux/post-transaction.sh'),
-        distAssets('linux/mullvad-daemon.service') +
-          '=/usr/lib/systemd/system/mullvad-daemon.service',
-        distAssets('linux/mullvad-early-boot-blocking.service') +
-          '=/usr/lib/systemd/system/mullvad-early-boot-blocking.service',
-        distAssets(path.join(getLinuxTargetSubdir(), 'mullvad')) + '=/usr/bin/',
-        distAssets(path.join(getLinuxTargetSubdir(), 'mullvad-daemon')) + '=/usr/bin/',
-        distAssets(path.join(getLinuxTargetSubdir(), 'mullvad-exclude')) + '=/usr/bin/',
-        distAssets('linux/problem-report-link') + '=/usr/bin/mullvad-problem-report',
-        buildAssets('shell-completions/mullvad.bash') +
-          '=/usr/share/bash-completion/completions/mullvad',
-        buildAssets('shell-completions/_mullvad') + '=/usr/share/zsh/site-functions/_mullvad',
-        buildAssets('shell-completions/mullvad.fish') +
-          '=/usr/share/fish/vendor_completions.d/mullvad.fish',
-        buildAssets('shell-completions/mullvad.nu') +
-          '=/usr/share/nushell/vendor/autoload/mullvad.nu',
+        distAssets('linux/krtek-daemon.service') + '=/usr/lib/systemd/system/krtek-daemon.service',
+        distAssets('linux/krtek-early-boot-blocking.service') +
+          '=/usr/lib/systemd/system/krtek-early-boot-blocking.service',
+        distAssets(path.join(getLinuxTargetSubdir(), 'krtek')) + '=/usr/bin/',
+        distAssets(path.join(getLinuxTargetSubdir(), 'krtek-daemon')) + '=/usr/bin/',
+        distAssets(path.join(getLinuxTargetSubdir(), 'krtek-exclude')) + '=/usr/bin/',
+        distAssets('linux/problem-report-link') + '=/usr/bin/krtek-problem-report',
+        buildAssets('shell-completions/krtek.bash') +
+          '=/usr/share/bash-completion/completions/krtek',
+        buildAssets('shell-completions/_krtek') + '=/usr/share/zsh/site-functions/_krtek',
+        buildAssets('shell-completions/krtek.fish') +
+          '=/usr/share/fish/vendor_completions.d/krtek.fish',
+        buildAssets('shell-completions/krtek.nu') + '=/usr/share/nushell/vendor/autoload/krtek.nu',
       ],
       afterInstall: distAssets('linux/after-install.sh'),
       afterRemove: distAssets('linux/after-remove.sh'),
@@ -434,17 +433,17 @@ async function packMac() {
     // for both architectures have already been built by build.sh.
     await builder.build({
       targets: builder.Platform.MAC.createTarget(),
-      config: prepareMacConfig('x64', 'MullvadVPN-${version}_x86_64.${ext}'),
+      config: prepareMacConfig('x64', 'Krtek-${version}_x86_64.${ext}'),
     });
     await builder.build({
       targets: builder.Platform.MAC.createTarget(),
-      config: prepareMacConfig('arm64', 'MullvadVPN-${version}_arm64.${ext}'),
+      config: prepareMacConfig('arm64', 'Krtek-${version}_arm64.${ext}'),
     });
   }
 
   return builder.build({
     targets: builder.Platform.MAC.createTarget(),
-    config: prepareMacConfig(getMacArch(), 'MullvadVPN-${version}.${ext}'),
+    config: prepareMacConfig(getMacArch(), 'Krtek-${version}.${ext}'),
   });
 }
 
@@ -483,13 +482,13 @@ function packLinux() {
       afterPack: async (context) => {
         config.afterPack?.(context);
 
-        const sourceExecutable = path.join(context.appOutDir, 'mullvad-vpn');
-        const targetExecutable = path.join(context.appOutDir, 'mullvad-gui');
-        const launcherScript = path.join(context.appOutDir, 'mullvad-gui-launcher.sh');
+        const sourceExecutable = path.join(context.appOutDir, APP_ID);
+        const targetExecutable = path.join(context.appOutDir, 'krtek-gui');
+        const launcherScript = path.join(context.appOutDir, 'krtek-gui-launcher.sh');
 
-        // rename "Mullvad VPN" to mullvad-gui
+        // rename the executable to krtek-gui
         await fs.promises.rename(sourceExecutable, targetExecutable);
-        // rename launcher script to mullvad-vpn
+        // put the launcher script in its place
         await fs.promises.rename(launcherScript, sourceExecutable);
       },
     },
@@ -584,13 +583,12 @@ function writeRpmChangelog() {
   // The rest mirrors what fpm would have generated: it replaces dashes in the rpm version with
   // underscores, and defaults the iteration ('Release' in rpm) to 1.
   const rpmVersion = `${getLinuxVersion().replace(/-/g, '_')}-1`;
-  const maintainer = `${author.name} <${author.email}>`;
 
   const changelogPath = rpmChangelogPath();
   fs.mkdirSync(path.dirname(changelogPath), { recursive: true });
   fs.writeFileSync(
     changelogPath,
-    `* ${formattedDate}  ${maintainer} - ${rpmVersion}\n- Package created with FPM\n`,
+    `* ${formattedDate}  ${MAINTAINER} - ${rpmVersion}\n- Package created with FPM\n`,
   );
 }
 

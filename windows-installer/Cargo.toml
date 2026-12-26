@@ -2,16 +2,16 @@
 name = "windows-installer"
 edition.workspace = true
 rust-version.workspace = true
-description = "Pack the Mullvad VPN installer for several platforms into a one executable"
+description = "Pack the Krtek installer for several platforms into a one executable"
 repository.workspace = true
 license.workspace = true
 
 [package.metadata.winresource]
-ProductName = "Mullvad VPN"
+ProductName = "Krtek"
 CompanyName = "Mullvad VPN AB"
 LegalCopyright = "(c) 2026 Mullvad VPN AB"
 InternalName = "mullvad-installer"
-OriginalFilename = "MullvadVPN.exe"
+OriginalFilename = "Krtek.exe"
 
 [build-dependencies]
 anyhow.workspace = true

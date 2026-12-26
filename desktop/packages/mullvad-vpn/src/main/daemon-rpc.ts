@@ -33,6 +33,22 @@ import {
   TunnelState,
   VoucherResponse,
 } from '../shared/daemon-rpc-types';
+import {
+  DeleteTunnelResult,
+  DnsCheckResult,
+  ImportConfirmation,
+  ImportConfirmResult,
+  ImportPreviewResult,
+  LocalNetworkAccess,
+  LocalNetworkStatus,
+  ManualTunnelInput,
+  PolicyChangeResult,
+  PrivateNetworkSupport,
+  Result,
+  Support,
+  ToolRouteResult,
+  WireGuardStatus,
+} from '../shared/private-networks/types';
 import { ConnectionObserver, GrpcClient, noConnectionError } from './grpc-client';
 import {
   convertFromApiAccessMethodSetting,
@@ -55,6 +71,28 @@ import {
   convertToRelayConstraints,
   ensureExists,
 } from './grpc-type-convertions';
+import {
+  convertFromDnsCheckAnswer,
+  convertFromImportPreview,
+  convertFromLocalNetworkStatus,
+  convertFromToolRoute,
+  convertFromWireGuardStatus,
+  convertToDeleteTunnelError,
+  convertToImportConfirmation,
+  convertToImportDraft,
+  convertToImportError,
+  convertToManualImport,
+  convertToPolicyChangeError,
+  convertToSupport,
+  convertToToolError,
+} from './private-networks/grpc-conversions';
+import { PolicyStore } from './private-networks/policy-store';
+import { PrivateNetworksRpc } from './private-networks/rpc';
+
+// Reported like the daemon's own refusal when the settings are already known to have changed.
+const changedSettingsError = Object.assign(new Error('Settings changed'), {
+  code: grpc.status.ABORTED,
+});
 
 export class SubscriptionListener<T> {
   // Only meant to be used by DaemonRpc
@@ -79,7 +117,8 @@ export class SubscriptionListener<T> {
   }
 }
 
-export class DaemonRpc extends GrpcClient<ManagementServiceClient> {
+export class DaemonRpc extends GrpcClient<ManagementServiceClient> implements PrivateNetworksRpc {
+  private policyStore = new PolicyStore();
   private nextSubscriptionId = 0;
   private subscriptions: Map<
     number,
@@ -162,6 +201,10 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> {
 
     call.on('data', (data: grpcTypes.DaemonEvent) => {
       try {
+        const settings = data.getSettings();
+        if (settings) {
+          this.policyStore.remember(settings);
+        }
         const daemonEvent = convertFromDaemonEvent(data);
         listener.onEvent(daemonEvent);
       } catch (e) {
@@ -364,6 +407,7 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> {
 
   public async getSettings(): Promise<ISettings> {
     const response = await this.callEmpty<grpcTypes.Settings>(this.client.getSettings);
+    this.policyStore.remember(response);
     return convertFromSettings(response)!;
   }
 
@@ -627,6 +671,143 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> {
     const boolValue = new BoolValue();
     boolValue.setValue(enabled);
     await this.call(this.client.setEnableRecents, boolValue);
+  }
+
+  public async getWireGuardStatus(): Promise<WireGuardStatus | undefined> {
+    return convertFromWireGuardStatus(
+      await this.callEmpty<grpcTypes.HomeTunnelStatus>(this.client.getHomeTunnelStatus),
+    );
+  }
+
+  public async getLocalNetworkStatus(): Promise<LocalNetworkStatus> {
+    return convertFromLocalNetworkStatus(
+      await this.callEmpty<grpcTypes.LocalNetworkStatus>(this.client.getLocalNetworkStatus),
+    );
+  }
+
+  // Asks with empty requests, which a daemon that knows the call refuses before doing anything.
+  public async getSupport(): Promise<PrivateNetworkSupport> {
+    const [importTunnel, deleteTunnel, ping, dnsCheck] = await Promise.all([
+      this.isSupported(this.client.previewHomeImport, new grpcTypes.HomeImportRequest()),
+      this.isSupported(this.client.deleteHomeTunnel, new grpcTypes.DeleteHomeTunnelRequest()),
+      this.isSupported(this.client.inspectPingRoute, new grpcTypes.PingRouteRequest()),
+      this.isSupported(this.client.runDnsCheck, new grpcTypes.DnsCheckRequest()),
+    ]);
+    return { importTunnel, deleteTunnel, ping, dnsCheck };
+  }
+
+  public async setLocalNetworkAccess(policy: LocalNetworkAccess): Promise<PolicyChangeResult> {
+    return this.result(async () => {
+      const update = this.policyStore.update(policy);
+      if (update === undefined) {
+        throw changedSettingsError;
+      }
+      await this.call<grpcTypes.LocalNetworkPolicyUpdate, Empty>(
+        this.client.setLocalNetworkAccess,
+        update,
+      );
+    }, convertToPolicyChangeError);
+  }
+
+  public async deleteTunnel(snapshot: string): Promise<DeleteTunnelResult> {
+    return this.result(async () => {
+      const expected = this.policyStore.expected(snapshot);
+      if (expected === undefined) {
+        throw changedSettingsError;
+      }
+      const request = new grpcTypes.DeleteHomeTunnelRequest();
+      request.setExpected(expected);
+      await this.call<grpcTypes.DeleteHomeTunnelRequest, Empty>(
+        this.client.deleteHomeTunnel,
+        request,
+      );
+    }, convertToDeleteTunnelError);
+  }
+
+  public async previewImport(request: grpcTypes.HomeImportRequest): Promise<ImportPreviewResult> {
+    return this.result(
+      async () =>
+        convertFromImportPreview(
+          await this.call<grpcTypes.HomeImportRequest, grpcTypes.HomeImportPreview>(
+            this.client.previewHomeImport,
+            request,
+          ),
+        ),
+      convertToImportError,
+    );
+  }
+
+  public previewManualImport(input: ManualTunnelInput): Promise<ImportPreviewResult> {
+    return this.previewImport(convertToManualImport(input));
+  }
+
+  public async confirmImport(confirmation: ImportConfirmation): Promise<ImportConfirmResult> {
+    return this.result(async () => {
+      await this.call<grpcTypes.HomeImportConfirm, Empty>(
+        this.client.confirmHomeImport,
+        convertToImportConfirmation(confirmation),
+      );
+    }, convertToImportError);
+  }
+
+  public async cancelImport(draftId: string): Promise<void> {
+    await this.result(
+      () =>
+        this.call<grpcTypes.HomeImportDraft, Empty>(
+          this.client.cancelHomeImport,
+          convertToImportDraft(draftId),
+        ),
+      convertToImportError,
+    );
+  }
+
+  public async inspectPingRoute(address: string): Promise<ToolRouteResult> {
+    return this.result(async () => {
+      const request = new grpcTypes.PingRouteRequest();
+      request.setDestination(address);
+      return convertFromToolRoute(
+        await this.call<grpcTypes.PingRouteRequest, grpcTypes.ToolRouteInfo>(
+          this.client.inspectPingRoute,
+          request,
+        ),
+      );
+    }, convertToToolError);
+  }
+
+  public async runDnsCheck(domain: string): Promise<DnsCheckResult> {
+    return this.result(async () => {
+      const request = new grpcTypes.DnsCheckRequest();
+      request.setDomain(domain);
+      const response = await this.call<grpcTypes.DnsCheckRequest, grpcTypes.DnsCheckResponse>(
+        this.client.runDnsCheck,
+        request,
+      );
+      return response.getAnswersList().map(convertFromDnsCheckAnswer);
+    }, convertToToolError);
+  }
+
+  // Turns every failure into one of the known words, so that no daemon message gets out.
+  private async result<T, E>(
+    call: () => Promise<T>,
+    convertError: (error: unknown) => E,
+  ): Promise<Result<T, E>> {
+    try {
+      return { type: 'success', value: await call() };
+    } catch (error) {
+      return { type: 'error', error: convertError(error) };
+    }
+  }
+
+  private async isSupported<T, R>(
+    fn: (request: T, callback: (error: Error | null, response: R) => void) => void,
+    emptyRequest: T,
+  ): Promise<Support> {
+    try {
+      await this.call<T, R>(fn, emptyRequest);
+      return 'supported';
+    } catch (error) {
+      return convertToSupport(error);
+    }
   }
 
   private subscriptionId(): number {
