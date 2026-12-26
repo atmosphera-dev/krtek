@@ -175,6 +175,17 @@ impl DnsMonitorHolder {
     }
 }
 
+/// Take `server` out of the system's DNS settings, for when the process that set it was killed.
+/// Changes nothing if it is not there.
+///
+/// systemd-resolved and NetworkManager attach it to a link, and forget it together with that.
+pub fn restore_after(server: IpAddr) -> Result<()> {
+    if in_use::is_in_record(resolvconf::LOCAL_RECORD, server) {
+        Resolvconf::new()?.remove_left_record(resolvconf::LOCAL_RECORD.to_owned())?;
+    }
+    Ok(static_resolv_conf::restore_after(server)?)
+}
+
 /// Returns true if DnsMonitor will use NetworkManager to manage DNS.
 pub fn will_use_nm() -> bool {
     SystemdResolved::new().is_err() && NetworkManager::new().is_ok()
