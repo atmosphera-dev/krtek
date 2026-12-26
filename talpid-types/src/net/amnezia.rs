@@ -159,6 +159,11 @@ impl AmneziaConfig {
         }
         Ok(())
     }
+
+    /// Bytes added in front of every transport data packet (`S4`).
+    pub fn transport_overhead(&self) -> u16 {
+        u16::try_from(self.padding.transport).unwrap_or(u16::MAX)
+    }
 }
 
 impl Headers {
@@ -243,6 +248,8 @@ pub enum SignatureError {
     InvalidBytes,
     #[error("signature random length must be a nonnegative integer")]
     InvalidLength,
+    #[error("signature tag has unexpected extra tokens")]
+    UnexpectedArgument,
 }
 
 impl SignaturePacket {
@@ -273,12 +280,22 @@ impl SignaturePacket {
 
 impl SignatureTag {
     fn parse(tag: &str) -> Result<Self, SignatureError> {
+        if tag.contains('<') {
+            return Err(SignatureError::UnclosedTag);
+        }
         let mut fields = tag.split_whitespace();
         let kind = fields.next().ok_or(SignatureError::EmptyTag)?;
-        let value = fields.next().unwrap_or_default();
+        let value = fields.next();
+        if fields.next().is_some() {
+            return Err(SignatureError::UnexpectedArgument);
+        }
         match kind {
             "b" => {
-                let value = value.strip_prefix("0x").unwrap_or(value);
+                let value = value.unwrap_or_default();
+                let value = value
+                    .strip_prefix("0x")
+                    .or_else(|| value.strip_prefix("0X"))
+                    .unwrap_or(value);
                 if value.is_empty() {
                     return Err(SignatureError::InvalidBytes);
                 }
@@ -286,20 +303,24 @@ impl SignatureTag {
                     .map(Self::Bytes)
                     .map_err(|_| SignatureError::InvalidBytes)
             }
-            "t" => Ok(Self::Timestamp),
-            "r" => Self::parse_len(value).map(Self::Random),
-            "rc" => Self::parse_len(value).map(Self::Letters),
-            "rd" => Self::parse_len(value).map(Self::Digits),
+            "t" => {
+                if value.is_some() {
+                    return Err(SignatureError::UnexpectedArgument);
+                }
+                Ok(Self::Timestamp)
+            }
+            "r" => Self::parse_len(value.unwrap_or_default()).map(Self::Random),
+            "rc" => Self::parse_len(value.unwrap_or_default()).map(Self::Letters),
+            "rd" => Self::parse_len(value.unwrap_or_default()).map(Self::Digits),
             _ => Err(SignatureError::UnsupportedTag),
         }
     }
 
     fn parse_len(value: &str) -> Result<usize, SignatureError> {
-        value
-            .parse::<isize>()
-            .ok()
-            .and_then(|size| usize::try_from(size).ok())
-            .ok_or(SignatureError::InvalidLength)
+        if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(SignatureError::InvalidLength);
+        }
+        value.parse().map_err(|_| SignatureError::InvalidLength)
     }
 
     fn len(&self) -> usize {
@@ -447,9 +468,18 @@ mod tests {
             ("<ds>", SignatureError::UnsupportedTag),
             ("<dz>", SignatureError::UnsupportedTag),
             ("<x>", SignatureError::UnsupportedTag),
+            ("<t extra>", SignatureError::UnexpectedArgument),
+            ("<r 4 99>", SignatureError::UnexpectedArgument),
+            ("<b 0x1234 garbage>", SignatureError::UnexpectedArgument),
+            ("<b 0x12 <t>", SignatureError::UnclosedTag),
+            ("<r +4>", SignatureError::InvalidLength),
         ] {
             assert_eq!(SignaturePacket::parse(spec), Err(error));
         }
+        assert_eq!(
+            SignaturePacket::parse("<b 0X0aFF>").unwrap().unwrap().tags(),
+            &[SignatureTag::Bytes(vec![0x0a, 0xff])]
+        );
     }
 
     #[test]

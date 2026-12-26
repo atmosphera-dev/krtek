@@ -294,7 +294,11 @@ fn arbitrary_datagrams_with_any_header_only_pass_as_data() {
             let mut reached = Vec::new();
             for mut packet in random_datagrams(&mut rng) {
                 let kind = framing.unwrap(&mut packet.clone());
-                assert_eq!(codec.decode(&mut packet), kind == Some(Kind::Data));
+                let is_data = framing.unwrap_data(&mut packet.clone());
+                assert_eq!(codec.decode(&mut packet), is_data);
+                if is_data {
+                    assert_eq!(Kind::from_wireguard(&packet), Some(Kind::Data));
+                }
                 if let Some(kind) = kind
                     && !reached.contains(&kind)
                 {
@@ -328,4 +332,70 @@ fn signature_timestamp_is_a_wrapping_unix_second() {
         unix_seconds(UNIX_EPOCH - Duration::from_secs(2)),
         u32::MAX - 1
     );
+}
+
+#[test]
+fn wide_header_ranges_with_unequal_padding_never_drop_valid_packets() {
+    let mut rng = SmallRng::seed_from_u64(42);
+    for key in [None, HeaderProtectionKey::new(FIXTURE_HEADER_KEY)] {
+        for trailers in [false, true] {
+            let config = all_headers_config(trailers);
+            let client = codec(config.clone(), key.clone(), false);
+            let server = codec(config, key.clone(), true);
+            for len in (32..=544).step_by(8) {
+                let mut packet = wg_packet(Kind::Data, len);
+                rng.fill(&mut packet[4..]);
+                let original = packet.clone();
+                client
+                    .encode_at(&mut packet, Instant::now(), UNIX_EPOCH, &mut rng)
+                    .unwrap();
+                assert!(
+                    server.decode(&mut packet),
+                    "data len={len} trailers={trailers} key={}",
+                    key.is_some()
+                );
+                assert_eq!(packet, original);
+            }
+            for (kind, len, sender, receiver) in [
+                (Kind::Initiation, 148, &client, &server),
+                (Kind::Response, 92, &server, &client),
+            ] {
+                for _ in 0..32 {
+                    let mut packet = wg_packet(kind, len);
+                    rng.fill(&mut packet[4..]);
+                    wireguard::write_mac1(&mut packet, &sender.peer_mac1_key);
+                    wireguard::write_mac2(&mut packet, None);
+                    let original = packet.clone();
+                    sender
+                        .encode_at(&mut packet, Instant::now(), UNIX_EPOCH, &mut rng)
+                        .unwrap();
+                    assert!(
+                        receiver.decode(&mut packet),
+                        "{kind:?} trailers={trailers} key={}",
+                        key.is_some()
+                    );
+                    assert_eq!(packet, original);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn replayed_cookie_reply_does_not_extend_cookie_lifetime() {
+    let fixtures = reference_vectors();
+    let codec = fixture_codec(false);
+    let sent = Instant::now();
+    let seen = sent + Duration::from_secs(1);
+    let _ = wrapped_fixture(&codec, &fixtures[0], sent);
+
+    let mut reply = BytesMut::from(fixtures[2].wire.as_slice());
+    assert!(!codec.decode_at(&mut reply, seen));
+
+    // Replaying the exact same CookieReply later must not refresh `received_at`.
+    let mut replay = BytesMut::from(fixtures[2].wire.as_slice());
+    assert!(!codec.decode_at(&mut replay, seen + Duration::from_secs(60)));
+
+    let expired = encoded_body(&codec, &fixtures[4], seen + COOKIE_LIFETIME);
+    assert_eq!(mac2(&expired), &[0; MAC_LEN]);
 }

@@ -9,8 +9,9 @@ use talpid_types::net::{
     amnezia::{AmneziaConfig, ConfigError, HeaderProtectionKey},
     wireguard::PublicKey,
 };
+use zeroize::Zeroizing;
 
-use crate::wireguard::{self, MAC_LEN};
+use crate::wireguard::{self, HANDSHAKE_INITIATION_SIZE, MAC_LEN};
 
 use super::framing::{Framing, Kind};
 
@@ -95,31 +96,35 @@ impl Codec {
     }
 
     fn decode_at(&self, packet: &mut BytesMut, now: Instant) -> bool {
-        let Some(kind) = self.framing.unwrap(packet) else {
-            return false;
-        };
-        match kind {
-            Kind::Initiation | Kind::Response => {
-                if !wireguard::verify_mac1(packet, &self.own_mac1_key) {
-                    return false;
-                }
-                kind.restore_header(packet);
-                wireguard::write_mac1(packet, &self.own_mac1_key);
-                wireguard::write_mac2(packet, None);
-                true
-            }
-            Kind::Cookie => {
-                self.handshake
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .consume_cookie(packet, &self.peer_cookie_key, now);
-                false
-            }
-            Kind::Data => {
-                kind.restore_header(packet);
-                true
+        let mut candidate = [0u8; HANDSHAKE_INITIATION_SIZE];
+        for kind in [Kind::Initiation, Kind::Response] {
+            if let Some(body) = self.framing.inspect_fixed(packet, kind, &mut candidate)
+                && wireguard::verify_mac1(body, &self.own_mac1_key)
+            {
+                kind.restore_header(body);
+                wireguard::write_mac1(body, &self.own_mac1_key);
+                wireguard::write_mac2(body, None);
+                packet.clear();
+                packet.extend_from_slice(body);
+                return true;
             }
         }
+        if let Some(body) = self
+            .framing
+            .inspect_fixed(packet, Kind::Cookie, &mut candidate)
+            && self
+                .handshake
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .consume_cookie(body, &self.peer_cookie_key, now)
+        {
+            return false;
+        }
+        if self.framing.unwrap_data(packet) {
+            Kind::Data.restore_header(packet);
+            return true;
+        }
+        false
     }
 }
 
@@ -130,7 +135,7 @@ struct SentHandshake {
 
 struct Cookie {
     received_at: Instant,
-    value: [u8; MAC_LEN],
+    value: Zeroizing<[u8; MAC_LEN]>,
 }
 
 #[derive(Default)]
@@ -144,10 +149,10 @@ impl HandshakeState {
         self.cookie
             .as_ref()
             .filter(|cookie| now.saturating_duration_since(cookie.received_at) < COOKIE_LIFETIME)
-            .map(|cookie| &cookie.value)
+            .map(|cookie| &*cookie.value)
     }
 
-    fn consume_cookie(&mut self, packet: &[u8], key: &[u8; 32], now: Instant) {
+    fn consume_cookie(&mut self, packet: &[u8], key: &[u8; 32], now: Instant) -> bool {
         if let Some(sent) = &self.last_sent
             && sent.index == wireguard::cookie_receiver_index(packet)
             && let Some(value) = wireguard::decrypt_cookie(packet, key, &sent.mac1)
@@ -156,7 +161,10 @@ impl HandshakeState {
                 received_at: now,
                 value,
             });
+            self.last_sent = None;
+            return true;
         }
+        false
     }
 }
 

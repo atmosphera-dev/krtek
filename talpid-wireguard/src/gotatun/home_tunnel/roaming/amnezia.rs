@@ -38,7 +38,7 @@ impl Amnezia {
 
     /// Bytes added in front of every data packet (S4).
     pub(super) fn transport_padding(&self) -> u16 {
-        u16::try_from(self.config.padding.transport).unwrap_or(u16::MAX)
+        self.config.transport_overhead()
     }
 
     pub(super) fn timer_params(&self) -> TimerParams {

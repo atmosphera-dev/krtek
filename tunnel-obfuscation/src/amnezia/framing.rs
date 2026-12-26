@@ -34,6 +34,7 @@ pub(super) enum Kind {
 }
 
 impl Kind {
+    #[cfg(test)]
     pub(super) const IN_RECEIVE_ORDER: [Self; 4] =
         [Self::Initiation, Self::Response, Self::Cookie, Self::Data];
 
@@ -147,10 +148,86 @@ impl Framing {
         0
     }
 
+    /// Inspect a fixed-size candidate (`Initiation`, `Response`, or `Cookie`) into `out` without
+    /// mutating `packet`. Callers authenticate the returned body before committing so collisions
+    /// with wide header ranges or unequal padding fall through to other kinds (including `Data`).
+    pub(super) fn inspect_fixed<'a>(
+        &self,
+        packet: &[u8],
+        kind: Kind,
+        out: &'a mut [u8; HANDSHAKE_INITIATION_SIZE],
+    ) -> Option<&'a mut [u8]> {
+        let size = kind.fixed_size()?;
+        let padding = kind.padding(&self.config.padding);
+        if !kind.accepts_len(packet.len(), padding, self.config.random_trailers) {
+            return None;
+        }
+        let mut cipher = self.header_cipher(packet);
+        if self.header_key.is_some() && cipher.is_none() {
+            return None;
+        }
+        let mut mask = [0; TYPE_LEN];
+        if let Some(cipher) = &mut cipher {
+            cipher.apply_keystream(&mut mask);
+        }
+        let bytes: [u8; TYPE_LEN] = packet[padding..padding + TYPE_LEN]
+            .try_into()
+            .expect("type field fits");
+        let header = u32::from_le_bytes(bytes) ^ u32::from_le_bytes(mask);
+        if !kind.headers(&self.config.headers).contains(&header) {
+            return None;
+        }
+        let body = &mut out[..size];
+        body.copy_from_slice(&packet[padding..padding + size]);
+        if let Some(mut cipher) = cipher {
+            for (byte, mask) in body[..TYPE_LEN].iter_mut().zip(mask) {
+                *byte ^= mask;
+            }
+            cipher.apply_keystream(&mut body[TYPE_LEN..size]);
+        }
+        Some(body)
+    }
+
+    /// Unwrap a transport data packet in place without copying its payload.
+    /// The custom type is still present in the returned body.
+    pub(super) fn unwrap_data(&self, packet: &mut BytesMut) -> bool {
+        let padding = Kind::Data.padding(&self.config.padding);
+        if !Kind::Data.accepts_len(packet.len(), padding, self.config.random_trailers) {
+            return false;
+        }
+        let mut cipher = self.header_cipher(packet);
+        if self.header_key.is_some() && cipher.is_none() {
+            return false;
+        }
+        let mut mask = [0; TYPE_LEN];
+        if let Some(cipher) = &mut cipher {
+            cipher.apply_keystream(&mut mask);
+        }
+        let bytes: [u8; TYPE_LEN] = packet[padding..padding + TYPE_LEN]
+            .try_into()
+            .expect("type field fits");
+        let header = u32::from_le_bytes(bytes) ^ u32::from_le_bytes(mask);
+        if !Kind::Data.headers(&self.config.headers).contains(&header) {
+            return false;
+        }
+        packet.advance(padding);
+        if let Some(mut cipher) = cipher {
+            for (byte, mask) in packet[..TYPE_LEN].iter_mut().zip(mask) {
+                *byte ^= mask;
+            }
+            cipher.apply_keystream(&mut packet[TYPE_LEN..DATA_HEADER_LEN]);
+        }
+        true
+    }
+
     /// Strip the prefix and any trailer in place without copying the payload.
     /// The custom type and MACs are still present in the returned body.
+    #[cfg(test)]
     pub(super) fn unwrap(&self, packet: &mut BytesMut) -> Option<Kind> {
         let mut cipher = self.header_cipher(packet);
+        if self.header_key.is_some() && cipher.is_none() {
+            return None;
+        }
         let mut mask = [0; TYPE_LEN];
         if let Some(cipher) = &mut cipher {
             cipher.apply_keystream(&mut mask);
@@ -175,6 +252,7 @@ impl Framing {
         Some(ChaCha20::new(key.as_bytes().into(), nonce.into()))
     }
 
+    #[cfg(test)]
     fn detect(&self, packet: &[u8], mask: u32) -> Option<Kind> {
         Kind::IN_RECEIVE_ORDER.into_iter().find(|kind| {
             let padding = kind.padding(&self.config.padding);
@@ -227,7 +305,7 @@ fn render_signature(
     unix_seconds: u32,
     rng: &mut impl Rng,
 ) -> BytesMut {
-    let mut rendered = BytesMut::new();
+    let mut rendered = BytesMut::with_capacity(signature.rendered_len().unwrap_or(0));
     for tag in signature.tags() {
         match tag {
             SignatureTag::Bytes(data) => rendered.extend_from_slice(data),
@@ -244,10 +322,12 @@ fn append_random(output: &mut BytesMut, len: usize, alphabet: Option<&[u8]>, rng
     let start = output.len();
     output.resize(start + len, 0);
     let bytes = &mut output[start..];
-    rng.fill(bytes);
-    if let Some(alphabet) = alphabet {
-        for byte in bytes {
-            *byte = alphabet[usize::from(*byte) % alphabet.len()];
+    match alphabet {
+        Some(alphabet) => {
+            for byte in bytes {
+                *byte = alphabet[rng.random_range(0..alphabet.len())];
+            }
         }
+        None => rng.fill(bytes),
     }
 }

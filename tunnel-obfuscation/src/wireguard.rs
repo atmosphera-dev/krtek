@@ -10,6 +10,7 @@ use blake2::{
 };
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, aead::AeadInPlace};
 use talpid_types::net::wireguard::PublicKey;
+use zeroize::Zeroizing;
 
 // First byte of each type of message.
 pub const HANDSHAKE_INITIATION: u8 = 1;
@@ -120,9 +121,11 @@ fn packet_mac(key: &[u8], content: &[u8]) -> PacketMac {
         .chain_update(content)
 }
 
-/// Verify `mac1` of a length-checked handshake initiation or response.
+/// Verify `mac1` of a handshake initiation or response.
 pub(crate) fn verify_mac1(packet: &[u8], key: &[u8; 32]) -> bool {
-    let offset = packet.len() - 2 * MAC_LEN;
+    let Some(offset) = packet.len().checked_sub(2 * MAC_LEN) else {
+        return false;
+    };
     packet_mac(key, &packet[..offset])
         .verify_slice(&packet[offset..offset + MAC_LEN])
         .is_ok()
@@ -154,12 +157,12 @@ pub(crate) fn decrypt_cookie(
     packet: &[u8],
     key: &[u8; 32],
     last_mac1: &[u8; MAC_LEN],
-) -> Option<[u8; MAC_LEN]> {
+) -> Option<Zeroizing<[u8; MAC_LEN]>> {
     let nonce: &[u8; 24] = packet.get(COOKIE_NONCE)?.try_into().ok()?;
-    let mut cookie: [u8; MAC_LEN] = packet.get(32..48)?.try_into().ok()?;
+    let mut cookie = Zeroizing::new(<[u8; MAC_LEN]>::try_from(packet.get(32..48)?).ok()?);
     let tag: &[u8; MAC_LEN] = packet.get(48..)?.try_into().ok()?;
     XChaCha20Poly1305::new(key.into())
-        .decrypt_in_place_detached(nonce.into(), last_mac1, &mut cookie, tag.into())
+        .decrypt_in_place_detached(nonce.into(), last_mac1, &mut *cookie, tag.into())
         .ok()?;
     Some(cookie)
 }
