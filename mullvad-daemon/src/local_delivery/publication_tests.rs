@@ -20,7 +20,7 @@ fn configured() -> LocalNetworkAccess {
     on
 }
 
-fn snapshot(sequence: i64) -> LocalNetworkSnapshot {
+pub(crate) fn snapshot(sequence: i64) -> LocalNetworkSnapshot {
     let observed = observation();
     let network = &observed.networks[0];
     LocalNetworkSnapshot {

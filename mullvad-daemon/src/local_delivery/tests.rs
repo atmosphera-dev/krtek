@@ -35,7 +35,7 @@ mod decision;
 mod retry;
 
 #[path = "publication_tests.rs"]
-mod publication;
+pub(crate) mod publication;
 
 #[path = "holding_tests.rs"]
 mod holding;
