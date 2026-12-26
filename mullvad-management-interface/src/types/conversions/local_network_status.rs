@@ -37,6 +37,9 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
                     },
                 })
                 .collect(),
+            unprotected: status
+                .unprotected
+                .map(|reason| proto::local_network_status::UnprotectedReason::from(reason) as i32),
         }
     }
 }
@@ -90,6 +93,14 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
                 })
             })
             .collect::<Result<_, FromProtobufTypeError>>()?;
+        let unprotected = status
+            .unprotected
+            .map(|reason| {
+                proto::local_network_status::UnprotectedReason::try_from(reason)
+                    .map(UnprotectedReason::from)
+                    .map_err(|_| invalid())
+            })
+            .transpose()?;
         Ok(Self {
             revision: status.revision,
             observation_sequence: status.observation_sequence,
@@ -97,6 +108,7 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
             forwarding,
             current_wifi,
             rules,
+            unprotected,
         })
     }
 }
@@ -119,6 +131,13 @@ enum_conversion!(
     Active,
     PausedWhileConnected,
     Failed
+);
+enum_conversion!(
+    UnprotectedReason,
+    proto::local_network_status::UnprotectedReason,
+    Interrupted,
+    OtherVpn,
+    VpnPermissionMissing
 );
 enum_conversion!(
     InactiveReason,
@@ -194,8 +213,29 @@ mod tests {
                     }
                 }))
                 .collect(),
+                unprotected: None,
             })
             .collect()
+    }
+
+    #[test]
+    fn unprotected_reasons_round_trip_and_unknown_ones_are_refused() {
+        for reason in [
+            UnprotectedReason::Interrupted,
+            UnprotectedReason::OtherVpn,
+            UnprotectedReason::VpnPermissionMissing,
+        ] {
+            let sample = LocalNetworkStatus {
+                unprotected: Some(reason),
+                ..samples().remove(0)
+            };
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let wire = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            assert_eq!(LocalNetworkStatus::try_from(wire).unwrap(), sample);
+        }
+        let mut wire = proto::LocalNetworkStatus::from(&samples()[0]);
+        wire.unprotected = Some(99);
+        assert!(LocalNetworkStatus::try_from(wire).is_err());
     }
 
     #[test]

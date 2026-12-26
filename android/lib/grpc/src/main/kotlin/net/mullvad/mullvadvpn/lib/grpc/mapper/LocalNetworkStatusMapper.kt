@@ -11,6 +11,7 @@ import net.mullvad.mullvadvpn.lib.model.LocalRuleInactiveReason as ModelInactive
 import net.mullvad.mullvadvpn.lib.model.LocalRuleState
 import net.mullvad.mullvadvpn.lib.model.LocalRuleStatus as ModelLocalRuleStatus
 import net.mullvad.mullvadvpn.lib.model.SsidIdentity
+import net.mullvad.mullvadvpn.lib.model.UnprotectedReason as ModelUnprotectedReason
 import net.mullvad.mullvadvpn.lib.model.WifiUnknownReason
 
 internal fun LocalNetworkStatus.toDomain(): ModelLocalNetworkStatus =
@@ -30,7 +31,16 @@ internal fun LocalNetworkStatus.toDomain(): ModelLocalNetworkStatus =
             },
         currentWifi = requireNotNull(current_wifi) { "Missing current Wi-Fi status" }.toDomain(),
         rules = rules.map { it.toDomain() },
+        unprotected = unprotected?.toDomain(),
     )
+
+internal fun LocalNetworkStatus.UnprotectedReason.toDomain(): ModelUnprotectedReason =
+    when (this) {
+        LocalNetworkStatus.UnprotectedReason.INTERRUPTED -> ModelUnprotectedReason.Interrupted
+        LocalNetworkStatus.UnprotectedReason.OTHER_VPN -> ModelUnprotectedReason.OtherVpn
+        LocalNetworkStatus.UnprotectedReason.VPN_PERMISSION_MISSING ->
+            ModelUnprotectedReason.VpnPermissionMissing
+    }
 
 internal fun ConnectedWifi.toDomain(): ModelConnectedWifi =
     when (val identity = identity) {

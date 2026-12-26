@@ -19,10 +19,12 @@ import androidx.compose.ui.res.stringResource
 import java.util.UUID
 import net.mullvad.mullvadvpn.lib.model.ForwardingAvailability
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
+import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.LocalRuleInactiveReason
 import net.mullvad.mullvadvpn.lib.model.LocalRuleState
 import net.mullvad.mullvadvpn.lib.ui.component.dialog.TextActionDialog
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.SwitchListItem
+import net.mullvad.mullvadvpn.lib.ui.component.message
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryButton
 import net.mullvad.mullvadvpn.lib.ui.designsystem.PrimaryTextButton
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
@@ -310,7 +312,10 @@ internal fun LocalNetworkSharingUiState.confirmationMessage(): Int =
     }
 
 internal fun LocalNetworkSharingUiState.forwardingMessage(): Int? =
-    when (status?.forwarding) {
+    status?.unprotected?.message() ?: status?.forwarding.message(policy)
+
+private fun ForwardingAvailability?.message(policy: LocalNetworkAccess): Int? =
+    when (this) {
         null -> null
         ForwardingAvailability.NotAvailable -> R.string.local_access_forwarding_unavailable
         ForwardingAvailability.Off ->
