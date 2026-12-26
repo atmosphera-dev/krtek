@@ -260,7 +260,8 @@ fn wanted_routes(plan: &SystemPlan, interface: Option<&Interface>, ipv6: bool) -
 fn routes_to_forwarder(
     plan: &SystemPlan,
     others: &[Route],
-    link: Option<&Interface>,
+    link: Option<u32>,
+    ipv6: bool,
 ) -> Vec<Route> {
     let (Some(dns), Some(link)) = (&plan.dns, link) else {
         return vec![];
@@ -271,21 +272,18 @@ fn routes_to_forwarder(
         routes.clone().next().is_some() && routes.all(|route| route.way == Way::Nowhere)
     };
     let servers = dns.advertised.iter().copied().filter(has_no_way);
-    let route = |server: IpAddr| {
-        let source = match server {
-            IpAddr::V4(_) => DNS_REDIRECT_ADDRESS4.into(),
-            IpAddr::V6(_) => DNS_REDIRECT_ADDRESS6.into(),
-        };
-        // The link may be without IPv6.
-        link.addresses.contains(&source).then(|| Route {
-            range: server.into(),
-            way: Way::Tunnel {
-                interface: link.index,
-                source,
+    let route = |server: IpAddr| Route {
+        range: server.into(),
+        way: Way::Tunnel {
+            interface: link,
+            source: match server {
+                IpAddr::V4(_) => DNS_REDIRECT_ADDRESS4.into(),
+                IpAddr::V6(_) => DNS_REDIRECT_ADDRESS6.into(),
             },
-        })
+        },
     };
-    servers.filter_map(route).collect()
+    let servers = servers.filter(|server| ipv6 || server.is_ipv4());
+    servers.map(route).collect()
 }
 
 impl Route {
@@ -372,7 +370,8 @@ pub fn table_of_route(message: &RouteMessage) -> u32 {
 }
 
 /// Whether a change in the system's network may concern the private paths.
-pub fn concerns_us(message: &RouteNetlinkMessage, tunnel: Option<&Tunnel>) -> bool {
+pub fn concerns_us(message: &RouteNetlinkMessage, plan: &SystemPlan) -> bool {
+    let tunnel = plan.tunnel.as_ref();
     match message {
         RouteNetlinkMessage::NewRule(_) | RouteNetlinkMessage::DelRule(_) => true,
         RouteNetlinkMessage::NewRoute(route) | RouteNetlinkMessage::DelRoute(route) => {
@@ -382,8 +381,11 @@ pub fn concerns_us(message: &RouteNetlinkMessage, tunnel: Option<&Tunnel>) -> bo
             is_named(link, DNS_INTERFACE)
                 || tunnel.is_some_and(|tunnel| is_named(link, &tunnel.interface))
         }
-        // They only have the interface's number, and are rare.
-        RouteNetlinkMessage::NewAddress(_) | RouteNetlinkMessage::DelAddress(_) => tunnel.is_some(),
+        // They only have the interface's number, and are rare. An interface's routes go with its
+        // last address, and that is not reported.
+        RouteNetlinkMessage::NewAddress(_) | RouteNetlinkMessage::DelAddress(_) => {
+            tunnel.is_some() || plan.dns.is_some()
+        }
         _ => false,
     }
 }
@@ -528,12 +530,10 @@ impl Routing {
             Some(_) => self.find_link(DNS_INTERFACE).await?,
             None => None,
         };
-        let forwarder = match forwarder {
-            Some(link) => Some(self.interface(link.header.index).await?),
-            None => None,
-        };
+        let forwarder = forwarder.map(|link| link.header.index);
         let mut wanted = wanted_routes(plan, interface, has_ipv6());
-        wanted.extend(routes_to_forwarder(plan, &wanted, forwarder.as_ref()));
+        let ipv6 = plan.dns.is_some() && self.has_address(DNS_REDIRECT_ADDRESS6.into()).await?;
+        wanted.extend(routes_to_forwarder(plan, &wanted, forwarder, ipv6));
         Ok(differences(self.listed_routes().await?, wanted))
     }
 
@@ -583,22 +583,23 @@ impl Routing {
             let link = without_multicast(index, tunnel.mtu);
             self.0.link().set(link).execute().await?;
         }
-        let mut interface = self.interface(index).await?;
-        interface
-            .addresses
-            .retain(|found| tunnel.addresses.contains(found));
-        Ok(Some(interface))
-    }
-
-    /// With all of its addresses.
-    async fn interface(&self, index: u32) -> Result<Interface, Error> {
-        let addresses = self.0.address().get().set_link_index_filter(index);
-        let mut listed = addresses.execute();
+        let mut listed = self
+            .0
+            .address()
+            .get()
+            .set_link_index_filter(index)
+            .execute();
         let mut addresses = vec![];
         while let Some(message) = listed.try_next().await? {
-            addresses.extend(address_of(&message));
+            addresses.extend(address_of(&message).filter(|found| tunnel.addresses.contains(found)));
         }
-        Ok(Interface { index, addresses })
+        Ok(Some(Interface { index, addresses }))
+    }
+
+    /// Whether this machine has it, on any link.
+    async fn has_address(&self, address: IpAddr) -> Result<bool, Error> {
+        let found = self.0.address().get().set_address_filter(address);
+        Ok(found.execute().try_next().await?.is_some())
     }
 
     async fn find_link(&self, name: &str) -> Result<Option<LinkMessage>, Error> {
@@ -919,14 +920,7 @@ mod tests {
 
     #[test]
     fn a_dns_server_without_a_way_gets_one_to_the_forwarder() {
-        let link = Interface {
-            index: 7,
-            addresses: vec![DNS_REDIRECT_ADDRESS4.into(), DNS_REDIRECT_ADDRESS6.into()],
-        };
-        let without_ipv6 = Interface {
-            addresses: vec![DNS_REDIRECT_ADDRESS4.into()],
-            ..link.clone()
-        };
+        const LINK: u32 = 7;
         let servers = ["192.168.60.1", "192.168.50.1", "192.0.2.53", "fd50:0:50::1"];
         let mut plan = plan();
         plan.dns = Some(DnsRedirect {
@@ -937,9 +931,9 @@ mod tests {
             index: 5,
             addresses: plan.tunnel.as_ref().unwrap().addresses.clone(),
         };
-        let redirected = |tunnel: Option<&Interface>, link| -> Vec<String> {
+        let redirected = |tunnel: Option<&Interface>, link, ipv6| -> Vec<String> {
             let others = wanted_routes(&plan, tunnel, true);
-            let routes = routes_to_forwarder(&plan, &others, link);
+            let routes = routes_to_forwarder(&plan, &others, link, ipv6);
             for route in &routes {
                 assert_eq!(Route::parse(&route.message()), Some(*route));
                 assert!(may_stay(Some(*route), &plan));
@@ -948,16 +942,19 @@ mod tests {
             ranges.collect()
         };
         // Blocked, into the tunnel, and not private.
-        assert_eq!(redirected(Some(&tunnel), Some(&link)), ["192.168.60.1/32"]);
         assert_eq!(
-            redirected(None, Some(&link)),
+            redirected(Some(&tunnel), Some(LINK), true),
+            ["192.168.60.1/32"]
+        );
+        assert_eq!(
+            redirected(None, Some(LINK), true),
             ["192.168.60.1/32", "192.168.50.1/32", "fd50:0:50::1/128"]
         );
         assert_eq!(
-            redirected(None, Some(&without_ipv6)),
+            redirected(None, Some(LINK), false),
             ["192.168.60.1/32", "192.168.50.1/32"]
         );
-        assert!(redirected(None, None).is_empty());
+        assert!(redirected(None, None, true).is_empty());
     }
 
     #[test]
@@ -1151,25 +1148,35 @@ mod tests {
 
     #[test]
     fn only_changes_that_matter_are_looked_at() {
-        let tunnel = plan().tunnel;
+        let with_tunnel = plan();
+        let without = plan().blocked();
+        let mut with_dns = without.clone();
+        with_dns.dns = Some(DnsRedirect::default());
         let named = |name: &str| {
             let mut link = link(LinkFlags::Up, 1420);
             link.attributes = vec![LinkAttribute::IfName(name.to_owned())];
             RouteNetlinkMessage::NewLink(link)
         };
-        assert!(concerns_us(&named("krtek-wg"), tunnel.as_ref()));
-        assert!(!concerns_us(&named("eth0"), tunnel.as_ref()));
-        assert!(!concerns_us(&named("krtek-wg"), None));
+        assert!(concerns_us(&named("krtek-wg"), &with_tunnel));
+        assert!(!concerns_us(&named("eth0"), &with_tunnel));
+        assert!(!concerns_us(&named("krtek-wg"), &without));
+        let address = RouteNetlinkMessage::DelAddress(AddressMessage::default());
+        assert!(concerns_us(&address, &with_tunnel));
+        assert!(concerns_us(&address, &with_dns));
+        assert!(!concerns_us(&address, &without));
         let own = wanted_routes(&plan(), None, true)[0].message();
         let mut other = own.clone();
         other
             .attributes
             .retain(|attribute| !matches!(attribute, RouteAttribute::Table(_)));
-        assert!(concerns_us(&RouteNetlinkMessage::DelRoute(own), None));
-        assert!(!concerns_us(&RouteNetlinkMessage::DelRoute(other), None));
+        assert!(concerns_us(&RouteNetlinkMessage::DelRoute(own), &without));
+        assert!(!concerns_us(
+            &RouteNetlinkMessage::DelRoute(other),
+            &without
+        ));
         assert!(concerns_us(
             &RouteNetlinkMessage::DelRule(ours()[0].clone()),
-            None
+            &without
         ));
     }
 }

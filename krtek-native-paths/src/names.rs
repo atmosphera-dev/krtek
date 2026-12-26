@@ -15,8 +15,10 @@ pub const DNS_FIREWALL_TABLE: &str = "krtek-private-dns";
 /// The home WireGuard interface.
 pub const TUNNEL_INTERFACE: &str = "krtek-wg";
 
-/// The link of the DNS forwarder, for DNS managers that attach servers to a link.
+/// The link of the DNS forwarder, for DNS managers that attach servers to a link. They only use one
+/// with an address, and this one has no other purpose.
 pub const DNS_INTERFACE: &str = "krtek-dns";
+pub const DNS_INTERFACE_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 54);
 
 /// The system's DNS server while there is a forwarder. A loopback address, because that is what
 /// DNS managers and container engines know as a server on this machine.
@@ -25,6 +27,9 @@ pub const DNS_ADDRESS: Ipv4Addr = Ipv4Addr::new(127, 0, 10, 53);
 /// Where the forwarder gets queries that were sent to another server. Forwarded packets can't be
 /// redirected to a loopback address. The first is from a block that is reserved for protocols and
 /// never routed, the second from a private one with "krtek" in its digits.
+///
+/// They are on the loopback link. NetworkManager takes the addresses of the forwarder's own link
+/// away when it sets DNS there, and does not put all of them back.
 pub const DNS_REDIRECT_ADDRESS4: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 53);
 pub const DNS_REDIRECT_ADDRESS6: Ipv6Addr = Ipv6Addr::new(0xfd6b, 0x7274, 0x656b, 0, 0, 0, 0, 0x53);
 

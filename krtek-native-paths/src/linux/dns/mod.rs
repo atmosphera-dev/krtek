@@ -5,10 +5,7 @@ mod server;
 mod upstream;
 
 use super::{Error, Result, nft};
-use crate::{
-    dns::DnsPlan,
-    names::{DNS_ADDRESS, DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6},
-};
+use crate::{dns::DnsPlan, names::DNS_ADDRESS};
 use link::Link;
 use server::Server;
 use std::net::IpAddr;
@@ -22,13 +19,13 @@ pub fn restore_dns() -> Result<()> {
     // Or the system's own servers would still be redirected to nobody.
     let redirect = nft::delete_dns_table().map_err(Error::Firewall);
     let system = talpid_dns::restore_after(DNS_ADDRESS.into()).map_err(Error::SystemDns);
-    redirect?;
-    system
+    let addresses = link::remove_addresses().map_err(Error::DnsLink);
+    redirect.and(system).and(addresses)
 }
 
 /// Answers on [`DNS_ADDRESS`] and on the addresses that queries are redirected to.
 ///
-/// Dropping it ends it at once, and removes the link, also when the process is killed. DNS
+/// Dropping it ends it at once. The link also disappears when the process is killed, and DNS
 /// managers that attach servers to a link then forget this one by themselves.
 pub struct DnsForwarder {
     plan: watch::Sender<DnsPlan>,
@@ -41,12 +38,10 @@ impl DnsForwarder {
     ///
     /// Has to be called inside a Tokio runtime.
     pub async fn start() -> Result<Self> {
-        let link = Link::create().await?;
+        let link = Link::create().map_err(Error::DnsLink)?;
         let plan = watch::Sender::default();
-        let mut addresses: Vec<IpAddr> = vec![DNS_ADDRESS.into(), DNS_REDIRECT_ADDRESS4.into()];
-        if link.has_ipv6() {
-            addresses.push(DNS_REDIRECT_ADDRESS6.into());
-        }
+        let mut addresses = vec![IpAddr::from(DNS_ADDRESS)];
+        addresses.extend(link.addresses());
         let server = Server::start(&addresses, &plan).await;
         Ok(DnsForwarder {
             plan,

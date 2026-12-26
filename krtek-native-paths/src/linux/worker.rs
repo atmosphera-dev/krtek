@@ -130,7 +130,7 @@ impl Worker {
             return;
         };
         if let NetlinkPayload::InnerMessage(change) = &change.payload
-            && routing::concerns_us(change, plan.tunnel.as_ref())
+            && routing::concerns_us(change, plan)
         {
             let pause = match change {
                 RouteNetlinkMessage::NewRule(_) | RouteNetlinkMessage::DelRule(_) => HOOK_PAUSE,

@@ -25,8 +25,8 @@ pub struct SystemPlan {
 pub struct DnsRedirect {
     /// The servers that Mullvad and every network hand out.
     pub advertised: Vec<IpAddr>,
-    /// Those of them that the forwarder asks over the plain network ([`crate::Way::Network`]). It
-    /// may do so also when they are in a private range.
+    /// Those of them that the forwarder asks over the plain network. It may do so also when
+    /// they are in a private range.
     pub direct: Vec<IpAddr>,
     /// Every network. Containers and virtual machines may use the forwarder, but nobody who comes
     /// from there.

@@ -1,10 +1,19 @@
-//! The link that system DNS is attached to. It carries no packets.
+//! The link that system DNS is attached to, which carries no packets, and the addresses of the
+//! forwarder.
 
-use super::super::{Error, Result, routing::has_ipv6};
-use crate::names::{DNS_INTERFACE, DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6};
-use netlink_packet_route::{address::AddressHeaderFlags, link::LinkFlags};
+use super::super::{netlink::Connection, routing::has_ipv6};
+use crate::names::{
+    DNS_INTERFACE, DNS_INTERFACE_ADDRESS, DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6,
+};
+use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_REPLACE};
+use netlink_packet_route::{
+    AddressFamily, RouteNetlinkMessage,
+    address::{AddressAttribute, AddressHeaderFlags, AddressMessage, AddressScope, CacheInfo},
+    link::LinkFlags,
+};
+use netlink_sys::protocols::NETLINK_ROUTE;
 use nix::net::if_::if_nametoindex;
-use rtnetlink::{Handle, LinkUnspec};
+use rtnetlink::LinkUnspec;
 use std::{
     fs::{self, File, OpenOptions},
     io,
@@ -12,32 +21,74 @@ use std::{
     os::fd::AsRawFd,
 };
 
+const LOOPBACK: &str = "lo";
+
 /// A TUN device that nobody reads. Unlike other links, the kernel removes it when the process ends
 /// in any way.
 pub struct Link {
     _device: File,
-    has_ipv6: bool,
+    addresses: Vec<IpAddr>,
 }
 
 impl Link {
-    pub async fn create() -> Result<Self> {
-        let device = open_device().map_err(Error::DnsLink)?;
-        let index = if_nametoindex(DNS_INTERFACE).map_err(|error| Error::DnsLink(error.into()))?;
-        let has_ipv6 = has_ipv6() && !is_ipv6_disabled();
-        let (connection, handle, _) = rtnetlink::new_connection().map_err(Error::DnsLink)?;
-        let connection = tokio::spawn(connection);
-        let configured = configure(&handle, index, has_ipv6).await;
-        connection.abort();
-        configured?;
-        Ok(Link {
+    pub fn create() -> io::Result<Self> {
+        let device = open_device()?;
+        let mut addresses = vec![DNS_REDIRECT_ADDRESS4.into()];
+        if has_ipv6() && !is_ipv6_disabled(LOOPBACK) {
+            addresses.push(DNS_REDIRECT_ADDRESS6.into());
+        }
+        // From here on it cleans up after itself, also after an error.
+        let link = Link {
             _device: device,
-            has_ipv6,
-        })
+            addresses,
+        };
+        let mut kernel = Connection::new(NETLINK_ROUTE)?;
+        bring_up(&mut kernel, if_nametoindex(DNS_INTERFACE)?)?;
+        let loopback = if_nametoindex(LOOPBACK)?;
+        for address in &link.addresses {
+            let address = for_this_machine_only(address_message(loopback, *address));
+            add_address(&mut kernel, address)?;
+        }
+        Ok(link)
     }
 
-    pub fn has_ipv6(&self) -> bool {
-        self.has_ipv6
+    /// Where redirected queries arrive.
+    pub fn addresses(&self) -> &[IpAddr] {
+        &self.addresses
     }
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        if let Err(error) = remove_addresses() {
+            log::error!("Failed to remove the addresses of the DNS forwarder: {error}");
+        }
+    }
+}
+
+/// Not an error if they are not there. The link removes itself.
+pub fn remove_addresses() -> io::Result<()> {
+    let mut kernel = Connection::new(NETLINK_ROUTE)?;
+    let loopback = if_nametoindex(LOOPBACK)?;
+    for address in [
+        IpAddr::from(DNS_REDIRECT_ADDRESS4),
+        DNS_REDIRECT_ADDRESS6.into(),
+    ] {
+        let address = RouteNetlinkMessage::DelAddress(address_message(loopback, address));
+        match kernel.request(address, NLM_F_ACK) {
+            Err(error) if is_missing(&error) => (),
+            result => drop(result?),
+        }
+    }
+    Ok(())
+}
+
+fn is_missing(error: &io::Error) -> bool {
+    // The last two are for a kernel without IPv6.
+    let missing = [libc::EADDRNOTAVAIL, libc::EAFNOSUPPORT, libc::EOPNOTSUPP];
+    error
+        .raw_os_error()
+        .is_some_and(|code| missing.contains(&code))
 }
 
 fn open_device() -> io::Result<File> {
@@ -63,29 +114,52 @@ fn open_device() -> io::Result<File> {
     }
 }
 
-/// Some machines have it switched off for new links.
-fn is_ipv6_disabled() -> bool {
-    let switch = format!("/proc/sys/net/ipv6/conf/{DNS_INTERFACE}/disable_ipv6");
+fn is_ipv6_disabled(interface: &str) -> bool {
+    let switch = format!("/proc/sys/net/ipv6/conf/{interface}/disable_ipv6");
     fs::read_to_string(switch).is_ok_and(|value| value.trim() != "0")
 }
 
 /// DNS managers only use a link that is up and has an address. Without multicast, no resolver
 /// asks for names on it with LLMNR or mDNS.
-async fn configure(handle: &Handle, index: u32, has_ipv6: bool) -> Result<()> {
+fn bring_up(kernel: &mut Connection, index: u32) -> io::Result<()> {
     let mut link = LinkUnspec::new_with_index(index).up().build();
     link.header.change_mask |= LinkFlags::Multicast;
-    handle.link().set(link).execute().await?;
-    add_address(handle, index, DNS_REDIRECT_ADDRESS4.into()).await?;
-    if has_ipv6 {
-        add_address(handle, index, DNS_REDIRECT_ADDRESS6.into()).await?;
-    }
-    Ok(())
+    kernel.request(RouteNetlinkMessage::SetLink(link), NLM_F_ACK)?;
+    add_address(kernel, address_message(index, DNS_INTERFACE_ADDRESS.into()))
 }
 
-async fn add_address(handle: &Handle, index: u32, address: IpAddr) -> Result<()> {
-    let length = if address.is_ipv4() { 32 } else { 128 };
-    let mut request = handle.address().add(index, address, length);
-    // Nobody else can have it.
-    request.message_mut().header.flags |= AddressHeaderFlags::Nodad;
-    Ok(request.execute().await?)
+/// A process that was killed may have left it.
+fn add_address(kernel: &mut Connection, address: AddressMessage) -> io::Result<()> {
+    let message = RouteNetlinkMessage::NewAddress(address);
+    let flags = NLM_F_ACK | NLM_F_CREATE | NLM_F_REPLACE;
+    kernel.request(message, flags).map(drop)
+}
+
+fn address_message(index: u32, address: IpAddr) -> AddressMessage {
+    let mut message = AddressMessage::default();
+    message.header.index = index;
+    message.header.family = match address {
+        IpAddr::V4(_) => AddressFamily::Inet,
+        IpAddr::V6(_) => AddressFamily::Inet6,
+    };
+    message.header.prefix_len = if address.is_ipv4() { 32 } else { 128 };
+    // Nobody else can have it, so there is no need to ask around.
+    message.header.flags = AddressHeaderFlags::Nodad;
+    message.attributes = vec![
+        AddressAttribute::Local(address),
+        AddressAttribute::Address(address),
+    ];
+    message
+}
+
+/// One that is never the source of a packet to somebody else.
+fn for_this_machine_only(mut message: AddressMessage) -> AddressMessage {
+    message.header.scope = AddressScope::Host;
+    let mut lifetime = CacheInfo::default();
+    lifetime.ifa_preferred = 0;
+    lifetime.ifa_valid = u32::MAX;
+    message
+        .attributes
+        .push(AddressAttribute::CacheInfo(lifetime));
+    message
 }

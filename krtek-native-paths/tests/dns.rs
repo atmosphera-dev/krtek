@@ -109,7 +109,7 @@ fn it_answers_on_every_address_and_leaves_nothing() {
 #[ignore = "needs root in a disposable machine"]
 fn without_ipv6_it_answers_over_ipv4() {
     in_namespace(async || {
-        sh("sysctl -w net.ipv6.conf.default.disable_ipv6=1");
+        sh("sysctl -w net.ipv6.conf.lo.disable_ipv6=1");
         let _forwarder = DnsForwarder::start().await.unwrap();
         for address in &addresses()[..2] {
             assert_eq!(ask_over_udp(*address).await, SERVFAIL);
@@ -254,10 +254,10 @@ fn a_question_for_the_networks_server_is_answered_here() {
 /// The switch is there on some machines, and must not keep the plan from being applied.
 #[test]
 #[ignore = "needs root in a disposable machine"]
-fn servers_with_an_ipv6_address_are_no_problem_without_ipv6_on_the_link() {
+fn servers_with_an_ipv6_address_are_no_problem_without_ipv6_here() {
     in_namespace(async || {
         join_network();
-        sh("sysctl -w net.ipv6.conf.default.disable_ipv6=1");
+        sh("sysctl -w net.ipv6.conf.lo.disable_ipv6=1");
         let _forwarder = DnsForwarder::start().await.unwrap();
         let paths = native_paths();
         let mut plan = redirecting(1, &["lan"], LAN);
@@ -279,8 +279,10 @@ fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
         let forwarder = DnsForwarder::start().await.unwrap();
         let paths = native_paths();
         paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
-        // Dropping them changes nothing on the system but the link.
         drop((forwarder, paths));
+        // Nobody would have removed these.
+        sh("ip addr add 192.0.0.53/32 dev lo scope host");
+        sh("ip addr add fd6b:7274:656b::53/128 dev lo nodad");
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(tables(), [true, true]);
         let sent = || sh("ip -s link show lan | tail -1");
@@ -291,11 +293,37 @@ fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
         }
         assert_eq!(sent(), before);
 
+        assert!(sh("ip addr show lo").contains("192.0.0.53"));
         restore_dns().unwrap();
         assert_eq!(tables(), [true, false]);
+        assert!(!sh("ip addr show lo").contains("192.0.0.53"));
+        assert!(!sh("ip addr show lo").contains("7274"));
         sh(&format!("dig +time=1 +tries=2 @{ROUTER6} a.test"));
         assert_ne!(sent(), before);
         restore_dns().unwrap();
+    });
+}
+
+/// NetworkManager does this when it sets DNS on the link.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn redirected_queries_do_not_need_the_addresses_of_the_link() {
+    in_namespace(async || {
+        join_network();
+        let _forwarder = DnsForwarder::start().await.unwrap();
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        sh(&format!("ip addr flush dev {DNS_INTERFACE}"));
+        // The way to a server in a blocked range is gone with them, and is put back.
+        for _ in 0..50 {
+            if sh(&format!("ip route show table all dev {DNS_INTERFACE}")).contains(ROUTER) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        for server in [ROUTER, ROUTER6].map(|server| server.parse().unwrap()) {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+        }
     });
 }
 
