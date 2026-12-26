@@ -1,0 +1,246 @@
+use crate::{
+    OtherDns, PathInputs, Ranges, WireGuardIntent, WireGuardTarget, needs_policy_observation,
+};
+use mullvad_types::settings::local_network_access::{
+    home_tunnel::{HomeConditionDecision, HomePauseReason, HomeTunnel, HomeTunnelState},
+    split_dns::SuffixMatcher,
+};
+use std::{io, net::IpAddr, sync::Arc};
+use tokio::sync::watch;
+
+/// Everything that is wanted of the private paths, complete each time.
+///
+/// It never contains a key. The credentials are found with `CredentialRef::from(&profile)`.
+pub struct Plan {
+    /// Grows with every new plan.
+    pub revision: u64,
+    pub ranges: Ranges,
+    pub wireguard: WireGuard,
+    pub dns: Dns,
+    /// Apps that are excluded from Mullvad don't use private paths either.
+    pub excluded_apps_skip: bool,
+    /// The policy depends on networks and Wi-Fi names, so somebody has to watch them.
+    pub observe: bool,
+}
+
+/// What the WireGuard tunnel should be doing. Its ranges are private in every case but `None`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum WireGuard {
+    /// No tunnel is saved.
+    None,
+    Off,
+    Paused(HomePauseReason),
+    /// Its conditions can't be decided before a network is known.
+    WaitingForNetwork,
+    On(Arc<WireGuardSpec>),
+}
+
+/// The tunnel to run.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WireGuardSpec {
+    /// Another number means that a running tunnel has to be replaced, even by an equal one.
+    pub generation: u64,
+    pub profile: HomeTunnel,
+    /// The DNS server this tunnel may serve.
+    pub resolver: Option<IpAddr>,
+}
+
+pub struct Dns {
+    /// Changes with every policy and every phase of Mullvad's tunnel.
+    pub revision: u64,
+    /// The names that go over a private path or fail. `None` if there are none.
+    pub matcher: Option<Arc<SuffixMatcher>>,
+    /// Who answers all other names.
+    pub other: OtherDns,
+}
+
+impl Plan {
+    pub fn new(
+        revision: u64,
+        inputs: &PathInputs,
+        intent: &WireGuardIntent,
+        other: OtherDns,
+    ) -> Self {
+        Self {
+            revision,
+            ranges: Ranges::new(inputs),
+            wireguard: WireGuard::of(intent),
+            dns: Dns {
+                revision: inputs.dns_revision,
+                matcher: inputs.dns_matcher.clone(),
+                other,
+            },
+            excluded_apps_skip: inputs.policy.skip_local_rules_for_excluded_apps,
+            observe: needs_policy_observation(&inputs.policy),
+        }
+    }
+}
+
+impl WireGuard {
+    fn of(intent: &WireGuardIntent) -> Self {
+        if !intent.has_profile {
+            return Self::None;
+        }
+        if intent.stopped || intent.profile.is_none() {
+            return Self::Off;
+        }
+        let WireGuardTarget {
+            revision,
+            profile,
+            resolver,
+        } = intent.target();
+        match (&intent.decision, profile) {
+            (HomeConditionDecision::Pause(reason), _) => Self::Paused(reason.clone()),
+            (HomeConditionDecision::WaitForNetwork, _) => Self::WaitingForNetwork,
+            (HomeConditionDecision::Allow, None) => Self::Off,
+            (HomeConditionDecision::Allow, Some(profile)) => Self::On(Arc::new(WireGuardSpec {
+                generation: revision,
+                profile,
+                resolver,
+            })),
+        }
+    }
+
+    pub fn spec(&self) -> Option<&Arc<WireGuardSpec>> {
+        match self {
+            Self::On(spec) => Some(spec),
+            _ => None,
+        }
+    }
+}
+
+/// Why a plan is applied.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Cause {
+    /// The user or Mullvad's tunnel changed something, which is also a reason to try again what
+    /// has failed.
+    UserOrTunnel,
+    /// Something was observed. That alone revives nothing.
+    Internal,
+}
+
+/// How far an implementation is with one part of the plan.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum Applied {
+    /// This system can't do it yet.
+    Unsupported,
+    /// There is nothing to do.
+    #[default]
+    Idle,
+    /// Not in place, or not completely.
+    Working,
+    Active,
+    /// Not in place, and why. Never contains names, addresses or keys.
+    Failed(String),
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ImplementationStatus {
+    /// Revision of the plan that is in force.
+    pub applied: Option<u64>,
+    pub ranges: Applied,
+    pub dns: Applied,
+    /// `None`: no tunnel is running, or it is being prepared.
+    pub wireguard: Option<HomeTunnelState>,
+}
+
+impl ImplementationStatus {
+    /// What to say about a tunnel that should run. Without its ranges it is of no use.
+    pub fn carrier(&self) -> Option<HomeTunnelState> {
+        match self.ranges {
+            Applied::Failed(_) => Some(HomeTunnelState::CarrierFailed),
+            _ => self.wireguard.clone(),
+        }
+    }
+}
+
+/// What brings one operating system to a [`Plan`]. It decides no policy, and what it can't carry
+/// out stays blocked.
+pub trait PrivatePaths: Send {
+    /// Stop everything that `plan` no longer allows, before this returns. Opens nothing, and does
+    /// not call back into the caller.
+    fn restrict(&self, plan: &Arc<Plan>);
+
+    /// Bring the system to `plan`. A failure is a status, never a fallback.
+    fn apply(&mut self, plan: Arc<Plan>, cause: Cause) -> impl Future<Output = ()> + Send;
+
+    fn status(&self) -> watch::Receiver<ImplementationStatus>;
+
+    /// `Ok` only when nothing is left behind. After an error it can be called again.
+    fn shutdown(&mut self) -> impl Future<Output = io::Result<()>> + Send;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::home_profile;
+    use mullvad_types::settings::local_network_access::{LocalNetworkAccess, home_tunnel};
+
+    fn policy(enabled: bool) -> LocalNetworkAccess {
+        LocalNetworkAccess {
+            home_tunnels: vec![home_profile(enabled)],
+            ..Default::default()
+        }
+    }
+
+    fn plan(policy: &LocalNetworkAccess, change: impl FnOnce(&mut WireGuardIntent)) -> Plan {
+        let mut intent = WireGuardIntent::default();
+        let _ = intent.commit(policy);
+        change(&mut intent);
+        Plan::new(3, &PathInputs::new(policy), &intent, OtherDns::System)
+    }
+
+    #[test]
+    fn each_state_of_the_tunnel_is_told_apart() {
+        let unchanged = |_: &mut WireGuardIntent| ();
+        let nothing = LocalNetworkAccess::default();
+        assert_eq!(plan(&nothing, unchanged).wireguard, WireGuard::None);
+        assert_eq!(plan(&policy(false), unchanged).wireguard, WireGuard::Off);
+        let on = plan(&policy(true), unchanged).wireguard;
+        let spec = on.spec().unwrap();
+        assert_eq!(spec.profile, home_profile(true));
+        assert_eq!(spec.generation, 1);
+
+        let paused = |intent: &mut WireGuardIntent| {
+            intent.decision = HomeConditionDecision::Pause(HomePauseReason::NoMatch);
+        };
+        let paused = plan(&policy(true), paused).wireguard;
+        assert_eq!(paused, WireGuard::Paused(HomePauseReason::NoMatch));
+        let stop = |intent: &mut WireGuardIntent| {
+            let _ = intent.stop();
+        };
+        let stopped = plan(&policy(true), stop).wireguard;
+        assert_eq!(stopped, WireGuard::Off);
+        assert!(paused.spec().is_none() && stopped.spec().is_none());
+    }
+
+    /// Nothing observes networks on Linux yet, so such a tunnel must not start.
+    #[test]
+    fn conditions_wait_for_a_network_and_ask_for_observation() {
+        let mut policy = policy(true);
+        assert!(!plan(&policy, |_| ()).observe);
+        policy.home_tunnels[0].conditions = home_tunnel::HomeConditions {
+            enabled: true,
+            cidrs: vec!["192.168.8.0/24".parse().unwrap()],
+            ..Default::default()
+        };
+        let plan = plan(&policy, |_| ());
+        assert_eq!(plan.wireguard, WireGuard::WaitingForNetwork);
+        assert!(plan.observe);
+        assert_eq!(
+            plan.ranges.coverage(),
+            policy.home_tunnels[0].routed_prefixes
+        );
+    }
+
+    #[test]
+    fn a_tunnel_without_its_ranges_has_failed() {
+        let mut status = ImplementationStatus {
+            wireguard: Some(HomeTunnelState::Connecting),
+            ..Default::default()
+        };
+        assert_eq!(status.carrier(), Some(HomeTunnelState::Connecting));
+        status.ranges = Applied::Failed("on purpose".into());
+        assert_eq!(status.carrier(), Some(HomeTunnelState::CarrierFailed));
+    }
+}

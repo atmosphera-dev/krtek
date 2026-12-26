@@ -12,6 +12,7 @@ pub mod import;
 mod intent;
 mod pause;
 mod phase;
+mod plan;
 mod ranges;
 mod status;
 mod table;
@@ -29,6 +30,9 @@ pub use dns::{
 };
 pub use intent::{IntentChange, WireGuardIntent, WireGuardTarget};
 pub use phase::TunnelPhase;
+pub use plan::{
+    Applied, Cause, Dns, ImplementationStatus, Plan, PrivatePaths, WireGuard, WireGuardSpec,
+};
 pub use ranges::{needs_policy_observation, private_capture_routes};
 pub use status::{OwnerState, availability, publish_status};
 pub use table::{Live, Ranges};
