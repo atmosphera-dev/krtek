@@ -1,4 +1,4 @@
-//! Krtek's hook in Mullvad's table: what private paths need open is part of every policy, in the
+//! Krtek's hook in the main table, the one Mullvad's code writes: what private paths need open is part of every policy, in the
 //! same transaction. Rules that are added from outside disappear with the next policy.
 
 use super::*;
@@ -106,8 +106,13 @@ impl PolicyBatch<'_> {
                 None => log::error!("Not opening the firewall for interface {interface:?}"),
             }
         }
-        if let Some(carrier) = &openings.carrier {
-            self.open_carrier(carrier);
+        match &openings.carrier {
+            // Every unmarked packet has this mark.
+            Some(CarrierOpening { fwmark: 0, .. }) => {
+                log::error!("Not opening the firewall for a tunnel without a mark");
+            }
+            Some(carrier) => self.open_carrier(carrier),
+            None => (),
         }
     }
 
@@ -260,6 +265,22 @@ mod test {
             );
         }
         assert!(exact_interface("fifteen-letters").is_some());
+    }
+
+    #[test]
+    fn a_carrier_needs_a_mark() {
+        let unmarked = Openings {
+            tunnel_interface: None,
+            carrier: direct().carrier.map(|carrier| CarrierOpening {
+                fwmark: 0,
+                ..carrier
+            }),
+        };
+        let [policy, _] = policies();
+        assert_eq!(
+            lines(&policy, &unmarked),
+            lines(&policy, &Openings::default())
+        );
     }
 
     #[test]

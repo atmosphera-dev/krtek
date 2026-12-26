@@ -1,11 +1,11 @@
-//! What Krtek's private paths need open in Mullvad's own firewall table.
+//! What Krtek's private paths need open in the main firewall table, the one Mullvad's code writes.
 
 use std::net::SocketAddr;
 
 /// Everything that is open for private paths at one time. The default is nothing.
 ///
-/// An opening only stops Mullvad's table from blocking. Krtek's own table decides separately,
-/// and both have to agree before a packet passes.
+/// An opening only stops the main table from blocking. The private paths' own table decides
+/// separately, and both have to agree before a packet passes.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Openings {
     /// The private tunnel's interface. Apps may use it, and answers may come back.
@@ -23,6 +23,7 @@ pub struct Openings {
 pub struct CarrierOpening {
     /// The WireGuard server, over UDP.
     pub endpoint: SocketAddr,
-    /// The mark on the tunnel's socket. Unmarked packets to the server stay blocked.
+    /// The mark on the tunnel's socket. Unmarked packets to the server stay blocked, so zero opens
+    /// nothing.
     pub fwmark: u32,
 }

@@ -15,6 +15,10 @@ const TUNNEL: &str = "lo";
 
 /// The messages that apply `policy`.
 fn generate(policy: &FirewallPolicy, firewall: &Firewall) -> FinalizedBatch {
+    assert!(
+        !*ADD_COUNTERS,
+        "The snapshots need TALPID_FIREWALL_DEBUG unset"
+    );
     let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
     openings::generate(&table, firewall, policy, &Openings::default()).unwrap()
 }

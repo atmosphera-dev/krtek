@@ -22,7 +22,8 @@ pub struct MullvadConnection {
     pub generation: u64,
     /// The interface and its addresses.
     pub tunnel: TunnelMetadata,
-    /// The DNS servers that Mullvad's settings ask for. They can change within a connection.
+    /// The DNS servers that Mullvad's settings ask for. They can change within a connection. The
+    /// new ones are listed once they are in place.
     pub dns_servers: Vec<IpAddr>,
 }
 
