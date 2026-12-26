@@ -1,0 +1,21 @@
+[package]
+name = "krtek-dns"
+edition.workspace = true
+rust-version.workspace = true
+description = "DNS messages and exchanges for Krtek's split DNS, over I/O that the caller provides"
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+futures = { workspace = true }
+hickory-net = { workspace = true }
+hickory-proto = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "time"] }
+
+[dev-dependencies]
+socket2 = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net", "rt", "test-util"] }
+
+[lints]
+workspace = true

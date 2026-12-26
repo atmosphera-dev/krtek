@@ -3077,6 +3077,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "krtek-dns"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "hickory-net",
+ "hickory-proto",
+ "socket2",
+ "thiserror 2.0.19",
+ "tokio",
+]
+
+[[package]]
 name = "krtek-native-paths"
 version = "0.0.0"
 dependencies = [
@@ -3540,6 +3552,7 @@ dependencies = [
  "hickory-resolver",
  "insta",
  "ipnetwork",
+ "krtek-dns",
  "krtek-native-paths",
  "krtek-private-paths",
  "libc",
