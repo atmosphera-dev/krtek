@@ -591,8 +591,9 @@ mod tests {
         },
         settings::file_vault::FileVault,
     };
-    use mullvad_types::settings::local_network_access::home_tunnel::{
-        HomeConditionMode, HomeConditions,
+    use mullvad_types::{
+        settings::local_network_access::home_tunnel::{HomeConditionMode, HomeConditions},
+        states::TargetState,
     };
 
     #[test]
@@ -721,11 +722,14 @@ mod tests {
             runtime.block().await;
             runtime.observe_networks();
             let state = |runtime: &LocalNetworkRuntime| runtime.sample_home_status().0.state;
+            let (target, phase) = (TargetState::Unsecured, TunnelPhase::Disconnected);
             assert_eq!(state(&runtime), HomeTunnelState::WaitingForNetwork);
 
             plug_in("192.168.8.2");
+            // As far as it gets without keys.
             let started = async {
-                while state(&runtime) == HomeTunnelState::WaitingForNetwork {
+                while state(&runtime) != HomeTunnelState::CredentialsUnavailable {
+                    runtime.internal_update(&saved, target, phase).await;
                     tokio::time::sleep(Duration::from_millis(20)).await;
                 }
             };
