@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 base64 = "0.22.0"
+hickory-proto = { workspace = true }
 ipnetwork = { workspace = true }
 mullvad-types = { path = "../mullvad-types" }
 thiserror = { workspace = true }

@@ -6,18 +6,27 @@
 
 mod changes;
 mod credentials;
+mod decision;
+mod dns;
 pub mod import;
+mod intent;
 mod pause;
 mod phase;
 mod ranges;
 mod status;
+pub mod tools;
+mod wireguard_status;
 
 #[cfg(test)]
 mod fixtures;
 
 pub use changes::{DeletionRefusal, deletable_profile, import_candidate, replace_policy};
 pub use credentials::{CredentialRef, Credentials, Unavailable, Vault};
-pub use pause::home_decision_after_observation;
+pub use decision::{Destination, PathInputs, is_reserved};
+pub use dns::{
+    ListedPath, OtherDns, TcpVerdict, UdpVerdict, listed_path, other_dns, tcp_verdict, udp_verdict,
+};
+pub use intent::{IntentChange, WireGuardIntent, WireGuardTarget};
 pub use phase::TunnelPhase;
 pub use ranges::{needs_policy_observation, private_capture_routes};
 pub use status::{OwnerState, availability, publish_status};
