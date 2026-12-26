@@ -1,17 +1,12 @@
 //! The sockets that apps ask.
 
 use super::upstream::Sockets;
-use crate::dns::{DnsPlan, Upstream, answer};
+use crate::dns::{Asker, DnsPlan, Upstream, answer};
 use futures::StreamExt;
 use hickory_net::{runtime::iocompat::AsyncIoTokioAsStd, tcp, xfer::DnsStreamHandle};
 use hickory_proto::op::SerialMessage;
 use krtek_dns::transport::{MAX_MESSAGE_BYTES, Protocol};
-use std::{
-    io,
-    net::{IpAddr, SocketAddr},
-    sync::Arc,
-    time::Duration,
-};
+use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{
     net::{TcpListener, TcpStream, UdpSocket},
     sync::{Semaphore, watch},
@@ -19,7 +14,6 @@ use tokio::{
     time::{sleep, timeout},
 };
 
-const DNS: u16 = 53;
 /// Questions over UDP that wait for an answer at the same time. More wait in the kernel.
 const MAX_QUESTIONS: usize = 256;
 /// Open connections. Each one waits for one answer at a time.
@@ -37,12 +31,14 @@ pub struct Server(#[expect(dead_code, reason = "owns the tasks")] JoinSet<()>);
 
 impl Server {
     /// Returns once every address answers.
-    pub async fn start(addresses: &[IpAddr], plan: &watch::Sender<DnsPlan>) -> io::Result<Self> {
+    pub async fn start(
+        addresses: &[SocketAddr],
+        plan: &watch::Sender<DnsPlan>,
+    ) -> io::Result<Self> {
         let mut tasks = JoinSet::new();
         let questions = Arc::new(Semaphore::new(MAX_QUESTIONS));
         let connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
-        for address in addresses {
-            let address = SocketAddr::new(*address, DNS);
+        for address in addresses.iter().copied() {
             let udp = bind(|| UdpSocket::bind(address)).await?;
             let tcp = bind(|| TcpListener::bind(address)).await?;
             tasks.spawn(serve_udp(udp, plan.subscribe(), questions.clone()));
@@ -73,7 +69,12 @@ fn may_pass(error: &io::Error) -> bool {
 }
 
 fn connect(upstream: &Upstream) -> (Sockets, SocketAddr) {
-    (Sockets(upstream.way.clone()), upstream.endpoint())
+    connect_as(Asker::Forwarder, upstream)
+}
+
+pub fn connect_as(asker: Asker, upstream: &Upstream) -> (Sockets, SocketAddr) {
+    let way = upstream.way.clone();
+    (Sockets { way, asker }, upstream.endpoint())
 }
 
 async fn serve_udp(socket: UdpSocket, plan: watch::Receiver<DnsPlan>, limit: Arc<Semaphore>) {

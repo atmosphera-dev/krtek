@@ -1,7 +1,9 @@
 use crate::{
-    OtherDns, PathInputs, Ranges, WireGuardIntent, WireGuardTarget, needs_policy_observation,
+    OtherDns, PathInputs, Ranges, WireGuardIntent, WireGuardTarget, intent::tunnel_resolver,
+    needs_policy_observation,
 };
 use mullvad_types::settings::local_network_access::{
+    LocalNetworkAccess,
     home_tunnel::{HomeConditionDecision, HomePauseReason, HomeTunnel, HomeTunnelState},
     split_dns::SuffixMatcher,
 };
@@ -50,6 +52,9 @@ pub struct Dns {
     pub revision: u64,
     /// The names that go over a private path or fail. `None` if there are none.
     pub matcher: Option<Arc<SuffixMatcher>>,
+    /// The server for these names inside the WireGuard tunnel, also while the tunnel does not run.
+    /// It need not be in one of the tunnel's ranges, and is not private by itself.
+    pub tunnel_server: Option<IpAddr>,
     /// Who answers all other names.
     pub other: OtherDns,
 }
@@ -68,12 +73,19 @@ impl Plan {
             dns: Dns {
                 revision: inputs.dns_revision,
                 matcher: inputs.dns_matcher.clone(),
+                tunnel_server: tunnel_server(&inputs.policy),
                 other,
             },
             excluded_apps_skip: inputs.policy.skip_local_rules_for_excluded_apps,
             observe: needs_policy_observation(&inputs.policy),
         }
     }
+}
+
+fn tunnel_server(policy: &LocalNetworkAccess) -> Option<IpAddr> {
+    let tunnels = &policy.home_tunnels;
+    policy.split_dns.validate(&policy.rules, tunnels).ok()?;
+    tunnel_resolver(policy, tunnels.first()?)
 }
 
 impl WireGuard {
@@ -174,7 +186,10 @@ pub trait PrivatePaths: Send {
 mod tests {
     use super::*;
     use crate::fixtures::home_profile;
-    use mullvad_types::settings::local_network_access::{LocalNetworkAccess, home_tunnel};
+    use mullvad_types::settings::local_network_access::{
+        home_tunnel,
+        split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
+    };
 
     fn policy(enabled: bool) -> LocalNetworkAccess {
         LocalNetworkAccess {
@@ -231,6 +246,35 @@ mod tests {
             plan.ranges.coverage(),
             policy.home_tunnels[0].routed_prefixes
         );
+    }
+
+    #[test]
+    fn the_dns_server_in_the_tunnel_is_known_while_the_tunnel_is_off() {
+        for enabled in [true, false] {
+            let mut policy = policy(enabled);
+            let tunnel = &policy.home_tunnels[0];
+            let server: IpAddr = "fd00:1200::53".parse().unwrap();
+            assert!(
+                tunnel
+                    .peer_allowed_ips
+                    .iter()
+                    .any(|range| range.contains(server))
+            );
+            policy.split_dns = SplitDnsPolicy {
+                enabled: true,
+                suffixes: vec!["home.".into()],
+                home_resolver: Some(server),
+                home_tunnel: Some(TunnelDnsAssociation {
+                    profile_id: Some(tunnel.id),
+                }),
+                ..Default::default()
+            };
+            assert_eq!(plan(&policy, |_| ()).dns.tunnel_server, Some(server));
+            policy.split_dns.home_resolver = Some("::".parse().unwrap());
+            assert_eq!(plan(&policy, |_| ()).dns.tunnel_server, None, "not valid");
+            policy.split_dns.enabled = false;
+            assert_eq!(plan(&policy, |_| ()).dns.tunnel_server, None);
+        }
     }
 
     #[test]

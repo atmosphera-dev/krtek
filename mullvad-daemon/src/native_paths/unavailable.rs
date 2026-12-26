@@ -1,7 +1,9 @@
-//! What Linux keeps in the settings but does not carry out yet: Local rules, split DNS, and whether
-//! excluded apps skip all that.
+//! What Linux keeps in the settings but does not carry out yet: Local rules, and split DNS over them.
 
-use mullvad_types::settings::local_network_access::LocalNetworkAccess;
+use mullvad_types::settings::local_network_access::{
+    LocalNetworkAccess,
+    split_dns::{SplitDnsPathMode, resolve_effective_split_dns_mode},
+};
 
 /// Whether `next` asks for something that would be saved and then not done.
 ///
@@ -10,18 +12,21 @@ pub fn asks_for_unavailable(current: &LocalNetworkAccess, next: &LocalNetworkAcc
     let mut rules = next.rules.iter().filter(|rule| rule.enabled);
     let rules =
         next.enabled && (!current.enabled || rules.any(|rule| !current.rules.contains(rule)));
-    let split_dns = next.split_dns.enabled && next.split_dns != current.split_dns;
-    let excluded_apps =
-        next.skip_local_rules_for_excluded_apps != current.skip_local_rules_for_excluded_apps;
-    rules || split_dns || excluded_apps
+    let through_wireguard =
+        resolve_effective_split_dns_mode(&next.split_dns) == Ok(SplitDnsPathMode::Tunnel);
+    let split_dns =
+        next.split_dns.enabled && next.split_dns != current.split_dns && !through_wireguard;
+    rules || split_dns
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native_paths::fixtures::home_policy;
+    use crate::native_paths::fixtures::{home_policy, split_dns_through_wireguard};
     use mullvad_types::settings::local_network_access::{
-        LocalBypassRule, home_tunnel::HomeConditions, split_dns::SplitDnsPolicy,
+        LocalBypassRule,
+        home_tunnel::HomeConditions,
+        split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
     };
     use uuid::Uuid;
 
@@ -46,7 +51,18 @@ mod tests {
                 ..Default::default()
             };
         },
-        |policy| policy.skip_local_rules_for_excluded_apps = false,
+        |policy| {
+            let tunnel = policy.home_tunnels.first();
+            policy.split_dns = SplitDnsPolicy {
+                enabled: true,
+                suffixes: vec!["home.".into()],
+                path_mode: Some(SplitDnsPathMode::Automatic),
+                home_tunnel: tunnel.map(|tunnel| TunnelDnsAssociation {
+                    profile_id: Some(tunnel.id),
+                }),
+                ..Default::default()
+            };
+        },
     ];
 
     const CONDITIONS: Change = |policy| {
@@ -94,14 +110,32 @@ mod tests {
     }
 
     #[test]
+    fn split_dns_through_the_tunnel_can_be_turned_on_and_changed() {
+        let ranges = ["192.168.50.0/24"];
+        let without = home_policy(&ranges);
+        let with_dns = split_dns_through_wireguard(&ranges, "192.168.50.53");
+        let changed = with(&with_dns, |policy| {
+            policy.split_dns.suffixes = vec!["lan.".into()];
+        });
+        for (current, next) in [
+            (&without, &with_dns),
+            (&with_dns, &changed),
+            (&changed, &without),
+        ] {
+            assert!(!asks_for_unavailable(current, next));
+        }
+    }
+
+    #[test]
     fn what_works_can_be_changed_also_beside_settings_from_another_version() {
         let mut current = home_policy(&["192.168.50.0/24"]);
         current.rules = vec![rule(true)];
         for change in UNAVAILABLE {
             change(&mut current);
         }
-        let works: [Change; 6] = [
+        let works: [Change; 7] = [
             |_| (),
+            |policy| policy.skip_local_rules_for_excluded_apps = false,
             CONDITIONS,
             |policy| policy.home_tunnels[0].enabled = false,
             |policy| policy.home_tunnels[0].route_through_mullvad = true,

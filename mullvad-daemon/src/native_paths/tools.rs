@@ -1,0 +1,379 @@
+//! Ping and DNS check: which way a packet or a question takes now. The words for it are Android's.
+
+use super::{
+    LocalNetworkRuntime,
+    split_dns::path_to,
+    system::{Shared, Ways},
+};
+use crate::{
+    local_network_common::TunnelPhase,
+    tools::{
+        PROBE_TIMEOUT, answer, blocked, bounded_dns_exchange, classify_ping_route, dns_question,
+        relay_label, unanswered,
+    },
+};
+use hickory_proto::rr::Name;
+use krtek_dns::transport::Protocol;
+use krtek_native_paths::{
+    Asker, InterfaceIndex, Path, Transport, Upstream, Way, ask, interface_for,
+    names::TUNNEL_INTERFACE,
+};
+use krtek_private_paths::{
+    Applied,
+    tools::{
+        BlockReason, PingLane, QuestionLane, only_rule_name, ordinary_lane, ping_verdict,
+        question_lane, through_mullvad, wireguard_block_reason, wireguard_range,
+    },
+};
+use mullvad_management_interface::types::{
+    DnsCheckAnswer, DnsCheckResponse, ToolRouteInfo, dns_check_answer::Outcome,
+    tool_route_info::Kind,
+};
+use mullvad_types::{
+    settings::{Settings, local_network_access::home_tunnel::HomeTunnelState},
+    states::{TargetState, TunnelState},
+};
+use std::{net::IpAddr, sync::Arc};
+use talpid_core::firewall::is_local_address;
+
+impl LocalNetworkRuntime {
+    pub fn inspect_ping_route(
+        &self,
+        destination: IpAddr,
+        home: &HomeTunnelState,
+        settings: &Settings,
+        target: TargetState,
+        state: &TunnelState,
+    ) -> ToolRouteInfo {
+        let ways = self.paths.shared().ways();
+        let policy = &settings.local_network_access;
+        let interface = interface_for(destination).ok().flatten();
+        let ordinary = || lane_of_other_traffic(settings, target, state);
+        let around_mullvad = AroundMullvad {
+            is_allowed: settings.allow_lan && is_local_address(destination),
+            is_needed: ordinary() != QuestionLane::Direct,
+        };
+        let captured = captured_lane(&ways, destination, interface, around_mullvad, || {
+            wireguard_block_reason(policy, home)
+        });
+        let verdict = ping_verdict(
+            captured,
+            policy,
+            destination,
+            // The firewall is there all the time.
+            true,
+            || wireguard_block_reason(policy, home),
+            ordinary,
+            || interface.is_some() && !destination.is_loopback(),
+        );
+        let mut route = classify_ping_route(verdict.lane);
+        route.capture_epoch = ways.connection_number();
+        let carrier = match verdict.lane {
+            PingLane::Direct => interface,
+            _ => ways.networks.selected,
+        };
+        add_network(&mut route, &ways, carrier);
+        if verdict.shows_range {
+            route.range = wireguard_range(policy, destination).map(|range| range.to_string());
+        }
+        if verdict.shows_rule {
+            route.rule = only_rule_name(policy, destination);
+        }
+        if verdict.shows_relay {
+            route.relay = relay_label(state);
+        }
+        route
+    }
+
+    pub fn dns_check(
+        &self,
+        domain: Name,
+        settings: &Settings,
+        target: TargetState,
+        state: &TunnelState,
+    ) -> DnsCheck {
+        let shared = self.paths.shared();
+        let ways = shared.ways();
+        let suffix = ways.asks.listed.matching_suffix(&domain);
+        let ordinary = lane_of_other_traffic(settings, target, state);
+        DnsCheck {
+            lane: question_lane(true, suffix.is_some(), ordinary),
+            nested_home: through_mullvad(&settings.local_network_access),
+            relay: relay_label(state),
+            domain,
+            suffix,
+            ways,
+            shared,
+        }
+    }
+}
+
+fn lane_of_other_traffic(
+    settings: &Settings,
+    target: TargetState,
+    state: &TunnelState,
+) -> QuestionLane {
+    let lockdown = || Some(settings.lockdown_mode);
+    ordinary_lane(target, TunnelPhase::from(state), lockdown)
+}
+
+/// For packets that do not go into Mullvad's tunnel.
+#[derive(Clone, Copy)]
+struct AroundMullvad {
+    /// "Local network sharing" lets it pass.
+    is_allowed: bool,
+    /// Mullvad is on, or lockdown mode is.
+    is_needed: bool,
+}
+
+/// Where a packet goes that needs an answer from more than Mullvad's state. `interface` is the one
+/// that the kernel would send it to.
+fn captured_lane(
+    ways: &Ways,
+    destination: IpAddr,
+    interface: Option<InterfaceIndex>,
+    around_mullvad: AroundMullvad,
+    blocked: impl FnOnce() -> BlockReason,
+) -> PingLane {
+    match path_to(&ways.system, destination) {
+        // While the system is being changed it is this way or none.
+        Some(Path::WireGuard) if !matches!(ways.ranges, Applied::Failed(_)) => {
+            return PingLane::WireGuard;
+        }
+        Some(Path::WireGuard | Path::Blocked) => return PingLane::Blocked(blocked()),
+        None => (),
+    }
+    let Some(interface) = interface.filter(|_| !destination.is_loopback()) else {
+        return PingLane::Unknown;
+    };
+    if ways.mullvad_interface == Some(interface) {
+        return PingLane::Mullvad;
+    }
+    match around_mullvad {
+        AroundMullvad {
+            is_needed: false, ..
+        } => PingLane::Unknown,
+        AroundMullvad {
+            is_allowed: true, ..
+        } => PingLane::Direct,
+        // The reason while Mullvad is connected. Otherwise its state says more.
+        AroundMullvad { .. } if ways.connection.is_some() => {
+            PingLane::Blocked(BlockReason::KillSwitch)
+        }
+        AroundMullvad { .. } => PingLane::Unknown,
+    }
+}
+
+/// The network that carries the packets, also those of a tunnel.
+fn add_network(route: &mut ToolRouteInfo, ways: &Ways, interface: Option<InterfaceIndex>) {
+    let Some(interface) = interface else {
+        return;
+    };
+    route.network_handle = interface.0.into();
+    route.interface_name = nix::net::if_::if_indextoname(interface.0)
+        .ok()
+        .and_then(|name| name.into_string().ok());
+    let Some(network) = ways.networks.get(interface) else {
+        return;
+    };
+    route.transport = match network.transport {
+        Transport::Wifi => Some("wifi".to_owned()),
+        Transport::Cable => Some("ethernet".to_owned()),
+        Transport::Other => None,
+    };
+    let ssid = network.wifi.as_ref().map(|wifi| wifi.ssid.clone());
+    route.wifi_name = ssid.and_then(|ssid| String::from_utf8(ssid).ok());
+}
+
+pub struct DnsCheck {
+    domain: Name,
+    suffix: Option<String>,
+    lane: QuestionLane,
+    ways: Ways,
+    shared: Arc<Shared>,
+    nested_home: bool,
+    relay: Option<String>,
+}
+
+impl DnsCheck {
+    pub async fn run(self) -> DnsCheckResponse {
+        let (a, aaaa) = tokio::join!(self.query(false), self.query(true));
+        DnsCheckResponse {
+            answers: vec![a, aaaa],
+        }
+    }
+
+    async fn query(&self, ipv6: bool) -> DnsCheckAnswer {
+        let refusal = |reason| blocked(ipv6, reason, self.suffix.clone());
+        let upstream = match self.lane {
+            QuestionLane::Blocked(reason) => return refusal(reason),
+            QuestionLane::Split => match self.upstream(&self.ways) {
+                Some(upstream) => upstream,
+                None => return refusal(BlockReason::SplitDnsUnavailable),
+            },
+            QuestionLane::Mullvad | QuestionLane::Direct => match self.upstream(&self.ways) {
+                Some(upstream) => upstream,
+                None => return unanswered(ipv6, Outcome::Unavailable),
+            },
+        };
+        let asker = match self.ways.is_redirecting {
+            true => Asker::Forwarder,
+            false => Asker::App,
+        };
+        let started = tokio::time::Instant::now();
+        // It ends when another server is responsible, or none.
+        let is_current = || self.upstream(&self.shared.ways()).as_ref() == Some(&upstream);
+        let question = dns_question(self.domain.clone(), ipv6);
+        let exchange = ask(asker, &upstream, Protocol::Udp, question);
+        let result = bounded_dns_exchange(PROBE_TIMEOUT, is_current, exchange).await;
+        if !is_current() {
+            return unanswered(ipv6, Outcome::Unavailable);
+        }
+        let server = (upstream.server, 53).into();
+        answer(
+            ipv6,
+            self.route(&upstream),
+            server,
+            started.elapsed(),
+            result,
+        )
+    }
+
+    /// The first server for the name, as `ways` are.
+    fn upstream(&self, ways: &Ways) -> Option<Upstream> {
+        match self.lane {
+            // Without the forwarder, apps get no answer either.
+            QuestionLane::Split if ways.is_redirecting => ways.asks.listed_server.clone(),
+            QuestionLane::Split | QuestionLane::Blocked(_) => None,
+            QuestionLane::Mullvad | QuestionLane::Direct => {
+                ways.asks.other_servers.first().cloned()
+            }
+        }
+    }
+
+    fn route(&self, upstream: &Upstream) -> ToolRouteInfo {
+        let selected = self.ways.networks.selected;
+        let via_mullvad = || self.relay.clone().filter(|_| self.nested_home);
+        let (kind, relay, carrier) = match &upstream.way {
+            Way::WireGuard(_) => (Kind::WireguardTunnel, via_mullvad(), selected),
+            Way::Tunnel(name) if name == TUNNEL_INTERFACE => {
+                (Kind::WireguardTunnel, via_mullvad(), selected)
+            }
+            Way::Tunnel(_) if upstream.server.is_loopback() => {
+                (Kind::SystemDnsDirect, None, selected)
+            }
+            Way::Tunnel(_) => (Kind::MullvadVpnDns, self.relay.clone(), selected),
+            Way::Network(interface) => (Kind::SystemDnsDirect, None, Some(*interface)),
+            Way::Local(interface) => (Kind::LocalWifiDirect, None, Some(*interface)),
+        };
+        let mut route = ToolRouteInfo {
+            kind: kind as i32,
+            relay,
+            suffix: self.suffix.clone(),
+            ..Default::default()
+        };
+        add_network(&mut route, &self.ways, carrier);
+        route
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_paths::fixtures::{connection, network, networks};
+    use ipnetwork::IpNetwork;
+    use krtek_native_paths::SystemPlan;
+
+    const LAN: InterfaceIndex = InterfaceIndex(3);
+    const MULLVAD: InterfaceIndex = InterfaceIndex(9);
+
+    fn ways(path: Path, is_connected: bool) -> Ways {
+        let range: IpNetwork = "192.168.50.0/24".parse().unwrap();
+        Ways {
+            system: SystemPlan {
+                paths: vec![(range, path)],
+                ..SystemPlan::off(1)
+            },
+            ranges: Applied::Active,
+            connection: is_connected.then(|| connection(1)),
+            mullvad_interface: is_connected.then_some(MULLVAD),
+            networks: networks(&[network(3, Transport::Cable, "192.168.7.5/24", None)]),
+            asks: Default::default(),
+            is_redirecting: false,
+        }
+    }
+
+    fn lane(
+        ways: &Ways,
+        to: &str,
+        interface: Option<InterfaceIndex>,
+        around: [bool; 2],
+    ) -> PingLane {
+        let [is_allowed, is_needed] = around;
+        let around = AroundMullvad {
+            is_allowed,
+            is_needed,
+        };
+        let reason = || BlockReason::WireGuardUnavailable;
+        captured_lane(ways, to.parse().unwrap(), interface, around, reason)
+    }
+
+    #[test]
+    fn a_private_address_goes_into_the_tunnel_or_nowhere() {
+        let blocked = PingLane::Blocked(BlockReason::WireGuardUnavailable);
+        const HOME: &str = "192.168.50.20";
+        let mut open = ways(Path::WireGuard, true);
+        assert_eq!(lane(&open, HOME, None, [true, true]), PingLane::WireGuard);
+        open.ranges = Applied::Working;
+        assert_eq!(lane(&open, HOME, None, [true, true]), PingLane::WireGuard);
+        open.ranges = Applied::Failed("on purpose".into());
+        assert_eq!(lane(&open, HOME, None, [true, true]), blocked);
+        let closed = ways(Path::Blocked, false);
+        assert_eq!(lane(&closed, HOME, Some(LAN), [true, false]), blocked);
+    }
+
+    #[test]
+    fn with_mullvad_connected_only_the_shared_local_network_is_direct() {
+        let ways = ways(Path::Blocked, true);
+        const WEB: &str = "192.0.2.80";
+        const PRINTER: &str = "192.168.7.20";
+        assert_eq!(
+            lane(&ways, WEB, Some(MULLVAD), [false, true]),
+            PingLane::Mullvad
+        );
+        assert_eq!(
+            lane(&ways, PRINTER, Some(LAN), [true, true]),
+            PingLane::Direct
+        );
+        let blocked = PingLane::Blocked(BlockReason::KillSwitch);
+        assert_eq!(lane(&ways, PRINTER, Some(LAN), [false, true]), blocked);
+        assert_eq!(lane(&ways, WEB, None, [false, true]), PingLane::Unknown);
+    }
+
+    /// The core says what happens to it, from Mullvad's state.
+    #[test]
+    fn with_mullvad_off_other_traffic_has_no_answer_here() {
+        let ways = ways(Path::Blocked, false);
+        for around in [[false, false], [false, true]] {
+            let lane = lane(&ways, "192.0.2.80", Some(LAN), around);
+            assert_eq!(lane, PingLane::Unknown);
+        }
+        let lane = lane(&ways, "192.168.7.20", Some(LAN), [true, true]);
+        assert_eq!(lane, PingLane::Direct, "shared in lockdown mode too");
+    }
+
+    #[test]
+    fn the_network_that_carries_a_packet_is_shown_with_its_name() {
+        let mut ways = ways(Path::Blocked, false);
+        let wifi = network(1, Transport::Wifi, "192.168.7.5/24", Some(b"Home"));
+        ways.networks = networks(&[wifi]);
+        let mut route = ToolRouteInfo::default();
+        add_network(&mut route, &ways, Some(InterfaceIndex(1)));
+        assert_eq!(route.interface_name.as_deref(), Some("lo"));
+        assert_eq!(route.transport.as_deref(), Some("wifi"));
+        assert_eq!(route.wifi_name.as_deref(), Some("Home"));
+        let mut route = ToolRouteInfo::default();
+        add_network(&mut route, &ways, None);
+        assert!(route == ToolRouteInfo::default());
+    }
+}

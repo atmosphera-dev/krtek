@@ -19,6 +19,8 @@ use std::{
 };
 use tokio::sync::watch;
 
+pub(crate) const DNS_PORT: u16 = 53;
+
 /// Whom the forwarder asks, complete each time. The default is nobody.
 #[derive(Clone, Debug, Default)]
 pub struct DnsPlan {
@@ -28,6 +30,15 @@ pub struct DnsPlan {
     pub listed_server: Option<Upstream>,
     /// For all other names, in this order. None: they fail.
     pub other_servers: Vec<Upstream>,
+}
+
+/// Whose question the firewall sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asker {
+    /// The one that alone may ask while split DNS is on.
+    Forwarder,
+    /// Any program.
+    App,
 }
 
 /// A DNS server, and the only way on which it may be asked.
@@ -44,6 +55,9 @@ pub enum Way {
     Network(InterfaceIndex),
     /// This network, for as long as a Local rule is permitted on it.
     Local(InterfaceIndex),
+    /// The WireGuard tunnel, for listed names. Only the server that the `SystemPlan` has for them
+    /// is asked there, wherever its address is.
+    WireGuard(String),
     /// This tunnel, Mullvad's or the WireGuard one. By name, since it may come later.
     Tunnel(String),
 }
@@ -51,8 +65,7 @@ pub enum Way {
 impl Upstream {
     /// An address that is only valid on one link needs the number of that link.
     pub(crate) fn endpoint(&self) -> SocketAddr {
-        const DNS: u16 = 53;
-        let mut endpoint = SocketAddr::new(self.server, DNS);
+        let mut endpoint = SocketAddr::new(self.server, DNS_PORT);
         if let SocketAddr::V6(address) = &mut endpoint
             && address.ip().is_unicast_link_local()
             && let Way::Network(interface) | Way::Local(interface) = &self.way

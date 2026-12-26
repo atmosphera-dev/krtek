@@ -16,6 +16,9 @@ pub struct Networks {
     pub list: Vec<Network>,
     /// The one the system sends its own internet traffic over, never a tunnel.
     pub selected: Option<InterfaceIndex>,
+    /// DNS servers on this machine that the user has set up and the system asks, such as one that
+    /// encrypts every question. Never Krtek's own.
+    pub own_dns_servers: Vec<IpAddr>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -136,7 +139,7 @@ mod tests {
     fn the_selected_network_is_the_one_with_that_number() {
         let mut networks = Networks {
             list: vec![wifi()],
-            selected: None,
+            ..Networks::default()
         };
         assert_eq!(networks.selected(), None);
         networks.selected = Some(InterfaceIndex(3));

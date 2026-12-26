@@ -212,7 +212,7 @@ fn enabled_profile(policy: &LocalNetworkAccess) -> Option<&HomeTunnel> {
 }
 
 /// The split DNS server, if listed names may go through this tunnel.
-fn tunnel_resolver(policy: &LocalNetworkAccess, profile: &HomeTunnel) -> Option<IpAddr> {
+pub(crate) fn tunnel_resolver(policy: &LocalNetworkAccess, profile: &HomeTunnel) -> Option<IpAddr> {
     let dns = &policy.split_dns;
     (dns.enabled
         && dns

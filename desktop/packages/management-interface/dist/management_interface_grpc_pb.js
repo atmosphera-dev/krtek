@@ -717,7 +717,7 @@ fetchWeather: {
     responseSerialize: serialize_mullvad_daemon_management_interface_WeatherResponse,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_WeatherResponse,
   },
-  // Android only; inspect the route to a literal destination.
+  // Android and Linux; inspect the route to a literal destination.
 inspectPingRoute: {
     path: '/mullvad_daemon.management_interface.ManagementService/InspectPingRoute',
     requestStream: false,
@@ -729,7 +729,7 @@ inspectPingRoute: {
     responseSerialize: serialize_mullvad_daemon_management_interface_ToolRouteInfo,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_ToolRouteInfo,
   },
-  // Android only; query A and AAAA under the current DNS admission.
+  // Android and Linux; query A and AAAA under the current DNS admission.
 runDnsCheck: {
     path: '/mullvad_daemon.management_interface.ManagementService/RunDnsCheck',
     requestStream: false,

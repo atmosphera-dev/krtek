@@ -1,7 +1,7 @@
 //! The DNS servers that each network advertises. Other programs are asked for them, which may take
 //! long, so nothing else waits for that.
 
-use crate::networks::Networks;
+use crate::{names::DNS_ADDRESS, networks::Networks};
 use std::{future::pending, net::IpAddr};
 use talpid_dns::{DnsServersInUse, dns_servers_in_use};
 use tokio::task::JoinHandle;
@@ -36,29 +36,41 @@ impl DnsServers {
         self.reading = self.again.take().map(start);
     }
 
-    /// Those of no known interface are the ones of the selected network.
+    /// Those of no known interface are the ones of the selected network, unless they are on this
+    /// machine.
     pub fn add_to(&self, networks: &mut Networks) {
+        let of_interfaces = self.known.of_interfaces.iter().map(|(_, server)| server);
+        let all = of_interfaces.chain(&self.known.of_system);
+        networks.own_dns_servers = each_once(all.filter(|server| is_own(**server)));
         let selected = networks.selected;
         for network in &mut networks.list {
             let own = self.known.of_interfaces.iter();
             let own = own.filter(|(interface, _)| *interface == network.interface.0);
             let of_system = self.known.of_system.iter();
             let of_system = of_system.filter(|_| Some(network.interface) == selected);
-            network.dns_servers = own.map(|(_, server)| server).chain(of_system).fold(
-                vec![],
-                |mut servers, server| {
-                    if is_on_a_network(*server) && !servers.contains(server) {
-                        servers.push(*server);
-                    }
-                    servers
-                },
-            );
+            let all = own.map(|(_, server)| server).chain(of_system);
+            network.dns_servers = each_once(all.filter(|server| is_on_a_network(**server)));
         }
     }
 }
 
+/// In their order.
+fn each_once<'a>(servers: impl Iterator<Item = &'a IpAddr>) -> Vec<IpAddr> {
+    servers.fold(vec![], |mut servers, server| {
+        if !servers.contains(server) {
+            servers.push(*server);
+        }
+        servers
+    })
+}
+
 fn start(interfaces: Vec<u32>) -> JoinHandle<DnsServersInUse> {
     tokio::task::spawn_blocking(move || dns_servers_in_use(&interfaces))
+}
+
+/// Another server on this machine than Krtek's forwarder.
+fn is_own(server: IpAddr) -> bool {
+    server.is_loopback() && server != DNS_ADDRESS
 }
 
 /// A forwarder on this machine, such as Krtek's own, is no server of a network.
@@ -97,6 +109,7 @@ mod tests {
         let mut networks = Networks {
             list: vec![network(3), network(4), network(5)],
             selected: Some(InterfaceIndex(3)),
+            ..Networks::default()
         };
         let mut found = |selected| {
             networks.selected = selected;
@@ -108,5 +121,21 @@ mod tests {
         let selected = Some(InterfaceIndex(3));
         assert_eq!(found(selected), [vec![one, system], vec![other], vec![]]);
         assert_eq!(found(None), [vec![one], vec![other], vec![]]);
+    }
+
+    #[test]
+    fn a_server_on_this_machine_is_told_apart_from_krteks() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        let known = DnsServersInUse {
+            of_interfaces: vec![(3, ip("127.0.0.1")), (3, ip("192.168.1.1"))],
+            of_system: vec![DNS_ADDRESS.into(), ip("::1"), ip("127.0.0.1")],
+        };
+        let servers = DnsServers {
+            known,
+            ..Default::default()
+        };
+        let mut networks = Networks::default();
+        servers.add_to(&mut networks);
+        assert_eq!(networks.own_dns_servers, [ip("127.0.0.1"), ip("::1")]);
     }
 }

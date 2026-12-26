@@ -113,6 +113,10 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   hands them to the route manager (`set_first_rules`), which keeps them there
   when Mullvad connects. The crate also notices when its rules, routes or table
   are changed by others, says so in its status, and puts them back.
+- **Excluded apps skip all of it**, if the user wants that and always while Mullvad is
+  on, as on Android. They are known by the marks that Mullvad gives them, and while
+  Mullvad is off the crate gives them the same ones. Their packets take the main routing
+  table, get the source address that belongs to it, and never enter the tunnel.
 - **A crash leaves the blocks.** Only `clear` removes them.
 
 #### Split DNS on Linux
@@ -134,10 +138,23 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   points at it from before is refused. Containers are redirected too, others on
   the network are not. A public server is left alone while Mullvad is off.
 - **The redirection has a table of its own** (`krtek-private-dns`), so that it can
-  go while the blocks stay.
+  go while the blocks stay. It leads to a port of its own too, so it also works while
+  another program has port 53 on every address. System DNS is then left alone, and what
+  that program asks is redirected.
+- **Queries for listed names stay in the WireGuard tunnel by their mark.** Only this mark
+  has a route to their server through the tunnel, and the firewall lets nothing with it go
+  anywhere else. The server's address is not private: other programs reach it as usual,
+  unless it is in a private range.
+- **A DNS server that the user runs on this machine** goes on answering other names. Apps
+  that ask it get the forwarder.
 - **After a crash** the kernel removes the forwarder's link, and the service runs
   `krtek-daemon --restore-dns`, which removes the redirection and gives the system
   its own DNS servers back.
+
+In the daemon, `native_paths::split_dns` decides whom the forwarder asks, and
+`native_paths::system::forwarder` turns split DNS on and off: first the forwarder and the
+redirection, then system DNS, and in the opposite order. The name of the WireGuard server is
+looked up past split DNS, because a listed one would need the tunnel that is still to come.
 
 ### Problem reports
 

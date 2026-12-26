@@ -36,7 +36,10 @@ impl Listed {
         let routes: Vec<_> = self.routes.iter().flat_map(ways).collect();
         let links = self.links.iter().filter_map(|link| {
             let interface = InterfaceIndex(link.header.index);
-            let (transport, wifi) = transport(link, wifi.get(&interface))?;
+            let (transport, wifi) = match self.is_bridged_network(link, &routes, wifi) {
+                true => (Transport::Cable, None),
+                false => transport(link, wifi.get(&interface))?,
+            };
             let addresses = self.addresses.iter();
             Some(Network {
                 interface,
@@ -54,12 +57,58 @@ impl Listed {
         list.sort_by_key(|network| network.interface);
         // They compete with the networks, and when one of them wins, none is selected.
         let hidden = self.links.iter().filter(|link| hides_a_network(link));
-        let hidden: Vec<_> = hidden
-            .map(|link| InterfaceIndex(link.header.index))
-            .collect();
+        let hidden = hidden.map(|link| InterfaceIndex(link.header.index));
+        let is_listed = |hidden: &InterfaceIndex| {
+            let mut list = list.iter();
+            list.any(|network| network.interface == *hidden)
+        };
+        let hidden: Vec<_> = hidden.filter(|hidden| !is_listed(hidden)).collect();
         let selected = selected(&list, &hidden, &routes);
-        Networks { list, selected }
+        Networks {
+            list,
+            selected,
+            // Read elsewhere.
+            own_dns_servers: vec![],
+        }
     }
+
+    /// Whether this machine is on its network through a bridge, as is usual with virtual machines.
+    /// The bridge has a default route, and a cable is plugged into one of its ports. Bridges that
+    /// are only for containers or virtual machines have no such port.
+    fn is_bridged_network(&self, link: &LinkMessage, ways: &[Way], wifi: &WifiInterfaces) -> bool {
+        let bridge = link.header.index;
+        let has_default = || {
+            let mut ways = ways.iter();
+            ways.any(|way| way.interface.0 == bridge && way.is_default())
+        };
+        let is_cable = |port: &LinkMessage| {
+            is_port_of(port, bridge)
+                && !wifi.contains_key(&InterfaceIndex(port.header.index))
+                && is_cable(port)
+        };
+        kind(link) == Some(&InfoKind::Bridge)
+            && is_connected(link)
+            && has_default()
+            && self.links.iter().any(is_cable)
+    }
+}
+
+fn is_connected(link: &LinkMessage) -> bool {
+    let up = LinkFlags::Up | LinkFlags::LowerUp;
+    link.header.flags.contains(up)
+}
+
+/// Connected, and not made for a tunnel, a container or a virtual machine.
+fn is_cable(link: &LinkMessage) -> bool {
+    let is_wire = matches!(
+        kind(link),
+        None | Some(InfoKind::Vlan | InfoKind::Bond | InfoKind::Team)
+    );
+    is_connected(link) && link.header.link_layer_type == LinkLayerType::Ether && is_wire
+}
+
+fn is_port_of(link: &LinkMessage, bridge: u32) -> bool {
+    link.attributes.contains(&LinkAttribute::Controller(bridge))
 }
 
 /// What kind of network a link leads into. `None` if it is down, or no network at all.
@@ -67,10 +116,9 @@ fn transport(
     link: &LinkMessage,
     wifi: Option<&WifiUse>,
 ) -> Option<(Transport, Option<WifiConnection>)> {
-    let up = LinkFlags::Up | LinkFlags::LowerUp;
     // The port of a bridge or a bond is only a part of that.
     let is_port = |attribute: &LinkAttribute| matches!(attribute, LinkAttribute::Controller(_));
-    if !link.header.flags.contains(up) || link.attributes.iter().any(is_port) {
+    if !is_connected(link) || link.attributes.iter().any(is_port) {
         return None;
     }
     match wifi {
@@ -79,9 +127,7 @@ fn transport(
         None => (),
     }
     match (link.header.link_layer_type, kind(link)) {
-        (LinkLayerType::Ether, None | Some(InfoKind::Vlan | InfoKind::Bond | InfoKind::Team)) => {
-            Some((Transport::Cable, None))
-        }
+        _ if is_cable(link) => Some((Transport::Cable, None)),
         // Mobile modems. A tunnel always says of what kind it is.
         (_, Some(InfoKind::Wwan)) | (LinkLayerType::Rawip | LinkLayerType::None, None) => {
             Some((Transport::Other, None))
@@ -92,11 +138,9 @@ fn transport(
 }
 
 /// Whether the system's own traffic could leave this way without a tunnel, over a network that is
-/// not known: a bridge, or the link of a container that this runs in.
+/// not known: a bridge without a cable, or the link of a container that this runs in.
 fn hides_a_network(link: &LinkMessage) -> bool {
-    link.header
-        .flags
-        .contains(LinkFlags::Up | LinkFlags::LowerUp)
+    is_connected(link)
         && matches!(
             kind(link),
             Some(InfoKind::Bridge | InfoKind::Veth | InfoKind::MacVlan | InfoKind::IpVlan)
@@ -521,6 +565,45 @@ mod tests {
         assert_eq!(selected(InfoKind::Veth, 100), None);
         assert_eq!(selected(InfoKind::Wireguard, 100), network);
         assert_eq!(selected(InfoKind::Tun, 100), network);
+    }
+
+    /// Its number is 8, and the port's is 5.
+    fn bridged(port: LinkMessage, routes: Vec<RouteMessage>) -> Networks {
+        let mut port = port;
+        port.attributes.push(LinkAttribute::Controller(8));
+        networks(vec![link(8, Some(InfoKind::Bridge)), port], routes)
+    }
+
+    #[test]
+    fn a_bridge_with_a_cable_and_the_default_route_is_a_cable_network() {
+        let default = || vec![route(8, "0.0.0.0/0", Some("192.168.1.1"), 100)];
+        for kind in [None, Some(InfoKind::Vlan), Some(InfoKind::Bond)] {
+            let found = bridged(link(5, kind), default());
+            assert_eq!(found.selected, Some(InterfaceIndex(8)));
+            // The port itself is only a part of it.
+            assert_eq!(found.list.len(), 1);
+            assert_eq!(found.list[0].transport, Transport::Cable);
+            assert_eq!(found.list[0].routes.len(), 1);
+        }
+        let nothing = |networks: Networks| {
+            assert_eq!((networks.list, networks.selected), (vec![], None));
+        };
+        // Virtual machines, containers, and an unplugged cable.
+        for kind in [InfoKind::Tun, InfoKind::Veth, InfoKind::Dummy] {
+            nothing(bridged(link(5, Some(kind)), default()));
+        }
+        let mut unplugged = link(5, None);
+        unplugged.header.flags = LinkFlags::Up;
+        nothing(bridged(unplugged, default()));
+        nothing(bridged(
+            link(5, None),
+            vec![route(8, "10.0.0.0/8", None, 0)],
+        ));
+        // The cable of another bridge.
+        let mut other = link(5, None);
+        other.attributes.push(LinkAttribute::Controller(7));
+        let bridge = link(8, Some(InfoKind::Bridge));
+        nothing(networks(vec![bridge, other], default()));
     }
 
     #[test]

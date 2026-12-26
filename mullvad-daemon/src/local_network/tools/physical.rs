@@ -1,4 +1,4 @@
-use super::{Kind, ToolRouteInfo};
+use mullvad_management_interface::types::{ToolRouteInfo, tool_route_info::Kind};
 use mullvad_types::settings::local_network_access::eligibility::{
     NetworkObservation, PhysicalTransport,
 };
@@ -70,7 +70,8 @@ pub(super) fn observe_local_network(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::local_network::tools::{PingLane, classify_ping_route};
+    use crate::tools::classify_ping_route;
+    use krtek_private_paths::tools::PingLane;
     use mullvad_types::settings::local_network_access::{
         SsidIdentity, eligibility::PhysicalNetwork,
     };
