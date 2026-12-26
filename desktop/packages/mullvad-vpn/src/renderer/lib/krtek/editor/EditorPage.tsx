@@ -10,10 +10,9 @@ import { usePopOrMain } from '../../../history/hooks';
 import { View } from '../../components/view';
 import { colors } from '../../foundations';
 import { ActionButton, ActionButtonPair } from '../ActionButton';
-import { ConfirmDialog } from '../ConfirmDialog';
 import { leaveGuard } from '../leave-guard';
 import { Note } from '../Texts';
-import { useLeaveQuestion } from './use-leave-question';
+import { LeaveQuestion } from './LeaveQuestion';
 
 const StyledBody = styled.main({
   display: 'flex',
@@ -68,7 +67,6 @@ export function EditorPage({
   children,
 }: EditorPageProps) {
   const back = usePopOrMain();
-  const { asking, keepEditing, discard } = useLeaveQuestion(dirty, saving);
   const isOpen = React.useRef(false);
 
   React.useEffect(() => {
@@ -113,15 +111,7 @@ export function EditorPage({
           </StyledFooter>
         </NavigationContainer>
       </BackAction>
-      <ConfirmDialog
-        open={asking}
-        title={messages.pgettext('local-network-rules-feature', 'Discard changes?')}
-        cancelText={messages.pgettext('local-network-rules-feature', 'Keep editing')}
-        confirmText={messages.pgettext('local-network-rules-feature', 'Discard')}
-        destructive
-        onCancel={keepEditing}
-        onConfirm={discard}
-      />
+      <LeaveQuestion dirty={dirty} saving={saving} />
     </View>
   );
 }
