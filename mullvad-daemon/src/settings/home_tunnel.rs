@@ -3,14 +3,14 @@
 use super::{Error, MadeChanges, SettingsPersister};
 use krtek_private_paths::import_candidate;
 pub use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 use krtek_private_paths::{DeletionRefusal, deletable_profile};
 pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, home_tunnel::HomeTunnel, split_dns::SplitDnsPolicy,
 };
 use uuid::Uuid;
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 use {
     ipnetwork::IpNetwork,
     talpid_types::{
@@ -20,7 +20,7 @@ use {
 };
 
 /// Keys and addresses as the WireGuard engine takes them.
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 struct RuntimeParts {
     private_key: PrivateKey,
     psk: Option<PresharedKey>,
@@ -28,7 +28,7 @@ struct RuntimeParts {
     assigned: RelaySources,
 }
 
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 fn runtime_parts(credentials: &Credentials, addresses: &[IpNetwork]) -> RuntimeParts {
     let bytes = credentials.as_bytes();
     let mut assigned = RelaySources {
@@ -54,13 +54,13 @@ fn runtime_parts(credentials: &Credentials, addresses: &[IpNetwork]) -> RuntimeP
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub(crate) fn into_runtime(
     credentials: Credentials,
     profile: HomeTunnel,
-) -> talpid_wireguard::home_tunnel::HomeRoamingConfig {
+) -> talpid_wireguard::home_carrier::HomeRoamingConfig {
     let parts = runtime_parts(&credentials, &profile.addresses);
-    talpid_wireguard::home_tunnel::HomeRoamingConfig {
+    talpid_wireguard::home_carrier::HomeRoamingConfig {
         endpoint_host: profile.endpoint_host,
         endpoint_port: profile.endpoint_port,
         private_key: parts.private_key,
@@ -76,7 +76,7 @@ pub(crate) fn into_runtime(
 }
 
 /// Errors from the dedicated Home deletion transaction.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 #[derive(Debug, thiserror::Error)]
 pub enum DeleteError {
     /// The confirmation no longer describes the current policy.
@@ -93,7 +93,7 @@ pub enum DeleteError {
     Vault(#[from] Unavailable),
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 impl From<DeletionRefusal> for DeleteError {
     fn from(refusal: DeletionRefusal) -> Self {
         match refusal {
@@ -151,7 +151,7 @@ impl SettingsPersister {
     }
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 impl SettingsPersister {
     /// Journal the exact profile before publishing removal. Never retire its
     /// secrets until the settings rename is durable. A restart can resume

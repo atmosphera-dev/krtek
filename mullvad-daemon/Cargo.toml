@@ -146,7 +146,9 @@ talpid-wireguard = { path = "../talpid-wireguard" }
 
 [target.'cfg(target_os="linux")'.dependencies]
 ctrlc = { workspace = true, features = ["termination"] }
+krtek-native-paths = { path = "../krtek-native-paths" }
 talpid-dbus = { path = "../talpid-dbus" }
+talpid-wireguard = { path = "../talpid-wireguard" }
 tikv-jemallocator = { version = "0.6", optional = true }
 
 [target.'cfg(target_os="macos")'.dependencies]
@@ -158,6 +160,7 @@ talpid-macos = { path = "../talpid-macos" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 mullvad-update = { path = "../mullvad-update" }
+nix = { workspace = true, features = ["time"] }
 
 [target."cfg(unix)".dependencies]
 nix = { workspace = true, features = ["signal", "user"] }

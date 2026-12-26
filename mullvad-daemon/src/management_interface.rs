@@ -38,7 +38,7 @@ use talpid_error::ErrorExt;
 use tokio::time::timeout;
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 mod home_import;
 
 const RPC_SERVER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
@@ -322,7 +322,7 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::HomeImportRequest>,
     ) -> ServiceResult<types::HomeImportPreview> {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             let draft = home_import::parse(request.into_inner())?;
             let (tx, rx) = oneshot::channel();
@@ -330,10 +330,12 @@ impl ManagementService for ManagementServiceImpl {
             let preview = self.wait_for_result(rx).await??;
             Ok(Response::new(preview.into()))
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             let _ = request;
-            Err(Status::unimplemented("Home import requires Android"))
+            Err(Status::unimplemented(
+                "Home import requires Android or Linux",
+            ))
         }
     }
 
@@ -341,7 +343,7 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::HomeImportConfirm>,
     ) -> ServiceResult<()> {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             let request = request.into_inner();
             let id = home_import::draft_id(request.draft)?;
@@ -354,10 +356,12 @@ impl ManagementService for ManagementServiceImpl {
             self.wait_for_result(rx).await??;
             Ok(Response::new(()))
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             let _ = request;
-            Err(Status::unimplemented("Home import requires Android"))
+            Err(Status::unimplemented(
+                "Home import requires Android or Linux",
+            ))
         }
     }
 
@@ -365,7 +369,7 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::HomeImportDraft>,
     ) -> ServiceResult<()> {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             let id = home_import::draft_id(Some(request.into_inner()))?;
             let (tx, rx) = oneshot::channel();
@@ -373,10 +377,12 @@ impl ManagementService for ManagementServiceImpl {
             self.wait_for_result(rx).await?;
             Ok(Response::new(()))
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             let _ = request;
-            Err(Status::unimplemented("Home import requires Android"))
+            Err(Status::unimplemented(
+                "Home import requires Android or Linux",
+            ))
         }
     }
 
@@ -406,7 +412,7 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         request: Request<types::DeleteHomeTunnelRequest>,
     ) -> ServiceResult<()> {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             use crate::settings::home_tunnel::DeleteError;
 
@@ -427,11 +433,11 @@ impl ManagementService for ManagementServiceImpl {
                 })?;
             Ok(Response::new(()))
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         {
             let _ = request;
             Err(Status::unimplemented(
-                "Home tunnel deletion requires Android",
+                "Home tunnel deletion requires Android or Linux",
             ))
         }
     }
@@ -1672,7 +1678,7 @@ pub struct ManagementInterfaceEventBroadcaster {
 }
 
 impl ManagementInterfaceEventBroadcaster {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     pub(crate) fn notify_home_tunnel_status(
         &self,
         status: mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelStatus,

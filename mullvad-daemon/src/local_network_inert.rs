@@ -9,10 +9,8 @@ use mullvad_types::{
 use std::{
     future::{Pending, Ready, pending, ready},
     io,
-    sync::Arc,
 };
 use talpid_core::tunnel_state_machine::TunnelCommand;
-use tokio::sync::Notify;
 
 pub struct LocalNetworkRuntime {
     status: LocalNetworkStatus,
@@ -33,7 +31,8 @@ impl LocalNetworkRuntime {
         (pending(), pending(), pending())
     }
 
-    pub fn home_status_notifier(&self) -> Option<Arc<Notify>> {
+    #[cfg(any(not(target_os = "linux"), test))]
+    pub fn home_status_notifier(&self) -> Option<std::sync::Arc<tokio::sync::Notify>> {
         None
     }
 

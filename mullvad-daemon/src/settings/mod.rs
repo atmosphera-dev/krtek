@@ -21,7 +21,7 @@ use tokio::{
 
 #[cfg(target_os = "linux")]
 pub mod file_vault;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 pub(crate) mod home_import;
 pub mod home_tunnel;
 pub mod patch;
@@ -163,14 +163,14 @@ impl SettingsPersister {
     pub async fn load(settings_dir: &Path) -> Self {
         Self::load_impl(
             settings_dir,
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", target_os = "linux", test))]
             None,
         )
         .await
     }
 
     /// Resume durable credential retirement before any startup settings rewrite.
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", target_os = "linux", test))]
     pub(crate) async fn load_with_home_retirement(
         settings_dir: &Path,
         vault: &dyn home_tunnel::Vault,
@@ -180,7 +180,9 @@ impl SettingsPersister {
 
     async fn load_impl(
         settings_dir: &Path,
-        #[cfg(any(target_os = "android", test))] vault: Option<&dyn home_tunnel::Vault>,
+        #[cfg(any(target_os = "android", target_os = "linux", test))] vault: Option<
+            &dyn home_tunnel::Vault,
+        >,
     ) -> Self {
         let path = settings_dir.join(SETTINGS_FILE);
         let LoadSettingsResult {
@@ -194,7 +196,7 @@ impl SettingsPersister {
             on_change_listeners: vec![],
         };
 
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", target_os = "linux", test))]
         if let Some(vault) = vault
             && let Err(error) = persister.finish_home_retirement(vault).await
         {
