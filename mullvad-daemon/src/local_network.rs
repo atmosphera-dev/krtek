@@ -387,8 +387,10 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         if target == TargetState::Unsecured && phase == TunnelPhase::Disconnected {
             self.blocking_config = None;
         }
-        let managed_home_dns = self.delivery.supports_managed_home_dns()
-            && policy.home_tunnels.iter().any(|home| home.enabled);
+        // Also for a tunnel that is off: switching it must not change the interface,
+        // because Android lets packets out while it replaces one.
+        let managed_home_dns =
+            self.delivery.supports_managed_home_dns() && !policy.home_tunnels.is_empty();
         let partial = || {
             let mut routes = routes.iter().map(ToString::to_string).collect::<Vec<_>>();
             let dns_servers = if policy.split_dns.enabled || managed_home_dns {

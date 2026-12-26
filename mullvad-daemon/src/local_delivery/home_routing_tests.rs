@@ -326,6 +326,45 @@ async fn home_dns_local_policy_edit_preserves_partial_and_error_capture() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn switching_wireguard_keeps_the_interface() {
+    for (lockdown, connected) in [(false, false), (true, false), (false, true)] {
+        let mut policy = home_only_policy();
+        policy.home_tunnels[0].enabled = false;
+        let mut h = Handover::new(policy);
+        h.platform.managed_home_dns.store(true, SeqCst);
+        h.platform.feed.publish_lockdown(43, lockdown);
+        if connected {
+            h.advance().await.unwrap();
+            h.connect_endpoint().await;
+        } else {
+            h.target = TargetState::Unsecured;
+            h.advance().await.unwrap();
+            h.settle_capture().await;
+        }
+        let broker = h.runtime.broker();
+        let generation = broker.snapshot().capture_generation;
+        let starts = h.platform.starts.load(SeqCst);
+        let selected = packet_to("10.0.2.9:443".parse().unwrap(), 48020, b"switched");
+        for enabled in [true, false, true] {
+            h.policy.home_tunnels[0].enabled = enabled;
+            h.advance().await.unwrap();
+            if !connected {
+                h.settle_capture().await;
+            }
+            assert_eq!(broker.snapshot().capture_generation, generation);
+            assert_eq!(h.platform.starts.load(SeqCst), starts);
+            if enabled {
+                let mut home = attach_home(&h);
+                peer(&h).send(&selected).unwrap();
+                delivered(&mut home, &selected).await;
+                home.control.detach();
+            }
+        }
+        h.close().await;
+    }
+}
+
 #[tokio::test]
 async fn home_dns_api28_mullvad_off_pauses_direct_local_and_routes_home() {
     let mut policy = home_policy();

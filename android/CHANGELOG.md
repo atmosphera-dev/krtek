@@ -29,6 +29,10 @@ Line wrap the file at 100 chars.                                              Th
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
 
+### Security
+- Keep the VPN interface when WireGuard is turned on or off. Android can let packets out directly
+  while it replaces an interface.
+
 
 ## [android/0.1.1] - 2026-12-26
 ### Added
