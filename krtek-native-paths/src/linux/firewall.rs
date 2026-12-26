@@ -202,10 +202,17 @@ impl Firewall {
         if networks::still_has(&connection).map_err(Error::Watch)? {
             self.guard.learn(interface, address);
         }
-        if networks::still_has(&connection).map_err(Error::Watch)? {
+        let is_current = networks::still_has(&connection).map_err(Error::Watch);
+        if let Ok(true) = is_current {
             return Ok(());
         }
-        self.close_locked(&mut state, &[connection])
+        let closed = self.close_locked(&mut state, &[connection]);
+        if is_current.is_err() {
+            // It may have been the right one, so it is opened again as soon as that can be said.
+            state.outdated = true;
+            self.failed.notify_one();
+        }
+        is_current.and(closed)
     }
 
     /// Approve the local networks, before anything lets packets through to where that is asked.
