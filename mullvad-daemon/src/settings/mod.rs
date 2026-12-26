@@ -53,6 +53,10 @@ pub enum Error {
 
     #[error("Failed to parse IP network from string: {0}")]
     ParseIp(String),
+
+    #[cfg(target_os = "linux")]
+    #[error("This is not available on Linux yet")]
+    NotAvailable,
 }
 
 /// Converts an [Error] to a management interface status
@@ -84,6 +88,8 @@ impl From<Error> for mullvad_management_interface::Status {
                 };
                 Status::new(code, error.to_string())
             }
+            #[cfg(target_os = "linux")]
+            Error::NotAvailable => Status::unimplemented(error.to_string()),
             Error::SerializeError(..)
             | Error::ParseError(..)
             | Error::UpdateFailed(..)

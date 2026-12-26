@@ -56,6 +56,7 @@ impl From<ConfirmError> for Status {
                 Code::InvalidArgument => {
                     Self::invalid_argument("Home policy is invalid or collides with Local policy")
                 }
+                Code::Unimplemented => Self::unimplemented("Not available on this system yet"),
                 _ => Self::internal("Unable to save Home tunnel"),
             },
         }
