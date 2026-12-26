@@ -21,6 +21,9 @@ use talpid_types::net::{
     TransportProtocol,
 };
 
+#[cfg(test)]
+mod policy_test;
+
 /// Priority for rules that tag split tunneling packets. Equals NF_IP_PRI_MANGLE.
 const MANGLE_CHAIN_PRIORITY: i32 = libc::NF_IP_PRI_MANGLE;
 const PREROUTING_CHAIN_PRIORITY: i32 = libc::NF_IP_PRI_CONNTRACK + 1;
