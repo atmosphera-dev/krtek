@@ -30,7 +30,14 @@ const SERVFAIL: &[u8] = b"\x12\x34\x81\x02\0\x01\0\0\0\0\0\0\x01a\x04test\0\0\x0
 
 fn sh(command: &str) -> String {
     let done = Command::new("sh").args(["-c", command]).output().unwrap();
+    let error = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{command}: {error}");
     String::from_utf8_lossy(&done.stdout).trim().to_owned()
+}
+
+/// Without an answer, `dig` ends with an error, which is no reason to stop.
+fn dig(arguments: &str) -> String {
+    sh(&format!("dig {arguments} a.test || true"))
 }
 
 fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce() -> F) {
@@ -98,10 +105,12 @@ fn it_answers_on_every_address_and_leaves_nothing() {
         let second = DnsForwarder::start().await;
         assert!(matches!(second, Err(Error::DnsLink(_))));
 
+        // At once: its tasks still have to let go of their sockets.
         drop(forwarder);
-        tokio::task::yield_now().await;
+        let another = DnsForwarder::start().await.unwrap();
+        assert_eq!(ask_over_udp(DNS_ADDRESS.into()).await, SERVFAIL);
+        drop(another);
         assert_eq!(sh("ip link; ip addr; ip -6 route show table all"), before);
-        drop(DnsForwarder::start().await.unwrap());
     });
 }
 
@@ -288,8 +297,8 @@ fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
         let sent = || sh("ip -s link show lan | tail -1");
         let before = sent();
         for server in [ROUTER, ROUTER6] {
-            sh(&format!("dig +time=1 +tries=2 @{server} a.test"));
-            sh(&format!("dig +tcp +time=1 +tries=1 @{server} a.test"));
+            dig(&format!("+time=1 +tries=2 @{server}"));
+            dig(&format!("+tcp +time=1 +tries=1 @{server}"));
         }
         assert_eq!(sent(), before);
 
@@ -298,7 +307,7 @@ fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
         assert_eq!(tables(), [true, false]);
         assert!(!sh("ip addr show lo").contains("192.0.0.53"));
         assert!(!sh("ip addr show lo").contains("7274"));
-        sh(&format!("dig +time=1 +tries=2 @{ROUTER6} a.test"));
+        dig(&format!("+time=1 +tries=2 @{ROUTER6}"));
         assert_ne!(sent(), before);
         restore_dns().unwrap();
     });
@@ -353,7 +362,7 @@ impl Neighbors {
     /// Whether the forwarder has answered. It needs this thread, so somebody else waits.
     async fn is_answered(&self, name: &str, server: &str) -> bool {
         let dig = format!("ip netns exec dns-{name} dig +time=1 +tries=2 @{server} a.test");
-        let asking = std::thread::spawn(move || sh(&dig));
+        let asking = std::thread::spawn(move || sh(&format!("{dig} || true")));
         while !asking.is_finished() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

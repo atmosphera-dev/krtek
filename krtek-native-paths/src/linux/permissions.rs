@@ -91,10 +91,7 @@ impl Permissions {
             interfaces: either(&self.interfaces, &next.interfaces),
             tunnel,
             lookups_into: common_value(&self.lookups_into, &next.lookups_into),
-            dns: match (&self.dns, &next.dns) {
-                (Some(now), Some(next)) => Some(restricted_dns(now, next)),
-                (now, next) => now.clone().or_else(|| next.clone()),
-            },
+            dns: restricted_dns(&self.dns, &next.dns),
         }
     }
 
@@ -371,13 +368,20 @@ impl CarrierPermission {
 }
 
 /// Both ones' servers are closed to apps, and the forwarder may only ask those of both.
-fn restricted_dns(now: &DnsRedirect, next: &DnsRedirect) -> DnsRedirect {
+fn restricted_dns(now: &Option<DnsRedirect>, next: &Option<DnsRedirect>) -> Option<DnsRedirect> {
+    if now.is_none() && next.is_none() {
+        return None;
+    }
+    let (now, next) = (
+        now.clone().unwrap_or_default(),
+        next.clone().unwrap_or_default(),
+    );
     let direct = now.direct.iter().filter(|one| next.direct.contains(one));
-    DnsRedirect {
+    Some(DnsRedirect {
         advertised: either(&now.advertised, &next.advertised),
         direct: direct.copied().collect(),
         networks: either(&now.networks, &next.networks),
-    }
+    })
 }
 
 fn redirect_ranges() -> [IpNetwork; 2] {
@@ -1075,18 +1079,23 @@ mod tests {
             "192.168.60.20",
             "192.0.2.80",
             "198.51.100.22",
+            ROUTER,
         ];
-        let marks = [0, DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK];
+        let marks = [0, DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, DNS_DIRECT_MARK];
+        let ports = [51820, DNS];
         let mut opened = 0;
         for into in EVERY_WAY {
             for to in addresses {
                 for from in ["10.50.0.2", "10.50.0.3", "192.168.1.100"] {
-                    for mark in marks {
+                    for (mark, port) in marks
+                        .iter()
+                        .flat_map(|mark| ports.map(|port| (*mark, port)))
+                    {
                         let packet = Packet {
                             into,
                             from,
                             to,
-                            port: 51820,
+                            port,
                             mark,
                         };
                         opened += usize::from(passes(after, packet) && !passes(before, packet));
@@ -1122,6 +1131,14 @@ mod tests {
             }
             assert_eq!(&now.restricted_to(now), now);
         }
+        assert_eq!(
+            with_dns(connected())
+                .restricted_to(&Permissions::default())
+                .dns
+                .unwrap()
+                .direct,
+            [] as [IpAddr; 0]
+        );
         // The check itself sees an opening.
         assert_ne!(opened(&down(), &up(direct(), MullvadState::Off)), 0);
     }

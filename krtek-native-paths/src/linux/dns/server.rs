@@ -52,20 +52,24 @@ impl Server {
     }
 }
 
-/// An IPv6 address can be used a moment after it was added.
+/// An IPv6 address can be used a moment after it was added, and an address of a forwarder that was
+/// dropped a moment after that.
 async fn bind<T, F: Future<Output = io::Result<T>>>(bind: impl Fn() -> F) -> io::Result<T> {
     let mut attempts = 1;
     loop {
         match bind().await {
-            Err(error)
-                if error.kind() == io::ErrorKind::AddrNotAvailable && attempts < BIND_ATTEMPTS =>
-            {
+            Err(error) if may_pass(&error) && attempts < BIND_ATTEMPTS => {
                 attempts += 1;
                 sleep(BIND_PAUSE).await;
             }
             result => return result,
         }
     }
+}
+
+fn may_pass(error: &io::Error) -> bool {
+    use io::ErrorKind::{AddrInUse, AddrNotAvailable};
+    matches!(error.kind(), AddrInUse | AddrNotAvailable)
 }
 
 fn connect(upstream: &Upstream) -> (Sockets, SocketAddr) {
