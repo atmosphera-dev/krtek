@@ -161,6 +161,8 @@ impl Firewall {
             .clone()
             .map(|now| now.restricted_to(&Permissions::default()));
         let table = blocked.map_or(Ok(()), |blocked| state.write(blocked));
+        // Writing this table says nothing about Mullvad's.
+        state.outdated |= mullvad.is_err();
         table.and(mullvad)
     }
 

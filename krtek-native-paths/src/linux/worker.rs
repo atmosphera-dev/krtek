@@ -183,11 +183,32 @@ impl Worker {
         result.map(drop)
     }
 
+    /// Returns whether the tunnel's interface is ready. After an error nothing is permitted, also
+    /// not what an earlier plan permitted.
+    async fn carry_out(&mut self, plan: &SystemPlan) -> Result<bool> {
+        let result = self.take_steps(plan).await;
+        if let Err(error) = &result
+            && !matches!(error, Error::Superseded)
+            && let Err(error) = self.firewall.roll_back()
+        {
+            log::error!("The private paths may still be open: {}", describe(&error));
+        }
+        // `restrict` does not wait for this to end.
+        if self.firewall.has_newer_than(plan.revision) {
+            if let Err(error) = &result {
+                log::warn!(
+                    "A plan that is no longer wanted failed: {}",
+                    describe(error)
+                );
+            }
+            return Err(Error::Superseded);
+        }
+        result
+    }
+
     /// Blocks, rules, openings, routes. All that takes something away is tried, whatever happens
     /// to the rest of it. Only when all of it worked, something is opened.
-    ///
-    /// Returns whether the tunnel's interface is ready.
-    async fn carry_out(&mut self, plan: &SystemPlan) -> Result<bool> {
+    async fn take_steps(&mut self, plan: &SystemPlan) -> Result<bool> {
         let firewall = self.firewall.restrict(plan);
         let routes = self.routing.restrict(plan).await;
         let rules = self.routing.ensure_rules().await;
@@ -198,28 +219,17 @@ impl Worker {
             routing::respect_marks_in_reverse_path().map_err(Error::Setting)?;
         }
         self.firewall.permit(plan)?;
-        let tunnel_ready = match self.route(plan, Reason::NewPlan).await {
-            Ok(tunnel_ready) => tunnel_ready,
-            Err(error) => {
-                // A plan that failed permits nothing until the next try.
-                if let Err(error) = self.firewall.roll_back() {
-                    log::error!("The private paths stay open: {}", describe(&error));
-                }
-                return Err(error);
-            }
-        };
-        // `restrict` does not wait for this to end.
-        if self.firewall.has_newer_than(plan.revision) {
-            return Err(Error::Superseded);
-        }
-        Ok(tunnel_ready)
+        self.route(plan, Reason::NewPlan).await
     }
 
     /// Look whether everything is still as it should be, and put it right.
     async fn repair(&mut self) {
         self.next_check = Instant::now() + CHECK_INTERVAL;
         let plan = match self.target.clone() {
-            Target::Any => return,
+            Target::Any => {
+                self.finish_restriction();
+                return;
+            }
             Target::Plan(plan) => plan,
             Target::Removal(decision) => {
                 // It has reported an error itself.
@@ -238,6 +248,20 @@ impl Worker {
             self.carry_out(&plan).await
         };
         self.finish(&plan, &result);
+    }
+
+    /// A restriction that failed when there is no plan yet, or none any more.
+    fn finish_restriction(&mut self) {
+        if !self.firewall.is_outdated() {
+            return;
+        }
+        let revision = self.firewall.revision();
+        let reason = self.firewall.restore().err().map(|error| describe(&error));
+        if reason.is_some() {
+            self.next_check = Instant::now() + RETRY_PAUSE;
+        }
+        // Its plan has not been applied in either case.
+        self.report_problem(revision, reason);
     }
 
     async fn repair_routing(&mut self, plan: &SystemPlan) -> Result<bool> {

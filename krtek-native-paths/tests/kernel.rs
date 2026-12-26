@@ -59,6 +59,7 @@ fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce() -> F) {
     sh("ip addr add 192.168.1.100/24 dev lan && ip route add default via 192.168.1.1 dev lan");
     sh("ip -6 addr add 2001:db8:1::2/64 dev lan nodad");
     sh("ip -6 route add default via 2001:db8:1::1 dev lan");
+    wait_for_local_route("2001:db8:1::2");
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -115,6 +116,16 @@ fn create_tunnel() {
     sh(&format!("ip link set {HOME} mtu 1500 multicast on up"));
     sh(&format!("ip addr add 10.50.0.2/32 dev {HOME}"));
     sh(&format!("ip addr add fd50:0:1::2/128 dev {HOME} nodad"));
+    wait_for_local_route("fd50:0:1::2");
+}
+
+/// The kernel adds an IPv6 address first and its route a moment later. A picture of the system
+/// that is taken in between differs from every later one.
+fn wait_for_local_route(address: &str) {
+    let route = format!("local {address} ");
+    while !sh("ip -6 route show table local").contains(&route) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// Where the kernel would send a packet, or why it would not.
@@ -152,13 +163,23 @@ fn applied(revision: u64, tunnel_ready: bool) -> Status {
     }
 }
 
-fn first_rule_is_ours(family: &str) -> bool {
+/// The three rules, in order, right after the one for local addresses, and nowhere else.
+fn own_rules_are_first(family: &str) -> bool {
     let rules = sh(&format!("ip {family} rule"));
-    // After the one for local addresses.
-    rules
-        .lines()
-        .nth(1)
-        .is_some_and(|rule| rule.contains("fwmark 0x6b76"))
+    let own = [
+        "fwmark 0x6b76 lookup main",
+        "fwmark 0x6b73 lookup 1836018789",
+        "from all lookup 27506",
+    ];
+    let place = |rule: &str| {
+        let mut places = rules
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.ends_with(rule));
+        let first = places.next().map(|(place, _)| place);
+        first.filter(|_| places.next().is_none())
+    };
+    own.map(place) == [Some(1), Some(2), Some(3)]
 }
 
 #[test]
@@ -245,14 +266,12 @@ fn rules_come_before_mullvads_again() {
         paths.apply(plan(1)).await.unwrap();
         mullvad_connects();
         wait_for("the order of the rules", || {
-            first_rule_is_ours("-4") && first_rule_is_ours("-6")
+            own_rules_are_first("-4") && own_rules_are_first("-6")
         })
         .await;
-        // Each once, and Mullvad's are still there in their order.
+        // Mullvad's are still there in their order.
         for family in ["-4", "-6"] {
             let rules = sh(&format!("ip {family} rule"));
-            assert_eq!(rules.matches("fwmark 0x6b76").count(), 1, "{rules}");
-            assert_eq!(rules.matches("fwmark 0x6b73").count(), 1, "{rules}");
             let without_default = rules.find("suppress_prefixlength 0").unwrap();
             assert!(without_default < rules.find("not from all fwmark 0x6d6f6c65").unwrap());
         }
@@ -309,7 +328,7 @@ fn what_others_remove_is_put_back() {
         }
         // Leaves the rule for local addresses only, so there is nothing to count from.
         sh("ip -4 rule flush");
-        wait_for("the rules", || first_rule_is_ours("-4")).await;
+        wait_for("the rules", || own_rules_are_first("-4")).await;
         wait_for("the status", || {
             *paths.status().borrow() == applied(1, true)
         })
@@ -330,7 +349,7 @@ fn rules_stay_where_they_are_however_often_they_are_put_back() {
         }
         // Another program at a place of its own.
         sh("ip -4 rule add priority 5210 table 52");
-        wait_for("the first place", || first_rule_is_ours("-4")).await;
+        wait_for("the first place", || own_rules_are_first("-4")).await;
         sh("ip -4 rule del priority 5210");
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(*paths.status().borrow(), applied(1, false));
@@ -708,5 +727,55 @@ fn it_works_with_ipv6_switched_off() {
         sh(&format!("ip link del {HOME}"));
         sh("sysctl -qw net.ipv6.conf.all.disable_ipv6=1");
         assert_eq!(system(), before);
+    });
+}
+
+/// Before the first plan nobody else looks after it.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_restriction_is_tried_again_without_a_plan() {
+    in_namespace(async || {
+        let (paths, broken) = breakable_native_paths();
+        *broken.lock().unwrap() = true;
+        paths.restrict(&plan(1).blocked()).unwrap_err();
+        let failed = |status: &Status| {
+            matches!(
+                status,
+                Status::NotApplied {
+                    reason: Some(_),
+                    ..
+                }
+            )
+        };
+        wait_for("the reason", || failed(&paths.status().borrow())).await;
+        *broken.lock().unwrap() = false;
+        wait_for("another try", || !failed(&paths.status().borrow())).await;
+        assert!(sh(&format!("nft list {TABLE}")).contains("192.168.50.0/24"));
+    });
+}
+
+/// The routes can't be set, and there is a tunnel from an earlier plan.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_plan_that_fails_on_the_way_permits_nothing() {
+    in_namespace(async || {
+        let (paths, broken) = breakable_native_paths();
+        create_tunnel();
+        paths.apply(plan(1)).await.unwrap();
+        assert!(permits_tunnel());
+        // The same tunnel to another server: the old openings have to change.
+        let mut moved = plan(2);
+        moved.tunnel.as_mut().unwrap().carrier = Carrier::Direct {
+            endpoint: "198.51.100.23:51820".parse().unwrap(),
+        };
+        *broken.lock().unwrap() = true;
+        paths.apply(moved).await.unwrap_err();
+        assert!(!permits_tunnel());
+        *broken.lock().unwrap() = false;
+        wait_for("another try", || {
+            *paths.status().borrow() == applied(2, true)
+        })
+        .await;
+        assert!(permits_tunnel());
     });
 }
