@@ -1699,7 +1699,7 @@ msgstr ""
 #. Available placeholders:
 #. %(wireGuard)s - Will be replaced with WireGuard
 msgctxt "in-app-notifications"
-msgid "The selected %(wireGuard)s port is not supported, please <a>change it under VPN settings.</a>"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
 msgstr ""
 
 #. Notification text when a new device has been created.
@@ -2740,6 +2740,7 @@ msgctxt "settings-view"
 msgid "Application"
 msgstr ""
 
+#. Navigation button to the settings of the Mullvad connection
 #. Opens the settings of the connection to Mullvad.
 msgctxt "settings-view"
 msgid "Mullvad settings"
@@ -3795,11 +3796,6 @@ msgstr ""
 
 msgctxt "vpn-settings-view"
 msgid "Use custom DNS server"
-msgstr ""
-
-#. Title label in navigation bar
-msgctxt "vpn-settings-view"
-msgid "VPN settings"
 msgstr ""
 
 msgctxt "vpn-settings-view"
