@@ -161,7 +161,9 @@ test.describe('Account', () => {
       const before = await button('Delete').boundingBox();
       await input().fill(ACCOUNT_NUMBER);
       await button('Delete').click();
-      const problem = page.getByText('The API did not answer, so the account may already be deleted');
+      const problem = page.getByText(
+        'The API did not answer, so the account may already be deleted',
+      );
       await expect(problem).toBeVisible();
       // All of it can be read, also in the smallest window.
       expect(
