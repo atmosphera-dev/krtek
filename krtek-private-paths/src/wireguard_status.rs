@@ -45,7 +45,13 @@ impl WireGuardIntent {
         mullvad_verified: impl FnOnce() -> bool,
         carrier: impl FnOnce() -> Option<HomeTunnelState>,
     ) -> HomeTunnelState {
-        let Some(profile) = self.profile.as_ref().filter(|_| !self.stopped) else {
+        if self.stopped {
+            return HomeTunnelState::Inactive;
+        }
+        if self.settings_unusable {
+            return HomeTunnelState::CredentialsUnavailable;
+        }
+        let Some(profile) = &self.profile else {
             return HomeTunnelState::Inactive;
         };
         match &self.decision {
@@ -88,6 +94,7 @@ mod tests {
         // Every reason at once, then remove the strongest one each time.
         let mut intent = WireGuardIntent {
             stopped: true,
+            settings_unusable: true,
             profile: Some(HomeTunnel {
                 route_through_mullvad: true,
                 ..home_profile(true)
@@ -98,6 +105,8 @@ mod tests {
         };
         assert_eq!(intent.state(unasked, unasked), Inactive);
         intent.stopped = false;
+        assert_eq!(intent.state(unasked, unasked), CredentialsUnavailable);
+        intent.settings_unusable = false;
         assert_eq!(
             intent.state(unasked, unasked),
             PausedByCondition {
@@ -119,6 +128,9 @@ mod tests {
         );
         intent.profile = None;
         assert_eq!(intent.state(unasked, unasked), Inactive);
+        // A tunnel that is off is not in the intent, but its settings are still checked.
+        intent.settings_unusable = true;
+        assert_eq!(intent.state(unasked, unasked), CredentialsUnavailable);
     }
 
     #[test]

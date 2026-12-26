@@ -28,6 +28,7 @@ Line wrap the file at 100 chars.                                              Th
 - Import `vpn://` links that Amnezia makes for AmneziaWG and WireGuard connections.
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
+- Say when a saved AmneziaWG setup is damaged and has to be imported again, also while it is off.
 
 
 ## [android/0.1.1] - 2026-12-26

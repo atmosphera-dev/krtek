@@ -1018,6 +1018,51 @@ async fn home_worker_never_starts_a_tunnel_whose_keys_do_not_match_its_settings(
     bounded(worker).await.unwrap().unwrap();
 }
 
+#[tokio::test]
+async fn home_worker_unusable_settings_are_reported_at_load_and_start_nothing() {
+    for on in [true, false] {
+        let harness = Harness::new();
+        let broker = broker();
+        let state = || harness.policy.sample_status(&broker).0.state;
+        let mut damaged = enabled(1);
+        damaged.home_tunnels[0].enabled = on;
+        damaged.home_tunnels[0].amnezia = Some(HomeAmnezia {
+            parameters: "Jc = x4\nJmin = 40\nJmax = 70\n".into(),
+            header_protection: false,
+        });
+
+        // The first commit of the loaded settings, before any worker runs.
+        assert_eq!(
+            harness.effects_of(|| harness.commit(&damaged)),
+            STATUS_ONLY,
+            "on: {on}"
+        );
+        assert_eq!(state(), HomeTunnelState::CredentialsUnavailable, "on: {on}");
+        harness.world.take();
+        let worker = harness.start();
+        settle().await;
+        assert_eq!(state(), HomeTunnelState::CredentialsUnavailable, "on: {on}");
+
+        // Deleted, then imported again: saved off, then turned on.
+        harness.commit(&LocalNetworkAccess::default());
+        assert_eq!(state(), HomeTunnelState::Inactive, "on: {on}");
+        harness.commit(&disabled(2));
+        assert_eq!(state(), HomeTunnelState::Inactive, "on: {on}");
+        harness.commit(&enabled(2));
+        harness.world.wait_for(Spawned(2, None)).await;
+        assert_eq!(state(), HomeTunnelState::Connecting, "on: {on}");
+        // The keys of the unusable tunnel were never read.
+        assert_eq!(
+            harness.world.take(),
+            [Published, Published, Published, Read(2), Spawned(2, None)],
+            "on: {on}"
+        );
+        harness.policy.revoke();
+        assert_eq!(state(), HomeTunnelState::Inactive, "on: {on}");
+        bounded(worker).await.unwrap().unwrap();
+    }
+}
+
 // --- Status ---
 
 #[tokio::test]

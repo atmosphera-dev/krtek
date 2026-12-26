@@ -38,6 +38,7 @@ import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelStatus
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
 import net.mullvad.mullvadvpn.lib.model.UnprotectedReason
+import net.mullvad.mullvadvpn.lib.model.canBeSwitched
 import net.mullvad.mullvadvpn.lib.ui.component.MullvadModalBottomSheet
 import net.mullvad.mullvadvpn.lib.ui.component.homePauseStatus
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
@@ -107,7 +108,7 @@ private fun HomeTunnelControls(
         testTag = "home_tunnel_enabled",
         title = stringResource(R.string.home_tunnel_enable),
         isToggled = profile.enabled,
-        isEnabled = state.policyEditable,
+        isEnabled = state.policyEditable && profile.canBeSwitched(state.homeTunnelStatus?.state),
         onCellClicked = { onAction(HomeTunnelAction.Enabled(profile, it)) },
         subtitle = { HomeStatusLine(profile, state.homeTunnelStatus, state.status?.unprotected) },
     )
@@ -315,7 +316,7 @@ private fun HomeStatusLine(
     val network = status?.network
     val text =
         when {
-            !profile.enabled -> stringResource(R.string.home_tunnel_off)
+            !profile.enabled -> stringResource(offStatus(state))
             unprotected != null -> stringResource(CommonR.string.ranges_unprotected_status)
             state is HomeTunnelState.Connected -> handshakeText(state.lastHandshake)
             state is HomeTunnelState.Connecting -> stringResource(R.string.home_tunnel_connecting)
@@ -340,6 +341,11 @@ private fun HomeStatusLine(
             else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
+/** A tunnel that has to be imported again says so while it is off, too. */
+internal fun offStatus(state: HomeTunnelState?): Int =
+    if (state == HomeTunnelState.CredentialsUnavailable) R.string.home_tunnel_keys_missing
+    else R.string.home_tunnel_off
 
 /** The ranges are only blocked while this app has the VPN. */
 internal fun tunnelScope(unprotected: UnprotectedReason?): Int =
