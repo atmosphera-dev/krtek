@@ -62,6 +62,8 @@ pub struct Worker {
     target: Target,
     /// Whether every step for the plan worked.
     complete: bool,
+    /// Why the plan could not be used. The system is then kept at one that only blocks.
+    rejected: Option<String>,
     /// The tunnel's interface as it was when the routes were last looked at.
     interface: Option<Interface>,
     next_check: Instant,
@@ -85,6 +87,7 @@ impl Worker {
             table_changes,
             target: Target::Any,
             complete: true,
+            rejected: None,
             interface: None,
             next_check: Instant::now() + CHECK_INTERVAL,
             last_repair: None,
@@ -167,7 +170,8 @@ impl Worker {
             let cleared = self.clear(decision).await;
             return restricted.and(cleared);
         }
-        let checked = plan.check();
+        let checked = plan.check().map_err(Error::Plan);
+        self.rejected = checked.as_ref().err().map(describe);
         let plan = if checked.is_ok() {
             plan
         } else {
@@ -301,6 +305,10 @@ impl Worker {
         match result {
             Ok(tunnel_ready) => {
                 self.complete = true;
+                if let Some(reason) = &self.rejected {
+                    self.report_problem(plan.revision, Some(reason.clone()));
+                    return;
+                }
                 let status = Status::Applied {
                     revision: plan.revision,
                     tunnel_ready: *tunnel_ready,

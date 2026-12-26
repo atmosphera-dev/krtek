@@ -393,6 +393,13 @@ fn a_plan_that_can_not_be_carried_out_blocks() {
         ));
         assert!(is_unreachable("192.168.50.20"));
         assert!(sh(&format!("nft list {TABLE}")).contains("192.168.0.0/16"));
+        // Whoever only sees the status learns it too, also after a repair.
+        let refused = || matches!(&*paths.status().borrow(), Status::NotApplied { reason: Some(reason), .. } if reason.contains("overlap"));
+        assert!(refused(), "{:?}", *paths.status().borrow());
+        let right = sh(&format!("nft list {TABLE}"));
+        sh("nft flush ruleset");
+        wait_for("the table", || sh("nft list ruleset") == right).await;
+        wait_for("the reason", refused).await;
         assert!(
             opened
                 .lock()
@@ -792,5 +799,30 @@ fn a_restriction_is_put_back_without_a_plan() {
             sh(command);
             wait_for(command, || sh("nft list ruleset") == right).await;
         }
+    });
+}
+
+/// Another firewall is reloaded, which takes Mullvad's table along. Before that is repaired comes
+/// a plan with the same openings.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_plan_after_a_flush_opens_mullvads_firewall_again() {
+    in_namespace(async || {
+        let (paths, opened) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        let mut status = paths.status();
+        // The next repair has to wait a little after this one, so the plan is first.
+        sh("nft flush ruleset");
+        for wanted in [false, true] {
+            let is_applied = |now: &Status| matches!(now, Status::Applied { .. }) == wanted;
+            status.wait_for(is_applied).await.unwrap();
+        }
+        let before = opened.lock().unwrap().len();
+        sh("nft flush ruleset");
+        let noticed = |now: &Status| matches!(now, Status::NotApplied { .. });
+        status.wait_for(noticed).await.unwrap();
+        paths.apply(plan(2)).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(2, false));
+        assert!(opened.lock().unwrap().len() > before);
     });
 }

@@ -57,7 +57,8 @@ pub enum Status {
     /// and the routes lead into it. It says nothing about whether the server answers.
     Applied { revision: u64, tunnel_ready: bool },
     /// Not, or not completely. It is changing, somebody else changed it, or `reason` says what
-    /// went wrong. It is tried again until it works.
+    /// went wrong. It is tried again until it works. A plan that can't be carried out keeps this
+    /// status, with its ranges blocked.
     NotApplied {
         revision: u64,
         reason: Option<String>,

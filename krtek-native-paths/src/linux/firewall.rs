@@ -127,9 +127,11 @@ impl Firewall {
         self.lock().permissions.is_some()
     }
 
-    /// Somebody else changed it.
+    /// Somebody else changed it, and perhaps Mullvad's table too.
     pub fn mark_outdated(&self) {
-        self.lock().outdated = true;
+        let mut state = self.lock();
+        state.outdated = true;
+        state.openings = None;
     }
 
     pub fn is_outdated(&self) -> bool {
