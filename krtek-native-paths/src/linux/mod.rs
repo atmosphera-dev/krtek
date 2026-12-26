@@ -2,6 +2,7 @@
 
 mod firewall;
 mod neighbours;
+mod netlink;
 mod nft;
 mod permissions;
 mod routing;
