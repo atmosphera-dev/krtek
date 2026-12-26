@@ -75,4 +75,17 @@ class AccountRepositoryTest {
             // Assert
             coVerify { mockManagementService.getAccountData(accountNumber) }
         }
+
+    @Test
+    fun `deleting an account should tell the daemon which one`() = runTest {
+        // Arrange
+        val accountNumber = AccountNumber("1234567890")
+        coEvery { mockManagementService.deleteAccount(accountNumber) } returns Unit.right()
+
+        // Act
+        accountRepository.deleteAccount(accountNumber)
+
+        // Assert
+        coVerify(exactly = 1) { mockManagementService.deleteAccount(accountNumber) }
+    }
 }
