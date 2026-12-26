@@ -31,7 +31,7 @@ Line wrap the file at 100 chars.                                              Th
 
 ### Changed
 - Ask your WireGuard server for a first handshake as soon as you turn the tunnel on, and every
-  15 minutes when nothing else uses it.
+  15 minutes when nothing else uses it. That is about 12 small packets per hour.
 
 ### Fixed
 - Stop saying that WireGuard is connected when its server no longer answers, and connect again by
