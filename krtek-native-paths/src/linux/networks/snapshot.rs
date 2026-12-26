@@ -21,6 +21,17 @@ pub struct Listed {
 }
 
 impl Listed {
+    /// Whether a default route leads into a link that is not listed. It has come meanwhile, or it
+    /// can't be read. In both cases it is not clear which network is selected.
+    pub fn has_default_into_unknown_link(&self) -> bool {
+        let is_listed = |way: &Way| {
+            let mut links = self.links.iter();
+            links.any(|link| link.header.index == way.interface.0)
+        };
+        let mut ways = self.routes.iter().flat_map(ways);
+        ways.any(|way| way.is_default() && !is_listed(&way))
+    }
+
     pub fn networks(&self, wifi: &WifiInterfaces) -> Networks {
         let routes: Vec<_> = self.routes.iter().flat_map(ways).collect();
         let links = self.links.iter().filter_map(|link| {
@@ -116,6 +127,12 @@ struct Way {
     route: Route,
 }
 
+impl Way {
+    fn is_default(&self) -> bool {
+        self.route.destination.prefix() == 0
+    }
+}
+
 /// A route can lead over several interfaces at once.
 fn ways(message: &RouteMessage) -> Vec<Way> {
     if table_of_route(message) != MAIN_TABLE || message.header.kind != RouteType::Unicast {
@@ -198,7 +215,7 @@ fn routes_into(interface: InterfaceIndex, ways: &[Way]) -> Vec<Route> {
 fn selected(list: &[Network], ways: &[Way]) -> Option<InterfaceIndex> {
     let best = |is_ipv4: bool| {
         let defaults = ways.iter().filter(|way| {
-            way.route.destination.prefix() == 0
+            way.is_default()
                 && way.route.destination.is_ipv4() == is_ipv4
                 && list
                     .iter()
@@ -469,6 +486,22 @@ mod tests {
         assert_eq!(selected_of(vec![tunnel.clone()]), None);
         let behind = route(3, "0.0.0.0/0", Some("192.168.1.1"), 100);
         assert_eq!(selected_of(vec![tunnel, behind]), Some(3));
+    }
+
+    #[test]
+    fn a_default_route_into_an_unknown_link_is_noticed() {
+        let is_noticed = |route: RouteMessage| {
+            let listed = Listed {
+                links: vec![link(3, None)],
+                addresses: vec![],
+                routes: vec![route],
+            };
+            listed.has_default_into_unknown_link()
+        };
+        assert!(!is_noticed(route(3, "0.0.0.0/0", None, 0)));
+        assert!(is_noticed(route(4, "0.0.0.0/0", None, 0)));
+        assert!(is_noticed(route(4, "::/0", Some("fe80::1"), 600)));
+        assert!(!is_noticed(route(4, "10.0.0.0/8", None, 0)));
     }
 
     #[test]

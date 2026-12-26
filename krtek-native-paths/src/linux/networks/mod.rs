@@ -70,6 +70,7 @@ impl Watcher {
         let mut wifi_pause = FIRST_WIFI_PAUSE;
         let mut next_look = Instant::now();
         let mut has_changed = true;
+        let mut is_failing = false;
         loop {
             tokio::select! {
                 () = self.networks.closed() => return,
@@ -90,7 +91,9 @@ impl Watcher {
             };
             let pause = match &networks {
                 Err(error) => {
-                    log::error!("The networks of this machine can't be read: {error}");
+                    if !is_failing {
+                        log::error!("The networks of this machine can't be read: {error}");
+                    }
                     RETRY_PAUSE
                 }
                 Ok(networks) if waits_for_wifi(networks) => {
@@ -101,6 +104,7 @@ impl Watcher {
                 Ok(_) if has_changed => SETTLED,
                 Ok(_) => CHECK_INTERVAL,
             };
+            is_failing = networks.is_err();
             has_changed = false;
             next_look = Instant::now() + pause;
             let mut networks = networks.ok();
@@ -197,7 +201,7 @@ impl Reader {
             addresses: self.addresses()?,
             routes: self.routes()?,
         };
-        if self.wifi_interfaces()? != wifi {
+        if self.wifi_interfaces()? != wifi || listed.has_default_into_unknown_link() {
             return Err(io::ErrorKind::Interrupted.into());
         }
         Ok(listed.networks(&wifi))
@@ -213,41 +217,61 @@ impl Reader {
 
     fn links(&mut self) -> io::Result<Vec<LinkMessage>> {
         let all = RouteNetlinkMessage::GetLink(LinkMessage::default());
-        self.list(all, |answer| match answer {
+        let links = self.list(all, |answer| match answer {
             RouteNetlinkMessage::NewLink(link) => Some(link),
             _ => None,
-        })
+        })?;
+        // There are many kinds, and one that can't be read is no reason to know nothing about the
+        // others. It is not listed, and noticed when the default route leads into it.
+        Ok(links.entries)
     }
 
     fn addresses(&mut self) -> io::Result<Vec<AddressMessage>> {
         let all = RouteNetlinkMessage::GetAddress(AddressMessage::default());
-        self.list(all, |answer| match answer {
+        let addresses = self.list(all, |answer| match answer {
             RouteNetlinkMessage::NewAddress(address) => Some(address),
             _ => None,
-        })
+        })?;
+        addresses.all()
     }
 
     fn routes(&mut self) -> io::Result<Vec<RouteMessage>> {
         let all = RouteNetlinkMessage::GetRoute(RouteMessage::default());
-        self.list(all, |answer| match answer {
+        let routes = self.list(all, |answer| match answer {
             RouteNetlinkMessage::NewRoute(route) => Some(route),
             _ => None,
-        })
+        })?;
+        routes.all()
     }
 
     fn list<T>(
         &mut self,
         request: RouteNetlinkMessage,
         wanted: impl Fn(RouteNetlinkMessage) -> Option<T>,
-    ) -> io::Result<Vec<T>> {
+    ) -> io::Result<List<T>> {
         let answers = self.routing.request(request, NLM_F_DUMP)?;
         if !answers.is_consistent {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        if answers.has_unreadable {
-            log::debug!("Something about the networks of this machine could not be read");
+        Ok(List {
+            entries: answers.messages.into_iter().filter_map(wanted).collect(),
+            has_unreadable: answers.has_unreadable,
+        })
+    }
+}
+
+struct List<T> {
+    entries: Vec<T>,
+    has_unreadable: bool,
+}
+
+impl<T> List<T> {
+    /// What is missing could be what a decision depends on, so then there is no list.
+    fn all(self) -> io::Result<Vec<T>> {
+        match self.has_unreadable {
+            true => Err(io::ErrorKind::InvalidData.into()),
+            false => Ok(self.entries),
         }
-        Ok(answers.messages.into_iter().filter_map(wanted).collect())
     }
 }
 

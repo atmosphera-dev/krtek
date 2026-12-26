@@ -48,7 +48,8 @@ pub struct Route {
 }
 
 /// One connection to one access point. Present only after the access point has proved that it
-/// knows the password.
+/// knows the password. In a network without a password there is nothing to prove, so there it is
+/// present at once, and anybody can offer a network with that name.
 #[derive(Clone, PartialEq, Eq)]
 pub struct WifiConnection {
     /// Bytes, not text.
