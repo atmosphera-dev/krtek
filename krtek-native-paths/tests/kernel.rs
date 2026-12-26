@@ -1,0 +1,1131 @@
+//! The crate against a real kernel, in a network namespace of its own.
+//!
+//! They need root and the tools `ip`, `nft` and `sysctl`, which the crate itself does not use:
+//!
+//!     cargo test -p krtek-native-paths --test kernel -- --ignored --test-threads 1
+//!
+//! What leaves on the wire is tested in the test network of `test/private-paths`.
+#![cfg(target_os = "linux")]
+
+use krtek_native_paths::{
+    Carrier, Error, MullvadState, NativePaths, Openings, Path, Status, SystemPlan, Tunnel,
+    boot_block, clear,
+};
+use std::{
+    process::Command,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use talpid_core::{
+    firewall::{Firewall, FirewallArguments, FirewallPolicy, InitialFirewallState},
+    tunnel_state_machine::LinuxNetworkingIdentifiers,
+};
+use talpid_dns::DnsConfig;
+use talpid_routing::RouteManagerHandle;
+use talpid_tunnel::TunnelMetadata;
+
+const HOME: &str = "krtek-wg";
+const TABLE: &str = "table inet krtek-private";
+
+fn sh(command: &str) -> String {
+    let done = Command::new("sh").args(["-c", command]).output().unwrap();
+    let text = String::from_utf8_lossy(&done.stdout).trim().to_owned();
+    assert!(
+        done.status.success(),
+        "{command}: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    text
+}
+
+/// Everything the crate could change, as text.
+fn system() -> String {
+    sh("ip -4 rule; ip -6 rule; ip -4 route show table all; \
+        ip -6 route show table all; nft list ruleset")
+}
+
+/// Rules that stand in front of Mullvad's, as it adds them on every connect.
+fn mullvad_connects() {
+    for family in ["-4", "-6"] {
+        sh(&format!(
+            "ip {family} rule add not fwmark 0x6d6f6c65 table 0x6d6f6c65"
+        ));
+        sh(&format!(
+            "ip {family} rule add table main suppress_prefixlength 0"
+        ));
+    }
+}
+
+/// Runs `test` in a new network namespace, with an ordinary default route.
+fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce() -> F) {
+    // The namespace belongs to the thread, and a runtime on one thread stays in it.
+    let flags = nix::sched::CloneFlags::CLONE_NEWNET;
+    nix::sched::unshare(flags).expect("these tests need root");
+    sh("ip link set lo up");
+    sh("ip link add lan type dummy && ip link set lan up");
+    sh("ip addr add 192.168.1.100/24 dev lan && ip route add default via 192.168.1.1 dev lan");
+    sh("ip -6 addr add 2001:db8:1::2/64 dev lan nodad");
+    sh("ip -6 route add default via 2001:db8:1::1 dev lan");
+    wait_for_local_route("2001:db8:1::2");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(test());
+}
+
+type Opened = Arc<Mutex<Vec<Openings>>>;
+
+fn native_paths() -> (NativePaths, Opened) {
+    let opened = Opened::default();
+    let log = opened.clone();
+    let set_openings = move |openings| {
+        log.lock().unwrap().push(openings);
+        Ok(())
+    };
+    let paths = NativePaths::new(set_openings, |_| async { Ok(()) });
+    (paths.unwrap(), opened)
+}
+
+/// With a hook in Mullvad's firewall that fails while the switch is on.
+fn breakable_native_paths() -> (NativePaths, Arc<Mutex<bool>>) {
+    let broken = Arc::new(Mutex::new(false));
+    let switch = broken.clone();
+    let set_openings = move |_| match *switch.lock().unwrap() {
+        true => Err("on purpose".into()),
+        false => Ok(()),
+    };
+    let paths = NativePaths::new(set_openings, |_| async { Ok(()) });
+    (paths.unwrap(), broken)
+}
+
+/// With the hooks in Mullvad's own code, connected as the daemon has to do it.
+async fn with_mullvads_code() -> (NativePaths, RouteManagerHandle, Firewall) {
+    let (fwmark, table_id) = (mullvad_types::TUNNEL_FWMARK, mullvad_types::TUNNEL_TABLE_ID);
+    let routes = RouteManagerHandle::spawn(fwmark, table_id).await.unwrap();
+    let firewall = Firewall::from_args(FirewallArguments {
+        initial_state: InitialFirewallState::None,
+        allow_lan: false,
+        linux_ids: LinuxNetworkingIdentifiers {
+            fwmark,
+            table_id,
+            excluded_cgroup2: None,
+            net_cls: None,
+            private_paths: Default::default(),
+        },
+    });
+    let firewall = firewall.unwrap();
+    let openings = firewall.openings();
+    let hook = routes.clone();
+    let set_first_rules = move |rules| {
+        let hook = hook.clone();
+        async move {
+            use talpid_routing::Error::{ManagerChannelDown, RouteManagerDown};
+            match hook.set_first_rules(rules).await {
+                Err(RouteManagerDown | ManagerChannelDown) => Ok(()),
+                result => result.map_err(Into::into),
+            }
+        }
+    };
+    let set_openings = move |wanted| openings.set(wanted).map_err(Into::into);
+    let paths = NativePaths::new(set_openings, set_first_rules);
+    (paths.unwrap(), routes, firewall)
+}
+
+fn plan(revision: u64) -> SystemPlan {
+    SystemPlan {
+        revision,
+        paths: vec![
+            ("192.168.50.0/24".parse().unwrap(), Path::WireGuard),
+            ("192.168.60.0/24".parse().unwrap(), Path::Blocked),
+            ("fd50:0:50::/64".parse().unwrap(), Path::WireGuard),
+        ],
+        tunnel: Some(Tunnel {
+            interface: HOME.to_owned(),
+            addresses: vec!["10.50.0.2".parse().unwrap(), "fd50:0:1::2".parse().unwrap()],
+            mtu: 1420,
+            carrier: Carrier::Direct {
+                endpoint: "198.51.100.22:51820".parse().unwrap(),
+            },
+        }),
+        mullvad: MullvadState::Off,
+    }
+}
+
+/// As the engine does it, with everything the crate has to change.
+fn create_tunnel() {
+    sh(&format!("ip tuntap add {HOME} mode tun"));
+    sh(&format!("ip link set {HOME} mtu 1500 multicast on up"));
+    sh(&format!("ip addr add 10.50.0.2/32 dev {HOME}"));
+    sh(&format!("ip addr add fd50:0:1::2/128 dev {HOME} nodad"));
+    wait_for_local_route("fd50:0:1::2");
+}
+
+/// The kernel adds an IPv6 address first and its route a moment later. A picture of the system
+/// that is taken in between differs from every later one.
+fn wait_for_local_route(address: &str) {
+    let route = format!("local {address} ");
+    while !sh("ip -6 route show table local").contains(&route) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Where the kernel would send a packet, or why it would not.
+fn way(arguments: &str) -> String {
+    sh(&format!("ip route get {arguments} 2>&1 || true"))
+}
+
+fn is_unreachable(address: &str) -> bool {
+    way(address).contains("No route to host")
+}
+
+async fn wait_for(what: &str, condition: impl Fn() -> bool) {
+    for _ in 0..200 {
+        if condition() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("gave up waiting for {what}\n{}", system());
+}
+
+/// Whether anything may enter the tunnel.
+fn permits_tunnel() -> bool {
+    let table = sh(&format!("nft list {TABLE}"));
+    let tunnel = format!("oifname \"{HOME}\"");
+    table
+        .lines()
+        .any(|rule| rule.contains(&tunnel) && rule.ends_with("accept"))
+}
+
+fn applied(revision: u64, tunnel_ready: bool) -> Status {
+    Status::Applied {
+        revision,
+        tunnel_ready,
+    }
+}
+
+/// The three rules, in order, right after the one for local addresses, and nowhere else.
+fn own_rules_are_first(family: &str) -> bool {
+    let rules = sh(&format!("ip {family} rule"));
+    let own = [
+        "fwmark 0x6b76 lookup main",
+        "fwmark 0x6b73 lookup 1836018789",
+        "from all lookup 27506",
+    ];
+    let place = |rule: &str| {
+        let mut places = rules
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| line.ends_with(rule));
+        let first = places.next().map(|(place, _)| place);
+        first.filter(|_| places.next().is_none())
+    };
+    own.map(place) == [Some(1), Some(2), Some(3)]
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn everything_is_gone_after_clear() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, opened) = native_paths();
+        create_tunnel();
+        let with_tunnel = system();
+        paths.apply(plan(1)).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, true));
+        assert!(system().contains(TABLE));
+        assert!(way("192.168.50.20").contains(&format!("dev {HOME}")));
+        assert!(way("fd50:0:50::20").contains(&format!("dev {HOME}")));
+        assert!(is_unreachable("192.168.60.20"));
+
+        paths.clear().await.unwrap();
+        assert_eq!(*paths.status().borrow(), Status::Off);
+        assert_eq!(opened.lock().unwrap().last(), Some(&Openings::default()));
+        sh(&format!("ip link del {HOME}"));
+        assert_eq!(system(), before);
+        assert_ne!(with_tunnel, "");
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn without_private_paths_nothing_is_touched() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, _) = native_paths();
+        boot_block(&[]).unwrap();
+        paths.apply(SystemPlan::off(1)).await.unwrap();
+        assert_eq!(system(), before);
+        // Switched off after it was on.
+        paths.apply(plan(2)).await.unwrap();
+        paths.apply(SystemPlan::off(3)).await.unwrap();
+        assert_eq!(system(), before);
+        assert_eq!(*paths.status().borrow(), Status::Off);
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn routes_follow_the_interface() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, false));
+        assert!(is_unreachable("192.168.50.20"));
+
+        for _ in 0..2 {
+            create_tunnel();
+            wait_for("the tunnel's routes", || {
+                *paths.status().borrow() == applied(1, true)
+            })
+            .await;
+            assert!(way("192.168.50.20").contains(&format!("dev {HOME}")));
+            assert!(way("192.168.50.20").contains("src 10.50.0.2"));
+            assert!(way("fd50:0:50::20").contains("src fd50:0:1::2"));
+            let link = sh(&format!("ip link show {HOME}"));
+            assert!(
+                link.contains("mtu 1420") && link.contains("UP") && !link.contains("MULTICAST"),
+                "{link}"
+            );
+
+            sh(&format!("ip link del {HOME}"));
+            wait_for("the interface to be missed", || {
+                *paths.status().borrow() == applied(1, false)
+            })
+            .await;
+            assert!(is_unreachable("192.168.50.20"));
+            assert!(is_unreachable("fd50:0:50::20"));
+        }
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn rules_come_before_mullvads_again() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        mullvad_connects();
+        wait_for("the order of the rules", || {
+            own_rules_are_first("-4") && own_rules_are_first("-6")
+        })
+        .await;
+        // Mullvad's are still there in their order.
+        for family in ["-4", "-6"] {
+            let rules = sh(&format!("ip {family} rule"));
+            let without_default = rules.find("suppress_prefixlength 0").unwrap();
+            assert!(without_default < rules.find("not from all fwmark 0x6d6f6c65").unwrap());
+        }
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn what_others_remove_is_put_back() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        create_tunnel();
+        paths.apply(plan(1)).await.unwrap();
+        let right = sh(&format!("nft list {TABLE}"));
+        let mut status = paths.status();
+
+        let interference = [
+            "nft flush ruleset",
+            "nft delete table inet krtek-private",
+            "nft flush chain inet krtek-private leaving",
+            "nft insert rule inet krtek-private output accept",
+            "nft add chain inet krtek-private more",
+        ];
+        for command in interference {
+            status.mark_unchanged();
+            sh(command);
+            let restored = || {
+                Command::new("nft")
+                    .args(["list", "table", "inet", "krtek-private"])
+                    .output()
+                    .unwrap()
+            };
+            wait_for(command, || {
+                String::from_utf8_lossy(&restored().stdout).trim() == right
+            })
+            .await;
+            assert!(status.has_changed().unwrap(), "{command} was not reported");
+            wait_for("the status", || {
+                *paths.status().borrow() == applied(1, true)
+            })
+            .await;
+        }
+
+        let routes = sh("ip route show table 0x6b72");
+        for command in [
+            "ip route flush table 0x6b72",
+            "ip route add 192.168.50.0/24 dev lan table 0x6b72 metric 1",
+            "ip route del unreachable 192.168.60.0/24 table 0x6b72 metric 4096",
+        ] {
+            status.mark_unchanged();
+            sh(command);
+            wait_for(command, || sh("ip route show table 0x6b72") == routes).await;
+            assert!(status.has_changed().unwrap(), "{command} was not reported");
+        }
+        // Leaves the rule for local addresses only, so there is nothing to count from.
+        sh("ip -4 rule flush");
+        wait_for("the rules", || own_rules_are_first("-4")).await;
+        wait_for("the status", || {
+            *paths.status().borrow() == applied(1, true)
+        })
+        .await;
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn rules_stay_where_they_are_however_often_they_are_put_back() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        let right = sh("ip -4 rule; ip -6 rule");
+        for _ in 0..5 {
+            sh("ip -4 rule del fwmark 0x6b76; ip -6 rule del table 0x6b72");
+            wait_for("the rules", || sh("ip -4 rule; ip -6 rule") == right).await;
+        }
+        // Another program at a place of its own.
+        sh("ip -4 rule add priority 5210 table 52");
+        wait_for("the first place", || own_rules_are_first("-4")).await;
+        sh("ip -4 rule del priority 5210");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(*paths.status().borrow(), applied(1, false));
+        assert_eq!(sh("ip -4 rule").lines().count(), 6);
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn an_older_plan_opens_nothing() {
+    in_namespace(async || {
+        let (paths, opened) = native_paths();
+        paths.apply(plan(2)).await.unwrap();
+        paths.restrict(&plan(3).blocked()).unwrap();
+        assert_eq!(opened.lock().unwrap().last(), Some(&Openings::default()));
+        let restricted = sh(&format!("nft list {TABLE}"));
+        assert!(!permits_tunnel());
+        assert!(matches!(paths.apply(plan(2)).await, Err(Error::Superseded)));
+        assert_eq!(sh(&format!("nft list {TABLE}")), restricted);
+        assert!(matches!(
+            *paths.status().borrow(),
+            Status::NotApplied { revision: 3, .. }
+        ));
+        paths.apply(plan(3)).await.unwrap();
+        assert!(permits_tunnel());
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_plan_that_can_not_be_carried_out_blocks() {
+    in_namespace(async || {
+        let (paths, opened) = native_paths();
+        let mut overlapping = plan(1);
+        overlapping
+            .paths
+            .push(("192.168.0.0/16".parse().unwrap(), Path::Blocked));
+        assert!(matches!(
+            paths.apply(overlapping).await,
+            Err(Error::Plan(_))
+        ));
+        assert!(is_unreachable("192.168.50.20"));
+        assert!(sh(&format!("nft list {TABLE}")).contains("192.168.0.0/16"));
+        // Whoever only sees the status learns it too, also after a repair.
+        let refused = || matches!(&*paths.status().borrow(), Status::NotApplied { reason: Some(reason), .. } if reason.contains("overlap"));
+        assert!(refused(), "{:?}", *paths.status().borrow());
+        let right = sh(&format!("nft list {TABLE}"));
+        sh("nft flush ruleset");
+        wait_for("the table", || sh("nft list ruleset") == right).await;
+        wait_for("the reason", refused).await;
+        assert!(
+            opened
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|openings| *openings == Openings::default())
+        );
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_opening_leaves_the_ranges_blocked_and_is_tried_again() {
+    in_namespace(async || {
+        let (paths, broken) = breakable_native_paths();
+        *broken.lock().unwrap() = true;
+        create_tunnel();
+        assert!(matches!(
+            paths.apply(plan(1)).await,
+            Err(Error::Openings(_))
+        ));
+        assert!(is_unreachable("192.168.50.20"));
+        assert!(!permits_tunnel());
+        let status = paths.status().borrow().clone();
+        assert!(
+            matches!(&status, Status::NotApplied { reason: Some(reason), .. } if reason.contains("on purpose")),
+            "{status:?}"
+        );
+        *broken.lock().unwrap() = false;
+        wait_for("another try", || {
+            *paths.status().borrow() == applied(1, true)
+        })
+        .await;
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn blocks_outlive_the_process_until_cleared() {
+    in_namespace(async || {
+        let before = system();
+        boot_block(&["192.168.50.0/24".parse().unwrap()]).unwrap();
+        assert!(system().contains(TABLE));
+        let (paths, _) = native_paths();
+        // Starting changes nothing, and neither does going away.
+        assert!(sh(&format!("nft list {TABLE}")).contains("192.168.50.0/24"));
+        paths.apply(plan(1)).await.unwrap();
+        let running = system();
+        drop(paths);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(system(), running);
+        clear().await.unwrap();
+        assert_eq!(system(), before);
+    });
+}
+
+/// Sends a packet to a device on the LAN whose hardware address is not known yet, does
+/// `meanwhile`, and lets the device answer. Returns how many packets went out to it.
+async fn sent_after_the_address_is_known(meanwhile: impl AsyncFnOnce()) -> String {
+    sh("nft add table netdev wire");
+    sh("nft 'add chain netdev wire out { type filter hook egress device lan priority 0; }'");
+    sh("nft add rule netdev wire out ip daddr 192.168.1.77 udp dport 7 counter");
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    socket.send_to(b"waiting", "192.168.1.77:7").unwrap();
+    assert!(sh("ip neigh show nud incomplete").contains("192.168.1.77"));
+    meanwhile().await;
+    sh("ip neigh replace 192.168.1.77 lladdr 02:00:00:00:00:77 dev lan nud reachable");
+    let counted = sh("nft list chain netdev wire out");
+    sh("nft delete table netdev wire; ip neigh flush dev lan");
+    let (_, count) = counted.split_once("counter packets ").unwrap();
+    count.split_whitespace().next().unwrap().to_owned()
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_packet_that_waits_for_a_hardware_address_does_not_leave_later() {
+    in_namespace(async || {
+        // Dummy interfaces do not ask for addresses.
+        sh("ip link set lan arp on");
+        // Control: it does leave when nothing becomes private.
+        assert_eq!(sent_after_the_address_is_known(async || ()).await, "1");
+        let (paths, _) = native_paths();
+        let mut on_the_lan = plan(1).blocked();
+        on_the_lan.paths = vec![("192.168.1.64/26".parse().unwrap(), Path::Blocked)];
+        let restricted = async || paths.restrict(&on_the_lan).unwrap();
+        assert_eq!(sent_after_the_address_is_known(restricted).await, "0");
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn many_ranges_fit_into_one_change() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, _) = native_paths();
+        create_tunnel();
+        let with_tunnel = system();
+        let mut many = plan(1);
+        many.paths = (0..=255)
+            .flat_map(|net| [format!("10.77.{net}.0/24"), format!("fd77:{net:x}::/64")])
+            .map(|range| (range.parse().unwrap(), Path::WireGuard))
+            .collect();
+        paths.apply(many).await.unwrap();
+        let table = sh(&format!("nft list {TABLE}"));
+        assert_eq!(table.matches("10.77.255.0/24").count(), 6);
+        assert_eq!(table.matches("fd77:ff::/64").count(), 6);
+        assert!(way("10.77.255.1").contains(&format!("dev {HOME}")));
+        paths.clear().await.unwrap();
+        assert_eq!(system(), with_tunnel);
+        assert_ne!(system(), before);
+    });
+}
+
+/// `192.168.50.7/24` and `192.168.50.0/24` are the same range.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_range_may_be_written_with_any_of_its_addresses() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        let mut plan = plan(1).blocked();
+        plan.paths = vec![("192.168.50.7/24".parse().unwrap(), Path::Blocked)];
+        paths.apply(plan).await.unwrap();
+        assert!(is_unreachable("192.168.50.20"));
+        assert_eq!(sh("ip route show table 0x6b72").lines().count(), 1);
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_clear_is_tried_again() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, broken) = breakable_native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        *broken.lock().unwrap() = true;
+        assert!(matches!(paths.clear().await, Err(Error::Openings(_))));
+        assert!(matches!(
+            *paths.status().borrow(),
+            Status::NotApplied { .. }
+        ));
+        *broken.lock().unwrap() = false;
+        wait_for("another try", || *paths.status().borrow() == Status::Off).await;
+        assert_eq!(system(), before);
+        // A plan ends the removal, also when it comes before the removal has worked.
+        *broken.lock().unwrap() = true;
+        paths.apply(plan(2)).await.unwrap_err();
+        paths.clear().await.unwrap_err();
+        *broken.lock().unwrap() = false;
+        paths.apply(plan(3)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(*paths.status().borrow(), applied(3, false));
+        assert!(system().contains(TABLE));
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn both_layers_block_when_the_openings_can_not_be_closed() {
+    in_namespace(async || {
+        let (paths, broken) = breakable_native_paths();
+        create_tunnel();
+        paths.apply(plan(1)).await.unwrap();
+        assert!(way("192.168.50.20").contains(&format!("dev {HOME}")));
+        *broken.lock().unwrap() = true;
+        let result = paths.apply(plan(2).blocked()).await;
+        assert!(matches!(result, Err(Error::Openings(_))));
+        assert!(is_unreachable("192.168.50.20"));
+        assert!(!permits_tunnel());
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_status_does_not_claim_a_clean_system_before_the_first_plan() {
+    in_namespace(async || {
+        boot_block(&["192.168.50.0/24".parse().unwrap()]).unwrap();
+        let (paths, _) = native_paths();
+        assert_eq!(*paths.status().borrow(), Status::Unknown);
+        paths.apply(SystemPlan::off(1)).await.unwrap();
+        assert_eq!(*paths.status().borrow(), Status::Off);
+        assert!(!system().contains(TABLE));
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_rule_that_only_looks_like_ours_does_not_count() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        for lookalike in ["fwmark 0/0xffffffff", "tos 0x10"] {
+            sh(&format!(
+                "ip -4 rule del table 0x6b72 && ip -4 rule add {lookalike} priority 32765 table 0x6b72"
+            ));
+            // The real one is back, and in front of the other.
+            wait_for(lookalike, || {
+                let rules = sh("ip -4 rule");
+                let mut into_table = rules.lines().filter(|rule| rule.contains("lookup 27506"));
+                into_table
+                    .next()
+                    .is_some_and(|rule| rule.ends_with("from all lookup 27506"))
+            })
+            .await;
+            sh(&format!("ip -4 rule del {lookalike} table 0x6b72"));
+        }
+    });
+}
+
+/// The first removal fails, and before it is tried again there is a newer decision.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_removal_does_not_take_a_later_restriction_along() {
+    in_namespace(async || {
+        // Also when the later one has the same revision.
+        for later in [2, 1] {
+            let (paths, broken) = breakable_native_paths();
+            paths.apply(plan(1)).await.unwrap();
+            *broken.lock().unwrap() = true;
+            paths.clear().await.unwrap_err();
+            *broken.lock().unwrap() = false;
+            paths.restrict(&plan(later).blocked()).unwrap();
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            let table = sh(&format!("nft list {TABLE}"));
+            assert!(table.contains("192.168.50.0/24"));
+            assert_ne!(*paths.status().borrow(), Status::Off);
+            paths.apply(plan(later).blocked()).await.unwrap();
+            assert!(is_unreachable("192.168.50.20"));
+            paths.clear().await.unwrap();
+        }
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_removal_that_fails_again_still_names_its_plan() {
+    in_namespace(async || {
+        let (paths, broken) = breakable_native_paths();
+        paths.apply(plan(7)).await.unwrap();
+        *broken.lock().unwrap() = true;
+        paths.clear().await.unwrap_err();
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let status = paths.status().borrow().clone();
+        assert!(
+            matches!(status, Status::NotApplied { revision: 7, .. }),
+            "{status:?}"
+        );
+    });
+}
+
+/// A clean stop while a plan is still being applied.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn clearing_also_ends_a_plan_that_is_on_its_way() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, _) = native_paths();
+        paths.restrict(&plan(1)).unwrap();
+        let (applied, cleared) = tokio::join!(paths.apply(plan(1)), paths.clear());
+        applied.unwrap();
+        cleared.unwrap();
+        assert_eq!(system(), before);
+        assert_eq!(*paths.status().borrow(), Status::Off);
+        // And the other way round the plan counts.
+        let (cleared, applied) = tokio::join!(paths.clear(), paths.apply(plan(2)));
+        assert!(matches!(cleared, Err(Error::Superseded)));
+        applied.unwrap();
+        assert!(system().contains(TABLE));
+    });
+}
+
+/// Two callers at once. Whoever was last decides, and the status and the system say the same.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn callers_on_different_threads_do_not_overtake_each_other() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, _) = native_paths();
+        let paths = Arc::new(paths);
+        for round in 1..=20 {
+            let caller = |clears: bool| {
+                let paths = paths.clone();
+                tokio::task::spawn_blocking(move || {
+                    let result = futures::executor::block_on(async {
+                        match clears {
+                            true => paths.clear().await,
+                            false => paths.apply(plan(round)).await,
+                        }
+                    });
+                    assert!(matches!(result, Ok(()) | Err(Error::Superseded)));
+                })
+            };
+            let (applied, cleared) = tokio::join!(caller(false), caller(true));
+            applied.unwrap();
+            cleared.unwrap();
+            let status = paths.status().borrow().clone();
+            match status {
+                Status::Off => assert_eq!(system(), before, "round {round}"),
+                Status::Applied { revision, .. } => {
+                    assert_eq!(revision, round);
+                    assert!(system().contains(TABLE), "round {round}");
+                    assert!(is_unreachable("192.168.50.20"), "round {round}");
+                }
+                other => panic!("round {round}: {other:?}"),
+            }
+        }
+    });
+}
+
+/// The home tunnel then only has its IPv4 address.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_works_with_ipv6_switched_off() {
+    in_namespace(async || {
+        sh("sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1");
+        let before = system();
+        let (paths, _) = native_paths();
+        let mut only_ipv4 = plan(1);
+        only_ipv4.tunnel.as_mut().unwrap().addresses.pop();
+        sh(&format!(
+            "ip tuntap add {HOME} mode tun && ip link set {HOME} up"
+        ));
+        sh(&format!("ip addr add 10.50.0.2/32 dev {HOME}"));
+        paths.apply(only_ipv4).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, true));
+        assert!(way("192.168.50.20").contains(&format!("dev {HOME}")));
+        // It may be switched on again at any time.
+        sh("sysctl -qw net.ipv6.conf.all.disable_ipv6=0");
+        sh("ip -6 addr add 2001:db8:1::2/64 dev lan nodad");
+        sh("ip -6 route add default via 2001:db8:1::1 dev lan");
+        assert!(is_unreachable("fd50:0:50::20"));
+        paths.clear().await.unwrap();
+        sh(&format!("ip link del {HOME}"));
+        sh("sysctl -qw net.ipv6.conf.all.disable_ipv6=1");
+        assert_eq!(system(), before);
+    });
+}
+
+/// Before the first plan nobody else looks after it.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_restriction_is_tried_again_without_a_plan() {
+    in_namespace(async || {
+        let (paths, broken) = breakable_native_paths();
+        *broken.lock().unwrap() = true;
+        paths.restrict(&plan(1).blocked()).unwrap_err();
+        let failed = |status: &Status| {
+            matches!(
+                status,
+                Status::NotApplied {
+                    reason: Some(_),
+                    ..
+                }
+            )
+        };
+        wait_for("the reason", || failed(&paths.status().borrow())).await;
+        *broken.lock().unwrap() = false;
+        wait_for("another try", || !failed(&paths.status().borrow())).await;
+        assert!(sh(&format!("nft list {TABLE}")).contains("192.168.50.0/24"));
+    });
+}
+
+/// The routes can't be set, and there is a tunnel from an earlier plan.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_plan_that_fails_on_the_way_permits_nothing() {
+    in_namespace(async || {
+        let (paths, broken) = breakable_native_paths();
+        create_tunnel();
+        paths.apply(plan(1)).await.unwrap();
+        assert!(permits_tunnel());
+        // The same tunnel to another server: the old openings have to change.
+        let mut moved = plan(2);
+        moved.tunnel.as_mut().unwrap().carrier = Carrier::Direct {
+            endpoint: "198.51.100.23:51820".parse().unwrap(),
+        };
+        *broken.lock().unwrap() = true;
+        paths.apply(moved).await.unwrap_err();
+        assert!(!permits_tunnel());
+        *broken.lock().unwrap() = false;
+        wait_for("another try", || {
+            *paths.status().borrow() == applied(2, true)
+        })
+        .await;
+        assert!(permits_tunnel());
+    });
+}
+
+/// Another firewall is reloaded between `restrict` and the first `apply`.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_restriction_is_put_back_without_a_plan() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths.restrict(&plan(1).blocked()).unwrap();
+        let right = sh(&format!("nft list {TABLE}"));
+        for command in ["nft flush ruleset", "nft delete table inet krtek-private"] {
+            sh(command);
+            wait_for(command, || sh("nft list ruleset") == right).await;
+        }
+    });
+}
+
+/// Another firewall is reloaded, which takes Mullvad's table along. Before that is repaired comes
+/// a plan with the same openings.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_plan_after_a_flush_opens_mullvads_firewall_again() {
+    in_namespace(async || {
+        let (paths, opened) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        let mut status = paths.status();
+        // The next repair has to wait a little after this one, so the plan is first.
+        sh("nft flush ruleset");
+        for wanted in [false, true] {
+            let is_applied = |now: &Status| matches!(now, Status::Applied { .. }) == wanted;
+            status.wait_for(is_applied).await.unwrap();
+        }
+        let before = opened.lock().unwrap().len();
+        sh("nft flush ruleset");
+        let noticed = |now: &Status| matches!(now, Status::NotApplied { .. });
+        status.wait_for(noticed).await.unwrap();
+        paths.apply(plan(2)).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(2, false));
+        assert!(opened.lock().unwrap().len() > before);
+    });
+}
+
+fn has_own_rules() -> bool {
+    let rules = sh("ip -4 rule; ip -6 rule");
+    ["0x6b76", "0x6b73", "27506"]
+        .iter()
+        .any(|own| rules.contains(own))
+}
+
+/// Mullvad puts its rules ahead of all others each time it connects.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_routing_hook_leaves_no_gap_when_mullvad_connects() {
+    let are_first = || own_rules_are_first("-4") && own_rules_are_first("-6");
+    in_namespace(async || {
+        let (paths, routes, _firewall) = with_mullvads_code().await;
+        paths.apply(plan(1)).await.unwrap();
+        // The crate looks at the rules a little after each change, so also while they change.
+        for pause in 0..30 {
+            routes.create_routing_rules(true).await.unwrap();
+            assert!(are_first(), "{}", system());
+            assert!(sh("ip rule").contains("not from all fwmark 0x6d6f6c65"));
+            tokio::time::sleep(Duration::from_millis(35 + pause)).await;
+        }
+        let status = paths.status();
+        wait_for("the plan", || *status.borrow() == applied(1, false)).await;
+        assert!(are_first());
+        for command in ["ip rule flush; ip -6 rule flush", "ip rule del table 27506"] {
+            sh(command);
+            wait_for(command, are_first).await;
+        }
+    });
+    // Without the hook there is one, until the crate notices.
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        let mark = mullvad_types::TUNNEL_FWMARK;
+        let routes = RouteManagerHandle::spawn(mark, mark).await.unwrap();
+        paths.apply(plan(1)).await.unwrap();
+        routes.create_routing_rules(true).await.unwrap();
+        assert!(!are_first());
+        wait_for("the rules", are_first).await;
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn rules_do_not_come_back_when_mullvad_connects_after_the_end() {
+    in_namespace(async || {
+        let (paths, routes, _firewall) = with_mullvads_code().await;
+        for revision in [1, 3] {
+            paths.apply(plan(revision)).await.unwrap();
+            routes.create_routing_rules(true).await.unwrap();
+            assert!(has_own_rules());
+            if revision == 1 {
+                paths.clear().await.unwrap();
+            } else {
+                paths.apply(SystemPlan::off(4)).await.unwrap();
+            }
+            routes.create_routing_rules(true).await.unwrap();
+            assert!(!has_own_rules(), "{}", system());
+        }
+    });
+}
+
+/// The route manager leaves the rules in place when it stops.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn clear_removes_the_rules_when_the_route_manager_has_stopped() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, routes, _firewall) = with_mullvads_code().await;
+        paths.apply(plan(1)).await.unwrap();
+        routes.stop().await;
+        assert!(has_own_rules());
+        paths.clear().await.unwrap();
+        assert_eq!(system(), before);
+        assert_eq!(*paths.status().borrow(), Status::Off);
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_routing_hook_blocks_and_does_not_stop_a_removal() {
+    in_namespace(async || {
+        let before = system();
+        let broken = Arc::new(Mutex::new(true));
+        let switch = broken.clone();
+        let set_first_rules = move |_| {
+            let result = match *switch.lock().unwrap() {
+                true => Err("on purpose".into()),
+                false => Ok(()),
+            };
+            async { result }
+        };
+        let paths = NativePaths::new(|_| Ok(()), set_first_rules).unwrap();
+        let status = paths.status();
+        assert!(matches!(
+            paths.apply(plan(1)).await,
+            Err(Error::FirstRules(_))
+        ));
+        assert!(is_unreachable("192.168.50.20"));
+        assert!(!permits_tunnel());
+        *broken.lock().unwrap() = false;
+        wait_for("the plan", || *status.borrow() == applied(1, false)).await;
+        assert!(permits_tunnel());
+
+        *broken.lock().unwrap() = true;
+        assert!(matches!(paths.clear().await, Err(Error::FirstRules(_))));
+        assert_eq!(system(), before);
+        *broken.lock().unwrap() = false;
+        wait_for("the removal", || *status.borrow() == Status::Off).await;
+    });
+}
+
+/// Mullvad's policy names its interface, so the kernel refuses every change to it when that is
+/// gone. What is open there stays open.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_own_table_blocks_while_mullvads_interface_is_missing() {
+    const MULLVAD: &str = "wg0-mullvad";
+    in_namespace(async || {
+        let (paths, _routes, mut firewall) = with_mullvads_code().await;
+        sh(&format!("ip tuntap add {MULLVAD} mode tun"));
+        sh(&format!("ip link set {MULLVAD} up"));
+        sh(&format!("ip addr add 10.64.0.2/32 dev {MULLVAD}"));
+        create_tunnel();
+        let gateway = "10.64.0.1".parse().unwrap();
+        let connected = FirewallPolicy::Connected {
+            peer_endpoints: vec![],
+            tunnel: TunnelMetadata {
+                interface: MULLVAD.to_owned(),
+                dummy_dns: None,
+                ips: vec!["10.64.0.2".parse().unwrap()],
+                ipv4_gateway: gateway,
+                ipv6_gateway: None,
+            },
+            allow_lan: false,
+            dns_config: DnsConfig::default().resolve(&[gateway.into()]),
+        };
+        firewall.apply_policy(connected).unwrap();
+        let mut nested = plan(1);
+        nested.tunnel.as_mut().unwrap().carrier = Carrier::ThroughMullvad {
+            endpoint: "198.51.100.22:51820".parse().unwrap(),
+        };
+        nested.mullvad = MullvadState::Connected {
+            interface: MULLVAD.to_owned(),
+        };
+        paths.apply(nested).await.unwrap();
+        let is_open_in_mullvad =
+            |rule: &str| sh("nft list table inet krtek").contains(&format!("{rule} accept"));
+        // Everything may enter Mullvad's own tunnel, so that needs no opening for the carrier.
+        let (tunnel, carrier) = ("oifname \"krtek-wg\"", "meta mark 0x00006b76");
+        assert!(is_open_in_mullvad(tunnel) && permits_tunnel());
+
+        sh(&format!("ip link del {MULLVAD}"));
+        let mut direct = plan(2);
+        direct.mullvad = MullvadState::Blocked;
+        assert!(!is_open_in_mullvad(carrier));
+        assert!(matches!(
+            paths.restrict(&direct.blocked()),
+            Err(Error::Openings(_))
+        ));
+        assert!(is_open_in_mullvad(tunnel) && !permits_tunnel());
+        assert!(matches!(paths.apply(direct).await, Err(Error::Openings(_))));
+        assert!(is_open_in_mullvad(tunnel) && !permits_tunnel());
+
+        // Mullvad notices, and has another policy.
+        let blocked = FirewallPolicy::Blocked {
+            allow_lan: false,
+            allowed_endpoint: None,
+        };
+        firewall.apply_policy(blocked).unwrap();
+        let status = paths.status();
+        wait_for("the plan", || *status.borrow() == applied(2, true)).await;
+        assert!(is_open_in_mullvad(tunnel) && is_open_in_mullvad(carrier));
+        assert!(permits_tunnel());
+    });
+}
+
+/// The name can't even be written into a firewall table.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_rejected_plan_blocks_and_does_not_stop_the_next_one() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        let mut impossible = plan(1);
+        impossible.tunnel.as_mut().unwrap().interface = "krtek\0wg".to_owned();
+        impossible.mullvad = MullvadState::Connected {
+            interface: "wg0-mullvad".to_owned(),
+        };
+        assert!(matches!(paths.restrict(&impossible), Err(Error::Plan(_))));
+        assert!(matches!(paths.apply(impossible).await, Err(Error::Plan(_))));
+        let table = sh(&format!("nft list {TABLE}"));
+        assert!(table.contains("192.168.50.0/24 reject"));
+        assert!(!table.contains("dport 53"), "{table}");
+        paths.restrict(&plan(2)).unwrap();
+        paths.apply(plan(2)).await.unwrap();
+        assert!(permits_tunnel());
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_repair_of_the_rules_blocks_at_once() {
+    in_namespace(async || {
+        let broken = Arc::new(Mutex::new(false));
+        let switch = broken.clone();
+        let set_first_rules = move |_| {
+            let result = match *switch.lock().unwrap() {
+                true => Err("on purpose".into()),
+                false => Ok(()),
+            };
+            async { result }
+        };
+        let paths = NativePaths::new(|_| Ok(()), set_first_rules).unwrap();
+        paths.apply(plan(1)).await.unwrap();
+        assert!(permits_tunnel());
+        *broken.lock().unwrap() = true;
+        let mut status = paths.status();
+        sh("ip rule del table 27506");
+        let failed = |now: &Status| {
+            matches!(
+                now,
+                Status::NotApplied {
+                    reason: Some(_),
+                    ..
+                }
+            )
+        };
+        status.wait_for(failed).await.unwrap();
+        assert!(!permits_tunnel());
+        *broken.lock().unwrap() = false;
+        wait_for("the plan", || *status.borrow() == applied(1, false)).await;
+        assert!(permits_tunnel());
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_restriction_is_tried_again_while_an_older_plan_is_kept() {
+    in_namespace(async || {
+        let broken = Arc::new(Mutex::new(false));
+        let opened = Opened::default();
+        let (switch, log) = (broken.clone(), opened.clone());
+        let set_openings = move |openings| {
+            if *switch.lock().unwrap() {
+                return Err("on purpose".into());
+            }
+            log.lock().unwrap().push(openings);
+            Ok(())
+        };
+        let paths = NativePaths::new(set_openings, |_| async { Ok(()) }).unwrap();
+        paths.apply(plan(1)).await.unwrap();
+        *broken.lock().unwrap() = true;
+        assert!(paths.restrict(&plan(2).blocked()).is_err());
+        // It fails a few times more.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        *broken.lock().unwrap() = false;
+        let closed = || opened.lock().unwrap().last() == Some(&Openings::default());
+        wait_for("the openings to close", closed).await;
+    });
+}

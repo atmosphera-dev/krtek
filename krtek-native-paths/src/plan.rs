@@ -1,0 +1,395 @@
+use crate::{
+    CarrierOpening, Openings,
+    names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK},
+};
+use ipnetwork::IpNetwork;
+use std::net::{IpAddr, SocketAddr};
+
+/// Everything the system has to do for the private paths, complete each time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SystemPlan {
+    /// Grows with every new plan. A plan never replaces a newer one.
+    pub revision: u64,
+    /// Every private range, disjoint, with Mullvad's reserved addresses already cut out.
+    /// What is not listed here is not private and left alone.
+    pub paths: Vec<(IpNetwork, Path)>,
+    pub tunnel: Option<Tunnel>,
+    pub mullvad: MullvadState,
+}
+
+/// Where a private range goes. It never goes anywhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Path {
+    /// Nowhere.
+    Blocked,
+    /// Into the tunnel of the plan. Nowhere while the tunnel's interface is missing.
+    WireGuard,
+}
+
+/// The home WireGuard tunnel. Whoever runs it creates the interface, gives it `addresses` and
+/// `mtu`, and brings it up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tunnel {
+    pub interface: String,
+    /// What the server gave out: the only source addresses that may enter the tunnel.
+    pub addresses: Vec<IpAddr>,
+    pub mtu: u16,
+    pub carrier: Carrier,
+}
+
+/// How the tunnel's outer packets reach the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Carrier {
+    /// Over the plain network, also while Mullvad is connected.
+    Direct { endpoint: SocketAddr },
+    /// Only inside Mullvad's tunnel. Never over the plain network, also when Mullvad's
+    /// tunnel is gone.
+    ThroughMullvad { endpoint: SocketAddr },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MullvadState {
+    Off,
+    /// Connecting, reconnecting, in the error state, or lockdown.
+    Blocked,
+    /// Connected, with its firewall and DNS set.
+    Connected {
+        interface: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlanError {
+    /// These two ranges share addresses, so it is not clear where those go.
+    Overlap(IpNetwork, IpNetwork),
+    /// A range goes into the tunnel, but the plan has none.
+    NoTunnel(IpNetwork),
+    /// Linux could not have an interface with this name.
+    InterfaceName(String),
+}
+
+impl std::fmt::Display for PlanError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            // The ranges are private, so they stay out of logs.
+            PlanError::Overlap(..) => write!(f, "Two private ranges overlap"),
+            PlanError::NoTunnel(_) => write!(f, "A range needs a tunnel the plan does not have"),
+            PlanError::InterfaceName(name) => write!(f, "Not an interface name: {name:?}"),
+        }
+    }
+}
+
+impl std::error::Error for PlanError {}
+
+impl Carrier {
+    pub fn endpoint(&self) -> SocketAddr {
+        match self {
+            Carrier::Direct { endpoint } | Carrier::ThroughMullvad { endpoint } => *endpoint,
+        }
+    }
+
+    /// The mark the tunnel's outer socket has to carry. Without it nothing gets out.
+    pub fn mark(&self) -> u32 {
+        match self {
+            Carrier::Direct { .. } => DIRECT_CARRIER_MARK,
+            Carrier::ThroughMullvad { .. } => NESTED_CARRIER_MARK,
+        }
+    }
+}
+
+impl SystemPlan {
+    /// No private paths at all.
+    pub fn off(revision: u64) -> Self {
+        SystemPlan {
+            revision,
+            paths: vec![],
+            tunnel: None,
+            mullvad: MullvadState::Off,
+        }
+    }
+
+    /// The same plan with every range written with its first address. `192.168.50.7/24` and
+    /// `192.168.50.0/24` are the same range, but not the same value.
+    pub fn canonical(&self) -> Self {
+        let paths = self.paths.iter();
+        SystemPlan {
+            paths: paths
+                .map(|(range, path)| (canonical(*range), *path))
+                .collect(),
+            ..self.clone()
+        }
+    }
+
+    pub fn is_off(&self) -> bool {
+        self.paths.is_empty() && self.tunnel.is_none()
+    }
+
+    /// Whether the plan can be carried out as it is.
+    pub fn check(&self) -> Result<(), PlanError> {
+        for (index, (range, path)) in self.paths.iter().enumerate() {
+            if let Some((other, _)) = self.paths[..index]
+                .iter()
+                .find(|(other, _)| overlap(*range, *other))
+            {
+                return Err(PlanError::Overlap(*other, *range));
+            }
+            if *path == Path::WireGuard && self.tunnel.is_none() {
+                return Err(PlanError::NoTunnel(*range));
+            }
+        }
+        let mullvad = match &self.mullvad {
+            MullvadState::Connected { interface } => Some(interface),
+            MullvadState::Off | MullvadState::Blocked => None,
+        };
+        let tunnel = self.tunnel.as_ref().map(|tunnel| &tunnel.interface);
+        match tunnel
+            .into_iter()
+            .chain(mullvad)
+            .find(|name| !is_interface_name(name))
+        {
+            Some(name) => Err(PlanError::InterfaceName(name.clone())),
+            None => Ok(()),
+        }
+    }
+
+    /// What can be carried out of the plan, and what is wrong with it. Of a wrong one that is
+    /// nothing but the blocks: none of its names is used, and Mullvad's DNS is not opened.
+    pub fn checked(self) -> (Self, Result<(), PlanError>) {
+        let checked = self.check();
+        if checked.is_ok() {
+            return (self, checked);
+        }
+        let blocks = SystemPlan {
+            mullvad: MullvadState::Blocked,
+            ..self.blocked()
+        };
+        (blocks, checked)
+    }
+
+    /// The same ranges with every one of them blocked.
+    pub fn blocked(&self) -> Self {
+        SystemPlan {
+            revision: self.revision,
+            paths: self
+                .paths
+                .iter()
+                .map(|(range, _)| (*range, Path::Blocked))
+                .collect(),
+            tunnel: None,
+            mullvad: self.mullvad.clone(),
+        }
+    }
+
+    /// What Mullvad's own firewall table has to let through for this plan.
+    ///
+    /// Outer packets through Mullvad need nothing: inside its tunnel they are ordinary
+    /// traffic, and anywhere else they must not pass.
+    pub fn openings(&self) -> Openings {
+        let Some(tunnel) = &self.tunnel else {
+            return Openings::default();
+        };
+        let carrier = match tunnel.carrier {
+            Carrier::Direct { endpoint } => Some(CarrierOpening {
+                endpoint,
+                fwmark: tunnel.carrier.mark(),
+            }),
+            Carrier::ThroughMullvad { .. } => None,
+        };
+        Openings {
+            tunnel_interface: Some(tunnel.interface.clone()),
+            carrier,
+        }
+    }
+}
+
+pub(crate) fn canonical(range: IpNetwork) -> IpNetwork {
+    IpNetwork::new(range.network(), range.prefix()).unwrap_or(range)
+}
+
+/// Whether two ranges share an address. Ranges either contain each other or are disjoint.
+pub(crate) fn overlap(one: IpNetwork, other: IpNetwork) -> bool {
+    one.contains(other.network()) || other.contains(one.network())
+}
+
+fn is_interface_name(name: &str) -> bool {
+    let forbidden =
+        |byte: u8| byte == 0 || byte == b'/' || byte == b':' || byte.is_ascii_whitespace();
+    (1..16).contains(&name.len()) && name != "." && name != ".." && !name.bytes().any(forbidden)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tunnel(carrier: Carrier) -> Tunnel {
+        Tunnel {
+            interface: "krtek-wg".to_owned(),
+            addresses: vec!["10.50.0.2".parse().unwrap()],
+            mtu: 1420,
+            carrier,
+        }
+    }
+
+    fn endpoint() -> SocketAddr {
+        "198.51.100.22:51820".parse().unwrap()
+    }
+
+    fn plan(paths: &[(&str, Path)], tunnel: Option<Tunnel>) -> SystemPlan {
+        SystemPlan {
+            revision: 1,
+            paths: paths
+                .iter()
+                .map(|(range, path)| (range.parse().unwrap(), *path))
+                .collect(),
+            tunnel,
+            mullvad: MullvadState::Off,
+        }
+    }
+
+    #[test]
+    fn of_a_wrong_plan_only_the_blocks_are_left() {
+        let direct = Carrier::Direct {
+            endpoint: endpoint(),
+        };
+        let mut right = plan(
+            &[("192.168.50.0/24", Path::WireGuard)],
+            Some(tunnel(direct)),
+        );
+        right.mullvad = MullvadState::Connected {
+            interface: "wg0-mullvad".to_owned(),
+        };
+        assert_eq!(right.clone().checked(), (right.clone(), Ok(())));
+
+        let mut wrong = right;
+        wrong.tunnel.as_mut().unwrap().interface = "krtek\0wg".to_owned();
+        let (blocks, checked) = wrong.checked();
+        assert!(matches!(checked, Err(PlanError::InterfaceName(_))));
+        let blocked = plan(&[("192.168.50.0/24", Path::Blocked)], None);
+        let expected = SystemPlan {
+            mullvad: MullvadState::Blocked,
+            ..blocked
+        };
+        assert_eq!(blocks, expected);
+    }
+
+    #[test]
+    fn each_way_to_the_server_has_its_own_mark() {
+        let direct = Carrier::Direct {
+            endpoint: endpoint(),
+        };
+        let nested = Carrier::ThroughMullvad {
+            endpoint: endpoint(),
+        };
+        assert_ne!(direct.mark(), nested.mark());
+        assert_eq!(direct.endpoint(), nested.endpoint());
+    }
+
+    #[test]
+    fn direct_tunnel_needs_both_openings() {
+        let carrier = Carrier::Direct {
+            endpoint: endpoint(),
+        };
+        let openings = plan(&[], Some(tunnel(carrier))).openings();
+        assert_eq!(openings.tunnel_interface.as_deref(), Some("krtek-wg"));
+        assert_eq!(
+            openings.carrier,
+            Some(CarrierOpening {
+                endpoint: endpoint(),
+                fwmark: DIRECT_CARRIER_MARK
+            })
+        );
+    }
+
+    #[test]
+    fn nothing_is_opened_outside_mullvad_for_a_nested_tunnel() {
+        let carrier = Carrier::ThroughMullvad {
+            endpoint: endpoint(),
+        };
+        assert_eq!(plan(&[], Some(tunnel(carrier))).openings().carrier, None);
+    }
+
+    #[test]
+    fn no_tunnel_no_openings() {
+        let blocked = plan(&[("192.168.50.0/24", Path::Blocked)], None);
+        assert_eq!(blocked.openings(), Openings::default());
+    }
+
+    #[test]
+    fn overlapping_ranges_are_refused_in_either_order() {
+        let (wide, narrow) = (
+            ("10.0.0.0/8", Path::Blocked),
+            ("10.50.0.0/24", Path::Blocked),
+        );
+        assert!(matches!(
+            plan(&[wide, narrow], None).check(),
+            Err(PlanError::Overlap(..))
+        ));
+        assert!(matches!(
+            plan(&[narrow, wide], None).check(),
+            Err(PlanError::Overlap(..))
+        ));
+        let apart = [
+            ("10.0.0.0/9", Path::Blocked),
+            ("10.128.0.0/9", Path::Blocked),
+        ];
+        assert_eq!(plan(&apart, None).check(), Ok(()));
+    }
+
+    /// `::a00:0/104` has the bytes of `10.0.0.0/8`, and is something else.
+    #[test]
+    fn families_never_overlap() {
+        assert!(!overlap(
+            "0.0.0.0/1".parse().unwrap(),
+            "::/1".parse().unwrap()
+        ));
+    }
+
+    #[test]
+    fn a_range_can_not_use_a_missing_tunnel() {
+        let without = plan(&[("10.50.0.0/24", Path::WireGuard)], None);
+        assert!(matches!(without.check(), Err(PlanError::NoTunnel(_))));
+        assert_eq!(without.blocked().check(), Ok(()));
+        assert_eq!(without.blocked().paths[0].1, Path::Blocked);
+    }
+
+    #[test]
+    fn interface_names_are_checked() {
+        for name in ["", "a-name-of-16-chr", "a/b", "a b", "..", "a\0b"] {
+            assert!(!is_interface_name(name), "{name:?}");
+        }
+        for name in ["krtek-wg", "wg0-mullvad", "a-name-of-15-ch"] {
+            assert!(is_interface_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn errors_do_not_tell_the_ranges() {
+        let range = "10.50.0.0/24".parse().unwrap();
+        for error in [PlanError::Overlap(range, range), PlanError::NoTunnel(range)] {
+            assert!(!error.to_string().contains("10.50"));
+        }
+    }
+
+    #[test]
+    fn a_range_is_the_same_whichever_address_it_is_written_with() {
+        let written = [
+            ("192.168.50.7/24", Path::Blocked),
+            ("fd50:0:50::7/64", Path::Blocked),
+            ("10.0.0.0/8", Path::Blocked),
+        ];
+        let canonical = plan(&written, None).canonical();
+        let ranges: Vec<_> = canonical
+            .paths
+            .iter()
+            .map(|(range, _)| range.to_string())
+            .collect();
+        assert_eq!(ranges, ["192.168.50.0/24", "fd50:0:50::/64", "10.0.0.0/8"]);
+        assert_eq!(canonical.canonical(), canonical);
+    }
+
+    #[test]
+    fn off_is_off() {
+        assert!(SystemPlan::off(3).is_off());
+        assert!(!plan(&[("10.50.0.0/24", Path::Blocked)], None).is_off());
+    }
+}

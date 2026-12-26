@@ -87,6 +87,34 @@ old one is stopped and joined first.
 On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
 only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
 
+#### The system layer on Linux
+
+The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
+private range with its path, the WireGuard tunnel, and Mullvad's state. It knows
+no settings and starts no tunnel. Names and numbers are in its `names.rs`.
+
+- **Two blocks, each enough alone.** Its own nftables table (`krtek-private`)
+  refuses private ranges in the output and forward hooks, and again in
+  postrouting, where a packet's real interface and source are known. Its own
+  routing table has an unreachable route under every range.
+- **Permissions are exact.** Into the tunnel go only private ranges, only from
+  the addresses the server gave out. Outer packets carry a mark of their own and
+  go only to the server, directly or through Mullvad, as the plan says.
+- **`restrict` before `apply`.** `restrict` only takes away and is done when it
+  returns, also with packets that had passed the firewall and still waited for a
+  hardware address. `apply` blocks first, then adds rules, openings and routes. An older
+  plan can't open what a newer one has closed. After an error the ranges stay
+  blocked and it is tried again.
+- **The main table belongs to Mullvad's code.** What has to be open there is
+  handed over as `Openings`. A packet passes when both tables agree. The main
+  table can't be changed while Mullvad's interface is missing; the crate's own
+  table blocks by itself meanwhile, and the change is tried again.
+- **Rules come before Mullvad's.** The crate puts its routing rules first and
+  hands them to the route manager (`set_first_rules`), which keeps them there
+  when Mullvad connects. The crate also notices when its rules, routes or table
+  are changed by others, says so in its status, and puts them back.
+- **A crash leaves the blocks.** Only `clear` removes them.
+
 ### Problem reports
 
 On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad
