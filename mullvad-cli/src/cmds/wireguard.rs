@@ -11,6 +11,7 @@ use std::{
     fs::File,
     io::{self, Read},
 };
+use talpid_types::net::ipnetwork_sub::IpNetworkSub;
 
 /// The same limit as the daemon's, which refuses larger ones.
 const LARGEST_CONFIGURATION: u64 = 64 * 1024;
@@ -299,22 +300,20 @@ async fn set_ranges(ranges: Vec<IpNetwork>) -> Result<()> {
     })
     .await?;
     println!("Changed the ranges of the WireGuard tunnel");
-    for range in unreachable {
-        println!("{range} is not in the AllowedIPs of the import, so it is only blocked");
+    for part in unreachable {
+        println!("{part} is not in the AllowedIPs of the import, so it is only blocked");
     }
     Ok(())
 }
 
-/// The ranges that the tunnel can't carry, because it was imported without them.
+/// The parts of the ranges that the tunnel can't carry, because it was imported without them.
 fn outside(ranges: &[IpNetwork], allowed: &[IpNetwork]) -> Vec<IpNetwork> {
-    let is_allowed = |range: &IpNetwork| {
-        allowed
-            .iter()
-            .any(|allowed| range.prefix() >= allowed.prefix() && allowed.contains(range.network()))
+    let parts_of = |range: &IpNetwork| {
+        let same_family = |allowed: &&IpNetwork| allowed.is_ipv4() == range.is_ipv4();
+        let allowed: Vec<_> = allowed.iter().filter(same_family).copied().collect();
+        range.sub_all(allowed).collect::<Vec<_>>()
     };
-    let mut ranges = ranges.to_vec();
-    ranges.retain(|range| !is_allowed(range));
-    ranges
+    ranges.iter().flat_map(parts_of).collect()
 }
 
 /// Each range once, and written with its first address.
@@ -476,19 +475,24 @@ mod tests {
     }
 
     #[test]
-    fn ranges_outside_of_the_import_are_found() {
-        let allowed = ranges(&["192.168.0.0/16", "fd50::/64"]);
-        let wanted = ranges(&[
-            "192.168.50.0/24",
-            "192.0.0.0/8",
-            "10.0.0.0/8",
-            "fd50::7/128",
+    fn parts_outside_of_the_import_are_found() {
+        let allowed = ranges(&[
+            "192.168.50.0/25",
+            "192.168.50.128/25",
+            "192.168.60.0/25",
+            "fd50::/64",
         ]);
+        let outside_of = |range: &str| outside(&ranges(&[range]), &allowed);
+        // Two halves together are the whole.
+        for covered in ["192.168.50.0/24", "192.168.50.7/32", "fd50::7/128"] {
+            assert_eq!(outside_of(covered), [], "{covered}");
+        }
         assert_eq!(
-            outside(&wanted, &allowed),
-            ranges(&["192.0.0.0/8", "10.0.0.0/8"])
+            outside_of("192.168.60.0/24"),
+            ranges(&["192.168.60.128/25"])
         );
-        assert_eq!(outside(&wanted, &ranges(&["0.0.0.0/0", "::/0"])), []);
+        assert_eq!(outside_of("10.0.0.0/8"), ranges(&["10.0.0.0/8"]));
+        assert_eq!(outside_of("fd60::/64"), ranges(&["fd60::/64"]));
     }
 
     fn policy(tunnel: Option<HomeTunnel>) -> LocalNetworkAccess {
