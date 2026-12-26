@@ -29,6 +29,9 @@ Line wrap the file at 100 chars.                                              Th
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
 
+### Fixed
+- Stop Mullvad from hanging in "Disconnecting" when another VPN app takes over while it reconnects.
+
 
 ## [android/0.1.1] - 2026-12-26
 ### Added

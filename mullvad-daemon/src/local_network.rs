@@ -576,6 +576,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 base
             }
         });
+        self.delivery.state_machine_request_joins_transport();
         let successor = self.broker.pending_request().is_some() && self.delivery.release_ready();
         // While Mullvad is off the interface is Krtek's own, so its loss is too.
         let mullvad = target != TargetState::Unsecured || phase != TunnelPhase::Disconnected;
