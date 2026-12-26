@@ -1022,6 +1022,7 @@ pub(crate) mod tests {
             mtu: None,
             dns_servers: vec![],
             secret_ref: uuid::Uuid::from_u128(2),
+            amnezia: None,
         }
     }
 

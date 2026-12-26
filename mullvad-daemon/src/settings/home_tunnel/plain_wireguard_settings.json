@@ -1,0 +1,207 @@
+{
+  "relay_settings": {
+    "normal": {
+      "location": {
+        "only": {
+          "location": {
+            "country": "se"
+          }
+        }
+      },
+      "providers": "any",
+      "ownership": "any",
+      "wireguard_constraints": {
+        "ip_version": "any",
+        "allowed_ips": "any",
+        "multihop": "auto",
+        "entry_location": {
+          "only": {
+            "location": {
+              "country": "se"
+            }
+          }
+        },
+        "entry_providers": "any",
+        "entry_ownership": "any"
+      }
+    }
+  },
+  "obfuscation_settings": {
+    "selected_obfuscation": "auto",
+    "udp2tcp": {
+      "port": "any"
+    },
+    "shadowsocks": {
+      "port": "any"
+    },
+    "wireguard_port": {
+      "port": "any"
+    },
+    "lwo": {
+      "port": "any"
+    }
+  },
+  "custom_lists": {
+    "custom_lists": []
+  },
+  "api_access_methods": {
+    "direct": {
+      "id": "a59dd633-0e33-44fa-b070-104ae57120ca",
+      "name": "Direct",
+      "enabled": true,
+      "access_method": {
+        "built_in": "direct"
+      }
+    },
+    "mullvad_bridges": {
+      "id": "4e18d7a7-1f90-4525-8f68-983ea555fa75",
+      "name": "Mullvad Bridges",
+      "enabled": true,
+      "access_method": {
+        "built_in": "bridge"
+      }
+    },
+    "encrypted_dns_proxy": {
+      "id": "a3482eed-ac2c-422b-b650-28d471464765",
+      "name": "Encrypted DNS proxy",
+      "enabled": true,
+      "access_method": {
+        "built_in": "encrypted_dns_proxy"
+      }
+    },
+    "domain_fronting": {
+      "id": "22436c51-1fdb-4feb-b5b3-e4209d0018c4",
+      "name": "Domain fronting",
+      "enabled": true,
+      "access_method": {
+        "built_in": "domain_fronting"
+      }
+    },
+    "custom": []
+  },
+  "update_default_location": true,
+  "allow_lan": true,
+  "local_network_access": {
+    "enabled": true,
+    "rules": [
+      {
+        "id": "c3cbb2ab-5509-4c86-8293-a237ff62bb0e",
+        "name": "Local",
+        "enabled": true,
+        "cidrs": [
+          "172.16.0.0/24"
+        ],
+        "ssid_ids": []
+      }
+    ],
+    "skip_local_rules_for_excluded_apps": true,
+    "split_dns": {
+      "enabled": false,
+      "suffixes": [],
+      "home_resolver": null,
+      "local_rule_id": null
+    },
+    "home_tunnels": [
+      {
+        "id": "96765a48-0ebb-4e09-8fc9-5f19ac64bea6",
+        "enabled": true,
+        "route_through_mullvad": false,
+        "conditions": {
+          "enabled": true,
+          "mode": "pause_on_match",
+          "ssids": [],
+          "cidrs": [
+            "192.168.8.0/24"
+          ]
+        },
+        "routed_prefixes": [
+          "192.168.100.0/24"
+        ],
+        "peer_allowed_ips": [
+          "0.0.0.0/0"
+        ],
+        "addresses": [
+          "10.0.0.2/24"
+        ],
+        "endpoint_host": "home.example",
+        "endpoint_port": 51820,
+        "peer_public_key": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "persistent_keepalive": 25,
+        "mtu": 1380,
+        "dns_servers": [
+          "10.0.0.1"
+        ],
+        "secret_ref": "83216fa5-3b70-4a07-9f78-a7d46638d5ae"
+      }
+    ]
+  },
+  "lockdown_mode": true,
+  "auto_connect": false,
+  "tunnel_options": {
+    "wireguard": {
+      "mtu": null,
+      "quantum_resistant": "on",
+      "daita": false,
+      "userspace": false,
+      "rotation_interval": null
+    },
+    "generic": {
+      "enable_ipv6": false
+    },
+    "dns_options": {
+      "state": "default",
+      "default_options": {
+        "block_ads": false,
+        "block_trackers": false,
+        "block_malware": false,
+        "block_adult_content": false,
+        "block_gambling": false,
+        "block_social_media": false
+      },
+      "custom_options": {
+        "addresses": []
+      }
+    }
+  },
+  "relay_overrides": [],
+  "show_beta_releases": false,
+  "settings_version": 18,
+  "recents": {
+    "exits": [],
+    "entries": []
+  },
+  "rollout_threshold_seed": null
+}

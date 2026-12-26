@@ -57,15 +57,29 @@ class AmneziaWgPeerTest(unittest.TestCase):
         self.assertEqual(peer.chacha20_block(bytes(32), 0, bytes(12))[:8].hex(), "76b8e0ada0f13d90")
 
     def test_frame_ends_with_the_peer_and_a_blank_line(self):
-        frame = peer.server_frame("4", b"\1" * 32, b"\2" * 32, b"\3" * 32)
+        frame = peer.server_frame("4", b"\1" * 32, b"\2" * 32, b"\3" * 32, b"\4" * 32)
         self.assertTrue(frame.startswith("set=1\nprivate_key=0101"))
         self.assertIn("\ns4=12\nh1=1\n", frame)
         self.assertIn("\nheader_protection_key=0303", frame)
         self.assertLess(frame.index("random_trailers=1"), frame.index("public_key=0202"))
         self.assertTrue(frame.endswith("allowed_ip=fd00:1234::56/128\n\n"))
-        frame = peer.server_frame("3", b"\1" * 32, b"\2" * 32, b"\3" * 32)
+        frame = peer.server_frame("3", b"\1" * 32, b"\2" * 32, b"\3" * 32, b"\4" * 32)
         self.assertIn("\nh1=100000-199999\n", frame)
         self.assertNotIn("header_protection_key", frame)
+
+    def test_only_imported_cases_use_a_preshared_key_and_a_client_file(self):
+        keys = {name: name.upper() for name in
+                ("client_key", "server_public_key", "header_key", "preshared_key")}
+        for case in CASES:
+            frame = peer.server_frame(case, b"\1" * 32, b"\2" * 32, b"\3" * 32, b"\4" * 32)
+            self.assertEqual("\npreshared_key=0404" in frame, case in peer.IMPORTS)
+        for case in peer.IMPORTS:
+            text = peer.client_config(case, "10.77.20.2:51820", **keys)
+            self.assertIn("\nEndpoint = 10.77.20.2:51820\n", text)
+            self.assertIn("\nPrivateKey = CLIENT_KEY\n", text)
+            self.assertIn("\nPresharedKey = PRESHARED_KEY\n", text)
+            self.assertEqual("= HEADER_KEY\n" in text, CASES[case].protected)
+            self.assertNotRegex(text, "[{}]")
 
     def test_echo_can_be_late_or_silent(self):
         filler = bytes(peer.FILLER)
@@ -98,7 +112,7 @@ class AmneziaWgPeerTest(unittest.TestCase):
                 peer.parse_capture(capture(flags))
 
     def test_tunnel_needs_prelude_order_and_all_echoes(self):
-        for case in ("1", "2", "4"):
+        for case in ("1", "2", "4", "11", "12", "13"):
             peer.check(case, tunnel(case), KEY)
             self.refuses(case, tunnel(case)[1:], "missing")
             self.refuses(case, tunnel(case)[:-2], "1000 data packets")

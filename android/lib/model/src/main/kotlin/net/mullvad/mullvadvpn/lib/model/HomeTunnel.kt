@@ -12,6 +12,7 @@ data class HomeTunnel(
     val secretRef: UUID,
     val routeThroughMullvad: Boolean = false,
     val conditions: HomeConditions = HomeConditions(),
+    val amnezia: Amnezia? = null,
 ) {
     data class Peer(
         val allowedIps: List<String>,
@@ -25,6 +26,11 @@ data class HomeTunnel(
 
     data class Network(val addresses: List<String>, val mtu: Int?, val dnsServers: List<String>) {
         override fun toString() = "HomeTunnel.Network(redacted)"
+    }
+
+    /** AmneziaWG settings, or null for plain WireGuard. Only returned to the daemon unchanged. */
+    data class Amnezia(val parameters: String, val headerProtection: Boolean) {
+        override fun toString() = "HomeTunnel.Amnezia(redacted)"
     }
 
     override fun toString() = "HomeTunnel(enabled=$enabled)"

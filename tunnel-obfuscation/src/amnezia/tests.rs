@@ -48,6 +48,31 @@ pub(super) fn all_headers_config(random_trailers: bool) -> AmneziaConfig {
     }
 }
 
+/// Configurations in which most data packets also have the header of an earlier kind: the
+/// prefixes differ and the header ranges cover every `u32`. In the second one hardly any
+/// other packet has the header of a data packet.
+pub(super) fn ambiguous_configs(random_trailers: bool) -> [AmneziaConfig; 2] {
+    const THIRD: u32 = u32::MAX / 3;
+    const FIRST_DATA_HEADER: u32 = u32::MAX - 999;
+    let narrow_data_header = AmneziaConfig {
+        headers: Headers {
+            init: 0..=THIRD - 1,
+            response: THIRD..=2 * THIRD - 1,
+            cookie: 2 * THIRD..=FIRST_DATA_HEADER - 1,
+            transport: FIRST_DATA_HEADER..=u32::MAX,
+        },
+        padding: Padding {
+            init: 60,
+            response: 40,
+            cookie: 80,
+            transport: 20,
+        },
+        random_trailers,
+        ..Default::default()
+    };
+    [all_headers_config(random_trailers), narrow_data_header]
+}
+
 /// Random datagrams of every length up to 4096. The lengths around the fixed-size
 /// packets repeat, so that each kind also turns up when its length must be exact.
 pub(super) fn random_datagrams(rng: &mut SmallRng) -> impl Iterator<Item = BytesMut> {
@@ -58,6 +83,23 @@ pub(super) fn random_datagrams(rng: &mut SmallRng) -> impl Iterator<Item = Bytes
             rng.fill(&mut packet[..]);
             packet
         })
+}
+
+/// The first kind that the length and header of a datagram allow.
+pub(super) fn first_fit(framing: &Framing, packet: &[u8]) -> Option<Kind> {
+    let mask = framing.header_mask(packet);
+    Kind::IN_RECEIVE_ORDER
+        .into_iter()
+        .find(|kind| framing.fits(*kind, packet, &mask))
+}
+
+/// Unwrap a datagram as the first kind it fits. This is the right one if the header ranges
+/// are narrow.
+pub(super) fn unwrap_first_fit(framing: &Framing, packet: &mut BytesMut) -> Option<Kind> {
+    let kind = first_fit(framing, packet)?;
+    let mask = framing.header_mask(packet);
+    framing.unwrap(kind, packet, mask);
+    Some(kind)
 }
 
 pub(super) struct Fixture {
@@ -101,9 +143,30 @@ fn opens_all_reference_vectors_with_nonce_at_datagram_start() {
     .unwrap();
     for fixture in reference_vectors() {
         let mut packet = BytesMut::from(fixture.wire.as_slice());
-        assert_eq!(framing.unwrap(&mut packet), Some(fixture.kind));
+        assert_eq!(unwrap_first_fit(&framing, &mut packet), Some(fixture.kind));
         assert_eq!(&packet[..], fixture.body.as_slice(), "{:?}", fixture.kind);
     }
+}
+
+#[test]
+fn copied_messages_equal_the_reference_and_leave_the_packet_unchanged() {
+    fn check<const SIZE: usize>(framing: &Framing, fixture: &Fixture) {
+        let packet = BytesMut::from(fixture.wire.as_slice());
+        let mask = framing.header_mask(&packet);
+        assert!(framing.fits(fixture.kind, &packet, &mask));
+        let message: [u8; SIZE] = framing.copy_message(fixture.kind, &packet);
+        assert_eq!(&message[..], fixture.body.as_slice());
+        assert_eq!(&packet[..], fixture.wire.as_slice());
+    }
+    let framing = Framing::new(
+        fixture_config(),
+        HeaderProtectionKey::new(FIXTURE_HEADER_KEY),
+    )
+    .unwrap();
+    let fixtures = reference_vectors();
+    check::<148>(&framing, &fixtures[0]);
+    check::<92>(&framing, &fixtures[1]);
+    check::<64>(&framing, &fixtures[2]);
 }
 
 pub(super) fn wg_packet(kind: Kind, len: usize) -> BytesMut {
@@ -146,7 +209,7 @@ fn zero_key_leaves_the_custom_header_unmasked() {
     framing.choose_header(Kind::Data, &mut data, &mut rng);
     framing.wrap(Kind::Data, &mut data, &mut rng);
     assert_eq!(data[4..8], FIXTURE_H4.to_le_bytes());
-    assert_eq!(framing.unwrap(&mut data), Some(Kind::Data));
+    assert_eq!(unwrap_first_fit(&framing, &mut data), Some(Kind::Data));
 }
 
 #[test]
@@ -163,8 +226,8 @@ fn equal_padded_handshake_lengths_are_allowed_and_trailers_are_optional() {
         assert_eq!(packet.len(), 160);
         let mut with_trailer = packet.clone();
         with_trailer.extend_from_slice(&[0]);
-        assert_eq!(framing.unwrap(&mut with_trailer), None);
-        assert_eq!(framing.unwrap(&mut packet), Some(kind));
+        assert_eq!(unwrap_first_fit(&framing, &mut with_trailer), None);
+        assert_eq!(unwrap_first_fit(&framing, &mut packet), Some(kind));
         kind.restore_header(&mut packet);
         assert_eq!(packet, wg_packet(kind, len));
     }
@@ -181,13 +244,16 @@ fn handshake_trailer_budget_counts_padding_and_never_applies_to_data() {
         framing.choose_header(kind, &mut packet, &mut rng);
         framing.wrap(kind, &mut packet, &mut rng);
         assert_eq!(packet.len(), wire_len);
-        assert_eq!(framing.unwrap(&mut packet), Some(kind));
+        assert_eq!(unwrap_first_fit(&framing, &mut packet), Some(kind));
     }
     let mut response = wg_packet(Kind::Response, 92);
     framing.choose_header(Kind::Response, &mut response, &mut rng);
     framing.wrap(Kind::Response, &mut response, &mut rng);
     assert!((105..500).contains(&response.len()));
-    assert_eq!(framing.unwrap(&mut response), Some(Kind::Response));
+    assert_eq!(
+        unwrap_first_fit(&framing, &mut response),
+        Some(Kind::Response)
+    );
     assert_eq!(response.len(), 92);
 }
 
@@ -229,7 +295,7 @@ fn arbitrary_datagrams_do_not_panic_in_framing() {
     for key in [None, HeaderProtectionKey::new(FIXTURE_HEADER_KEY)] {
         let framing = Framing::new(fixture_config(), key).unwrap();
         for mut packet in random_datagrams(&mut rng) {
-            let _ = framing.unwrap(&mut packet);
+            let _ = unwrap_first_fit(&framing, &mut packet);
         }
     }
 }
@@ -242,7 +308,7 @@ fn arbitrary_datagrams_with_any_header_unwrap_to_every_kind() {
             let framing = Framing::new(all_headers_config(trailers), key.clone()).unwrap();
             let mut reached = Vec::new();
             for mut packet in random_datagrams(&mut rng) {
-                let Some(kind) = framing.unwrap(&mut packet) else {
+                let Some(kind) = unwrap_first_fit(&framing, &mut packet) else {
                     continue;
                 };
                 match kind.fixed_size() {

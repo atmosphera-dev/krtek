@@ -262,6 +262,7 @@ async fn automatic_split_dns_prefers_current_local_then_pins_only_the_associated
         mtu: None,
         dns_servers: vec![],
         secret_ref: uuid::Uuid::from_u128(21),
+        amnezia: None,
     };
     let association = TunnelDnsAssociation {
         profile_id: Some(profile.id),
