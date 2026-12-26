@@ -113,11 +113,7 @@ fn connecting_is_unchanged() {
     );
     assert_unchanged!(
         "connecting_one_endpoint",
-        connecting(
-            Some(tunnel()),
-            AllowedTunnelTraffic::One(first),
-            false
-        )
+        connecting(Some(tunnel()), AllowedTunnelTraffic::One(first), false)
     );
     assert_unchanged!(
         "connecting_two_endpoints",
