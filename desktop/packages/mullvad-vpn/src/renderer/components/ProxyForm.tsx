@@ -13,8 +13,13 @@ import { useShadowsocksCiphers } from '../features/api-access-methods/hooks';
 import { Button } from '../lib/components';
 import { Switch } from '../lib/components/switch';
 import { IpAddress } from '../lib/ip';
+import { LeaveQuestion } from '../lib/krtek/editor';
 import { useEffectEvent } from '../lib/utility-hooks';
-import { SettingsForm, useSettingsFormSubmittable } from './cell/SettingsForm';
+import {
+  SettingsForm,
+  useSettingsFormError,
+  useSettingsFormSubmittable,
+} from './cell/SettingsForm';
 import { SettingsGroup } from './cell/SettingsGroup';
 import { SettingsRadioGroup } from './cell/SettingsRadioGroup';
 import { IndentedRowProps, SettingsRow } from './cell/SettingsRow';
@@ -25,11 +30,29 @@ import {
   SettingsTextInputProps,
 } from './cell/SettingsTextInput';
 import { PageFooter } from './page-footer';
+import { hasProxyDraftChanged, ProxyDraft, ProxyDrafts, updateProxyDrafts } from './proxy-draft';
+
+// Everything that can be wrong with the form. The footer shows it and has room for each of them.
+const getErrorTexts = () => ({
+  name: messages.pgettext(
+    'api-access-methods-view',
+    'Please select a name for the access method not already in use.',
+  ),
+  ip: messages.pgettext('api-access-methods-view', 'Please enter a valid IPv4 or IPv6 address.'),
+  remotePort: messages.pgettext(
+    'api-access-methods-view',
+    'Please enter a valid remote server port.',
+  ),
+  localPort: messages.pgettext('api-access-methods-view', 'Please enter a valid localhost port.'),
+});
 
 interface ProxyFormContext {
   isNew: boolean;
   proxy?: CustomProxy;
   setProxy: (proxy: CustomProxy) => void;
+  // Whether the user has changed something about the proxy.
+  changed: boolean;
+  setDraft: (draft: ProxyDraft) => void;
   onSave: () => void;
   onCancel: () => void;
   onDelete?: () => void;
@@ -43,6 +66,12 @@ const proxyFormContext = React.createContext<ProxyFormContext>({
     throw new Error('Missing ProxyFromContext provider');
   },
   setProxy(): void {
+    throw new Error('Missing ProxyFromContext provider');
+  },
+  get changed(): boolean {
+    throw new Error('Missing ProxyFromContext provider');
+  },
+  setDraft(): void {
     throw new Error('Missing ProxyFromContext provider');
   },
   onSave(): void {
@@ -69,6 +98,13 @@ function ProxyFormContextProvider(props: React.PropsWithChildren<ProxyFormContex
   const [proxy, setProxy] = useState<CustomProxy | undefined>(props.proxy);
   const isNew = props.proxy === undefined;
 
+  const [drafts, setDrafts] = useState<ProxyDrafts>();
+  const changed = hasProxyDraftChanged(drafts);
+  const setDraft = useCallback(
+    (draft: ProxyDraft) => setDrafts((drafts) => updateProxyDrafts(drafts, draft)),
+    [],
+  );
+
   const onSave = useCallback(() => {
     if (proxy !== undefined) {
       propsOnSave(proxy);
@@ -76,8 +112,17 @@ function ProxyFormContextProvider(props: React.PropsWithChildren<ProxyFormContex
   }, [proxy, propsOnSave]);
 
   const value = useMemo(
-    () => ({ isNew, proxy, setProxy, onSave, onCancel: props.onCancel, onDelete: props.onDelete }),
-    [isNew, proxy, onSave, props.onCancel, props.onDelete],
+    () => ({
+      isNew,
+      proxy,
+      setProxy,
+      changed,
+      setDraft,
+      onSave,
+      onCancel: props.onCancel,
+      onDelete: props.onDelete,
+    }),
+    [isNew, proxy, changed, setDraft, onSave, props.onCancel, props.onDelete],
   );
 
   return <proxyFormContext.Provider value={value}>{props.children}</proxyFormContext.Provider>;
@@ -150,7 +195,10 @@ export function ProxyFormNameField(props: ProxyFormNameFieldProps) {
 
   return (
     <SettingsGroup>
-      <SettingsRow label={messages.gettext('Name')} {...props?.rowProps}>
+      <SettingsRow
+        label={messages.gettext('Name')}
+        errorMessage={getErrorTexts().name}
+        {...props?.rowProps}>
         <SettingsTextInput
           defaultValue={name}
           placeholder={messages.pgettext('api-access-methods-view', 'Enter name')}
@@ -162,13 +210,31 @@ export function ProxyFormNameField(props: ProxyFormNameFieldProps) {
   );
 }
 
+// Reports what is in the fields, to know whether there is something to lose.
+function useProxyDraft(draft: ProxyDraft) {
+  const { setDraft } = useContext(proxyFormContext);
+
+  // The state stays the same object while the draft has the same values.
+  useEffect(() => setDraft(draft));
+}
+
+// Asks before a name or proxy that was changed is lost.
+export function NamedProxyFormLeaveQuestion({ initialName = '' }: { initialName?: string }) {
+  const { name } = useContext(namedProxyFormContext);
+  const { changed } = useContext(proxyFormContext);
+
+  return <LeaveQuestion dirty={changed || name !== initialName} />;
+}
+
 export function ProxyFormButtons() {
   const { isNew, onSave, onCancel, onDelete } = useContext(proxyFormContext);
 
   // Contains form submittability to know whether or not to enable the Add/Save button.
   const formSubmittable = useSettingsFormSubmittable();
+  const errorText = useSettingsFormError();
+
   return (
-    <PageFooter>
+    <PageFooter errorTexts={Object.values(getErrorTexts())} errorText={errorText}>
       {onDelete !== undefined && (
         <Button color="destructive" onClick={onDelete}>
           <Button.Text>{messages.gettext('Delete')}</Button.Text>
@@ -256,7 +322,6 @@ function EditShadowsocks(props: EditProxyProps<ShadowsocksCustomProxy>) {
   const [ip, setIp] = useState(props.proxy?.ip ?? '');
   const [port, setPort] = useState(props.proxy?.port);
   const [password, setPassword] = useState(props.proxy?.password ?? '');
-  const [cipher, setCipher] = useState(props.proxy?.cipher.name);
   const { shadowsocksCiphers } = useShadowsocksCiphers();
 
   const shadowsocksCipherItems = shadowsocksCiphers
@@ -266,9 +331,14 @@ function EditShadowsocks(props: EditProxyProps<ShadowsocksCustomProxy>) {
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
+  // The list selects its first item by itself, and that is not a change by the user.
+  const [cipher, setCipher] = useState(
+    props.proxy?.cipher.name ?? shadowsocksCipherItems[0]?.value ?? '',
+  );
+
   const onUpdate = useEffectEvent(
-    (ip: string, port: number | undefined, password: string, cipher: string | undefined) => {
-      if (ip !== '' && port !== undefined && cipher !== undefined) {
+    (ip: string, port: number | undefined, password: string, cipher: string) => {
+      if (ip !== '' && port !== undefined) {
         props.onUpdate({
           type: 'shadowsocks',
           ip,
@@ -282,15 +352,13 @@ function EditShadowsocks(props: EditProxyProps<ShadowsocksCustomProxy>) {
 
   // Report back to form component with the proxy values when all required values are set.
   useEffect(() => onUpdate(ip, port, password, cipher), [ip, port, password, cipher]);
+  useProxyDraft({ type: 'shadowsocks', ip, port, password, cipher });
 
   return (
     <SettingsGroup title={messages.pgettext('api-access-methods-view', 'Server details')}>
       <SettingsRow
         label={messages.pgettext('api-access-methods-view', 'Server')}
-        errorMessage={messages.pgettext(
-          'api-access-methods-view',
-          'Please enter a valid IPv4 or IPv6 address.',
-        )}>
+        errorMessage={getErrorTexts().ip}>
         <SettingsTextInput
           value={ip}
           placeholder={messages.pgettext('api-access-methods-view', 'Enter IP')}
@@ -299,12 +367,7 @@ function EditShadowsocks(props: EditProxyProps<ShadowsocksCustomProxy>) {
         />
       </SettingsRow>
 
-      <SettingsRow
-        label={messages.gettext('Port')}
-        errorMessage={messages.pgettext(
-          'api-access-methods-view',
-          'Please enter a valid remote server port.',
-        )}>
+      <SettingsRow label={messages.gettext('Port')} errorMessage={getErrorTexts().remotePort}>
         <SettingsNumberInput
           value={port ?? ''}
           placeholder={messages.pgettext('api-access-methods-view', 'Enter port')}
@@ -361,15 +424,13 @@ function EditSocks5Remote(props: EditProxyProps<Socks5RemoteCustomProxy>) {
 
   // Report back to form component with the proxy values when all required values are set.
   useEffect(() => onUpdate(ip, port, username, password), [ip, port, username, password]);
+  useProxyDraft({ type: 'socks5-remote', ip, port, authentication, username, password });
 
   return (
     <SettingsGroup title={messages.pgettext('api-access-methods-view', 'Remote Server')}>
       <SettingsRow
         label={messages.pgettext('api-access-methods-view', 'Server')}
-        errorMessage={messages.pgettext(
-          'api-access-methods-view',
-          'Please enter a valid IPv4 or IPv6 address.',
-        )}>
+        errorMessage={getErrorTexts().ip}>
         <SettingsTextInput
           value={ip}
           placeholder={messages.pgettext('api-access-methods-view', 'Enter IP')}
@@ -378,12 +439,7 @@ function EditSocks5Remote(props: EditProxyProps<Socks5RemoteCustomProxy>) {
         />
       </SettingsRow>
 
-      <SettingsRow
-        label={messages.gettext('Port')}
-        errorMessage={messages.pgettext(
-          'api-access-methods-view',
-          'Please enter a valid remote server port.',
-        )}>
+      <SettingsRow label={messages.gettext('Port')} errorMessage={getErrorTexts().remotePort}>
         <SettingsNumberInput
           value={port ?? ''}
           placeholder={messages.pgettext('api-access-methods-view', 'Enter port')}
@@ -460,6 +516,7 @@ function EditSocks5Local(props: EditProxyProps<Socks5LocalCustomProxy>) {
     () => onUpdate(remoteIp, remotePort, localPort, remoteTransportProtocol),
     [remoteIp, remotePort, localPort, remoteTransportProtocol],
   );
+  useProxyDraft({ type: 'socks5-local', remoteIp, remotePort, localPort, remoteTransportProtocol });
 
   return (
     <>
@@ -469,12 +526,7 @@ function EditSocks5Local(props: EditProxyProps<Socks5LocalCustomProxy>) {
           'api-access-methods-view',
           'The TCP port where your local SOCKS5 server is listening.',
         )}>
-        <SettingsRow
-          label={messages.gettext('Port')}
-          errorMessage={messages.pgettext(
-            'api-access-methods-view',
-            'Please enter a valid localhost port.',
-          )}>
+        <SettingsRow label={messages.gettext('Port')} errorMessage={getErrorTexts().localPort}>
           <SettingsNumberInput
             value={localPort}
             placeholder={messages.pgettext('api-access-methods-view', 'Enter port')}
@@ -498,10 +550,7 @@ function EditSocks5Local(props: EditProxyProps<Socks5LocalCustomProxy>) {
         ]}>
         <SettingsRow
           label={messages.pgettext('api-access-methods-view', 'Server')}
-          errorMessage={messages.pgettext(
-            'api-access-methods-view',
-            'Please enter a valid IPv4 or IPv6 address.',
-          )}>
+          errorMessage={getErrorTexts().ip}>
           <SettingsTextInput
             value={remoteIp}
             placeholder={messages.pgettext('api-access-methods-view', 'Enter IP')}
@@ -510,12 +559,7 @@ function EditSocks5Local(props: EditProxyProps<Socks5LocalCustomProxy>) {
           />
         </SettingsRow>
 
-        <SettingsRow
-          label={messages.gettext('Port')}
-          errorMessage={messages.pgettext(
-            'api-access-methods-view',
-            'Please enter a valid remote server port.',
-          )}>
+        <SettingsRow label={messages.gettext('Port')} errorMessage={getErrorTexts().remotePort}>
           <SettingsNumberInput
             value={remotePort ?? ''}
             placeholder={messages.pgettext('api-access-methods-view', 'Enter port')}

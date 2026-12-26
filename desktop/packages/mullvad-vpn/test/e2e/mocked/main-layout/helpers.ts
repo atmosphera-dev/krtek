@@ -30,9 +30,12 @@ export interface MainState {
   account: Account;
   tunnel: TunnelState;
   wireGuard: WireGuardSetup;
+  lockdownMode?: boolean;
   headline: string;
   subtitle: string;
   mascot: string;
+  // Has a button that lets traffic through again.
+  unblocks?: boolean;
 }
 
 const here: ILocation = {
@@ -217,6 +220,37 @@ export const otherStates: MainState[] = [
     mascot: 'disconnected',
   },
   {
+    name: 'lockdown mode without an account',
+    account: 'logged-out',
+    tunnel: { ...disconnected, lockedDown: true },
+    wireGuard: wireGuardOff,
+    headline: 'Disconnected',
+    subtitle: 'United States, Portland',
+    mascot: 'disconnected',
+    unblocks: true,
+  },
+  {
+    name: 'blocked without an account',
+    account: 'logged-out',
+    tunnel: { state: 'error', details: { cause: ErrorStateCause.isOffline } },
+    wireGuard: wireGuardOff,
+    headline: 'Blocked',
+    subtitle: 'Mullvad',
+    mascot: 'frozen',
+    unblocks: true,
+  },
+  {
+    name: 'lockdown mode with only WireGuard and without an account',
+    account: 'logged-out',
+    tunnel: { ...disconnected, lockedDown: true },
+    wireGuard: wireGuardOn,
+    lockdownMode: true,
+    headline: 'Connected',
+    subtitle: 'WireGuard',
+    mascot: 'wireGuard',
+    unblocks: true,
+  },
+  {
     name: 'traffic might be leaking',
     account: 'logged-in',
     tunnel: {
@@ -341,15 +375,19 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
   const setState = async (state: MainState, deviceName?: string) => {
     await setAccount(state.account, deviceName);
     await util.ipc.tunnel[''].notify(state.tunnel);
-    await setWireGuard(state.wireGuard);
+    await setWireGuard(state.wireGuard, state.lockdownMode);
   };
 
   // Sends what the daemon would send. It keeps the snapshot, so that the fake daemon accepts changes.
-  const setWireGuard = async ({ tunnel, state = { type: 'inactive' } }: WireGuardSetup) => {
+  const setWireGuard = async (
+    { tunnel, state = { type: 'inactive' } }: WireGuardSetup,
+    lockdownMode = false,
+  ) => {
     const { settings, privateNetworks } = await page.evaluate(() => window.ipc.state.get());
     const policy = settings.localNetworkAccess as LocalNetworkAccess;
     await util.ipc.settings[''].notify({
       ...settings,
+      lockdownMode,
       localNetworkAccess: { ...policy, tunnels: tunnel ? [{ ...savedTunnel, ...tunnel }] : [] },
     });
     await util.ipc.privateNetworks[''].notify({

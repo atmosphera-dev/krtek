@@ -13,6 +13,7 @@ import { useApiAccessMethodTest } from '../../../lib/api-access-methods';
 import { Dialog } from '../../../lib/components/dialog';
 import { View } from '../../../lib/components/view';
 import { useHistory } from '../../../lib/history';
+import { useLeaveSaved } from '../../../lib/krtek/editor';
 import { useLastDefinedValue } from '../../../lib/utility-hooks';
 import { useSelector } from '../../../redux/store';
 import { AppNavigationHeader } from '../../app-navigation-header';
@@ -22,6 +23,7 @@ import { NavigationContainer } from '../../NavigationContainer';
 import { NavigationScrollbars } from '../../NavigationScrollbars';
 import {
   NamedProxyForm,
+  NamedProxyFormLeaveQuestion,
   ProxyFormButtons,
   ProxyFormInner,
   ProxyFormNameField,
@@ -45,6 +47,7 @@ export function EditApiAccessView() {
 
 function AccessMethodForm() {
   const { pop } = useHistory();
+  const leaveSaved = useLeaveSaved();
   const { addApiAccessMethod, updateApiAccessMethod } = useAppContext();
   const methods = useSelector((state) => state.settings.apiAccessMethods.custom);
 
@@ -71,10 +74,10 @@ function AccessMethodForm() {
         } else {
           void updateApiAccessMethod({ ...method, id });
         }
-        pop();
+        leaveSaved(pop);
       }
     },
-    [resetTestResult, id, pop, addApiAccessMethod, updateApiAccessMethod],
+    [resetTestResult, id, pop, leaveSaved, addApiAccessMethod, updateApiAccessMethod],
   );
 
   const onSave = useCallback(
@@ -132,20 +135,13 @@ function AccessMethodForm() {
                       <HeaderTitle>{title}</HeaderTitle>
                       <HeaderSubTitle>{subtitle}</HeaderSubTitle>
                     </SettingsHeader>
-                    <ProxyFormNameField
-                      rowProps={{
-                        errorMessage: messages.pgettext(
-                          'api-access-methods-view',
-                          'Please select a name for the access method not already in use.',
-                        ),
-                      }}
-                      inputProps={{ validate: onValidate }}
-                    />
+                    <ProxyFormNameField inputProps={{ validate: onValidate }} />
                     <ProxyFormInner />
                   </View.Container>
                 </View.Content>
               </NavigationScrollbars>
               <ProxyFormButtons />
+              <NamedProxyFormLeaveQuestion initialName={method?.name} />
             </NamedProxyForm>
           )}
 

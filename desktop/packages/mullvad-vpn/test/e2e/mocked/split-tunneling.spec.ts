@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, Locator, test } from '@playwright/test';
+import path from 'path';
 import { Page } from 'playwright';
 
 import { ISplitTunnelingApplication } from '../../../src/shared/application-types';
@@ -23,6 +24,41 @@ const applications: Array<ISplitTunnelingApplication> = [
     deletable: false,
   },
 ];
+
+const waitForAnimations = () =>
+  page.evaluate(async () => {
+    await Promise.allSettled(document.getAnimations().map(({ finished }) => finished));
+  });
+
+// Notes where the element is in every frame until it is stopped.
+const recordTops = async (locator: Locator) => {
+  const recording = await locator.evaluateHandle((element) => {
+    const recording = { frames: 0, tops: new Set<number>(), running: true };
+    const record = () => {
+      recording.frames++;
+      recording.tops.add(Math.round(element.getBoundingClientRect().top));
+      if (recording.running) {
+        requestAnimationFrame(record);
+      }
+    };
+    record();
+    return recording;
+  });
+
+  return () =>
+    recording.evaluate((recording) => {
+      recording.running = false;
+      return { frames: recording.frames, tops: [...recording.tops] };
+    });
+};
+
+// Set CAPTURE_DIR to save pictures.
+const capture = async (name: string) => {
+  if (process.env.CAPTURE_DIR) {
+    await waitForAnimations();
+    await page.screenshot({ path: path.join(process.env.CAPTURE_DIR, `800x640-${name}.png`) });
+  }
+};
 
 const startup = async (postLaunch?: () => Promise<void>) => {
   ({ page, util } = await startMockedApp());
@@ -52,11 +88,45 @@ test.describe('Windows and macOS split tunneling', () => {
     });
   });
 
-  test('List of split applications should not be visible', async () => {
+  test('List of split applications should be empty', async () => {
     const splitList = routes.splitTunnelingSettings.selectors.splitApplicationsList();
     const nonSplitList = routes.splitTunnelingSettings.selectors.nonSplitApplicationsList();
-    await expect(splitList).not.toBeVisible();
+    await expect(splitList).toHaveText('None');
     await expect(nonSplitList).toBeVisible();
+    await capture('split-tunneling-empty');
+  });
+
+  test('Should say that a search found none of the split applications', async () => {
+    const splitList = routes.splitTunnelingSettings.selectors.splitApplicationsList();
+    await routes.splitTunnelingSettings.fillSearchInput('edge');
+    await expect(splitList).toHaveText('No result for edge.');
+    await routes.splitTunnelingSettings.clearSearchInput();
+    await expect(splitList).toHaveText('None');
+  });
+
+  test('Should keep the list of all applications in place when the first one is split', async () => {
+    const splitList = routes.splitTunnelingSettings.selectors.splitApplicationsList();
+    const nonSplitList = routes.splitTunnelingSettings.selectors.nonSplitApplicationsList();
+    const buttons = routes.splitTunnelingSettings.selectors.applicationButtonsInList;
+    // The rows only grow and shrink with animations.
+    await util.setReducedMotion('no-preference');
+    const stopRecording = await recordTops(nonSplitList);
+
+    await util.ipc.splitTunneling[''].notify(applications.slice(1, 2));
+    await expect(buttons(nonSplitList)).toHaveCount(applications.length - 1);
+    await waitForAnimations();
+    await capture('split-tunneling-first');
+
+    await util.ipc.splitTunneling[''].notify([]);
+    await expect(buttons(splitList)).toHaveCount(0);
+    await expect(splitList).toHaveText('None');
+    await waitForAnimations();
+
+    const { frames, tops } = await stopRecording();
+    await util.setReducedMotion('reduce');
+    // Guards against recording nothing.
+    expect(frames).toBeGreaterThan(5);
+    expect(tops).toHaveLength(1);
   });
 
   applications.forEach((application, index, applications) => {

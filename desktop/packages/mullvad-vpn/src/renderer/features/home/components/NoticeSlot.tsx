@@ -16,10 +16,10 @@ import { NotificationSubtitle } from '../../../components/NotificationSubtitle';
 import { colors, krtekType } from '../../../lib/foundations';
 import { useHistory } from '../../../lib/history';
 import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
-import { MaterialIcon } from '../../../lib/krtek';
+import { MaterialIcon, TextButton } from '../../../lib/krtek';
 import { useLeaveRemovedDevice } from '../../mullvad-access';
 import { useWireGuard } from '../../wireguard';
-import { useHomeState } from '../hooks';
+import { NoticeAction, useHomeState, useUnblock } from '../hooks';
 import { getNotice, getTrafficNoteLabel, wireGuardName } from '../utils';
 import { NoticeBox, noticeTextStyles } from './NoticeBox';
 
@@ -45,9 +45,11 @@ const StyledBlockedReason = styled(NotificationSubtitle)(krtekType.text, noteSty
   WebkitLineClamp: 6,
 });
 
-const StyledBlockedAction = styled.div({
+const StyledNoteActions = styled.div({
   display: 'flex',
+  alignItems: 'center',
   justifyContent: 'center',
+  gap: '16px',
   marginTop: '4px',
 });
 
@@ -82,6 +84,7 @@ function Notice() {
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const closeDialog = React.useCallback(() => setIsDialogOpen(false), []);
   const notification = useInAppNotification(closeDialog);
+  const unblock = useUnblock();
 
   const notice = getNotice({
     known,
@@ -103,7 +106,7 @@ function Notice() {
   switch (notice?.type) {
     case 'wireguard-problem':
       return (
-        <NoticeBox icon={blockIcon} title={wireGuardName} titleTestId="title">
+        <NoticeBox icon={blockIcon} title={wireGuardName} titleTestId="title" action={unblock}>
           {notice.text}
         </NoticeBox>
       );
@@ -121,20 +124,47 @@ function Notice() {
             subtitle={notification?.subtitle}
             data-testid="notificationSubTitle"
           />
-          {notificationAction && <StyledBlockedAction>{notificationAction}</StyledBlockedAction>}
+          <NoteActions unblock={unblock}>{notificationAction}</NoteActions>
         </>
       );
     case 'notification':
       return (
         notification && (
-          <NotificationNotice notification={notification} action={notificationAction} />
+          <NotificationNotice
+            notification={notification}
+            sideAction={notificationAction}
+            action={unblock}
+          />
         )
       );
     case 'traffic-note':
-      return <StyledNote data-testid="traffic-note">{getTrafficNoteLabel(notice.note)}</StyledNote>;
+      return (
+        <>
+          <StyledNote data-testid="traffic-note">{getTrafficNoteLabel(notice.note)}</StyledNote>
+          <NoteActions unblock={unblock} />
+        </>
+      );
     case undefined:
       return null;
   }
+}
+
+// The buttons below a note that has no box.
+function NoteActions({ unblock, children }: React.PropsWithChildren<{ unblock?: NoticeAction }>) {
+  if (!unblock && !children) {
+    return null;
+  }
+
+  return (
+    <StyledNoteActions>
+      {children}
+      {unblock && (
+        <TextButton type="button" onClick={unblock.onClick} disabled={unblock.disabled}>
+          {unblock.label}
+        </TextButton>
+      )}
+    </StyledNoteActions>
+  );
 }
 
 function DeviceRemovedNotice({ unblocks }: { unblocks: boolean }) {
@@ -201,19 +231,22 @@ function ConnectingNotice() {
 
 interface NotificationNoticeProps {
   notification: InAppNotification;
-  action: React.ReactNode;
+  sideAction: React.ReactNode;
+  action?: NoticeAction;
 }
 
-function NotificationNotice({ notification, action }: NotificationNoticeProps) {
+function NotificationNotice({ notification, sideAction, action }: NotificationNoticeProps) {
   return (
     <NoticeBox
       icon={<StyledIndicator $type={notification.indicator} data-testid="notificationIndicator" />}
       borderColor={notification.indicator ? indicatorBorders[notification.indicator] : colors.edge}
       title={notification.title}
       titleTestId="notificationTitle"
-      titleMaxLines={2}
+      // With a button there is a line less.
+      titleMaxLines={action ? 1 : 2}
       maxLines={5}
-      sideAction={action}>
+      sideAction={sideAction}
+      action={action}>
       {notification.subtitle && (
         <StyledNotificationText
           subtitle={notification.subtitle}

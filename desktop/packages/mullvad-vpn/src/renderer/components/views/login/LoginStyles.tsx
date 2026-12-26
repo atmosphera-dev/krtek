@@ -126,13 +126,3 @@ export const StyledOr = styled.div(krtekType.text, {
     borderTop: `1px solid ${colors.controlOutline}`,
   },
 });
-
-export const StyledBlockMessage = styled.div({
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '8px',
-  padding: '16px',
-  border: `1px solid ${colors.nosePinkAlpha30}`,
-  borderRadius: krtekRadius.group,
-  backgroundColor: colors.panel,
-});
