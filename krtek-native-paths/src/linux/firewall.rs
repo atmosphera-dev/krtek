@@ -200,10 +200,11 @@ impl Firewall {
         let Some(connection) = connections.find(|one| one.interface == interface) else {
             return Ok(());
         };
-        if networks::still_has(&connection).map_err(Error::Watch)? {
+        let mut is_current = networks::still_has(&connection);
+        if let Ok(true) = is_current {
             self.guard.learn(interface, address);
+            is_current = networks::still_has(&connection);
         }
-        let is_current = networks::still_has(&connection).map_err(Error::Watch);
         if let Ok(true) = is_current {
             return Ok(());
         }
@@ -213,13 +214,14 @@ impl Firewall {
             state.outdated = true;
             self.failed.notify_one();
         }
-        is_current.and(closed)
+        is_current.map_err(Error::Watch).and(closed)
     }
 
     /// Approve the local networks, before anything lets packets through to where that is asked.
     /// Returns whether the kernel guards them.
     fn open_in_kernel(&self, state: &mut State, permissions: &Permissions) -> Result<bool> {
         let is_guarded = self.guard.open(&permissions.local_ranges());
+        let is_guarded = is_guarded.map_err(Error::Guard)?;
         let open = state.permissions.as_ref().map(Permissions::connections);
         let open = open.unwrap_or_default();
         for connection in permissions.connections() {

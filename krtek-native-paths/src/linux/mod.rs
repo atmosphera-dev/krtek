@@ -42,6 +42,8 @@ pub enum Error {
     Firewall(#[source] io::Error),
     #[error("Failed to change the firewall table for local networks")]
     LocalFirewall(#[source] io::Error),
+    #[error("Failed to change what the kernel guards")]
+    Guard(#[source] io::Error),
     #[error("Failed to drop the packets that wait for a hardware address")]
     WaitingPackets(#[source] io::Error),
     #[error("Failed to change what Mullvad's firewall lets through")]

@@ -168,22 +168,22 @@ impl Guard {
     }
 
     /// Let packets for `ranges` through while their connections last, and stop them from then on.
-    /// Returns whether the kernel guards all of them.
-    pub(super) fn open(&self, ranges: &[(Confirmed, IpNetwork)]) -> bool {
+    /// Returns whether the kernel guards all of them. After an error one of them may be blocked.
+    pub(super) fn open(&self, ranges: &[(Confirmed, IpNetwork)]) -> io::Result<bool> {
         let mut state = self.lock();
         let Some(programs) = &mut state.programs else {
-            return ranges.is_empty();
+            return Ok(ranges.is_empty());
         };
         let mut is_guarded = true;
         for (connection, range) in ranges {
             let opened = programs.open(connection, *range);
             if let Err(error) = &opened {
                 log::error!("The kernel does not guard a local network: {error}");
-                programs.give_up(connection.interface, *range);
+                programs.give_up(connection.interface, *range)?;
             }
             is_guarded &= opened.is_ok() && connection.count.is_some();
         }
-        is_guarded
+        Ok(is_guarded)
     }
 
     /// Stop every packet for the ranges of all other connections, at once.
@@ -436,12 +436,11 @@ impl Programs {
     }
 
     /// Leave this range to the firewall. A range that the gate knows without an approval is blocked.
-    fn give_up(&mut self, interface: InterfaceIndex, range: IpNetwork) {
+    fn give_up(&mut self, interface: InterfaceIndex, range: IpNetwork) -> io::Result<()> {
+        self.ranges.remove(range_key(interface, range))?;
         self.guarded
             .retain(|guarded| *guarded != (interface, range));
-        if let Err(error) = self.ranges.remove(range_key(interface, range)) {
-            log::error!("A local network stays blocked: {error}");
-        }
+        Ok(())
     }
 
     fn start_counting(&self, interface: InterfaceIndex, link: InterfaceIndex) -> io::Result<()> {
@@ -688,9 +687,9 @@ mod tests {
         };
         let range = "192.168.7.0/24".parse().unwrap();
         assert!(guard.is_current(&connection));
-        assert!(!guard.open(&[(connection, range)]));
+        assert!(!guard.open(&[(connection, range)]).unwrap());
         connection.count = Some(5);
         assert!(!guard.is_current(&connection));
-        assert!(guard.open(&[]));
+        assert!(guard.open(&[]).unwrap());
     }
 }
