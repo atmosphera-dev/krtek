@@ -20,7 +20,7 @@ use tokio::{
 const REPLY: Duration = Duration::from_secs(5);
 const COOKIE_REPLY_SIZE: usize = 47 + 64;
 const FLOOD_BURST: usize = 600;
-const LOOK_ALIKES: usize = 10_000;
+const LOOKALIKES: usize = 10_000;
 const BURST: usize = 64;
 /// The server's own receiver loses packets that look like handshakes, so a request is repeated.
 const COPIES: usize = 8;
@@ -426,7 +426,7 @@ async fn receive_burst(
 }
 
 /// Let the server send a data packet for each number, and count those which do not arrive.
-async fn lost_look_alikes(
+async fn lost_lookalikes(
     config: &Config,
     capture: &CaptureLease,
     parameters: &AmneziaConfig,
@@ -452,7 +452,7 @@ async fn lost_look_alikes(
 }
 
 /// Handshake packets from the server with a wrong `mac1`, whose header fits a data packet too.
-fn damaged_look_alikes(reference: &Reference) -> Vec<Vec<u8>> {
+fn damaged_lookalikes(reference: &Reference) -> Vec<Vec<u8>> {
     let (parameters, header_key) = reference.parameters();
     let client = reference.client_key.public_key();
     let codec = |own: &PublicKey, peer: &PublicKey| {
@@ -509,7 +509,7 @@ async fn inject(config: &Config, capture: &CaptureLease, datagram: &[u8]) {
 
 /// Data packets that look like handshakes arrive, and damaged handshakes that look like data
 /// packets change nothing.
-async fn look_alikes(
+async fn lookalikes(
     reference: &Reference,
     config: &Config,
     capture: &CaptureLease,
@@ -517,14 +517,14 @@ async fn look_alikes(
 ) {
     let (parameters, _) = reference.parameters();
     let attempt = owner.attempt().unwrap();
-    let lost = lost_look_alikes(config, capture, &parameters, 0..LOOK_ALIKES).await;
-    assert_eq!(lost, 0, "lost data packets of {LOOK_ALIKES}");
-    for datagram in damaged_look_alikes(reference) {
+    let lost = lost_lookalikes(config, capture, &parameters, 0..LOOKALIKES).await;
+    assert_eq!(lost, 0, "lost data packets of {LOOKALIKES}");
+    for datagram in damaged_lookalikes(reference) {
         inject(config, capture, &datagram).await;
     }
     assert_eq!(next_reply(capture, SILENCE).await, None);
-    let more = LOOK_ALIKES..LOOK_ALIKES + 10 * BURST;
-    let lost = lost_look_alikes(config, capture, &parameters, more).await;
+    let more = LOOKALIKES..LOOKALIKES + 10 * BURST;
+    let lost = lost_lookalikes(config, capture, &parameters, more).await;
     assert_eq!(lost, 0, "lost data packets after the damaged handshakes");
     assert!(owner.attempt().unwrap().same_attempt(&attempt));
 }
@@ -583,7 +583,7 @@ async fn direct(reference: &Reference) {
             // The capture shows whether keepalives stop within this time.
             assert_eq!(next_reply(capture, Duration::from_secs(10)).await, None);
         }
-        "15a" | "15b" | "16a" | "16b" => look_alikes(reference, &config, capture, &owner).await,
+        "15a" | "15b" | "16a" | "16b" => lookalikes(reference, &config, capture, &owner).await,
         _ => panic!("not a direct case"),
     }
     wait_for_status(&owner, |_| connected(&owner)).await;
@@ -650,8 +650,13 @@ impl Carrier {
 
     /// Wait until `more` datagrams of the tunnel have left through Mullvad.
     async fn carry_more(&mut self, more: usize) {
-        let target = *self.carried.borrow() + more;
-        tokio::time::timeout(REPLY, self.carried.wait_for(|count| *count >= target))
+        let total = *self.carried.borrow() + more;
+        self.carry_total(total).await;
+    }
+
+    /// Wait until `total` datagrams of the tunnel have left through Mullvad since the start.
+    async fn carry_total(&mut self, total: usize) {
+        tokio::time::timeout(REPLY, self.carried.wait_for(|count| *count >= total))
             .await
             .expect("the tunnel sends nothing")
             .unwrap();
@@ -938,8 +943,8 @@ async fn home_amneziawg_carrier_marks_when_the_tunnel_is_off() {
     started(&owner).await;
     let request = packet(&config, false, 17, b"demand", false, false);
     send(&fixture.capture, &request);
-    // I1, five junk packets and the initiation.
-    carrier.carry_more(7).await;
+    // I1, five junk packets and the initiation. Some can have left before this call.
+    carrier.carry_total(7).await;
     let mut frame = [0; 2048];
     for _ in 0..7 {
         let (_, source) = server.recv_from(&mut frame).await.unwrap();
@@ -956,7 +961,7 @@ async fn home_amneziawg_carrier_marks_when_the_tunnel_is_off() {
 }
 
 #[test]
-fn home_amneziawg_look_alikes_have_the_size_of_a_handshake() {
+fn home_amneziawg_lookalikes_have_the_size_of_a_handshake() {
     let parameters = client_parameters("16a");
     let padding = &parameters.padding;
     let handshakes = [
@@ -975,7 +980,7 @@ fn home_amneziawg_look_alikes_have_the_size_of_a_handshake() {
 }
 
 #[test]
-fn home_amneziawg_damaged_look_alikes_reach_wireguard_as_data() {
+fn home_amneziawg_damaged_lookalikes_reach_wireguard_as_data() {
     for case in ["15a", "15b", "16a", "16b"] {
         let reference = Reference {
             case: case.into(),
@@ -984,7 +989,7 @@ fn home_amneziawg_damaged_look_alikes_reach_wireguard_as_data() {
             server: PrivateKey::new_from_random().public_key(),
             header_key: HeaderProtectionKey::new([0x3c; 32]).unwrap(),
         };
-        for wire in damaged_look_alikes(&reference) {
+        for wire in damaged_lookalikes(&reference) {
             assert_eq!(
                 wire.windows(DAMAGE.len())
                     .filter(|part| *part == DAMAGE)

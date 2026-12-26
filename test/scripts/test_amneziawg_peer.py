@@ -242,7 +242,7 @@ class AmneziaWgPeerTest(unittest.TestCase):
         state = "listen_port=51820\npublic_key=02\nendpoint=10.77.20.1:40123\nerrno=0\n\n"
         self.assertEqual(peer.client_endpoint(state), ("10.77.20.1", 40123))
 
-    def test_look_alikes_need_enough_ambiguous_packets_and_damaged_handshakes(self):
+    def test_lookalikes_need_enough_ambiguous_packets_and_damaged_handshakes(self):
         for case in peer.LOOK_ALIKE_CASES:
             settings = CASES[case]
             plain = server(packet("data", settings))

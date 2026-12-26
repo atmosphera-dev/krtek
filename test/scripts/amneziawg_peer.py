@@ -173,7 +173,7 @@ CASES = {
 STOP_CASES = ("18a", "18b")
 STOPS = 200
 LOOK_ALIKE_CASES = ("15a", "15b", "16a", "16b")
-LOOK_ALIKES = 10000
+LOOKALIKES = 10000
 # The client overwrites part of a handshake with this before it asks for its injection.
 DAMAGE = b"DAMAGED!"
 DAMAGE_OFFSET = 20
@@ -535,16 +535,16 @@ def is_damaged(payload, settings):
     return any(payload[padding + DAMAGE_OFFSET:].startswith(DAMAGE) for padding in settings.s[:2])
 
 
-def check_look_alikes(received, settings):
+def check_lookalikes(received, settings):
     """A receiver that stops at the first kind that fits loses every look-alike."""
     damaged = [i for i, (_, d) in enumerate(received) if is_damaged(d.payload, settings)]
     need(damaged, "no damaged handshake was sent")
     before, after = received[:damaged[0]], received[damaged[-1] + 1:]
-    look_alikes = sum(kind != "data" for kind, _ in before)
-    need(len(before) >= LOOK_ALIKES, f"expected {LOOK_ALIKES} data packets from the server")
-    need(look_alikes >= LOOK_ALIKES // 5, f"only {look_alikes} data packets look like another kind")
+    lookalikes = sum(kind != "data" for kind, _ in before)
+    need(len(before) >= LOOKALIKES, f"expected {LOOKALIKES} data packets from the server")
+    need(lookalikes >= LOOKALIKES // 5, f"only {lookalikes} data packets look like another kind")
     need(after, "the server sent nothing after the damaged handshakes")
-    return f"look_alikes={look_alikes} of {len(before)}, damaged={len(damaged)}, after={len(after)}"
+    return f"lookalikes={lookalikes} of {len(before)}, damaged={len(damaged)}, after={len(after)}"
 
 
 def check(case, datagrams, key):
@@ -575,7 +575,7 @@ def check(case, datagrams, key):
     if case in ("10", "17"):
         check_nested(datagrams, sent, received, settings)
     if case in LOOK_ALIKE_CASES:
-        return check_look_alikes(received, settings)
+        return check_lookalikes(received, settings)
     return " ".join([summary("client", sent), summary("server", received)])
 
 
