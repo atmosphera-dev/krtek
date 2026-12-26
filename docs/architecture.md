@@ -139,7 +139,8 @@ carrier, and the kernel's own count of such changes.
   change access points in their firmware tell the kernel afterwards, which nobody
   can guard.
 - **A crash closes them.** The permission is a mark that a table of its own
-  (`krtek-private-local`) sets, and the kernel removes that table with the process.
+  (`krtek-private-local`) sets, and the kernel removes that table with the process,
+  before it removes the guard (see `Socket` in `local_table.rs`).
 - **DNS stays Mullvad's.** Its firewall opens a local range for everything but
   port 53. Only the DNS forwarder's mark may ask a server there.
 
