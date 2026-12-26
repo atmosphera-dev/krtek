@@ -20,7 +20,7 @@ class HomeQrImageTest {
     private val decoder = HomeQrDecoder()
 
     @Test
-    fun `a series is read from upright and turned pictures`() {
+    fun `ensure a series is read from upright and turned pictures`() {
         for (degrees in listOf(0, 90, -7, 30)) {
             val reads = codes.map { read(draw(it), degrees).orEmpty() }
             assertEquals(codes, reads, "$degrees degrees")

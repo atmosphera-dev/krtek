@@ -11,7 +11,7 @@ class HomeScanTest {
     private val start = HomeTunnelEditor.Import(UUID.randomUUID(), HomeImportMode.Scan)
 
     @Test
-    fun `every step of a scan has its text`() {
+    fun `ensure every step of a scan has its text`() {
         val next = start.copy(scan = HomeScanProgress(2, 5))
         val different = start.copy(scan = HomeScanProgress(1, 3, differentLink = true))
         val complete = start.copy(scan = HomeScanProgress(5, 5), previewLoading = true)
@@ -29,7 +29,7 @@ class HomeScanTest {
     }
 
     @Test
-    fun `sizes that are large enough for a dense code go first`() {
+    fun `ensure sizes that are large enough for a dense code go first`() {
         val small = size(640, 480)
         val square = size(1088, 1088)
         val large = size(1280, 960)

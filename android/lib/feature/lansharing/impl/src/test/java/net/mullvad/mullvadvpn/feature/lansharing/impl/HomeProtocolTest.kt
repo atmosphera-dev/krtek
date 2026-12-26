@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 
 class HomeProtocolTest {
     @Test
-    fun `each protocol has its own name`() {
+    fun `ensure each protocol has its own name`() {
         assertEquals(CommonR.string.wireguard, protocolName(amneziaWg = false))
         assertEquals(R.string.home_tunnel_protocol_amneziawg, protocolName(amneziaWg = true))
     }

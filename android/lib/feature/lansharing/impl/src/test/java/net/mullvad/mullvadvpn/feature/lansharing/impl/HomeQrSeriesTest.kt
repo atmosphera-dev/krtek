@@ -14,7 +14,7 @@ class HomeQrSeriesTest {
     private val series = HomeQrSeries()
 
     @Test
-    fun `every number of parts gives the exact link in any order and with repeats`() {
+    fun `ensure every number of parts gives the exact link in any order and with repeats`() {
         for (count in 1..57) {
             val payload = payload(count * 850 - count, seed = count)
             val codes = amneziaSeries(payload)
@@ -30,7 +30,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `sizes around the end of a part give the exact link`() {
+    fun `ensure sizes around the end of a part give the exact link`() {
         for (size in listOf(1, 2, 849, 850, 851, 1700, 1701, 57 * 850)) {
             val payload = payload(size)
             assertEquals(vpnLink(payload), scan(amneziaSeries(payload)).text)
@@ -38,13 +38,13 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `the largest series fits the import limit`() {
+    fun `ensure the largest series fits the import limit`() {
         val text = scan(amneziaSeries(payload(57 * 850))).text
         assertTrue(text.length <= MAX_HOME_IMPORT_BYTES)
     }
 
     @Test
-    fun `text in a series stays as it is and a link gets its scheme back`() {
+    fun `ensure text in a series stays as it is and a link gets its scheme back`() {
         val key = "AAAA_w-" + "x".repeat(2000)
         assertEquals("vpn://$key", scan(amneziaSeries(key.toByteArray())).text)
         assertEquals("vpn://$key==", scan(amneziaSeries("$key==".toByteArray())).text)
@@ -54,7 +54,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `progress counts each code once`() {
+    fun `ensure progress counts each code once`() {
         val codes = amneziaSeries(payload(2000))
         assertEquals(HomeQrRead.Part(1, 3), series.read(codes[2]))
         assertEquals(HomeQrRead.Part(1, 3), series.read(codes[2]))
@@ -64,7 +64,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `another count starts again and keeps saying so until the next code`() {
+    fun `ensure another count starts again and keeps saying so until the next code`() {
         val other = payload(2000, seed = 2)
         val codes = amneziaSeries(other)
         series.read(amneziaSeries(payload(4000)).first())
@@ -75,7 +75,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `other bytes for a part that was read start again`() {
+    fun `ensure other bytes for a part that was read start again`() {
         val first = amneziaSeries(payload(2000, seed = 1))
         val second = amneziaSeries(payload(2000, seed = 2))
         series.read(first[0])
@@ -89,7 +89,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `a mix that cannot be noticed is still handed over as a link`() {
+    fun `ensure a mix that cannot be noticed is still handed over as a link`() {
         val first = amneziaSeries(payload(1500, seed = 1))
         val second = amneziaSeries(payload(1500, seed = 2))
         val mixed = scan(listOf(first[0], second[1])).text
@@ -99,7 +99,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `malformed parts are damaged and end the series`() {
+    fun `ensure malformed parts are damaged and end the series`() {
         val part = ByteArray(10) { 1 }
         val damaged =
             mapOf(
@@ -127,7 +127,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `other codes are not a series and leave the parts alone`() {
+    fun `ensure other codes are not a series and leave the parts alone`() {
         val codes = amneziaSeries(payload(1500))
         series.read(codes[0])
         val others =
@@ -149,7 +149,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `random text never throws`() {
+    fun `ensure random text never throws`() {
         val random = Random(7)
         val valid = amneziaSeries(payload(2500))
         repeat(20_000) {
@@ -171,7 +171,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `a cleared series starts again`() {
+    fun `ensure a cleared series starts again`() {
         val codes = amneziaSeries(payload(1500))
         series.read(codes[0])
         series.clear()
@@ -181,7 +181,7 @@ class HomeQrSeriesTest {
     }
 
     @Test
-    fun `debug text has no part of the link`() {
+    fun `ensure debug text has no part of the link`() {
         val done = scan(amneziaSeries("vpn://secret".toByteArray()))
         assertEquals("HomeQrRead.Complete(total=1)", done.toString())
     }
