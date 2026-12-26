@@ -120,7 +120,7 @@ pub enum Error {
 }
 
 #[derive(Debug, Parser)]
-#[command(author, version = mullvad_version::VERSION, about, long_about = None)]
+#[command(name = "krtek-setup", version = mullvad_version::VERSION, about, long_about = None)]
 #[command(propagate_version = true)]
 #[command(
     arg_required_else_help = true,
@@ -140,10 +140,10 @@ enum Cli {
         #[arg(required = true)]
         old_version: String,
     },
-    /// Start the Mullvad daemon service
+    /// Start the Krtek daemon service
     #[cfg(target_os = "windows")]
     StartService,
-    /// Manage Mullvad-installed Windows drivers
+    /// Manage Krtek-installed Windows drivers
     #[cfg(target_os = "windows")]
     #[command(subcommand)]
     Driver(DriverCommand),
@@ -152,7 +152,7 @@ enum Cli {
 #[cfg(target_os = "windows")]
 #[derive(Debug, clap::Subcommand)]
 enum DriverCommand {
-    /// Remove a Mullvad-installed Windows driver
+    /// Remove a Krtek-installed Windows driver
     #[command(subcommand)]
     Remove(DriverRemoveCommand),
 }

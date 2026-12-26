@@ -1,0 +1,6 @@
+net.mullvad.mullvadvpn.talpid.ExcludedAppsLocalRulesInstrumentedTest
+net.mullvad.mullvadvpn.talpid.HomeTunnelInstrumentedTest
+net.mullvad.mullvadvpn.talpid.LocalNetworkDeliveryInstrumentedTest
+net.mullvad.mullvadvpn.talpid.LocalNetworkPermissionInstrumentedTest
+net.mullvad.mullvadvpn.talpid.SplitDnsInstrumentedTest
+net.mullvad.mullvadvpn.talpid.SplitDnsPartialInstrumentedTest

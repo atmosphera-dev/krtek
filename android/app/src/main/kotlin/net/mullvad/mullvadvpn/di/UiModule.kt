@@ -78,7 +78,6 @@ import net.mullvad.mullvadvpn.feature.vpnsettings.impl.mtu.MtuDialogViewModel
 import net.mullvad.mullvadvpn.lib.common.constant.BillingTypes
 import net.mullvad.mullvadvpn.lib.common.util.KrtekGitHub
 import net.mullvad.mullvadvpn.lib.grpc.ManagementService
-import net.mullvad.mullvadvpn.lib.model.PackageName
 import net.mullvad.mullvadvpn.lib.model.RelayListType
 import net.mullvad.mullvadvpn.lib.payment.PaymentProvider
 import net.mullvad.mullvadvpn.lib.repository.ApiAccessRepository
@@ -131,6 +130,7 @@ import net.mullvad.mullvadvpn.lib.usecase.inappnotification.InAppNotificationUse
 import net.mullvad.mullvadvpn.lib.usecase.inappnotification.MultihopMigrationNotificationUseCase
 import net.mullvad.mullvadvpn.lib.usecase.inappnotification.NewChangelogNotificationUseCase
 import net.mullvad.mullvadvpn.lib.usecase.inappnotification.NewDeviceNotificationUseCase
+import net.mullvad.mullvadvpn.lib.usecase.inappnotification.RangesUnprotectedNotificationUseCase
 import net.mullvad.mullvadvpn.lib.usecase.inappnotification.TunnelStateNotificationUseCase
 import net.mullvad.mullvadvpn.lib.usecase.inappnotification.VersionNotificationUseCase
 import net.mullvad.mullvadvpn.receiver.AutoStartVpnBootCompletedReceiver
@@ -158,7 +158,6 @@ val uiModule = module {
         ComponentName(androidContext(), AutoStartVpnBootCompletedReceiver::class.java)
     }
 
-    single<PackageName> { PackageName(androidContext().packageName) }
     single<InstallSourceProvider> { AndroidInstallSourceProvider(androidContext()) }
     single<ResolveAppListingUseCase> {
         ResolveAppListingUseCaseImpl(
@@ -204,6 +203,7 @@ val uiModule = module {
     single { HasShowNotificationPromptRepository() }
 
     single { AccountExpiryInAppNotificationUseCase(get()) } bind InAppNotificationUseCase::class
+    single { RangesUnprotectedNotificationUseCase(get()) } bind InAppNotificationUseCase::class
     single { TunnelStateNotificationUseCase(get(), get(), get()) } bind
         InAppNotificationUseCase::class
     single {

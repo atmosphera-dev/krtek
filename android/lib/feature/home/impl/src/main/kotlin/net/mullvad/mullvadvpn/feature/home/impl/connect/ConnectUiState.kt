@@ -54,6 +54,7 @@ data class MainWireGuardState(
     val lockdown: Boolean? = null,
     val network: HomeConditionNetwork? = null,
     val locationMissing: Boolean = false,
+    val unprotected: Boolean = false,
 ) {
     /** Only a tunnel that is on and compares Wi-Fi names is affected by missing access. */
     internal fun withLocationAccess(access: LocationAccess): MainWireGuardState {

@@ -1,11 +1,14 @@
 import styled from 'styled-components';
 
+import { krtekType } from '../../../foundations';
 import { TitleMedium, TitleMediumProps } from '../../text';
 import { useNavigationHeader } from '../NavigationHeaderContext';
 
 export type NavigationHeaderTitleProps = TitleMediumProps;
 
 export const StyledText = styled(TitleMedium)<{ $visible?: boolean }>(({ $visible = true }) => ({
+  ...krtekType.pageTitle,
+  minWidth: 0,
   opacity: $visible ? 1 : 0,
   transition: 'opacity 250ms ease-in-out',
   whiteSpace: 'nowrap',

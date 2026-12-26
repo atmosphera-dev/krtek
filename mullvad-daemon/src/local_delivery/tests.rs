@@ -37,6 +37,9 @@ mod retry;
 #[path = "publication_tests.rs"]
 mod publication;
 
+#[path = "holding_tests.rs"]
+mod holding;
+
 #[test]
 fn runtime_regions_share_one_root_and_local_exhaustion_preserves_control() {
     let pools = DeliveryBuffers::new();
@@ -795,6 +798,7 @@ fn lifecycle_and_availability_cover_every_target_tunnel_rule_and_owner_combinati
                                 assert_eq!(
                                     availability(
                                         supported,
+                                        on && routes,
                                         on,
                                         routes,
                                         target == TargetState::Unsecured && disconnected,
@@ -983,6 +987,9 @@ async fn authority_update_revokes_before_notification_and_preparation_retains_se
 }
 
 struct Control {
+    set_up_block: Mutex<Option<SetUpBlock>>,
+    ranges_waiting: Mutex<Vec<bool>>,
+    set_up_changes: watch::Sender<SetUpChanges>,
     dns: Mutex<Vec<IpAddr>>,
     lockdown: watch::Sender<bool>,
     history: Mutex<Vec<String>>,
@@ -1006,6 +1013,9 @@ struct Control {
 impl Default for Control {
     fn default() -> Self {
         Self {
+            set_up_block: Mutex::new(None),
+            ranges_waiting: Mutex::new(vec![]),
+            set_up_changes: watch::channel(SetUpChanges::default()).0,
             dns: Mutex::new(vec![]),
             lockdown: watch::channel(false).0,
             history: Mutex::new(vec![]),
@@ -1106,6 +1116,15 @@ impl FrontendFactory for FakeFactory {
     }
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         Some(self.0.lockdown.subscribe())
+    }
+    fn set_ranges_waiting(&self, waiting: bool) {
+        self.0.ranges_waiting.lock().unwrap().push(waiting);
+    }
+    fn set_up_block(&self) -> Option<SetUpBlock> {
+        *self.0.set_up_block.lock().unwrap()
+    }
+    fn set_up_changes(&self) -> Option<watch::Receiver<SetUpChanges>> {
+        Some(self.0.set_up_changes.subscribe())
     }
     fn supported(&self) -> bool {
         true
@@ -1759,6 +1778,34 @@ async fn publication_and_failed_owner_retry_are_bounded_by_external_events() {
         .update(&policy(), TargetState::Unsecured, TunnelPhase::Disconnected)
         .await;
     assert!(!runtime.has_owner());
+}
+
+/// The WireGuard ranges are the only ones to hold here: no Local rule exists.
+fn wireguard_only_policy(enabled: bool) -> LocalNetworkAccess {
+    LocalNetworkAccess {
+        home_tunnels: vec![crate::local_network::tests::home_profile(enabled)],
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_failed_set_up_is_reported_with_wireguard_ranges_only() {
+    for enabled in [false, true] {
+        let policy = wireguard_only_policy(enabled);
+        let control = Arc::new(Control::default());
+        let mut runtime = make_runtime(None, control.clone());
+        control.fail_start.store(true, SeqCst);
+        runtime
+            .update(&policy, TargetState::Unsecured, TunnelPhase::Disconnected)
+            .await;
+        assert_eq!(runtime.status().forwarding, ForwardingAvailability::Failed);
+        control.fail_start.store(false, SeqCst);
+        runtime
+            .update(&policy, TargetState::Unsecured, TunnelPhase::Disconnected)
+            .await;
+        assert_eq!(runtime.status().forwarding, ForwardingAvailability::Off);
+        runtime.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]

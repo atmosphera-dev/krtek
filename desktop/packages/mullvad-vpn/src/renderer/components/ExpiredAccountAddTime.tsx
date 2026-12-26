@@ -19,7 +19,6 @@ import { IconBadge } from '../lib/icon-badge';
 import { generateRoutePath } from '../lib/routeHelpers';
 import account from '../redux/account/actions';
 import { useSelector } from '../redux/store';
-import { AppMainHeader } from './app-main-header';
 import { hugeText, tinyText } from './common-styles';
 import CustomScrollbars from './CustomScrollbars';
 import {
@@ -65,7 +64,6 @@ export function VoucherInput() {
 
   return (
     <View backgroundColor="darkBlue">
-      <HeaderBar />
       <StyledCustomScrollbars fillContainer>
         <View.Content>
           <View.Container
@@ -151,7 +149,6 @@ export function TimeAdded(props: ITimeAddedProps) {
 
   return (
     <View backgroundColor="darkBlue">
-      <HeaderBar />
       <StyledCustomScrollbars fillContainer>
         <View.Content>
           <View.Container
@@ -199,7 +196,6 @@ export function SetupFinished() {
 
   return (
     <View backgroundColor="darkBlue">
-      <HeaderBar />
       <StyledCustomScrollbars fillContainer>
         <View.Content>
           <View.Container
@@ -249,21 +245,6 @@ export function SetupFinished() {
         </View.Content>
       </StyledCustomScrollbars>
     </View>
-  );
-}
-
-function HeaderBar() {
-  const isNewAccount = useSelector(
-    (state) => state.account.status.type === 'ok' && state.account.status.method === 'new_account',
-  );
-
-  return (
-    <AppMainHeader
-      variant={isNewAccount ? 'default' : 'basedOnConnectionStatus'}
-      size="basedOnLoginStatus">
-      <AppMainHeader.AccountButton />
-      <AppMainHeader.SettingsButton />
-    </AppMainHeader>
   );
 }
 

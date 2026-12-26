@@ -221,6 +221,8 @@ abstract class MullvadVpnServiceLifecycle : TalpidVpnService() {
         if (intent.isFromSystem()) {
             Logger.i("onBind was from system")
             foregroundNotificationHandler.startForeground()
+        } else {
+            onAppOpened()
         }
 
         // We always need to return a binder. If the system binds to our VPN service, VpnService
@@ -238,6 +240,8 @@ abstract class MullvadVpnServiceLifecycle : TalpidVpnService() {
         if (intent.isFromSystem()) {
             Logger.i("onRebind from system")
             foregroundNotificationHandler.startForeground()
+        } else {
+            onAppOpened()
         }
     }
 

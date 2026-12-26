@@ -7,6 +7,8 @@ import { AppUpgradeAction, appUpgradeActions } from './app-upgrade/actions';
 import { appUpgradeReducer, AppUpgradeReduxState } from './app-upgrade/reducers';
 import connectionActions, { ConnectionAction } from './connection/actions';
 import connectionReducer, { IConnectionReduxState } from './connection/reducers';
+import privateNetworksActions, { PrivateNetworksAction } from './private-networks/actions';
+import privateNetworksReducer, { PrivateNetworksReduxState } from './private-networks/reducers';
 import settingsActions, { SettingsAction } from './settings/actions';
 import settingsReducer, { ISettingsReduxState } from './settings/reducers';
 import { SettingsImportAction } from './settings-import/actions';
@@ -27,6 +29,7 @@ export interface IReduxState {
   version: IVersionReduxState;
   userInterface: IUserInterfaceReduxState;
   settingsImport: SettingsImportReduxState;
+  privateNetworks: PrivateNetworksReduxState;
 }
 
 export type ReduxAction =
@@ -37,7 +40,8 @@ export type ReduxAction =
   | SupportAction
   | VersionAction
   | UserInterfaceAction
-  | SettingsImportAction;
+  | SettingsImportAction
+  | PrivateNetworksAction;
 export type ReduxStore = ReturnType<typeof configureStore>;
 export type ReduxDispatch = Dispatch<ReduxAction>;
 
@@ -51,6 +55,7 @@ export default function configureStore() {
     version: versionReducer,
     userInterface: userInterfaceReducer,
     settingsImport: settingsImportReducer,
+    privateNetworks: privateNetworksReducer,
   };
 
   const rootReducer = combineReducers(reducers);
@@ -67,6 +72,7 @@ function composeEnhancers(): StoreEnhancer {
     ...supportActions,
     ...versionActions,
     ...userInterfaceActions,
+    ...privateNetworksActions,
   };
 
   if (window.env.development) {

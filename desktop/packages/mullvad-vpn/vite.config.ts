@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { startup } from 'vite-plugin-electron';
@@ -52,6 +53,15 @@ const viteConfig = defineConfig({
   },
   resolve: {
     dedupe: ['react', 'react-dom'],
+  },
+  test: {
+    server: {
+      deps: {
+        // The generated files load each other with `require`. Loading them the same way in tests
+        // keeps one copy of every message class, which the client and server check for.
+        external: [/packages[\\/]management-interface[\\/]dist/],
+      },
+    },
   },
   plugins: [
     electron({

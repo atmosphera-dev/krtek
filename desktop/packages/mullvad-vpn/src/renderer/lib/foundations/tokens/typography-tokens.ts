@@ -1,7 +1,10 @@
-export enum FontFamilyTokens {
-  openSans = 'Open Sans',
-  sourceSansPro = '"Source Sans Pro", "Noto Sans Myanmar", "Noto Sans Thai", sans-serif',
-}
+import { krtekFonts } from './krtek-tokens';
+
+export const FontFamilyTokens = {
+  openSans: krtekFonts.body,
+  sourceSansPro: krtekFonts.body,
+  display: krtekFonts.display,
+} as const;
 
 export enum FontWeightTokens {
   regular = 400,

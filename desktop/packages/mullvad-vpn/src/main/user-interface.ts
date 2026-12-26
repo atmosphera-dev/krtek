@@ -5,10 +5,12 @@ import { sprintf } from 'sprintf-js';
 import { promisify } from 'util';
 
 import { connectEnabled, disconnectEnabled, reconnectEnabled } from '../shared/connect-helper';
+import { PRODUCT_NAME } from '../shared/constants';
 import { DisconnectSource, IAccountData, ILocation, TunnelState } from '../shared/daemon-rpc-types';
 import { messages, relayLocations } from '../shared/gettext';
 import log from '../shared/logging';
 import { Scheduler } from '../shared/scheduler';
+import { minWindowSize } from '../shared/window-size';
 import { CommandLineOptions } from './command-line-options';
 import { DaemonRpc } from './daemon-rpc';
 import {
@@ -22,6 +24,7 @@ import { resolveBin } from './proc';
 import { createTray } from './tray';
 import TrayIconController, { TrayIconType } from './tray-icon-controller';
 import WindowController, { WindowControllerDelegate } from './window-controller';
+import { WindowStateStore } from './window-state';
 
 const execAsync = promisify(exec);
 
@@ -41,6 +44,8 @@ export interface UserInterfaceDelegate {
 
 export default class UserInterface implements WindowControllerDelegate {
   private windowController: WindowController;
+
+  private windowState = new WindowStateStore();
 
   private tray: Tray;
   private trayIconController?: TrayIconController;
@@ -69,7 +74,7 @@ export default class UserInterface implements WindowControllerDelegate {
       IpcMainEventChannel.daemon.notifyTryStartEvent?.('start-requested');
 
       try {
-        const SETUP_PATH = `"\\"${resolveBin('mullvad-setup')}\\""`;
+        const SETUP_PATH = `"\\"${resolveBin('setup')}\\""`;
         const SYSTEM_ROOT_PATH = process.env.SYSTEMROOT || process.env.windir || 'C:\\Windows';
         const PWSH_PATH = `${SYSTEM_ROOT_PATH}\\System32\\WindowsPowershell\\v1.0\\powershell.exe`;
 
@@ -93,24 +98,24 @@ export default class UserInterface implements WindowControllerDelegate {
           },
         );
         child.once('error', (error) => {
-          log.error(`"mullvad-setup.exe start-service" failed: ${error.message}`);
+          log.error(`"krtek-setup.exe start-service" failed: ${error.message}`);
           IpcMainEventChannel.daemon.notifyTryStartEvent?.('stopped');
         });
 
         child.once('exit', (code) => {
           if (code !== 0) {
             log.error(
-              `"mullvad-setup.exe start-service" exited unexpectedly with exit code: ${code}`,
+              `"krtek-setup.exe start-service" exited unexpectedly with exit code: ${code}`,
             );
             IpcMainEventChannel.daemon.notifyTryStartEvent?.('stopped');
           } else {
-            log.info('"mullvad-setup.exe start-service" succeeded');
+            log.info('"krtek-setup.exe start-service" succeeded');
             // 'running' is set from onDaemonConnected event handler
           }
         });
       } catch (e) {
         const error = e as Error;
-        log.error(`Failed to run "mullvad-setup.exe start-service". Error: ${error.message}`);
+        log.error(`Failed to run "krtek-setup.exe start-service". Error: ${error.message}`);
         IpcMainEventChannel.daemon.notifyTryStartEvent?.('stopped');
       }
     });
@@ -228,11 +233,13 @@ export default class UserInterface implements WindowControllerDelegate {
       // Remove window close handler that calls `preventDefault` when closed.
       this.windowController.window?.removeListener('close', this.windowCloseHandler);
 
+      // The new window opens where the old one is.
+      this.windowController.saveChangedWindowState();
       const window = this.createWindow();
       changeIpcWebContents(window.webContents);
 
       this.windowController.close();
-      this.windowController = new WindowController(this, window);
+      this.windowController = this.createWindowController(window);
 
       await this.initializeWindow(isLoggedIn, tunnelState);
       this.windowController.show();
@@ -273,14 +280,18 @@ export default class UserInterface implements WindowControllerDelegate {
 
   private createWindow(): BrowserWindow {
     const unpinnedWindow = this.delegate.isUnpinnedWindow();
-    const { width, height } = WindowController.getContentSize(unpinnedWindow);
+    const { width, height } = WindowController.getContentSize(unpinnedWindow, this.windowState);
+    const position = unpinnedWindow ? this.windowState.state.position : undefined;
 
     const options: Electron.BrowserWindowConstructorOptions = {
       useContentSize: true,
       width,
       height,
-      resizable: false,
-      maximizable: false,
+      ...position,
+      minWidth: minWindowSize.width,
+      minHeight: minWindowSize.height,
+      resizable: unpinnedWindow,
+      maximizable: unpinnedWindow,
       fullscreenable: false,
       show: false,
       frame: unpinnedWindow,
@@ -306,7 +317,7 @@ export default class UserInterface implements WindowControllerDelegate {
           closable: unpinnedWindow,
           transparent: !unpinnedWindow,
           hiddenInMissionControl: !unpinnedWindow,
-          backgroundColor: '#192e45', // colorTokens.darkBlue
+          backgroundColor: '#000000', // colorTokens.darkBlue
         });
 
         // make the window visible on all workspaces and prevent the icon from showing in the dock
@@ -357,13 +368,15 @@ export default class UserInterface implements WindowControllerDelegate {
       default:
         return new BrowserWindow({
           ...options,
-          transparent: true,
+          // A transparent window can't be resized on every system.
+          transparent: !unpinnedWindow,
+          backgroundColor: unpinnedWindow ? '#000000' : undefined,
         });
     }
   }
 
   private createWindowController(window: BrowserWindow) {
-    return new WindowController(this, window);
+    return new WindowController(this, window, this.windowState);
   }
 
   private registerWindowListener() {
@@ -482,7 +495,7 @@ export default class UserInterface implements WindowControllerDelegate {
 
     const template: Electron.MenuItemConstructorOptions[] = [
       {
-        label: 'Mullvad VPN',
+        label: PRODUCT_NAME,
         submenu: mullvadVpnSubmenu,
       },
       {
@@ -502,7 +515,7 @@ export default class UserInterface implements WindowControllerDelegate {
   private setLinuxAppMenu() {
     const template: Electron.MenuItemConstructorOptions[] = [
       {
-        label: 'Mullvad VPN',
+        label: PRODUCT_NAME,
         submenu: [{ role: 'quit' }],
       },
     ];
@@ -679,7 +692,7 @@ export default class UserInterface implements WindowControllerDelegate {
       }
     }
 
-    return 'Mullvad VPN';
+    return PRODUCT_NAME;
   }
 
   private createLocationString(location?: ILocation): string | undefined {
@@ -704,7 +717,7 @@ export default class UserInterface implements WindowControllerDelegate {
     const template: Electron.MenuItemConstructorOptions[] = [
       {
         label: sprintf(messages.pgettext('tray-icon-context-menu', 'Open %(mullvadVpn)s'), {
-          mullvadVpn: 'Mullvad VPN',
+          mullvadVpn: PRODUCT_NAME,
         }),
         click: () => this.windowController.show(),
       },

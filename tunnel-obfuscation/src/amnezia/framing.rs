@@ -101,6 +101,38 @@ impl Kind {
     }
 }
 
+/// The header protection of one received packet. Changes nothing if there is no header key.
+pub(super) struct HeaderMask {
+    type_mask: [u8; TYPE_LEN],
+    /// Continues after the type field.
+    cipher: Option<ChaCha20>,
+}
+
+impl HeaderMask {
+    fn new(mut cipher: Option<ChaCha20>) -> Self {
+        let mut type_mask = [0; TYPE_LEN];
+        if let Some(cipher) = &mut cipher {
+            cipher.apply_keystream(&mut type_mask);
+        }
+        Self { type_mask, cipher }
+    }
+
+    fn unmask_type(&self, header: [u8; TYPE_LEN]) -> u32 {
+        u32::from_le_bytes(header) ^ u32::from_le_bytes(self.type_mask)
+    }
+
+    /// `protected` is the whole protected part of a message, starting with its type field.
+    fn unmask(self, protected: &mut [u8]) {
+        let (header, rest) = protected.split_at_mut(TYPE_LEN);
+        for (byte, mask) in header.iter_mut().zip(self.type_mask) {
+            *byte ^= mask;
+        }
+        if let Some(mut cipher) = self.cipher {
+            cipher.apply_keystream(rest);
+        }
+    }
+}
+
 pub(super) struct Framing {
     config: AmneziaConfig,
     header_key: Option<HeaderProtectionKey>,
@@ -147,46 +179,51 @@ impl Framing {
         0
     }
 
-    /// Strip the prefix and any trailer in place without copying the payload.
-    /// The custom type and MACs are still present in the returned body.
-    pub(super) fn unwrap(&self, packet: &mut BytesMut) -> Option<Kind> {
-        let mut cipher = self.header_cipher(packet);
-        let mut mask = [0; TYPE_LEN];
-        if let Some(cipher) = &mut cipher {
-            cipher.apply_keystream(&mut mask);
+    /// Has to be called before the packet is changed: the nonce is at its start.
+    pub(super) fn header_mask(&self, packet: &[u8]) -> HeaderMask {
+        HeaderMask::new(self.header_cipher(packet))
+    }
+
+    /// Whether the length and the header allow `packet` to be of this kind. Header ranges can
+    /// be wide, so a packet of another kind may fit as well.
+    pub(super) fn fits(&self, kind: Kind, packet: &[u8], mask: &HeaderMask) -> bool {
+        let padding = kind.padding(&self.config.padding);
+        if !kind.accepts_len(packet.len(), padding, self.config.random_trailers) {
+            return false;
         }
-        let kind = self.detect(packet, u32::from_le_bytes(mask))?;
+        let header = packet[padding..padding + TYPE_LEN]
+            .try_into()
+            .expect("type field fits");
+        kind.headers(&self.config.headers)
+            .contains(&mask.unmask_type(header))
+    }
+
+    /// The unmasked message of a packet that fits the fixed-size `kind`, without its prefix
+    /// and trailer. `SIZE` is the size of that kind.
+    pub(super) fn copy_message<const SIZE: usize>(&self, kind: Kind, packet: &[u8]) -> [u8; SIZE] {
+        debug_assert_eq!(kind.fixed_size(), Some(SIZE));
+        let padding = kind.padding(&self.config.padding);
+        let mut message: [u8; SIZE] = packet[padding..padding + SIZE]
+            .try_into()
+            .expect("the message fits");
+        self.header_mask(packet).unmask(&mut message);
+        message
+    }
+
+    /// Strip the prefix and any trailer of a packet that fits `kind`, without copying the
+    /// payload. The custom type and MACs are still present in the remaining message.
+    pub(super) fn unwrap(&self, kind: Kind, packet: &mut BytesMut, mask: HeaderMask) {
         packet.advance(kind.padding(&self.config.padding));
         if let Some(len) = kind.fixed_size() {
             packet.truncate(len);
         }
-        if let Some(mut cipher) = cipher {
-            for (byte, mask) in packet[..TYPE_LEN].iter_mut().zip(mask) {
-                *byte ^= mask;
-            }
-            cipher.apply_keystream(&mut packet[TYPE_LEN..kind.protected_len()]);
-        }
-        Some(kind)
+        mask.unmask(&mut packet[..kind.protected_len()]);
     }
 
     fn header_cipher(&self, packet: &[u8]) -> Option<ChaCha20> {
         let key = self.header_key.as_ref()?;
         let nonce: &[u8; NONCE_LEN] = packet.get(..NONCE_LEN)?.try_into().ok()?;
         Some(ChaCha20::new(key.as_bytes().into(), nonce.into()))
-    }
-
-    fn detect(&self, packet: &[u8], mask: u32) -> Option<Kind> {
-        Kind::IN_RECEIVE_ORDER.into_iter().find(|kind| {
-            let padding = kind.padding(&self.config.padding);
-            if !kind.accepts_len(packet.len(), padding, self.config.random_trailers) {
-                return false;
-            }
-            let bytes = packet[padding..padding + TYPE_LEN]
-                .try_into()
-                .expect("type field fits");
-            let header = u32::from_le_bytes(bytes) ^ mask;
-            kind.headers(&self.config.headers).contains(&header)
-        })
     }
 
     /// Signature packets precede junk. Both are generated independently for each initiation.

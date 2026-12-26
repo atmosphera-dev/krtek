@@ -279,7 +279,7 @@ fn format_endpoint(hostname: Option<&str>, endpoint: &Endpoint, verbose: bool) -
 
 fn print_error_state(error_state: &ErrorState) {
     if error_state.block_failure().is_some() {
-        eprintln!("Mullvad daemon failed to setup firewall rules!");
+        eprintln!("Krtek daemon failed to setup firewall rules!");
         eprintln!("Daemon cannot block traffic from flowing, non-local traffic will leak");
     }
 
@@ -293,16 +293,18 @@ fn print_error_state(error_state: &ErrorState) {
         cause @ talpid_types::tunnel::ErrorStateCause::NeedFullDiskPermissions => {
             println!("Blocked: {cause}");
             println!();
-            println!(
-                r#"Enable "Full Disk Access" for "Mullvad VPN" in the macOS system settings:"#
-            );
+            println!(r#"Enable "Full Disk Access" for "Krtek" in the macOS system settings:"#);
             println!(
                 r#"open "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles""#
             );
             println!();
-            println!("Restart the Mullvad daemon for the change to take effect:");
-            println!("launchctl unload -w /Library/LaunchDaemons/net.mullvad.daemon.plist");
-            println!("launchctl load -w /Library/LaunchDaemons/net.mullvad.daemon.plist");
+            println!("Restart the Krtek daemon for the change to take effect:");
+            println!(
+                "launchctl unload -w /Library/LaunchDaemons/io.github.alexindigo.krtek.daemon.plist"
+            );
+            println!(
+                "launchctl load -w /Library/LaunchDaemons/io.github.alexindigo.krtek.daemon.plist"
+            );
         }
         talpid_types::tunnel::ErrorStateCause::AuthFailed(Some(auth_failed)) => {
             println!(

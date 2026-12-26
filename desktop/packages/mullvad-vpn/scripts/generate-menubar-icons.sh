@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-# This script generates the PNG/ICO menubar icons from the SVG files in `/menubar-icons/svg/`.
+# This script generates the PNG/ICO menubar icons from the files in `/menubar-icons/svg/`: Krtek's
+# mole with a small padlock, which shows the state of the connection, in the bottom left corner.
 # Please see /menubar-icons/README.md for more information.
 
 set -eu
@@ -49,7 +50,7 @@ function main() {
     rmdir "$TMP_DIR"
 }
 
-# Generates the placeholder icon is an empty icon which is used as the initial icon on Linux
+# Generates the placeholder icon, the mole without a lock, which is used as the initial icon on Linux
 # until the tunnel state can be determined and the icon can be replaced with another one.
 function generate_placeholder() {
     local icon_name="$1"
@@ -112,14 +113,11 @@ function generate_rectangle() {
     local target_size=$4
     local target_padding=$5
     local notification_width=$6
-    local target_size_no_padding=$((target_size - target_padding * 2))
-    local png_tmp_path="$TMP_DIR/tmp.png"
 
     generate_lock_png "$svg_source_path" "$png_target_path" "$target_size" "$target_padding"
     append_notification_icon "$png_target_path" "$png_notification_target_path" \
         "$notification_width"
 
-    rm "$png_tmp_path"
 }
 
 # Generates pngs both for regular icon and icon with notification symbol, ending up with a square
@@ -131,29 +129,61 @@ function generate_square() {
     local target_size=$4
     local target_padding=$5
     local notification_width=$6
-    local target_size_no_padding=$((target_size - target_padding * 2))
-    local png_tmp_path="$TMP_DIR/tmp.png"
 
     generate_lock_png "$svg_source_path" "$png_target_path" "$target_size" "$target_padding"
     overlay_notification_icon "$png_target_path" "$png_notification_target_path" \
         "$notification_width"
-
-    rm "$png_tmp_path"
 }
 
-# Generates the lock png
+# Generates the mole with the lock on top
 function generate_lock_png() {
     local svg_source_path="$1"
     local png_target_path="$2"
     local target_size=$3
     local target_padding=$4
     local target_size_no_padding=$((target_size - target_padding * 2))
-    local png_tmp_path="$TMP_DIR/tmp.png"
+    local lock_size=$((target_size_no_padding / 2))
+    local gap=$(((target_size + 15) / 16))
+    local lock_path="$TMP_DIR/lock.png"
+    local mole_path="$TMP_DIR/mole.png"
 
-    rsvg-convert -o "$png_tmp_path" -w $target_size_no_padding -h $target_size_no_padding \
-        "$svg_source_path"
-    convert -background transparent "$png_tmp_path" -gravity center \
-        -extent "${target_size}x$target_size" "${COMPRESSION_OPTIONS[@]}" "$png_target_path"
+    rsvg-convert -o "$lock_path" -w "$lock_size" -h "$lock_size" "$svg_source_path"
+    generate_mole_png "$svg_source_path" "$mole_path" "$target_size_no_padding"
+
+    # Cut a gap out of the mole so that the lock stands out, also in the monochrome versions.
+    convert "$mole_path" \
+        \( "$lock_path" -background transparent -gravity SouthWest \
+            -extent "${target_size_no_padding}x$target_size_no_padding" \
+            -channel A -morphology Dilate "Disk:$gap" +channel \) \
+        -compose DstOut -composite \
+        "$lock_path" -gravity SouthWest -compose Over -composite \
+        -background transparent -gravity center -extent "${target_size}x$target_size" \
+        "${COMPRESSION_OPTIONS[@]}" "$png_target_path"
+
+    rm "$lock_path" "$mole_path"
+}
+
+# Generates the mole which matches the lock: in color, or as a black or white silhouette. The face is on the
+# right, away from the lock.
+function generate_mole_png() {
+    local svg_source_path="$1"
+    local png_target_path="$2"
+    local size=$3
+
+    case "$(basename "$svg_source_path")" in
+        black.svg)
+            convert "$SVG_DIR/mole_mono.png" -channel RGB -evaluate set 0 +channel -flop \
+                -trim +repage -background transparent -gravity center \
+                -resize "${size}x$size" -extent "${size}x$size" "$png_target_path";;
+        white.svg)
+            convert "$SVG_DIR/mole_mono.png" -flop \
+                -trim +repage -background transparent -gravity center \
+                -resize "${size}x$size" -extent "${size}x$size" "$png_target_path";;
+        *)
+            # Only the head, the rest is too small to recognize
+            convert "$SVG_DIR/mole.png" -crop 290x290+95+20 +repage \
+                -resize "${size}x$size" "$png_target_path";;
+    esac
 }
 
 # Creates a copy of the icon at $source_path and appends the notification symbol to it

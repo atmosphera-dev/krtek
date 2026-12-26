@@ -14,7 +14,9 @@ import { messages, relayLocations } from '../../../src/shared/gettext';
 import { IGuiSettingsState } from '../../../src/shared/gui-settings-state';
 import { ITranslations, MacOsScrollbarVisibility } from '../../../src/shared/ipc-schema';
 import { ICurrentAppVersionInfo } from '../../../src/shared/ipc-types';
+import { defaultWindowSize, minWindowSize } from '../../../src/shared/window-size';
 import { mockData } from '../mock-data';
+import { FakePrivateNetworks } from './fake-private-networks';
 import { getRelayPartitions } from './mock-relay-selector';
 
 const DEBUG = false;
@@ -35,7 +37,15 @@ class ApplicationMain {
     animateMap: true,
   };
 
-  private settings = getDefaultSettings();
+  private privateNetworks = new FakePrivateNetworks(() => {
+    this.settings = { ...this.settings, localNetworkAccess: this.privateNetworks.policy };
+    IpcMainEventChannel.settings.notify?.(this.settings);
+  });
+
+  private settings = {
+    ...getDefaultSettings(),
+    localNetworkAccess: this.privateNetworks.policy,
+  };
 
   private translations: ITranslations = { locale: this.guiSettings.preferredLocale };
 
@@ -86,9 +96,9 @@ class ApplicationMain {
 
     const window = new BrowserWindow({
       useContentSize: true,
-      width: 320,
-      height: 568,
-      resizable: false,
+      ...defaultWindowSize,
+      minWidth: minWindowSize.width,
+      minHeight: minWindowSize.height,
       maximizable: false,
       fullscreenable: false,
       show: DEBUG,
@@ -147,7 +157,10 @@ class ApplicationMain {
       navigationHistory: undefined,
       scrollPositions: {},
       isMacOs13OrNewer: true,
+      privateNetworks: this.privateNetworks.state,
     }));
+
+    this.privateNetworks.registerIpcListeners();
 
     IpcMainEventChannel.relays.handlePartitionRelays(async (predicate) => {
       const relayPartitions = getRelayPartitions(predicate, mockData.relayList);

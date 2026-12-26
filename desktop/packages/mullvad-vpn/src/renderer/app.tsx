@@ -48,6 +48,7 @@ import log, { ConsoleOutput } from '../shared/logging';
 import { LogLevel } from '../shared/logging-types';
 import { RoutePath } from '../shared/routes';
 import { Scheduler } from '../shared/scheduler';
+import { minWindowSize } from '../shared/window-size';
 import AppRouter from './components/AppRouter';
 import ErrorBoundary from './components/ErrorBoundary';
 import { KeyboardNavigation } from './components/keyboard-navigation';
@@ -62,6 +63,7 @@ import IpcOutput from './lib/logging';
 import accountActions from './redux/account/actions';
 import { appUpgradeActions } from './redux/app-upgrade/actions';
 import connectionActions from './redux/connection/actions';
+import privateNetworksActions from './redux/private-networks/actions';
 import settingsActions from './redux/settings/actions';
 import configureStore from './redux/store';
 import userInterfaceActions from './redux/userinterface/actions';
@@ -106,6 +108,9 @@ if (window.env.development) {
 }
 
 export default class AppRenderer {
+  public privateNetworks = IpcRendererEventChannel.privateNetworks;
+  public tools = IpcRendererEventChannel.tools;
+
   private history: History;
   private reduxStore = configureStore();
   private reduxActions = {
@@ -115,6 +120,7 @@ export default class AppRenderer {
     settings: bindActionCreators(settingsActions, this.reduxStore.dispatch),
     version: bindActionCreators(versionActions, this.reduxStore.dispatch),
     userInterface: bindActionCreators(userInterfaceActions, this.reduxStore.dispatch),
+    privateNetworks: bindActionCreators(privateNetworksActions, this.reduxStore.dispatch),
   };
 
   private location?: Partial<ILocation>;
@@ -155,6 +161,10 @@ export default class AppRenderer {
 
     IpcRendererEventChannel.daemon.listenDaemonAllowed((daemonAllowed) => {
       this.reduxActions.userInterface.setDaemonAllowed(daemonAllowed);
+    });
+
+    IpcRendererEventChannel.daemon.listenMullvadRunning((mullvadRunning) => {
+      this.reduxActions.userInterface.setMullvadRunning(mullvadRunning);
     });
 
     IpcRendererEventChannel.account.listen((newAccountData?: IAccountData) => {
@@ -285,6 +295,10 @@ export default class AppRenderer {
       this.reduxActions.settings.setSplitTunnelingSupported(supported);
     });
 
+    IpcRendererEventChannel.privateNetworks.listen((state) => {
+      this.reduxActions.privateNetworks.updatePrivateNetworkState(state);
+    });
+
     IpcRendererEventChannel.window.listenFocus((focus: boolean) => {
       this.reduxActions.userInterface.setWindowFocused(focus);
     });
@@ -321,6 +335,14 @@ export default class AppRenderer {
 
     if (initialState.daemonAllowed !== undefined) {
       this.reduxActions.userInterface.setDaemonAllowed(initialState.daemonAllowed);
+    }
+
+    if (initialState.privateNetworks) {
+      this.reduxActions.privateNetworks.updatePrivateNetworkState(initialState.privateNetworks);
+    }
+
+    if (initialState.mullvadRunning !== undefined) {
+      this.reduxActions.userInterface.setMullvadRunning(initialState.mullvadRunning);
     }
 
     if (initialState.deviceState) {
@@ -373,14 +395,13 @@ export default class AppRenderer {
       initialState.navigationHistory.lastAction = 'POP';
       this.history = History.fromSavedHistory(initialState.navigationHistory);
     } else {
-      const loginState = this.reduxStore.getState().account.status;
-      const navigationBase = getNavigationBase(this.connectedToDaemon, loginState);
+      const navigationBase = getNavigationBase(this.connectedToDaemon);
       this.history = new History(navigationBase);
     }
 
     if (window.env.e2e) {
       // Make the current location available to the tests if running e2e tests
-      window.e2e = { location: this.history.location.pathname };
+      window.e2e = { ...window.e2e, location: this.history.location.pathname };
     }
   }
 
@@ -566,18 +587,25 @@ export default class AppRenderer {
     this.loginState = 'none';
   };
 
-  public logout = async (source: LogoutSource) => {
+  // Returns whether the account is logged out now.
+  public logout = async (source: LogoutSource): Promise<boolean> => {
     try {
       await IpcRendererEventChannel.account.logout(source);
+      return true;
     } catch (e) {
       const error = e as Error;
       log.info('Failed to logout: ', error.message);
+      return false;
     }
   };
 
-  public leaveRevokedDevice = async () => {
-    await this.logout('gui-device-revoked');
-    await this.disconnectTunnel('gui-device-revoked');
+  // Returns whether the old session has ended. Traffic stays blocked as long as it hasn't.
+  public leaveRevokedDevice = async (): Promise<boolean> => {
+    const loggedOut = await this.logout('gui-device-revoked');
+    if (loggedOut) {
+      await this.disconnectTunnel('gui-device-revoked');
+    }
+    return loggedOut;
   };
 
   public createNewAccount = async () => {
@@ -727,14 +755,6 @@ export default class AppRenderer {
     }
   };
 
-  public async sendProblemReport(
-    email: string,
-    message: string,
-    savedReportId: string,
-  ): Promise<void> {
-    await IpcRendererEventChannel.problemReport.sendReport({ email, message, savedReportId });
-  }
-
   public getPreferredLocaleList(): IPreferredLocaleDescriptor[] {
     return [
       {
@@ -810,17 +830,16 @@ export default class AppRenderer {
     }
   }
 
-  // Make sure that the content height is correct and log if it isn't. This is mostly for debugging
-  // purposes since there's a bug in Electron that causes the app height to be another value than
-  // the one we have set.
+  // Log if the content is smaller than the smallest window. This is mostly for debugging purposes
+  // since there's a bug in Electron that causes the app height to be another value than the one we
+  // have set.
   // https://github.com/electron/electron/issues/28777
   private checkContentHeight(resize: boolean): void {
-    const expectedContentHeight = 568;
     const contentHeight = window.innerHeight;
-    if (contentHeight !== expectedContentHeight) {
+    if (contentHeight < minWindowSize.height) {
       log.verbose(
         resize ? 'Resize:' : 'Initial:',
-        `Wrong content height: ${contentHeight}, expected ${expectedContentHeight}`,
+        `Wrong content height: ${contentHeight}, expected at least ${minWindowSize.height}`,
       );
     }
   }
@@ -924,6 +943,8 @@ export default class AppRenderer {
     reduxSettings.updateRecents(newSettings.recents);
 
     this.setReduxRelaySettings(newSettings.relaySettings);
+
+    this.reduxActions.privateNetworks.updateLocalNetworkAccess(newSettings.localNetworkAccess);
 
     void this.updateRelayLocationsFiltered();
   }

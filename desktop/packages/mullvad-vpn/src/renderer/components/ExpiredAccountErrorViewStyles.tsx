@@ -1,12 +1,12 @@
 import styled from 'styled-components';
 
-import { colors } from '../lib/foundations';
+import { colors, FontFamilies } from '../lib/foundations';
 import AccountNumberLabel from './AccountNumberLabel';
 import { hugeText, tinyText } from './common-styles';
 import CustomScrollbars from './CustomScrollbars';
 
 export const StyledAccountNumberLabel = styled(AccountNumberLabel)({
-  fontFamily: 'Open Sans',
+  fontFamily: FontFamilies.openSans,
   lineHeight: '20px',
   fontSize: '20px',
   fontWeight: 700,
