@@ -779,3 +779,18 @@ fn a_plan_that_fails_on_the_way_permits_nothing() {
         assert!(permits_tunnel());
     });
 }
+
+/// Another firewall is reloaded between `restrict` and the first `apply`.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_restriction_is_put_back_without_a_plan() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths.restrict(&plan(1).blocked()).unwrap();
+        let right = sh(&format!("nft list {TABLE}"));
+        for command in ["nft flush ruleset", "nft delete table inet krtek-private"] {
+            sh(command);
+            wait_for(command, || sh("nft list ruleset") == right).await;
+        }
+    });
+}

@@ -122,6 +122,16 @@ impl Firewall {
         self.open_in_mullvad(&mut state, openings)
     }
 
+    /// There should be a table.
+    pub fn has_table(&self) -> bool {
+        self.lock().permissions.is_some()
+    }
+
+    /// Somebody else changed it.
+    pub fn mark_outdated(&self) {
+        self.lock().outdated = true;
+    }
+
     pub fn is_outdated(&self) -> bool {
         self.lock().outdated
     }

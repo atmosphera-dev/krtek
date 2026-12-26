@@ -60,7 +60,7 @@ pub struct Worker {
     changes: MessageReceiver<(NetlinkMessage<RouteNetlinkMessage>, SocketAddr)>,
     table_changes: Watcher,
     target: Target,
-    /// Whether every step for the plan worked, and nobody has touched the firewall table since.
+    /// Whether every step for the plan worked.
     complete: bool,
     /// The tunnel's interface as it was when the routes were last looked at.
     interface: Option<Interface>,
@@ -129,22 +129,19 @@ impl Worker {
     }
 
     /// The rules in the table are not compared with the wanted ones. Whoever else touches it, it
-    /// is written again.
+    /// is written again. That is also so for a restriction whose plan is still to come.
     fn table_changed(&mut self, ports: std::io::Result<Vec<u32>>) {
-        let Target::Plan(SystemPlan { revision, .. }) = self.target else {
-            return;
-        };
         let foreign = match ports {
             Ok(ports) => self.firewall.is_foreign(&ports),
             Err(error) => {
                 log::warn!("Changes to the firewall may have been missed: {error}");
-                true
+                self.firewall.has_table()
             }
         };
         if foreign {
             log::warn!("The private paths' firewall table was changed by another program");
-            self.complete = false;
-            self.report_problem(revision, None);
+            self.firewall.mark_outdated();
+            self.report_problem(self.firewall.revision(), None);
             self.check_soon();
         }
     }
@@ -333,6 +330,8 @@ impl Worker {
             // A later plan that is kept here already is not affected.
             if matches!(self.target, Target::Removal(_)) {
                 self.target = Target::Any;
+                // What ended it may have failed as well.
+                self.next_check = Instant::now() + RETRY_PAUSE;
             }
             return Err(Error::Superseded);
         }
