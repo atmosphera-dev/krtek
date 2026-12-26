@@ -14,9 +14,11 @@ import { Note } from '../../../lib/krtek';
 import { generateRoutePath } from '../../../lib/routeHelpers';
 
 /** Old settings can be turned on without a connection. Only a new rule repairs them, in two steps. */
-type Repair =
-  | { step: 'rule'; rule?: LocalRule; draft?: SplitDnsDraft }
-  | { step: 'split-dns'; rule: LocalRule; draft?: SplitDnsDraft };
+type Repair = {
+  /** The settings when the repair started. Both steps compare with these to find a conflict. */
+  opened: LocalNetworkAccess;
+  draft?: SplitDnsDraft;
+} & ({ step: 'rule'; rule?: LocalRule } | { step: 'split-dns'; rule: LocalRule });
 
 export function SplitDnsView() {
   const history = useHistory();
@@ -26,19 +28,19 @@ export function SplitDnsView() {
   const [repair, setRepair] = React.useState<Repair>();
 
   const addRule = React.useCallback(() => {
-    if (needsRepair) {
-      setRepair({ step: 'rule' });
+    if (needsRepair && policy) {
+      setRepair({ step: 'rule', opened: policy });
     } else {
       history.push(generateRoutePath(RoutePath.localNetworkRule, {}));
     }
-  }, [needsRepair, history]);
+  }, [needsRepair, policy, history]);
   const stopRepair = React.useCallback(() => setRepair(undefined), []);
   const stageRule = React.useCallback(
-    (rule: LocalRule) => setRepair((repair) => ({ step: 'split-dns', rule, draft: repair?.draft })),
+    (rule: LocalRule) => setRepair((repair) => repair && { ...repair, step: 'split-dns', rule }),
     [],
   );
   const editStagedRule = React.useCallback(
-    (draft: SplitDnsDraft) => setRepair((repair) => ({ step: 'rule', rule: repair?.rule, draft })),
+    (draft: SplitDnsDraft) => setRepair((repair) => repair && { ...repair, step: 'rule', draft }),
     [],
   );
 
@@ -54,10 +56,10 @@ export function SplitDnsView() {
         onClose={stopRepair}
       />
     );
-  } else if (repair && policy) {
+  } else if (repair) {
     return (
       <SplitDnsEditorPage
-        opened={policy}
+        opened={repair.opened}
         stagedRule={repair.rule}
         draft={repair.draft}
         onEditStagedRule={editStagedRule}

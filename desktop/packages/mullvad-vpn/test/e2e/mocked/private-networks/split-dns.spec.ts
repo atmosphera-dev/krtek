@@ -245,6 +245,28 @@ test.describe('Split DNS', () => {
     expect((await helpers.readPolicy()).rules).toHaveLength(1);
   });
 
+  test('Should not replace split DNS that changed during the repair', async () => {
+    const broken = { ...splitDns, tunnel: undefined, path: 'local' as const };
+    await helpers.changePolicy({ splitDns: broken });
+    await helpers.open(RoutePath.splitDns);
+    await button('Add local network rule').click();
+    await field('Local range').fill('192.168.1.0/24');
+    await button('Next').click();
+    await field('Domain').fill('lan');
+    // A server outside of the rule offers the way back to it.
+    await field('DNS server IP').fill('10.20.0.1');
+    await button('Edit local rules').click();
+    const changed = { ...broken, suffixes: ['other.arpa.'] };
+    await helpers.changePolicy({ splitDns: changed });
+    await field('Local range').fill('10.20.0.0/24');
+    await button('Next').click();
+    await expect(field('Domain')).toHaveValue('lan');
+
+    await button('Save').click();
+    await expect(page.getByRole('alert')).toContainText('changed');
+    expect(await helpers.readPolicy()).toMatchObject({ splitDns: changed, rules: [] });
+  });
+
   test('Should fit in the smallest window', async () => {
     await helpers.setWindowSize(minWindowSize);
     await openSummary();
