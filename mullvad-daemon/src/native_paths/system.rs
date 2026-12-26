@@ -37,7 +37,7 @@ const LONGEST_PREPARATION: Duration = Duration::from_secs(2);
 pub struct LinuxPaths {
     shared: Arc<Shared>,
     worker: Option<JoinHandle<()>>,
-    observers: [JoinHandle<()>; 2],
+    observers: Vec<JoinHandle<()>>,
 }
 
 pub struct Shared {
@@ -66,7 +66,11 @@ struct State {
     /// Of the engine that runs. Its packets may leave.
     link: Option<HomeLink>,
     engine: Engine,
+    /// No tunnel may run any more.
     stopped: bool,
+    /// The system stays as it is, whatever is still seen or decided. Whoever is late would
+    /// otherwise put blocks back that have been removed.
+    closed: bool,
 }
 
 /// The engine for a generation of the tunnel, which is the only one that is not joined yet.
@@ -105,6 +109,9 @@ impl State {
 
     /// Returns whether the system has to do anything else than before.
     fn decide(&mut self) -> bool {
+        if self.closed {
+            return false;
+        }
         let revision = self.system.revision + 1;
         let next = system_plan(revision, &self.plan, self.link.as_ref(), &self.mullvad);
         let same = SystemPlan {
@@ -148,6 +155,7 @@ impl LinuxPaths {
                 link: None,
                 engine: Engine::None,
                 stopped: false,
+                closed: false,
             }),
             vault,
             hooks,
@@ -160,7 +168,7 @@ impl LinuxPaths {
         });
         Ok(Self {
             worker: Some(tokio::spawn(shared.clone().replace_engines())),
-            observers: [
+            observers: vec![
                 tokio::spawn(shared.clone().follow_mullvad()),
                 tokio::spawn(shared.clone().publish_changes()),
             ],
@@ -196,7 +204,8 @@ impl LinuxPaths {
         self.shared.restrict_to_state(&mut state);
     }
 
-    /// Stop the tunnel and wait until it is gone. Its ranges stay blocked.
+    /// Stop the tunnel and wait until it is gone. Its ranges stay blocked, and nothing changes
+    /// that any more.
     pub async fn close(&mut self) {
         {
             let mut state = self.shared.lock();
@@ -210,7 +219,13 @@ impl LinuxPaths {
         {
             log::error!("The owner of the WireGuard tunnel failed: {error}");
         }
+        // They end only when they are told to: they hold what they wait for themselves.
+        for observer in self.observers.drain(..) {
+            observer.abort();
+            let _ = observer.await;
+        }
         self.shared.settle_and_report().await;
+        self.shared.lock().closed = true;
     }
 }
 
@@ -234,6 +249,8 @@ impl PrivatePaths for LinuxPaths {
 
     async fn shutdown(&mut self) -> io::Result<()> {
         self.close().await;
+        // Someone who was not told in time may still be settling. After that nobody does.
+        let _last = self.shared.settling.lock().await;
         self.shared.system.clear().await.map_err(io::Error::other)
     }
 }
@@ -330,7 +347,13 @@ impl Shared {
     async fn settle(&self) -> Result<(), Error> {
         let _only_one = self.settling.lock().await;
         loop {
-            let plan = self.lock().system.clone();
+            let plan = {
+                let state = self.lock();
+                if state.closed {
+                    return Ok(());
+                }
+                state.system.clone()
+            };
             let revision = plan.revision;
             match self.system.apply(plan).await {
                 Err(Error::Superseded) if self.lock().system.revision != revision => (),
@@ -555,6 +578,13 @@ fn first_revision() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        native_paths::{
+            fixtures::{home_policy, parameters},
+            policy::Policy,
+        },
+        settings::file_vault::FileVault,
+    };
 
     #[test]
     fn only_the_wanted_revision_is_active() {
@@ -576,6 +606,106 @@ mod tests {
         ] {
             assert_eq!(applied(&status, 3), expected, "{status:?}");
         }
+    }
+
+    /// With its ranges blocked, and no tunnel started.
+    async fn blocked_paths() -> LinuxPaths {
+        // Nothing reads or writes a key here.
+        let vault = Arc::new(FileVault::new(std::env::temp_dir()));
+        let plan = Policy::new(&home_policy(&["10.0.0.0/8", "198.51.100.0/24"])).plan();
+        let paths = LinuxPaths::new(plan.clone(), vault).unwrap();
+        paths.restrict(&plan);
+        paths.block().await;
+        assert!(left().contains("krtek-private"), "{}", left());
+        paths
+    }
+
+    fn connection(generation: u64) -> MullvadConnection {
+        MullvadConnection {
+            generation,
+            tunnel: talpid_tunnel::TunnelMetadata {
+                interface: "wg0-mullvad".into(),
+                dummy_dns: None,
+                ips: vec!["10.64.0.2".parse().unwrap()],
+                ipv4_gateway: "10.64.0.1".parse().unwrap(),
+                ipv6_gateway: None,
+            },
+            dns_servers: vec![],
+        }
+    }
+
+    fn sh(command: &str) -> String {
+        let done = std::process::Command::new("sh")
+            .args(["-c", command])
+            .output()
+            .unwrap();
+        String::from_utf8(done.stdout).unwrap()
+    }
+
+    /// What of the private paths is on the system.
+    fn left() -> String {
+        sh("nft list tables; ip rule | grep 27506; ip route show table 27506")
+    }
+
+    /// In a network namespace of its own, which belongs to this thread.
+    fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce() -> F) {
+        nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(test());
+    }
+
+    /// Everyone who holds the shared part can be late: the observer of Mullvad's connection, the
+    /// listener of the settings and Mullvad's preparation.
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn nobody_who_is_late_puts_blocks_back_after_the_removal() {
+        in_namespace(async || {
+            let mut paths = blocked_paths().await;
+            paths.shutdown().await.unwrap();
+            assert_eq!(left(), "");
+            assert!(paths.observers.is_empty(), "an observer is still running");
+
+            let shared = paths.shared();
+            let saved = Policy::new(&home_policy(&["10.0.0.0/8"]));
+            saved.commit(&home_policy(&["192.168.50.0/24"]), |plan| {
+                shared.restrict(plan);
+            });
+            assert_eq!(left(), "", "after a change of the settings");
+            shared.mullvad_changed(Some(connection(1))).await;
+            assert_eq!(left(), "", "after a connection");
+            shared.mullvad_changed(None).await;
+            assert_eq!(left(), "", "after a withdrawal");
+            shared.prepare_mullvad(&parameters()).await;
+            assert_eq!(left(), "", "after a preparation");
+            paths.observe_phase(TunnelPhase::Connecting);
+            shared.settle().await.unwrap();
+            assert_eq!(left(), "", "after settling");
+        });
+    }
+
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn changes_during_the_removal_leave_nothing_behind() {
+        in_namespace(async || {
+            for _ in 0..10 {
+                let mut paths = blocked_paths().await;
+                let shared = paths.shared();
+                let changes = tokio::spawn(async move {
+                    for generation in 1..10 {
+                        shared.mullvad_changed(Some(connection(generation))).await;
+                        shared.prepare_mullvad(&parameters()).await;
+                        shared.mullvad_changed(None).await;
+                    }
+                });
+                tokio::task::yield_now().await;
+                paths.shutdown().await.unwrap();
+                changes.await.unwrap();
+                assert_eq!(left(), "");
+            }
+        });
     }
 
     #[test]
