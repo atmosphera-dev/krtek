@@ -236,6 +236,74 @@ async fn android_settings_that_explain_the_loss_end_the_pause() {
     runtime.shutdown().await.unwrap();
 }
 
+/// Held, but after so many losses that the next pause is the longest.
+async fn hold_after_many_losses(
+    policy: &LocalNetworkAccess,
+) -> (Arc<Control>, LocalNetworkRuntime<FakeFactory>) {
+    let (control, mut runtime) = hold(policy).await;
+    for loss in 0..5 {
+        take_away(&control);
+        run(&mut runtime, policy, Duration::from_secs(61)).await;
+        assert_eq!(control.starts.load(SeqCst), loss + 2);
+    }
+    (control, runtime)
+}
+
+#[tokio::test(start_paused = true)]
+async fn android_settings_can_explain_the_loss_before_it_is_noticed() {
+    let policy = policy();
+    for age in [1, 10] {
+        let (control, mut runtime) = hold_after_many_losses(&policy).await;
+        control.set_up_changes.send_modify(|c| c.explained += 1);
+        run(&mut runtime, &policy, Duration::from_secs(age)).await;
+        take_away(&control);
+        run(&mut runtime, &policy, Duration::from_secs(1)).await;
+        let starts = if age == 1 { 7 } else { 6 };
+        assert_eq!(control.starts.load(SeqCst), starts, "after {age} s");
+
+        // One hint, one attempt: the next loss waits.
+        run(&mut runtime, &policy, Duration::from_secs(61)).await;
+        take_away(&control);
+        run(&mut runtime, &policy, PAUSE).await;
+        assert_eq!(control.starts.load(SeqCst), 7);
+        runtime.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn android_settings_changed_during_a_set_up_that_fails_grant_another() {
+    let policy = policy();
+    let (control, mut runtime) = hold_after_many_losses(&policy).await;
+    take_away(&control);
+    control.hold_ready.store(true, SeqCst);
+    run(&mut runtime, &policy, Duration::from_secs(61)).await;
+    assert_eq!(control.starts.load(SeqCst), 7);
+    control.set_up_changes.send_modify(|c| c.explained += 1);
+    run(&mut runtime, &policy, Duration::from_secs(10)).await;
+    assert_eq!(control.starts.load(SeqCst), 7, "one attempt at a time");
+    control.fail_ready.store(true, SeqCst);
+    control.hold_ready.store(false, SeqCst);
+    run(&mut runtime, &policy, Duration::from_secs(30)).await;
+    assert_eq!(control.starts.load(SeqCst), 8, "at once, but only once");
+    runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hint_from_the_time_with_mullvad_does_not_look_new_later() {
+    let policy = policy();
+    let mullvad = (TargetState::Secured, TunnelPhase::Connecting);
+    let (control, mut runtime) = hold_after_many_losses(&policy).await;
+    runtime.update(&policy, mullvad.0, mullvad.1).await;
+    control.set_up_changes.send_modify(|c| c.explained += 1);
+    run_with(&mut runtime, &policy, mullvad, Duration::from_secs(20)).await;
+    runtime.update(&policy, OFF.0, OFF.1).await;
+    let starts = control.starts.load(SeqCst);
+    take_away(&control);
+    run(&mut runtime, &policy, PAUSE / 2).await;
+    assert_eq!(control.starts.load(SeqCst), starts);
+    runtime.shutdown().await.unwrap();
+}
+
 #[tokio::test(start_paused = true)]
 async fn nothing_is_set_up_after_switching_off_or_shutting_down_while_waiting() {
     for shut_down in [false, true] {

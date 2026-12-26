@@ -7,16 +7,25 @@ const FIRST_PAUSE: Duration = Duration::from_secs(4);
 const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 /// Held this long, the next loss is a new story.
 const SETTLED: Duration = Duration::from_secs(5 * 60);
+/// An explanation from Android's settings can arrive before the loss it explains:
+/// Android takes up to two seconds to confirm a loss, and a slow phone longer.
+const EXPLAINS: Duration = Duration::from_secs(4);
 
 /// When to set the interface up again after it was lost.
 ///
 /// A loss is not a failed configuration: it grants new attempts, but never
-/// without a pause between them.
+/// without a pause between them. Hints do not depend on whether they arrive before
+/// or after the loss or failure that they concern.
 #[derive(Debug, Default)]
 pub struct Recovery {
     pauses: u32,
     held_since: Option<Instant>,
     waiting: Option<Waiting>,
+    attempt_since: Option<Instant>,
+    /// An explanation that no loss or attempt has used yet.
+    explained_at: Option<Instant>,
+    /// Something changed after the attempt began, so it may not have helped yet.
+    changed: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -28,6 +37,8 @@ struct Waiting {
 
 impl Recovery {
     pub fn held(&mut self, now: Instant) {
+        self.attempt_since = None;
+        self.changed = false;
         if self.waiting.take().is_some() || self.held_since.is_none() {
             self.held_since = Some(now);
         }
@@ -45,37 +56,63 @@ impl Recovery {
         {
             self.pauses = 0;
         }
-        self.wait(now, None);
+        let next = now + pause(self.pauses);
+        self.wait(now, next);
     }
 
     /// An attempt did not bring the interface back, or could not be made.
     pub fn failed(&mut self, now: Instant) {
         self.held_since = None;
-        self.wait(now, Some(now));
+        // An attempt changes networks itself, so a change never skips the first pause.
+        self.wait(now, now + FIRST_PAUSE);
     }
 
-    fn wait(&mut self, now: Instant, vacant_until: Option<Instant>) {
-        let next = now + pause(self.pauses);
-        self.pauses = self.pauses.saturating_add(1);
+    fn wait(&mut self, now: Instant, vacant_until: Instant) {
         self.waiting = Some(Waiting {
-            next,
-            vacant_until: vacant_until.unwrap_or(next),
+            next: now + pause(self.pauses),
+            vacant_until,
         });
+        self.pauses = self.pauses.saturating_add(1);
+        let attempt = self.attempt_since.take();
+        if std::mem::take(&mut self.changed) {
+            self.changed(now);
+        }
+        if self.explained_at.take().is_some_and(|at| {
+            now.duration_since(at) <= EXPLAINS || attempt.is_some_and(|began| at > began)
+        }) {
+            self.try_now(now);
+        }
     }
 
     /// The attempt is under way. Its result is reported with `held` or `failed`.
-    pub fn attempt(&mut self) {
+    pub fn attempt(&mut self, now: Instant) {
         self.waiting = None;
+        self.attempt_since = Some(now);
+        self.changed = false;
+        if self.held_since.is_none() {
+            // This attempt is what the explanation asked for.
+            self.explained_at = None;
+        }
     }
 
     /// Something changed that can help, without saying who has the VPN.
     pub fn changed(&mut self, now: Instant) {
-        if let Some(waiting) = &mut self.waiting {
-            waiting.next = waiting.next.min(waiting.vacant_until.max(now));
+        match &mut self.waiting {
+            Some(waiting) => waiting.next = waiting.next.min(waiting.vacant_until.max(now)),
+            None => self.changed = self.attempt_since.is_some(),
         }
     }
 
-    /// The user is in this app, or Android's settings explain the loss.
+    /// Android's settings explain a loss: this one, or one not noticed yet.
+    pub fn explained(&mut self, now: Instant) {
+        if self.waiting.is_some() {
+            self.try_now(now);
+        } else {
+            self.explained_at = Some(now);
+        }
+    }
+
+    /// The user is in this app, or the permission is back.
     pub fn try_now(&mut self, now: Instant) {
         if let Some(waiting) = &mut self.waiting {
             waiting.next = now;
@@ -97,6 +134,8 @@ impl Recovery {
     pub fn stop(&mut self) {
         self.waiting = None;
         self.held_since = None;
+        self.attempt_since = None;
+        self.changed = false;
     }
 
     pub fn waiting(&self) -> bool {
@@ -132,7 +171,7 @@ mod tests {
                 assert!(!recovery.due(next - SECOND) || pause == 0);
                 assert!(recovery.due(next));
                 *now = next;
-                recovery.attempt();
+                recovery.attempt(*now);
                 assert_eq!(recovery.next(), None, "one attempt at a time");
                 recovery.failed(*now);
                 pause
@@ -171,7 +210,7 @@ mod tests {
         let mut recovery = Recovery::default();
         recovery.held(start);
         recovery.lost(start);
-        recovery.attempt();
+        recovery.attempt(start + 4 * SECOND);
         recovery.held(start + 4 * SECOND);
         // Reports that nothing changed must not make it look newly held.
         recovery.held(start + 9 * SECOND);
@@ -212,11 +251,153 @@ mod tests {
         recovery.lost(now);
         pauses(&mut recovery, &mut now, 5);
         recovery.changed(now + SECOND);
-        assert!(recovery.due(now + SECOND));
+        assert_eq!(recovery.next(), Some(now + FIRST_PAUSE));
+        recovery.changed(now + 9 * SECOND);
+        assert!(recovery.due(now + 9 * SECOND));
         recovery.vacated(now);
         assert_eq!(recovery.next(), Some(now + FIRST_PAUSE));
         recovery.changed(now + SECOND);
         assert_eq!(recovery.next(), Some(now + FIRST_PAUSE));
+    }
+
+    /// Held for a moment, after so many losses that the next pause is the longest.
+    fn held_after_many_losses(now: Instant) -> Recovery {
+        let mut recovery = Recovery::default();
+        for second in 0..5 {
+            recovery.held(now + second * SECOND);
+            recovery.lost(now + second * SECOND);
+        }
+        recovery.held(now + 5 * SECOND);
+        recovery
+    }
+
+    #[test]
+    fn an_explanation_counts_for_a_loss_in_either_order() {
+        let start = Instant::now();
+        let now = start + 10 * SECOND;
+        for (hint, loss) in [(3, 0), (0, 0), (0, 1), (0, 4)] {
+            let (hint, loss) = (now + hint * SECOND, now + loss * SECOND);
+            let mut recovery = held_after_many_losses(start);
+            if hint < loss {
+                recovery.explained(hint);
+                // Reports that it is still held change nothing.
+                recovery.held(hint);
+                assert!(!recovery.waiting(), "an explanation is not a loss");
+                recovery.lost(loss);
+            } else {
+                recovery.lost(loss);
+                recovery.explained(hint);
+            }
+            assert_eq!(recovery.next(), Some(hint.max(loss)));
+        }
+    }
+
+    #[test]
+    fn an_old_explanation_does_not_count() {
+        let start = Instant::now();
+        let mut recovery = held_after_many_losses(start);
+        let hint = start + 10 * SECOND;
+        recovery.explained(hint);
+        let loss = hint + EXPLAINS + SECOND;
+        recovery.lost(loss);
+        assert_eq!(recovery.next(), Some(loss + LONGEST_PAUSE));
+    }
+
+    #[test]
+    fn an_explanation_counts_once() {
+        let start = Instant::now();
+        let now = start + 10 * SECOND;
+        for hint_first in [true, false] {
+            let mut recovery = held_after_many_losses(start);
+            if hint_first {
+                recovery.explained(now);
+                recovery.lost(now);
+            } else {
+                recovery.lost(now);
+                recovery.explained(now);
+            }
+            assert!(recovery.due(now));
+            recovery.attempt(now);
+            recovery.failed(now + SECOND);
+            assert_eq!(recovery.next(), Some(now + SECOND + LONGEST_PAUSE));
+
+            recovery.attempt(now + SECOND);
+            recovery.held(now + SECOND);
+            recovery.lost(now + 2 * SECOND);
+            assert_eq!(recovery.next(), Some(now + 2 * SECOND + LONGEST_PAUSE));
+        }
+    }
+
+    #[test]
+    fn hints_during_an_attempt_count_for_its_result() {
+        let start = Instant::now();
+        let began = start + 10 * SECOND;
+        // Android can take its time to answer, longer than an explanation counts.
+        let answer = began + 30 * SECOND;
+        let attempt = || {
+            let mut recovery = held_after_many_losses(start);
+            recovery.lost(start + 6 * SECOND);
+            recovery.attempt(began);
+            recovery
+        };
+        let mut recovery = attempt();
+        recovery.failed(answer);
+        assert_eq!(recovery.next(), Some(answer + LONGEST_PAUSE), "no hint");
+
+        let mut recovery = attempt();
+        recovery.explained(began + SECOND);
+        recovery.failed(answer);
+        assert_eq!(recovery.next(), Some(answer));
+
+        // The attempt causes such changes too: they must not make a loop.
+        for before in [true, false] {
+            let mut recovery = attempt();
+            if before {
+                recovery.changed(began + SECOND);
+            }
+            recovery.failed(answer);
+            if !before {
+                recovery.changed(answer);
+            }
+            assert_eq!(recovery.next(), Some(answer + FIRST_PAUSE));
+        }
+
+        let mut recovery = attempt();
+        recovery.changed(began + SECOND);
+        recovery.held(answer);
+        recovery.lost(answer + SECOND);
+        let next = answer + SECOND + LONGEST_PAUSE;
+        assert_eq!(recovery.next(), Some(next), "the attempt has helped");
+    }
+
+    #[test]
+    fn a_change_never_shortens_the_pause_after_a_loss() {
+        let start = Instant::now();
+        let loss = start + 10 * SECOND;
+        for hint in [loss - SECOND, loss, loss + SECOND] {
+            let mut recovery = held_after_many_losses(start);
+            if hint < loss {
+                recovery.changed(hint);
+            }
+            recovery.lost(loss);
+            if hint >= loss {
+                recovery.changed(hint);
+            }
+            assert_eq!(recovery.next(), Some(loss + LONGEST_PAUSE));
+        }
+    }
+
+    #[test]
+    fn replacing_a_held_interface_does_not_use_up_the_explanation() {
+        let start = Instant::now();
+        let now = start + 10 * SECOND;
+        for (answer, pause) in [(2 * SECOND, Duration::ZERO), (9 * SECOND, LONGEST_PAUSE)] {
+            let mut recovery = held_after_many_losses(start);
+            recovery.explained(now);
+            recovery.attempt(now + SECOND);
+            recovery.lost(now + answer);
+            assert_eq!(recovery.next(), Some(now + answer + pause));
+        }
     }
 
     #[test]

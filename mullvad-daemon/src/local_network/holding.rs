@@ -94,7 +94,7 @@ impl Holding {
     pub fn outside(&mut self, changes: SetUpChanges, now: Instant) {
         let seen = std::mem::replace(&mut self.changes, changes);
         if changes.explained != seen.explained {
-            self.recovery.try_now(now);
+            self.recovery.explained(now);
         } else if changes.possible != seen.possible {
             self.recovery.changed(now);
         }
@@ -135,7 +135,10 @@ impl Holding {
         if retry && !self.recovery.due(now) {
             return None;
         }
-        self.recovery.attempt();
+        let failed_before = matches!(interface, Interface::Rejected | Interface::Gone);
+        if external || retry || !failed_before {
+            self.recovery.attempt(now);
+        }
         self.attempted = true;
         self.tolerated_until = Some(now + TOLERATED);
         Some(external || retry)
@@ -254,6 +257,7 @@ mod tests {
             },
             now,
         );
+        let now = now + Duration::from_secs(10);
         holding.observe(Interface::Gone, now);
         let mut changes = SetUpChanges {
             possible: 3,
@@ -267,6 +271,126 @@ mod tests {
         changes.explained += 1;
         holding.outside(changes, now);
         assert_eq!(holding.next(), Some(now));
+    }
+
+    const LONGEST: Duration = Duration::from_secs(60);
+
+    /// Held, but the next pause is the longest.
+    fn held_after_many_failures(now: Instant) -> Holding {
+        let mut holding = held(now);
+        for _ in 0..5 {
+            assert_eq!(admit(&mut holding, true, now), Some(true));
+            holding.observe(Interface::Gone, now);
+        }
+        assert_eq!(admit(&mut holding, true, now), Some(true));
+        holding.observe(Interface::Held, now);
+        holding
+    }
+
+    fn explained(explained: u64) -> SetUpChanges {
+        SetUpChanges {
+            possible: 0,
+            explained,
+        }
+    }
+
+    #[test]
+    fn an_explanation_grants_one_attempt_whether_it_comes_before_or_after_the_loss() {
+        let now = Instant::now();
+        let second = Duration::from_secs(1);
+        for hint_first in [true, false] {
+            let mut holding = held_after_many_failures(now);
+            if hint_first {
+                holding.outside(explained(1), now);
+                assert_eq!(holding.next(), None);
+                holding.observe(Interface::Gone, now + second);
+            } else {
+                holding.observe(Interface::Gone, now);
+                holding.outside(explained(1), now + second);
+            }
+            // The same counter again is not another hint.
+            holding.outside(explained(1), now + second);
+            assert_eq!(admit(&mut holding, false, now + second), Some(true));
+            holding.observe(Interface::Gone, now + 2 * second);
+            assert_eq!(holding.next(), Some(now + 2 * second + LONGEST));
+            assert_eq!(admit(&mut holding, false, now + 3 * second), None);
+        }
+    }
+
+    #[test]
+    fn hints_during_a_set_up_count_when_it_fails() {
+        let now = Instant::now();
+        let failed = now + Duration::from_secs(20);
+        let possible = SetUpChanges {
+            possible: 1,
+            explained: 0,
+        };
+        for (hint, pause) in [(explained(1), Duration::ZERO), (possible, PAUSE)] {
+            let mut holding = held_after_many_failures(now);
+            holding.observe(Interface::Gone, now);
+            assert_eq!(admit(&mut holding, true, now), Some(true));
+            holding.observe(Interface::Pending, now);
+            holding.outside(hint, now + PAUSE);
+            holding.observe(Interface::Pending, now + PAUSE);
+            holding.observe(Interface::Gone, failed);
+            assert_eq!(holding.next(), Some(failed + pause));
+        }
+    }
+
+    #[test]
+    fn a_rejected_change_does_not_use_up_an_explanation() {
+        let now = Instant::now();
+        let mut holding = held_after_many_failures(now);
+        assert_eq!(admit(&mut holding, true, now), Some(true));
+        holding.observe(Interface::Rejected, now);
+        holding.outside(explained(1), now);
+        assert_eq!(
+            holding.admit(Interface::Rejected, Cause::Internal, || None, now),
+            Some(false)
+        );
+        holding.observe(Interface::Rejected, now);
+        holding.observe(Interface::Gone, now + PAUSE / 2);
+        assert_eq!(holding.next(), Some(now + PAUSE / 2));
+    }
+
+    #[test]
+    fn a_returned_permission_is_used_at_once_in_either_order() {
+        let now = Instant::now();
+        let missing = || Some(SetUpBlock::NoPermission);
+        for hint_first in [true, false] {
+            let mut holding = held_after_many_failures(now);
+            holding.observe(Interface::Gone, now);
+            assert_eq!(
+                holding.admit(Interface::Gone, Cause::Internal, missing, now),
+                None
+            );
+            if hint_first {
+                holding.outside(explained(1), now);
+            }
+            assert_eq!(admit(&mut holding, false, now), Some(true));
+            holding.observe(Interface::Pending, now);
+            if !hint_first {
+                holding.outside(explained(1), now);
+            }
+            holding.observe(Interface::Held, now + PAUSE);
+            assert_eq!(holding.next(), None);
+        }
+    }
+
+    #[test]
+    fn an_explained_loss_leaves_another_vpn_its_moment() {
+        let now = Instant::now();
+        let mut holding = held_after_many_failures(now);
+        holding.outside(explained(1), now);
+        holding.observe(Interface::Gone, now);
+        let other = || Some(SetUpBlock::OtherVpn);
+        assert_eq!(
+            holding.admit(Interface::Gone, Cause::Internal, other, now),
+            None
+        );
+        assert_eq!(holding.next(), Some(now + LONGEST));
+        assert_eq!(admit(&mut holding, false, now), None, "may be reconnecting");
+        assert_eq!(holding.next(), Some(now + PAUSE));
     }
 
     #[test]

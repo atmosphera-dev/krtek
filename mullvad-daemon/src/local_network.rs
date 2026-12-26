@@ -617,15 +617,16 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
 
     /// Whether this pass may touch the interface, and whether it is a new attempt.
     fn admit(&mut self, own: Option<&DeliveryConfig>, cause: Cause) -> Option<bool> {
+        let now = now();
+        // Also while Mullvad has the interface: a hint must not look new later.
+        if let Some(updates) = &self.set_up_updates {
+            self.holding.outside(*updates.borrow(), now);
+        }
         let Some(own) = own else {
             return Some(cause != Cause::Internal);
         };
-        let now = now();
         let interface = self.delivery.interface(own);
         self.holding.observe(interface, now);
-        if let Some(updates) = &mut self.set_up_updates {
-            self.holding.outside(*updates.borrow(), now);
-        }
         let block = || self.delivery.set_up_block();
         self.holding.admit(interface, cause, block, now)
     }
