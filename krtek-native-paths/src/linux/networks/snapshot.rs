@@ -48,6 +48,7 @@ impl Listed {
                 routes: routes_into(interface, &routes),
                 wifi,
                 dns_servers: vec![],
+                carrier_losses: carrier_losses(link),
             })
         });
         let mut list: Vec<_> = links.collect();
@@ -89,6 +90,15 @@ fn transport(
         // Bridges, tunnels, and links of containers and virtual machines.
         _ => None,
     }
+}
+
+fn carrier_losses(link: &LinkMessage) -> Option<u32> {
+    link.attributes
+        .iter()
+        .find_map(|attribute| match attribute {
+            LinkAttribute::CarrierDownCount(losses) => Some(*losses),
+            _ => None,
+        })
 }
 
 /// Whether the system's own traffic could leave this way without a tunnel, over a network that is

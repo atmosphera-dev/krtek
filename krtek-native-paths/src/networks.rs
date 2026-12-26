@@ -30,6 +30,28 @@ pub struct Network {
     pub wifi: Option<WifiConnection>,
     /// The DNS servers that this network advertises.
     pub dns_servers: Vec<IpAddr>,
+    /// How often the kernel has seen the link lose its carrier. A cable that was unplugged for a
+    /// moment may be in another network now.
+    pub carrier_losses: Option<u32>,
+}
+
+/// One connection to a network that was looked at. A permission for the network belongs to it, and
+/// ends with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Confirmed {
+    pub interface: InterfaceIndex,
+    /// The kernel's count of changes, read before anything else about the network. `None`: the
+    /// kernel does not count, so a change may be noticed too late.
+    pub count: Option<u64>,
+    pub connection: Connection,
+}
+
+/// What tells a connection from an earlier one of the same interface.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Connection {
+    pub access_point: Option<MacAddress>,
+    pub since: Option<BootTime>,
+    pub carrier_losses: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +101,28 @@ impl Networks {
     }
 }
 
+impl Network {
+    /// The connection to this network, for a permission. `None` while it is not known which network
+    /// it is, and for links that are not a local network, such as a mobile modem.
+    pub fn confirmed(&self) -> Option<Confirmed> {
+        let wifi = self.wifi.as_ref();
+        match self.transport {
+            Transport::Wifi if wifi.is_some() => (),
+            Transport::Cable => (),
+            Transport::Wifi | Transport::Other => return None,
+        }
+        Some(Confirmed {
+            interface: self.interface,
+            count: None,
+            connection: Connection {
+                access_point: wifi.map(|wifi| wifi.access_point),
+                since: wifi.and_then(|wifi| wifi.since),
+                carrier_losses: self.carrier_losses,
+            },
+        })
+    }
+}
+
 impl fmt::Debug for Network {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Network")
@@ -88,6 +132,7 @@ impl fmt::Debug for Network {
             .field("route_count", &self.routes.len())
             .field("wifi", &self.wifi)
             .field("dns_server_count", &self.dns_servers.len())
+            .field("carrier_losses", &self.carrier_losses)
             .finish()
     }
 }
@@ -129,7 +174,28 @@ mod tests {
                 since: Some(BootTime(Duration::from_secs(60))),
             }),
             dns_servers: vec!["192.168.7.53".parse().unwrap()],
+            carrier_losses: Some(2),
         }
+    }
+
+    #[test]
+    fn only_a_network_that_is_known_can_be_confirmed() {
+        let mut network = wifi();
+        let first = network.confirmed().unwrap();
+        assert_eq!(first.interface, InterfaceIndex(3));
+        // The same access point again, a minute later.
+        let since = Some(BootTime(Duration::from_secs(120)));
+        network.wifi.as_mut().unwrap().since = since;
+        assert_ne!(network.confirmed().unwrap(), first);
+
+        network.wifi = None;
+        assert_eq!(network.confirmed(), None);
+        network.transport = Transport::Other;
+        assert_eq!(network.confirmed(), None);
+        network.transport = Transport::Cable;
+        let first = network.confirmed().unwrap();
+        network.carrier_losses = Some(3);
+        assert_ne!(network.confirmed().unwrap(), first);
     }
 
     #[test]
@@ -150,8 +216,10 @@ mod tests {
         let network = wifi();
         let connection = network.wifi.clone().unwrap();
         let text = format!(
-            "{network:?} {connection:?} {:?} {:?}",
-            connection.access_point, network.routes
+            "{network:?} {connection:?} {:?} {:?} {:?}",
+            connection.access_point,
+            network.routes,
+            network.confirmed()
         );
         // The name as text and as a list of bytes.
         for secret in ["HomeNet", "72, 111", "192.168", "170", "aa"] {

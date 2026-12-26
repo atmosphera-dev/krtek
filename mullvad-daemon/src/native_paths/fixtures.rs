@@ -82,6 +82,7 @@ pub fn network(number: u32, transport: Transport, address: &str, wifi: Option<&[
             since: None,
         }),
         dns_servers: vec![],
+        carrier_losses: None,
     }
 }
 
