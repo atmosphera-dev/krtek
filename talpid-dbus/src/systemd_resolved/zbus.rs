@@ -497,21 +497,13 @@ pub struct DnsAddress(Vec<u8>);
 impl TryFrom<DnsAddress> for IpAddr {
     type Error = zvariant::Error;
     fn try_from(value: DnsAddress) -> Result<Self, Self::Error> {
-        let bytes = value.0;
-        // chop of the leading i32. systemd-resolved be like that.
-        let Some((_, octets)) = bytes.as_slice().split_first_chunk::<4>() else {
-            return Err(zvariant::Error::IncorrectType);
-        };
-        match octets.len() {
-            4 => {
-                let octets = octets.first_chunk::<4>().unwrap();
-                Ok(IpAddr::V4(Ipv4Addr::from(*octets)))
-            }
-            16 => {
-                let octets = octets.first_chunk::<16>().unwrap();
-                Ok(IpAddr::V6(Ipv6Addr::from(*octets)))
-            }
-            _ => Err(zvariant::Error::OutOfBounds),
+        let bytes = value.0.as_slice();
+        if let Ok(octets) = <[u8; 4]>::try_from(bytes) {
+            Ok(IpAddr::V4(Ipv4Addr::from(octets)))
+        } else if let Ok(octets) = <[u8; 16]>::try_from(bytes) {
+            Ok(IpAddr::V6(Ipv6Addr::from(octets)))
+        } else {
+            Err(zvariant::Error::OutOfBounds)
         }
     }
 }
@@ -532,5 +524,16 @@ mod tests {
         let dns = resolved.dns().unwrap();
         println!("{dns:?}");
         assert!(!dns.is_empty(), "expect DNS to be configured");
+        assert_eq!(servers_in_use().unwrap().len(), dns.len());
+    }
+
+    #[test]
+    fn an_address_is_all_of_its_bytes() {
+        let ipv6 = Ipv6Addr::from([7; 16]);
+        let decoded = IpAddr::try_from(DnsAddress(vec![7; 16])).unwrap();
+        assert_eq!(decoded, IpAddr::V6(ipv6));
+        let ipv4 = IpAddr::try_from(DnsAddress(vec![192, 168, 1, 1])).unwrap();
+        assert_eq!(ipv4, IpAddr::from([192, 168, 1, 1]));
+        assert!(IpAddr::try_from(DnsAddress(vec![1; 5])).is_err());
     }
 }
