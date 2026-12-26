@@ -1,19 +1,25 @@
 //! Brings Linux to a plan: ranges and firewall through `krtek-native-paths`, the tunnel through
-//! the WireGuard engine.
+//! the WireGuard engine. System DNS is in [`forwarder`].
 
-use super::system_plan::{Mullvad, system_plan};
+use super::{
+    split_dns::{dns_plan, dns_redirect},
+    system_plan::{Mullvad, or_off, system_plan},
+};
 use crate::settings::home_tunnel::into_runtime;
 use krtek_native_paths::{
-    Error, HookError, NativePaths, Status, SystemPlan,
+    Error, HookError, NativePaths, Networks, Status, SystemPlan,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
     Applied, Cause, CredentialRef, ImplementationStatus, Plan, PrivatePaths, TunnelPhase, Vault,
     WireGuardSpec,
 };
-use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelState;
+use mullvad_types::settings::local_network_access::{
+    home_tunnel::HomeTunnelState, status::SplitDnsState,
+};
 use std::{
     io,
+    net::IpAddr,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::Duration,
 };
@@ -30,6 +36,8 @@ use tokio::{
     task::JoinHandle,
 };
 
+mod forwarder;
+
 /// Mullvad waits this long for its addresses to be free before it connects anyway.
 const LONGEST_PREPARATION: Duration = Duration::from_secs(2);
 
@@ -37,6 +45,7 @@ const LONGEST_PREPARATION: Duration = Duration::from_secs(2);
 pub struct LinuxPaths {
     shared: Arc<Shared>,
     worker: Option<JoinHandle<()>>,
+    dns_worker: Option<JoinHandle<()>>,
     observers: Vec<JoinHandle<()>>,
 }
 
@@ -50,6 +59,9 @@ pub struct Shared {
     mullvad: watch::Sender<Option<MullvadTunnel>>,
     /// Another tunnel is wanted, or none.
     wanted: Notify,
+    /// Split DNS may have to be turned on or off.
+    dns_wanted: Notify,
+    /// Something about the engine or the DNS forwarder is new in the status.
     engine_changed: Arc<Notify>,
     /// Held by the one that brings the system to the state. Two at a time would replace each
     /// other's work without end.
@@ -63,6 +75,8 @@ struct State {
     /// What the system was last told, or is being told.
     system: SystemPlan,
     mullvad: Mullvad,
+    networks: Networks,
+    dns: forwarder::State,
     /// Of the engine that runs. Its packets may leave.
     link: Option<HomeLink>,
     engine: Engine,
@@ -113,7 +127,15 @@ impl State {
             return false;
         }
         let revision = self.system.revision + 1;
-        let next = system_plan(revision, &self.plan, self.link.as_ref(), &self.mullvad);
+        let mut next = system_plan(revision, &self.plan, self.link.as_ref(), &self.mullvad);
+        let connection = self.mullvad.connection.as_ref();
+        let asks = dns_plan(&self.plan, &next, connection, &self.networks);
+        if self.dns.is_redirecting() {
+            next.dns = Some(dns_redirect(&asks, connection, &self.networks));
+        }
+        // It stops asking a server before the way there is closed, and may ask one too early.
+        self.dns.set_plan(asks);
+        let next = or_off(next);
         let same = SystemPlan {
             revision: self.system.revision,
             ..next.clone()
@@ -152,6 +174,8 @@ impl LinuxPaths {
                 plan,
                 system: SystemPlan::off(first_revision()),
                 mullvad: Mullvad::default(),
+                networks: Networks::default(),
+                dns: forwarder::State::default(),
                 link: None,
                 engine: Engine::None,
                 stopped: false,
@@ -162,12 +186,14 @@ impl LinuxPaths {
             router,
             mullvad: watch::Sender::default(),
             wanted: Notify::new(),
+            dns_wanted: Notify::new(),
             engine_changed: Arc::default(),
             settling: tokio::sync::Mutex::default(),
             status: watch::Sender::default(),
         });
         Ok(Self {
             worker: Some(tokio::spawn(shared.clone().replace_engines())),
+            dns_worker: Some(tokio::spawn(shared.clone().manage_dns())),
             observers: vec![
                 tokio::spawn(shared.clone().follow_mullvad()),
                 tokio::spawn(shared.clone().publish_changes()),
@@ -201,6 +227,12 @@ impl LinuxPaths {
     /// Put the blocks in place, and start no tunnel yet.
     pub async fn block(&self) {
         self.shared.settle_and_report().await;
+        self.shared.dns_wanted.notify_one();
+    }
+
+    pub fn split_dns_state(&self) -> SplitDnsState {
+        let state = self.shared.lock();
+        state.dns.reported(state.wants_split_dns())
     }
 
     pub fn observe_phase(&self, phase: TunnelPhase) {
@@ -209,8 +241,8 @@ impl LinuxPaths {
         self.shared.restrict_to_state(&mut state);
     }
 
-    /// Stop the tunnel and wait until it is gone. Its ranges stay blocked, and nothing changes
-    /// that any more.
+    /// Stop the tunnel and split DNS, and wait until they are gone. The private ranges stay
+    /// blocked, and nothing changes that any more.
     pub async fn close(&mut self) {
         {
             let mut state = self.shared.lock();
@@ -219,10 +251,16 @@ impl LinuxPaths {
             self.shared.restrict_to_state(&mut state);
         }
         self.shared.wanted.notify_one();
+        self.shared.dns_wanted.notify_one();
         if let Some(worker) = self.worker.take()
             && let Err(error) = worker.await
         {
             log::error!("The owner of the WireGuard tunnel failed: {error}");
+        }
+        if let Some(worker) = self.dns_worker.take()
+            && let Err(error) = worker.await
+        {
+            log::error!("The owner of the DNS forwarder failed: {error}");
         }
         // They end only when they are told to: they hold what they wait for themselves.
         for observer in self.observers.drain(..) {
@@ -269,6 +307,7 @@ impl Drop for LinuxPaths {
         state.stopped = true;
         self.shared.retire_engine(&mut state);
         self.shared.wanted.notify_one();
+        self.shared.dns_wanted.notify_one();
     }
 }
 
@@ -286,6 +325,14 @@ impl Shared {
             self.retire_engine(&mut state);
         }
         self.restrict_to_state(&mut state);
+        self.dns_wanted.notify_one();
+    }
+
+    /// Other networks, with other DNS servers. Returns whether that has to be applied.
+    pub fn observe_networks(&self, networks: &Networks) -> bool {
+        let mut state = self.lock();
+        state.networks = networks.clone();
+        self.restrict_to_state(&mut state)
     }
 
     pub fn current_status(&self) -> ImplementationStatus {
@@ -295,7 +342,7 @@ impl Shared {
             applied: (ranges == Applied::Active || ranges == Applied::Idle)
                 .then_some(state.plan.revision),
             ranges,
-            dns: Applied::Unsupported,
+            dns: state.dns.applied(state.wants_split_dns()),
             wireguard: state.engine.state(),
         }
     }
@@ -520,6 +567,10 @@ struct System {
 }
 
 impl HomeSystem for System {
+    fn resolve(&self, host: &str) -> io::Result<Vec<IpAddr>> {
+        self.shared.resolve(host)
+    }
+
     async fn open(&self, link: HomeLink) -> io::Result<()> {
         self.shared.open(self.generation, link).await
     }

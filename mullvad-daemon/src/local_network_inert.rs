@@ -3,7 +3,10 @@
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
 use mullvad_types::{
-    settings::local_network_access::{LocalNetworkAccess, status::LocalNetworkStatus},
+    settings::local_network_access::{
+        LocalNetworkAccess,
+        status::{LocalNetworkStatus, SplitDnsState},
+    },
     states::TargetState,
 };
 use std::{
@@ -14,6 +17,7 @@ use talpid_core::tunnel_state_machine::TunnelCommand;
 
 pub struct LocalNetworkRuntime {
     status: LocalNetworkStatus,
+    split_dns: SplitDnsState,
     shutting_down: bool,
 }
 
@@ -23,8 +27,15 @@ impl LocalNetworkRuntime {
         status.revision = 1;
         Self {
             status,
+            split_dns: SplitDnsState::default(),
             shutting_down: false,
         }
+    }
+
+    /// For the next status.
+    #[cfg(target_os = "linux")]
+    pub fn set_split_dns(&mut self, state: SplitDnsState) {
+        self.split_dns = state;
     }
 
     pub fn notifications(&mut self) -> (Pending<()>, Pending<()>, Pending<()>) {
@@ -68,10 +79,9 @@ impl LocalNetworkRuntime {
     }
 
     fn publish(&mut self, policy: &LocalNetworkAccess) -> Option<LocalNetworkStatus> {
-        publish_status(
-            &mut self.status,
-            LocalNetworkStatus::from_observation(policy, None),
-        )
+        let mut sample = LocalNetworkStatus::from_observation(policy, None);
+        sample.split_dns = self.split_dns;
+        publish_status(&mut self.status, sample)
     }
 
     pub fn initialize_transport(&mut self, phase: TunnelPhase) -> ConnectContinuation {

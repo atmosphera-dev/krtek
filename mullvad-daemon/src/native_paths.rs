@@ -1,6 +1,6 @@
 //! Krtek's private paths on Linux: the home WireGuard tunnel, and its ranges that never go
-//! anywhere else. The tunnel pauses and resumes with the network. Local rules and split DNS are
-//! kept but not carried out yet.
+//! anywhere else. The tunnel pauses and resumes with the network. Split DNS goes through it. Local
+//! rules are kept but not carried out yet.
 
 use crate::{local_network_common::ConnectContinuation, local_network_inert};
 use krtek_native_paths::{Networks, watch_networks};
@@ -27,6 +27,7 @@ mod auto_switch_tests;
 mod fixtures;
 mod observation;
 mod policy;
+mod split_dns;
 mod system;
 mod system_plan;
 mod unavailable;
@@ -44,7 +45,8 @@ pub struct LocalNetworkRuntime {
     policy: Arc<Policy>,
     paths: LinuxPaths,
     status_changed: Arc<Notify>,
-    /// Another plan was made because of the network, and has to be applied.
+    /// Another plan was made because of the network, and has to be applied. Or split DNS has
+    /// another state, and somebody has to be told.
     network_changed: Arc<Notify>,
     /// The daemon will be back soon, or the machine is about to stop.
     keeps_blocks: bool,
@@ -70,11 +72,18 @@ impl LocalNetworkRuntime {
         let paths = LinuxPaths::new(policy.plan(), vault)?;
         let status_changed = Arc::<Notify>::default();
         let mut changes = paths.status();
-        let notify = status_changed.clone();
+        let network_changed = Arc::<Notify>::default();
+        let notify = (status_changed.clone(), network_changed.clone());
         // Ends with the paths.
         tokio::spawn(async move {
+            let mut dns = changes.borrow().dns.clone();
             while changes.changed().await.is_ok() {
-                notify.notify_one();
+                notify.0.notify_one();
+                let latest = changes.borrow_and_update().dns.clone();
+                if dns != latest {
+                    dns = latest;
+                    notify.1.notify_one();
+                }
             }
         });
         Ok(Self {
@@ -82,7 +91,7 @@ impl LocalNetworkRuntime {
             policy,
             paths,
             status_changed,
-            network_changed: Arc::default(),
+            network_changed,
             keeps_blocks: false,
         })
     }
@@ -185,6 +194,7 @@ impl LocalNetworkRuntime {
         self.policy.observe_mullvad(target, phase);
         self.paths.observe_phase(phase);
         self.paths.apply(self.policy.plan(), cause(external)).await;
+        self.local.set_split_dns(self.paths.split_dns_state());
     }
 
     pub fn initialize_transport(&mut self, phase: TunnelPhase) -> ConnectContinuation {
@@ -306,6 +316,11 @@ impl NetworkObserver {
     fn observe(&self, networks: Option<&Networks>) {
         let restrict = |plan: &Arc<Plan>| self.paths.restrict(plan);
         let change = self.policy.observe_networks(observed(networks), restrict);
+        // Without the networks, their DNS servers are not known either.
+        let networks = networks.cloned().unwrap_or_default();
+        if self.paths.observe_networks(&networks) {
+            self.network_changed.notify_one();
+        }
         if change.restart {
             // Not which network: its name and addresses stay out of the log.
             log::info!(

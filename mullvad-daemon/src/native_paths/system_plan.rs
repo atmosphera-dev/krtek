@@ -2,7 +2,7 @@
 
 use ipnetwork::IpNetwork;
 use krtek_native_paths::{Carrier, MullvadState, Path, SystemPlan, Tunnel};
-use krtek_private_paths::{Destination, Live, Plan, TunnelPhase};
+use krtek_private_paths::{Destination, Live, Plan, TunnelPhase, is_reserved};
 use std::net::IpAddr;
 use talpid_core::private_paths::MullvadConnection;
 use talpid_tunnel::tun_provider::SOCKS_PROXIES;
@@ -84,7 +84,8 @@ fn mullvads_addresses(parameters: &TunnelParameters) -> Vec<IpNetwork> {
 
 /// `link` is the tunnel, once its engine has an interface and knows its server.
 ///
-/// Local rules are not delivered on Linux yet, so their ranges are blocked.
+/// Local rules are not delivered on Linux yet, so their ranges are blocked. What the DNS forwarder
+/// needs comes on top.
 pub fn system_plan(
     revision: u64,
     plan: &Plan,
@@ -96,21 +97,34 @@ pub fn system_plan(
         local_ready: false,
         wireguard_ready: link.is_some(),
     };
-    let table = plan.ranges.table(live);
-    if table.is_empty() && link.is_none() {
-        // The same whatever Mullvad does, so that nothing is touched when it changes.
-        return SystemPlan::off(revision);
+    let table = plan.ranges.table(live).into_iter();
+    let mut paths: Vec<_> = table
+        .map(|(range, destination)| (range, path(destination)))
+        .collect();
+    let in_a_range = |server: &IpAddr| paths.iter().any(|(range, _)| range.contains(*server));
+    let server = plan.dns.tunnel_server.filter(|server| !in_a_range(server));
+    if let Some(server) = server.filter(|server| !is_reserved(&mullvad.addresses, *server)) {
+        let path = match link {
+            Some(_) => Path::WireGuard,
+            None => Path::Blocked,
+        };
+        paths.push((server.into(), path));
     }
     SystemPlan {
         revision,
-        paths: table
-            .into_iter()
-            .map(|(range, destination)| (range, path(destination)))
-            .collect(),
+        paths,
         tunnel: link.map(tunnel),
         mullvad: mullvad.state(),
-        // Split DNS is not connected to the daemon yet.
         dns: None,
+    }
+}
+
+/// A plan without private paths is the same whatever Mullvad does, so that nothing is touched when
+/// that changes.
+pub fn or_off(plan: SystemPlan) -> SystemPlan {
+    match plan.is_off() {
+        true => SystemPlan::off(plan.revision),
+        false => plan,
     }
 }
 
@@ -137,7 +151,10 @@ fn tunnel(link: &HomeLink) -> Tunnel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native_paths::fixtures::{home_policy, parameters};
+    use crate::native_paths::{
+        fixtures::{home_link as link, home_policy, parameters, split_dns_through_wireguard},
+        split_dns::path_to as path_of,
+    };
     use krtek_private_paths::{OtherDns, PathInputs, WireGuardIntent};
     use mullvad_types::settings::local_network_access::{LocalBypassRule, LocalNetworkAccess};
 
@@ -147,20 +164,8 @@ mod tests {
         Plan::new(1, &PathInputs::new(policy), &intent, OtherDns::System)
     }
 
-    fn link(through_mullvad: bool) -> HomeLink {
-        HomeLink {
-            interface: "krtek-wg".into(),
-            addresses: vec!["10.50.0.2".parse().unwrap()],
-            mtu: 1420,
-            endpoint: "198.51.100.22:51820".parse().unwrap(),
-            through_mullvad,
-        }
-    }
-
     fn path_to(plan: &SystemPlan, address: &str) -> Option<Path> {
-        let address: IpAddr = address.parse().unwrap();
-        let found = plan.paths.iter().find(|(range, _)| range.contains(address));
-        found.map(|(_, path)| *path)
+        path_of(plan, address.parse().unwrap())
     }
 
     #[test]
@@ -205,13 +210,32 @@ mod tests {
     }
 
     #[test]
+    fn a_dns_server_outside_of_the_ranges_is_as_private_as_they_are() {
+        const SERVER: &str = "192.168.51.53";
+        let policy = split_dns_through_wireguard(&["192.168.50.0/24"], SERVER);
+        let link = link(false);
+        for (link, path) in [(Some(&link), Path::WireGuard), (None, Path::Blocked)] {
+            let system = system_plan(1, &plan(&policy), link, &Mullvad::default());
+            assert_eq!(system.check(), Ok(()));
+            assert_eq!(path_to(&system, SERVER), Some(path));
+            assert_eq!(path_to(&system, "192.168.51.54"), None);
+        }
+        // Inside of one there is nothing to add.
+        let inside = split_dns_through_wireguard(&["192.168.50.0/24"], "192.168.50.53");
+        let system = system_plan(1, &plan(&inside), Some(&link), &Mullvad::default());
+        assert_eq!(system.check(), Ok(()));
+        assert_eq!(system.paths.len(), 1);
+    }
+
+    #[test]
     fn without_private_paths_mullvad_changes_nothing() {
         let plan = plan(&LocalNetworkAccess::default());
         let mut mullvad = Mullvad::default();
         for phase in [TunnelPhase::Connecting, TunnelPhase::Connected] {
             mullvad.prepare(&parameters());
             mullvad.observe(phase);
-            assert_eq!(system_plan(5, &plan, None, &mullvad), SystemPlan::off(5));
+            let system = system_plan(5, &plan, None, &mullvad);
+            assert_eq!(or_off(system), SystemPlan::off(5));
         }
     }
 
