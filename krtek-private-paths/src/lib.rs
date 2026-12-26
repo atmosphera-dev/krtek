@@ -7,6 +7,7 @@
 mod changes;
 mod credentials;
 pub mod import;
+mod intent;
 mod pause;
 mod phase;
 mod ranges;
@@ -17,7 +18,7 @@ mod fixtures;
 
 pub use changes::{DeletionRefusal, deletable_profile, import_candidate, replace_policy};
 pub use credentials::{CredentialRef, Credentials, Unavailable, Vault};
-pub use pause::home_decision_after_observation;
+pub use intent::{IntentChange, WireGuardIntent, WireGuardTarget};
 pub use phase::TunnelPhase;
 pub use ranges::{needs_policy_observation, private_capture_routes};
 pub use status::{OwnerState, availability, publish_status};

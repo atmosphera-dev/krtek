@@ -17,9 +17,6 @@ use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
 use tokio::sync::watch;
 
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-use krtek_private_paths::home_decision_after_observation;
-
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) mod home;
 pub(crate) mod observation;
 #[cfg(any(target_os = "android", test))]
