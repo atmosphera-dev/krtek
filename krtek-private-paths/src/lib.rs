@@ -14,6 +14,7 @@ mod pause;
 mod phase;
 mod ranges;
 mod status;
+pub mod tools;
 mod wireguard_status;
 
 #[cfg(test)]
