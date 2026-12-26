@@ -345,6 +345,8 @@ test.describe('Inherited screens stay in place', () => {
     await open('api-access-add');
     const add = page.getByRole('button', { name: 'Add', exact: true });
     const port = page.getByPlaceholder('Enter port');
+    // The focus scrolls it into view, so that has to happen first.
+    await port.focus();
     const tops = [await getTop(add), await getTop(port)];
 
     await page.getByPlaceholder('Enter IP').fill('not an address');

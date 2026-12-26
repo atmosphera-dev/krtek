@@ -165,13 +165,19 @@ test.describe('Main layout', () => {
         );
         for (const state of withButton) {
           await showState(state);
-          const text = slot.getByTestId('notice-text').or(slot.locator('#notification-area'));
+          // Not every notice is in a box.
+          const text = slot
+            .getByTestId(/^(notice-text|notificationSubTitle|traffic-note)$/)
+            .first();
           const [scrollHeight, clientHeight] = await text.evaluate((element) => [
             element.scrollHeight,
             element.clientHeight,
           ]);
           expect(scrollHeight, state.name).toBeLessThanOrEqual(clientHeight);
-          await expectInside(slot.getByRole('button'), slot, state.name);
+          const button = state.unblocks
+            ? slot.getByRole('button', { name: 'Unblock' })
+            : slot.getByRole('button');
+          await expectInside(button, slot, state.name);
         }
       });
 
