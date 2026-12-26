@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import path from 'path';
 import { Page } from 'playwright';
 
 import { ISplitTunnelingApplication } from '../../../src/shared/application-types';
@@ -23,6 +24,19 @@ const applications: Array<ISplitTunnelingApplication> = [
     deletable: false,
   },
 ];
+
+const waitForAnimations = () =>
+  page.evaluate(async () => {
+    await Promise.allSettled(document.getAnimations().map(({ finished }) => finished));
+  });
+
+// Set CAPTURE_DIR to save pictures.
+const capture = async (name: string) => {
+  if (process.env.CAPTURE_DIR) {
+    await waitForAnimations();
+    await page.screenshot({ path: path.join(process.env.CAPTURE_DIR, `800x640-${name}.png`) });
+  }
+};
 
 const startup = async (postLaunch?: () => Promise<void>) => {
   ({ page, util } = await startMockedApp());
@@ -52,11 +66,45 @@ test.describe('Windows and macOS split tunneling', () => {
     });
   });
 
-  test('List of split applications should not be visible', async () => {
+  test('List of split applications should be empty', async () => {
     const splitList = routes.splitTunnelingSettings.selectors.splitApplicationsList();
     const nonSplitList = routes.splitTunnelingSettings.selectors.nonSplitApplicationsList();
-    await expect(splitList).not.toBeVisible();
+    await expect(splitList).toHaveText('None');
     await expect(nonSplitList).toBeVisible();
+    await capture('split-tunneling-empty');
+  });
+
+  test('Should say that a search found none of the split applications', async () => {
+    const splitList = routes.splitTunnelingSettings.selectors.splitApplicationsList();
+    await routes.splitTunnelingSettings.fillSearchInput('edge');
+    await expect(splitList).toHaveText('No result for edge.');
+    await routes.splitTunnelingSettings.clearSearchInput();
+    await expect(splitList).toHaveText('None');
+  });
+
+  test('Should keep the list of all applications in place when the first one is split', async () => {
+    const splitList = routes.splitTunnelingSettings.selectors.splitApplicationsList();
+    const nonSplitList = routes.splitTunnelingSettings.selectors.nonSplitApplicationsList();
+    const getPlaces = async () => {
+      const [split, nonSplit] = [await splitList.boundingBox(), await nonSplitList.boundingBox()];
+      return { splitHeight: split!.height, nonSplitTop: nonSplit!.y };
+    };
+    const places = await getPlaces();
+
+    // The last one in the list, so that the others are above the one that leaves.
+    await util.ipc.splitTunneling[''].notify(applications.slice(1, 2));
+    // Also while the row grows.
+    expect(await getPlaces()).toEqual(places);
+    const buttons = routes.splitTunnelingSettings.selectors.applicationButtonsInList;
+    await expect(buttons(nonSplitList)).toHaveCount(applications.length - 1);
+    await waitForAnimations();
+    expect(await getPlaces()).toEqual(places);
+    await capture('split-tunneling-first');
+
+    await util.ipc.splitTunneling[''].notify([]);
+    await expect(buttons(splitList)).toHaveCount(0);
+    await waitForAnimations();
+    expect(await getPlaces()).toEqual(places);
   });
 
   applications.forEach((application, index, applications) => {
