@@ -115,6 +115,30 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   are changed by others, says so in its status, and puts them back.
 - **A crash leaves the blocks.** Only `clear` removes them.
 
+#### Split DNS on Linux
+
+`DnsForwarder` in the same crate is a DNS server on this machine. Its `DnsPlan`
+says who answers listed names and who answers all others. What it does with a
+message is the code that Android uses (`krtek-dns`, and the verdicts in
+`krtek-private-paths`).
+
+- **A name has one way or fails.** Each query is sent from a socket that is bound
+  to the interface of its way: the WireGuard tunnel, a local network, Mullvad's
+  tunnel, or the plain network. Nothing is tried elsewhere.
+- **The tunnel state machine owns system DNS**, as in upstream. `set_forwarder` in
+  `talpid_core::private_paths` makes the forwarder the system's server in every
+  state, and Mullvad's firewall then lets only Krtek's marks ask Mullvad's DNS
+  servers. Without a forwarder, calls and rules are upstream's.
+- **Apps that ask a server directly** are redirected when that server is one that
+  a network or Mullvad hands out (`DnsRedirect` in the `SystemPlan`). What still
+  points at it from before is refused. Containers are redirected too, others on
+  the network are not. A public server is left alone while Mullvad is off.
+- **The redirection has a table of its own** (`krtek-private-dns`), so that it can
+  go while the blocks stay.
+- **After a crash** the kernel removes the forwarder's link, and the service runs
+  `krtek-daemon --restore-dns`, which removes the redirection and gives the system
+  its own DNS servers back.
+
 ### Problem reports
 
 On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad
