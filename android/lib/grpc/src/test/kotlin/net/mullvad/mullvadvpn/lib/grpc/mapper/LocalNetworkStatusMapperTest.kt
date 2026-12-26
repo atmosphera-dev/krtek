@@ -14,6 +14,7 @@ import net.mullvad.mullvadvpn.lib.model.ConnectedWifi as ModelConnectedWifi
 import net.mullvad.mullvadvpn.lib.model.ForwardingAvailability
 import net.mullvad.mullvadvpn.lib.model.LocalRuleInactiveReason as ModelInactiveReason
 import net.mullvad.mullvadvpn.lib.model.LocalRuleState
+import net.mullvad.mullvadvpn.lib.model.UnprotectedReason
 import net.mullvad.mullvadvpn.lib.model.WifiUnknownReason
 import okio.ByteString.Companion.decodeHex
 import org.junit.jupiter.api.Test
@@ -88,6 +89,30 @@ class LocalNetworkStatusMapperTest {
             assertEquals(LocalRuleState.Forwarding, status.rules.single().state)
         }
         assertEquals(expected.size, LocalNetworkStatus.ForwardingAvailability.entries.size)
+    }
+
+    @Test
+    fun `should decode why the ranges are not protected`() {
+        val wire =
+            LocalNetworkStatus(
+                current_wifi =
+                    ConnectedWifi(
+                        identity =
+                            ConnectedWifi.Identity.Unknown(ConnectedWifi.UnknownReason.PENDING)
+                    )
+            )
+        assertEquals(null, wire.toDomain().unprotected)
+        val expected =
+            listOf(
+                UnprotectedReason.Interrupted,
+                UnprotectedReason.OtherVpn,
+                UnprotectedReason.VpnPermissionMissing,
+            )
+        for ((index, reason) in LocalNetworkStatus.UnprotectedReason.entries.withIndex()) {
+            val status = LocalNetworkStatus.ADAPTER.decode(wire.copy(unprotected = reason).encode())
+            assertEquals(expected[index], status.toDomain().unprotected)
+        }
+        assertEquals(expected.size, LocalNetworkStatus.UnprotectedReason.entries.size)
     }
 
     @Test

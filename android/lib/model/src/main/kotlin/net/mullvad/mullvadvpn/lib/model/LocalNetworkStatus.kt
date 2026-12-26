@@ -9,7 +9,15 @@ data class LocalNetworkStatus(
     val currentWifi: ConnectedWifi,
     val rules: List<LocalRuleStatus>,
     val observationSequence: ULong = 0uL,
+    val unprotected: UnprotectedReason? = null,
 )
+
+/** Why Local or WireGuard ranges that should be held are not. */
+enum class UnprotectedReason {
+    Interrupted,
+    OtherVpn,
+    VpnPermissionMissing,
+}
 
 enum class ForwardingAvailability {
     NotAvailable,

@@ -41,7 +41,7 @@ import net.mullvad.talpid.model.TunConfig
 import net.mullvad.talpid.util.TalpidSdkUtils.setMeteredIfSupported
 import net.mullvad.talpid.util.UnderlyingConnectivityStatusResolver
 
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass") // Native code calls its methods here.
 open class TalpidVpnService : LifecycleVpnService() {
     private fun Builder.establishObserved() = run {
         establishEntries.incrementAndGet()
@@ -53,6 +53,7 @@ open class TalpidVpnService : LifecycleVpnService() {
     private lateinit var localNetworkWatcher: LocalNetworkWatcher
     private lateinit var systemDnsAuthority: SystemDnsAuthority
     private var lockdownObserver: VpnLockdownObserver? = null
+    @Volatile private var setUpObserver: CaptureSetUpObserver? = null
     private val localNetworkDemand = LocalNetworkDemand {
         if (it) localNetworkWatcher.start() else localNetworkWatcher.stop()
     }
@@ -60,6 +61,7 @@ open class TalpidVpnService : LifecycleVpnService() {
     private var localPolicyDemandSequence = -1L
     private val localFrontendOwnership = LocalFrontendOwnership()
     private val captureLifetime = CaptureServiceLifetime()
+    private var rangesWaiting = false
     private var captureRegistration = 0L
     private val captureObservers = mutableMapOf<Long, LocalCaptureNetworkObserver>()
     // Until native has decoded the complete result, this epoch still owns the
@@ -112,6 +114,8 @@ open class TalpidVpnService : LifecycleVpnService() {
         systemDnsAuthority.close()
         lockdownObserver?.close()
         lockdownObserver = null
+        setUpObserver?.close()
+        setUpObserver = null
         super.onDestroy()
     }
 
@@ -183,6 +187,7 @@ open class TalpidVpnService : LifecycleVpnService() {
             if (::systemDnsAuthority.isInitialized) {
                 lockdownObserver =
                     startVpnLockdownObserver(this, registration, ::onVpnLockdownObserved)
+                setUpObserver = startSetUpObserver(registration)
             }
             if (::systemDnsAuthority.isInitialized) {
                 systemDnsAuthority.homeSelectionObserver = { token, observation ->
@@ -192,6 +197,23 @@ open class TalpidVpnService : LifecycleVpnService() {
             true
         }
 
+    private fun startSetUpObserver(registration: Long): CaptureSetUpObserver =
+        CaptureSetUpObserver(this, ::ownInterfaces) { explained ->
+                LocalCaptureNetworkBridge.setUpChanged(registration, explained)
+            }
+            .also { it.start() }
+
+    private fun ownInterfaces(): Set<String> =
+        synchronized(this) { captureObservers.values.mapNotNull { it.interfaceName }.toSet() }
+
+    // Used by JNI, before the daemon sets up an interface that the user did not ask for.
+    @Suppress("Unused")
+    fun captureSetUpBlock(): Int = setUpObserver?.block() ?: CaptureSetUpBlock.NONE
+
+    protected fun onAppOpened() {
+        setUpObserver?.appOpened()
+    }
+
     protected open fun onVpnLockdownObserved(enabled: Boolean?) = Unit
 
     @Suppress("Unused")
@@ -200,6 +222,8 @@ open class TalpidVpnService : LifecycleVpnService() {
             if (captureRegistration != registration) return false
             lockdownObserver?.close()
             lockdownObserver = null
+            setUpObserver?.close()
+            setUpObserver = null
             if (::systemDnsAuthority.isInitialized) systemDnsAuthority.homeSelectionObserver = null
             closeCaptureObservation()
             captureRegistration = 0
@@ -320,16 +344,17 @@ open class TalpidVpnService : LifecycleVpnService() {
     private fun frontendEstablished(
         generation: Long,
         descriptor: ParcelFileDescriptor,
-        observeCapture: Boolean,
+        lossOnly: Boolean,
     ): CreateTunResult {
         pendingCaptureDescriptors[generation] = descriptor
         onLocalFrontendChanged(true)
-        if (observeCapture && captureRegistration > 0) {
+        if (captureRegistration > 0) {
             val observer =
                 LocalCaptureNetworkObserver(
                     checkNotNull(getSystemService<ConnectivityManager>()),
                     captureRegistration,
                     generation,
+                    lossOnly,
                 )
             captureObservers[generation] = observer
             observer.start()
@@ -400,7 +425,7 @@ open class TalpidVpnService : LifecycleVpnService() {
         establishing()
         connectivityListener.invalidateNetworkStateCache()
         val descriptor = builder.establishObserved().mapLeft { EstablishError }.bind()
-        frontendEstablished(generation, descriptor, observeCapture = true)
+        frontendEstablished(generation, descriptor, lossOnly = false)
         val override = applied.takeIf { it != config }
         configured
             .mapLeft {
@@ -431,7 +456,7 @@ open class TalpidVpnService : LifecycleVpnService() {
         establishing()
         connectivityListener.invalidateNetworkStateCache()
         val descriptor = builder.establishObserved().mapLeft { EstablishError }.bind()
-        frontendEstablished(generation, descriptor, observeCapture = false)
+        frontendEstablished(generation, descriptor, lossOnly = true)
     }
         .merge()
 
@@ -445,8 +470,21 @@ open class TalpidVpnService : LifecycleVpnService() {
             pendingCaptureDescriptors.remove(generation)
             captureObservers[generation]?.close()
             captureObservers.remove(generation)
-            if (localFrontendOwnership.isLast(generation)) onLocalFrontendChanged(false)
+            if (localFrontendOwnership.isLast(generation) && !rangesWaiting) {
+                onLocalFrontendChanged(false)
+            }
             localFrontendOwnership.frontendFinished(generation)
+        }
+
+    // Used by JNI. Ranges without an interface need the service just as much: in the background,
+    // Android would freeze the app before it can set the interface up again.
+    @Suppress("Unused")
+    fun setRangesWaiting(waiting: Boolean): Unit =
+        synchronized(this) {
+            if (rangesWaiting == waiting) return
+            rangesWaiting = waiting
+            if (waiting) onLocalFrontendChanged(true)
+            else if (!localFrontendOwnership.frontendActive) onLocalFrontendChanged(false)
         }
 
     @Suppress("Unused")
@@ -537,7 +575,7 @@ open class TalpidVpnService : LifecycleVpnService() {
     /** Serialize foreground demotion with native frontend opening and finishing. */
     protected fun withoutLocalFrontend(action: () -> Unit): Unit =
         synchronized(this) {
-            if (!localFrontendOwnership.frontendActive) action()
+            if (!localFrontendOwnership.frontendActive && !rangesWaiting) action()
         }
 
     @CallSuper

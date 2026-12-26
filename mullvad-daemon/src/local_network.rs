@@ -5,17 +5,22 @@ use crate::local_delivery::{
 };
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
-use krtek_private_paths::{needs_policy_observation, private_capture_routes};
+use holding::{Cause, Holding, Interface, still_waiting};
+use krtek_private_paths::{needs_policy_observation, private_capture_routes, switched_on};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
 };
 use mullvad_types::states::TargetState;
 use observation::network_observation;
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, BrokerSnapshot};
-use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
+use talpid_types::{
+    capture_network::SetUpChanges,
+    local_network::{LocalNetworkFeed, LocalNetworkFeedState},
+};
 use tokio::sync::watch;
 
+pub mod holding;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) mod home;
 pub(crate) mod observation;
@@ -52,6 +57,10 @@ pub struct LocalNetworkRuntime<F: FrontendFactory = PlatformFactory> {
     broker_updates: watch::Receiver<BrokerSnapshot>,
     release_updates: watch::Receiver<u64>,
     platform_updates: Option<watch::Receiver<bool>>,
+    set_up_updates: Option<watch::Receiver<SetUpChanges>>,
+    holding: Holding,
+    last_policy: Option<LocalNetworkAccess>,
+    waiting: bool,
     suspended: bool,
     phase: Option<TunnelPhase>,
     target_config: Option<talpid_tunnel::packet_attachment::PendingCaptureRequest>,
@@ -157,6 +166,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         let broker_updates = broker.changes();
         let release_updates = broker.capture_release_changes();
         let platform_updates = factory.platform_changes();
+        let set_up_updates = factory.set_up_changes();
         let mut runtime = Self {
             feed: feed.filter(|_| receiver.is_some()),
             receiver,
@@ -174,6 +184,10 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             broker_updates,
             release_updates,
             platform_updates,
+            set_up_updates,
+            holding: Holding::default(),
+            last_policy: None,
+            waiting: false,
             suspended: false,
             phase: None,
             target_config: None,
@@ -217,6 +231,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         impl Future<Output = ()> + Send + '_,
         impl Future<Output = ()> + Send + '_,
     ) {
+        let next_attempt = reached(self.holding.next());
         (
             feed_changed(&mut self.receiver),
             self.delivery.changed(),
@@ -225,6 +240,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                     _ = self.broker_updates.changed() => {},
                     _ = self.release_updates.changed() => {},
                     _ = feed_changed(&mut self.platform_updates) => {},
+                    _ = feed_changed(&mut self.set_up_updates) => {},
+                    _ = next_attempt => {},
                 }
             },
         )
@@ -558,14 +575,57 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             }
         });
         let successor = self.broker.pending_request().is_some() && self.delivery.release_ready();
-        if !self.shutting_down && (external || !self.delivery.failed() || successor) {
+        // While Mullvad is off the interface is Krtek's own, so its loss is too.
+        let mullvad = target != TargetState::Unsecured || phase != TunnelPhase::Disconnected;
+        let own = config
+            .clone()
+            .filter(|_| !mullvad && self.delivery.supported());
+        let requested = self
+            .last_policy
+            .replace(policy.clone())
+            .is_some_and(|last| switched_on(&last, policy));
+        let cause = if requested {
+            Cause::SwitchedOn
+        } else if external {
+            Cause::External
+        } else {
+            Cause::Internal
+        };
+        if let Some(external) = self.admit(own.as_ref(), cause)
+            && !self.shutting_down
+            && (external || !self.delivery.failed() || successor)
+        {
             if external {
                 self.delivery.maintain_config(config).await;
             } else {
                 self.delivery.reconcile_config(config).await;
             }
         }
+        let shared = mullvad && self.uses_managed_transport() && self.delivery.supported();
+        match &own {
+            Some(own) => self.holding.observe(self.delivery.interface(own), now()),
+            None if shared && !self.shutting_down => {
+                self.holding.leave_to_mullvad(self.delivery.ready(), now());
+            }
+            None => self.holding.release(),
+        }
         self.set_endpoint(target, phase);
+    }
+
+    /// Whether this pass may touch the interface, and whether it is a new attempt.
+    fn admit(&mut self, own: Option<&DeliveryConfig>, cause: Cause) -> Option<bool> {
+        let now = now();
+        // Also while Mullvad has the interface: a hint must not look new later.
+        if let Some(updates) = &self.set_up_updates {
+            self.holding.outside(*updates.borrow(), now);
+        }
+        let Some(own) = own else {
+            return Some(cause != Cause::Internal);
+        };
+        let interface = self.delivery.interface(own);
+        self.holding.observe(interface, now);
+        let block = || self.delivery.set_up_block();
+        self.holding.admit(interface, cause, block, now)
     }
 
     pub fn owner_changed(
@@ -575,6 +635,14 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
         self.delivery.owner_changed();
+        // Only Krtek's own interface is its loss. The next pass looks closer.
+        if target == TargetState::Unsecured
+            && phase == TunnelPhase::Disconnected
+            && !private_capture_routes(policy).is_empty()
+            && self.delivery.owner_state() == Some(local_delivery::OwnerState::Failed)
+        {
+            self.holding.observe(Interface::Gone, now());
+        }
         self.set_endpoint(target, phase);
         self.publish(policy, target, phase)
     }
@@ -585,9 +653,26 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         target: TargetState,
         phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
+        let unprotected = self
+            .holding
+            .unprotected()
+            .filter(|_| !private_capture_routes(policy).is_empty());
+        let own = target == TargetState::Unsecured && phase == TunnelPhase::Disconnected;
+        self.report_waiting(still_waiting(
+            self.waiting,
+            own && unprotected.is_some(),
+            own || self.delivery.ready(),
+        ));
         let sample = LocalNetworkStatus::from_observation(policy, self.observation.as_ref())
-            .with_forwarding(self.availability(policy, target, phase));
+            .with_forwarding(self.availability(policy, target, phase))
+            .with_unprotected(unprotected);
         publish_status(&mut self.status, sample)
+    }
+
+    fn report_waiting(&mut self, waiting: bool) {
+        if std::mem::replace(&mut self.waiting, waiting) != waiting {
+            self.delivery.set_ranges_waiting(waiting);
+        }
     }
 
     #[cfg(test)]
@@ -623,6 +708,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         let expected_teardown = self.suspended && !self.delivery.release_failed();
         local_delivery::availability(
             self.delivery.supported(),
+            !private_capture_routes(policy).is_empty(),
             policy.enabled,
             !policy.announced_routes().is_empty(),
             endpoint && !self.suspended,
@@ -721,6 +807,8 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             return;
         }
         self.shutting_down = true;
+        self.holding.release();
+        self.report_waiting(false);
         #[cfg(target_os = "android")]
         self.home_policy.revoke();
         self.suspended = true;
@@ -794,6 +882,18 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
 impl<F: FrontendFactory> Drop for LocalNetworkRuntime<F> {
     fn drop(&mut self) {
         self.home_policy.revoke();
+    }
+}
+
+/// Tokio's clock, so that tests can move it.
+fn now() -> Instant {
+    tokio::time::Instant::now().into_std()
+}
+
+async fn reached(instant: Option<Instant>) {
+    match instant {
+        Some(instant) => tokio::time::sleep_until(instant.into()).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -902,7 +1002,7 @@ pub(crate) mod tests {
         );
     }
 
-    fn home_profile(
+    pub(crate) fn home_profile(
         enabled: bool,
     ) -> mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {
         mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel {

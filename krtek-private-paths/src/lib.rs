@@ -11,15 +11,19 @@ mod intent;
 mod pause;
 mod phase;
 mod ranges;
+mod recovery;
 mod status;
 mod wireguard_status;
 
 #[cfg(test)]
 mod fixtures;
 
-pub use changes::{DeletionRefusal, deletable_profile, import_candidate, replace_policy};
+pub use changes::{
+    DeletionRefusal, deletable_profile, import_candidate, replace_policy, switched_on,
+};
 pub use credentials::{CredentialRef, Credentials, Unavailable, Vault};
 pub use intent::{IntentChange, WireGuardIntent, WireGuardTarget};
 pub use phase::TunnelPhase;
 pub use ranges::{needs_policy_observation, private_capture_routes};
+pub use recovery::Recovery;
 pub use status::{OwnerState, availability, publish_status};

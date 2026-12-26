@@ -75,6 +75,18 @@ no platform numbers in them. The daemon converts what the platform reports,
 saves settings, keeps the locks that make a withdrawal immediate, and moves the
 packets. See [Android](#android-1) for how that works there.
 
+Both WireGuard engines are in `talpid-wireguard` and share `home_carrier`: endpoint lookup
+inside Mullvad, sizes, address families, timers, AmneziaWG and the outer datagrams. On
+Android, `home_tunnel` takes packets from the broker. On Linux, `home_native` owns a TUN
+device and an ordinary socket. It asks its caller to open routes and firewall before each
+connection sends, and connects again by itself when the network, the endpoint's address or
+Mullvad's tunnel changes. Through Mullvad, the socket is bound to Mullvad's interface, so its
+packets have no other way out even if routes and firewall are wrong. One engine per key: the
+old one is stopped and joined first.
+
+On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
+only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
+
 ### Problem reports
 
 On Android, Krtek support goes to the shared GitHub issues URL, not the Mullvad
@@ -433,6 +445,19 @@ Eligible Local rules still take precedence.
 Import reviews public metadata and selected ranges before saving the tunnel off;
 imported DNS values do not change split DNS. Split DNS uses direct Local or the
 selected Home attempt, never both, and a failed Home lookup does not fall back.
+
+Android can take the interface away at any time. While Mullvad is off, the daemon
+owns that loss: revocation and the vanished VPN network are reports of the same
+one. It sets the interface up again after a pause that grows with every further
+loss or failure, and earlier when something changes that can help. The pause gives
+another VPN app that was just approved the time to connect. Another app's VPN is
+only ended when the user connects or switches something on. Before every other
+set-up the daemon reads whether another VPN is active and whether the permission
+exists, without `VpnService.prepare()`, which would claim the VPN. Until the ranges
+are held again, the Local status names the reason, also for WireGuard ranges.
+An interface that is missing for more than a few seconds counts as well, even if no
+error was reported, and also while Mullvad connects or is in its error state. Then
+Mullvad alone sets it up; the daemon only reports.
 
 Descriptor MTU and exposed-family configuration belong to the checked sink epoch,
 not the immutable logical session. Necessary sink handovers retain eligible Local

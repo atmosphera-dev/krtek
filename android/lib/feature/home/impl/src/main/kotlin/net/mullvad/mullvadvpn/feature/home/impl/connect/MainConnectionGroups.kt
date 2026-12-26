@@ -285,6 +285,7 @@ internal fun MainConnectionStatus.color() =
         MainConnectionStatus.Disconnecting,
         MainConnectionStatus.Blocked,
         MainConnectionStatus.Error,
+        MainConnectionStatus.Unprotected,
         MainConnectionStatus.WaitingForMullvad -> MaterialTheme.colorScheme.error
         MainConnectionStatus.Paused -> MaterialTheme.colorScheme.paused
         MainConnectionStatus.WaitingForNetwork -> MaterialTheme.colorScheme.onSurfaceVariant
