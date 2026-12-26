@@ -17,7 +17,7 @@ use hickory_proto::{
     op::{DnsResponse, Message, MessageType, ResponseCode},
     serialize::binary::{BinEncodable, BinEncoder},
 };
-use mullvad_types::settings::local_network_access::split_dns::DnsLane;
+use krtek_private_paths::{UdpVerdict, udp_verdict};
 use talpid_lan_forwarder::packet_receiver::{
     CompletedDatagram, DatagramReply, IpError, PacketReceiver,
 };
@@ -61,7 +61,6 @@ pub(super) fn inspect<'a>(
     let Some(context) = context else {
         return UdpDecision::PassThrough(bytes);
     };
-    let matcher = context.matcher();
     if resolver.port() != 53 || !advertised.contains(&resolver.ip()) {
         return UdpDecision::PassThrough(bytes);
     }
@@ -69,22 +68,11 @@ pub(super) fn inspect<'a>(
         // No partial name or hand-decoded header can authorize forwarding.
         return UdpDecision::Drop;
     };
-    if request.metadata.message_type != MessageType::Query {
-        return UdpDecision::Drop;
-    }
-    if !request
-        .queries
-        .iter()
-        .any(|q| matcher.lane_for_name(q.name()) == DnsLane::Home)
-    {
-        return UdpDecision::PassThrough(bytes);
-    }
-    let error = if request.queries.len() != 1 {
-        Some(ResponseCode::FormErr)
-    } else if matcher.classify(&request).is_err() {
-        Some(ResponseCode::NotImp)
-    } else {
-        None
+    let error = match udp_verdict(context.matcher(), &request) {
+        UdpVerdict::Drop => return UdpDecision::Drop,
+        UdpVerdict::Pass => return UdpDecision::PassThrough(bytes),
+        UdpVerdict::Listed => None,
+        UdpVerdict::Refuse(code) => Some(code),
     };
     UdpDecision::Intercept(Box::new(UdpQuery {
         context: context.clone(),

@@ -35,7 +35,7 @@ mod decision;
 mod retry;
 
 #[path = "publication_tests.rs"]
-mod publication;
+pub(crate) mod publication;
 
 #[test]
 fn runtime_regions_share_one_root_and_local_exhaustion_preserves_control() {
