@@ -4,7 +4,12 @@ import { messages } from '../../../../shared/gettext';
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export type DeleteAccountProblem = 'number-differs' | 'number-unknown' | 'unreachable' | 'failed';
+export type DeleteAccountProblem =
+  | 'number-differs'
+  | 'number-unknown'
+  | 'unreachable'
+  | 'unknown'
+  | 'failed';
 
 /** Only digits count, so that the number can also be pasted the way it is shown. */
 export function normalizeAccountNumber(input: string): string {
@@ -30,6 +35,8 @@ export function getDeleteProblemText(problem: DeleteAccountProblem): string {
       return messages.gettext('Unable to verify account number, please contact support');
     case 'unreachable':
       return messages.gettext('Unable to reach API');
+    case 'unknown':
+      return messages.gettext('The API did not answer, so the account may already be deleted');
     case 'failed':
       return messages.gettext('Failed to delete account, please contact support');
   }

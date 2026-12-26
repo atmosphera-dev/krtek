@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { ElectronApplication, Page } from 'playwright';
 
 import { RoutePath } from '../../../../src/shared/routes';
+import { minWindowSize } from '../../../../src/shared/window-size';
 import { RoutesObjectModel } from '../../route-object-models';
 import { createHelpers, MainLayoutHelpers } from '../main-layout/helpers';
 import { MockedTestUtils, startMockedApp } from '../mocked-utils';
@@ -151,6 +152,23 @@ test.describe('Account', () => {
       await expect(button('Delete')).toBeEnabled();
       expect(await button('Delete').boundingBox()).toEqual(before);
       await util.expectRoute(RoutePath.deleteAccountConfirmation);
+    });
+
+    test('Should say when the account may be deleted', async () => {
+      await helpers.setWindowSize(minWindowSize);
+      await openConfirmation();
+      await util.ipc.account.delete.handle({ type: 'error', error: 'unknown' });
+      const before = await button('Delete').boundingBox();
+      await input().fill(ACCOUNT_NUMBER);
+      await button('Delete').click();
+      const problem = page.getByText('The API did not answer, so the account may already be deleted');
+      await expect(problem).toBeVisible();
+      // All of it can be read, also in the smallest window.
+      expect(
+        await problem.evaluate((element) => element.scrollWidth - element.clientWidth),
+      ).toBeLessThanOrEqual(0);
+      await expect(button('Delete')).toBeEnabled();
+      expect(await button('Delete').boundingBox()).toEqual(before);
     });
 
     test('Should ask again after going back', async () => {

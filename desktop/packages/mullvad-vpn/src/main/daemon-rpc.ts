@@ -335,6 +335,7 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> implements Pr
         case grpc.status.INVALID_ARGUMENT:
           return { type: 'error', error: 'number-differs' };
         case grpc.status.DEADLINE_EXCEEDED:
+          return { type: 'error', error: 'unknown' };
         case grpc.status.UNAVAILABLE:
           return { type: 'error', error: 'unreachable' };
         default:

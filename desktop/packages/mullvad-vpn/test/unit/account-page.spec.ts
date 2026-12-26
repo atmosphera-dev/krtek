@@ -50,6 +50,8 @@ describe('Delete account', () => {
   it('should say what is wrong', () => {
     expect(getDeleteProblemText('number-differs')).toBe('Account number must match');
     expect(getDeleteProblemText('unreachable')).toBe('Unable to reach API');
+    // Nobody may think that nothing has happened.
+    expect(getDeleteProblemText('unknown')).toContain('may already be deleted');
   });
 
   it('should warn about the time that gets lost', () => {

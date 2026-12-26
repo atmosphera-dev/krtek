@@ -101,11 +101,16 @@ describe('Deleting an account in the main process', () => {
     expect(deletedNumbers).toEqual([CONFIRMED_NUMBER]);
   });
 
-  it('should tell when the daemon has another account', async () => {
-    await start({ code: grpc.status.INVALID_ARGUMENT });
+  it.each([
+    ['that the daemon has another account', grpc.status.INVALID_ARGUMENT, 'number-differs'],
+    ['that nothing was sent', grpc.status.UNAVAILABLE, 'unreachable'],
+    ['that the account may be deleted', grpc.status.DEADLINE_EXCEEDED, 'unknown'],
+    ['any other failure', grpc.status.UNKNOWN, 'failed'],
+  ])('should tell %s', async (_name, code, error) => {
+    await start({ code });
     expect(await deleteAccount(CONFIRMED_NUMBER)).toEqual({
       type: 'success',
-      value: { type: 'error', error: 'number-differs' },
+      value: { type: 'error', error },
     });
     expect(deletedNumbers).toEqual([CONFIRMED_NUMBER]);
   });
