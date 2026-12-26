@@ -273,7 +273,8 @@ impl Worker {
                 return;
             }
         };
-        // If that is not certain, everything starts over, which closes them until it is.
+        // What is not certain is closed too. Then everything starts over, which opens it again when it
+        // is.
         let closed = self.firewall.close_ended(&plan);
         if let Err(error) = &closed {
             log::warn!("A local network can't be checked: {}", describe(error));

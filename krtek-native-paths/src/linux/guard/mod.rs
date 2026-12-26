@@ -179,6 +179,7 @@ impl Guard {
             let opened = programs.open(connection, *range);
             if let Err(error) = &opened {
                 log::error!("The kernel does not guard a local network: {error}");
+                programs.give_up(connection.interface, *range);
             }
             is_guarded &= opened.is_ok() && connection.count.is_some();
         }
@@ -432,6 +433,15 @@ impl Programs {
         self.approved.set(interface.0, count)?;
         self.open.insert(interface, *connection);
         Ok(())
+    }
+
+    /// Leave this range to the firewall. A range that the gate knows without an approval is blocked.
+    fn give_up(&mut self, interface: InterfaceIndex, range: IpNetwork) {
+        self.guarded
+            .retain(|guarded| *guarded != (interface, range));
+        if let Err(error) = self.ranges.remove(range_key(interface, range)) {
+            log::error!("A local network stays blocked: {error}");
+        }
     }
 
     fn start_counting(&self, interface: InterfaceIndex, link: InterfaceIndex) -> io::Result<()> {

@@ -115,7 +115,8 @@ impl Firewall {
         let wanted = Permissions::of(plan);
         let connections = wanted.connections();
         // What has ended meanwhile is not even tried.
-        let ended = self.ended(&connections)?;
+        let (ended, checked) = self.ended(&connections);
+        checked?;
         let permissions = wanted.only_with(|connection| !ended.contains(connection));
         let is_guarded = self.open_in_kernel(&mut state, &permissions)?;
         // Nothing passes before both agree, so this table is the last word.
@@ -143,31 +144,31 @@ impl Firewall {
     /// Which of these connections are over. Each is asked for once, so that all ranges of one get the
     /// same answer.
     ///
-    /// Without a count, the kernel is asked what it is connected to now. If it can't say, that is an
-    /// error, and like after every other one nothing stays open until it works again.
-    fn ended(&self, connections: &[Confirmed]) -> Result<Vec<Confirmed>> {
-        let mut ended = vec![];
-        for connection in connections {
-            let is_current = match connection.count {
-                Some(_) => self.guard.is_current(connection),
-                None => networks::still_has(connection).map_err(Error::Watch)?,
-            };
-            if !is_current {
-                ended.push(*connection);
-            }
-        }
-        Ok(ended)
+    /// Without a count, the kernel is asked what it is connected to now. If it can't say, there is an
+    /// error besides, and the connection counts as over: nothing stays open until it works again.
+    fn ended(&self, connections: &[Confirmed]) -> (Vec<Confirmed>, Result<()>) {
+        let mut checked = Ok(());
+        let mut is_current = |connection: &Confirmed| match connection.count {
+            Some(_) => self.guard.is_current(connection),
+            None => networks::still_has(connection).unwrap_or_else(|error| {
+                checked = Err(Error::Watch(error));
+                false
+            }),
+        };
+        let connections = connections.iter().copied();
+        let ended = connections.filter(|one| !is_current(one)).collect();
+        (ended, checked)
     }
 
     fn close_ended_locked(&self, state: &mut State, plan: &SystemPlan) -> Result<()> {
         let wanted = Permissions::of(plan).connections();
         let open = state.permissions.as_ref().map(Permissions::connections);
-        let ended = self.ended(&either(&wanted, &open.unwrap_or_default()))?;
+        let (ended, checked) = self.ended(&either(&wanted, &open.unwrap_or_default()));
         let closed = self.close_locked(state, &ended);
         if wanted.iter().any(|connection| ended.contains(connection)) {
             state.local_guard = LocalGuard::Ended;
         }
-        closed
+        closed.and(checked)
     }
 
     /// Close the local networks of the connections that have ended.
