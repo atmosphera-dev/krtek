@@ -3659,13 +3659,6 @@ impl Daemon {
         preserved: SettingsKeyList,
     ) {
         let result = self.settings.reset(preserved).await;
-        #[cfg(target_os = "linux")]
-        if result.is_ok()
-            && self.settings.local_network_access.home_tunnels.is_empty()
-            && let Err(error) = cleanup::clear_wireguard_keys()
-        {
-            log::error!("{}", error.display_chain());
-        }
         Self::oneshot_send(tx, result, "reset_settings response");
 
         // TODO: All of the functions below should probably be handled by settings observers

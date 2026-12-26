@@ -39,7 +39,7 @@ impl FileVault {
         remove_directory(&self.root())
     }
 
-    fn root(&self) -> PathBuf {
+    pub(super) fn root(&self) -> PathBuf {
         self.settings_dir.join(DIRECTORY)
     }
 
@@ -315,6 +315,45 @@ mod tests {
             assert!(!vault.profile(Uuid::from_u128(1)).exists());
         }
         assert!(vault.read(reference(2, 1)).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_settings_reset_deletes_the_keys_unless_it_keeps_the_profile() {
+        use mullvad_types::settings::{Settings, SettingsKey, SettingsKeyList};
+
+        let profile = serde_json::json!({
+            "id": Uuid::nil(),
+            "enabled": false,
+            "routed_prefixes": ["192.168.100.0/24"],
+            "peer_allowed_ips": ["0.0.0.0/0"],
+            "addresses": ["10.0.0.2/24"],
+            "endpoint_host": "home.example",
+            "endpoint_port": 51820,
+            "peer_public_key": vec![10; 32],
+            "dns_servers": [],
+            "secret_ref": Uuid::nil(),
+        });
+        let profile = serde_json::from_value(profile).unwrap();
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        let stored = Credentials::new(&[1; 32], None);
+        let mut settings = crate::settings::SettingsPersister {
+            settings: Settings::default(),
+            path: dir.0.join("settings.json"),
+            on_change_listeners: vec![],
+        };
+        settings
+            .save_home_tunnel(&vault, profile, &stored, &Default::default(), None)
+            .await
+            .unwrap();
+        let saved = CredentialRef::from(&settings.local_network_access.home_tunnels[0]);
+        let keep = SettingsKeyList {
+            keys: vec![SettingsKey::LocalNetworkAccess],
+        };
+        settings.reset(keep).await.unwrap();
+        assert!(vault.read(saved).is_ok());
+        settings.reset(SettingsKeyList::default()).await.unwrap();
+        assert!(!vault.root().exists());
     }
 
     #[test]

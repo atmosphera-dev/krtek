@@ -8,10 +8,6 @@ pub enum Error {
     #[error("Failed to get path")]
     Path(#[source] mullvad_paths::Error),
 
-    #[cfg(target_os = "linux")]
-    #[error("Failed to delete the WireGuard keys")]
-    WireGuardKeys(#[source] io::Error),
-
     #[error("Failed to remove directory {0}")]
     RemoveDir(String, #[source] io::Error),
 
@@ -33,19 +29,8 @@ pub enum Error {
 }
 
 pub async fn clear_directories() -> Result<(), Error> {
-    #[cfg(target_os = "linux")]
-    clear_wireguard_keys()?;
     clear_log_directory().await?;
     clear_cache_directory().await
-}
-
-/// Delete the WireGuard keys that belong to the settings.
-#[cfg(target_os = "linux")]
-pub(crate) fn clear_wireguard_keys() -> Result<(), Error> {
-    let settings_dir = mullvad_paths::settings_dir().map_err(Error::Path)?;
-    crate::settings::file_vault::FileVault::new(settings_dir)
-        .clear()
-        .map_err(Error::WireGuardKeys)
 }
 
 async fn clear_log_directory() -> Result<(), Error> {
