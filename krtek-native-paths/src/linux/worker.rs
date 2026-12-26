@@ -249,6 +249,9 @@ impl Worker {
                 self.finish_restriction();
                 return;
             }
+            // A newer plan has been restricted to already. Until it is applied, what this one opened
+            // must not come back.
+            Target::Plan(plan) if self.firewall.has_newer_than(plan.revision) => plan.blocked(),
             Target::Plan(plan) => plan,
             Target::Removal(decision) => {
                 // It has reported an error itself.

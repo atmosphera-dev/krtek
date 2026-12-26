@@ -931,6 +931,26 @@ fn rules_do_not_come_back_when_mullvad_connects_after_the_end() {
     });
 }
 
+/// The older plan is still the one that is kept, and it has a route into the tunnel.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_repair_after_a_newer_restriction_does_not_bring_the_tunnel_back() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        create_tunnel();
+        paths.apply(plan(1)).await.unwrap();
+        assert!(way("192.168.50.20").contains(HOME));
+        paths.restrict(&plan(2).blocked()).unwrap();
+        for _ in 0..3 {
+            sh("ip route flush table 27506");
+            wait_for("the block", || is_unreachable("192.168.50.20")).await;
+        }
+        assert!(!permits_tunnel());
+        paths.apply(plan(3)).await.unwrap();
+        assert!(way("192.168.50.20").contains(HOME));
+    });
+}
+
 /// The route manager leaves the rules in place when it stops.
 #[test]
 #[ignore = "needs root in a disposable machine"]
