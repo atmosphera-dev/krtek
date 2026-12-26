@@ -2,7 +2,7 @@ import styled from 'styled-components';
 
 import { colors, FontFamilies } from '../lib/foundations';
 import AccountNumberLabel from './AccountNumberLabel';
-import { hugeText, tinyText } from './common-styles';
+import { tinyText } from './common-styles';
 import CustomScrollbars from './CustomScrollbars';
 
 export const StyledAccountNumberLabel = styled(AccountNumberLabel)({
@@ -17,14 +17,9 @@ export const StyledCustomScrollbars = styled(CustomScrollbars)({
   flex: 1,
 });
 
-export const StyledTitle = styled.span(hugeText, {
-  lineHeight: '38px',
-  marginBottom: '8px',
-});
-
 export const StyledMessage = styled.span(tinyText, {
   marginBottom: '20px',
-  color: colors.white,
+  color: colors.value,
 });
 
 export const StyledAccountNumberMessage = styled.span(tinyText, {

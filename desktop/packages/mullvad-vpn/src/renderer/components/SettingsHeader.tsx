@@ -1,7 +1,7 @@
 import * as React from 'react';
 import styled from 'styled-components';
 
-import { Flex, LabelTinySemiBold, TitleBig } from '../lib/components';
+import { Flex, LabelTiny, TitleBig } from '../lib/components';
 
 // The title is in the bar above the page, which no longer waits for the page to scroll. This keeps the
 // views as they are until they get their new layout.
@@ -9,7 +9,7 @@ export const HeaderTitle = styled(TitleBig)({
   display: 'none',
 });
 
-export const HeaderSubTitle = styled(LabelTinySemiBold).attrs({
+export const HeaderSubTitle = styled(LabelTiny).attrs({
   color: 'whiteAlpha60',
 })({});
 
@@ -24,7 +24,7 @@ function SettingsHeader(props: SettingsHeaderProps, forwardRef: React.Ref<HTMLDi
       ref={forwardRef}
       flexDirection="column"
       gap="small"
-      margin={{ horizontal: 'medium', bottom: 'medium' }}
+      margin={{ bottom: 'medium' }}
       className={props.className}>
       {props.children}
     </Flex>

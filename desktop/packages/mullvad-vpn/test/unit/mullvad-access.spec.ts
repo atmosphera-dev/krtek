@@ -77,6 +77,7 @@ describe('Account navigation', () => {
             RoutePath.timeAdded,
             RoutePath.setupFinished,
             RoutePath.account,
+            RoutePath.deleteAccount,
             RoutePath.manageDevices,
           ] as RoutePath[]
         ).includes(route),
@@ -147,7 +148,7 @@ describe('Account navigation', () => {
   it('should confirm added time only where the user is adding it', () => {
     for (const route of [RoutePath.expired, RoutePath.redeemVoucher]) {
       expect(getNextAccountRoute(route, timeAdded)).toBe(RoutePath.timeAdded);
-      expect(getNextAccountRoute(route, loggedIn)).toBe(RoutePath.main);
+      expect(getNextAccountRoute(route, loggedIn)).toBeUndefined();
       expect(getNextAccountRoute(route, expired)).toBeUndefined();
     }
     expect(getNextAccountRoute(RoutePath.account, timeAdded)).toBeUndefined();
@@ -156,6 +157,7 @@ describe('Account navigation', () => {
   it('should close the account screens when the account is gone', () => {
     for (const route of [
       RoutePath.account,
+      RoutePath.deleteAccount,
       RoutePath.manageDevices,
       RoutePath.expired,
       RoutePath.redeemVoucher,

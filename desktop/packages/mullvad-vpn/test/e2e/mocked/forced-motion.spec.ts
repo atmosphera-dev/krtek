@@ -78,7 +78,7 @@ test.describe('Transitions and animations', () => {
     await page.mouse.click(x + width / 2, y + height / 2);
 
     await routes.login.waitForRoute();
-    await expect(page.getByRole('heading', { level: 1, name: 'Login' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Log in' })).toBeVisible();
   });
 });
 

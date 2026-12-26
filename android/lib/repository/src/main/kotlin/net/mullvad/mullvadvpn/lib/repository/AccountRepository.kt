@@ -120,8 +120,8 @@ class AccountRepository(
         _isNewAccount.value = false
     }
 
-    suspend fun deleteAccount(): Either<DeleteAccountError, Unit> =
-        managementService.deleteAccount()
+    suspend fun deleteAccount(accountNumber: AccountNumber): Either<DeleteAccountError, Unit> =
+        managementService.deleteAccount(accountNumber)
 
     private fun ZonedDateTime?.canFetchAccountData(): Boolean =
         this == null || this.isBefore(ZonedDateTime.now().minusMinutes(1))

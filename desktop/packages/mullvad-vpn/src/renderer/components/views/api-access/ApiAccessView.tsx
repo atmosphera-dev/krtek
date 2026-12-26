@@ -8,8 +8,7 @@ import { messages } from '../../../../shared/gettext';
 import { RoutePath } from '../../../../shared/routes';
 import { useAppContext } from '../../../context';
 import { useApiAccessMethodTest } from '../../../lib/api-access-methods';
-import { Button, Container, Flex, Spinner } from '../../../lib/components';
-import { FlexColumn } from '../../../lib/components/flex-column';
+import { Button, Flex, Spinner } from '../../../lib/components';
 import { Switch } from '../../../lib/components/switch';
 import { View } from '../../../lib/components/view';
 import { colors, spacings } from '../../../lib/foundations';
@@ -98,18 +97,18 @@ export function ApiAccessView() {
 
           <NavigationScrollbars fillContainer>
             <View.Content>
-              <SettingsHeader>
-                <HeaderTitle>{messages.pgettext('navigation-bar', 'API access')}</HeaderTitle>
-                <HeaderSubTitle>
-                  {messages.pgettext(
-                    'api-access-methods-view',
-                    'Manage and add custom methods to access the Mullvad API.',
-                  )}
-                </HeaderSubTitle>
-              </SettingsHeader>
+              <View.Container horizontalMargin="medium" flexDirection="column">
+                <SettingsHeader>
+                  <HeaderTitle>{messages.pgettext('navigation-bar', 'API access')}</HeaderTitle>
+                  <HeaderSubTitle>
+                    {messages.pgettext(
+                      'api-access-methods-view',
+                      'Manage and add custom methods to access the Mullvad API.',
+                    )}
+                  </HeaderSubTitle>
+                </SettingsHeader>
 
-              <Flex flexDirection="column" gap="large">
-                <FlexColumn>
+                <Cell.PanelGroup>
                   <ApiAccessMethod
                     method={methods.direct}
                     inUse={methods.direct.id === currentMethod?.id}
@@ -134,13 +133,13 @@ export function ApiAccessView() {
                       custom
                     />
                   ))}
-                </FlexColumn>
-                <Container horizontalMargin="medium" justifyContent="flex-end">
-                  <Button width="fit" onClick={navigateToNew}>
+                </Cell.PanelGroup>
+                <Flex margin={{ top: 'large' }}>
+                  <Button onClick={navigateToNew}>
                     <Button.Text>{messages.gettext('Add')}</Button.Text>
                   </Button>
-                </Container>
-              </Flex>
+                </Flex>
+              </View.Container>
             </View.Content>
           </NavigationScrollbars>
         </NavigationContainer>

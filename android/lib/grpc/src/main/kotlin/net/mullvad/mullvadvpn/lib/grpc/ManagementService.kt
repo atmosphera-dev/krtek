@@ -692,8 +692,8 @@ class ManagementService(
                 }
             }
 
-    suspend fun deleteAccount(): Either<DeleteAccountError, Unit> =
-        Either.catch { grpc.DeleteAccount().execute(Unit) }
+    suspend fun deleteAccount(accountNumber: AccountNumber): Either<DeleteAccountError, Unit> =
+        Either.catch { grpc.DeleteAccount().execute(accountNumber.value.toStringValue()) }
             .onLeft { Logger.e("Delete account error") }
             .mapLeftStatus {
                 when (it.grpcStatus) {

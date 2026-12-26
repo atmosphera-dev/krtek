@@ -14,6 +14,7 @@ import {
 } from '../../shared/notifications';
 import { RoutePath } from '../../shared/routes';
 import { useAppContext } from '../context';
+import { getMullvadAccess } from '../features/mullvad-access';
 import { useSplitTunnelingSupported } from '../features/split-tunneling/hooks';
 import {
   useAppUpgradeDownloadProgressValue,
@@ -122,6 +123,7 @@ export function useInAppNotification(closeDialog: () => void): InAppNotification
       tunnelState,
       lockdownModeSetting,
       hasExcludedApps,
+      loggedOut: getMullvadAccess(account.status) === 'logged-out',
     }),
     new AppUpgradeErrorNotificationProvider({
       hasAppUpgradeError,

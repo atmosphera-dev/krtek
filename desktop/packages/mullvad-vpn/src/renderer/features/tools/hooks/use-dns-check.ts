@@ -40,7 +40,7 @@ export function useDnsCheck() {
       title: routeTitle(entry.route),
       familyText: entry.ipv6 === undefined ? undefined : dnsFamilyText(entry.ipv6),
       details: routeDetails(entry.route),
-      serverText: dnsServerText(entry),
+      server: { text: dnsServerText(entry), known: entry.server !== undefined },
     })),
     answers: answers?.map((answer) => ({
       familyText: dnsFamilyText(answer.ipv6),

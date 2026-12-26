@@ -7,8 +7,11 @@ import type { IScopeBarItemProps } from '../scope-bar-item';
 const StyledScopeBar = styled.div({
   display: 'flex',
   flexDirection: 'row',
-  backgroundColor: colors.blue40,
-  borderRadius: '13px',
+  flex: 'none',
+  height: '44px',
+  backgroundColor: colors.panel,
+  border: `1px solid ${colors.edge}`,
+  borderRadius: '22px',
   overflow: 'hidden',
 });
 

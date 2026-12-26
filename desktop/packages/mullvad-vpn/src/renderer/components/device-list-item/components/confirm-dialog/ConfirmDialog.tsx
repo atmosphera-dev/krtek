@@ -35,7 +35,7 @@ export function ConfirmDialog({ open }: { open: boolean }) {
         </StatusDialog.Text>
       </FlexColumn>
       <StatusDialog.ButtonGroup>
-        <StatusDialog.Button onClick={handleRemoveDevice} disabled={deleting}>
+        <StatusDialog.Button color="destructive" onClick={handleRemoveDevice} disabled={deleting}>
           <StatusDialog.Button.Text>
             {
               // TRANSLATORS: Button label for confirming removing a device.

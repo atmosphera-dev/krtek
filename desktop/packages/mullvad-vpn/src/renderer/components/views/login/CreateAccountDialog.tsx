@@ -26,7 +26,7 @@ export default function ClearAccountHistoryDialog({ open, onOpenChange, onConfir
         }
       </StatusDialog.Text>
       <StatusDialog.ButtonGroup>
-        <StatusDialog.Button onClick={onConfirm}>
+        <StatusDialog.Button onClick={onConfirm} color="success">
           <StatusDialog.Button.Text>
             {
               // TRANSLATORS: Button which confirms the action to create a new account.

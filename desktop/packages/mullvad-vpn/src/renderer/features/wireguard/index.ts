@@ -1,2 +1,2 @@
-export * from './wireguard-summary';
+export * from './utils';
 export * from './WireGuardContext';

@@ -17,12 +17,7 @@ const StyledLabel = styled.div<{ disabled: boolean }>(buttonText, (props) => ({
   [`${LabelContainer} &&`]: {
     marginTop: '0px',
     marginBottom: 0,
-    height: '20px',
-    lineHeight: '20px',
-  },
-
-  [`${LabelContainer}:has(${StyledSubLabel}) &&`]: {
-    marginTop: '5px',
+    flex: 'none',
   },
 }));
 
@@ -57,9 +52,6 @@ const StyledSubLabel = styled.div<{ disabled: boolean }>(tinyText, {
   display: 'flex',
   alignItems: 'center',
   color: colors.whiteAlpha60,
-  marginBottom: '5px',
-  lineHeight: '14px',
-  height: '14px',
 });
 
 export const LabelContainer = styled.div({

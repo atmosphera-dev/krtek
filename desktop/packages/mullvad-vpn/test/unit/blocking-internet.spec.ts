@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isBlockingInternet } from '../../src/renderer/components/views/login/is-blocking-internet';
-import { loginUnblocksInternet } from '../../src/renderer/features/home/utils';
+import { getUnblockAction, loginUnblocksInternet } from '../../src/renderer/features/home/utils';
 import {
   ErrorStateCause,
   FirewallPolicyErrorType,
@@ -21,12 +20,21 @@ const leaking: TunnelState = {
 };
 
 describe('Blocking the internet', () => {
-  it('should only be claimed when it works', () => {
-    expect(isBlockingInternet(blocked)).toBe(true);
-    expect(isBlockingInternet(leaking)).toBe(false);
-    expect(isBlockingInternet({ state: 'disconnected', lockedDown: true })).toBe(true);
-    expect(isBlockingInternet({ state: 'disconnected', lockedDown: false })).toBe(false);
-    expect(isBlockingInternet({ state: 'connecting' })).toBe(false);
+  it('should only offer to unblock when blocking works', () => {
+    const lockedDown = { state: 'disconnected', lockedDown: true } as const;
+
+    expect(getUnblockAction(blocked, 'logged-out')).toBe('disconnect');
+    expect(getUnblockAction(leaking, 'logged-out')).toBeUndefined();
+    expect(getUnblockAction(lockedDown, 'logged-out')).toBe('turn-off-lockdown-mode');
+    expect(getUnblockAction({ ...lockedDown, lockedDown: false }, 'logged-out')).toBeUndefined();
+    expect(getUnblockAction({ state: 'connecting' }, 'logged-out')).toBeUndefined();
+  });
+
+  it('should only offer to unblock without an account', () => {
+    for (const access of ['ready', 'out-of-time', 'device-removed'] as const) {
+      expect(getUnblockAction(blocked, access), access).toBeUndefined();
+      expect(getUnblockAction({ state: 'disconnected', lockedDown: true }, access)).toBeUndefined();
+    }
   });
 
   it('should end when going to login, unless Mullvad is off already', () => {

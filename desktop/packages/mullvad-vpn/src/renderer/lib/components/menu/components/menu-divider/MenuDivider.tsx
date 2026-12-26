@@ -7,7 +7,7 @@ export type MenuDividerProps = FlexProps;
 
 export const StyledMenuDivider = styled(Flex)<MenuDividerProps>`
   height: 1px;
-  background-color: ${colors.darkBlue};
+  background-color: ${colors.menuEdge};
 `;
 
 export function MenuDivider(props: MenuDividerProps) {

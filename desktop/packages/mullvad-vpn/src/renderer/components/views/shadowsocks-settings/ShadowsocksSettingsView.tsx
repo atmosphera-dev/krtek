@@ -15,23 +15,23 @@ export function ShadowsocksSettingsView() {
     <View backgroundColor="darkBlue">
       <BackAction action={pop}>
         <NavigationContainer>
-          <View.Content>
-            <AppNavigationHeader
-              title={
-                // TRANSLATORS: Title label in navigation bar
-                messages.pgettext('wireguard-settings-nav', 'Shadowsocks')
-              }
-            />
+          <AppNavigationHeader
+            title={
+              // TRANSLATORS: Title label in navigation bar
+              messages.pgettext('wireguard-settings-nav', 'Shadowsocks')
+            }
+          />
 
-            <NavigationScrollbars>
+          <NavigationScrollbars>
+            <View.Content>
               <View.Container horizontalMargin="medium" flexDirection="column" gap="medium">
                 <HeaderTitle>
                   {messages.pgettext('wireguard-settings-view', 'Shadowsocks')}
                 </HeaderTitle>
                 <ShadowsocksPortSetting />
               </View.Container>
-            </NavigationScrollbars>
-          </View.Content>
+            </View.Content>
+          </NavigationScrollbars>
         </NavigationContainer>
       </BackAction>
     </View>

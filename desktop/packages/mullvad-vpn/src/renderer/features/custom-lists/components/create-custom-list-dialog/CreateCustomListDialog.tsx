@@ -99,7 +99,11 @@ function CreateCustomListDialogImpl(props: CreateCustomListDialogImplProps) {
               </TextField>
             </form>
             <Dialog.ButtonGroup>
-              <Dialog.Button key="save" disabled={saveButtonDisabled} onClick={handleClick}>
+              <Dialog.Button
+                key="save"
+                color="success"
+                disabled={saveButtonDisabled}
+                onClick={handleClick}>
                 <Dialog.Button.Text>{messages.gettext('Create')}</Dialog.Button.Text>
               </Dialog.Button>
               <Dialog.Button key="cancel" onClick={handleCancel}>

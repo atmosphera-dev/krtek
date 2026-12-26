@@ -162,7 +162,9 @@ describe('Local network texts', () => {
     expect(forwardingText(policy, status('not-available'))).toBe(unavailable);
     expect(enableRulesText(status('not-available'))).toContain(unavailable);
     expect(enableRulesText(undefined)).toContain(unavailable);
-    expect(enableRulesText(status('off'))).not.toContain(unavailable);
+    expect(enableRulesText(status('off'))).toMatch(
+      /^Krtek delivers .*\n\nWhile Mullvad is disconnected/,
+    );
     expect(ruleStateText(undefined)).toBe('Waiting for rule status');
     expect(ruleStateText({ type: 'forwarding' })).toBe('Forwarding');
     expect(ruleStateText({ type: 'inactive', reason: 'different-wifi' })).toBe(

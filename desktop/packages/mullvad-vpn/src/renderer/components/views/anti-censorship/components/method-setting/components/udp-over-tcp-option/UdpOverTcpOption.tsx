@@ -29,7 +29,7 @@ export function UdpOverTcpOption() {
             {messages.pgettext('wireguard-settings-view', 'UDP-over-TCP')}
           </SettingsListbox.Options.SplitOption.Label>
 
-          <Text variant="labelTinySemiBold" color="whiteAlpha60">
+          <Text variant="labelTiny" color="whiteAlpha60">
             {sprintf(subLabelTemplate, {
               port: formatObfuscationPort(obfuscationSettings.udp2tcpSettings.port),
             })}
