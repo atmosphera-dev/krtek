@@ -80,25 +80,94 @@ impl Wireguard {
 }
 
 async fn import(file: String, assume_yes: bool) -> Result<()> {
-    let from_stdin = file == "-";
+    let consent = match (assume_yes, file.as_str()) {
+        (true, _) => Consent::Given,
+        // It was read to its end, so nobody can answer there.
+        (false, "-") => Consent::Impossible,
+        (false, _) => Consent::Ask,
+    };
+    let configuration = tokio::task::spawn_blocking(move || read_configuration(&file)).await??;
     let mut rpc = MullvadProxyClient::new().await?;
-    let replaces = !current_policy(&mut rpc).await?.home_tunnels.is_empty();
-    if replaces && !assume_yes {
-        ensure!(
-            !from_stdin,
-            "There is a tunnel already. Use --assume-yes to replace it"
-        );
+    if import_into(&mut rpc, configuration, async || consent.to_replace().await).await? {
+        println!("Imported the WireGuard tunnel. Turn it on with \"wireguard on\"");
+    }
+    Ok(())
+}
+
+/// Whether an import may replace a tunnel.
+#[derive(Clone, Copy)]
+enum Consent {
+    Given,
+    Ask,
+    Impossible,
+}
+
+impl Consent {
+    async fn to_replace(self) -> Result<bool> {
         let question = "This replaces the current WireGuard tunnel and deletes its keys. Continue?";
-        if !receive_confirmation(question, false).await {
-            return Ok(());
+        match self {
+            Consent::Given => Ok(true),
+            Consent::Ask => Ok(receive_confirmation(question, false).await),
+            Consent::Impossible => {
+                bail!("There is a tunnel already. Use --assume-yes to replace it")
+            }
         }
     }
-    let configuration = tokio::task::spawn_blocking(move || read_configuration(&file)).await??;
-    let preview = rpc.preview_home_import(configuration).await?;
+}
+
+/// The part of the daemon that an import needs.
+trait Importer {
+    /// From here on the daemon refuses the import if its settings change.
+    async fn preview(&mut self, configuration: Vec<u8>) -> Result<types::HomeImportPreview>;
+    async fn policy(&mut self) -> Result<LocalNetworkAccess>;
+    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()>;
+    async fn cancel(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()>;
+}
+
+impl Importer for MullvadProxyClient {
+    async fn preview(&mut self, configuration: Vec<u8>) -> Result<types::HomeImportPreview> {
+        Ok(self.preview_home_import(configuration).await?)
+    }
+
+    async fn policy(&mut self) -> Result<LocalNetworkAccess> {
+        current_policy(self).await
+    }
+
+    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()> {
+        Ok(self.confirm_home_import(draft).await?)
+    }
+
+    async fn cancel(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()> {
+        match draft {
+            Some(draft) => Ok(self.cancel_home_import(draft).await?),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Returns whether the tunnel was imported.
+///
+/// What is replaced is looked up after the preview. The daemon only accepts the import if nothing
+/// has changed since the preview, so the consent is for the very tunnel that is replaced.
+async fn import_into(
+    daemon: &mut impl Importer,
+    configuration: Vec<u8>,
+    consent_to_replace: impl AsyncFnOnce() -> Result<bool>,
+) -> Result<bool> {
+    let preview = daemon.preview(configuration).await?;
     print!("{}", describe_import(&preview));
-    rpc.confirm_home_import(preview.draft).await?;
-    println!("Imported the WireGuard tunnel. Turn it on with \"wireguard on\"");
-    Ok(())
+    let policy = daemon.policy().await?;
+    let consent = match policy.home_tunnels.is_empty() {
+        true => Ok(true),
+        false => consent_to_replace().await,
+    };
+    if !matches!(consent, Ok(true)) {
+        // The daemon would keep the keys of the draft in memory.
+        daemon.cancel(preview.draft).await?;
+        return consent;
+    }
+    daemon.confirm(preview.draft).await?;
+    Ok(true)
 }
 
 /// Errors name the file, never its content.
@@ -420,6 +489,101 @@ mod tests {
             ranges(&["192.0.0.0/8", "10.0.0.0/8"])
         );
         assert_eq!(outside(&wanted, &ranges(&["0.0.0.0/0", "::/0"])), []);
+    }
+
+    fn policy(tunnel: Option<HomeTunnel>) -> LocalNetworkAccess {
+        LocalNetworkAccess {
+            home_tunnels: tunnel.into_iter().collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Compares and replaces as the daemon does. Before its call number `import_at` another
+    /// client imports a tunnel.
+    #[derive(Default)]
+    struct Daemon {
+        saved: LocalNetworkAccess,
+        expected: Option<LocalNetworkAccess>,
+        calls: usize,
+        import_at: Option<usize>,
+    }
+
+    impl Daemon {
+        fn call(&mut self) {
+            if self.import_at == Some(self.calls) {
+                self.saved = policy(Some(tunnel()));
+            }
+            self.calls += 1;
+        }
+    }
+
+    impl Importer for Daemon {
+        async fn preview(&mut self, _: Vec<u8>) -> Result<types::HomeImportPreview> {
+            self.call();
+            self.expected = Some(self.saved.clone());
+            Ok(Default::default())
+        }
+
+        async fn policy(&mut self) -> Result<LocalNetworkAccess> {
+            self.call();
+            Ok(self.saved.clone())
+        }
+
+        async fn confirm(&mut self, _: Option<types::HomeImportDraft>) -> Result<()> {
+            self.call();
+            ensure!(self.expected.take() == Some(self.saved.clone()), "changed");
+            let mut imported = tunnel();
+            imported.endpoint_host = "imported.example".into();
+            self.saved = policy(Some(imported));
+            Ok(())
+        }
+
+        async fn cancel(&mut self, _: Option<types::HomeImportDraft>) -> Result<()> {
+            self.call();
+            self.expected = None;
+            Ok(())
+        }
+    }
+
+    /// Returns what the import said, and whether it asked.
+    async fn import_with(daemon: &mut Daemon, consent: bool) -> (Result<bool>, bool) {
+        let mut asked = false;
+        let result = import_into(daemon, vec![], async || {
+            asked = true;
+            Ok(consent)
+        });
+        (result.await, asked)
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_that_appears_meanwhile_is_never_replaced_unasked() {
+        for import_at in 0..3 {
+            let mut daemon = Daemon {
+                import_at: Some(import_at),
+                ..Default::default()
+            };
+            let (result, asked) = import_with(&mut daemon, false).await;
+            assert!(!matches!(result, Ok(true)), "before call {import_at}");
+            assert_eq!(asked, import_at < 2, "before call {import_at}");
+            assert!(daemon.saved == policy(Some(tunnel())));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_is_replaced_with_consent_and_the_draft_dropped_without() {
+        let mut daemon = Daemon::default();
+        let (result, asked) = import_with(&mut daemon, false).await;
+        assert!(result.unwrap() && !asked, "there was nothing to replace");
+
+        let before = daemon.saved.clone();
+        let (result, asked) = import_with(&mut daemon, false).await;
+        assert!(!result.unwrap() && asked);
+        assert!(daemon.saved == before && daemon.expected.is_none());
+
+        daemon.saved = policy(Some(tunnel()));
+        let (result, asked) = import_with(&mut daemon, true).await;
+        assert!(result.unwrap() && asked);
+        assert!(daemon.saved == before);
     }
 
     #[test]
