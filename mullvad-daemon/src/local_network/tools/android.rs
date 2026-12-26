@@ -91,10 +91,7 @@ impl LocalNetworkRuntime {
     }
 
     fn wireguard_block_reason(&self, policy: &LocalNetworkAccess) -> BlockReason {
-        wireguard_block_reason(
-            policy,
-            &self.home_policy.sample_status(&self.broker).0.state,
-        )
+        wireguard_block_reason(policy, &self.home_policy.state(&self.broker))
     }
 
     fn ping_capture_lane(
