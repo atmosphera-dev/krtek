@@ -111,6 +111,9 @@ export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
             'If the WireGuard tunnel is off or unavailable, its traffic is blocked.',
           )}
         </InsetNote>
+        {details.blockedRangesText && (
+          <InsetNote data-testid="blocked-ranges">{details.blockedRangesText}</InsetNote>
+        )}
       </Section>
       <Section>
         <StyledActions>

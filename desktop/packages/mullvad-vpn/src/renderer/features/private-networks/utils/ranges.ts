@@ -1,4 +1,5 @@
 import {
+  cidrCovers,
   formatCidr,
   networkContaining,
   parseAddress,
@@ -65,6 +66,18 @@ export function rangesProblem(
     seen.add(canonical);
   }
   return undefined;
+}
+
+/**
+ * The ranges that the tunnel can't carry, because the peer's allowed IPs leave them out. They are
+ * blocked all the same.
+ */
+export function rangesOutside(ranges: string[], allowedIps: string[]): string[] {
+  const allowed = allowedIps.map(parseNetwork).filter((parsed) => parsed.type === 'cidr');
+  return ranges.filter((range) => {
+    const parsed = parseNetwork(range);
+    return parsed.type === 'cidr' && !allowed.some(({ cidr }) => cidrCovers(cidr, parsed.cidr));
+  });
 }
 
 // The same range can be spelled in different ways in IPv6.

@@ -6,6 +6,7 @@ import { useSelector } from '../../../redux/store';
 import { TunnelChange, tunnelOf } from '../utils/policy';
 import { prepareTunnelSwitch } from '../utils/prepared-change';
 import {
+  blockedRangesText,
   conditionsRow,
   deleteTunnelErrorText,
   problemText,
@@ -71,6 +72,8 @@ export function useWireGuardTunnel() {
     tunnel,
     status,
     statusText: tunnel && wireGuardStatusText(tunnel, status, now),
+    /** Some of the ranges are only blocked, whatever the tunnel does. */
+    blockedRangesText: tunnel && blockedRangesText(tunnel),
     conditionsRow: tunnel && conditionsRow(tunnel, status),
     splitDnsText: splitDnsRowText(condition, policy?.splitDns.enabled ?? false),
     canChange: condition === 'ready' && tunnel !== undefined && !busy,

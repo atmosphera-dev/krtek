@@ -8,6 +8,7 @@ import {
 } from '../../../src/renderer/features/private-networks/utils/split-dns-draft';
 import { splitDnsFields } from '../../../src/renderer/features/private-networks/utils/split-dns-fields';
 import {
+  blockedRangesText,
   conditionsRow,
   currentNetworkText,
   domainHelp,
@@ -87,6 +88,16 @@ describe('WireGuard texts', () => {
     expect(wireGuardStatusText({ ...tunnel, enabled: false }, status(paused), 0)).toBe('Off');
     expect(wireGuardStatusText(tunnel, undefined, 0)).toBe(
       'WireGuard tunnel status is unavailable.',
+    );
+  });
+
+  it('should name the ranges that are only blocked', () => {
+    const peerAllowedIps = ['192.168.0.0/16'];
+    const text = (routedPrefixes: string[]) =>
+      blockedRangesText({ ...tunnel, peerAllowedIps, routedPrefixes });
+    expect(text(['192.168.50.0/24'])).toBeUndefined();
+    expect(text(['192.168.50.0/24', '10.1.0.0/16', 'fd50::/64'])).toBe(
+      'Not in the Allowed IPs of the tunnel, so only blocked: 10.1.0.0/16, fd50::/64',
     );
   });
 
