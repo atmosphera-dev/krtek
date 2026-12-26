@@ -35,7 +35,7 @@ async function navigateToSettingsImport() {
   await page.click('button[aria-label="Settings"]');
   await util.expectRoute(RoutePath.settings);
 
-  await page.getByRole('button', { name: 'VPN settings' }).click();
+  await page.getByRole('button', { name: 'Mullvad settings' }).click();
   await util.expectRoute(RoutePath.vpnSettings);
 
   await page.getByRole('button', { name: 'Server IP override' }).click();

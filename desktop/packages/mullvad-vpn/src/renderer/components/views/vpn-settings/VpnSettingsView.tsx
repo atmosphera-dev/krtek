@@ -29,15 +29,15 @@ export function VpnSettingsView() {
         <NavigationContainer>
           <AppNavigationHeader
             title={
-              // TRANSLATORS: Title label in navigation bar
-              messages.pgettext('vpn-settings-view', 'VPN settings')
+              // TRANSLATORS: Navigation button to the settings of the Mullvad connection
+              messages.pgettext('settings-view', 'Mullvad settings')
             }
           />
 
           <NavigationScrollbars>
             <View.Content>
               <View.Container horizontalMargin="medium" gap="medium" flexDirection="column">
-                <HeaderTitle>{messages.pgettext('vpn-settings-view', 'VPN settings')}</HeaderTitle>
+                <HeaderTitle>{messages.pgettext('settings-view', 'Mullvad settings')}</HeaderTitle>
 
                 <FlexColumn gap="medium">
                   <AutoStartSetting />
@@ -47,8 +47,8 @@ export function VpnSettingsView() {
                     <CustomDnsSettings position="solo" />
                   </FlexColumn>
 
-                  <EnableIpv6Setting />
-                  <KillSwitchSetting />
+                  <EnableIpv6Setting position="solo" />
+                  <KillSwitchSetting position="solo" />
                   <AntiCensorshipListItem position="solo" />
                   <QuantumResistantSetting position="solo" />
                   <IpVersionSetting />

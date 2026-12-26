@@ -65,7 +65,7 @@ export class UnsupportedWireGuardPortNotificationProvider implements InAppNotifi
               // TRANSLATORS: %(wireGuard)s - Will be replaced with WireGuard
               messages.pgettext(
                 'in-app-notifications',
-                'The selected %(wireGuard)s port is not supported, please <a>change it under VPN settings.</a>',
+                'The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>',
               ),
               { wireGuard: strings.wireguard },
             ),
