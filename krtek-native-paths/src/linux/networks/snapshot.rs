@@ -52,7 +52,12 @@ impl Listed {
         });
         let mut list: Vec<_> = links.collect();
         list.sort_by_key(|network| network.interface);
-        let selected = selected(&list, &routes);
+        // They compete with the networks, and when one of them wins, none is selected.
+        let hidden = self.links.iter().filter(|link| hides_a_network(link));
+        let hidden: Vec<_> = hidden
+            .map(|link| InterfaceIndex(link.header.index))
+            .collect();
+        let selected = selected(&list, &hidden, &routes);
         Networks { list, selected }
     }
 }
@@ -84,6 +89,18 @@ fn transport(
         // Bridges, tunnels, and links of containers and virtual machines.
         _ => None,
     }
+}
+
+/// Whether the system's own traffic could leave this way without a tunnel, over a network that is
+/// not known: a bridge, or the link of a container that this runs in.
+fn hides_a_network(link: &LinkMessage) -> bool {
+    link.header
+        .flags
+        .contains(LinkFlags::Up | LinkFlags::LowerUp)
+        && matches!(
+            kind(link),
+            Some(InfoKind::Bridge | InfoKind::Veth | InfoKind::MacVlan | InfoKind::IpVlan)
+        )
 }
 
 /// Only what software has made has a kind.
@@ -211,20 +228,21 @@ fn routes_into(interface: InterfaceIndex, ways: &[Way]) -> Vec<Route> {
 }
 
 /// The network with the best default route, for IPv4 if there is one. While Mullvad or another
-/// VPN takes the traffic, this is the network that carries the VPN.
-fn selected(list: &[Network], ways: &[Way]) -> Option<InterfaceIndex> {
+/// VPN takes the traffic, this is the network that carries the VPN. `None` if one of the `hidden`
+/// links has the best route.
+fn selected(list: &[Network], hidden: &[InterfaceIndex], ways: &[Way]) -> Option<InterfaceIndex> {
+    let is_network = |interface| list.iter().any(|network| network.interface == interface);
     let best = |is_ipv4: bool| {
         let defaults = ways.iter().filter(|way| {
             way.is_default()
                 && way.route.destination.is_ipv4() == is_ipv4
-                && list
-                    .iter()
-                    .any(|network| network.interface == way.interface)
+                && (is_network(way.interface) || hidden.contains(&way.interface))
         });
         // The first one of equal ones, as the kernel does.
         defaults.min_by_key(|way| way.metric)
     };
-    Some(best(true).or_else(|| best(false))?.interface)
+    let best = best(true).or_else(|| best(false))?.interface;
+    is_network(best).then_some(best)
 }
 
 #[cfg(test)]
@@ -486,6 +504,21 @@ mod tests {
         assert_eq!(selected_of(vec![tunnel.clone()]), None);
         let behind = route(3, "0.0.0.0/0", Some("192.168.1.1"), 100);
         assert_eq!(selected_of(vec![tunnel, behind]), Some(3));
+    }
+
+    #[test]
+    fn a_worse_network_does_not_take_the_place_of_a_bridge() {
+        let default = |index, metric| route(index, "0.0.0.0/0", Some("192.168.1.1"), metric);
+        let selected = |kind, metric| {
+            let links = vec![link(3, None), link(8, Some(kind))];
+            networks(links, vec![default(8, metric), default(3, 600)]).selected
+        };
+        let network = Some(InterfaceIndex(3));
+        assert_eq!(selected(InfoKind::Bridge, 100), None);
+        assert_eq!(selected(InfoKind::Bridge, 700), network);
+        assert_eq!(selected(InfoKind::Veth, 100), None);
+        assert_eq!(selected(InfoKind::Wireguard, 100), network);
+        assert_eq!(selected(InfoKind::Tun, 100), network);
     }
 
     #[test]
