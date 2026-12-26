@@ -109,6 +109,8 @@ pub fn system_plan(
             .collect(),
         tunnel: link.map(tunnel),
         mullvad: mullvad.state(),
+        // Split DNS is not connected to the daemon yet.
+        dns: None,
     }
 }
 

@@ -1,0 +1,6 @@
+---
+source: talpid-core/src/firewall/linux/openings.rs
+expression: "added.join(\"\\n\")"
+---
+add rule 0xe05 1=6b7274656b00 output: ct(2=00000003 1=00000001) cmp(1=00000001 2=00000000 3=[1=756b0000]) immediate(1=00000000 2=[2=[1=00000001]])
+add rule 0xe05 1=6b7274656b00 input: ct(2=00000003 1=00000001) cmp(1=00000001 2=00000000 3=[1=756b0000]) immediate(1=00000000 2=[2=[1=00000001]])

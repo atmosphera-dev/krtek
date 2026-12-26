@@ -13,10 +13,7 @@ use std::{
 };
 
 use crate::local_delivery::home_dns::DnsInput;
-use hickory_proto::{
-    op::{DnsResponse, Message, MessageType, ResponseCode},
-    serialize::binary::{BinEncodable, BinEncoder},
-};
+use hickory_proto::op::{DnsResponse, Message, MessageType, ResponseCode};
 use krtek_private_paths::{UdpVerdict, udp_verdict};
 use talpid_lan_forwarder::packet_receiver::{
     CompletedDatagram, DatagramReply, IpError, PacketReceiver,
@@ -27,7 +24,7 @@ use talpid_types::relay_flow::{
 
 use super::{
     home_path::{HomeDeadline, HomeDnsPath, HomeDnsQuery},
-    response::failure,
+    response::{self, failure},
     tcp_egress::MullvadDns,
     transport::{ExchangeError, Protocol, decode_message},
 };
@@ -511,27 +508,10 @@ impl UdpQuery {
         injection_limit: u16,
     ) -> Result<Vec<u8>, ExchangeError> {
         let limit = self.request.max_payload().min(injection_limit);
-        if response.as_buffer().len() <= usize::from(limit) {
-            // Preserve compression, unknown data, TTLs and Home's negative/error
-            // responses exactly when the complete wire response fits.
-            return Ok(response.as_buffer().to_vec());
-        }
-        if !tcp_retry {
+        if !tcp_retry && response.as_buffer().len() > usize::from(limit) {
             return failure(&self.request, ResponseCode::ServFail);
         }
-        // Hickory rolls back incomplete records and sets TC in the emitted
-        // header. Never slice raw records or clear a received TC bit.
-        let mut bytes = Vec::new();
-        let mut encoder = BinEncoder::new(&mut bytes);
-        encoder.set_max_size(limit);
-        response
-            .into_message()
-            .emit(&mut encoder)
-            .map_err(|_| ExchangeError::Malformed)?;
-        // Record rollback moves the cursor; trim discards the abandoned bytes
-        // beyond it, which a strict complete-message decoder must not receive.
-        encoder.trim();
-        Ok(bytes)
+        response::fit(response, limit)
     }
 }
 
