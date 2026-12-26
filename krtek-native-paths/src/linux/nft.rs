@@ -22,6 +22,10 @@ use std::{
 /// After the source address has been rewritten (`srcnat` is 100).
 const AFTER_SOURCE_NAT: i32 = libc::NF_IP_PRI_NAT_SRC + 10;
 
+/// The private paths' table comes before others with the same purpose. Only it may see the bit that
+/// [`super::local_table`] adds to a mark, one step earlier.
+pub const BEFORE_OTHERS: i32 = 1;
+
 const CHAINS: [Chain; 4] = [
     Chain::Output,
     Chain::Forward,
@@ -73,7 +77,7 @@ pub fn replace_table(rules: &[Rule]) -> io::Result<u32> {
     for chain in CHAINS {
         let mut nft_chain = nftnl::Chain::new(chain.name(), &table);
         let (hook, priority) = chain.hook();
-        nft_chain.set_hook(hook, priority);
+        nft_chain.set_hook(hook, priority - BEFORE_OTHERS);
         nft_chain.set_type(nftnl::ChainType::Filter);
         nft_chain.set_policy(nftnl::Policy::Accept);
         batch.add(&nft_chain, MsgType::Add);
@@ -107,6 +111,12 @@ pub fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftn
         Action::AcceptAndMarkConnection(mark) => {
             nft_rule.add_expr(&nft_expr!(immediate data mark));
             nft_rule.add_expr(&nft_expr!(ct mark set));
+            nft_rule.add_expr(&Verdict::Accept);
+        }
+        Action::AcceptAndTakeOffMark(bit) => {
+            nft_rule.add_expr(&nft_expr!(meta mark));
+            nft_rule.add_expr(&nft_expr!(bitwise mask !bit, xor 0u32));
+            nft_rule.add_expr(&nft_expr!(meta mark set));
             nft_rule.add_expr(&Verdict::Accept);
         }
         Action::Block => nft_rule.add_expr(&rule.chain.block()),

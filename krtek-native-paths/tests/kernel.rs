@@ -10,6 +10,7 @@
 use krtek_native_paths::{
     Carrier, Confirmed, Connection, Error, InterfaceIndex, LocalGuard, LocalPath, MullvadState,
     NativePaths, Openings, Path, Status, SystemPlan, Tunnel, boot_block, clear,
+    names::{DNS_TUNNEL_MARK, NESTED_CARRIER_MARK},
 };
 use std::{
     process::Command,
@@ -1226,11 +1227,15 @@ const LOCAL_DEVICES: [&str; 3] = ["192.168.1.20", "2001:db8:1::20", "10.9.0.20"]
 /// How many of three packets to `address` leave on the interface `lan`. It has no other end, and
 /// asks for no hardware addresses.
 fn sent(address: &str, port: u16) -> usize {
+    sent_with_mark(address, port, 0)
+}
+
+fn sent_with_mark(address: &str, port: u16, mark: u32) -> usize {
     let family = if address.contains(':') { "ip6" } else { "ip" };
     sh("nft add table netdev wire");
     sh("nft 'add chain netdev wire out { type filter hook egress device lan priority 0; }'");
     sh(&format!(
-        "nft add rule netdev wire out {family} daddr {address} udp dport {port} counter"
+        "nft add rule netdev wire out {family} daddr {address} udp dport {port} meta mark {mark} counter"
     ));
     for _ in 0..3 {
         let any = if family == "ip" {
@@ -1239,6 +1244,7 @@ fn sent(address: &str, port: u16) -> usize {
             "[::]:0"
         };
         let socket = std::net::UdpSocket::bind(any).unwrap();
+        nix::sys::socket::setsockopt(&socket, nix::sys::socket::sockopt::Mark, &mark).unwrap();
         // It may be refused, which is what some of these tests want.
         let _ = socket.send_to(b"test", (address, port));
     }
@@ -1380,6 +1386,10 @@ fn mullvads_firewall_opens_a_local_range_but_not_for_dns() {
         for device in LOCAL_DEVICES {
             assert_eq!(sent(device, 7), 3, "{device}");
             assert_eq!(sent(device, 53), 0, "{device}");
+            // The DNS forwarder's. The mark is still the same when it leaves.
+            assert_eq!(sent_with_mark(device, 53, DNS_TUNNEL_MARK), 3, "{device}");
+            // A tunnel through Mullvad does not take this way.
+            assert_eq!(sent_with_mark(device, 7, NESTED_CARRIER_MARK), 0);
         }
         assert_eq!(sent("192.168.1.200", 7), 0);
         // Outside of private ranges Mullvad decides.

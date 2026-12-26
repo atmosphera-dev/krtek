@@ -4,7 +4,9 @@
 use crate::{
     Carrier, CarrierOpening, Confirmed, InterfaceIndex, LocalOpening, MullvadState, Openings, Path,
     SystemPlan, Tunnel,
-    names::{DIRECT_CARRIER_MARK, LOCAL_MARK_BIT, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
+    names::{
+        DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, LOCAL_MARK_BIT, NESTED_CARRIER_MARK, TUNNEL_INTERFACE,
+    },
     plan::{local_openings, overlap},
 };
 use ipnetwork::IpNetwork;
@@ -166,16 +168,25 @@ impl Permissions {
 
     /// The content of the table that ends with this process, in order. It picks the packets that
     /// [`Self::rules`] then let into a local network.
+    ///
+    /// Those with a mark that has rules of its own are left to them. The home server may be in a
+    /// local range, and a tunnel through Mullvad must not go there directly.
     pub fn local_marks(&self) -> Vec<Rule> {
-        let chains = [Chain::Output, Chain::Forward, Chain::Leaving];
-        let mark = |chain| {
-            self.local.iter().map(move |local| Rule {
+        const OTHERS: [u32; 3] = [DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, DNS_DIRECT_MARK];
+        if self.local.is_empty() {
+            return vec![];
+        }
+        let mut rules = vec![];
+        for chain in [Chain::Output, Chain::Forward, Chain::Leaving] {
+            let leave = |mark| Rule::accept(chain, [Match::Mark(mark)]);
+            rules.extend(OTHERS.map(leave));
+            rules.extend(self.local.iter().map(|local| Rule {
                 chain,
                 matches: local.matches().into(),
                 action: Action::AddMark(LOCAL_MARK_BIT),
-            })
-        };
-        chains.into_iter().flat_map(mark).collect()
+            }));
+        }
+        rules
     }
 
     /// A packet with a carrier's mark goes to the server of this plan, the way this plan
@@ -232,11 +243,16 @@ impl Permissions {
         rules
     }
 
-    /// Without the mark a permission is worth nothing, so none is left when the process ends.
+    /// Without the mark a permission is worth nothing, so none is left when the process ends. It is
+    /// taken off again, because others compare the whole mark.
     fn range_rules(&self, chain: Chain) -> impl Iterator<Item = Rule> + '_ {
         let local = self.local.iter().map(move |local| {
             let [interface, range] = local.matches();
-            Rule::accept(chain, [interface, range, Match::MarkBit(LOCAL_MARK_BIT)])
+            Rule {
+                chain,
+                matches: vec![interface, range, Match::MarkBit(LOCAL_MARK_BIT)],
+                action: Action::AcceptAndTakeOffMark(LOCAL_MARK_BIT),
+            }
         });
         let private = self.private.iter();
         local.chain(private.map(move |range| Rule::block(chain, [Match::To(*range)])))
@@ -418,6 +434,8 @@ pub enum Action {
     /// As far as this table is concerned. Mullvad's table decides separately.
     Accept,
     AcceptAndMarkConnection(u32),
+    /// Clear this bit of the packet's mark.
+    AcceptAndTakeOffMark(u32),
     Block,
     Mark(u32),
     /// Set this bit of the mark, and go on.
@@ -504,14 +522,14 @@ mod tests {
 
     fn passes_chain(permissions: &Permissions, chain: Chain, packet: &Packet) -> bool {
         let mut packet = *packet;
-        for rule in permissions.local_marks() {
-            let applies = rule
-                .matches
-                .iter()
-                .all(|matching| matching.applies(&packet));
-            if let (Action::AddMark(bit), true) = (rule.action, applies && rule.chain == chain) {
-                packet.mark |= bit;
-            }
+        let marks = permissions.local_marks();
+        let applies = |rule: &&Rule| rule.matches.iter().all(|one| one.applies(&packet));
+        let first = marks
+            .iter()
+            .filter(|rule| rule.chain == chain)
+            .find(applies);
+        if let Some(Action::AddMark(bit)) = first.map(|rule| rule.action) {
+            packet.mark |= bit;
         }
         passes_without_marks(permissions, chain, &packet)
     }
@@ -927,6 +945,40 @@ mod tests {
             assert!(!passes_without_marks(&open, chain, &marked));
         }
         assert_eq!(down().local_marks(), []);
+    }
+
+    /// At home, the server that the tunnel connects to is in the range of the Local rule.
+    #[test]
+    fn a_local_range_does_not_change_what_marked_packets_may_do() {
+        let server = SocketAddr::new("192.168.50.20".parse().unwrap(), 51820);
+        let outer = |mark| Packet {
+            into: LAN,
+            to: "192.168.50.20",
+            port: 51820,
+            mark,
+            ..TO_LAN
+        };
+        let open = |carrier| {
+            let local = Path::Local(LocalPath {
+                connection: confirmed(LAN_INDEX, 7),
+                gateway: None,
+            });
+            let paths = [("192.168.50.0/24", local)];
+            Permissions::of(&plan(&paths, Some(carrier), connected()))
+        };
+        let direct = open(Carrier::Direct { endpoint: server });
+        assert!(passes(&direct, outer(DIRECT_CARRIER_MARK)));
+        let other_port = Packet {
+            port: 53,
+            ..outer(DIRECT_CARRIER_MARK)
+        };
+        assert!(!passes(&direct, other_port));
+        let nested = open(Carrier::ThroughMullvad { endpoint: server });
+        assert!(!passes(&nested, outer(NESTED_CARRIER_MARK)));
+        assert!(!passes(&nested, outer(DIRECT_CARRIER_MARK)));
+        for permissions in [direct, nested] {
+            assert!(passes(&permissions, outer(0)));
+        }
     }
 
     #[test]

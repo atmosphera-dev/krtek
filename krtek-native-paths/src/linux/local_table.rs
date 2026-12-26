@@ -5,7 +5,7 @@
 //! permitted, and the private paths' own table lets nothing into a local network without that.
 
 use super::{
-    nft::{batch_for, nft_rule, send_over},
+    nft::{BEFORE_OTHERS, batch_for, nft_rule, send_over},
     permissions::{Chain, Rule},
 };
 use crate::names::LOCAL_FIREWALL_TABLE;
@@ -50,7 +50,7 @@ impl LocalTable {
             let mut nft_chain = nftnl::Chain::new(chain.name(), &table);
             let (hook, priority) = chain.hook();
             // Right before the table that asks for the mark.
-            nft_chain.set_hook(hook, priority - 1);
+            nft_chain.set_hook(hook, priority - BEFORE_OTHERS - 1);
             nft_chain.set_type(nftnl::ChainType::Filter);
             nft_chain.set_policy(nftnl::Policy::Accept);
             batch.add(&nft_chain, MsgType::Add);
