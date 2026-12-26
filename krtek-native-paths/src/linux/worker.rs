@@ -4,7 +4,7 @@ use super::{
     Error, HookError, Result, Status, clear_system,
     firewall::{Decision, Firewall},
     nft::Watcher,
-    routing::{self, Interface, Routing},
+    routing::{self, Interface, LocalInterface, Routing},
 };
 use crate::SystemPlan;
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver as MessageReceiver, future::BoxFuture};
@@ -73,6 +73,8 @@ pub struct Worker {
     rejected: Option<String>,
     /// The tunnel's interface as it was when the routes were last looked at.
     interface: Option<Interface>,
+    /// The same for the interfaces of the local networks.
+    local: Vec<LocalInterface>,
     next_check: Instant,
     last_repair: Option<Instant>,
 }
@@ -98,6 +100,7 @@ impl Worker {
             complete: true,
             rejected: None,
             interface: None,
+            local: vec![],
             next_check: Instant::now() + CHECK_INTERVAL,
             last_repair: None,
         })
@@ -130,7 +133,7 @@ impl Worker {
             return;
         };
         if let NetlinkPayload::InnerMessage(change) = &change.payload
-            && routing::concerns_us(change, plan.tunnel.as_ref())
+            && routing::concerns_us(change, plan)
         {
             let pause = match change {
                 RouteNetlinkMessage::NewRule(_) | RouteNetlinkMessage::DelRule(_) => HOOK_PAUSE,
@@ -308,10 +311,13 @@ impl Worker {
             Some(tunnel) => self.routing.ready_interface(tunnel).await?,
             None => None,
         };
-        let differences = self.routing.differences(plan, interface.as_ref()).await?;
+        let local = self.routing.local_interfaces(plan).await?;
+        let differences = self.routing.differences(plan, interface.as_ref(), &local);
+        let differences = differences.await?;
         if !differences.is_empty() {
             // Following an interface that comes, goes or gets its addresses is no repair.
-            if matches!(reason, Reason::Check) && interface == self.interface {
+            let is_same = interface == self.interface && local == self.local;
+            if matches!(reason, Reason::Check) && is_same {
                 log::info!("The private paths' routes were changed by another program");
                 self.somebody_else_changed(plan);
             }
@@ -320,6 +326,7 @@ impl Worker {
         let ready = plan.tunnel.as_ref().zip(interface.as_ref());
         let ready = ready.is_some_and(|(tunnel, interface)| interface.has_all_addresses(tunnel));
         self.interface = interface;
+        self.local = local;
         Ok(ready)
     }
 
@@ -340,6 +347,7 @@ impl Worker {
                 let status = Status::Applied {
                     revision: plan.revision,
                     tunnel_ready: *tunnel_ready,
+                    local: self.firewall.local_guard(),
                 };
                 self.firewall.report(plan.revision, status);
             }

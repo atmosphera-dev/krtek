@@ -1,6 +1,9 @@
 //! What the firewall permits right now. The one place where it can become more or less.
 
-use super::{Error, HookError, Result, Status, neighbours, nft, permissions::Permissions};
+use super::{
+    Error, HookError, LocalGuard, Result, Status, local_table::LocalTable, neighbours, nft,
+    permissions::Permissions,
+};
 use crate::{Openings, SystemPlan};
 use std::{
     collections::HashSet,
@@ -34,6 +37,8 @@ struct State {
     decision: Decision,
     /// What the table has to say. `None`: there should be no table.
     permissions: Option<Permissions>,
+    /// Lets packets into the local networks that `permissions` permits. It ends with this process.
+    local: LocalTable,
     /// What was last opened in Mullvad's table. `None`: not known.
     openings: Option<Openings>,
     /// This table or Mullvad's may say something else, because the last change failed.
@@ -81,14 +86,15 @@ impl Firewall {
             reason: None,
         });
         let openings = restricted.openings();
-        // Both, whatever happens to the first: each one blocks by itself.
+        // All, whatever happens to the first: each one blocks by itself.
+        let local = state.write_local(&restricted);
         let table = state.write(restricted);
         let waiting = state.drop_waiting_packets();
         let mullvad = self.open_in_mullvad(state, openings);
         if state.outdated {
             self.failed.notify_one();
         }
-        table.and(waiting).and(mullvad)
+        local.and(table).and(waiting).and(mullvad)
     }
 
     /// Permit everything that `plan` does, unless there is a newer one.
@@ -103,7 +109,7 @@ impl Firewall {
         if state.permissions.as_ref() == Some(&permissions) && !state.outdated {
             return Ok(());
         }
-        state.write(permissions)
+        state.write_all(permissions)
     }
 
     /// Write both tables again as they should be.
@@ -116,9 +122,20 @@ impl Firewall {
         // Mullvad's table may have been reset too. Forgotten first, so that whoever finishes this
         // after an error sets them again.
         state.openings = None;
-        state.write(permissions)?;
+        state.write_all(permissions)?;
         state.drop_waiting_packets()?;
         self.open_in_mullvad(&mut state, openings)
+    }
+
+    /// What guards the local networks that are open.
+    pub fn local_guard(&self) -> LocalGuard {
+        let state = self.lock();
+        let permissions = state.permissions.as_ref();
+        let connections = permissions.map(Permissions::connections);
+        match connections.unwrap_or_default().is_empty() {
+            true => LocalGuard::Closed,
+            false => LocalGuard::BestEffort,
+        }
     }
 
     /// There should be a table.
@@ -171,10 +188,11 @@ impl Firewall {
             .permissions
             .clone()
             .map(|now| now.restricted_to(&Permissions::default()));
+        let local = state.write_local(&Permissions::default());
         let table = blocked.map_or(Ok(()), |blocked| state.write(blocked));
         // Writing this table says nothing about Mullvad's.
         state.outdated |= mullvad.is_err();
-        table.and(mullvad)
+        local.and(table).and(mullvad)
     }
 
     /// The same for a plan that failed after it had permitted something.
@@ -190,6 +208,7 @@ impl Firewall {
         if state.decision != decision {
             return Err(Error::Superseded);
         }
+        state.write_local(&Permissions::default())?;
         let port = nft::delete_table().map_err(Error::Firewall)?;
         state.ports.insert(port);
         state.permissions = None;
@@ -257,6 +276,19 @@ impl State {
         neighbours::drop_waiting_packets().map_err(|error| {
             self.outdated = true;
             Error::WaitingPackets(error)
+        })
+    }
+
+    /// The table that opens local networks comes last.
+    fn write_all(&mut self, permissions: Permissions) -> Result<()> {
+        self.write(permissions.clone())?;
+        self.write_local(&permissions)
+    }
+
+    fn write_local(&mut self, permissions: &Permissions) -> Result<()> {
+        self.local.set(&permissions.local_marks()).map_err(|error| {
+            self.outdated = true;
+            Error::LocalFirewall(error)
         })
     }
 

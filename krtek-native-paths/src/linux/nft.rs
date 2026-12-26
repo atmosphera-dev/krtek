@@ -30,7 +30,7 @@ const CHAINS: [Chain; 4] = [
 ];
 
 impl Chain {
-    fn name(self) -> &'static std::ffi::CStr {
+    pub fn name(self) -> &'static std::ffi::CStr {
         match self {
             Chain::Output => c"output",
             Chain::Forward => c"forward",
@@ -39,7 +39,7 @@ impl Chain {
         }
     }
 
-    fn hook(self) -> (nftnl::Hook, i32) {
+    pub fn hook(self) -> (nftnl::Hook, i32) {
         match self {
             Chain::Output => (nftnl::Hook::Out, libc::NF_IP_PRI_FILTER),
             Chain::Forward => (nftnl::Hook::Forward, libc::NF_IP_PRI_FILTER),
@@ -97,7 +97,7 @@ fn own_table() -> io::Result<Table> {
     Ok(Table::new(CString::new(FIREWALL_TABLE)?, ProtoFamily::Inet))
 }
 
-fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::Rule<'a>> {
+pub fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::Rule<'a>> {
     let mut nft_rule = nftnl::Rule::new(chain);
     for matching in &rule.matches {
         add_match(&mut nft_rule, matching)?;
@@ -112,6 +112,11 @@ fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::R
         Action::Block => nft_rule.add_expr(&rule.chain.block()),
         Action::Mark(mark) => {
             nft_rule.add_expr(&nft_expr!(immediate data mark));
+            nft_rule.add_expr(&nft_expr!(meta mark set));
+        }
+        Action::AddMark(bit) => {
+            nft_rule.add_expr(&nft_expr!(meta mark));
+            nft_rule.add_expr(&nft_expr!(bitwise mask !bit, xor bit));
             nft_rule.add_expr(&nft_expr!(meta mark set));
         }
     }
@@ -131,6 +136,10 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&nft_expr!(
                 cmp != InterfaceName::Exact(CString::new(name.as_str())?)
             ));
+        }
+        Match::IntoInterface(interface) => {
+            rule.add_expr(&nft_expr!(meta oif));
+            rule.add_expr(&nft_expr!(cmp == interface.0));
         }
         Match::From(address) => {
             match_family(rule, *address);
@@ -169,6 +178,11 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&nft_expr!(meta mark));
             rule.add_expr(&nft_expr!(cmp == *mark));
         }
+        Match::MarkBit(bit) => {
+            rule.add_expr(&nft_expr!(meta mark));
+            rule.add_expr(&nft_expr!(bitwise mask *bit, xor 0u32));
+            rule.add_expr(&nft_expr!(cmp == *bit));
+        }
         Match::ConnectionMark(mark) => {
             rule.add_expr(&nft_expr!(ct mark));
             rule.add_expr(&nft_expr!(cmp == *mark));
@@ -189,7 +203,7 @@ fn match_family(rule: &mut nftnl::Rule<'_>, address: IpAddr) {
 
 /// A batch with room for this many rules in one piece. The default is enough for a few dozen
 /// ranges.
-fn batch_for(rules: usize) -> Batch {
+pub fn batch_for(rules: usize) -> Batch {
     /// Every rule here is shorter than that.
     const RULE: usize = 1024;
     let size = rules.saturating_mul(RULE).min(256 << 20) as u32;
@@ -198,13 +212,17 @@ fn batch_for(rules: usize) -> Batch {
 
 /// Send one transaction and wait until the kernel has confirmed every part of it.
 fn send(batch: &FinalizedBatch) -> io::Result<u32> {
+    send_over(&mnl::Socket::new(mnl::Bus::Netfilter)?, batch)
+}
+
+/// After an error, answers may be left in the socket.
+pub fn send_over(socket: &mnl::Socket, batch: &FinalizedBatch) -> io::Result<u32> {
     // The kernel takes back what arrives without its end in the same datagram.
     let pages: Vec<_> = batch.iter().collect();
     let [transaction] = pages[..] else {
         return Err(io::Error::other("the firewall change is too large"));
     };
-    let socket = mnl::Socket::new(mnl::Bus::Netfilter)?;
-    make_room(&socket, transaction.len(), batch.sequence_numbers().len())?;
+    make_room(socket, transaction.len(), batch.sequence_numbers().len())?;
     let port = socket.portid();
     if socket.send(transaction)? < transaction.len() {
         return Err(io::Error::other("the firewall change was cut off"));

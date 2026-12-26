@@ -8,8 +8,8 @@
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    Carrier, Error, MullvadState, NativePaths, Openings, Path, Status, SystemPlan, Tunnel,
-    boot_block, clear,
+    Carrier, Confirmed, Connection, Error, InterfaceIndex, LocalGuard, LocalPath, MullvadState,
+    NativePaths, Openings, Path, Status, SystemPlan, Tunnel, boot_block, clear,
 };
 use std::{
     process::Command,
@@ -202,6 +202,7 @@ fn applied(revision: u64, tunnel_ready: bool) -> Status {
     Status::Applied {
         revision,
         tunnel_ready,
+        local: LocalGuard::Closed,
     }
 }
 
@@ -1183,5 +1184,208 @@ fn a_failed_restriction_is_tried_again_while_an_older_plan_is_kept() {
         *broken.lock().unwrap() = false;
         let closed = || opened.lock().unwrap().last() == Some(&Openings::default());
         wait_for("the openings to close", closed).await;
+    });
+}
+
+/// The connection that `interface` has right now, looked at the `look`th time.
+fn connection(interface: &str, look: u32) -> Confirmed {
+    let number = sh(&format!("ip -o link show {interface} | cut -d: -f1"));
+    Confirmed {
+        interface: InterfaceIndex(number.parse().unwrap()),
+        count: None,
+        connection: Connection {
+            carrier_losses: Some(look),
+            ..Connection::default()
+        },
+    }
+}
+
+/// Two ranges on the network, of both families, and one behind its router. The rest is blocked.
+fn local_plan(revision: u64, connection: Confirmed) -> SystemPlan {
+    let local = |range: &str, gateway: Option<&str>| {
+        let gateway = gateway.map(|gateway| gateway.parse().unwrap());
+        let path = LocalPath {
+            connection,
+            gateway,
+        };
+        (range.parse().unwrap(), Path::Local(path))
+    };
+    SystemPlan {
+        paths: vec![
+            local("192.168.1.0/25", None),
+            local("2001:db8:1::/64", None),
+            local("10.9.0.0/16", Some("192.168.1.1")),
+            ("192.168.1.128/25".parse().unwrap(), Path::Blocked),
+        ],
+        ..plan(revision).blocked()
+    }
+}
+
+const LOCAL_DEVICES: [&str; 3] = ["192.168.1.20", "2001:db8:1::20", "10.9.0.20"];
+
+/// How many of three packets to `address` leave on the interface `lan`. It has no other end, and
+/// asks for no hardware addresses.
+fn sent(address: &str, port: u16) -> usize {
+    let family = if address.contains(':') { "ip6" } else { "ip" };
+    sh("nft add table netdev wire");
+    sh("nft 'add chain netdev wire out { type filter hook egress device lan priority 0; }'");
+    sh(&format!(
+        "nft add rule netdev wire out {family} daddr {address} udp dport {port} counter"
+    ));
+    for _ in 0..3 {
+        let any = if family == "ip" {
+            "0.0.0.0:0"
+        } else {
+            "[::]:0"
+        };
+        let socket = std::net::UdpSocket::bind(any).unwrap();
+        // It may be refused, which is what some of these tests want.
+        let _ = socket.send_to(b"test", (address, port));
+    }
+    let counted = sh("nft list chain netdev wire out");
+    sh("nft delete table netdev wire");
+    let (_, count) = counted.split_once("counter packets ").unwrap();
+    count.split_whitespace().next().unwrap().parse().unwrap()
+}
+
+fn best_effort(revision: u64) -> Status {
+    Status::Applied {
+        revision,
+        tunnel_ready: false,
+        local: LocalGuard::BestEffort,
+    }
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_permitted_local_range_is_reached_and_its_neighbours_are_not() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, opened) = native_paths();
+        paths.apply(plan(1).blocked()).await.unwrap();
+        let mut blocked = local_plan(2, connection("lan", 0)).blocked();
+        blocked.revision = 2;
+        paths.apply(blocked).await.unwrap();
+        for device in LOCAL_DEVICES {
+            assert_eq!(sent(device, 7), 0, "{device} is still blocked");
+        }
+
+        paths
+            .apply(local_plan(3, connection("lan", 0)))
+            .await
+            .unwrap();
+        assert_eq!(*paths.status().borrow(), best_effort(3));
+        for device in LOCAL_DEVICES {
+            assert_eq!(sent(device, 7), 3, "{device}\n{}", system());
+        }
+        assert_eq!(sent("192.168.1.200", 7), 0);
+        assert!(way("192.168.1.20").contains("src 192.168.1.100"));
+        let behind = way("10.9.0.20");
+        assert!(behind.contains("via 192.168.1.1") && behind.contains("src 192.168.1.100"));
+        let ranges = opened.lock().unwrap().last().unwrap().local.ranges.len();
+        assert_eq!(ranges, 3);
+
+        paths.clear().await.unwrap();
+        assert_eq!(system(), before);
+    });
+}
+
+/// The kernel does it. Whoever is killed can't.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_local_range_is_closed_when_its_owner_is_gone() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths
+            .apply(local_plan(1, connection("lan", 0)))
+            .await
+            .unwrap();
+        assert_eq!(sent("192.168.1.20", 7), 3);
+        let table = sh(&format!("nft list {TABLE}"));
+        drop(paths);
+        // The worker ends at its next turn.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        for device in LOCAL_DEVICES {
+            assert_eq!(sent(device, 7), 0, "{device}");
+        }
+        assert_eq!(sh(&format!("nft list {TABLE}")), table);
+        clear().await.unwrap();
+        assert_eq!(sent("192.168.1.20", 7), 3);
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_restriction_closes_a_local_range_before_it_returns() {
+    in_namespace(async || {
+        let (paths, opened) = native_paths();
+        let first = connection("lan", 0);
+        paths.apply(local_plan(1, first)).await.unwrap();
+        // The same connection in a newer plan stays open.
+        paths.restrict(&local_plan(2, first)).unwrap();
+        assert_eq!(sent("192.168.1.20", 7), 3);
+        // The same interface with another connection does not.
+        let second = connection("lan", 1);
+        paths.restrict(&local_plan(3, second)).unwrap();
+        for device in LOCAL_DEVICES {
+            assert_eq!(sent(device, 7), 0, "{device}");
+        }
+        assert_eq!(opened.lock().unwrap().last(), Some(&Openings::default()));
+        paths.apply(local_plan(3, second)).await.unwrap();
+        assert_eq!(sent("192.168.1.20", 7), 3);
+        assert_eq!(*paths.status().borrow(), best_effort(3));
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_local_range_follows_its_interface_and_no_other_of_the_same_name() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths
+            .apply(local_plan(1, connection("lan", 0)))
+            .await
+            .unwrap();
+        sh("ip link set lan down");
+        wait_for("the route to go", || is_unreachable("192.168.1.20")).await;
+        sh("ip link set lan up");
+        wait_for("the route", || way("192.168.1.20").contains("dev lan")).await;
+        assert_eq!(*paths.status().borrow(), best_effort(1));
+
+        sh("ip link del lan; ip link add lan type dummy; ip link set lan up");
+        sh("ip addr add 192.168.1.100/24 dev lan");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(is_unreachable("192.168.1.20"));
+        // Also when there is a route.
+        sh("ip route add 192.168.1.0/25 dev lan table 27506 metric 1");
+        assert_eq!(sent("192.168.1.20", 7), 0);
+    });
+}
+
+/// With Mullvad's own firewall table, which blocks the local network and all DNS.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn mullvads_firewall_opens_a_local_range_but_not_for_dns() {
+    in_namespace(async || {
+        let (paths, _routes, mut firewall) = with_mullvads_code().await;
+        let blocked = FirewallPolicy::Blocked {
+            allow_lan: false,
+            allowed_endpoint: None,
+        };
+        firewall.apply_policy(blocked).unwrap();
+        assert_eq!(sent("192.168.1.20", 7), 0);
+        let mut plan = local_plan(1, connection("lan", 0));
+        plan.mullvad = MullvadState::Blocked;
+        paths.apply(plan.clone()).await.unwrap();
+        for device in LOCAL_DEVICES {
+            assert_eq!(sent(device, 7), 3, "{device}");
+            assert_eq!(sent(device, 53), 0, "{device}");
+        }
+        assert_eq!(sent("192.168.1.200", 7), 0);
+        // Outside of private ranges Mullvad decides.
+        assert_eq!(sent("192.0.2.80", 7), 0);
+        paths.restrict(&plan.blocked()).unwrap();
+        assert_eq!(sent("192.168.1.20", 7), 0);
+        assert!(!sh("nft list table inet krtek").contains("private-local"));
     });
 }

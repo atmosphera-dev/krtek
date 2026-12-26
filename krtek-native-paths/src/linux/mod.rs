@@ -1,6 +1,7 @@
 //! Linux: an own nftables table, an own routing table, and routing rules ahead of Mullvad's.
 
 mod firewall;
+mod local_table;
 mod neighbours;
 mod netlink;
 mod networks;
@@ -34,6 +35,8 @@ pub enum Error {
     Superseded,
     #[error("Failed to change the firewall table of the private paths")]
     Firewall(#[source] io::Error),
+    #[error("Failed to change the firewall table for local networks")]
+    LocalFirewall(#[source] io::Error),
     #[error("Failed to drop the packets that wait for a hardware address")]
     WaitingPackets(#[source] io::Error),
     #[error("Failed to change what Mullvad's firewall lets through")]
@@ -59,9 +62,14 @@ pub enum Status {
     Unknown,
     /// There are no private paths, and nothing of them is on the system.
     Off,
-    /// Everything is in place. `tunnel_ready`: the tunnel's interface is up with its addresses,
-    /// and the routes lead into it. It says nothing about whether the server answers.
-    Applied { revision: u64, tunnel_ready: bool },
+    /// Everything is in place.
+    Applied {
+        revision: u64,
+        /// The tunnel's interface is up with its addresses, and the routes lead into it. It says
+        /// nothing about whether the server answers.
+        tunnel_ready: bool,
+        local: LocalGuard,
+    },
     /// Not, or not completely. It is changing, somebody else changed it, or `reason` says what
     /// went wrong. It is tried again until it works. A plan that can't be carried out keeps this
     /// status, with its ranges blocked.
@@ -71,10 +79,19 @@ pub enum Status {
     },
 }
 
+/// What closes the local networks that are open when a connection ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalGuard {
+    /// None is open.
+    Closed,
+    /// Krtek does, once it has noticed. Packets can get into the next network before that.
+    BestEffort,
+}
+
 /// The private paths of this system. There can be only one.
 ///
-/// Dropping it leaves everything in place, like a crash: the private ranges stay blocked. Only
-/// [`NativePaths::clear`] removes it.
+/// Dropping it closes the local networks and leaves everything else in place, like a crash: the
+/// private ranges stay blocked. Only [`NativePaths::clear`] removes it.
 pub struct NativePaths {
     firewall: Arc<Firewall>,
     commands: mpsc::UnboundedSender<Command>,

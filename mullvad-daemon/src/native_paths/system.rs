@@ -601,6 +601,7 @@ mod tests {
         let applied_revision = |revision| Status::Applied {
             revision,
             tunnel_ready: true,
+            local: krtek_native_paths::LocalGuard::Closed,
         };
         let not_applied = |reason: Option<&str>| Status::NotApplied {
             revision: 3,

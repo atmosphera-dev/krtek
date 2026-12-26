@@ -1,6 +1,6 @@
 use crate::{
-    CarrierOpening, Openings,
-    names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK},
+    CarrierOpening, Confirmed, InterfaceIndex, LocalOpening, LocalOpenings, Openings,
+    names::{DIRECT_CARRIER_MARK, DNS_TUNNEL_MARK, NESTED_CARRIER_MARK},
 };
 use ipnetwork::IpNetwork;
 use std::net::{IpAddr, SocketAddr};
@@ -24,6 +24,15 @@ pub enum Path {
     Blocked,
     /// Into the tunnel of the plan. Nowhere while the tunnel's interface is missing.
     WireGuard,
+    /// Into the network that this machine is on. Nowhere once that connection has ended.
+    Local(LocalPath),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalPath {
+    pub connection: Confirmed,
+    /// The device that passes packets on. `None`: the range is directly on the network.
+    pub gateway: Option<IpAddr>,
 }
 
 /// The home WireGuard tunnel. Whoever runs it creates the interface, gives it `addresses` and
@@ -66,6 +75,10 @@ pub enum PlanError {
     NoTunnel(IpNetwork),
     /// Linux could not have an interface with this name.
     InterfaceName(String),
+    /// Ranges are open for two connections of one interface, and it can only have one.
+    Connections(InterfaceIndex),
+    /// An IPv4 device can't pass on IPv6 packets, nor the other way round.
+    Gateway(IpNetwork),
 }
 
 impl std::fmt::Display for PlanError {
@@ -75,6 +88,10 @@ impl std::fmt::Display for PlanError {
             PlanError::Overlap(..) => write!(f, "Two private ranges overlap"),
             PlanError::NoTunnel(_) => write!(f, "A range needs a tunnel the plan does not have"),
             PlanError::InterfaceName(name) => write!(f, "Not an interface name: {name:?}"),
+            PlanError::Connections(InterfaceIndex(interface)) => {
+                write!(f, "Interface {interface} has two connections")
+            }
+            PlanError::Gateway(_) => write!(f, "A range and its gateway do not fit"),
         }
     }
 }
@@ -136,6 +153,9 @@ impl SystemPlan {
             if *path == Path::WireGuard && self.tunnel.is_none() {
                 return Err(PlanError::NoTunnel(*range));
             }
+            if let Path::Local(local) = path {
+                self.check_local(*range, local)?;
+            }
         }
         let mullvad = match &self.mullvad {
             MullvadState::Connected { interface } => Some(interface),
@@ -150,6 +170,29 @@ impl SystemPlan {
             Some(name) => Err(PlanError::InterfaceName(name.clone())),
             None => Ok(()),
         }
+    }
+
+    fn check_local(&self, range: IpNetwork, local: &LocalPath) -> Result<(), PlanError> {
+        if local
+            .gateway
+            .is_some_and(|gateway| gateway.is_ipv4() != range.is_ipv4())
+        {
+            return Err(PlanError::Gateway(range));
+        }
+        let interface = local.connection.interface;
+        let mut others = self.local_paths().map(|(_, other)| other.connection);
+        match others.any(|other| other.interface == interface && other != local.connection) {
+            true => Err(PlanError::Connections(interface)),
+            false => Ok(()),
+        }
+    }
+
+    /// The ranges that go directly into a network.
+    pub(crate) fn local_paths(&self) -> impl Iterator<Item = (IpNetwork, LocalPath)> + '_ {
+        self.paths.iter().filter_map(|(range, path)| match path {
+            Path::Local(local) => Some((*range, *local)),
+            Path::Blocked | Path::WireGuard => None,
+        })
     }
 
     /// What can be carried out of the plan, and what is wrong with it. Of a wrong one that is
@@ -185,21 +228,34 @@ impl SystemPlan {
     /// Outer packets through Mullvad need nothing: inside its tunnel they are ordinary
     /// traffic, and anywhere else they must not pass.
     pub fn openings(&self) -> Openings {
-        let Some(tunnel) = &self.tunnel else {
-            return Openings::default();
-        };
-        let carrier = match tunnel.carrier {
-            Carrier::Direct { endpoint } => Some(CarrierOpening {
+        let carrier = self.tunnel.as_ref().map(|tunnel| tunnel.carrier);
+        let carrier = match carrier {
+            Some(carrier @ Carrier::Direct { endpoint }) => Some(CarrierOpening {
                 endpoint,
-                fwmark: tunnel.carrier.mark(),
+                fwmark: carrier.mark(),
             }),
-            Carrier::ThroughMullvad { .. } => None,
+            Some(Carrier::ThroughMullvad { .. }) | None => None,
         };
+        let local = self.local_paths().map(|(range, local)| LocalOpening {
+            interface: local.connection.interface.0,
+            range,
+        });
         Openings {
-            tunnel_interface: Some(tunnel.interface.clone()),
+            tunnel_interface: self.tunnel.as_ref().map(|tunnel| tunnel.interface.clone()),
             carrier,
-            ..Openings::default()
+            local: local_openings(local.collect()),
         }
+    }
+}
+
+/// Only the DNS forwarder may ask a server in these ranges past Mullvad's rules for DNS.
+pub(crate) fn local_openings(ranges: Vec<LocalOpening>) -> LocalOpenings {
+    if ranges.is_empty() {
+        return LocalOpenings::default();
+    }
+    LocalOpenings {
+        ranges,
+        dns_fwmark: DNS_TUNNEL_MARK,
     }
 }
 
@@ -221,6 +277,7 @@ fn is_interface_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Connection;
 
     fn tunnel(carrier: Carrier) -> Tunnel {
         Tunnel {
@@ -353,6 +410,65 @@ mod tests {
         assert_eq!(without.blocked().paths[0].1, Path::Blocked);
     }
 
+    fn local(interface: u32, count: u64) -> LocalPath {
+        LocalPath {
+            connection: Confirmed {
+                interface: InterfaceIndex(interface),
+                count: Some(count),
+                connection: Connection::default(),
+            },
+            gateway: None,
+        }
+    }
+
+    #[test]
+    fn an_interface_has_one_connection_at_a_time() {
+        let two = |one, other| {
+            let paths = [
+                ("192.168.1.0/25", Path::Local(one)),
+                ("192.168.1.128/25", Path::Local(other)),
+            ];
+            plan(&paths, None).check()
+        };
+        assert_eq!(two(local(3, 7), local(3, 7)), Ok(()));
+        assert_eq!(two(local(3, 7), local(4, 9)), Ok(()));
+        let refused = Err(PlanError::Connections(InterfaceIndex(3)));
+        assert_eq!(two(local(3, 7), local(3, 9)), refused);
+    }
+
+    #[test]
+    fn a_gateway_has_the_family_of_its_range() {
+        let behind = |range, gateway: &str| {
+            let gateway = Some(gateway.parse().unwrap());
+            let local = LocalPath {
+                gateway,
+                ..local(3, 7)
+            };
+            plan(&[(range, Path::Local(local))], None).check()
+        };
+        assert_eq!(behind("10.0.0.0/16", "192.168.1.1"), Ok(()));
+        assert_eq!(behind("fd00::/16", "fe80::1"), Ok(()));
+        let refused = |range: &str| Err(PlanError::Gateway(range.parse().unwrap()));
+        assert_eq!(behind("10.0.0.0/16", "fe80::1"), refused("10.0.0.0/16"));
+        assert_eq!(behind("fd00::/16", "192.168.1.1"), refused("fd00::/16"));
+    }
+
+    #[test]
+    fn a_local_range_is_open_on_its_interface_without_a_tunnel() {
+        let paths = [
+            ("192.168.1.0/24", Path::Local(local(3, 7))),
+            ("192.168.50.0/24", Path::Blocked),
+        ];
+        let openings = plan(&paths, None).openings();
+        let expected = LocalOpening {
+            interface: 3,
+            range: "192.168.1.0/24".parse().unwrap(),
+        };
+        assert_eq!(openings.local.ranges, [expected]);
+        assert_eq!(openings.local.dns_fwmark, DNS_TUNNEL_MARK);
+        assert_eq!((openings.tunnel_interface, openings.carrier), (None, None));
+    }
+
     #[test]
     fn interface_names_are_checked() {
         for name in ["", "a-name-of-16-chr", "a/b", "a b", "..", "a\0b"] {
@@ -366,7 +482,11 @@ mod tests {
     #[test]
     fn errors_do_not_tell_the_ranges() {
         let range = "10.50.0.0/24".parse().unwrap();
-        for error in [PlanError::Overlap(range, range), PlanError::NoTunnel(range)] {
+        for error in [
+            PlanError::Overlap(range, range),
+            PlanError::NoTunnel(range),
+            PlanError::Gateway(range),
+        ] {
             assert!(!error.to_string().contains("10.50"));
         }
     }
