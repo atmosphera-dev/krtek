@@ -22,32 +22,34 @@ Line wrap the file at 100 chars.                                              Th
 * **Security**: in case of vulnerabilities.
 
 ## [Unreleased]
+### Fixed
+- Keep the remembered account number when deleting the account fails.
+
+
+## [android/0.1.1] - 2026-12-26
 ### Added
-- Add a new access method: Domain fronting. Domain fronting is a way to reach the API via
-  proxies. The access method is enabled by default.
+- Say on the main screen and in a notification when WireGuard and local ranges are not
+  protected, and why.
 
 ### Changed
-- Require the post-quantum X25519MLKEM768 key exchange for TLS connections to the Mullvad API.
-- Disable TLS session tickets to reduce the ability to track clients over time.
-- Replace grpc-java with wire as grpc library.
+- Leave the VPN to another VPN app until you connect or switch something on in Krtek.
 - Show in green that WireGuard is paused, and why.
 
-### Removed
-- Remove the initial privacy consent screen. The app now shows the Login Screen on first start.
-  The privacy policy can still be reached from Settings.
-
 ### Fixed
-- Blocking DNS queries related to connchecks during the ephemeral peer handshake caused tunnel setup
-  to fail on some devices.
-- Add workaround for Android failing to restart the VPN app after app upgrade.
+- Ask for location access when a feature that needs the Wi-Fi name is turned on, and show a warning
+  while the access is missing.
 - Show the splash of the chosen app icon when the app starts, instead of the Mullvad logo.
+- Always keep an app icon in the launcher when the change to another icon is interrupted. If the
+  icon is already missing, it comes back as Krtek after this update.
 - Keep an unsaved note when changing the app icon. The icon now changes once the note is
   saved or discarded.
 - Make Previous and Next change the quote from the first day in the Quote of the Day disguise.
+- Make "Try again" work in the Weather disguise when its settings could not be loaded.
 - Offer "Try again" instead of "Allow access" when a WireGuard file cannot be read.
-- Always keep an app icon in the launcher when the change to another icon is interrupted. If the
-  icon is already missing, it comes back as Krtek after this update.
-- Keep the remembered account number when deleting the account fails.
+
+### Security
+- Set the VPN up again when Android takes it away while Mullvad is off. Before, traffic to
+  WireGuard and local ranges could then leave outside the tunnel until a setting was changed.
 
 
 ## [android/0.1.0] - 2026-12-18
@@ -59,10 +61,24 @@ Line wrap the file at 100 chars.                                              Th
 - Automatically look up chosen domains through your home Wi-Fi or WireGuard with split DNS.
 - Pick helmet colors for the app icon, or disguise the app as Weather, Notes, or Quote of the Day.
 - Use the built-in Ping and DNS check to troubleshoot your connection.
+- Add a new access method: Domain fronting. Domain fronting is a way to reach the API via
+  proxies. The access method is enabled by default.
 
 ### Changed
 - Use the new dark design to control Mullvad and WireGuard separately. The mole shows your
   connection status.
+- Require the post-quantum X25519MLKEM768 key exchange for TLS connections to the Mullvad API.
+- Disable TLS session tickets to reduce the ability to track clients over time.
+- Replace grpc-java with wire as grpc library.
+
+### Removed
+- Remove the initial privacy consent screen. The app now shows the Login Screen on first start.
+  The privacy policy can still be reached from Settings.
+
+### Fixed
+- Blocking DNS queries related to connchecks during the ephemeral peer handshake caused tunnel setup
+  to fail on some devices.
+- Add workaround for Android failing to restart the VPN app after app upgrade.
 
 
 ## [android/2026.12] - 2026-09-30

@@ -28,6 +28,25 @@ fn lockdown_configuration_is_registration_owned_and_unknown_defaults_to_blocking
     );
 }
 
+#[test]
+fn set_up_changes_are_counted_for_the_live_registration_only() {
+    let feed = CaptureNetworkFeed::new(9);
+    let changes = feed.set_up_changes();
+    feed.publish_set_up_change(8, true);
+    assert_eq!(*changes.borrow(), SetUpChanges::default());
+    feed.publish_set_up_change(9, false);
+    feed.publish_set_up_change(9, false);
+    feed.publish_set_up_change(9, true);
+    let counted = SetUpChanges {
+        possible: 2,
+        explained: 1,
+    };
+    assert_eq!(*changes.borrow(), counted);
+    feed.close();
+    feed.publish_set_up_change(9, true);
+    assert_eq!(*changes.borrow(), counted);
+}
+
 fn observed() -> CaptureNetworkObservation {
     let prefix = CapturePrefix {
         address: "10.64.0.2".parse().unwrap(),
@@ -869,6 +888,45 @@ fn requested_projection_does_not_normalize_malformed_requested_prefixes() {
         )
         .is_none()
     );
+}
+
+#[test]
+fn watched_interface_reports_only_its_own_loss_and_only_once() {
+    let feed = CaptureNetworkFeed::new(9);
+    let mut old = feed.watch_loss(11).unwrap();
+    let mut current = feed.watch_loss(12).unwrap();
+    let missing = CaptureNetworkObservation {
+        fresh: false,
+        lost: true,
+        ..observed()
+    };
+    let revoked = CaptureNetworkObservation {
+        network_handle: 0,
+        ..missing.clone()
+    };
+    assert!(
+        !feed.publish(8, 12, revoked.clone()),
+        "foreign registration"
+    );
+    // Android replaces the network of the same interface.
+    assert!(feed.publish(9, 12, missing.clone()));
+    assert_eq!(*current.borrow_and_update(), CaptureWatch::Missing);
+    assert!(feed.publish(9, 12, observed()));
+    assert_eq!(*current.borrow_and_update(), CaptureWatch::Present);
+    // A late report for the older interface.
+    assert!(feed.publish(9, 11, revoked.clone()));
+    assert_eq!(*old.borrow_and_update(), CaptureWatch::Lost);
+    assert!(!current.has_changed().unwrap());
+    // Revocation and the network callback report the same loss.
+    assert!(feed.publish(9, 12, revoked.clone()));
+    assert!(!feed.publish(9, 12, missing));
+    assert!(!feed.publish(9, 12, revoked.clone()));
+    assert_eq!(*current.borrow_and_update(), CaptureWatch::Lost);
+    feed.invalidate(12);
+    assert!(!feed.publish(9, 12, revoked), "finished interface");
+    feed.close();
+    assert!(old.has_changed().is_err(), "nothing more to report");
+    assert!(feed.watch_loss(13).is_none());
 }
 
 #[test]

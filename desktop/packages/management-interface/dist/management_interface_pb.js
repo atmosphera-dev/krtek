@@ -129,6 +129,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkAccess'
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleInactiveReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleStatus.State', null, global);
@@ -31191,7 +31192,8 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.toObject = function
     currentWifi: (f = msg.getCurrentWifi()) && proto.mullvad_daemon.management_interface.ConnectedWifi.toObject(includeInstance, f),
     rulesList: jspb.Message.toObjectList(msg.getRulesList(),
     proto.mullvad_daemon.management_interface.LocalRuleStatus.toObject, includeInstance),
-    observationSequence: jspb.Message.getFieldWithDefault(msg, 6, 0)
+    observationSequence: jspb.Message.getFieldWithDefault(msg, 6, 0),
+    unprotected: jspb.Message.getFieldWithDefault(msg, 7, 0)
   };
 
   if (includeInstance) {
@@ -31253,6 +31255,10 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinaryFr
     case 6:
       var value = /** @type {number} */ (reader.readUint64());
       msg.setObservationSequence(value);
+      break;
+    case 7:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason} */ (reader.readEnum());
+      msg.setUnprotected(value);
       break;
     default:
       reader.skipField();
@@ -31327,6 +31333,13 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.serializeBinaryToWr
       f
     );
   }
+  f = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason} */ (jspb.Message.getField(message, 7));
+  if (f != null) {
+    writer.writeEnum(
+      7,
+      f
+    );
+  }
 };
 
 
@@ -31339,6 +31352,15 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailabil
   ACTIVE: 2,
   PAUSED_WHILE_CONNECTED: 3,
   FAILED: 4
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason = {
+  INTERRUPTED: 0,
+  OTHER_VPN: 1,
+  VPN_PERMISSION_MISSING: 2
 };
 
 /**
@@ -31485,6 +31507,42 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getObserv
  */
 proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setObservationSequence = function(value) {
   return jspb.Message.setProto3IntField(this, 6, value);
+};
+
+
+/**
+ * optional UnprotectedReason unprotected = 7;
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getUnprotected = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason} */ (jspb.Message.getFieldWithDefault(this, 7, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setUnprotected = function(value) {
+  return jspb.Message.setField(this, 7, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.clearUnprotected = function() {
+  return jspb.Message.setField(this, 7, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.hasUnprotected = function() {
+  return jspb.Message.getField(this, 7) != null;
 };
 
 

@@ -32,6 +32,10 @@ pub mod tunnel_state_machine;
 #[cfg(target_os = "linux")]
 mod linux;
 
+/// Hooks for Krtek's private paths
+#[cfg(target_os = "linux")]
+pub mod private_paths;
+
 /// A resolver that's controlled by the tunnel state machine
 #[cfg(target_os = "macos")]
 pub(crate) mod resolver;

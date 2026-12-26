@@ -15,6 +15,7 @@ use std::{
 pub mod amnezia;
 pub mod ipnetwork_sub;
 pub mod obfuscation;
+pub mod openings;
 pub mod proxy;
 pub mod wireguard;
 
