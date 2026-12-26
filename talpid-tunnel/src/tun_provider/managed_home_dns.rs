@@ -65,6 +65,11 @@ impl ManagedHomeDnsProjection {
     }
 }
 
+/// Whether these reservations leave an address for the endpoint.
+pub fn managed_home_dns_available(reserved: &[IpNetwork]) -> bool {
+    select_managed_home_dns_alias(&[], &[], reserved).is_ok()
+}
+
 fn select_managed_home_dns_alias(
     advertised: &[IpAddr],
     addresses: &[IpAddr],

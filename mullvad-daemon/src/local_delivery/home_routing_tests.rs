@@ -365,6 +365,22 @@ async fn switching_wireguard_keeps_the_interface() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ranges_that_leave_no_dns_address_are_still_held_while_wireguard_is_off() {
+    let mut policy = home_only_policy();
+    policy.home_tunnels[0].enabled = false;
+    policy.home_tunnels[0].routed_prefixes = vec!["198.18.0.0/15".parse().unwrap()];
+    let mut h = Handover::new(policy);
+    h.platform.managed_home_dns.store(true, SeqCst);
+    h.target = TargetState::Unsecured;
+    h.advance().await.unwrap();
+    h.settle_capture().await;
+    let held = h.platform.partial.lock().unwrap().clone().unwrap();
+    assert_eq!(held.routes, ["198.18.0.0/15"]);
+    assert!(held.dns_servers.is_empty());
+    h.close().await;
+}
+
 #[tokio::test]
 async fn home_dns_api28_mullvad_off_pauses_direct_local_and_routes_home() {
     let mut policy = home_policy();

@@ -387,27 +387,23 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         if target == TargetState::Unsecured && phase == TunnelPhase::Disconnected {
             self.blocking_config = None;
         }
-        // Also for a tunnel that is off: switching it must not change the interface,
-        // because Android lets packets out while it replaces one.
-        let managed_home_dns =
-            self.delivery.supports_managed_home_dns() && !policy.home_tunnels.is_empty();
+        let managed_home_dns = self.delivery.supports_managed_home_dns()
+            && wants_managed_home_dns(policy, &home_reservations(policy, &routes));
         let partial = || {
-            let mut routes = routes.iter().map(ToString::to_string).collect::<Vec<_>>();
             let dns_servers = if policy.split_dns.enabled || managed_home_dns {
                 self.delivery.partial_dns()
             } else {
                 vec![]
             };
-            routes.extend(
-                dns_servers
-                    .iter()
-                    .map(|ip| ipnetwork::IpNetwork::from(*ip).to_string()),
-            );
             // Partial already exposes both fixed interface families. Route coverage
             // for Android's platform lookup is separate from Local permission.
-            if (!dns_servers.is_empty() || managed_home_dns) && self.delivery.partial_lockdown() {
-                routes = vec!["0.0.0.0/0".into(), "::/0".into()];
-            }
+            let routes = if (!dns_servers.is_empty() || managed_home_dns)
+                && self.delivery.partial_lockdown()
+            {
+                vec!["0.0.0.0/0".into(), "::/0".into()]
+            } else {
+                partial_routes(&routes, &dns_servers, policy.split_dns.enabled)
+            };
             (!routes.is_empty()).then_some(DeliveryConfig::Partial(
                 talpid_tunnel::tun_provider::PartialConfig {
                     routes,
@@ -506,7 +502,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 base = DeliveryConfig::Router(request.config().clone());
             }
             if managed_home_dns {
-                let mut reserved = routes;
+                let mut reserved = home_reservations(policy, &routes);
                 if let Some(router) = base.router_config() {
                     reserved.extend(
                         router
@@ -521,19 +517,6 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                         policy
                             .split_dns
                             .home_resolver
-                            .map(ipnetwork::IpNetwork::from),
-                    );
-                }
-                for home in &policy.home_tunnels {
-                    reserved.extend(
-                        home.addresses
-                            .iter()
-                            .map(|network| ipnetwork::IpNetwork::from(network.ip())),
-                    );
-                    reserved.extend(
-                        home.dns_servers
-                            .iter()
-                            .copied()
                             .map(ipnetwork::IpNetwork::from),
                     );
                 }
@@ -901,6 +884,56 @@ async fn reached(instant: Option<Instant>) {
     }
 }
 
+/// Only Split DNS takes questions to the network's own resolvers. Otherwise they stay reachable:
+/// the resolver is often the router, with a page of its own.
+fn partial_routes(
+    ranges: &[ipnetwork::IpNetwork],
+    resolvers: &[std::net::IpAddr],
+    split_dns: bool,
+) -> Vec<String> {
+    let resolvers = resolvers.iter().filter(|_| split_dns);
+    ranges
+        .iter()
+        .copied()
+        .chain(resolvers.map(|ip| ipnetwork::IpNetwork::from(*ip)))
+        .map(|route| route.to_string())
+        .collect()
+}
+
+/// What the user's own settings keep from being Krtek's DNS address.
+fn home_reservations(
+    policy: &LocalNetworkAccess,
+    routes: &[ipnetwork::IpNetwork],
+) -> Vec<ipnetwork::IpNetwork> {
+    let mut reserved = routes.to_vec();
+    for home in &policy.home_tunnels {
+        reserved.extend(
+            home.addresses
+                .iter()
+                .map(|network| ipnetwork::IpNetwork::from(network.ip())),
+        );
+        reserved.extend(
+            home.dns_servers
+                .iter()
+                .copied()
+                .map(ipnetwork::IpNetwork::from),
+        );
+    }
+    reserved
+}
+
+/// Whether the interface has Krtek's own DNS address. Also for a tunnel that is off: switching it
+/// must not change the interface, because Android lets packets out while it replaces one. But a
+/// tunnel that is off does without it if its ranges leave no address: holding them comes first.
+fn wants_managed_home_dns(
+    policy: &LocalNetworkAccess,
+    reserved: &[ipnetwork::IpNetwork],
+) -> bool {
+    policy.home_tunnels.iter().any(|home| home.enabled)
+        || !policy.home_tunnels.is_empty()
+            && talpid_tunnel::tun_provider::managed_home_dns::managed_home_dns_available(reserved)
+}
+
 async fn feed_changed<T: Send + Sync>(receiver: &mut Option<watch::Receiver<T>>) {
     match receiver {
         Some(active) => {
@@ -1121,6 +1154,34 @@ pub(crate) mod tests {
         }
         assert_eq!(target.addresses.len(), 1);
         assert_eq!(target.mtu, 1200);
+    }
+
+    #[test]
+    fn a_resolver_is_captured_only_for_split_dns() {
+        let ranges = ["10.77.30.0/24".parse().unwrap()];
+        let router = ["192.168.1.1".parse().unwrap()];
+        assert_eq!(partial_routes(&ranges, &router, false), ["10.77.30.0/24"]);
+        assert_eq!(
+            partial_routes(&ranges, &router, true),
+            ["10.77.30.0/24", "192.168.1.1/32"]
+        );
+    }
+
+    #[test]
+    fn a_tunnel_that_is_off_has_the_dns_address_unless_its_ranges_take_all() {
+        let mut policy = LocalNetworkAccess::default();
+        let wanted = |policy: &LocalNetworkAccess| {
+            let routes = private_capture_routes(policy);
+            wants_managed_home_dns(policy, &home_reservations(policy, &routes))
+        };
+        assert!(!wanted(&policy), "no tunnel");
+        for enabled in [false, true] {
+            policy.home_tunnels = vec![home_profile(enabled)];
+            assert!(wanted(&policy));
+            // This range holds every address that Krtek could use.
+            policy.home_tunnels[0].routed_prefixes = vec!["198.18.0.0/15".parse().unwrap()];
+            assert_eq!(wanted(&policy), enabled);
+        }
     }
 
     #[test]
