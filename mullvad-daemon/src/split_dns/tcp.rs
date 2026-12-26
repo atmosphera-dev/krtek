@@ -13,7 +13,7 @@ use crate::local_delivery::{DeliveryAuthority, home_dns::DnsInput};
 use futures::StreamExt;
 use hickory_net::{tcp::TcpStream, xfer::DnsStreamHandle};
 use hickory_proto::op::{Message, MessageType, ResponseCode, SerialMessage};
-use mullvad_types::settings::local_network_access::split_dns::DnsLane;
+use krtek_private_paths::{TcpVerdict, tcp_verdict};
 use std::{
     collections::{HashMap, LinkedList},
     future::Future,
@@ -538,28 +538,39 @@ async fn serve(
             return Err(ExchangeError::Closed);
         }
         let request = decode_message(&bytes)?;
-        if request.metadata.message_type != MessageType::Query {
-            return Err(ExchangeError::Malformed);
-        }
-        let result = match session.input.matcher().classify(&request) {
-            Err(mullvad_types::settings::local_network_access::split_dns::QuestionError::Unsupported) => (failure(&request, ResponseCode::NotImp)?, None),
-            Err(_) => (failure(&request, ResponseCode::FormErr)?, None),
-            Ok(DnsLane::Home) => {
-                let admitted = path.pin_tcp(&session.input, session.flow.source, &session.capture)
-                    .unwrap_or_else(|| path.authorize(&session.input, session.flow.source, Protocol::Tcp));
+        let result = match tcp_verdict(session.input.matcher(), &request) {
+            TcpVerdict::Close => return Err(ExchangeError::Malformed),
+            TcpVerdict::Refuse(code) => (failure(&request, code)?, None),
+            TcpVerdict::Listed => {
+                let admitted = path
+                    .pin_tcp(&session.input, session.flow.source, &session.capture)
+                    .unwrap_or_else(|| {
+                        path.authorize(&session.input, session.flow.source, Protocol::Tcp)
+                    });
                 match admitted {
                     Err(_) => (failure(&request, ResponseCode::ServFail)?, None),
                     Ok(lease) => {
                         let lease: Arc<dyn HomeDnsQuery> = lease.into();
-                        let result = session.run_until(HomeDeadline::new().instant(), async {
-                            tokio::select! {
-                                biased;
-                                _ = lease.retired() => Err(ExchangeError::Closed),
-                                result = lease.exchange(request.clone()) => result,
-                            }
-                        }).await.unwrap_or_else(|| Err(io::Error::from(io::ErrorKind::TimedOut).into()));
+                        let result = session
+                            .run_until(HomeDeadline::new().instant(), async {
+                                tokio::select! {
+                                    biased;
+                                    _ = lease.retired() => Err(ExchangeError::Closed),
+                                    result = lease.exchange(request.clone()) => result,
+                                }
+                            })
+                            .await
+                            .unwrap_or_else(
+                                || Err(io::Error::from(io::ErrorKind::TimedOut).into()),
+                            );
                         if lease.current() {
-                            let reply = match result { Ok(reply) => { check(&reply, &request)?; reply.as_buffer().to_vec() }, Err(_) => failure(&request, ResponseCode::ServFail)? };
+                            let reply = match result {
+                                Ok(reply) => {
+                                    check(&reply, &request)?;
+                                    reply.as_buffer().to_vec()
+                                }
+                                Err(_) => failure(&request, ResponseCode::ServFail)?,
+                            };
                             (reply, Some(Guard::Home(lease)))
                         } else if lease.output_fence().is_some() {
                             return Err(ExchangeError::Closed);
@@ -571,34 +582,68 @@ async fn serve(
                     }
                 }
             }
-            Ok(DnsLane::Ordinary) => {
+            TcpVerdict::Unlisted => {
                 if let Some(resolvers) = &session.managed {
                     if session.partial {
                         if !session.input.system_allowed() {
                             continue;
                         }
-                        let Some(system) = &session.system else { continue; };
-                        let Ok(query) = system.pin_managed_home(session.flow.destination, true, session.input.scope().clone(), session.capture.clone(), resolvers.clone()) else { continue; };
-                        let Ok(reply) = query.exchange(bytes, &request).await else { continue; };
+                        let Some(system) = &session.system else {
+                            continue;
+                        };
+                        let Ok(query) = system.pin_managed_home(
+                            session.flow.destination,
+                            true,
+                            session.input.scope().clone(),
+                            session.capture.clone(),
+                            resolvers.clone(),
+                        ) else {
+                            continue;
+                        };
+                        let Ok(reply) = query.exchange(bytes, &request).await else {
+                            continue;
+                        };
                         (reply, Some(Guard::ManagedSystem(Arc::new(query))))
                     } else {
-                        let Ok(query) = MullvadDns::pin(&session.input, &session.capture, resolvers.clone()) else { continue; };
-                        let Ok(reply) = query.exchange(&registry, bytes, &request, &*buffers).await else { continue; };
+                        let Ok(query) =
+                            MullvadDns::pin(&session.input, &session.capture, resolvers.clone())
+                        else {
+                            continue;
+                        };
+                        let Ok(reply) = query.exchange(&registry, bytes, &request, &*buffers).await
+                        else {
+                            continue;
+                        };
                         (reply, Some(Guard::ManagedMullvad(query)))
                     }
                 } else if session.partial {
                     let system = session.system.as_ref().ok_or(ExchangeError::Closed)?;
                     // Lockdown denies this message, not Home on the same stream.
-                    let Ok(query) = system.authorize(session.flow.destination, true, session.input.scope().clone(), session.capture.clone()) else { continue; };
-                    let Ok(reply) = query.exchange(&system.io, bytes).await else { continue; };
+                    let Ok(query) = system.authorize(
+                        session.flow.destination,
+                        true,
+                        session.input.scope().clone(),
+                        session.capture.clone(),
+                    ) else {
+                        continue;
+                    };
+                    let Ok(reply) = query.exchange(&system.io, bytes).await else {
+                        continue;
+                    };
                     (reply, Some(Guard::System(query)))
                 } else {
-                // This branch receives original bytes, not request.to_vec().
-                // It never uses Home preparation or a protected retry.
-                match session.run_until(Instant::now() + DEADLINE, ordinary(&session, &registry, bytes, &request, &*buffers)).await {
-                    Some(Ok((reply, socket))) => (reply, Some(Guard::Ordinary(socket))),
-                    _ => (failure(&request, ResponseCode::ServFail)?, None),
-                }
+                    // This branch receives original bytes, not request.to_vec().
+                    // It never uses Home preparation or a protected retry.
+                    match session
+                        .run_until(
+                            Instant::now() + DEADLINE,
+                            ordinary(&session, &registry, bytes, &request, &*buffers),
+                        )
+                        .await
+                    {
+                        Some(Ok((reply, socket))) => (reply, Some(Guard::Ordinary(socket))),
+                        _ => (failure(&request, ResponseCode::ServFail)?, None),
+                    }
                 }
             }
         };

@@ -1,7 +1,7 @@
 use super::super::{home_path::PathFuture, managed::SYSTEM_DEADLINE};
 use super::*;
 use hickory_proto::{
-    op::{DnsResponse, Edns, Query},
+    op::{DnsResponse, Edns, OpCode, Query},
     rr::{Name, RData, Record, RecordType, rdata::A},
 };
 use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
@@ -794,6 +794,49 @@ async fn split_dns_tcp_unavailable_home_is_servfail_without_ordinary_capability(
             .unwrap()
             .is_ok()
     );
+}
+
+/// Over UDP the unlisted ones are passed on instead.
+#[tokio::test]
+async fn split_dns_tcp_unsupported_messages_are_refused_listed_or_not() {
+    let buffers = Arc::new(BufferBudget::new(32 * 1024 * 1024));
+    let (_capture, session) = session("127.0.0.1:53".parse().unwrap(), &*buffers);
+    let home = Arc::new(Home {
+        calls: Arc::default(),
+        live: Arc::new(AtomicBool::new(true)),
+        fail: false,
+        on_exchange: None,
+    });
+    let (client, codec) = ServiceStream::pair(&*buffers, 3).unwrap();
+    let worker = tokio::spawn(serve(session, codec, home.clone(), Arc::default(), buffers));
+    let (mut client, mut sender) =
+        TcpStream::from_stream(CodecIo(client), "127.0.0.1:53".parse().unwrap());
+    for name in ["nas.home.", "outside.example."] {
+        let mut update = decode_message(&query(name, 905)).unwrap();
+        update.metadata.op_code = OpCode::Update;
+        let mut transfer = decode_message(&query(name, 906)).unwrap();
+        transfer.queries[0].set_query_type(RecordType::AXFR);
+        for request in [update, transfer] {
+            sender
+                .send(SerialMessage::new(
+                    request.to_vec().unwrap(),
+                    "127.0.0.1:53".parse().unwrap(),
+                ))
+                .unwrap();
+            let response = tokio::time::timeout(Duration::from_secs(30), client.next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap();
+            let response = decode_message(&response.into_parts().0).unwrap();
+            assert_eq!(response.metadata.id, request.metadata.id);
+            assert_eq!(response.metadata.response_code, ResponseCode::NotImp);
+        }
+    }
+    assert_eq!(home.calls.load(SeqCst), 0);
+    drop(client);
+    drop(sender);
+    worker.await.unwrap().unwrap();
 }
 
 #[tokio::test]

@@ -4,9 +4,9 @@ use std::{io, net::SocketAddr, sync::Arc};
 
 use hickory_proto::op::{DnsResponse, Message};
 #[cfg(any(target_os = "android", test))]
-use mullvad_types::settings::local_network_access::split_dns::{
-    SplitDnsPathMode, TunnelDnsAssociation,
-};
+use krtek_private_paths::{ListedPath, listed_path};
+#[cfg(any(target_os = "android", test))]
+use mullvad_types::settings::local_network_access::split_dns::TunnelDnsAssociation;
 use talpid_lan_forwarder::{Refused, Transport};
 use talpid_types::relay_flow::RelayBufferAllocator;
 
@@ -64,14 +64,16 @@ impl LocalHomeDnsPath {
         ) -> Result<Box<dyn HomeDnsQuery>, ExchangeError>,
     ) -> Option<Result<Box<dyn HomeDnsQuery>, ExchangeError>> {
         let (mode, association, resolver) = input.tunnel()?;
-        if mode == SplitDnsPathMode::Automatic {
-            match self.local_grant(input, client, protocol) {
-                Ok(grant) => return Some(self.local_query(grant)),
-                Err(Refused::Denied) => {}
-                Err(error) => return Some(Err(local_refusal(error))),
-            }
-        }
-        Some(pin_tunnel(association, resolver))
+        let path = listed_path(
+            mode,
+            || self.local_grant(input, client, protocol),
+            |refusal| *refusal == Refused::Denied,
+        );
+        Some(match path {
+            ListedPath::Local(grant) => self.local_query(grant),
+            ListedPath::WireGuard => pin_tunnel(association, resolver),
+            ListedPath::Failed(refusal) => Err(local_refusal(refusal)),
+        })
     }
 
     #[cfg(target_os = "android")]
