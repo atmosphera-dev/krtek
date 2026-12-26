@@ -37,6 +37,7 @@ impl Listed {
         let routes: Vec<_> = self.routes.iter().flat_map(ways).collect();
         let links = self.links.iter().filter_map(|link| {
             let interface = InterfaceIndex(link.header.index);
+            let wifi_below = self.wifi_below(link, wifi);
             let (transport, wifi) = transport(link, wifi.get(&interface))?;
             let addresses = self.addresses.iter();
             Some(Network {
@@ -49,6 +50,7 @@ impl Listed {
                 routes: routes_into(interface, &routes),
                 wifi,
                 dns_servers: vec![],
+                wifi_below,
                 carrier_losses: self.carrier_losses(link),
                 count: None,
             })
@@ -62,6 +64,14 @@ impl Listed {
             .collect();
         let selected = selected(&list, &hidden, &routes);
         Networks { list, selected }
+    }
+
+    fn wifi_below(&self, link: &LinkMessage, wifi: &WifiInterfaces) -> Option<WifiConnection> {
+        let below = carrying(link, &self.links)?.header.index;
+        match wifi.get(&InterfaceIndex(below))? {
+            WifiUse::Client(connection) if below != link.header.index => connection.clone(),
+            _ => None,
+        }
     }
 
     fn carrier_losses(&self, link: &LinkMessage) -> Option<u32> {
@@ -464,6 +474,28 @@ mod tests {
         let list = networks(links, vec![]).list;
         let losses: Vec<_> = list.iter().map(|network| network.carrier_losses).collect();
         assert_eq!(losses, [Some(5), Some(5), Some(5), None, None, None]);
+    }
+
+    #[test]
+    fn a_virtual_lan_changes_with_the_wifi_below_it() {
+        let connection = WifiConnection {
+            ssid: b"HomeNet".to_vec(),
+            access_point: MacAddress([0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xee]),
+            since: None,
+        };
+        let client = WifiUse::Client(Some(connection.clone()));
+        let wifi = WifiInterfaces::from([(InterfaceIndex(3), client)]);
+        let mut vlan = link(4, Some(InfoKind::Vlan));
+        vlan.attributes.push(LinkAttribute::Link(3));
+        let listed = Listed {
+            links: vec![link(3, None), vlan, link(5, None)],
+            addresses: vec![],
+            routes: vec![],
+        };
+        let list = listed.networks(&wifi).list;
+        let below: Vec<_> = list.iter().map(|one| one.wifi_below.clone()).collect();
+        assert!(below == [None, Some(connection), None]);
+        assert!(list[1].wifi.is_none(), "it is another network");
     }
 
     #[test]

@@ -30,6 +30,9 @@ pub struct Network {
     pub wifi: Option<WifiConnection>,
     /// The DNS servers that this network advertises.
     pub dns_servers: Vec<IpAddr>,
+    /// The Wi-Fi connection of the link below a virtual LAN. Its network is another one than that
+    /// one, but it changes with it.
+    pub wifi_below: Option<WifiConnection>,
     /// How often the kernel has seen the link lose its carrier. A cable that was unplugged for a
     /// moment may be in another network now.
     pub carrier_losses: Option<u32>,
@@ -107,7 +110,7 @@ impl Network {
     /// The connection to this network, for a permission. `None` while it is not known which network
     /// it is, and for links that are not a local network, such as a mobile modem.
     pub fn confirmed(&self) -> Option<Confirmed> {
-        let wifi = self.wifi.as_ref();
+        let wifi = self.wifi.as_ref().or(self.wifi_below.as_ref());
         match self.transport {
             Transport::Wifi if wifi.is_some() => (),
             Transport::Cable => (),
@@ -177,6 +180,7 @@ mod tests {
                 since: Some(BootTime(Duration::from_secs(60))),
             }),
             dns_servers: vec!["192.168.7.53".parse().unwrap()],
+            wifi_below: None,
             carrier_losses: Some(2),
             count: Some(9),
         }
@@ -199,6 +203,13 @@ mod tests {
         network.transport = Transport::Cable;
         let first = network.confirmed().unwrap();
         network.carrier_losses = Some(3);
+        assert_ne!(network.confirmed().unwrap(), first);
+
+        // A virtual LAN on top of Wi-Fi, which goes to another access point.
+        network.wifi_below = wifi().wifi;
+        let first = network.confirmed().unwrap();
+        let below = network.wifi_below.as_mut().unwrap();
+        below.access_point = MacAddress([0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xff]);
         assert_ne!(network.confirmed().unwrap(), first);
     }
 
