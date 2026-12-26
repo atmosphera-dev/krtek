@@ -650,6 +650,42 @@ fn a_rule_that_only_looks_like_ours_does_not_count() {
     });
 }
 
+/// What the comparison of rules rests on: the kernel's default for a mark without a mask.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_mark_zero_without_a_mask_selects_every_packet() {
+    use netlink_packet_route::{
+        AddressFamily,
+        rule::{RuleAction, RuleAttribute, RuleMessage},
+    };
+    in_namespace(async || {
+        let mark = mullvad_types::TUNNEL_FWMARK;
+        let routes = RouteManagerHandle::spawn(mark, mark).await.unwrap();
+        sh("ip route add unreachable 192.0.2.0/24 table 0x6b72");
+        let mut rule = RuleMessage::default();
+        rule.header.family = AddressFamily::Inet;
+        rule.header.action = RuleAction::ToTable;
+        rule.attributes = vec![RuleAttribute::Table(0x6b72), RuleAttribute::FwMark(0)];
+        // The second time it is there already, and has to be recognized.
+        for _ in 0..2 {
+            routes.set_first_rules(vec![rule.clone()]).await.unwrap();
+            let rules = sh("ip -4 rule");
+            let found: Vec<_> = rules
+                .lines()
+                .filter(|rule| rule.contains("27506"))
+                .collect();
+            assert_eq!(found.len(), 1, "{rules}");
+            assert!(found[0].ends_with("from all lookup 27506"), "{rules}");
+        }
+        for marked in ["", "mark 5"] {
+            assert!(is_unreachable(&format!("192.0.2.1 {marked}")));
+        }
+        routes.set_first_rules(vec![]).await.unwrap();
+        assert!(!sh("ip -4 rule").contains("27506"));
+        routes.stop().await;
+    });
+}
+
 /// The first removal fails, and before it is tried again there is a newer decision.
 #[test]
 #[ignore = "needs root in a disposable machine"]

@@ -2022,6 +2022,11 @@ impl Daemon {
                     .preview(draft, &self.settings.local_network_access);
                 Self::oneshot_send(tx, result, "preview_home_import response");
             }
+            #[cfg(target_os = "linux")]
+            ConfirmHomeImport(tx, _, _, Some(_split_dns)) => {
+                let refusal = Err(settings::Error::NotAvailable.into());
+                Self::oneshot_send(tx, refusal, "confirm_home_import response");
+            }
             #[cfg(any(target_os = "android", target_os = "linux"))]
             ConfirmHomeImport(tx, id, routes, split_dns) => {
                 let result = self
@@ -3060,6 +3065,12 @@ impl Daemon {
         policy: LocalNetworkAccess,
         expected: Option<LocalNetworkAccess>,
     ) {
+        #[cfg(target_os = "linux")]
+        if native_paths::asks_for_unavailable(&self.settings.local_network_access, &policy) {
+            let refusal = Err(settings::Error::NotAvailable);
+            Self::oneshot_send(tx, refusal, "set_local_network_access response");
+            return;
+        }
         let result = self
             .settings
             .set_local_network_access(policy, expected)

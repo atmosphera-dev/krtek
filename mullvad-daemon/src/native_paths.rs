@@ -32,6 +32,9 @@ mod observation;
 mod policy;
 mod system;
 mod system_plan;
+mod unavailable;
+
+pub use unavailable::asks_for_unavailable;
 
 const REMOVAL_ATTEMPTS: u32 = 5;
 const REMOVAL_PAUSE: Duration = Duration::from_millis(500);
