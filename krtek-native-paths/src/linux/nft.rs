@@ -11,7 +11,13 @@ use nftnl::{
     expr::{IcmpCode, InterfaceName, RejectionType, Verdict},
     nft_expr,
 };
-use std::{ffi::CString, io, net::IpAddr};
+use nix::sys::socket::{setsockopt, sockopt};
+use std::{
+    ffi::CString,
+    io,
+    net::IpAddr,
+    os::fd::{AsRawFd, BorrowedFd},
+};
 
 /// After the source address has been rewritten (`srcnat` is 100).
 const AFTER_SOURCE_NAT: i32 = libc::NF_IP_PRI_NAT_SRC + 10;
@@ -59,7 +65,7 @@ impl Chain {
 /// Returns the port the change was made from, which is how [`Watcher`] tells it apart.
 pub fn replace_table(rules: &[Rule]) -> io::Result<u32> {
     let table = own_table()?;
-    let mut batch = Batch::new();
+    let mut batch = batch_for(rules.len());
     // Deleting a table that does not exist is an error, so add it first.
     batch.add(&table, MsgType::Add);
     batch.add(&table, MsgType::Del);
@@ -181,11 +187,28 @@ fn match_family(rule: &mut nftnl::Rule<'_>, address: IpAddr) {
     rule.add_expr(&nft_expr!(cmp == family as u8));
 }
 
+/// A batch with room for this many rules in one piece. The default is enough for a few dozen
+/// ranges.
+fn batch_for(rules: usize) -> Batch {
+    /// Every rule here is shorter than that.
+    const RULE: usize = 1024;
+    let size = rules.saturating_mul(RULE).min(256 << 20) as u32;
+    Batch::with_page_size(size.max(nftnl::default_batch_page_size()))
+}
+
 /// Send one transaction and wait until the kernel has confirmed every part of it.
 fn send(batch: &FinalizedBatch) -> io::Result<u32> {
+    // The kernel takes back what arrives without its end in the same datagram.
+    let pages: Vec<_> = batch.iter().collect();
+    let [transaction] = pages[..] else {
+        return Err(io::Error::other("the firewall change is too large"));
+    };
     let socket = mnl::Socket::new(mnl::Bus::Netfilter)?;
+    make_room(&socket, transaction.len(), batch.sequence_numbers().len())?;
     let port = socket.portid();
-    socket.send_all(batch)?;
+    if socket.send(transaction)? < transaction.len() {
+        return Err(io::Error::other("the firewall change was cut off"));
+    }
 
     let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
     let mut expected = batch.sequence_numbers();
@@ -198,6 +221,27 @@ fn send(batch: &FinalizedBatch) -> io::Result<u32> {
         }
     }
     Ok(port)
+}
+
+/// Let the socket hold the whole transaction, and a confirmation for each of its messages: all
+/// of them arrive before the first one can be read.
+fn make_room(socket: &mnl::Socket, transaction: usize, messages: usize) -> io::Result<()> {
+    /// What the kernel counts for a small message, generously.
+    const CONFIRMATION: usize = 2048;
+    // SAFETY: The descriptor belongs to `socket`, which outlives this function.
+    let descriptor = unsafe { BorrowedFd::borrow_raw(socket.as_raw_fd()) };
+    let least = 1 << 17;
+    setsockopt(
+        &descriptor,
+        sockopt::SndBufForce,
+        &(transaction * 2).max(least),
+    )?;
+    setsockopt(
+        &descriptor,
+        sockopt::RcvBufForce,
+        &(messages * CONFIRMATION).max(least),
+    )?;
+    Ok(())
 }
 
 /// Hears about every change to the firewall of this system.
