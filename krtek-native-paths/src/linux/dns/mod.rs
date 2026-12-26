@@ -6,11 +6,11 @@ mod upstream;
 
 use super::{Error, Result, nft};
 use crate::{
-    dns::{Asker, DNS_PORT, DnsPlan, Upstream},
+    dns::{Asker, DNS_PORT, DnsPlan, Upstream, exchange_whole},
     names::{DNS_ADDRESS, DNS_REDIRECT_PORT},
 };
 use hickory_proto::op::{DnsResponse, Message};
-use krtek_dns::transport::{ExchangeError, Protocol, exchange};
+use krtek_dns::transport::ExchangeError;
 use link::Link;
 use server::Server;
 use std::net::SocketAddr;
@@ -28,18 +28,17 @@ pub fn restore_dns() -> Result<()> {
     redirect.and(system).and(addresses)
 }
 
-/// Send one question to a server on its way, past the forwarder and its plan. Nothing is tried
-/// again. The caller limits the time.
+/// Send one question to a server on its way, past the forwarder and its plan. An answer that is too
+/// long for UDP is fetched over TCP. Nothing else is tried again. The caller limits the time.
 ///
 /// What the firewall permits to `asker` is permitted to this too, and nothing else.
 pub async fn ask(
     asker: Asker,
     upstream: &Upstream,
-    protocol: Protocol,
     question: Message,
 ) -> std::result::Result<DnsResponse, ExchangeError> {
     let (sockets, server) = server::connect_as(asker, upstream);
-    exchange(sockets, server, protocol, question).await
+    exchange_whole(sockets, server, question).await
 }
 
 /// Answers the queries that are redirected to it, and on [`DNS_ADDRESS`] once that was asked for.

@@ -37,7 +37,8 @@ impl HomeDeadline {
     }
 }
 
-fn retryable(error: &ExchangeError) -> bool {
+/// Whether the next resolver may be asked after this.
+pub fn retryable(error: &ExchangeError) -> bool {
     match error {
         ExchangeError::Io(error) => retryable_io(error),
         ExchangeError::Transport(hickory_net::NetError::Io(error)) => retryable_io(error),

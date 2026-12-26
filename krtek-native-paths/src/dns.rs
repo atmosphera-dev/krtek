@@ -3,7 +3,7 @@
 
 use crate::InterfaceIndex;
 use hickory_net::runtime::RuntimeProvider;
-use hickory_proto::op::{Message, ResponseCode};
+use hickory_proto::op::{DnsResponse, Message, ResponseCode};
 use krtek_dns::{
     attempts::{HomeDeadline, ordered_exchange},
     response::{failure, fit},
@@ -177,22 +177,37 @@ fn no_answer(request: &Message) -> Result<Vec<u8>, ExchangeError> {
 }
 
 /// As on Android: an answer that is too long for UDP is fetched over TCP on the same way.
+pub(crate) async fn exchange_whole<P: RuntimeProvider>(
+    sockets: P,
+    server: SocketAddr,
+    request: Message,
+) -> Result<DnsResponse, ExchangeError> {
+    let reply = exchange(sockets.clone(), server, Protocol::Udp, request.clone()).await?;
+    if !reply.metadata.truncation {
+        return Ok(reply);
+    }
+    let reply = exchange(sockets, server, Protocol::Tcp, request).await?;
+    if reply.metadata.truncation {
+        return Err(ExchangeError::Malformed);
+    }
+    Ok(reply)
+}
+
 async fn ask_listed<P: RuntimeProvider>(
     request: &Message,
     protocol: Protocol,
     (sockets, server): (P, SocketAddr),
 ) -> Result<Vec<u8>, ExchangeError> {
-    let mut reply = exchange(sockets.clone(), server, protocol, request.clone()).await?;
-    if protocol == Protocol::Tcp {
-        return Ok(reply.as_buffer().to_vec());
-    }
-    if reply.metadata.truncation {
-        reply = exchange(sockets, server, Protocol::Tcp, request.clone()).await?;
-        if reply.metadata.truncation {
-            return Err(ExchangeError::Malformed);
+    match protocol {
+        Protocol::Tcp => {
+            let reply = exchange(sockets, server, protocol, request.clone()).await?;
+            Ok(reply.as_buffer().to_vec())
+        }
+        Protocol::Udp => {
+            let reply = exchange_whole(sockets, server, request.clone()).await?;
+            fit(reply, request.max_payload())
         }
     }
-    fit(reply, request.max_payload())
 }
 
 /// Question and answer are passed on as they are. The next server is asked only when one can't be

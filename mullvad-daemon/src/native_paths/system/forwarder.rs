@@ -5,7 +5,6 @@ use hickory_proto::{
     op::{Message, Query},
     rr::{Name, RData, RecordType},
 };
-use krtek_dns::transport::Protocol;
 use krtek_native_paths::{
     Asker, DnsForwarder, DnsPlan, Upstream, ask,
     names::{DNS_ADDRESS, DNS_INTERFACE, DNS_MARKS, DNS_REDIRECTED_MARK},
@@ -245,7 +244,7 @@ async fn addresses(name: &Name, kind: RecordType, server: &Upstream) -> Option<V
     let mut question = Message::query();
     question.metadata.recursion_desired = true;
     question.add_query(Query::query(name.clone(), kind));
-    let answer = ask(Asker::Forwarder, server, Protocol::Udp, question);
+    let answer = ask(Asker::Forwarder, server, question);
     let answer = tokio::time::timeout(LOOKUP_TIMEOUT, answer).await.ok()?;
     let answer = answer.ok()?;
     let addresses = answer

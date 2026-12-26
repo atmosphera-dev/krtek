@@ -13,7 +13,7 @@ use crate::{
     },
 };
 use hickory_proto::rr::Name;
-use krtek_dns::transport::Protocol;
+use krtek_dns::{attempts::retryable, transport::ExchangeError};
 use krtek_native_paths::{
     Asker, InterfaceIndex, Path, Transport, Upstream, Way, ask, interface_for,
     names::TUNNEL_INTERFACE,
@@ -33,7 +33,7 @@ use mullvad_types::{
     settings::{Settings, local_network_access::home_tunnel::HomeTunnelState},
     states::{TargetState, TunnelState},
 };
-use std::{net::IpAddr, sync::Arc};
+use std::{net::IpAddr, sync::Arc, time::Duration};
 use talpid_core::firewall::is_local_address;
 
 impl LocalNetworkRuntime {
@@ -205,49 +205,45 @@ impl DnsCheck {
 
     async fn query(&self, ipv6: bool) -> DnsCheckAnswer {
         let refusal = |reason| blocked(ipv6, reason, self.suffix.clone());
-        let upstream = match self.lane {
+        let upstreams = self.upstreams(&self.ways);
+        match self.lane {
             QuestionLane::Blocked(reason) => return refusal(reason),
-            QuestionLane::Split => match self.upstream(&self.ways) {
-                Some(upstream) => upstream,
-                None => return refusal(BlockReason::SplitDnsUnavailable),
-            },
-            QuestionLane::Mullvad | QuestionLane::Direct => match self.upstream(&self.ways) {
-                Some(upstream) => upstream,
-                None => return unanswered(ipv6, Outcome::Unavailable),
-            },
-        };
+            QuestionLane::Split if upstreams.is_empty() => {
+                return refusal(BlockReason::SplitDnsUnavailable);
+            }
+            QuestionLane::Split | QuestionLane::Mullvad | QuestionLane::Direct => (),
+        }
         let asker = match self.ways.is_redirecting {
             true => Asker::Forwarder,
             false => Asker::App,
         };
-        let started = tokio::time::Instant::now();
-        // It ends when another server is responsible, or none.
-        let is_current = || self.upstream(&self.shared.ways()).as_ref() == Some(&upstream);
-        let question = dns_question(self.domain.clone(), ipv6);
-        let exchange = ask(asker, &upstream, Protocol::Udp, question);
-        let result = bounded_dns_exchange(PROBE_TIMEOUT, is_current, exchange).await;
-        if !is_current() {
+        // It ends when other servers are responsible, or none.
+        let is_current = || {
+            let ways = self.shared.ways();
+            ways.asks.listed.matching_suffix(&self.domain) == self.suffix
+                && self.upstreams(&ways) == upstreams
+        };
+        let exchange = |upstream| {
+            let question = dns_question(self.domain.clone(), ipv6);
+            bounded_dns_exchange(PROBE_TIMEOUT, is_current, ask(asker, upstream, question))
+        };
+        let last = ask_in_order(&upstreams, exchange).await;
+        let Some((upstream, elapsed, result)) = last.filter(|_| is_current()) else {
             return unanswered(ipv6, Outcome::Unavailable);
-        }
+        };
         let server = (upstream.server, 53).into();
-        answer(
-            ipv6,
-            self.route(&upstream),
-            server,
-            started.elapsed(),
-            result,
-        )
+        answer(ipv6, self.route(upstream), server, elapsed, result)
     }
 
-    /// The first server for the name, as `ways` are.
-    fn upstream(&self, ways: &Ways) -> Option<Upstream> {
+    /// The servers for the name, as `ways` are.
+    fn upstreams(&self, ways: &Ways) -> Vec<Upstream> {
         match self.lane {
             // Without the forwarder, apps get no answer either.
-            QuestionLane::Split if ways.is_redirecting => ways.asks.listed_server.clone(),
-            QuestionLane::Split | QuestionLane::Blocked(_) => None,
-            QuestionLane::Mullvad | QuestionLane::Direct => {
-                ways.asks.other_servers.first().cloned()
+            QuestionLane::Split if ways.is_redirecting => {
+                ways.asks.listed_server.iter().cloned().collect()
             }
+            QuestionLane::Split | QuestionLane::Blocked(_) => vec![],
+            QuestionLane::Mullvad | QuestionLane::Direct => ways.asks.other_servers.clone(),
         }
     }
 
@@ -275,6 +271,25 @@ impl DnsCheck {
         add_network(&mut route, &self.ways, carrier);
         route
     }
+}
+
+/// As apps are answered: the next server is asked when one can't be reached. What the last one said
+/// counts, with the time that it took.
+async fn ask_in_order<'a, S, T, F: Future<Output = Result<T, ExchangeError>>>(
+    servers: &'a [S],
+    ask: impl Fn(&'a S) -> F,
+) -> Option<(&'a S, Duration, Result<T, ExchangeError>)> {
+    let mut last = None;
+    for server in servers {
+        let started = tokio::time::Instant::now();
+        let result = ask(server).await;
+        let is_final = !matches!(&result, Err(error) if retryable(error));
+        last = Some((server, started.elapsed(), result));
+        if is_final {
+            break;
+        }
+    }
+    last
 }
 
 #[cfg(test)]
@@ -316,6 +331,25 @@ mod tests {
         };
         let reason = || BlockReason::WireGuardUnavailable;
         captured_lane(ways, to.parse().unwrap(), interface, around, reason)
+    }
+
+    #[tokio::test]
+    async fn the_next_dns_server_is_asked_only_when_one_can_not_be_reached() {
+        let ask = async |server: &u8| match server {
+            0 => Err(std::io::Error::from(std::io::ErrorKind::TimedOut).into()),
+            1 => Err(ExchangeError::Malformed),
+            other => Ok(*other),
+        };
+        for (servers, last, is_answered) in [
+            (&[2, 3][..], 2, true),
+            (&[0, 3], 3, true),
+            (&[0, 0], 0, false),
+            (&[1, 3], 1, false),
+        ] {
+            let (server, _, result) = ask_in_order(servers, ask).await.unwrap();
+            assert_eq!((*server, result.is_ok()), (last, is_answered));
+        }
+        assert!(ask_in_order(&[], ask).await.is_none());
     }
 
     #[test]
