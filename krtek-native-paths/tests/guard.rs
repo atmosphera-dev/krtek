@@ -7,10 +7,10 @@
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    Confirmed, LocalGuard, LocalPath, MullvadState, NativePaths, Networks, Path, Status,
+    Confirmed, LocalGuard, LocalPath, MullvadState, NativePaths, Networks, Openings, Path, Status,
     SystemPlan, watch_networks,
 };
-use std::{net::UdpSocket, process::Command, time::Duration};
+use std::{net::UdpSocket, process::Command, sync::Mutex, time::Duration};
 use tokio::sync::watch::Receiver;
 
 const DEVICES: [&str; 2] = ["192.168.7.20", "fd07::20"];
@@ -110,14 +110,25 @@ fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce(Lan, NativePaths) -> F
     // The namespace belongs to the thread, and so to the threads that it starts.
     nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("these tests need root");
     sh("ip link set lo up");
+    with_native_paths(|_| (), async |paths| test(Lan::new(), paths).await);
+}
+
+fn with_native_paths<F: Future<Output = ()>>(
+    set_openings: impl Fn(Openings) + Send + Sync + 'static,
+    test: impl FnOnce(NativePaths) -> F,
+) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
     runtime.block_on(async {
-        let paths = NativePaths::new(|_| Ok(()), |_| async { Ok(()) }).unwrap();
+        let set_openings = move |openings| {
+            set_openings(openings);
+            Ok(())
+        };
+        let paths = NativePaths::new(set_openings, |_| async { Ok(()) }).unwrap();
         paths.guard().set_needed(true);
-        test(Lan::new(), paths).await;
+        test(paths).await;
     });
 }
 
@@ -361,5 +372,75 @@ fn a_kernel_that_does_not_describe_itself_gets_the_best_effort() {
         let ended = tokio::time::timeout(Duration::from_secs(12), ended).await;
         ended.expect("it to be closed").unwrap();
         assert_eq!(arriving(&lan), [0, 0]);
+    });
+}
+
+const IS_TO_BE_KILLED: &str = "KRTEK_TEST_IS_TO_BE_KILLED";
+
+/// The other process of the next test. Does nothing on its own.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn opens_a_network_until_it_is_killed() {
+    if std::env::var_os(IS_TO_BE_KILLED).is_none() {
+        return;
+    }
+    // Mullvad is told between the guard and the permission. So the guard's files have higher numbers
+    // than those of the permission would get.
+    let below = (0..50).map(|_| std::fs::File::open("/dev/null").unwrap());
+    let below = Mutex::new(below.collect::<Vec<_>>());
+    let free_low_numbers = move |openings: Openings| {
+        if openings != Openings::default() {
+            below.lock().unwrap().clear();
+        }
+    };
+    with_native_paths(free_low_numbers, async |paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let connection = confirmed(&mut networks, None).await;
+        paths.apply(plan(1, Some(connection))).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::Kernel));
+        std::future::pending().await
+    });
+}
+
+/// The kernel takes away the guard and the permission one after the other. In between, nothing may
+/// get into another network.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_killed_process_leaves_no_network_open_without_its_guard() {
+    in_namespace(async |lan, _| {
+        let mut killed = Command::new(std::env::current_exe().unwrap())
+            .args(["opens_a_network_until_it_is_killed", "--exact", "--ignored"])
+            .env(IS_TO_BE_KILLED, "yes")
+            .spawn()
+            .unwrap();
+        // Without a table, everything arrives.
+        while !sh("nft list tables").contains("krtek-private-local") {
+            assert!(killed.try_wait().unwrap().is_none(), "it ended early");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = arriving(&lan);
+        assert_eq!(arriving(&lan), [3, 3]);
+        // Otherwise this machine asks for them only once a second, which would hide a short gap.
+        let address = lan.sh("cat /sys/class/net/lan/address");
+        for device in DEVICES {
+            sh(&format!(
+                "ip neigh replace {device} lladdr {address} dev lan nud permanent"
+            ));
+        }
+        sh(&format!("kill -STOP {}", killed.id()));
+        lan.unplug_for_a_moment();
+        let before = lan.received();
+        killed.kill().unwrap();
+        let sockets = ["0.0.0.0:0", "[::]:0"].map(|any| UdpSocket::bind(any).unwrap());
+        let mut tries = 0;
+        while killed.try_wait().unwrap().is_none() {
+            for (socket, device) in sockets.iter().zip(DEVICES) {
+                let _ = socket.send_to(b"test", (device, 7));
+            }
+            tries += 1;
+        }
+        assert!(tries > 10, "it was gone after {tries} tries");
+        assert_eq!(arriving(&lan), [0, 0]);
+        assert_eq!(lan.received(), before);
     });
 }
