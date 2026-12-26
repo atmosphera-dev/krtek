@@ -10,7 +10,7 @@ use nftnl::{
     Batch, FinalizedBatch, MsgType, ProtoFamily, Table,
     expr::{
         IcmpCode, Icmpv6HeaderField, InterfaceName, Nat, NatType, Payload, Register, RejectionType,
-        TransportHeaderField, Verdict,
+        TransportHeaderField, Verdict, ct::States,
     },
     nft_expr,
 };
@@ -24,6 +24,10 @@ use std::{
 
 /// After the source address has been rewritten (`srcnat` is 100).
 const AFTER_SOURCE_NAT: i32 = libc::NF_IP_PRI_NAT_SRC + 10;
+
+/// The private paths' table comes before others with the same purpose. Only it may see the bit that
+/// [`super::local_table`] adds to a mark, one step earlier.
+pub const BEFORE_OTHERS: i32 = 1;
 
 const CHAINS: [Chain; 4] = [
     Chain::Output,
@@ -91,10 +95,12 @@ pub fn replace_table(rules: &[Rule], dns_rules: &[Rule]) -> io::Result<u32> {
     let mut batch = batch_for(rules.len() + dns_rules.len());
     let (table, dns_table) = (table(FIREWALL_TABLE)?, table(DNS_FIREWALL_TABLE)?);
     add_deletion(&mut batch, &table);
-    add_table(&mut batch, &table, &CHAINS, rules)?;
+    batch.add(&table, MsgType::Add);
+    add_chains(&mut batch, &table, &CHAINS, rules, BEFORE_OTHERS)?;
     add_deletion(&mut batch, &dns_table);
     if !dns_rules.is_empty() {
-        add_table(&mut batch, &dns_table, &DNS_CHAINS, dns_rules)?;
+        batch.add(&dns_table, MsgType::Add);
+        add_chains(&mut batch, &dns_table, &DNS_CHAINS, dns_rules, 0)?;
     }
     send(&batch.finalize())
 }
@@ -105,12 +111,18 @@ fn add_deletion(batch: &mut Batch, table: &Table) {
     batch.add(table, MsgType::Del);
 }
 
-fn add_table(batch: &mut Batch, table: &Table, chains: &[Chain], rules: &[Rule]) -> io::Result<()> {
-    batch.add(table, MsgType::Add);
+/// `before`: how many steps earlier than usual a packet comes there.
+pub fn add_chains(
+    batch: &mut Batch,
+    table: &Table,
+    chains: &[Chain],
+    rules: &[Rule],
+    before: i32,
+) -> io::Result<()> {
     for chain in chains.iter().copied() {
         let mut nft_chain = nftnl::Chain::new(chain.name(), table);
         let (hook, priority) = chain.hook();
-        nft_chain.set_hook(hook, priority);
+        nft_chain.set_hook(hook, priority - before);
         nft_chain.set_type(chain.kind());
         nft_chain.set_policy(nftnl::Policy::Accept);
         batch.add(&nft_chain, MsgType::Add);
@@ -152,9 +164,20 @@ fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::R
             nft_rule.add_expr(&nft_expr!(ct mark set));
             nft_rule.add_expr(&Verdict::Accept);
         }
+        Action::AcceptAndTakeOffMark(bit) => {
+            nft_rule.add_expr(&nft_expr!(meta mark));
+            nft_rule.add_expr(&nft_expr!(bitwise mask !bit, xor 0u32));
+            nft_rule.add_expr(&nft_expr!(meta mark set));
+            nft_rule.add_expr(&Verdict::Accept);
+        }
         Action::Block => nft_rule.add_expr(&rule.chain.block()),
         Action::Mark(mark) => {
             nft_rule.add_expr(&nft_expr!(immediate data mark));
+            nft_rule.add_expr(&nft_expr!(meta mark set));
+        }
+        Action::AddMark(bit) => {
+            nft_rule.add_expr(&nft_expr!(meta mark));
+            nft_rule.add_expr(&nft_expr!(bitwise mask !bit, xor bit));
             nft_rule.add_expr(&nft_expr!(meta mark set));
         }
         Action::Redirect(address) => {
@@ -196,6 +219,10 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
                 cmp != InterfaceName::Exact(CString::new(name.as_str())?)
             ));
         }
+        Match::IntoInterface(interface) => {
+            rule.add_expr(&nft_expr!(meta oif));
+            rule.add_expr(&nft_expr!(cmp == interface.0));
+        }
         Match::From(address) => {
             match_family(rule, *address);
             match address {
@@ -203,6 +230,21 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
                 IpAddr::V6(_) => rule.add_expr(&nft_expr!(payload ipv6 saddr)),
             }
             rule.add_expr(&nft_expr!(cmp == *address));
+        }
+        Match::FromRange(range) => {
+            match_family(rule, range.ip());
+            match range {
+                IpNetwork::V4(range) => {
+                    rule.add_expr(&nft_expr!(payload ipv4 saddr));
+                    rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor 0u32));
+                    rule.add_expr(&nft_expr!(cmp == range.network()));
+                }
+                IpNetwork::V6(range) => {
+                    rule.add_expr(&nft_expr!(payload ipv6 saddr));
+                    rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor &[0u16; 8][..]));
+                    rule.add_expr(&nft_expr!(cmp == range.network()));
+                }
+            }
         }
         Match::To(range) => {
             match_family(rule, range.ip());
@@ -229,6 +271,22 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&field);
             rule.add_expr(&nft_expr!(cmp == port.to_be()));
         }
+        Match::DhcpAnswer => {
+            const SERVER: u16 = 67;
+            const CLIENT: u16 = 68;
+            rule.add_expr(&nft_expr!(meta l4proto));
+            rule.add_expr(&nft_expr!(cmp == libc::IPPROTO_UDP as u8));
+            rule.add_expr(&nft_expr!(payload udp sport));
+            rule.add_expr(&nft_expr!(cmp == SERVER.to_be()));
+            rule.add_expr(&nft_expr!(payload udp dport));
+            rule.add_expr(&nft_expr!(cmp == CLIENT.to_be()));
+        }
+        Match::Related => {
+            let related = States::RELATED.bits();
+            rule.add_expr(&nft_expr!(ct state));
+            rule.add_expr(&nft_expr!(bitwise mask related, xor 0u32));
+            rule.add_expr(&nft_expr!(cmp != 0u32));
+        }
         Match::NeighborDiscovery => {
             const SOLICITATION: u8 = 135;
             const ADVERTISEMENT: u8 = 136;
@@ -246,6 +304,11 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
         Match::Mark(mark) => {
             rule.add_expr(&nft_expr!(meta mark));
             rule.add_expr(&nft_expr!(cmp == *mark));
+        }
+        Match::MarkBit(bit) => {
+            rule.add_expr(&nft_expr!(meta mark));
+            rule.add_expr(&nft_expr!(bitwise mask *bit, xor 0u32));
+            rule.add_expr(&nft_expr!(cmp == *bit));
         }
         Match::ConnectionMark(mark) => {
             rule.add_expr(&nft_expr!(ct mark));
@@ -283,7 +346,7 @@ fn match_family(rule: &mut nftnl::Rule<'_>, address: IpAddr) {
 
 /// A batch with room for this many rules in one piece. The default is enough for a few dozen
 /// ranges.
-fn batch_for(rules: usize) -> Batch {
+pub fn batch_for(rules: usize) -> Batch {
     /// Every rule here is shorter than that.
     const RULE: usize = 1024;
     let size = rules.saturating_mul(RULE).min(256 << 20) as u32;
@@ -291,14 +354,18 @@ fn batch_for(rules: usize) -> Batch {
 }
 
 /// Send one transaction and wait until the kernel has confirmed every part of it.
-fn send(batch: &FinalizedBatch) -> io::Result<u32> {
+pub fn send(batch: &FinalizedBatch) -> io::Result<u32> {
+    send_over(&mnl::Socket::new(mnl::Bus::Netfilter)?, batch)
+}
+
+/// After an error, answers may be left in the socket.
+pub fn send_over(socket: &mnl::Socket, batch: &FinalizedBatch) -> io::Result<u32> {
     // The kernel takes back what arrives without its end in the same datagram.
     let pages: Vec<_> = batch.iter().collect();
     let [transaction] = pages[..] else {
         return Err(io::Error::other("the firewall change is too large"));
     };
-    let socket = mnl::Socket::new(mnl::Bus::Netfilter)?;
-    make_room(&socket, transaction.len(), batch.sequence_numbers().len())?;
+    make_room(socket, transaction.len(), batch.sequence_numbers().len())?;
     let port = socket.portid();
     if socket.send(transaction)? < transaction.len() {
         return Err(io::Error::other("the firewall change was cut off"));

@@ -3,8 +3,10 @@
 use super::{
     Error, HookError, Result, Status, clear_system,
     firewall::{Decision, Firewall},
+    neighbours::told_address,
     nft::Watcher,
-    routing::{self, Interface, Routing},
+    reverse_path,
+    routing::{self, Interface, LocalInterface, Routing},
 };
 use crate::SystemPlan;
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver as MessageReceiver, future::BoxFuture};
@@ -17,8 +19,9 @@ use tokio::{
     time::{Instant, sleep_until},
 };
 
-const GROUPS: [MulticastGroup; 7] = [
+const GROUPS: [MulticastGroup; 8] = [
     MulticastGroup::Link,
+    MulticastGroup::Neigh,
     MulticastGroup::Ipv4Ifaddr,
     MulticastGroup::Ipv6Ifaddr,
     MulticastGroup::Ipv4Route,
@@ -73,6 +76,8 @@ pub struct Worker {
     rejected: Option<String>,
     /// The tunnel's interface as it was when the routes were last looked at.
     interface: Option<Interface>,
+    /// The same for the interfaces of the local networks.
+    local: Vec<LocalInterface>,
     next_check: Instant,
     last_repair: Option<Instant>,
 }
@@ -98,6 +103,7 @@ impl Worker {
             complete: true,
             rejected: None,
             interface: None,
+            local: vec![],
             next_check: Instant::now() + CHECK_INTERVAL,
             last_repair: None,
         })
@@ -129,6 +135,16 @@ impl Worker {
         let Target::Plan(plan) = &self.target else {
             return;
         };
+        if let NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewNeighbour(neighbour)) =
+            &change.payload
+        {
+            if let Some((interface, address)) = told_address(neighbour)
+                && let Err(error) = self.firewall.learn(interface, address)
+            {
+                log::warn!("A device stays blocked: {}", describe(&error));
+            }
+            return;
+        }
         if let NetlinkPayload::InnerMessage(change) = &change.payload
             && routing::concerns_us(change, plan)
         {
@@ -220,9 +236,7 @@ impl Worker {
         firewall?;
         routes?;
         rules?;
-        if plan.tunnel.is_some() || plan.dns.is_some() {
-            routing::respect_marks_in_reverse_path().map_err(Error::Setting)?;
-        }
+        reverse_path::respect_marks().map_err(Error::Setting)?;
         self.firewall.permit(plan)?;
         self.route(plan, Reason::NewPlan).await
     }
@@ -259,7 +273,12 @@ impl Worker {
                 return;
             }
         };
-        let result = if self.complete && !self.firewall.is_outdated() {
+        // If that is not certain, everything starts over, which closes them until it is.
+        let closed = self.firewall.close_ended(&plan);
+        if let Err(error) = &closed {
+            log::warn!("A local network can't be checked: {}", describe(error));
+        }
+        let result = if closed.is_ok() && self.complete && !self.firewall.is_outdated() {
             match self.repair_routing(&plan).await {
                 // From the start, which also blocks when that fails too.
                 Err(error) => {
@@ -308,10 +327,13 @@ impl Worker {
             Some(tunnel) => self.routing.ready_interface(tunnel).await?,
             None => None,
         };
-        let differences = self.routing.differences(plan, interface.as_ref()).await?;
+        let local = self.routing.local_interfaces(plan).await?;
+        let differences = self.routing.differences(plan, interface.as_ref(), &local);
+        let differences = differences.await?;
         if !differences.is_empty() {
             // Following an interface that comes, goes or gets its addresses is no repair.
-            if matches!(reason, Reason::Check) && interface == self.interface {
+            let is_same = interface == self.interface && local == self.local;
+            if matches!(reason, Reason::Check) && is_same {
                 log::info!("The private paths' routes were changed by another program");
                 self.somebody_else_changed(plan);
             }
@@ -320,6 +342,7 @@ impl Worker {
         let ready = plan.tunnel.as_ref().zip(interface.as_ref());
         let ready = ready.is_some_and(|(tunnel, interface)| interface.has_all_addresses(tunnel));
         self.interface = interface;
+        self.local = local;
         Ok(ready)
     }
 
@@ -340,6 +363,7 @@ impl Worker {
                 let status = Status::Applied {
                     revision: plan.revision,
                     tunnel_ready: *tunnel_ready,
+                    local: self.firewall.local_guard(),
                 };
                 self.firewall.report(plan.revision, status);
             }

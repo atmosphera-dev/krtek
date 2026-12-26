@@ -2,13 +2,14 @@
 //! the kernel, so the tests can send packets through the rules.
 
 use crate::{
-    Carrier, CarrierOpening, DnsRedirect, InterfaceIndex, MullvadState, Openings, Path, SystemPlan,
-    Tunnel,
+    Carrier, CarrierOpening, Confirmed, DnsRedirect, InterfaceIndex, LocalOpening, MullvadState,
+    Openings, Path, SystemPlan, Tunnel,
     names::{
         DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, DNS_MARKS, DNS_REDIRECT_ADDRESS4,
-        DNS_REDIRECT_ADDRESS6, DNS_REDIRECTED_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE,
+        DNS_REDIRECT_ADDRESS6, DNS_REDIRECTED_MARK, LOCAL_MARK_BIT, NESTED_CARRIER_MARK,
+        TUNNEL_INTERFACE,
     },
-    plan::overlap,
+    plan::{local_openings, overlap},
 };
 use ipnetwork::IpNetwork;
 use std::net::{IpAddr, SocketAddr};
@@ -16,17 +17,25 @@ use std::net::{IpAddr, SocketAddr};
 const DNS: u16 = 53;
 
 /// Every private range and everything into the tunnel's interface is blocked, except for what
-/// `tunnel` permits.
+/// `tunnel` and `local` permit.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Permissions {
     private: Vec<IpNetwork>,
     /// Also without a tunnel: its interface may still be there, or already.
     interfaces: Vec<String>,
     tunnel: Option<TunnelPermission>,
+    local: Vec<LocalPermission>,
     /// Mullvad's interface, while it is connected. A tunnel that goes through Mullvad looks up
     /// its server's name there, with its own mark, before it can be part of a plan.
     lookups_into: Option<String>,
     dns: Option<DnsRedirect>,
+}
+
+/// Packets to `range` may enter the network of this one connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LocalPermission {
+    range: IpNetwork,
+    connection: Confirmed,
 }
 
 /// Packets from `sources` to `destinations` may enter `interface`. No others may.
@@ -60,6 +69,13 @@ impl Permissions {
                 .tunnel
                 .as_ref()
                 .map(|tunnel| TunnelPermission::of(tunnel, plan)),
+            local: plan
+                .local_paths()
+                .map(|(range, local)| LocalPermission {
+                    range,
+                    connection: local.connection,
+                })
+                .collect(),
             lookups_into: match &plan.mullvad {
                 MullvadState::Connected { interface } => Some(interface.clone()),
                 MullvadState::Off | MullvadState::Blocked => None,
@@ -74,6 +90,7 @@ impl Permissions {
             private: ranges.to_vec(),
             interfaces: vec![TUNNEL_INTERFACE.to_owned()],
             tunnel: None,
+            local: vec![],
             lookups_into: None,
             dns: None,
         }
@@ -90,6 +107,7 @@ impl Permissions {
             private: either(&self.private, &next.private),
             interfaces: either(&self.interfaces, &next.interfaces),
             tunnel,
+            local: common_local(&self.local, &next.local),
             lookups_into: common_value(&self.lookups_into, &next.lookups_into),
             dns: restricted_dns(&self.dns, &next.dns),
         }
@@ -97,20 +115,45 @@ impl Permissions {
 
     /// What Mullvad's own table has to let through for these permissions.
     pub fn openings(&self) -> Openings {
-        let Some(tunnel) = &self.tunnel else {
-            return Openings::default();
-        };
-        let outside_mullvad = tunnel
-            .carrier
-            .as_ref()
-            .filter(|carrier| carrier.only_into.is_none());
+        let carrier = self.tunnel.as_ref().and_then(|tunnel| {
+            let carrier = tunnel.carrier.as_ref();
+            carrier.filter(|carrier| carrier.only_into.is_none())
+        });
+        let local = self.local.iter().map(|local| LocalOpening {
+            interface: local.connection.interface.0,
+            range: local.range,
+        });
         Openings {
-            tunnel_interface: Some(tunnel.interface.clone()),
-            carrier: outside_mullvad.map(|carrier| CarrierOpening {
+            tunnel_interface: self.tunnel.as_ref().map(|tunnel| tunnel.interface.clone()),
+            carrier: carrier.map(|carrier| CarrierOpening {
                 endpoint: carrier.endpoint,
                 fwmark: carrier.mark,
             }),
+            local: local_openings(local.collect()),
         }
+    }
+
+    /// The connections that something is open for.
+    pub fn connections(&self) -> Vec<Confirmed> {
+        let mut connections = vec![];
+        for local in &self.local {
+            if !connections.contains(&local.connection) {
+                connections.push(local.connection);
+            }
+        }
+        connections
+    }
+
+    /// The local ranges, each with the connection it is open for.
+    pub fn local_ranges(&self) -> Vec<(Confirmed, IpNetwork)> {
+        let local = self.local.iter();
+        local.map(|local| (local.connection, local.range)).collect()
+    }
+
+    /// The same without the local ranges of other connections.
+    pub fn only_with(mut self, is_wanted: impl Fn(&Confirmed) -> bool) -> Self {
+        self.local.retain(|local| is_wanted(&local.connection));
+        self
     }
 
     /// The complete content of the table, in order.
@@ -128,6 +171,7 @@ impl Permissions {
         }
         rules.extend(self.tunnel_rules(Chain::Forward));
         rules.extend(self.range_rules(Chain::Forward));
+        rules.extend(self.network_rules());
         rules.extend(self.reply_rule());
         rules.extend(self.arriving_dns_rules());
         rules
@@ -191,7 +235,12 @@ impl Permissions {
             // business.
             if server.is_ipv6() {
                 let to_server = Match::To((*server).into());
-                rules.push(Rule::accept(chain, [to_server, Match::NeighborDiscovery]));
+                rules.push(Rule {
+                    chain,
+                    matches: vec![to_server, Match::NeighborDiscovery],
+                    // It may have got the bit, when the server is in a local range.
+                    action: Action::AcceptAndTakeOffMark(LOCAL_MARK_BIT),
+                });
             }
         }
         rules.push(Rule::block(chain, [Match::Mark(DNS_DIRECT_MARK)]));
@@ -214,6 +263,29 @@ impl Permissions {
             matches: vec![Match::ConnectionMark(DNS_DIRECT_MARK)],
             action: Action::Mark(DNS_DIRECT_MARK),
         });
+        rules
+    }
+
+    /// The content of the table that ends with this process, in order. It picks the packets that
+    /// [`Self::rules`] then let into a local network.
+    ///
+    /// Those with a mark that has rules of its own are left to them. The home server may be in a
+    /// local range, and a tunnel through Mullvad must not go there directly.
+    pub fn local_marks(&self) -> Vec<Rule> {
+        const OTHERS: [u32; 3] = [DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, DNS_DIRECT_MARK];
+        if self.local.is_empty() {
+            return vec![];
+        }
+        let mut rules = vec![];
+        for chain in [Chain::Output, Chain::Forward, Chain::Leaving] {
+            let leave = |mark| Rule::accept(chain, [Match::Mark(mark)]);
+            rules.extend(OTHERS.map(leave));
+            rules.extend(self.local.iter().map(|local| Rule {
+                chain,
+                matches: local.matches().into(),
+                action: Action::AddMark(LOCAL_MARK_BIT),
+            }));
+        }
         rules
     }
 
@@ -270,10 +342,40 @@ impl Permissions {
         rules
     }
 
+    /// Without the mark a permission is worth nothing, so none is left when the process ends. It is
+    /// taken off again, because others compare the whole mark.
     fn range_rules(&self, chain: Chain) -> impl Iterator<Item = Rule> + '_ {
-        self.private
-            .iter()
-            .map(move |range| Rule::block(chain, [Match::To(*range)]))
+        let local = self.local.iter().map(move |local| {
+            let [interface, range] = local.matches();
+            Rule {
+                chain,
+                matches: vec![interface, range, Match::MarkBit(LOCAL_MARK_BIT)],
+                action: Action::AcceptAndTakeOffMark(LOCAL_MARK_BIT),
+            }
+        });
+        let private = self.private.iter();
+        local.chain(private.map(move |range| Rule::block(chain, [Match::To(*range)])))
+    }
+
+    /// What the network itself has to say to this machine, also when its range is private. Without
+    /// the mark it could be dropped, see [`super::reverse_path`]. IPv6 has no such check.
+    fn network_rules(&self) -> Vec<Rule> {
+        let not_tunnel = self.interfaces.iter().cloned().map(Match::NotArrivingFrom);
+        let not_tunnel: Vec<_> = not_tunnel.collect();
+        let ranges = self.private.iter().filter(|range| range.is_ipv4());
+        let rules = ranges.flat_map(|range| {
+            [Match::Related, Match::DhcpAnswer].map(|kind| Rule {
+                chain: Chain::Arriving,
+                matches: [&not_tunnel[..], &[Match::FromRange(*range), kind]].concat(),
+                action: Action::Mark(DNS_DIRECT_MARK),
+            })
+        });
+        rules.collect()
+    }
+
+    /// Every private range.
+    pub fn private_ranges(&self) -> &[IpNetwork] {
+        &self.private
     }
 
     /// With strict reverse path filtering, an answer has to arrive where a packet with its
@@ -285,6 +387,13 @@ impl Permissions {
             matches: vec![Match::ConnectionMark(carrier.mark)],
             action: Action::Mark(carrier.mark),
         })
+    }
+}
+
+impl LocalPermission {
+    fn matches(&self) -> [Match; 2] {
+        let interface = Match::IntoInterface(self.connection.interface);
+        [interface, Match::To(self.range)]
     }
 }
 
@@ -405,9 +514,21 @@ fn to_dns(chain: Chain, server: IpAddr, conditions: &[Match], action: Action) ->
 }
 
 /// Everything that is in one of the lists.
-fn either<T: Clone + PartialEq>(one: &[T], other: &[T]) -> Vec<T> {
+pub fn either<T: Clone + PartialEq>(one: &[T], other: &[T]) -> Vec<T> {
     let new = other.iter().filter(|value| !one.contains(value));
     one.iter().chain(new).cloned().collect()
+}
+
+/// The ranges that are open for the same connection in both lists.
+fn common_local(one: &[LocalPermission], other: &[LocalPermission]) -> Vec<LocalPermission> {
+    let pairs = one.iter().flat_map(|a| other.iter().map(move |b| (a, b)));
+    pairs
+        .filter(|(a, b)| a.connection == b.connection)
+        .flat_map(|(a, b)| {
+            let ranges = common_ranges(&[a.range], &[b.range]).into_iter();
+            ranges.map(|range| LocalPermission { range, ..*a })
+        })
+        .collect()
 }
 
 fn common_value<T: Clone + PartialEq>(one: &Option<T>, other: &Option<T>) -> Option<T> {
@@ -451,13 +572,21 @@ pub enum Chain {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Match {
     Into(String),
+    IntoInterface(InterfaceIndex),
     NotInto(String),
     From(IpAddr),
+    FromRange(IpNetwork),
     To(IpNetwork),
     ToPort(Protocol, u16),
     /// A question for a hardware address or the answer to one, which never leave the link.
     NeighborDiscovery,
+    /// The answer of a server that gives out addresses.
+    DhcpAnswer,
+    /// What a router says about a connection of this machine, such as that a packet was too big.
+    Related,
     Mark(u32),
+    /// This bit of the mark is set.
+    MarkBit(u32),
     ConnectionMark(u32),
     ArrivingOn(InterfaceIndex),
     ArrivingFrom(String),
@@ -476,8 +605,12 @@ pub enum Action {
     /// As far as this table is concerned. Mullvad's table decides separately.
     Accept,
     AcceptAndMarkConnection(u32),
+    /// Clear this bit of the packet's mark.
+    AcceptAndTakeOffMark(u32),
     Block,
     Mark(u32),
+    /// Set this bit of the mark, and go on.
+    AddMark(u32),
     /// Send it to the forwarder at this address instead, and mark the connection with
     /// [`DNS_REDIRECTED_MARK`].
     Redirect(IpAddr),
@@ -504,6 +637,7 @@ impl Rule {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Connection, LocalPath};
 
     /// Of the network that `LAN` leads into.
     const LAN_INDEX: InterfaceIndex = InterfaceIndex(3);
@@ -549,11 +683,16 @@ mod tests {
             match self {
                 Match::Into(name) => packet.into == name,
                 Match::NotInto(name) => packet.into != name,
+                Match::IntoInterface(index) => packet.into == LAN && *index == LAN_INDEX,
                 Match::From(address) => *address == packet.from.parse::<IpAddr>().unwrap(),
                 Match::To(range) => range.contains(to),
                 Match::ToPort(protocol, port) => *protocol == Protocol::Udp && packet.port == *port,
                 Match::NeighborDiscovery => false,
+                Match::FromRange(_) | Match::DhcpAnswer | Match::Related => {
+                    panic!("the packets here are on their way out")
+                }
                 Match::Mark(mark) => packet.mark == *mark,
+                Match::MarkBit(bit) => packet.mark & bit != 0,
                 Match::ConnectionMark(_) => false,
                 Match::ArrivingOn(_) | Match::ArrivingFrom(_) | Match::NotArrivingFrom(_) => {
                     panic!("the packets here are on their way out")
@@ -563,6 +702,15 @@ mod tests {
     }
 
     fn passes_chain(permissions: &Permissions, chain: Chain, packet: &Packet) -> bool {
+        let mut packet = *packet;
+        if let Some(Action::AddMark(bit)) = decision(&permissions.local_marks(), chain, &packet) {
+            packet.mark |= bit;
+        }
+        passes_without_marks(permissions, chain, &packet)
+    }
+
+    /// As when the process has ended, and its table with it.
+    fn passes_without_marks(permissions: &Permissions, chain: Chain, packet: &Packet) -> bool {
         // Both tables have to agree.
         [permissions.rules(), permissions.dns_rules()]
             .iter()
@@ -913,6 +1061,122 @@ mod tests {
         assert!(!passes(&wide, Packet { mark: 0, ..OUTER }));
     }
 
+    fn confirmed(interface: InterfaceIndex, count: u64) -> Confirmed {
+        Confirmed {
+            interface,
+            count: Some(count),
+            connection: Connection::default(),
+        }
+    }
+
+    /// The range is on this machine's network and at home.
+    fn on_the_lan(range: &str, connection: Confirmed) -> Permissions {
+        let local = Path::Local(LocalPath {
+            connection,
+            gateway: None,
+        });
+        let paths = [(range, local), HOME_RANGES[1]];
+        Permissions::of(&plan(&paths, Some(direct()), connected()))
+    }
+
+    const TO_LAN: Packet = Packet {
+        into: LAN,
+        from: "192.168.50.100",
+        ..TO_HOME
+    };
+
+    #[test]
+    fn a_local_range_only_enters_the_network_it_is_permitted_for() {
+        let open = on_the_lan("192.168.50.0/25", confirmed(LAN_INDEX, 7));
+        assert!(passes(&open, TO_LAN));
+        assert!(passes_chain(&open, Chain::Forward, &TO_LAN));
+        for into in [HOME, MULLVAD] {
+            assert!(!passes(&open, Packet { into, ..TO_LAN }));
+        }
+        let beside = Packet {
+            to: "192.168.50.200",
+            ..TO_LAN
+        };
+        // Not in the plan, so not private.
+        assert!(passes(&open, beside));
+        // The other range still goes into the tunnel.
+        assert!(passes(&open, TO_HOME6));
+        let lan6 = Packet {
+            into: LAN,
+            ..TO_HOME6
+        };
+        assert!(!passes(&open, lan6));
+
+        let other = on_the_lan("192.168.50.0/25", confirmed(InterfaceIndex(4), 7));
+        assert!(!passes(&other, TO_LAN));
+    }
+
+    /// The table with the marks goes with the process, the other one stays.
+    #[test]
+    fn a_local_range_is_blocked_when_the_process_has_ended() {
+        let open = on_the_lan("192.168.50.0/25", confirmed(LAN_INDEX, 7));
+        for chain in [Chain::Output, Chain::Forward, Chain::Leaving] {
+            assert!(passes_chain(&open, chain, &TO_LAN));
+            assert!(!passes_without_marks(&open, chain, &TO_LAN));
+            let marked = Packet {
+                mark: 0x5,
+                ..TO_LAN
+            };
+            assert!(!passes_without_marks(&open, chain, &marked));
+        }
+        assert_eq!(down().local_marks(), []);
+    }
+
+    /// At home, the server that the tunnel connects to is in the range of the Local rule.
+    #[test]
+    fn a_local_range_does_not_change_what_marked_packets_may_do() {
+        let server = SocketAddr::new("192.168.50.20".parse().unwrap(), 51820);
+        let outer = |mark| Packet {
+            into: LAN,
+            to: "192.168.50.20",
+            port: 51820,
+            mark,
+            ..TO_LAN
+        };
+        let open = |carrier| {
+            let local = Path::Local(LocalPath {
+                connection: confirmed(LAN_INDEX, 7),
+                gateway: None,
+            });
+            let paths = [("192.168.50.0/24", local)];
+            Permissions::of(&plan(&paths, Some(carrier), connected()))
+        };
+        let direct = open(Carrier::Direct { endpoint: server });
+        assert!(passes(&direct, outer(DIRECT_CARRIER_MARK)));
+        let other_port = Packet {
+            port: 53,
+            ..outer(DIRECT_CARRIER_MARK)
+        };
+        assert!(!passes(&direct, other_port));
+        let nested = open(Carrier::ThroughMullvad { endpoint: server });
+        assert!(!passes(&nested, outer(NESTED_CARRIER_MARK)));
+        assert!(!passes(&nested, outer(DIRECT_CARRIER_MARK)));
+        for permissions in [direct, nested] {
+            assert!(passes(&permissions, outer(0)));
+        }
+    }
+
+    #[test]
+    fn a_permission_ends_with_its_connection() {
+        let now = on_the_lan("192.168.50.0/24", confirmed(LAN_INDEX, 7));
+        let narrower = on_the_lan("192.168.50.0/27", confirmed(LAN_INDEX, 7));
+        assert!(passes(&now.restricted_to(&narrower), TO_LAN));
+        let next = on_the_lan("192.168.50.0/24", confirmed(LAN_INDEX, 8));
+        let between = now.restricted_to(&next);
+        assert!(!passes(&between, TO_LAN));
+        assert_eq!(between.connections(), []);
+        assert_eq!(next.connections(), [confirmed(LAN_INDEX, 8)]);
+        assert!(!passes(&now.restricted_to(&down()), TO_LAN));
+        let without = next.only_with(|connection| connection.count == Some(7));
+        assert_eq!(without.local_ranges(), []);
+        assert!(!passes(&without, TO_LAN));
+    }
+
     const ROUTER: &str = "192.168.50.1";
     const MULLVADS_DNS: &str = "10.64.0.1";
     const PUBLIC_DNS: &str = "192.0.2.53";
@@ -1024,8 +1288,11 @@ mod tests {
             .filter(|rule| rule.matches.contains(&Match::NeighborDiscovery))
             .collect();
         let to_server = [Match::To(SERVER.parse().unwrap()), Match::NeighborDiscovery];
-        let expected =
-            [Chain::Output, Chain::Leaving].map(|chain| Rule::accept(chain, to_server.clone()));
+        let expected = [Chain::Output, Chain::Leaving].map(|chain| Rule {
+            chain,
+            matches: to_server.clone().into(),
+            action: Action::AcceptAndTakeOffMark(LOCAL_MARK_BIT),
+        });
         assert_eq!(discovery, expected);
     }
 
@@ -1122,6 +1389,9 @@ mod tests {
             with_dns(connected()),
             Permissions::of(&plan(&later, Some(direct()), connected())),
             Permissions::of(&plan(&half, Some(direct()), connected())),
+            on_the_lan("192.168.50.0/24", confirmed(LAN_INDEX, 7)),
+            on_the_lan("192.168.50.0/25", confirmed(LAN_INDEX, 7)),
+            on_the_lan("192.168.50.0/24", confirmed(LAN_INDEX, 8)),
         ];
         for now in &states {
             for next in &states {
@@ -1190,7 +1460,32 @@ mod tests {
             let plan = plan(&HOME_RANGES, Some(carrier), mullvad);
             assert_eq!(Permissions::of(&plan).openings(), plan.openings());
         }
+        let mut local = plan(&HOME_RANGES, None, MullvadState::Blocked);
+        local.paths[0].1 = Path::Local(LocalPath {
+            connection: confirmed(LAN_INDEX, 7),
+            gateway: None,
+        });
+        assert_eq!(Permissions::of(&local).openings(), local.openings());
         assert_eq!(down().openings(), Openings::default());
+    }
+
+    /// Only about what arrives, and only what belongs to the network itself.
+    #[test]
+    fn a_network_with_a_private_range_can_tell_this_machine_what_it_needs() {
+        let rules = down().network_rules();
+        let from = |kind| {
+            let not_tunnel = Match::NotArrivingFrom(HOME.to_owned());
+            let range = Match::FromRange("192.168.50.0/24".parse().unwrap());
+            Rule {
+                chain: Chain::Arriving,
+                matches: vec![not_tunnel, range, kind],
+                action: Action::Mark(DNS_DIRECT_MARK),
+            }
+        };
+        assert_eq!(rules, [from(Match::Related), from(Match::DhcpAnswer)]);
+        // Nothing with that mark goes out by itself.
+        let marked = question("192.168.50.20", DNS_DIRECT_MARK);
+        assert!(!passes(&down(), marked));
     }
 
     /// The connection is marked on its way out, and its answers on their way in.
@@ -1203,17 +1498,11 @@ mod tests {
                 .iter()
                 .any(|rule| rule.chain == Chain::Output && rule.action == marks_connection)
         );
-        let reply = rules
-            .iter()
-            .find(|rule| rule.chain == Chain::Arriving)
-            .unwrap();
+        let is_reply = |rule: &&Rule| {
+            rule.chain == Chain::Arriving && rule.action == Action::Mark(DIRECT_CARRIER_MARK)
+        };
+        let reply = rules.iter().find(is_reply).unwrap();
         assert_eq!(reply.matches, [Match::ConnectionMark(DIRECT_CARRIER_MARK)]);
-        assert_eq!(reply.action, Action::Mark(DIRECT_CARRIER_MARK));
-        assert!(
-            !down()
-                .rules()
-                .iter()
-                .any(|rule| rule.chain == Chain::Arriving)
-        );
+        assert_eq!(down().rules().iter().find(is_reply), None);
     }
 }

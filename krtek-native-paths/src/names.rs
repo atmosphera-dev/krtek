@@ -12,6 +12,10 @@ pub const FIREWALL_TABLE: &str = "krtek-private";
 /// be lost, so this one can be removed by itself.
 pub const DNS_FIREWALL_TABLE: &str = "krtek-private-dns";
 
+/// The nftables table that says which packets are for a permitted local network. It belongs to the
+/// running process: the kernel removes it when that ends, however it ends.
+pub const LOCAL_FIREWALL_TABLE: &str = "krtek-private-local";
+
 /// The home WireGuard interface.
 pub const TUNNEL_INTERFACE: &str = "krtek-wg";
 
@@ -57,6 +61,9 @@ pub const DNS_MARKS: [u32; 3] = [DNS_TUNNEL_MARK, DNS_DIRECT_MARK, NESTED_CARRIE
 /// Not Mullvad's own mark, because apps that are excluded from Mullvad carry that one
 /// too. They must not be able to pass for the tunnel.
 pub const DIRECT_CARRIER_MARK: u32 = 0x6b76;
+
+/// One bit, which that table adds to the mark of the packets it permits. All others are blocked.
+pub const LOCAL_MARK_BIT: u32 = 0x1000_0000;
 
 /// Mullvad's routing table, where the outer packets go when they travel through Mullvad.
 /// Equal to `mullvad_types::TUNNEL_TABLE_ID`; a test keeps it so.
@@ -127,6 +134,18 @@ mod tests {
     }
 
     #[test]
+    fn the_bit_for_local_networks_is_in_no_other_mark() {
+        const TAILSCALE_MASK: u32 = 0xff_0000;
+        // Of packets that it masquerades or drops.
+        const KUBERNETES: u32 = 0xc000;
+        assert_eq!(LOCAL_MARK_BIT.count_ones(), 1);
+        let others = [mullvad_types::TUNNEL_FWMARK, TAILSCALE_MASK, KUBERNETES];
+        for mark in MARKS.into_iter().chain(others) {
+            assert_eq!(mark & LOCAL_MARK_BIT, 0, "{mark:x}");
+        }
+    }
+
+    #[test]
     fn names_are_free() {
         let tables = [
             "mullvad",
@@ -136,7 +155,7 @@ mod tests {
             "docker-bridges",
             "firewalld",
         ];
-        for own in [FIREWALL_TABLE, DNS_FIREWALL_TABLE] {
+        for own in [FIREWALL_TABLE, DNS_FIREWALL_TABLE, LOCAL_FIREWALL_TABLE] {
             assert!(!tables.contains(&own));
             // wg-quick names its table after the interface.
             assert!(!own.starts_with("wg-quick-"));
