@@ -79,11 +79,20 @@ class TalpidVpnServiceFrontendTest {
 
     @AfterEach fun cleanup() = unmockkAll()
 
-    private fun enableCaptureObservation() {
-        TalpidVpnService::class.java.getDeclaredField("captureRegistration").apply {
+    private fun setCaptureRegistration(registration: Long) =
+        TalpidVpnService::class.java.getDeclaredField("captureRegistration").run {
             isAccessible = true
-            setLong(service, 1L)
+            setLong(service, registration)
         }
+
+    /** The end of a Local only interface is reported to native code, which is not loaded here. */
+    private fun <T> withoutReports(open: () -> T): T {
+        setCaptureRegistration(0L)
+        return open().also { setCaptureRegistration(1L) }
+    }
+
+    private fun enableCaptureObservation() {
+        setCaptureRegistration(1L)
         val connectivity = mockk<ConnectivityManager>(relaxed = true)
         every { service.getSystemService(ConnectivityManager::class.java) } returns connectivity
         every { service.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) } returns
@@ -250,7 +259,7 @@ class TalpidVpnServiceFrontendTest {
         assertEquals(null, listener.currentDefaultNetworkState)
         assertTrue(listener.currentDnsServers.isEmpty())
         stale()
-        service.openLocalFrontend(741, arrayOf("10.0.2.2/32"))
+        withoutReports { service.openLocalFrontend(741, arrayOf("10.0.2.2/32")) }
         assertEquals(null, listener.currentDefaultNetworkState)
         stale()
         service.finishLocalFrontend(741)
@@ -286,7 +295,7 @@ class TalpidVpnServiceFrontendTest {
         )
         service.finishLocalFrontend(751)
         service.finishLocalFrontend(752)
-        service.openLocalFrontend(753, arrayOf("10.0.2.2/32"))
+        withoutReports { service.openLocalFrontend(753, arrayOf("10.0.2.2/32")) }
         verify(exactly = 2) {
             anyConstructed<VpnService.Builder>()
                 .addDnsServer(TalpidVpnService.FALLBACK_DUMMY_DNS_SERVER)
@@ -328,7 +337,10 @@ class TalpidVpnServiceFrontendTest {
                 dnsServers = arrayListOf(InetAddress.getByName("1.1.1.1")),
                 excludedPackages = ArrayList(excluded.toList()),
             )
-        assertEquals(CreateTunResult.Success(7), service.openLocalFrontend(201, routes, excluded))
+        assertEquals(
+            CreateTunResult.Success(7),
+            withoutReports { service.openLocalFrontend(201, routes, excluded) },
+        )
         assertEquals(
             CreateTunResult.Success(7),
             service.handoverSecuredFrontend(201, 202, config).result,
@@ -341,7 +353,7 @@ class TalpidVpnServiceFrontendTest {
         service.finishLocalFrontend(202)
         assertEquals(
             CreateTunResult.Success(7),
-            service.handoverLocalFrontend(203, 204, routes, excluded).result,
+            withoutReports { service.handoverLocalFrontend(203, 204, routes, excluded).result },
         )
         service.finishLocalFrontend(203)
         service.finishLocalFrontend(204)

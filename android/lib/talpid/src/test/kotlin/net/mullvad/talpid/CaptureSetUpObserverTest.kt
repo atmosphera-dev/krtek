@@ -38,6 +38,7 @@ class CaptureSetUpObserverTest {
     private var oldSdk = 0
 
     @BeforeEach
+    @Suppress("DEPRECATION")
     fun setup() {
         oldSdk = Build.VERSION.SDK_INT
         LocalCaptureTestPlatform.setSdk(33)
@@ -49,7 +50,6 @@ class CaptureSetUpObserverTest {
         every { context.getSystemService(UserManager::class.java) } returns
             mockk { every { userProfiles } returns listOf(mockk()) }
         every { appOps.unsafeCheckOpNoThrow(OP_ACTIVATE_VPN, UID, PACKAGE) } answers { allowed }
-        @Suppress("DEPRECATION")
         every { appOps.checkOpNoThrow(OP_ACTIVATE_VPN, UID, PACKAGE) } answers { allowed }
         every { appOps.startWatchingMode(OP_ACTIVATE_VPN, PACKAGE, capture(permission)) } returns
             Unit

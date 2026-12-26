@@ -116,7 +116,7 @@ class InAppNotificationControllerTest {
     }
 
     @Test
-    fun `unprotected ranges come after a Mullvad error but before a claim to block`() {
+    fun `should put unprotected ranges below a Mullvad error but above a claim to block`() {
         val ranges = InAppNotification.RangesUnprotected(UnprotectedReason.Interrupted)
         val error = InAppNotification.TunnelStateError(ErrorState(mockk(), isBlocking = false))
         val blocked = InAppNotification.TunnelStateBlocked

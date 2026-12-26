@@ -778,7 +778,7 @@ class LocalCaptureServiceTest {
             assertTrue(service.bindLocalFrontend(12, "tun8"))
             service.finishLocalFrontend(11)
             assertTrue(service.isLocalFrontendActive())
-            val observation = publications.last().third
+            val observation = publications.last { it.second == 12L }.third
             assertTrue(observation.fresh)
             assertEquals(api, observation.apiLevel)
             assertEquals(if (api >= 30) UID else null, observation.ownerUid)
