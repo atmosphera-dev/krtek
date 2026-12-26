@@ -198,6 +198,7 @@ impl SystemPlan {
         Openings {
             tunnel_interface: Some(tunnel.interface.clone()),
             carrier,
+            ..Openings::default()
         }
     }
 }

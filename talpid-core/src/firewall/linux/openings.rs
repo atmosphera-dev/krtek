@@ -7,7 +7,10 @@ use std::{
     net::SocketAddr,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
-use talpid_types::net::openings::{CarrierOpening, Openings};
+use talpid_types::net::openings::{CarrierOpening, LocalOpening, LocalOpenings, Openings};
+
+/// What leaves for the ranges of the networks that this machine is on.
+const LOCAL_CHAIN_NAME: &CStr = c"private-local";
 
 /// The openings, shared between their owner and the firewall.
 ///
@@ -114,6 +117,9 @@ impl PolicyBatch<'_> {
             Some(carrier) => self.open_carrier(carrier),
             None => (),
         }
+        if !openings.local.ranges.is_empty() {
+            self.open_local(&openings.local);
+        }
     }
 
     /// As for Mullvad's own tunnel, but only answers may come in.
@@ -150,6 +156,48 @@ impl PolicyBatch<'_> {
         check_ct_established(&mut in_rule);
         add_verdict(&mut in_rule, &Verdict::Accept);
         self.batch.add(&in_rule, nftnl::MsgType::Add);
+    }
+
+    /// In a chain of its own, which is left again before a DNS query could be accepted.
+    fn open_local(&mut self, local: &LocalOpenings) {
+        let chain = Chain::new(LOCAL_CHAIN_NAME, self.out_chain.get_table());
+        self.batch.add(&chain, nftnl::MsgType::Add);
+        for protocol in [TransportProtocol::Udp, TransportProtocol::Tcp] {
+            let mut rule = Rule::new(&chain);
+            if local.dns_fwmark != 0 {
+                rule.add_expr(&nft_expr!(meta mark));
+                rule.add_expr(&nft_expr!(cmp != local.dns_fwmark));
+            }
+            check_port(&mut rule, protocol, End::Dst, 53);
+            add_verdict(&mut rule, &Verdict::Return);
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+        for LocalOpening { interface, range } in &local.ranges {
+            let mut rule = Rule::new(&chain);
+            rule.add_expr(&nft_expr!(meta oif));
+            rule.add_expr(&nft_expr!(cmp == *interface));
+            check_net(&mut rule, End::Dst, *range);
+            add_verdict(&mut rule, &Verdict::Accept);
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+        for base in [&self.out_chain, &self.forward_chain] {
+            let mut rule = Rule::new(base);
+            let chain = LOCAL_CHAIN_NAME.to_owned();
+            add_verdict(&mut rule, &Verdict::Jump { chain });
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+
+        for LocalOpening { interface, range } in &local.ranges {
+            for base in [&self.in_chain, &self.forward_chain] {
+                let mut rule = Rule::new(base);
+                rule.add_expr(&nft_expr!(meta iif));
+                rule.add_expr(&nft_expr!(cmp == *interface));
+                check_net(&mut rule, End::Src, *range);
+                check_ct_answer(&mut rule);
+                add_verdict(&mut rule, &Verdict::Accept);
+                self.batch.add(&rule, nftnl::MsgType::Add);
+            }
+        }
     }
 }
 
@@ -189,6 +237,7 @@ mod test {
                 endpoint: SERVER.into(),
                 fwmark: FWMARK,
             }),
+            local: LocalOpenings::default(),
         }
     }
 
@@ -256,7 +305,7 @@ mod test {
             assert_eq!(exact_interface(name), None);
             let openings = Openings {
                 tunnel_interface: Some(name.to_owned()),
-                carrier: None,
+                ..Openings::default()
             };
             let [policy, _] = policies();
             assert_eq!(
@@ -270,17 +319,50 @@ mod test {
     #[test]
     fn a_carrier_needs_a_mark() {
         let unmarked = Openings {
-            tunnel_interface: None,
             carrier: direct().carrier.map(|carrier| CarrierOpening {
                 fwmark: 0,
                 ..carrier
             }),
+            ..Openings::default()
         };
         let [policy, _] = policies();
         assert_eq!(
             lines(&policy, &unmarked),
             lines(&policy, &Openings::default())
         );
+    }
+
+    fn local() -> Openings {
+        let range = |range: &str| LocalOpening {
+            interface: 3,
+            range: range.parse().unwrap(),
+        };
+        Openings {
+            local: LocalOpenings {
+                ranges: vec![range("192.168.1.0/24"), range("fd01:0:1::/64")],
+                dns_fwmark: 0x6b74,
+            },
+            ..Openings::default()
+        }
+    }
+
+    #[test]
+    fn local_ranges_are_open_but_for_dns() {
+        for policy in policies() {
+            let without = lines(&policy, &Openings::default());
+            let mut with = lines(&policy, &local());
+            // The chain, before every rule. Then what is in it, and the ways into it and back.
+            let at = without.iter().position(|line| line.starts_with("add rule"));
+            let added: Vec<_> = with.drain(at.unwrap()..at.unwrap() + 11).collect();
+            assert_eq!(with, without);
+            insta::assert_snapshot!("local_rules", added.join("\n"));
+        }
+    }
+
+    #[test]
+    fn debug_output_does_not_tell_local_ranges() {
+        let text = format!("{:?}", local());
+        assert!(!text.contains("192.168") && !text.contains("fd01"));
     }
 
     #[test]
