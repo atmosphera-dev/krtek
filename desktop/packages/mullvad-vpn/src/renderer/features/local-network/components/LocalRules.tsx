@@ -173,9 +173,12 @@ function useRuleDeletion({ deleteRule, clearError }: LocalRules, onDeleted: () =
   // Stays when the question closes, so that its text doesn't change while it fades away.
   const [rule, setRule] = React.useState<LocalRule>();
   const deleted = React.useRef(false);
+  // Deleting can still be going on when the user cancels and asks about another rule.
+  const question = React.useRef(0);
 
   const ask = React.useCallback(
     (rule: LocalRule) => {
+      question.current++;
       clearError();
       setRule(rule);
       setOpen(true);
@@ -183,11 +186,13 @@ function useRuleDeletion({ deleteRule, clearError }: LocalRules, onDeleted: () =
     [clearError],
   );
   const cancel = React.useCallback(() => {
+    question.current++;
     clearError();
     setOpen(false);
   }, [clearError]);
   const confirm = React.useCallback(async () => {
-    if (rule && (await deleteRule(rule))) {
+    const answered = question.current;
+    if (rule && (await deleteRule(rule)) && answered === question.current) {
       deleted.current = true;
       setOpen(false);
     }

@@ -179,6 +179,23 @@ test.describe('Local network sharing', () => {
     await expect(button('Add rule')).toBeFocused();
   });
 
+  test('Should keep asking about another rule while the first one is deleted', async () => {
+    await openList();
+    await helpers.holdSaving();
+    await rules().nth(1).getByRole('button', { name: 'Delete' }).click();
+    await dialog().getByRole('button', { name: 'Delete' }).click();
+    await dialog().getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog()).toBeHidden();
+    await rules().nth(2).getByRole('button', { name: 'Delete' }).click();
+    await expect(dialog()).toContainText('Delete “Lab”?');
+
+    await helpers.finishSaving();
+    // A question that closes fades out first.
+    await positions(dialog().getByRole('button'));
+    await expect(dialog()).toContainText('Delete “Lab”?');
+    await expect(dialog().getByRole('button', { name: 'Delete' })).toBeVisible();
+  });
+
   test('Should not delete a rule that changed while asking', async () => {
     await openList();
     await rules().nth(1).getByRole('button', { name: 'Delete' }).click();
