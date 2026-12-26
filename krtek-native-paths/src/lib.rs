@@ -7,9 +7,13 @@
 #[cfg(target_os = "linux")]
 mod linux;
 pub mod names;
+mod networks;
 mod plan;
 
 #[cfg(target_os = "linux")]
 pub use linux::{Error, HookError, NativePaths, Result, Status, boot_block, clear};
+pub use networks::{
+    BootTime, InterfaceIndex, MacAddress, Network, Networks, Route, Transport, WifiConnection,
+};
 pub use plan::{Carrier, MullvadState, Path, PlanError, SystemPlan, Tunnel};
 pub use talpid_types::net::openings::{CarrierOpening, Openings};
