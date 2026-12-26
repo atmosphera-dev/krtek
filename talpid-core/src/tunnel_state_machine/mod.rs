@@ -131,6 +131,8 @@ pub struct LinuxNetworkingIdentifiers {
     /// The net_cls id of the v1 cgroup used for split tunneling.
     /// This is used as a fallback to [`Self::excluded_cgroup2`] since old kernels don't support cgroups v2.
     pub net_cls: Option<u32>,
+    /// Hooks for Krtek's private paths.
+    pub private_paths: crate::private_paths::Hooks,
 }
 
 /// Spawn the tunnel state machine thread, returning a channel for sending tunnel commands.

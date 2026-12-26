@@ -6,7 +6,7 @@
 use super::*;
 use std::{fmt::Write, net::Ipv6Addr};
 use talpid_dns::DnsConfig;
-use talpid_types::net::AllowedClients;
+use talpid_types::net::{AllowedClients, openings::Openings};
 
 const FWMARK: u32 = 0x6d6f6c65;
 const NET_CLS: u32 = 0x4d9f41;
@@ -16,7 +16,7 @@ const TUNNEL: &str = "lo";
 /// The messages that apply `policy`.
 fn generate(policy: &FirewallPolicy, firewall: &Firewall) -> FinalizedBatch {
     let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
-    PolicyBatch::new(&table).finalize(policy, firewall).unwrap()
+    openings::generate(&table, firewall, policy, &Openings::default()).unwrap()
 }
 
 /// As while the daemon runs, with app exclusion through a v1 cgroup.
@@ -191,7 +191,7 @@ const NLA_F_NESTED: u16 = 1 << 15;
 const NLA_TYPE_MASK: u16 = !(NLA_F_NESTED | 1 << 14);
 
 /// One line per netlink message. Sequence numbers are left out.
-fn describe(batch: &FinalizedBatch) -> String {
+pub(super) fn describe(batch: &FinalizedBatch) -> String {
     let mut text = String::new();
     for page in batch {
         let mut rest = page;
