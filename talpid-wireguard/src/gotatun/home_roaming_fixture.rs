@@ -790,6 +790,53 @@ async fn home_tunnel_delete_revokes_running_attempt_and_joins_carrier() {
 }
 
 #[tokio::test]
+async fn a_restarted_server_is_asked_where_it_was_last_heard() {
+    let config = config();
+    let settings = home(&config, None);
+    let server = PeerConfig {
+        public_key: settings.private_key.public_key(),
+        allowed_ips: settings.allowed_ips.clone(),
+        endpoint: "[::1]:9".parse().unwrap(),
+        psk: None,
+        constant_packet_size: false,
+    };
+    let peer = |keepalive| home_carrier::home_peer(&server, keepalive, None);
+    let (udp, _to_peer, mut asked) = peer_udp();
+    let (output, input) = mpsc::channel(32);
+    let (observed, _observations) = mpsc::channel(32);
+    let mut device = DeviceBuilder::new()
+        .with_udp(udp)
+        .with_private_key(StaticSecret::from(settings.private_key.to_bytes()))
+        .with_peer(peer(None))
+        .with_ip_pair(
+            RemoteSend {
+                output,
+                observed,
+                gateway: Ipv4Addr::UNSPECIFIED,
+                reply_errors: true,
+            },
+            RemoteReceive(input),
+        )
+        .build()
+        .await
+        .unwrap();
+    // The engine moves on when the server answers from another address.
+    let moved: SocketAddr = "[::1]:10".parse().unwrap();
+    let key = peer(None).public_key;
+    device
+        .modify_peer(&key, |peer| peer.set_endpoint(Some(moved)))
+        .await
+        .unwrap();
+    assert!(home_carrier::restart_peer(&device, peer(Some(25))).await);
+    let (request, destination) = tokio::time::timeout(TIMEOUT, asked.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((request.len(), destination), (148, moved));
+    device.stop().await;
+}
+
+#[tokio::test]
 async fn home_tunnel_roaming_asks_for_a_handshake_by_itself() {
     for keepalive in [None, Some(1)] {
         let first = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();

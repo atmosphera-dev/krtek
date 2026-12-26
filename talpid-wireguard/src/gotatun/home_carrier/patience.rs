@@ -109,14 +109,13 @@ fn pause(unanswered: u32) -> Duration {
     PAUSES.get(index).copied().unwrap_or(LONGEST_PAUSE)
 }
 
-pub(in crate::gotatun) fn has_keepalive(configured: Option<u16>) -> bool {
-    configured.is_some_and(|seconds| seconds != 0)
+/// What the profile asks for once the server has answered.
+pub(in crate::gotatun) fn own_keepalive(configured: Option<u16>) -> Option<u16> {
+    configured.filter(|seconds| *seconds != 0)
 }
 
 pub(in crate::gotatun) fn keepalive_until_answered(configured: Option<u16>) -> Option<u16> {
-    configured
-        .filter(|seconds| *seconds != 0)
-        .or(Some(KEEPALIVE_UNTIL_ANSWERED))
+    own_keepalive(configured).or(Some(KEEPALIVE_UNTIL_ANSWERED))
 }
 
 #[cfg(test)]
@@ -212,9 +211,9 @@ mod tests {
     fn every_tunnel_asks_the_server_by_itself_until_it_answers() {
         for none in [None, Some(0)] {
             assert_eq!(keepalive_until_answered(none), Some(25));
-            assert!(!has_keepalive(none));
+            assert_eq!(own_keepalive(none), None);
         }
         assert_eq!(keepalive_until_answered(Some(7)), Some(7));
-        assert!(has_keepalive(Some(7)));
+        assert_eq!(own_keepalive(Some(7)), Some(7));
     }
 }

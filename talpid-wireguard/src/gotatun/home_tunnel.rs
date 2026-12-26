@@ -37,7 +37,10 @@ use talpid_types::{
 use zerocopy::IntoBytes;
 
 pub use super::home_carrier::HomeDeviceConfig;
-use super::{SourceFilter, home_carrier::home_peer};
+use super::{
+    SourceFilter,
+    home_carrier::{home_peer, restart_peer},
+};
 
 mod dns_udp;
 mod roaming;
@@ -294,18 +297,8 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
         })
     }
 
-    /// Begin anew with the server. With a keepalive the engine asks it for a handshake now,
-    /// without one only when an app sends something.
     async fn restart_server(&self, keepalive: Option<u16>) {
-        let key = PublicKey::from(*self.server.peer.public_key.as_bytes());
-        let restarted = self
-            .device
-            .write(async |device| {
-                device.remove_peer(&key).await;
-                device.add_peer(self.server.with_keepalive(keepalive))
-            })
-            .await;
-        if !restarted.unwrap_or(false) {
+        if !restart_peer(&self.device, self.server.with_keepalive(keepalive)).await {
             log::warn!("The WireGuard server could not be asked again");
         }
     }
@@ -321,7 +314,7 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
             })
             .await;
         if !changed.unwrap_or(false) {
-            log::warn!("The WireGuard tunnel keeps sending keepalives");
+            log::warn!("The WireGuard tunnel's keepalive could not be set");
         }
     }
 

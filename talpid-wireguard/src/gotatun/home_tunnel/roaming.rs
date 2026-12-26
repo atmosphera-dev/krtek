@@ -23,7 +23,7 @@ pub(in crate::gotatun) use crate::gotatun::home_carrier::Platform;
 pub use crate::gotatun::home_carrier::{Amnezia, HomeCarrierStatus, HomeRoamingConfig};
 use crate::gotatun::home_carrier::{
     HandshakeClock, MullvadResolver,
-    patience::{Patience, Step, has_keepalive, keepalive_until_answered},
+    patience::{Patience, Step, keepalive_until_answered, own_keepalive},
     prepare,
     requests::{NotesRequests, Requests, is_silent},
     resolve_endpoint,
@@ -424,7 +424,7 @@ impl<P: Platform> Worker<P> {
         connection: &mut Option<Connection>,
         patience: &mut Patience,
     ) -> End {
-        let own_keepalive = self.config.keepalive;
+        let keepalive = self.config.keepalive;
         let clock = Requests::new();
         let mut handshakes = HandshakeClock::start();
         let mut silent = false;
@@ -449,9 +449,7 @@ impl<P: Platform> Worker<P> {
                 requests.answered();
                 patience.answered(requests.now());
                 silent = false;
-                if !has_keepalive(own_keepalive) {
-                    device.set_keepalive(None).await;
-                }
+                device.set_keepalive(own_keepalive(keepalive)).await;
                 self.publish_observation(Some(CarrierObservation::Connected(
                     device.attempt(),
                     seconds,
@@ -468,7 +466,7 @@ impl<P: Platform> Worker<P> {
                 Step::Wait => {}
                 Step::Ask => {
                     device
-                        .restart_server(keepalive_until_answered(own_keepalive))
+                        .restart_server(keepalive_until_answered(keepalive))
                         .await;
                 }
                 Step::BeQuiet => device.restart_server(None).await,
