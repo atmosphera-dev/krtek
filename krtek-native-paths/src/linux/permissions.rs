@@ -30,6 +30,8 @@ pub struct Permissions {
     dns: Option<DnsRedirect>,
     /// Nothing of this is for them.
     excluded_apps: Option<ExcludedApps>,
+    /// Of the tunnel, and of one that is going. Excluded apps send nothing from there.
+    tunnel_addresses: Vec<IpAddr>,
 }
 
 /// Packets from `sources` to `destinations` may enter `interface`. No others may.
@@ -69,6 +71,11 @@ impl Permissions {
             },
             dns: plan.dns.clone(),
             excluded_apps: plan.excluded_apps,
+            tunnel_addresses: plan
+                .tunnel
+                .iter()
+                .flat_map(|tunnel| tunnel.addresses.iter().copied())
+                .collect(),
         }
     }
 
@@ -81,6 +88,7 @@ impl Permissions {
             lookups_into: None,
             dns: None,
             excluded_apps: None,
+            tunnel_addresses: vec![],
         }
     }
 
@@ -97,7 +105,8 @@ impl Permissions {
             tunnel,
             lookups_into: common_value(&self.lookups_into, &next.lookups_into),
             dns: restricted_dns(&self.dns, &next.dns),
-            excluded_apps: common_value(&self.excluded_apps, &next.excluded_apps),
+            excluded_apps: excluded_by_both(self.excluded_apps, next.excluded_apps),
+            tunnel_addresses: either(&self.tunnel_addresses, &next.tunnel_addresses),
         }
     }
 
@@ -190,9 +199,8 @@ impl Permissions {
         if chain == Chain::Leaving {
             let into = |name: &String| Rule::block(chain, [of_them(), Match::Into(name.clone())]);
             rules.extend(self.interfaces.iter().map(into));
-            let sources = self.tunnel.iter().flat_map(|tunnel| &tunnel.sources);
             let from = |source: &IpAddr| Rule::block(chain, [of_them(), Match::From(*source)]);
-            rules.extend(sources.map(from));
+            rules.extend(self.tunnel_addresses.iter().map(from));
         }
         rules.push(Rule::accept(chain, [of_them()]));
         rules
@@ -451,6 +459,14 @@ impl CarrierPermission {
             only_into,
         })
     }
+}
+
+/// Mullvad and the crate give the same marks, so while one takes over from the other both may do it.
+fn excluded_by_both(now: Option<ExcludedApps>, next: Option<ExcludedApps>) -> Option<ExcludedApps> {
+    let (now, next) = (now?, next?);
+    Some(ExcludedApps {
+        to_mark: now.to_mark.or(next.to_mark),
+    })
 }
 
 /// Both ones' servers are closed to apps, and the forwarder may only ask those of both.
@@ -1215,6 +1231,47 @@ mod tests {
             next.excluded_apps = None;
             assert!(!passes(&skipping.restricted_to(&next), excluded));
             assert!(!passes(&next.restricted_to(&skipping), excluded));
+        }
+    }
+
+    #[test]
+    fn excluded_apps_stay_excluded_while_mullvad_takes_over_their_marks() {
+        let group = AppGroup::Cgroup(7);
+        let skipping = |mullvad, to_mark| Permissions {
+            excluded_apps: Some(ExcludedApps { to_mark }),
+            ..with_dns(mullvad)
+        };
+        let off = skipping(MullvadState::Off, Some(group));
+        let on = skipping(connected(), None);
+        let to_dns = Packet {
+            connection_mark: EXCLUDED_CONNECTION_MARK,
+            ..question(ROUTER, EXCLUDED_MARK)
+        };
+        for between in [off.restricted_to(&on), on.restricted_to(&off)] {
+            assert_eq!(between.excluded_apps.unwrap().to_mark, Some(group));
+            assert!(passes(&between, to_dns));
+            let redirected = decision(&between.dns_rules(), Chain::OwnQueries, &to_dns);
+            assert_eq!(redirected, Some(Action::Accept));
+        }
+    }
+
+    #[test]
+    fn excluded_apps_keep_no_address_of_a_tunnel_that_goes() {
+        let skipping = |permissions| Permissions {
+            excluded_apps: Some(ExcludedApps { to_mark: None }),
+            ..permissions
+        };
+        let up = skipping(up(direct(), connected()));
+        let down = skipping(down());
+        for packet in [TO_HOME, TO_HOME6] {
+            let from_before = Packet {
+                into: LAN,
+                connection_mark: EXCLUDED_CONNECTION_MARK,
+                ..packet
+            };
+            for between in [up.restricted_to(&down), down.restricted_to(&up)] {
+                assert!(!passes_chain(&between, Chain::Leaving, &from_before));
+            }
         }
     }
 

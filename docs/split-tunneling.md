@@ -97,8 +97,9 @@ table above is unchanged.
 
 The same switch decides whether excluded apps use local rules, the WireGuard tunnel and
 split DNS while Mullvad is disconnected. While Mullvad is on, or tries to connect, they
-never do. As with Mullvad's own DNS, names that an excluded app looks up through a system
-service are looked up for it as for every other app.
+never do. Names that an excluded app asks the system for (a system service, or the DNS
+server in `/etc/resolv.conf`) are looked up as for every other app, listed ones at home.
+Only what it asks another DNS server by itself skips split DNS.
 
 ## Other limitations
 
