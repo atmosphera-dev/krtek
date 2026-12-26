@@ -8,8 +8,10 @@ license.workspace = true
 
 [dependencies]
 base64 = "0.22.0"
+hickory-proto = { workspace = true }
 ipnetwork = { workspace = true }
 mullvad-types = { path = "../mullvad-types" }
+talpid-types = { path = "../talpid-types" }
 thiserror = { workspace = true }
 uuid = { version = "1.4.1", features = ["v4"] }
 zeroize = { workspace = true }

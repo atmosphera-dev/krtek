@@ -1,5 +1,5 @@
 //! Keeps Krtek's own interface up while Mullvad is off.
-use krtek_private_paths::Recovery;
+use crate::Recovery;
 use mullvad_types::settings::local_network_access::status::UnprotectedReason;
 use std::time::{Duration, Instant};
 use talpid_types::capture_network::{SetUpBlock, SetUpChanges};
