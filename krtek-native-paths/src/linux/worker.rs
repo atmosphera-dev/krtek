@@ -177,20 +177,15 @@ impl Worker {
         if plan.is_off() {
             let restricted = self.firewall.restrict(&plan);
             let cleared = self.clear(decision).await;
-            return restricted.and(cleared);
+            return both(restricted, cleared);
         }
-        let checked = plan.check().map_err(Error::Plan);
+        let (plan, checked) = plan.checked();
+        let checked = checked.map_err(Error::Plan);
         self.rejected = checked.as_ref().err().map(describe);
-        let plan = if checked.is_ok() {
-            plan
-        } else {
-            plan.blocked()
-        };
         self.target = Target::Plan(plan.clone());
         let result = self.carry_out(&plan).await;
         self.finish(&plan, &result);
-        checked?;
-        result.map(drop)
+        both(checked, result.map(drop))
     }
 
     /// Returns whether the tunnel's interface is ready. After an error nothing is permitted, also
@@ -262,7 +257,14 @@ impl Worker {
             }
         };
         let result = if self.complete && !self.firewall.is_outdated() {
-            self.repair_routing(&plan).await
+            match self.repair_routing(&plan).await {
+                // From the start, which also blocks when that fails too.
+                Err(error) => {
+                    log::warn!("The routing was not restored: {}", describe(&error));
+                    self.carry_out(&plan).await
+                }
+                ready => ready,
+            }
         } else {
             self.last_repair = Some(Instant::now());
             if let Err(error) = self.firewall.restore() {
@@ -339,7 +341,13 @@ impl Worker {
                 self.firewall.report(plan.revision, status);
             }
             // The newer plan is on its way.
-            Err(Error::Superseded) => self.complete = false,
+            Err(Error::Superseded) => {
+                self.complete = false;
+                // Its restriction may have failed.
+                if self.firewall.is_outdated() {
+                    self.next_check = Instant::now() + RETRY_PAUSE;
+                }
+            }
             Err(error) => {
                 let reason = describe(error);
                 log::error!("The private paths are not in place: {reason}");
@@ -373,11 +381,7 @@ impl Worker {
         // Before they are removed, or Mullvad's next connection would bring them back.
         let forgotten = self.keep_first(vec![]).await;
         let cleared = clear_system(&self.routing, || self.firewall.delete(decision)).await;
-        // Superseded wins: what else went wrong no longer matters then.
-        let result = match cleared {
-            Err(Error::Superseded) => Err(Error::Superseded),
-            cleared => closed.and(forgotten).and(cleared),
-        };
+        let result = both(closed.and(forgotten), cleared);
         let status = match &result {
             Ok(()) => Status::Off,
             // An `apply` is on the way.
@@ -398,6 +402,14 @@ impl Worker {
     }
 }
 
+/// The first error of two steps. But when the work is no longer wanted, that is what counts.
+fn both(first: Result<()>, last: Result<()>) -> Result<()> {
+    match last {
+        Err(Error::Superseded) => last,
+        last => first.and(last),
+    }
+}
+
 /// Why the routes are looked at.
 enum Reason {
     NewPlan,
@@ -414,4 +426,19 @@ fn describe(error: &Error) -> String {
         cause = error.source();
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn being_superseded_counts_more_than_an_earlier_error() {
+        let failed = || Err(Error::Stopped);
+        assert!(both(Ok(()), Ok(())).is_ok());
+        assert!(matches!(both(failed(), Ok(())), Err(Error::Stopped)));
+        assert!(matches!(both(Ok(()), failed()), Err(Error::Stopped)));
+        let superseded = both(failed(), Err(Error::Superseded));
+        assert!(matches!(superseded, Err(Error::Superseded)));
+    }
 }

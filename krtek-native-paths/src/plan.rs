@@ -152,8 +152,21 @@ impl SystemPlan {
         }
     }
 
-    /// The same ranges with every one of them blocked. What is left of a plan that can't
-    /// be carried out.
+    /// What can be carried out of the plan, and what is wrong with it. Of a wrong one that is
+    /// nothing but the blocks: none of its names is used, and Mullvad's DNS is not opened.
+    pub(crate) fn checked(self) -> (Self, Result<(), PlanError>) {
+        let checked = self.check();
+        if checked.is_ok() {
+            return (self, checked);
+        }
+        let blocks = SystemPlan {
+            mullvad: MullvadState::Blocked,
+            ..self.blocked()
+        };
+        (blocks, checked)
+    }
+
+    /// The same ranges with every one of them blocked.
     pub fn blocked(&self) -> Self {
         SystemPlan {
             revision: self.revision,
@@ -231,6 +244,32 @@ mod tests {
             tunnel,
             mullvad: MullvadState::Off,
         }
+    }
+
+    #[test]
+    fn of_a_wrong_plan_only_the_blocks_are_left() {
+        let direct = Carrier::Direct {
+            endpoint: endpoint(),
+        };
+        let mut right = plan(
+            &[("192.168.50.0/24", Path::WireGuard)],
+            Some(tunnel(direct)),
+        );
+        right.mullvad = MullvadState::Connected {
+            interface: "wg0-mullvad".to_owned(),
+        };
+        assert_eq!(right.clone().checked(), (right.clone(), Ok(())));
+
+        let mut wrong = right;
+        wrong.tunnel.as_mut().unwrap().interface = "krtek\0wg".to_owned();
+        let (blocks, checked) = wrong.checked();
+        assert!(matches!(checked, Err(PlanError::InterfaceName(_))));
+        let blocked = plan(&[("192.168.50.0/24", Path::Blocked)], None);
+        let expected = SystemPlan {
+            mullvad: MullvadState::Blocked,
+            ..blocked
+        };
+        assert_eq!(blocks, expected);
     }
 
     #[test]

@@ -112,9 +112,12 @@ impl NativePaths {
     /// returns, also packets that had passed the firewall and were still waiting to leave. That
     /// takes one or two firewall transactions.
     ///
-    /// From here on no older plan is applied, also not one that is being applied right now.
+    /// From here on no older plan is applied, also not one that is being applied right now. Of a
+    /// plan that can't be carried out, the ranges are blocked.
     pub fn restrict(&self, plan: &SystemPlan) -> Result<()> {
-        self.firewall.decide_to_restrict(&plan.canonical())
+        let (plan, checked) = plan.canonical().checked();
+        self.firewall.decide_to_restrict(&plan)?;
+        Ok(checked?)
     }
 
     /// Bring the system to `plan`. Blocks come first and openings last. After an error the

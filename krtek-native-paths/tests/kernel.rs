@@ -1045,3 +1045,87 @@ fn the_own_table_blocks_while_mullvads_interface_is_missing() {
         assert!(permits_tunnel());
     });
 }
+
+/// The name can't even be written into a firewall table.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_rejected_plan_blocks_and_does_not_stop_the_next_one() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        let mut impossible = plan(1);
+        impossible.tunnel.as_mut().unwrap().interface = "krtek\0wg".to_owned();
+        impossible.mullvad = MullvadState::Connected {
+            interface: "wg0-mullvad".to_owned(),
+        };
+        assert!(matches!(paths.restrict(&impossible), Err(Error::Plan(_))));
+        assert!(matches!(paths.apply(impossible).await, Err(Error::Plan(_))));
+        let table = sh(&format!("nft list {TABLE}"));
+        assert!(table.contains("192.168.50.0/24 reject"));
+        assert!(!table.contains("dport 53"), "{table}");
+        paths.restrict(&plan(2)).unwrap();
+        paths.apply(plan(2)).await.unwrap();
+        assert!(permits_tunnel());
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_repair_of_the_rules_blocks_at_once() {
+    in_namespace(async || {
+        let broken = Arc::new(Mutex::new(false));
+        let switch = broken.clone();
+        let set_first_rules = move |_| {
+            let result = match *switch.lock().unwrap() {
+                true => Err("on purpose".into()),
+                false => Ok(()),
+            };
+            async { result }
+        };
+        let paths = NativePaths::new(|_| Ok(()), set_first_rules).unwrap();
+        paths.apply(plan(1)).await.unwrap();
+        assert!(permits_tunnel());
+        *broken.lock().unwrap() = true;
+        let mut status = paths.status();
+        sh("ip rule del table 27506");
+        let failed = |now: &Status| {
+            matches!(
+                now,
+                Status::NotApplied {
+                    reason: Some(_),
+                    ..
+                }
+            )
+        };
+        status.wait_for(failed).await.unwrap();
+        assert!(!permits_tunnel());
+        *broken.lock().unwrap() = false;
+        wait_for("the plan", || *status.borrow() == applied(1, false)).await;
+        assert!(permits_tunnel());
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_failed_restriction_is_tried_again_while_an_older_plan_is_kept() {
+    in_namespace(async || {
+        let broken = Arc::new(Mutex::new(false));
+        let opened = Opened::default();
+        let (switch, log) = (broken.clone(), opened.clone());
+        let set_openings = move |openings| {
+            if *switch.lock().unwrap() {
+                return Err("on purpose".into());
+            }
+            log.lock().unwrap().push(openings);
+            Ok(())
+        };
+        let paths = NativePaths::new(set_openings, |_| async { Ok(()) }).unwrap();
+        paths.apply(plan(1)).await.unwrap();
+        *broken.lock().unwrap() = true;
+        assert!(paths.restrict(&plan(2).blocked()).is_err());
+        // It fails a few times more.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        *broken.lock().unwrap() = false;
+        let closed = || opened.lock().unwrap().last() == Some(&Openings::default());
+        wait_for("the openings to close", closed).await;
+    });
+}
