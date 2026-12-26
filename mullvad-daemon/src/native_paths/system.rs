@@ -156,6 +156,8 @@ impl State {
         let mut next = system_plan(revision, &self.plan, link, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
         let asks = dns_plan(&self.plan, &next, connection, &self.networks);
+        let is_wanted = self.wants_split_dns();
+        self.dns.redirect_if(is_wanted);
         if self.dns.is_redirecting() {
             next.dns = Some(dns_redirect(&asks, connection, &self.networks));
         }

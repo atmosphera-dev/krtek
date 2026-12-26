@@ -31,7 +31,7 @@ const LOOKUP_TIMEOUT: Duration = Duration::from_secs(3);
 /// What the rest of the paths has to know about it.
 #[derive(Default)]
 pub struct State {
-    /// Where redirected questions go. `Some(None)`: there was no forwarder to be had, so they get
+    /// Where redirected questions go. `Some(None)`: there is no forwarder, or not yet, so they get
     /// no answer. Otherwise listed names would go to the network.
     redirection: Option<Option<watch::Sender<DnsPlan>>>,
     /// Everything is in place.
@@ -42,6 +42,14 @@ pub struct State {
 impl State {
     pub fn is_redirecting(&self) -> bool {
         self.redirection.is_some()
+    }
+
+    /// From the moment that split DNS is wanted no question goes past it, also while there is no
+    /// forwarder yet. Until then there is no answer.
+    pub fn redirect_if(&mut self, is_wanted: bool) {
+        if is_wanted {
+            self.redirection.get_or_insert(None);
+        }
     }
 
     pub fn set_plan(&self, plan: DnsPlan) {
@@ -120,7 +128,13 @@ impl Shared {
                 pause = (2 * pause).min(LONGEST_RETRY_PAUSE);
             }
             if self.lock().stopped {
-                // Also after an error: with the process ends what it could not turn off.
+                // It may have been turned on a moment ago, or not completely.
+                if self.lock().dns.is_redirecting()
+                    && let Err(problem) = self.turn_dns_off(&mut forwarder).await
+                {
+                    self.report_dns(Some(&problem));
+                }
+                // With the process ends what it could not turn off.
                 return self.redirect_dns(None);
             }
         }
@@ -153,12 +167,18 @@ impl Shared {
             }
         }
         let redirected = self.settle().await.map_err(Problem::Redirection);
+        let system = self.become_system_dns(forwarder).await;
+        // Listed names are private only with the redirection, so without it nothing else counts.
+        redirected.and(system)
+    }
+
+    async fn become_system_dns(&self, forwarder: &mut Option<DnsForwarder>) -> Result<(), Problem> {
         if let Some(forwarder) = forwarder {
             forwarder.serve_system().await.map_err(Problem::Address)?;
         }
         let system = Some(system_forwarder());
         let system = self.hooks.set_forwarder(system).await;
-        redirected.and(system.map_err(Problem::System))
+        system.map_err(Problem::System)
     }
 
     /// In the opposite order, so that names have an answer until the end.
@@ -256,4 +276,27 @@ async fn addresses(name: &Name, kind: RecordType, server: &Upstream) -> Option<V
             _ => None,
         });
     Some(addresses.collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn questions_are_redirected_from_the_moment_that_split_dns_is_wanted() {
+        let mut state = State::default();
+        state.redirect_if(false);
+        assert!(!state.is_redirecting());
+        state.redirect_if(true);
+        assert!(state.is_redirecting());
+        assert_eq!(state.reported(true), SplitDnsState::Changing);
+
+        // One that runs stays, and it is turned off in its own order.
+        let plans = watch::Sender::default();
+        state.redirection = Some(Some(plans));
+        for is_wanted in [true, false] {
+            state.redirect_if(is_wanted);
+            assert!(matches!(state.redirection, Some(Some(_))));
+        }
+    }
 }
