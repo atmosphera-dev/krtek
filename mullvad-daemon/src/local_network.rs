@@ -579,9 +579,10 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         });
         let successor = self.broker.pending_request().is_some() && self.delivery.release_ready();
         // While Mullvad is off the interface is Krtek's own, so its loss is too.
-        let own = (target == TargetState::Unsecured && phase == TunnelPhase::Disconnected)
-            .then(|| config.clone())
-            .flatten();
+        let mullvad = target != TargetState::Unsecured || phase != TunnelPhase::Disconnected;
+        let own = config
+            .clone()
+            .filter(|_| !mullvad && self.delivery.supported());
         let requested = self
             .last_policy
             .replace(policy.clone())
@@ -603,8 +604,13 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 self.delivery.reconcile_config(config).await;
             }
         }
-        if let Some(own) = &own {
-            self.holding.observe(self.delivery.interface(own), now());
+        let shared = mullvad && self.uses_managed_transport() && self.delivery.supported();
+        match &own {
+            Some(own) => self.holding.observe(self.delivery.interface(own), now()),
+            None if shared && !self.shutting_down => {
+                self.holding.leave_to_mullvad(self.delivery.ready(), now());
+            }
+            None => self.holding.release(),
         }
         self.set_endpoint(target, phase);
     }
@@ -612,7 +618,6 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
     /// Whether this pass may touch the interface, and whether it is a new attempt.
     fn admit(&mut self, own: Option<&DeliveryConfig>, cause: Cause) -> Option<bool> {
         let Some(own) = own else {
-            self.holding.release();
             return Some(cause != Cause::Internal);
         };
         let now = now();
@@ -657,7 +662,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         let own = target == TargetState::Unsecured && phase == TunnelPhase::Disconnected;
         self.report_waiting(still_waiting(
             self.waiting,
-            unprotected.is_some(),
+            own && unprotected.is_some(),
             own || self.delivery.ready(),
         ));
         let sample = LocalNetworkStatus::from_observation(policy, self.observation.as_ref())

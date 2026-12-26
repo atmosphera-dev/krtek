@@ -1,8 +1,13 @@
 //! Keeps Krtek's own interface up while Mullvad is off.
 use krtek_private_paths::Recovery;
 use mullvad_types::settings::local_network_access::status::UnprotectedReason;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use talpid_types::capture_network::{SetUpBlock, SetUpChanges};
+
+/// Replacing or setting up the interface takes a moment. If it takes longer, or
+/// Android never answers, the ranges are not held and the app must say so. More
+/// than the two seconds that a set-up waits for Android's confirmation.
+const TOLERATED: Duration = Duration::from_secs(5);
 
 /// What became of the interface for the configuration that is wanted now.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -38,6 +43,8 @@ pub struct Holding {
     /// Stays until the ranges are held again, also during another attempt.
     unprotected: bool,
     blocked: Option<SetUpBlock>,
+    /// Until then, it is normal that the interface asked for is not there yet.
+    tolerated_until: Option<Instant>,
     changes: SetUpChanges,
 }
 
@@ -50,6 +57,7 @@ impl Holding {
                 self.recovery.held(now);
                 self.held = true;
                 self.attempted = false;
+                self.tolerated_until = None;
                 match interface {
                     Interface::Held => {
                         self.unprotected = false;
@@ -68,8 +76,17 @@ impl Holding {
                     self.unprotected = true;
                 }
                 self.attempted = false;
+                self.tolerated_until = None;
             }
-            Interface::Absent | Interface::Pending => {}
+            Interface::Absent | Interface::Pending => self.missing(now),
+        }
+    }
+
+    /// The interface is asked for, but not there. Not even an error says so.
+    fn missing(&mut self, now: Instant) {
+        if self.tolerated_until.is_some_and(|until| until <= now) {
+            self.tolerated_until = None;
+            self.unprotected = true;
         }
     }
 
@@ -120,16 +137,31 @@ impl Holding {
         }
         self.recovery.attempt();
         self.attempted = true;
+        self.tolerated_until = Some(now + TOLERATED);
         Some(external || retry)
     }
 
-    /// There is nothing to hold, or Mullvad has the interface.
+    /// There is nothing to hold.
     pub fn release(&mut self) {
         self.recovery.stop();
         self.held = false;
         self.attempted = false;
         self.unprotected = false;
         self.blocked = None;
+        self.tolerated_until = None;
+    }
+
+    /// Mullvad owns the interface and sets it up. Only say whether it is there.
+    pub fn leave_to_mullvad(&mut self, there: bool, now: Instant) {
+        let unprotected = self.unprotected;
+        let tolerated_until = self.tolerated_until;
+        self.release();
+        if !there {
+            self.unprotected = unprotected;
+            self.tolerated_until =
+                (!unprotected).then(|| tolerated_until.unwrap_or(now + TOLERATED));
+            self.missing(now);
+        }
     }
 
     /// Why the ranges are not held, if they are not.
@@ -141,9 +173,9 @@ impl Holding {
         })
     }
 
-    /// Wait for the next attempt that is due.
+    /// When to look again, even if nothing else happens.
     pub fn next(&self) -> Option<Instant> {
-        self.recovery.next()
+        self.recovery.next().or(self.tolerated_until)
     }
 }
 
@@ -189,7 +221,7 @@ mod tests {
         assert_eq!(admit(&mut holding, false, now + PAUSE / 2), None);
         assert_eq!(admit(&mut holding, false, now + PAUSE), Some(true));
         holding.observe(Interface::Pending, now + PAUSE);
-        assert_eq!(holding.next(), None, "no timer while it is being set up");
+        assert!(!holding.recovery.waiting(), "one attempt at a time");
         holding.observe(Interface::Held, now + PAUSE);
         assert_eq!(holding.next(), None);
         assert_eq!(admit(&mut holding, false, now + PAUSE), Some(false));
@@ -300,6 +332,48 @@ mod tests {
         holding.observe(Interface::Gone, now);
         holding.release();
         assert_eq!(holding.unprotected(), None, "nothing to hold");
+    }
+
+    #[test]
+    fn a_set_up_without_an_answer_is_reported_after_a_moment() {
+        let now = Instant::now();
+        for interface in [Interface::Pending, Interface::Absent] {
+            let mut holding = Holding::default();
+            assert_eq!(admit(&mut holding, true, now), Some(true));
+            holding.observe(interface, now);
+            assert_eq!(holding.unprotected(), None, "that is normal");
+            let late = holding.next().unwrap();
+            assert_eq!(late, now + TOLERATED);
+            holding.observe(interface, late);
+            assert_eq!(holding.unprotected(), Some(UnprotectedReason::Interrupted));
+            assert_eq!(holding.next(), None, "said once");
+            // The answer still counts when it comes.
+            holding.observe(Interface::Gone, late);
+            assert_eq!(holding.next(), Some(late + PAUSE));
+        }
+    }
+
+    #[test]
+    fn mullvads_interface_is_missed_only_after_a_moment() {
+        let now = Instant::now();
+        let mut holding = held(now);
+        holding.leave_to_mullvad(true, now);
+        assert_eq!((holding.next(), holding.unprotected()), (None, None));
+        holding.leave_to_mullvad(false, now);
+        holding.leave_to_mullvad(false, now + TOLERATED / 2);
+        assert_eq!(holding.next(), Some(now + TOLERATED));
+        assert_eq!(holding.unprotected(), None);
+        holding.leave_to_mullvad(false, now + TOLERATED);
+        let reason = Some(UnprotectedReason::Interrupted);
+        assert_eq!((holding.next(), holding.unprotected()), (None, reason));
+        holding.leave_to_mullvad(true, now + TOLERATED);
+        assert_eq!(holding.unprotected(), None);
+
+        // Connecting does not hide a loss that is already known.
+        let mut holding = held(now);
+        holding.observe(Interface::Gone, now);
+        holding.leave_to_mullvad(false, now);
+        assert_eq!((holding.next(), holding.unprotected()), (None, reason));
     }
 
     #[test]

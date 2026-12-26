@@ -443,6 +443,9 @@ only ended when the user connects or switches something on. Before every other
 set-up the daemon reads whether another VPN is active and whether the permission
 exists, without `VpnService.prepare()`, which would claim the VPN. Until the ranges
 are held again, the Local status names the reason, also for WireGuard ranges.
+An interface that is missing for more than a few seconds counts as well, even if no
+error was reported, and also while Mullvad connects or is in its error state. Then
+Mullvad alone sets it up; the daemon only reports.
 
 Descriptor MTU and exposed-family configuration belong to the checked sink epoch,
 not the immutable logical session. Necessary sink handovers retain eligible Local

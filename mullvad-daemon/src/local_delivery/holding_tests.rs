@@ -30,6 +30,15 @@ async fn run(
     policy: &LocalNetworkAccess,
     duration: Duration,
 ) {
+    run_with(runtime, policy, OFF, duration).await;
+}
+
+async fn run_with(
+    runtime: &mut LocalNetworkRuntime<FakeFactory>,
+    policy: &LocalNetworkAccess,
+    mullvad: (TargetState, TunnelPhase),
+    duration: Duration,
+) {
     let end = Instant::now() + duration;
     loop {
         let owner = {
@@ -43,9 +52,9 @@ async fn run(
             }
         };
         if owner {
-            runtime.owner_changed(policy, OFF.0, OFF.1);
+            runtime.owner_changed(policy, mullvad.0, mullvad.1);
         }
-        runtime.internal_update(policy, OFF.0, OFF.1).await;
+        runtime.internal_update(policy, mullvad.0, mullvad.1).await;
     }
 }
 
@@ -104,6 +113,94 @@ async fn failing_attempts_are_repeated_with_growing_pauses() {
     runtime.shutdown().await.unwrap();
 }
 
+/// Android confirms the interface too late, as on a very slow phone. The owner
+/// then only reports that it did not become ready.
+#[tokio::test(start_paused = true)]
+async fn a_set_up_that_times_out_is_reported_and_repeated() {
+    for policy in [policy(), wireguard_only_policy(true)] {
+        let control = Arc::new(Control::default());
+        let mut runtime = make_runtime(None, control.clone());
+        control.fail_ready.store(true, SeqCst);
+        runtime.update(&policy, OFF.0, OFF.1).await;
+        run(&mut runtime, &policy, Duration::from_millis(1)).await;
+        let status = runtime.status();
+        assert_eq!(status.forwarding, ForwardingAvailability::Failed);
+        assert_eq!(status.unprotected, Some(UnprotectedReason::Interrupted));
+        run(&mut runtime, &policy, PAUSE * 2).await;
+        assert_eq!(control.starts.load(SeqCst), 2);
+        control.fail_ready.store(false, SeqCst);
+        run(&mut runtime, &policy, PAUSE * 2).await;
+        assert_eq!(control.starts.load(SeqCst), 3);
+        assert_eq!(runtime.status().unprotected, None);
+        runtime.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_set_up_without_any_answer_is_reported_until_it_comes() {
+    let policy = wireguard_only_policy(true);
+    let (control, mut runtime) = hold(&policy).await;
+    control.hold_ready.store(true, SeqCst);
+    take_away(&control);
+    run(&mut runtime, &policy, Duration::from_secs(600)).await;
+    // Android is still busy with the one attempt.
+    assert_eq!(control.starts.load(SeqCst), 2);
+    assert_eq!(
+        runtime.status().unprotected,
+        Some(UnprotectedReason::Interrupted)
+    );
+    control.hold_ready.store(false, SeqCst);
+    run(&mut runtime, &policy, Duration::from_millis(1)).await;
+    assert_eq!(runtime.status().unprotected, None);
+    runtime.shutdown().await.unwrap();
+
+    // The very first one: nothing was lost, and nothing failed.
+    let control = Arc::new(Control::default());
+    let mut runtime = make_runtime(None, control.clone());
+    control.hold_ready.store(true, SeqCst);
+    runtime.update(&policy, OFF.0, OFF.1).await;
+    run(&mut runtime, &policy, Duration::from_secs(1)).await;
+    assert_eq!(runtime.status().unprotected, None);
+    run(&mut runtime, &policy, Duration::from_secs(600)).await;
+    assert_eq!(
+        runtime.status().unprotected,
+        Some(UnprotectedReason::Interrupted)
+    );
+    control.hold_ready.store(false, SeqCst);
+    runtime.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_missing_interface_is_reported_while_mullvad_is_not_off_too() {
+    let policy = policy();
+    for phase in [TunnelPhase::Connecting, TunnelPhase::Error] {
+        let mullvad = (TargetState::Secured, phase);
+        let (control, mut runtime) = hold(&policy).await;
+        runtime
+            .update(&policy, mullvad.0, TunnelPhase::Connecting)
+            .await;
+        run_with(&mut runtime, &policy, mullvad, Duration::from_secs(600)).await;
+        assert_eq!(runtime.status().unprotected, None, "it is still there");
+        let starts = control.starts.load(SeqCst);
+        take_away(&control);
+        run_with(&mut runtime, &policy, mullvad, Duration::from_secs(1)).await;
+        assert_eq!(runtime.status().unprotected, None, "Mullvad replaces it");
+        run_with(&mut runtime, &policy, mullvad, Duration::from_secs(600)).await;
+        assert_eq!(
+            runtime.status().unprotected,
+            Some(UnprotectedReason::Interrupted)
+        );
+        // Setting it up stays Mullvad's business, and so does the service.
+        assert_eq!(control.starts.load(SeqCst), starts);
+        assert!(control.ranges_waiting.lock().unwrap().is_empty());
+        runtime.update(&policy, OFF.0, OFF.1).await;
+        run(&mut runtime, &policy, Duration::from_millis(1)).await;
+        assert_eq!(control.starts.load(SeqCst), starts + 1);
+        assert_eq!(runtime.status().unprotected, None);
+        runtime.shutdown().await.unwrap();
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn android_settings_that_explain_the_loss_end_the_pause() {
     let policy = policy();
@@ -152,17 +249,8 @@ async fn mullvad_taking_the_interface_ends_the_wait() {
     let starts = control.starts.load(SeqCst);
     // Only Krtek's own interface is set up again by itself.
     take_away(&control);
-    runtime.notifications().1.await;
-    runtime.owner_changed(&policy, TargetState::Secured, TunnelPhase::Connecting);
-    runtime
-        .internal_update(&policy, TargetState::Secured, TunnelPhase::Connecting)
-        .await;
-    let timer = async {
-        loop {
-            runtime.notifications().2.await;
-        }
-    };
-    let _: Result<(), _> = tokio::time::timeout(Duration::from_secs(600), timer).await;
+    let mullvad = (TargetState::Secured, TunnelPhase::Connecting);
+    run_with(&mut runtime, &policy, mullvad, Duration::from_secs(600)).await;
     assert_eq!(control.starts.load(SeqCst), starts);
     runtime.shutdown().await.unwrap();
 }
