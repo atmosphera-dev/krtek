@@ -162,6 +162,9 @@ talpid-macos = { path = "../talpid-macos" }
 mullvad-update = { path = "../mullvad-update" }
 nix = { workspace = true, features = ["time"] }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { workspace = true, features = ["sched"] }
+
 [target."cfg(unix)".dependencies]
 nix = { workspace = true, features = ["signal", "user"] }
 

@@ -216,8 +216,10 @@ fn table(rule: &RuleMessage) -> u32 {
         .unwrap_or(rule.header.table.into())
 }
 
-/// The mark and its mask. A rule without a mark is another one than a rule for the mark zero,
-/// which the kernel lists as a mask alone.
+/// The mark and its mask. `None` if packets with any mark are selected.
+///
+/// The defaults are the kernel's: without a mask all bits of a mark count, but the mark zero alone
+/// selects nothing. Only a mask makes it a rule for packets without a mark.
 fn mark(rule: &RuleMessage) -> Option<(u32, u32)> {
     let (mut mark, mut mask) = (None, None);
     for attribute in &rule.attributes {
@@ -227,8 +229,9 @@ fn mark(rule: &RuleMessage) -> Option<(u32, u32)> {
             _ => (),
         }
     }
-    let selects = mark.is_some() || mask.is_some_and(|mask| mask != 0);
-    selects.then(|| (mark.unwrap_or(0), mask.unwrap_or(u32::MAX)))
+    let mark = mark.unwrap_or(0);
+    let mask = mask.unwrap_or(if mark == 0 { 0 } else { u32::MAX });
+    (mask != 0).then_some((mark, mask))
 }
 
 /// What the kernel adds to a rule when it lists it, without a meaning of its own. The table and
@@ -383,20 +386,22 @@ mod test {
     }
 
     #[test]
-    fn a_rule_for_mark_zero_is_not_one_without_a_mark() {
+    fn only_a_mask_makes_the_mark_zero_a_selector() {
         let marked = |mark: &[RuleAttribute]| {
             rule(
                 AddressFamily::Inet,
                 &[&[RuleAttribute::Table(HOME)], mark].concat(),
             )
         };
-        let zero = marked(&[RuleAttribute::FwMark(0)]);
-        // As the kernel lists it, and as it lists a rule without a mark.
+        let any = home(AddressFamily::Inet);
+        for selects_nothing in [RuleAttribute::FwMark(0), RuleAttribute::FwMask(0)] {
+            assert!(same_rule(&any, &marked(&[selects_nothing])));
+        }
+        let zero = marked(&[RuleAttribute::FwMark(0), RuleAttribute::FwMask(u32::MAX)]);
+        // As the kernel lists it.
         let listed_zero = marked(&[RuleAttribute::FwMask(u32::MAX)]);
-        let unmarked = marked(&[RuleAttribute::FwMask(0)]);
         assert!(same_rule(&zero, &listed_zero));
-        assert!(same_rule(&home(AddressFamily::Inet), &unmarked));
-        assert!(!same_rule(&home(AddressFamily::Inet), &listed_zero));
+        assert!(!same_rule(&any, &listed_zero));
     }
 
     #[test]
