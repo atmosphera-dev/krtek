@@ -20,7 +20,7 @@ fn generate(policy: &FirewallPolicy, firewall: &Firewall) -> FinalizedBatch {
         "The snapshots need TALPID_FIREWALL_DEBUG unset"
     );
     let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
-    openings::generate(&table, firewall, policy, &Openings::default()).unwrap()
+    openings::generate(&table, firewall, policy, &Openings::default(), None).unwrap()
 }
 
 /// As while the daemon runs, with app exclusion through a v1 cgroup.

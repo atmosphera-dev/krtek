@@ -466,6 +466,24 @@ impl SystemdResolved {
     }
 }
 
+/// Every DNS server that systemd-resolved uses, with the number of its interface. Zero for those of
+/// the whole system.
+///
+/// Uses a connection of its own, so it never holds up whoever changes DNS.
+pub fn servers_in_use() -> Result<Vec<(u32, IpAddr)>> {
+    let resolved = SystemdResolved::new_connection()?;
+    let servers: Vec<(i32, i32, Vec<u8>)> = resolved
+        .as_manager_object()
+        .get(MANAGER_INTERFACE, DNS_SERVERS)
+        .map_err(Error::DBusRpcError)?;
+    let servers = servers
+        .into_iter()
+        .filter_map(|(interface, _family, address)| {
+            Some((u32::try_from(interface).ok()?, ip_from_bytes(&address)?))
+        });
+    Ok(servers.collect())
+}
+
 #[derive(Debug)]
 pub struct DnsServer {
     pub iface_index: i32,

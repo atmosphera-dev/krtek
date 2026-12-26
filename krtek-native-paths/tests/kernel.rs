@@ -149,6 +149,7 @@ fn plan(revision: u64) -> SystemPlan {
             },
         }),
         mullvad: MullvadState::Off,
+        dns: None,
     }
 }
 
@@ -205,12 +206,13 @@ fn applied(revision: u64, tunnel_ready: bool) -> Status {
     }
 }
 
-/// The three rules, in order, right after the one for local addresses, and nowhere else.
+/// The own rules, in order, right after the one for local addresses, and nowhere else.
 fn own_rules_are_first(family: &str) -> bool {
     let rules = sh(&format!("ip {family} rule"));
     let own = [
         "fwmark 0x6b76 lookup main",
         "fwmark 0x6b73 lookup 1836018789",
+        "fwmark 0x6b75 lookup main",
         "from all lookup 27506",
     ];
     let place = |rule: &str| {
@@ -221,7 +223,7 @@ fn own_rules_are_first(family: &str) -> bool {
         let first = places.next().map(|(place, _)| place);
         first.filter(|_| places.next().is_none())
     };
-    own.map(place) == [Some(1), Some(2), Some(3)]
+    own.map(place) == [Some(1), Some(2), Some(3), Some(4)]
 }
 
 #[test]
@@ -395,7 +397,8 @@ fn rules_stay_where_they_are_however_often_they_are_put_back() {
         sh("ip -4 rule del priority 5210");
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(*paths.status().borrow(), applied(1, false));
-        assert_eq!(sh("ip -4 rule").lines().count(), 6);
+        // Four own rules, and the three of every system.
+        assert_eq!(sh("ip -4 rule").lines().count(), 7);
     });
 }
 
@@ -650,6 +653,42 @@ fn a_rule_that_only_looks_like_ours_does_not_count() {
     });
 }
 
+/// What the comparison of rules rests on: the kernel's default for a mark without a mask.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_mark_zero_without_a_mask_selects_every_packet() {
+    use netlink_packet_route::{
+        AddressFamily,
+        rule::{RuleAction, RuleAttribute, RuleMessage},
+    };
+    in_namespace(async || {
+        let mark = mullvad_types::TUNNEL_FWMARK;
+        let routes = RouteManagerHandle::spawn(mark, mark).await.unwrap();
+        sh("ip route add unreachable 192.0.2.0/24 table 0x6b72");
+        let mut rule = RuleMessage::default();
+        rule.header.family = AddressFamily::Inet;
+        rule.header.action = RuleAction::ToTable;
+        rule.attributes = vec![RuleAttribute::Table(0x6b72), RuleAttribute::FwMark(0)];
+        // The second time it is there already, and has to be recognized.
+        for _ in 0..2 {
+            routes.set_first_rules(vec![rule.clone()]).await.unwrap();
+            let rules = sh("ip -4 rule");
+            let found: Vec<_> = rules
+                .lines()
+                .filter(|rule| rule.contains("27506"))
+                .collect();
+            assert_eq!(found.len(), 1, "{rules}");
+            assert!(found[0].ends_with("from all lookup 27506"), "{rules}");
+        }
+        for marked in ["", "mark 5"] {
+            assert!(is_unreachable(&format!("192.0.2.1 {marked}")));
+        }
+        routes.set_first_rules(vec![]).await.unwrap();
+        assert!(!sh("ip -4 rule").contains("27506"));
+        routes.stop().await;
+    });
+}
+
 /// The first removal fails, and before it is tried again there is a newer decision.
 #[test]
 #[ignore = "needs root in a disposable machine"]
@@ -871,7 +910,7 @@ fn a_plan_after_a_flush_opens_mullvads_firewall_again() {
 
 fn has_own_rules() -> bool {
     let rules = sh("ip -4 rule; ip -6 rule");
-    ["0x6b76", "0x6b73", "27506"]
+    ["0x6b76", "0x6b73", "0x6b75", "27506"]
         .iter()
         .any(|own| rules.contains(own))
 }
@@ -928,6 +967,26 @@ fn rules_do_not_come_back_when_mullvad_connects_after_the_end() {
             routes.create_routing_rules(true).await.unwrap();
             assert!(!has_own_rules(), "{}", system());
         }
+    });
+}
+
+/// The older plan is still the one that is kept, and it has a route into the tunnel.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_repair_after_a_newer_restriction_does_not_bring_the_tunnel_back() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        create_tunnel();
+        paths.apply(plan(1)).await.unwrap();
+        assert!(way("192.168.50.20").contains(HOME));
+        paths.restrict(&plan(2).blocked()).unwrap();
+        for _ in 0..3 {
+            sh("ip route flush table 27506");
+            wait_for("the block", || is_unreachable("192.168.50.20")).await;
+        }
+        assert!(!permits_tunnel());
+        paths.apply(plan(3)).await.unwrap();
+        assert!(way("192.168.50.20").contains(HOME));
     });
 }
 

@@ -130,7 +130,7 @@ impl Worker {
             return;
         };
         if let NetlinkPayload::InnerMessage(change) = &change.payload
-            && routing::concerns_us(change, plan.tunnel.as_ref())
+            && routing::concerns_us(change, plan)
         {
             let pause = match change {
                 RouteNetlinkMessage::NewRule(_) | RouteNetlinkMessage::DelRule(_) => HOOK_PAUSE,
@@ -220,7 +220,7 @@ impl Worker {
         firewall?;
         routes?;
         rules?;
-        if plan.tunnel.is_some() {
+        if plan.tunnel.is_some() || plan.dns.is_some() {
             routing::respect_marks_in_reverse_path().map_err(Error::Setting)?;
         }
         self.firewall.permit(plan)?;
@@ -249,6 +249,9 @@ impl Worker {
                 self.finish_restriction();
                 return;
             }
+            // A newer plan has been restricted to already. Until it is applied, what this one opened
+            // must not come back.
+            Target::Plan(plan) if self.firewall.has_newer_than(plan.revision) => plan.blocked(),
             Target::Plan(plan) => plan,
             Target::Removal(decision) => {
                 // It has reported an error itself.

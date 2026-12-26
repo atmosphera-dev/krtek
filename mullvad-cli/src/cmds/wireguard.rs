@@ -1,0 +1,645 @@
+use super::{BooleanOption, receive_confirmation};
+use anyhow::{Context, Result, bail, ensure};
+use clap::Subcommand;
+use ipnetwork::IpNetwork;
+use mullvad_management_interface::{MullvadProxyClient, types};
+use mullvad_types::settings::local_network_access::{
+    LocalNetworkAccess,
+    home_tunnel::{HomePauseReason, HomeTunnel, HomeTunnelState},
+};
+use std::{
+    fs::File,
+    io::{self, Read},
+};
+use talpid_types::net::ipnetwork_sub::IpNetworkSub;
+
+/// The same limit as the daemon's, which refuses larger ones.
+const LARGEST_CONFIGURATION: u64 = 64 * 1024;
+
+#[derive(Subcommand, Debug)]
+pub enum Wireguard {
+    /// Import a WireGuard configuration. It replaces the current one, and is off at first
+    Import {
+        /// File to read from. If this is "-", read from standard input
+        file: String,
+
+        /// Replace the current tunnel without asking
+        #[arg(long, short = 'y')]
+        assume_yes: bool,
+    },
+
+    /// Show the tunnel, and whether it is connected
+    Status,
+
+    /// Turn the tunnel on
+    On,
+
+    /// Turn the tunnel off. Its ranges stay blocked
+    Off,
+
+    /// Delete the tunnel and its keys. Its ranges are no longer blocked
+    Delete {
+        /// Delete it without asking
+        #[arg(long, short = 'y')]
+        assume_yes: bool,
+    },
+
+    /// Manage the address ranges that only the tunnel may reach
+    #[clap(subcommand)]
+    Ranges(Ranges),
+
+    /// Set whether the tunnel goes through Mullvad. If so, it waits until Mullvad is connected
+    ThroughMullvad { policy: BooleanOption },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Ranges {
+    /// Show the ranges
+    Get,
+
+    /// Replace the ranges
+    Set {
+        /// For example 192.168.50.0/24. Everything at once (0.0.0.0/0) is not possible
+        #[arg(required = true)]
+        ranges: Vec<IpNetwork>,
+    },
+}
+
+impl Wireguard {
+    pub async fn handle(self) -> Result<()> {
+        match self {
+            Wireguard::Import { file, assume_yes } => import(file, assume_yes).await,
+            Wireguard::Status => status().await,
+            Wireguard::On => set_enabled(true).await,
+            Wireguard::Off => set_enabled(false).await,
+            Wireguard::Delete { assume_yes } => delete(assume_yes).await,
+            Wireguard::Ranges(Ranges::Get) => show_ranges().await,
+            Wireguard::Ranges(Ranges::Set { ranges }) => set_ranges(ranges).await,
+            Wireguard::ThroughMullvad { policy } => set_through_mullvad(*policy).await,
+        }
+    }
+}
+
+async fn import(file: String, assume_yes: bool) -> Result<()> {
+    let consent = match (assume_yes, file.as_str()) {
+        (true, _) => Consent::Given,
+        // It was read to its end, so nobody can answer there.
+        (false, "-") => Consent::Impossible,
+        (false, _) => Consent::Ask,
+    };
+    let configuration = tokio::task::spawn_blocking(move || read_configuration(&file)).await??;
+    let mut rpc = MullvadProxyClient::new().await?;
+    if import_into(&mut rpc, configuration, async || consent.to_replace().await).await? {
+        println!("Imported the WireGuard tunnel. Turn it on with \"wireguard on\"");
+    }
+    Ok(())
+}
+
+/// Whether an import may replace a tunnel.
+#[derive(Clone, Copy)]
+enum Consent {
+    Given,
+    Ask,
+    Impossible,
+}
+
+impl Consent {
+    async fn to_replace(self) -> Result<bool> {
+        let question = "This replaces the current WireGuard tunnel and deletes its keys. Continue?";
+        match self {
+            Consent::Given => Ok(true),
+            Consent::Ask => Ok(receive_confirmation(question, false).await),
+            Consent::Impossible => {
+                bail!("There is a tunnel already. Use --assume-yes to replace it")
+            }
+        }
+    }
+}
+
+/// The part of the daemon that an import needs.
+trait Importer {
+    /// From here on the daemon refuses the import if its settings change.
+    async fn preview(&mut self, configuration: Vec<u8>) -> Result<types::HomeImportPreview>;
+    async fn policy(&mut self) -> Result<LocalNetworkAccess>;
+    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()>;
+    async fn cancel(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()>;
+}
+
+impl Importer for MullvadProxyClient {
+    async fn preview(&mut self, configuration: Vec<u8>) -> Result<types::HomeImportPreview> {
+        Ok(self.preview_home_import(configuration).await?)
+    }
+
+    async fn policy(&mut self) -> Result<LocalNetworkAccess> {
+        current_policy(self).await
+    }
+
+    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()> {
+        Ok(self.confirm_home_import(draft).await?)
+    }
+
+    async fn cancel(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()> {
+        match draft {
+            Some(draft) => Ok(self.cancel_home_import(draft).await?),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Returns whether the tunnel was imported.
+///
+/// What is replaced is looked up after the preview. The daemon only accepts the import if nothing
+/// has changed since the preview, so the consent is for the very tunnel that is replaced.
+async fn import_into(
+    daemon: &mut impl Importer,
+    configuration: Vec<u8>,
+    consent_to_replace: impl AsyncFnOnce() -> Result<bool>,
+) -> Result<bool> {
+    let preview = daemon.preview(configuration).await?;
+    print!("{}", describe_import(&preview));
+    let policy = daemon.policy().await?;
+    let consent = match policy.home_tunnels.is_empty() {
+        true => Ok(true),
+        false => consent_to_replace().await,
+    };
+    if !matches!(consent, Ok(true)) {
+        // The daemon would keep the keys of the draft in memory.
+        daemon.cancel(preview.draft).await?;
+        return consent;
+    }
+    daemon.confirm(preview.draft).await?;
+    Ok(true)
+}
+
+/// Errors name the file, never its content.
+fn read_configuration(file: &str) -> Result<Vec<u8>> {
+    if file == "-" {
+        return read_limited(io::stdin()).context("Failed to read from standard input");
+    }
+    File::open(file)
+        .and_then(read_limited)
+        .with_context(|| format!("Failed to read {file}"))
+}
+
+fn read_limited(source: impl Read) -> io::Result<Vec<u8>> {
+    let mut content = vec![];
+    // One more, so that the daemon sees that it is too large.
+    source
+        .take(LARGEST_CONFIGURATION + 1)
+        .read_to_end(&mut content)?;
+    Ok(content)
+}
+
+fn describe_import(preview: &types::HomeImportPreview) -> String {
+    let mut text = line(
+        "Server",
+        &endpoint(&preview.endpoint_host, preview.endpoint_port),
+    );
+    text += &line("Addresses", &preview.addresses.join(", "));
+    text += &line("Ranges", &list_or_none(&preview.routed_prefixes));
+    if preview.routed_prefixes.is_empty() {
+        text += "The tunnel has no ranges yet. Set them with \"wireguard ranges set\"\n";
+    }
+    for ignored in &preview.ignored {
+        let (key, section, number) = (&ignored.key, &ignored.section, ignored.line);
+        text += &format!("Ignored: {key} in [{section}], line {number}\n");
+    }
+    text
+}
+
+async fn status() -> Result<()> {
+    let mut rpc = MullvadProxyClient::new().await?;
+    let policy = current_policy(&mut rpc).await?;
+    let Some(tunnel) = policy.home_tunnels.first() else {
+        println!("No WireGuard tunnel. Import one with \"wireguard import\"");
+        return Ok(());
+    };
+    let state = rpc.get_home_tunnel_status().await?.state;
+    let now = chrono::Utc::now().timestamp();
+    print!("{}", describe_tunnel(tunnel, &state, now));
+    Ok(())
+}
+
+fn describe_tunnel(tunnel: &HomeTunnel, state: &HomeTunnelState, now: i64) -> String {
+    let ranges: Vec<_> = tunnel
+        .routed_prefixes
+        .iter()
+        .map(IpNetwork::to_string)
+        .collect();
+    let server = endpoint(&tunnel.endpoint_host, tunnel.endpoint_port.into());
+    let through_mullvad = BooleanOption::from(tunnel.route_through_mullvad);
+    [
+        line("WireGuard", &describe_state(tunnel.enabled, state, now)),
+        line("Server", &server),
+        line("Through Mullvad", &through_mullvad.to_string()),
+        line("Ranges", &list_or_none(&ranges)),
+    ]
+    .concat()
+}
+
+fn describe_state(enabled: bool, state: &HomeTunnelState, now: i64) -> String {
+    let blocked = |reason: &str| format!("{reason}. Its ranges are blocked");
+    if !enabled {
+        return blocked("Off");
+    }
+    match state {
+        HomeTunnelState::Connected {
+            last_handshake_unix_seconds,
+        } => {
+            let seconds = now.saturating_sub(*last_handshake_unix_seconds).max(0);
+            format!("Connected, last handshake {seconds} seconds ago")
+        }
+        HomeTunnelState::Connecting => "Connecting".to_owned(),
+        HomeTunnelState::Inactive => blocked("Not running"),
+        HomeTunnelState::WaitingForMullvad => blocked("Waiting for Mullvad to connect"),
+        HomeTunnelState::WaitingForNetwork => blocked("Waiting until the network is known"),
+        HomeTunnelState::CredentialsUnavailable => {
+            blocked("Its keys can't be read. Import the tunnel again")
+        }
+        HomeTunnelState::CarrierFailed => blocked("Failed, trying again"),
+        HomeTunnelState::PausedByCondition { reason } => blocked(match reason {
+            HomePauseReason::MatchingSsid(_) => "Paused on this Wi-Fi network",
+            HomePauseReason::MatchingCidr(_) => "Paused on this network",
+            HomePauseReason::NoMatch => "Paused, not on one of its networks",
+            HomePauseReason::Unknown => "Paused, the Wi-Fi name is not known",
+        }),
+    }
+}
+
+async fn set_enabled(enabled: bool) -> Result<()> {
+    change_tunnel(|tunnel| tunnel.enabled = enabled).await?;
+    println!("Turned WireGuard {}", BooleanOption::from(enabled));
+    Ok(())
+}
+
+async fn set_through_mullvad(through_mullvad: bool) -> Result<()> {
+    change_tunnel(|tunnel| tunnel.route_through_mullvad = through_mullvad).await?;
+    println!(
+        "Set WireGuard through Mullvad: {}",
+        BooleanOption::from(through_mullvad)
+    );
+    Ok(())
+}
+
+async fn show_ranges() -> Result<()> {
+    let mut rpc = MullvadProxyClient::new().await?;
+    for range in &the_tunnel(&mut current_policy(&mut rpc).await?)?.routed_prefixes {
+        println!("{range}");
+    }
+    Ok(())
+}
+
+async fn set_ranges(ranges: Vec<IpNetwork>) -> Result<()> {
+    let ranges = checked_ranges(&ranges)?;
+    let mut unreachable = vec![];
+    change_tunnel(|tunnel| {
+        unreachable = outside(&ranges, &tunnel.peer_allowed_ips);
+        tunnel.routed_prefixes = ranges;
+    })
+    .await?;
+    println!("Changed the ranges of the WireGuard tunnel");
+    for part in unreachable {
+        println!("{part} is not in the AllowedIPs of the import, so it is only blocked");
+    }
+    Ok(())
+}
+
+/// The parts of the ranges that the tunnel can't carry, because it was imported without them.
+fn outside(ranges: &[IpNetwork], allowed: &[IpNetwork]) -> Vec<IpNetwork> {
+    let parts_of = |range: &IpNetwork| {
+        let same_family = |allowed: &&IpNetwork| allowed.is_ipv4() == range.is_ipv4();
+        let allowed: Vec<_> = allowed.iter().filter(same_family).copied().collect();
+        range.sub_all(allowed).collect::<Vec<_>>()
+    };
+    ranges.iter().flat_map(parts_of).collect()
+}
+
+/// Each range once, and written with its first address.
+fn checked_ranges(ranges: &[IpNetwork]) -> Result<Vec<IpNetwork>> {
+    let mut checked = vec![];
+    for range in ranges {
+        ensure!(range.prefix() != 0, "{range} is every address, not a range");
+        let range = IpNetwork::new(range.network(), range.prefix())?;
+        if !checked.contains(&range) {
+            checked.push(range);
+        }
+    }
+    Ok(checked)
+}
+
+async fn delete(assume_yes: bool) -> Result<()> {
+    let mut rpc = MullvadProxyClient::new().await?;
+    let mut policy = current_policy(&mut rpc).await?;
+    the_tunnel(&mut policy)?;
+    let question = "This deletes the WireGuard tunnel and its keys. Continue?";
+    if !assume_yes && !receive_confirmation(question, false).await {
+        return Ok(());
+    }
+    rpc.delete_home_tunnel(&policy).await?;
+    println!("Deleted the WireGuard tunnel");
+    Ok(())
+}
+
+/// The daemon refuses the change if someone else has changed the settings meanwhile.
+async fn change_tunnel(change: impl FnOnce(&mut HomeTunnel)) -> Result<()> {
+    let mut rpc = MullvadProxyClient::new().await?;
+    let expected = current_policy(&mut rpc).await?;
+    let mut policy = expected.clone();
+    change(the_tunnel(&mut policy)?);
+    rpc.set_local_network_access(&policy, &expected).await?;
+    Ok(())
+}
+
+async fn current_policy(rpc: &mut MullvadProxyClient) -> Result<LocalNetworkAccess> {
+    let settings = rpc.get_settings().await?;
+    let policy = settings.local_network_access.policy;
+    policy.context("This version can't read the daemon's WireGuard settings")
+}
+
+fn the_tunnel(policy: &mut LocalNetworkAccess) -> Result<&mut HomeTunnel> {
+    match policy.home_tunnels.first_mut() {
+        Some(tunnel) => Ok(tunnel),
+        None => bail!("There is no WireGuard tunnel. Import one with \"wireguard import\""),
+    }
+}
+
+fn line(name: &str, value: &str) -> String {
+    format!("{:<17}{value}\n", format!("{name}:"))
+}
+
+fn list_or_none(entries: &[String]) -> String {
+    match entries {
+        [] => "none".to_owned(),
+        entries => entries.join(", "),
+    }
+}
+
+fn endpoint(host: &str, port: u32) -> String {
+    if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Cli;
+    use clap::Parser;
+
+    fn parse(arguments: &str) -> Result<Wireguard, clap::Error> {
+        let arguments = ["krtek", "wireguard"]
+            .into_iter()
+            .chain(arguments.split(' '));
+        Cli::try_parse_from(arguments).map(|cli| match cli {
+            Cli::Wireguard(command) => command,
+            other => panic!("another command: {other:?}"),
+        })
+    }
+
+    fn ranges(list: &[&str]) -> Vec<IpNetwork> {
+        list.iter().map(|range| range.parse().unwrap()).collect()
+    }
+
+    fn tunnel() -> HomeTunnel {
+        HomeTunnel {
+            id: Default::default(),
+            enabled: true,
+            route_through_mullvad: false,
+            conditions: Default::default(),
+            routed_prefixes: ranges(&["192.168.50.0/24", "fd50::/64"]),
+            peer_allowed_ips: vec![],
+            addresses: vec![],
+            endpoint_host: "2001:db8::1".into(),
+            endpoint_port: 51820,
+            peer_public_key: [1; 32],
+            persistent_keepalive: None,
+            mtu: None,
+            dns_servers: vec![],
+            secret_ref: Default::default(),
+        }
+    }
+
+    #[test]
+    fn commands_are_understood() {
+        assert!(matches!(
+            parse("import -").unwrap(),
+            Wireguard::Import { file, assume_yes: false } if file == "-"
+        ));
+        assert!(matches!(
+            parse("import -y home.conf").unwrap(),
+            Wireguard::Import { file, assume_yes: true } if file == "home.conf"
+        ));
+        assert!(matches!(parse("status").unwrap(), Wireguard::Status));
+        assert!(matches!(parse("on").unwrap(), Wireguard::On));
+        assert!(matches!(parse("off").unwrap(), Wireguard::Off));
+        assert!(matches!(
+            parse("delete").unwrap(),
+            Wireguard::Delete { assume_yes: false }
+        ));
+        assert!(matches!(
+            parse("ranges get").unwrap(),
+            Wireguard::Ranges(Ranges::Get)
+        ));
+        let Wireguard::Ranges(Ranges::Set { ranges: found }) =
+            parse("ranges set 192.168.50.0/24 fd50::/64").unwrap()
+        else {
+            panic!("another command");
+        };
+        assert_eq!(found, ranges(&["192.168.50.0/24", "fd50::/64"]));
+        for (word, expected) in [("on", true), ("off", false)] {
+            let command = parse(&format!("through-mullvad {word}")).unwrap();
+            assert!(matches!(
+                command,
+                Wireguard::ThroughMullvad { policy } if *policy == expected
+            ));
+        }
+        for wrong in ["import", "ranges set", "ranges set home", "through-mullvad"] {
+            assert!(parse(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn ranges_are_written_with_their_first_address_and_once() {
+        let checked = checked_ranges(&ranges(&["192.168.50.7/24", "192.168.50.0/24", "10.1.2.3"]));
+        assert_eq!(
+            checked.unwrap(),
+            ranges(&["192.168.50.0/24", "10.1.2.3/32"])
+        );
+        for everything in ["0.0.0.0/0", "::/0"] {
+            assert!(checked_ranges(&ranges(&[everything])).is_err());
+        }
+    }
+
+    #[test]
+    fn parts_outside_of_the_import_are_found() {
+        let allowed = ranges(&[
+            "192.168.50.0/25",
+            "192.168.50.128/25",
+            "192.168.60.0/25",
+            "fd50::/64",
+        ]);
+        let outside_of = |range: &str| outside(&ranges(&[range]), &allowed);
+        // Two halves together are the whole.
+        for covered in ["192.168.50.0/24", "192.168.50.7/32", "fd50::7/128"] {
+            assert_eq!(outside_of(covered), [], "{covered}");
+        }
+        assert_eq!(
+            outside_of("192.168.60.0/24"),
+            ranges(&["192.168.60.128/25"])
+        );
+        assert_eq!(outside_of("10.0.0.0/8"), ranges(&["10.0.0.0/8"]));
+        assert_eq!(outside_of("fd60::/64"), ranges(&["fd60::/64"]));
+    }
+
+    fn policy(tunnel: Option<HomeTunnel>) -> LocalNetworkAccess {
+        LocalNetworkAccess {
+            home_tunnels: tunnel.into_iter().collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Compares and replaces as the daemon does. Before its call number `import_at` another
+    /// client imports a tunnel.
+    #[derive(Default)]
+    struct Daemon {
+        saved: LocalNetworkAccess,
+        expected: Option<LocalNetworkAccess>,
+        calls: usize,
+        import_at: Option<usize>,
+    }
+
+    impl Daemon {
+        fn call(&mut self) {
+            if self.import_at == Some(self.calls) {
+                self.saved = policy(Some(tunnel()));
+            }
+            self.calls += 1;
+        }
+    }
+
+    impl Importer for Daemon {
+        async fn preview(&mut self, _: Vec<u8>) -> Result<types::HomeImportPreview> {
+            self.call();
+            self.expected = Some(self.saved.clone());
+            Ok(Default::default())
+        }
+
+        async fn policy(&mut self) -> Result<LocalNetworkAccess> {
+            self.call();
+            Ok(self.saved.clone())
+        }
+
+        async fn confirm(&mut self, _: Option<types::HomeImportDraft>) -> Result<()> {
+            self.call();
+            ensure!(self.expected.take() == Some(self.saved.clone()), "changed");
+            let mut imported = tunnel();
+            imported.endpoint_host = "imported.example".into();
+            self.saved = policy(Some(imported));
+            Ok(())
+        }
+
+        async fn cancel(&mut self, _: Option<types::HomeImportDraft>) -> Result<()> {
+            self.call();
+            self.expected = None;
+            Ok(())
+        }
+    }
+
+    /// Returns what the import said, and whether it asked.
+    async fn import_with(daemon: &mut Daemon, consent: bool) -> (Result<bool>, bool) {
+        let mut asked = false;
+        let result = import_into(daemon, vec![], async || {
+            asked = true;
+            Ok(consent)
+        });
+        (result.await, asked)
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_that_appears_meanwhile_is_never_replaced_unasked() {
+        for import_at in 0..3 {
+            let mut daemon = Daemon {
+                import_at: Some(import_at),
+                ..Default::default()
+            };
+            let (result, asked) = import_with(&mut daemon, false).await;
+            assert!(!matches!(result, Ok(true)), "before call {import_at}");
+            assert_eq!(asked, import_at < 2, "before call {import_at}");
+            assert!(daemon.saved == policy(Some(tunnel())));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_is_replaced_with_consent_and_the_draft_dropped_without() {
+        let mut daemon = Daemon::default();
+        let (result, asked) = import_with(&mut daemon, false).await;
+        assert!(result.unwrap() && !asked, "there was nothing to replace");
+
+        let before = daemon.saved.clone();
+        let (result, asked) = import_with(&mut daemon, false).await;
+        assert!(!result.unwrap() && asked);
+        assert!(daemon.saved == before && daemon.expected.is_none());
+
+        daemon.saved = policy(Some(tunnel()));
+        let (result, asked) = import_with(&mut daemon, true).await;
+        assert!(result.unwrap() && asked);
+        assert!(daemon.saved == before);
+    }
+
+    #[test]
+    fn the_status_says_when_ranges_are_blocked() {
+        let connected = HomeTunnelState::Connected {
+            last_handshake_unix_seconds: 100,
+        };
+        let text = describe_tunnel(&tunnel(), &connected, 107);
+        assert_eq!(
+            text,
+            "WireGuard:       Connected, last handshake 7 seconds ago\n\
+             Server:          [2001:db8::1]:51820\n\
+             Through Mullvad: off\n\
+             Ranges:          192.168.50.0/24, fd50::/64\n"
+        );
+        let is_blocked = |enabled, state| {
+            describe_state(enabled, &state, 107).ends_with(". Its ranges are blocked")
+        };
+        assert!(is_blocked(false, HomeTunnelState::Inactive));
+        assert!(!is_blocked(true, connected));
+        for state in [
+            HomeTunnelState::WaitingForMullvad,
+            HomeTunnelState::WaitingForNetwork,
+            HomeTunnelState::CredentialsUnavailable,
+            HomeTunnelState::CarrierFailed,
+        ] {
+            assert!(is_blocked(true, state));
+        }
+    }
+
+    #[test]
+    fn an_import_shows_what_was_left_out() {
+        let preview = types::HomeImportPreview {
+            endpoint_host: "home.example".into(),
+            endpoint_port: 51820,
+            addresses: vec!["10.50.0.2/32".into()],
+            ignored: vec![types::home_import_preview::IgnoredDirective {
+                section: "Interface".into(),
+                key: "PostUp".into(),
+                line: 4,
+            }],
+            ..Default::default()
+        };
+        let text = describe_import(&preview);
+        assert!(text.contains("home.example:51820\n"));
+        assert!(text.contains("Ranges:          none\n"));
+        assert!(text.contains("wireguard ranges set"));
+        assert!(text.contains("Ignored: PostUp in [Interface], line 4\n"));
+    }
+
+    #[test]
+    fn a_configuration_is_read_up_to_the_limit() {
+        assert_eq!(read_limited(&b"[Interface]"[..]).unwrap(), b"[Interface]");
+        let read = read_limited(io::repeat(b' ')).unwrap();
+        assert_eq!(read.len() as u64, LARGEST_CONFIGURATION + 1);
+    }
+}

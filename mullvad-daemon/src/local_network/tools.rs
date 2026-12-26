@@ -5,6 +5,7 @@ use hickory_proto::{
     op::{Message, Query},
     rr::{Name, RecordType},
 };
+use krtek_private_paths::tools::{BlockReason as Reason, PingLane};
 use mullvad_management_interface::types::{
     ToolRouteInfo,
     tool_route_info::{BlockReason, Kind},
@@ -24,14 +25,17 @@ mod android;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 mod physical;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PingLane {
-    WireGuard,
-    Local,
-    Mullvad,
-    Direct,
-    Blocked(BlockReason),
-    Unknown,
+fn block_reason(reason: Reason) -> BlockReason {
+    match reason {
+        Reason::KillSwitch => BlockReason::KillSwitch,
+        Reason::MullvadConnecting => BlockReason::MullvadConnecting,
+        Reason::MullvadBlocked => BlockReason::MullvadBlocked,
+        Reason::WireGuardOff => BlockReason::WireguardOff,
+        Reason::WaitingForMullvad => BlockReason::WaitingForMullvad,
+        Reason::WireGuardUnavailable => BlockReason::WireguardUnavailable,
+        Reason::SplitDnsUnavailable => BlockReason::SplitDnsUnavailable,
+        Reason::PrivateDns => BlockReason::PrivateDns,
+    }
 }
 
 fn classify_ping_route(lane: PingLane) -> ToolRouteInfo {
@@ -40,31 +44,13 @@ fn classify_ping_route(lane: PingLane) -> ToolRouteInfo {
         PingLane::Local => (Kind::Blocked, BlockReason::LocalIcmpUnsupported),
         PingLane::Mullvad => (Kind::MullvadVpn, BlockReason::Unspecified),
         PingLane::Direct => (Kind::DirectNoVpn, BlockReason::Unspecified),
-        PingLane::Blocked(reason) => (Kind::Blocked, reason),
+        PingLane::Blocked(reason) => (Kind::Blocked, block_reason(reason)),
         PingLane::Unknown => (Kind::RouteUnknown, BlockReason::Unspecified),
     };
     ToolRouteInfo {
         kind: kind as i32,
         block_reason: block_reason as i32,
         ..Default::default()
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum DnsLane {
-    Split,
-    Mullvad,
-    Direct,
-    Blocked(BlockReason),
-}
-
-fn classify_dns_route(plaintext_allowed: bool, suffix: bool, ordinary: DnsLane) -> DnsLane {
-    if !plaintext_allowed {
-        DnsLane::Blocked(BlockReason::PrivateDns)
-    } else if suffix {
-        DnsLane::Split
-    } else {
-        ordinary
     }
 }
 
@@ -136,19 +122,44 @@ mod tests {
                 BlockReason::Unspecified,
             ),
             (
-                PingLane::Blocked(BlockReason::KillSwitch),
+                PingLane::Blocked(Reason::KillSwitch),
                 Kind::Blocked,
                 BlockReason::KillSwitch,
             ),
             (
-                PingLane::Blocked(BlockReason::WaitingForMullvad),
+                PingLane::Blocked(Reason::WaitingForMullvad),
                 Kind::Blocked,
                 BlockReason::WaitingForMullvad,
             ),
             (
-                PingLane::Blocked(BlockReason::WireguardOff),
+                PingLane::Blocked(Reason::WireGuardOff),
                 Kind::Blocked,
                 BlockReason::WireguardOff,
+            ),
+            (
+                PingLane::Blocked(Reason::WireGuardUnavailable),
+                Kind::Blocked,
+                BlockReason::WireguardUnavailable,
+            ),
+            (
+                PingLane::Blocked(Reason::MullvadConnecting),
+                Kind::Blocked,
+                BlockReason::MullvadConnecting,
+            ),
+            (
+                PingLane::Blocked(Reason::MullvadBlocked),
+                Kind::Blocked,
+                BlockReason::MullvadBlocked,
+            ),
+            (
+                PingLane::Blocked(Reason::SplitDnsUnavailable),
+                Kind::Blocked,
+                BlockReason::SplitDnsUnavailable,
+            ),
+            (
+                PingLane::Blocked(Reason::PrivateDns),
+                Kind::Blocked,
+                BlockReason::PrivateDns,
             ),
             (
                 PingLane::Unknown,
@@ -159,20 +170,6 @@ mod tests {
             let route = classify_ping_route(lane);
             assert_eq!(route.kind, kind as i32);
             assert_eq!(route.block_reason, reason as i32);
-        }
-    }
-
-    #[test]
-    fn dns_classification_keeps_private_queries_off_ordinary_lanes() {
-        for ordinary in [DnsLane::Direct, DnsLane::Mullvad] {
-            assert!(classify_dns_route(true, false, ordinary) == ordinary);
-            assert!(classify_dns_route(true, true, ordinary) == DnsLane::Split);
-            for suffix in [false, true] {
-                assert!(
-                    classify_dns_route(false, suffix, ordinary)
-                        == DnsLane::Blocked(BlockReason::PrivateDns)
-                );
-            }
         }
     }
 

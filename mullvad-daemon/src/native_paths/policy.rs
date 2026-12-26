@@ -1,0 +1,255 @@
+//! Turns settings and Mullvad's state into plans. No system code.
+
+use super::observation::Observed;
+use krtek_private_paths::{
+    Cause, ImplementationStatus, IntentChange, OtherDns, PathInputs, Plan, TunnelPhase,
+    WireGuardIntent, other_dns,
+};
+use mullvad_types::{
+    settings::local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnelStatus},
+    states::TargetState,
+};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// The one owner of what is wanted. A plan is handed on under the lock it was made under, so
+/// plans arrive in their order, and an old one can't undo the restriction of a newer one.
+pub struct Policy(Mutex<State>);
+
+struct State {
+    inputs: PathInputs,
+    intent: WireGuardIntent,
+    other_dns: OtherDns,
+    plan: Arc<Plan>,
+}
+
+impl State {
+    fn new_plan(&mut self) {
+        self.plan = Arc::new(self.next_plan());
+    }
+
+    fn next_plan(&self) -> Plan {
+        Plan::new(
+            self.plan.revision + 1,
+            &self.inputs,
+            &self.intent,
+            self.other_dns,
+        )
+    }
+}
+
+impl Policy {
+    pub fn new(policy: &LocalNetworkAccess) -> Self {
+        let inputs = PathInputs::new(policy);
+        let mut intent = WireGuardIntent::default();
+        // Nobody has seen a status yet, and no tunnel runs.
+        let _ = intent.commit(policy);
+        let other_dns = OtherDns::Nowhere;
+        let plan = Arc::new(Plan::new(1, &inputs, &intent, other_dns));
+        Self(Mutex::new(State {
+            inputs,
+            intent,
+            other_dns,
+            plan,
+        }))
+    }
+
+    pub fn plan(&self) -> Arc<Plan> {
+        self.lock().plan.clone()
+    }
+
+    /// New settings were saved. Returns whether the tunnel's status may have changed.
+    pub fn commit(&self, policy: &LocalNetworkAccess, restrict: impl FnOnce(&Arc<Plan>)) -> bool {
+        let mut state = self.lock();
+        if state.inputs.set_policy(policy).is_none() {
+            return false;
+        }
+        let change = state.intent.commit(policy);
+        state.new_plan();
+        restrict(&state.plan);
+        change.status
+    }
+
+    /// Mullvad's tunnel changed, or the user wants it to.
+    pub fn observe_mullvad(&self, target: TargetState, phase: TunnelPhase) {
+        let mut state = self.lock();
+        let other_dns = other_dns(target, phase);
+        state.inputs.set_dns_phase(
+            other_dns == OtherDns::System,
+            other_dns == OtherDns::Mullvad,
+        );
+        if state.other_dns != other_dns {
+            state.other_dns = other_dns;
+            state.new_plan();
+        }
+    }
+
+    /// Other networks, or something new about them. A tunnel that has to pause is stopped before
+    /// this returns. After a `restart` the plan has to be applied.
+    pub fn observe_networks(
+        &self,
+        Observed {
+            observation,
+            is_complete,
+        }: Observed,
+        restrict: impl FnOnce(&Arc<Plan>),
+    ) -> IntentChange {
+        let mut state = self.lock();
+        let change = state.intent.observe_both(observation, is_complete);
+        let next = state.next_plan();
+        // Also when only the reason for the pause is another one.
+        if next.wireguard != state.plan.wireguard {
+            state.plan = Arc::new(next);
+            restrict(&state.plan);
+        }
+        change
+    }
+
+    /// No tunnel may run any more. Its ranges stay private.
+    pub fn stop(&self, restrict: impl FnOnce(&Arc<Plan>)) {
+        let mut state = self.lock();
+        let _ = state.intent.stop();
+        state.new_plan();
+        restrict(&state.plan);
+    }
+
+    /// Returns the tunnel's status and whether it is a new one.
+    pub fn sample_status(
+        &self,
+        is_mullvad_connected: bool,
+        status: &ImplementationStatus,
+    ) -> (HomeTunnelStatus, bool) {
+        let mut state = self.lock();
+        let carrier = || status.carrier();
+        state.intent.sample_status(|| is_mullvad_connected, carrier)
+    }
+
+    /// Every change is complete before the lock is released.
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+pub fn cause(external: bool) -> Cause {
+    match external {
+        true => Cause::UserOrTunnel,
+        false => Cause::Internal,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_paths::fixtures::home_policy;
+    use krtek_private_paths::{Applied, WireGuard};
+    use mullvad_types::settings::local_network_access::home_tunnel::{
+        HomeConditions, HomeTunnelState,
+    };
+
+    fn state(policy: &Policy, status: &ImplementationStatus) -> HomeTunnelState {
+        policy.sample_status(false, status).0.state
+    }
+
+    #[test]
+    fn a_plan_follows_each_change_of_the_settings_and_is_handed_on_at_once() {
+        let saved = home_policy(&["192.168.50.0/24"]);
+        let policy = Policy::new(&saved);
+        assert_eq!(policy.plan().revision, 1);
+        assert!(!policy.commit(&saved, |_| panic!("nothing changed")));
+
+        let mut wider = saved.clone();
+        wider.home_tunnels[0]
+            .routed_prefixes
+            .push("192.168.60.0/24".parse().unwrap());
+        let mut seen = None;
+        assert!(policy.commit(&wider, |plan| seen = Some(plan.clone())));
+        let seen = seen.unwrap();
+        assert_eq!(seen.revision, 2);
+        assert_eq!(
+            seen.ranges.coverage(),
+            wider.home_tunnels[0].routed_prefixes
+        );
+        assert_eq!(seen.wireguard.spec().unwrap().generation, 2);
+        assert_eq!(policy.plan().revision, 2);
+    }
+
+    #[test]
+    fn mullvads_state_changes_who_answers_other_names_and_not_the_tunnel() {
+        let policy = Policy::new(&home_policy(&["192.168.50.0/24"]));
+        let generation = |policy: &Policy| policy.plan().wireguard.spec().unwrap().generation;
+        let before = generation(&policy);
+        for (target, phase, expected) in [
+            (
+                TargetState::Unsecured,
+                TunnelPhase::Disconnected,
+                OtherDns::System,
+            ),
+            (
+                TargetState::Secured,
+                TunnelPhase::Connecting,
+                OtherDns::Nowhere,
+            ),
+            (
+                TargetState::Secured,
+                TunnelPhase::Connected,
+                OtherDns::Mullvad,
+            ),
+        ] {
+            let revision = policy.plan().revision;
+            for _ in 0..2 {
+                policy.observe_mullvad(target, phase);
+                assert_eq!(policy.plan().dns.other, expected);
+                assert_eq!(policy.plan().revision, revision + 1);
+            }
+            assert_eq!(generation(&policy), before);
+        }
+    }
+
+    #[test]
+    fn stopping_ends_the_tunnel_and_keeps_its_ranges() {
+        let saved = home_policy(&["192.168.50.0/24"]);
+        let policy = Policy::new(&saved);
+        let mut stopped = false;
+        policy.stop(|plan| {
+            stopped = plan.wireguard == WireGuard::Off;
+            assert_eq!(
+                plan.ranges.coverage(),
+                saved.home_tunnels[0].routed_prefixes
+            );
+        });
+        assert!(stopped);
+    }
+
+    #[test]
+    fn the_status_says_what_keeps_the_tunnel_from_running() {
+        let mut saved = home_policy(&["192.168.50.0/24"]);
+        let policy = Policy::new(&saved);
+        let mut status = ImplementationStatus::default();
+        assert_eq!(state(&policy, &status), HomeTunnelState::Connecting);
+        status.wireguard = Some(HomeTunnelState::CredentialsUnavailable);
+        assert_eq!(
+            state(&policy, &status),
+            HomeTunnelState::CredentialsUnavailable
+        );
+        status.ranges = Applied::Failed("on purpose".into());
+        assert_eq!(state(&policy, &status), HomeTunnelState::CarrierFailed);
+
+        // No network was seen yet.
+        saved.home_tunnels[0].conditions = HomeConditions {
+            enabled: true,
+            cidrs: vec!["192.168.8.0/24".parse().unwrap()],
+            ..Default::default()
+        };
+        assert!(policy.commit(&saved, |_| ()));
+        assert_eq!(state(&policy, &status), HomeTunnelState::WaitingForNetwork);
+        assert!(policy.plan().wireguard.spec().is_none());
+
+        saved.home_tunnels[0].conditions = Default::default();
+        saved.home_tunnels[0].route_through_mullvad = true;
+        assert!(policy.commit(&saved, |_| ()));
+        assert_eq!(state(&policy, &status), HomeTunnelState::WaitingForMullvad);
+
+        saved.home_tunnels[0].enabled = false;
+        assert!(policy.commit(&saved, |_| ()));
+        assert_eq!(state(&policy, &status), HomeTunnelState::Inactive);
+    }
+}

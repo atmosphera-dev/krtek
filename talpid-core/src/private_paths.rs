@@ -1,9 +1,13 @@
 //! What the tunnel state machine shares with Krtek's private paths on Linux.
 
+mod dns;
+
 pub use crate::firewall::linux::SharedOpenings;
+pub(crate) use dns::SystemDns;
+pub use dns::{Forwarder, ForwarderError};
 
 use std::net::IpAddr;
-use talpid_dns::ResolvedDnsConfig;
+use talpid_dns::{DnsMonitor, ResolvedDnsConfig};
 use talpid_tunnel::TunnelMetadata;
 use tokio::sync::watch;
 
@@ -13,6 +17,7 @@ pub struct Hooks {
     /// What private paths need open in Mullvad's firewall table.
     pub openings: SharedOpenings,
     connection: watch::Sender<Option<MullvadConnection>>,
+    dns: dns::SharedDns,
 }
 
 /// A connected Mullvad tunnel, with its firewall rules and DNS in place.
@@ -41,6 +46,11 @@ impl Hooks {
             connection: self.connection.clone(),
             generation: 0,
         }
+    }
+
+    /// The side of the state machine, which sets system DNS with `monitor`.
+    pub(crate) fn system_dns(&self, monitor: DnsMonitor) -> SystemDns {
+        SystemDns::new(self.dns.clone(), monitor)
     }
 }
 

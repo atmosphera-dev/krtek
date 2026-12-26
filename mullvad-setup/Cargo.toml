@@ -26,6 +26,9 @@ tokio = { workspace = true, features = ["rt-multi-thread"] }
 tracing = "0.1.44"
 tracing-subscriber = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+krtek-native-paths = { path = "../krtek-native-paths" }
+
 [target."cfg(windows)".dependencies]
 windows-service = "0.6.0"
 

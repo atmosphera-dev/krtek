@@ -48,6 +48,10 @@ struct InnerParametersGenerator {
     account_manager: AccountManagerHandle,
 
     last_generated_relays: Option<LastSelectedRelays>,
+
+    /// Krtek's private ranges make way for the relay before the tunnel starts.
+    #[cfg(target_os = "linux")]
+    mullvad_addresses: crate::native_paths::MullvadAddresses,
 }
 
 impl ParametersGenerator {
@@ -57,6 +61,7 @@ impl ParametersGenerator {
         relay_selector: RelaySelectorIO,
         relay_settings: RelaySettings,
         tunnel_options: TunnelOptions,
+        #[cfg(target_os = "linux")] mullvad_addresses: crate::native_paths::MullvadAddresses,
     ) -> Self {
         Self(Arc::new(Mutex::new(InnerParametersGenerator {
             tunnel_options,
@@ -64,6 +69,8 @@ impl ParametersGenerator {
             relay_settings,
             account_manager,
             last_generated_relays: None,
+            #[cfg(target_os = "linux")]
+            mullvad_addresses,
         })))
     }
 
@@ -284,7 +291,7 @@ impl TunnelParametersGenerator for ParametersGenerator {
         let generator = self.0.clone();
         Box::pin(async move {
             let mut inner = generator.lock().await;
-            inner
+            let parameters = inner
                 .generate(retry_attempt, ip_availability)
                 .await
                 .inspect_err(|error| {
@@ -293,7 +300,12 @@ impl TunnelParametersGenerator for ParametersGenerator {
                         error.display_chain_with_msg("Failed to generate tunnel parameters")
                     );
                 })
-                .map_err(ParameterGenerationError::from)
+                .map_err(ParameterGenerationError::from);
+            #[cfg(target_os = "linux")]
+            if let Ok(parameters) = &parameters {
+                inner.mullvad_addresses.prepare(parameters).await;
+            }
+            parameters
         })
     }
 }

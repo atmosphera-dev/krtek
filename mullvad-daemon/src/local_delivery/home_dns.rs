@@ -2,6 +2,7 @@
 //! No resolver selection, fallback or ordinary physical bypass lives here.
 
 use super::*;
+use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 use mullvad_types::settings::local_network_access::split_dns::{
     SplitDnsPathMode, TunnelDnsAssociation, resolve_effective_split_dns_mode,
@@ -107,15 +108,16 @@ impl DeliveryAuthority {
     pub(crate) fn dns_probe_policy(&self, name: &hickory_proto::rr::Name) -> (u64, Option<String>) {
         let inputs = self.inputs.read().unwrap();
         let suffix = inputs
+            .paths
             .dns_matcher
             .as_ref()
             .and_then(|matcher| matcher.matching_suffix(name));
-        (inputs.dns_revision, suffix)
+        (inputs.paths.dns_revision, suffix)
     }
 
     #[cfg(target_os = "android")]
     pub(crate) fn dns_probe_policy_current(&self, revision: u64) -> bool {
-        self.inputs.read().unwrap().dns_revision == revision
+        self.inputs.read().unwrap().paths.dns_revision == revision
     }
 
     #[cfg(any(target_os = "android", test))]
@@ -192,9 +194,9 @@ impl DeliveryAuthority {
             inputs.dns_inputs.remove(&key);
         }
         let identity = identity?;
-        let matcher = match &inputs.dns_matcher {
+        let matcher = match &inputs.paths.dns_matcher {
             Some(matcher) => matcher.clone(),
-            None if managed && !inputs.policy.split_dns.enabled => {
+            None if managed && !inputs.paths.policy.split_dns.enabled => {
                 static ORDINARY: std::sync::LazyLock<Arc<SuffixMatcher>> =
                     std::sync::LazyLock::new(|| {
                         Arc::new(SuffixMatcher::compile([]).expect("empty matcher"))
@@ -205,7 +207,7 @@ impl DeliveryAuthority {
         };
         #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
         let tunnel = {
-            let policy = &inputs.policy.split_dns;
+            let policy = &inputs.paths.policy.split_dns;
             resolve_effective_split_dns_mode(policy)
                 .ok()
                 .zip(policy.tunnel_association())
@@ -217,9 +219,9 @@ impl DeliveryAuthority {
                 matcher,
                 scope,
                 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-                mullvad: inputs.dns_mullvad,
+                mullvad: inputs.paths.dns_mullvad,
                 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-                system: inputs.dns_system,
+                system: inputs.paths.dns_system,
                 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
                 tunnel,
             });
@@ -245,9 +247,9 @@ impl DeliveryAuthority {
             matcher,
             scope,
             #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-            mullvad: inputs.dns_mullvad,
+            mullvad: inputs.paths.dns_mullvad,
             #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-            system: inputs.dns_system,
+            system: inputs.paths.dns_system,
             #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
             tunnel,
         })
@@ -255,7 +257,7 @@ impl DeliveryAuthority {
 
     #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
     pub(crate) fn dns_enabled(&self) -> bool {
-        self.inputs.read().unwrap().policy.split_dns.enabled
+        self.inputs.read().unwrap().paths.policy.split_dns.enabled
     }
 
     /// Select and commit the grant under the same authority lock. Even an
@@ -276,11 +278,13 @@ impl DeliveryAuthority {
             .dns_inputs
             .get(&(classification.source(), classification.destination()))
             .ok_or(Refused::Stale)?;
-        if record.identity.revision != inputs.dns_revision || record.id != classification.id() {
+        if record.identity.revision != inputs.paths.dns_revision || record.id != classification.id()
+        {
             return Err(Refused::Stale);
         }
         let expected = record.identity;
         let destination = inputs
+            .paths
             .policy
             .split_dns
             .home_resolver

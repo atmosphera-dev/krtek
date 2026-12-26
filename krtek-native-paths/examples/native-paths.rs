@@ -130,6 +130,7 @@ mod linux {
             paths,
             tunnel,
             mullvad,
+            dns: None,
         })
     }
 

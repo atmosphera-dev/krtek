@@ -3077,11 +3077,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "krtek-dns"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "hickory-net",
+ "hickory-proto",
+ "socket2",
+ "thiserror 2.0.19",
+ "tokio",
+]
+
+[[package]]
 name = "krtek-native-paths"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "hickory-net",
+ "hickory-proto",
  "ipnetwork",
+ "krtek-dns",
+ "krtek-private-paths",
  "libc",
  "log",
  "mnl",
@@ -3093,6 +3109,7 @@ dependencies = [
  "nix 0.31.3",
  "rtnetlink",
  "serde_json",
+ "socket2",
  "talpid-core",
  "talpid-dns",
  "talpid-routing",
@@ -3107,10 +3124,12 @@ name = "krtek-private-paths"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "hickory-proto",
  "ipnetwork",
  "mullvad-types",
  "serde_json",
  "thiserror 2.0.19",
+ "tokio",
  "uuid",
  "zeroize",
 ]
@@ -3505,6 +3524,7 @@ dependencies = [
  "clap_complete",
  "clap_complete_nushell",
  "futures",
+ "ipnetwork",
  "itertools 0.14.0",
  "mullvad-management-interface",
  "mullvad-types",
@@ -3537,6 +3557,8 @@ dependencies = [
  "hickory-resolver",
  "insta",
  "ipnetwork",
+ "krtek-dns",
+ "krtek-native-paths",
  "krtek-private-paths",
  "libc",
  "log",
@@ -3880,6 +3902,7 @@ name = "mullvad-setup"
 version = "0.0.0"
 dependencies = [
  "clap",
+ "krtek-native-paths",
  "mullvad-api",
  "mullvad-daemon",
  "mullvad-management-interface",

@@ -5,7 +5,7 @@ use crate::local_delivery::{
 };
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
-use krtek_private_paths::{needs_policy_observation, private_capture_routes};
+use krtek_private_paths::{OtherDns, needs_policy_observation, other_dns, private_capture_routes};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, eligibility::NetworkObservation, status::LocalNetworkStatus,
 };
@@ -15,9 +15,6 @@ use std::sync::Arc;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, AttachmentMode, BrokerSnapshot};
 use talpid_types::local_network::{LocalNetworkFeed, LocalNetworkFeedState};
 use tokio::sync::watch;
-
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-use krtek_private_paths::home_decision_after_observation;
 
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) mod home;
@@ -340,10 +337,10 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         phase: TunnelPhase,
         external: bool,
     ) {
-        self.delivery.authority.set_dns_phase(
-            target == TargetState::Unsecured && phase == TunnelPhase::Disconnected,
-            target == TargetState::Secured && phase == TunnelPhase::Connected,
-        );
+        let unlisted = other_dns(target, phase);
+        self.delivery
+            .authority
+            .set_dns_phase(unlisted == OtherDns::System, unlisted == OtherDns::Mullvad);
         self.observation = self.observation();
         if self.feed.as_ref().is_some_and(|feed| feed.latest().closed) {
             // Witness conversion failure closes Rust authority synchronously,

@@ -19,7 +19,10 @@ use mullvad_types::{
     features::FeatureIndicators,
     relay_constraints::{AllowedIps, ObfuscationSettings, RelayOverride, RelaySettings},
     relay_list::BridgeList,
-    settings::{DnsOptions, SettingsKeyList},
+    settings::{
+        DnsOptions, SettingsKeyList,
+        local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnelStatus},
+    },
     wireguard::{PublicKey, QuantumResistantState, RotationInterval},
 };
 use std::net::IpAddr;
@@ -270,6 +273,73 @@ impl MullvadProxyClient {
             .into_inner()
             .try_into()
             .map_err(Error::InvalidResponse)
+    }
+
+    /// Replace the policy, if it is still the expected one.
+    pub async fn set_local_network_access(
+        &mut self,
+        policy: &LocalNetworkAccess,
+        expected: &LocalNetworkAccess,
+    ) -> Result<()> {
+        let update = types::LocalNetworkPolicyUpdate {
+            policy: Some(policy.into()),
+            expected: Some(expected.into()),
+        };
+        self.0.set_local_network_access(update).await?;
+        Ok(())
+    }
+
+    pub async fn get_home_tunnel_status(&mut self) -> Result<HomeTunnelStatus> {
+        self.0
+            .get_home_tunnel_status(())
+            .await?
+            .into_inner()
+            .try_into()
+            .map_err(Error::InvalidResponse)
+    }
+
+    /// Have the daemon read a WireGuard configuration. It is saved by
+    /// [`Self::confirm_home_import`].
+    pub async fn preview_home_import(
+        &mut self,
+        configuration: Vec<u8>,
+    ) -> Result<types::HomeImportPreview> {
+        use types::home_import_request::Source;
+        let configuration = types::HomeImportConfiguration {
+            utf8: configuration,
+        };
+        let request = types::HomeImportRequest {
+            source: Some(Source::Configuration(configuration)),
+        };
+        Ok(self.0.preview_home_import(request).await?.into_inner())
+    }
+
+    /// Save the tunnel of a preview, with the ranges that the preview showed.
+    pub async fn confirm_home_import(
+        &mut self,
+        draft: Option<types::HomeImportDraft>,
+    ) -> Result<()> {
+        let request = types::HomeImportConfirm {
+            draft,
+            routes: None,
+            split_dns: None,
+        };
+        self.0.confirm_home_import(request).await?;
+        Ok(())
+    }
+
+    pub async fn cancel_home_import(&mut self, draft: types::HomeImportDraft) -> Result<()> {
+        self.0.cancel_home_import(draft).await?;
+        Ok(())
+    }
+
+    /// Delete the tunnel and its keys, if the policy is still the expected one.
+    pub async fn delete_home_tunnel(&mut self, expected: &LocalNetworkAccess) -> Result<()> {
+        let request = types::DeleteHomeTunnelRequest {
+            expected: Some(expected.into()),
+        };
+        self.0.delete_home_tunnel(request).await?;
+        Ok(())
     }
 
     pub async fn reset_settings(&mut self, preserved: SettingsKeyList) -> Result<()> {
