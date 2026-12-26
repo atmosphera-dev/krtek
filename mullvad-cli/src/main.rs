@@ -169,6 +169,22 @@ enum Cli {
     #[clap(subcommand)]
     SplitDns(split_dns::SplitDns),
 
+    /// Send pings and show which way they take
+    Ping {
+        /// IP address or hostname
+        host: String,
+
+        /// How many to send
+        #[arg(long, short = 'c', default_value_t = 4)]
+        count: u32,
+    },
+
+    /// Look up a domain and show which DNS server answers, and which way the question takes
+    DnsCheck {
+        /// For example nas.home.example
+        domain: String,
+    },
+
     /// Show information about the current Krtek version
     /// and available versions
     Version,
@@ -254,6 +270,8 @@ async fn main() -> Result<()> {
         Cli::Tunnel(cmd) => cmd.handle().await,
         Cli::Wireguard(cmd) => cmd.handle().await,
         Cli::SplitDns(cmd) => cmd.handle().await,
+        Cli::Ping { host, count } => tools::ping(host, count).await,
+        Cli::DnsCheck { domain } => tools::dns_check(domain).await,
         Cli::SplitTunnel(cmd) => cmd.handle().await,
         Cli::Status { cmd, args } => status::handle(cmd, args).await,
         Cli::CustomList(cmd) => cmd.handle().await,

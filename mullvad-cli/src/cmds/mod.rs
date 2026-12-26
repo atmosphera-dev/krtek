@@ -20,6 +20,7 @@ pub mod reset;
 pub mod split_dns;
 pub mod split_tunnel;
 pub mod status;
+pub mod tools;
 pub mod tunnel;
 pub mod tunnel_state;
 pub mod version;
