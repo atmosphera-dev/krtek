@@ -250,6 +250,8 @@ describe('Hooks', () => {
         withConditions(draft, { enabled: true, cidrs: ['192.168.1.0/24'] }),
       ),
     );
+    // Nobody knows what saving would do on this network.
+    expect(editor.current).toMatchObject({ canSave: true, futureText: undefined });
     app.privateNetworks.setPolicy.mockResolvedValue({ type: 'error', error: 'unsupported' });
     await act(() => editor.current.save());
     expect(editor.current.errorText).toBe(text);
