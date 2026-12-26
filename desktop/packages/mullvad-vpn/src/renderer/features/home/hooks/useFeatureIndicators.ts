@@ -51,14 +51,8 @@ export const useFeatureIndicators = () => {
   }, [history]);
 
   const gotoLockdownModeFeature = React.useCallback(() => {
-    history.push(RoutePath.vpnSettings, {
+    history.push(RoutePath.autoConnect, {
       transition: TransitionType.show,
-      options: [
-        {
-          type: 'scroll-to-anchor',
-          id: 'lockdown-mode-setting',
-        },
-      ],
     });
   }, [history]);
 

@@ -12,7 +12,7 @@ export function AutoConnectSetting(props: AutoConnectSettingProps) {
   return (
     <SettingsListItem {...props}>
       <SettingsListItem.Item>
-        <AutoConnectSwitch descriptionId={descriptionId}>
+        <AutoConnectSwitch descriptionId={descriptionId} disabled={props.disabled}>
           <AutoConnectSwitch.Label>
             {messages.pgettext('vpn-settings-view', 'Auto-connect')}
           </AutoConnectSwitch.Label>

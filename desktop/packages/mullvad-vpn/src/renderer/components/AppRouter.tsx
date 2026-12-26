@@ -14,16 +14,21 @@ import {
 import Focus, { IFocusHandle } from './Focus';
 import StateTriggeredNavigation from './StateTriggeredNavigation';
 import {
+  AccountDeletedView,
   AccountView,
   ActiveFeaturesView,
   AntiCensorshipView,
   ApiAccessView,
   AppInfoView,
   AppUpgradeView,
+  AutoConnectView,
   ChangelogView,
   ConnectionDetailsView,
   DaitaSettingsView,
   DebugView,
+  DeleteAccountConfirmationView,
+  DeleteAccountView,
+  DnsCheckView,
   EditApiAccessView,
   ExpiredAccountErrorView,
   FilterView,
@@ -35,6 +40,8 @@ import {
   MainView,
   ManageDevicesView,
   MultihopSettingsView,
+  PingView,
+  PrivacyPolicyView,
   ProblemReportView,
   SelectLanguageView,
   SelectLocationView,
@@ -89,7 +96,18 @@ export default function AppRouter() {
             <Route exact path={RoutePath.timeAdded} component={TimeAdded} />
             <Route exact path={RoutePath.setupFinished} component={SetupFinished} />
             <Route exact path={RoutePath.account} component={AccountView} />
+            <Route exact path={RoutePath.deleteAccount} component={DeleteAccountView} />
+            <Route
+              exact
+              path={RoutePath.deleteAccountConfirmation}
+              component={DeleteAccountConfirmationView}
+            />
+            <Route exact path={RoutePath.accountDeleted} component={AccountDeletedView} />
             <Route exact path={RoutePath.settings} component={SettingsView} />
+            <Route exact path={RoutePath.autoConnect} component={AutoConnectView} />
+            <Route exact path={RoutePath.ping} component={PingView} />
+            <Route exact path={RoutePath.dnsCheck} component={DnsCheckView} />
+            <Route exact path={RoutePath.privacyPolicy} component={PrivacyPolicyView} />
             <Route exact path={RoutePath.selectLanguage} component={SelectLanguageView} />
             <Route
               exact

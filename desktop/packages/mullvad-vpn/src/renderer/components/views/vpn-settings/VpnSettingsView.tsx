@@ -1,11 +1,6 @@
 import { messages } from '../../../../shared/gettext';
-import { AutoConnectSetting, AutoStartSetting } from '../../../features/client/components';
-import { AllowLanSetting } from '../../../features/lan-sharing/components';
-import {
-  EnableIpv6Setting,
-  LockdownModeSetting,
-  QuantumResistantSetting,
-} from '../../../features/tunnel/components';
+import { AutoStartSetting } from '../../../features/client/components';
+import { EnableIpv6Setting, QuantumResistantSetting } from '../../../features/tunnel/components';
 import { FlexColumn } from '../../../lib/components/flex-column';
 import { View } from '../../../lib/components/view';
 import { useHistory } from '../../../lib/history';
@@ -24,6 +19,7 @@ import {
   MtuSetting,
 } from './components';
 
+// Auto-connect, Lockdown mode and local network sharing have pages of their own in Settings.
 export function VpnSettingsView() {
   const { pop } = useHistory();
 
@@ -44,12 +40,7 @@ export function VpnSettingsView() {
                 <HeaderTitle>{messages.pgettext('vpn-settings-view', 'VPN settings')}</HeaderTitle>
 
                 <FlexColumn gap="medium">
-                  <FlexColumn>
-                    <AutoStartSetting />
-                    <AutoConnectSetting />
-                  </FlexColumn>
-
-                  <AllowLanSetting />
+                  <AutoStartSetting />
 
                   <FlexColumn gap="medium">
                     <DnsBlockerSettings position="solo" />
@@ -57,10 +48,7 @@ export function VpnSettingsView() {
                   </FlexColumn>
 
                   <EnableIpv6Setting />
-                  <FlexColumn>
-                    <KillSwitchSetting />
-                    <LockdownModeSetting />
-                  </FlexColumn>
+                  <KillSwitchSetting />
                   <AntiCensorshipListItem position="solo" />
                   <QuantumResistantSetting position="solo" />
                   <IpVersionSetting />

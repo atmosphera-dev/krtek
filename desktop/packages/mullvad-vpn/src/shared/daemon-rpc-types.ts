@@ -562,6 +562,11 @@ export type VoucherResponse =
   | { type: 'success'; newExpiry: string; secondsAdded: number }
   | { type: 'invalid' | 'already_used' | 'error' };
 
+/** `unknown` means that the account may be deleted, because the API did not answer. */
+export type DeleteAccountResult =
+  | { type: 'success' }
+  | { type: 'error'; error: 'number-differs' | 'unreachable' | 'unknown' | 'failed' };
+
 export interface SocksAuth {
   username: string;
   password: string;

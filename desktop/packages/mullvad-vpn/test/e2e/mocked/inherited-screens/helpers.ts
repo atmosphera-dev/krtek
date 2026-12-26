@@ -66,9 +66,9 @@ export const createScreens = (page: Page, routes: RoutesObjectModel, util: Mocke
     await routes.main.gotoSettings();
     await clickButton('App info', RoutePath.appInfo);
   };
-  const openSupport = async () => {
-    await routes.main.gotoSettings();
-    await clickButton('Support', RoutePath.support);
+  const openProblemReport = async () => {
+    await openAppInfo();
+    await clickButton('Report a problem', RoutePath.problemReport);
   };
 
   const mockData = async () => {
@@ -182,14 +182,7 @@ export const createScreens = (page: Page, routes: RoutesObjectModel, util: Mocke
         await clickButton('What’s new', RoutePath.changelog);
       },
     },
-    { name: 'support', open: openSupport },
-    {
-      name: 'problem-report',
-      open: async () => {
-        await openSupport();
-        await clickButton('Report a problem', RoutePath.problemReport);
-      },
-    },
+    { name: 'problem-report', open: openProblemReport },
   ];
 
   return { mockData, screens };
