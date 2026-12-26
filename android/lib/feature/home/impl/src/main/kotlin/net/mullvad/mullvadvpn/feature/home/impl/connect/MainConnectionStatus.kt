@@ -25,6 +25,7 @@ internal fun mullvadToggle(status: MainConnectionStatus): MullvadToggle =
         MainConnectionStatus.Disconnecting,
         MainConnectionStatus.Blocking -> MullvadToggle(true, MullvadToggleAction.Disconnect)
         MainConnectionStatus.Disconnected -> MullvadToggle(false, MullvadToggleAction.Connect)
+        MainConnectionStatus.Unprotected,
         MainConnectionStatus.Paused,
         MainConnectionStatus.WaitingForNetwork,
         MainConnectionStatus.WaitingForMullvad -> MullvadToggle(false, null)
@@ -38,6 +39,7 @@ internal enum class MainConnectionStatus(@StringRes val label: Int) {
     Blocking(R.string.blocking),
     Blocked(R.string.main_connection_blocked),
     Error(R.string.error_state),
+    Unprotected(R.string.ranges_unprotected_status),
     WaitingForMullvad(R.string.home_tunnel_waiting_for_mullvad),
     WaitingForNetwork(R.string.home_tunnel_waiting_for_network),
     Paused(R.string.home_tunnel_paused),
@@ -59,8 +61,13 @@ internal fun mullvadStatus(state: TunnelState): MainConnectionStatus =
             else MainConnectionStatus.Error
     }
 
-internal fun wireGuardStatus(enabled: Boolean, state: HomeTunnelState?): MainConnectionStatus =
+internal fun wireGuardStatus(
+    enabled: Boolean,
+    state: HomeTunnelState?,
+    unprotected: Boolean = false,
+): MainConnectionStatus =
     if (!enabled) MainConnectionStatus.Disconnected
+    else if (unprotected) MainConnectionStatus.Unprotected
     else
         when (state) {
             is HomeTunnelState.Connected -> MainConnectionStatus.Connected
@@ -74,9 +81,16 @@ internal fun wireGuardStatus(enabled: Boolean, state: HomeTunnelState?): MainCon
             null -> MainConnectionStatus.Disconnected
         }
 
+/** [unprotected] also counts while WireGuard is off, but not while Mullvad holds the ranges. */
 @StringRes
-internal fun statusText(mullvad: MainConnectionStatus, wireGuard: MainConnectionStatus): Int =
+internal fun statusText(
+    mullvad: MainConnectionStatus,
+    wireGuard: MainConnectionStatus,
+    unprotected: Boolean = false,
+): Int =
     when {
+        unprotected && mullvad == MainConnectionStatus.Disconnected ->
+            MainConnectionStatus.Unprotected.label
         mullvad == MainConnectionStatus.Blocked -> mullvad.label
         MainConnectionStatus.Connecting in listOf(mullvad, wireGuard) -> R.string.connecting
         MainConnectionStatus.Connected in listOf(mullvad, wireGuard) -> R.string.connected

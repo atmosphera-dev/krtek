@@ -29,6 +29,7 @@ import net.mullvad.mullvadvpn.lib.pushnotification.NotificationManager
 import net.mullvad.mullvadvpn.lib.pushnotification.NotificationProvider
 import net.mullvad.mullvadvpn.lib.pushnotification.ScheduleNotificationAlarmUseCase
 import net.mullvad.mullvadvpn.lib.pushnotification.accountexpiry.AccountExpiryNotificationProvider
+import net.mullvad.mullvadvpn.lib.pushnotification.ranges.RangesUnprotectedNotificationProvider
 import net.mullvad.mullvadvpn.lib.pushnotification.tunnelstate.TunnelStateNotificationProvider
 import net.mullvad.mullvadvpn.lib.repository.AccountRepository
 import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
@@ -100,6 +101,9 @@ val appModule = module {
             get<NotificationChannel.TunnelUpdates>().id,
             MainScope(),
         )
+    } bind NotificationProvider::class
+    single {
+        RangesUnprotectedNotificationProvider(get(), get<NotificationChannel.TunnelUpdates>().id)
     } bind NotificationProvider::class
     single { AccountExpiryNotificationProvider(get<NotificationChannel.AccountUpdates>().id) } bind
         NotificationProvider::class

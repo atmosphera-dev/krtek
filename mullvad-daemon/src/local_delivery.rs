@@ -1,5 +1,5 @@
 //! Daemon-owned delivery decisions and joined frontend reconciliation.
-use crate::local_network::observation::network_observation;
+use crate::local_network::{holding::Interface, observation::network_observation};
 pub use krtek_private_paths::{OwnerState, availability};
 use krtek_private_paths::{PathInputs, is_reserved};
 use mullvad_types::settings::local_network_access::{
@@ -29,7 +29,10 @@ use talpid_netstack::buffer_budget::BufferBudget;
 use talpid_tunnel::packet_attachment::AttachmentMode;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, PendingCaptureRequest};
 use talpid_tunnel::tun_provider::transport::{ROUTER_IPV4, ROUTER_IPV6};
-use talpid_types::relay_flow::{RelayBufferAllocator, RelayBufferReservation};
+use talpid_types::{
+    capture_network::{SetUpBlock, SetUpChanges},
+    relay_flow::{RelayBufferAllocator, RelayBufferReservation},
+};
 use tokio::sync::watch;
 
 /// One root per runtime, retained across frontend replacements. Other regions
@@ -910,6 +913,13 @@ pub trait FrontendFactory: Send + Sync {
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         None
     }
+    fn set_ranges_waiting(&self, _waiting: bool) {}
+    fn set_up_block(&self) -> Option<SetUpBlock> {
+        None
+    }
+    fn set_up_changes(&self) -> Option<watch::Receiver<SetUpChanges>> {
+        None
+    }
     fn start(
         &self,
         config: DeliveryConfig,
@@ -1251,6 +1261,33 @@ impl<F: FrontendFactory> Delivery<F> {
         }
     }
 
+    pub fn set_ranges_waiting(&self, waiting: bool) {
+        self.factory.set_ranges_waiting(waiting);
+    }
+
+    pub fn set_up_block(&self) -> Option<SetUpBlock> {
+        self.factory.set_up_block()
+    }
+
+    pub fn interface(&self, wanted: &DeliveryConfig) -> Interface {
+        let applied = self.applied.as_ref();
+        if self.pending.is_some() {
+            Interface::Pending
+        } else if !self.ready() {
+            if self.failed() {
+                Interface::Gone
+            } else {
+                Interface::Absent
+            }
+        } else if applied.is_some_and(|applied| applied.same_capture(wanted)) {
+            Interface::Held
+        } else if self.failed() {
+            Interface::Rejected
+        } else {
+            Interface::Earlier
+        }
+    }
+
     pub fn has_owner(&self) -> bool {
         // Terminal and unreleased owners still exclude every replacement/Connect.
         self.owner.is_some()
@@ -1265,6 +1302,7 @@ impl<F: FrontendFactory> Delivery<F> {
     ) -> ForwardingAvailability {
         availability(
             self.factory.supported(),
+            !policy.announced_routes().is_empty(),
             policy.enabled,
             !policy.announced_routes().is_empty(),
             self.ready()
@@ -1413,15 +1451,17 @@ impl<F: FrontendFactory> Delivery<F> {
         self.failed_establishment = None;
         self.handover_failed = false;
         let retry_allowed = external_retry && self.can_retry_release();
-        let healthy = self
-            .owner
-            .as_ref()
-            .is_some_and(|owner| owner.state() == OwnerState::Running);
+        // An owner reports a failed set-up before it has cleaned up and says so.
+        let healthy = self.owner_ready
+            && self
+                .owner
+                .as_ref()
+                .is_some_and(|owner| owner.state() == OwnerState::Running);
         let same = wanted
             .as_ref()
             .zip(self.applied.as_ref())
             .is_some_and(|(a, b)| a.same_capture(b));
-        if healthy && self.owner_ready {
+        if healthy {
             let compatible = wanted
                 .as_ref()
                 .zip(self.applied.as_ref())

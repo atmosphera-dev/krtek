@@ -7,10 +7,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     time::Duration,
 };
-use talpid_tunnel::{
-    packet_attachment::{AttachmentBroker, MullvadCarrierAdmission},
-    tun_provider::transport::LOCAL_ONLY_MTU,
-};
+use talpid_tunnel::tun_provider::transport::LOCAL_ONLY_MTU;
 use talpid_types::relay_flow::RelaySources;
 
 /// The largest packet a common Internet path carries.
@@ -102,13 +99,27 @@ fn matching_answers(request: &Message, response: &Message) -> Vec<IpAddr> {
     Vec::new()
 }
 
-pub(super) async fn resolve_endpoint(
-    broker: &AttachmentBroker,
-    carrier: &MullvadCarrierAdmission,
+/// Asks the DNS servers of one connected Mullvad tunnel, inside that tunnel only.
+pub(in crate::gotatun) trait MullvadResolver: Sync {
+    /// This device's addresses in the tunnel.
+    fn sources(&self) -> RelaySources;
+    fn dns_servers(&self) -> &[IpAddr];
+    /// Whether it is still the connection that this lookup started on.
+    fn current(&self) -> bool;
+    /// Send one query. `None` is no answer, an error ends the whole lookup.
+    fn exchange(
+        &self,
+        resolver: SocketAddr,
+        query: Vec<u8>,
+    ) -> impl Future<Output = io::Result<Option<Vec<u8>>>> + Send;
+}
+
+pub(in crate::gotatun) async fn resolve_endpoint(
+    carrier: &impl MullvadResolver,
     host: &str,
 ) -> io::Result<IpAddr> {
     if let Ok(ip) = host.parse() {
-        return select_nested_endpoint(&[ip], carrier.sources)
+        return select_nested_endpoint(&[ip], carrier.sources())
             .ok_or_else(|| io::ErrorKind::AddrNotAvailable.into());
     }
     let mut name = Name::from_ascii(host).map_err(|_| io::ErrorKind::InvalidInput)?;
@@ -123,7 +134,7 @@ pub(super) async fn resolve_endpoint(
         if !backoff.is_zero() {
             tokio::time::sleep(backoff).await;
         }
-        match lookup_endpoint(broker, carrier, &name).await {
+        match lookup_endpoint(carrier, &name).await {
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => continue,
             result => return result,
         }
@@ -131,15 +142,12 @@ pub(super) async fn resolve_endpoint(
     Err(io::ErrorKind::TimedOut.into())
 }
 
-async fn lookup_endpoint(
-    broker: &AttachmentBroker,
-    carrier: &MullvadCarrierAdmission,
-    name: &Name,
-) -> io::Result<IpAddr> {
+async fn lookup_endpoint(carrier: &impl MullvadResolver, name: &Name) -> io::Result<IpAddr> {
+    let sources = carrier.sources();
     let mut transient = false;
     for (enabled, kind) in [
-        (carrier.sources.ipv4.is_some(), RecordType::A),
-        (carrier.sources.ipv6.is_some(), RecordType::AAAA),
+        (sources.ipv4.is_some(), RecordType::A),
+        (sources.ipv6.is_some(), RecordType::AAAA),
     ] {
         if !enabled {
             continue;
@@ -148,23 +156,21 @@ async fn lookup_endpoint(
         request.add_query(Query::query(name.clone(), kind));
         request.metadata.recursion_desired = true;
         let bytes = request.to_vec().map_err(io::Error::other)?;
-        for resolver in carrier.dns_servers.iter().copied() {
+        for resolver in carrier.dns_servers().iter().copied() {
             if !carrier.current() {
                 return Err(io::ErrorKind::BrokenPipe.into());
             }
-            let Some(resolver) = select_nested_endpoint(&[resolver], carrier.sources) else {
+            let Some(resolver) = select_nested_endpoint(&[resolver], sources) else {
                 continue;
             };
-            let scope = carrier.scope(resolver)?;
-            let exchange = broker.exchange_managed_dns_udp(
-                &carrier.context,
-                scope,
-                SocketAddr::new(resolver, 53),
-                bytes.clone(),
-            );
-            let Ok(Ok(reply)) = tokio::time::timeout(Duration::from_secs(5), exchange).await else {
-                transient = true;
-                continue;
+            let exchange = carrier.exchange(SocketAddr::new(resolver, 53), bytes.clone());
+            let reply = match tokio::time::timeout(Duration::from_secs(5), exchange).await {
+                Ok(Ok(Some(reply))) => reply,
+                Ok(Err(error)) => return Err(error),
+                Ok(Ok(None)) | Err(_) => {
+                    transient = true;
+                    continue;
+                }
             };
             let Ok(reply) = Message::from_vec(&reply) else {
                 continue;
@@ -181,7 +187,7 @@ async fn lookup_endpoint(
                 ResponseCode::ServFail => transient = true,
                 ResponseCode::NoError => {
                     let addresses = matching_answers(&request, &reply);
-                    if let Some(endpoint) = select_nested_endpoint(&addresses, carrier.sources) {
+                    if let Some(endpoint) = select_nested_endpoint(&addresses, sources) {
                         return Ok(endpoint);
                     }
                 }

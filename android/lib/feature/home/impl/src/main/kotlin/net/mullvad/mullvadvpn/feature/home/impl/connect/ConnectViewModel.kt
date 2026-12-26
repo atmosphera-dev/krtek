@@ -93,13 +93,15 @@ class ConnectViewModel(
                 saving || launched
             },
             settingsRepository.vpnLockdown,
-        ) { settings, status, saving, lockdown ->
+            settingsRepository.localNetworkStatus,
+        ) { settings, status, saving, lockdown, localStatus ->
             MainWireGuardState(
                 settings?.localNetworkAccess,
                 status?.state,
                 saving,
                 lockdown,
                 status?.network,
+                unprotected = localStatus?.unprotected != null,
             )
         }
 
