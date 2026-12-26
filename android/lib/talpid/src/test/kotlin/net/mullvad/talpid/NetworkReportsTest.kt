@@ -27,28 +27,28 @@ class NetworkReportsTest {
     }
 
     @Test
-    fun `without a report the known network comes back`() {
+    fun `should bring back the known network without a report`() {
         reports.report(old)
         refused()
         assertSame(old, reports.current)
     }
 
     @Test
-    fun `a newer network stays`() {
+    fun `should keep a newer network`() {
         reports.report(old)
         refused { reports.report(new) }
         assertSame(new, reports.current)
     }
 
     @Test
-    fun `no network stays no network`() {
+    fun `should keep that there is no network`() {
         reports.report(old)
         refused { reports.report(null) }
         assertNull(reports.current)
     }
 
     @Test
-    fun `a network that was forgotten before does not come back`() {
+    fun `should not bring back a network that was forgotten before`() {
         reports.report(old)
         reports.invalidate()
         refused()
