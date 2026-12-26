@@ -1,4 +1,5 @@
-//! Whom the DNS forwarder asks for each name, and which servers' questions it gets instead.
+//! Whom the DNS forwarder asks for each name, and which servers' questions it gets instead. It is
+//! needed for split DNS, and on networks whose own DNS server is out of reach for apps.
 
 use krtek_native_paths::{
     DnsPlan, DnsRedirect, InterfaceIndex, Networks, Path, SystemPlan, Upstream, Way,
@@ -30,6 +31,17 @@ pub fn dns_plan(
                 .unwrap_or_default(),
         },
     }
+}
+
+/// Whether apps can't reach a DNS server of the network that the system uses, because a private range
+/// has its address and goes somewhere else. Then only the forwarder can ask it.
+pub fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
+    let mut servers = networks_servers(networks).into_iter();
+    servers.any(|upstream| {
+        let path = path_to(system, upstream.server);
+        let is_hidden = matches!(path, Some(Path::Blocked | Path::WireGuard));
+        is_hidden && matches!(upstream.way, Way::Network(_))
+    })
 }
 
 /// Which servers no app reaches any more, while the forwarder asks those of `asks`.
@@ -162,7 +174,7 @@ mod tests {
         fixtures::{self, home_link, home_policy, network, networks, split_dns_through_wireguard},
         system_plan::{Mullvad, system_plan},
     };
-    use krtek_native_paths::{Network, Route, Transport};
+    use krtek_native_paths::{LocalPath, Network, Route, Transport};
     use krtek_private_paths::{PathInputs, WireGuardIntent};
     use mullvad_types::settings::local_network_access::{LocalNetworkAccess, split_dns::DnsLane};
 
@@ -302,6 +314,39 @@ mod tests {
         case.networks = two_networks();
         case.networks.list[0].dns_servers.clear();
         assert!(case.asks(OtherDns::System).other_servers == [other]);
+    }
+
+    /// The network that this machine is on has a range that is also at home.
+    #[test]
+    fn a_dns_server_in_a_range_that_leads_elsewhere_is_hidden() {
+        const LAN: &str = "192.168.7.0/24";
+        let system = |ranges: &[&str], has_link: bool| {
+            let plan = plan(&home_policy(ranges), OtherDns::System);
+            let link = home_link(false);
+            let link = has_link.then_some(&link);
+            system_plan(1, &plan, link, &Mullvad::default(), None)
+        };
+        let mut networks = two_networks();
+        for has_link in [true, false] {
+            assert!(hides_dns_of_network(&system(&[LAN], has_link), &networks));
+            // Another range, and that of a network which the system does not use.
+            for range in ["192.168.50.0/24", "172.16.9.0/24"] {
+                assert!(!hides_dns_of_network(
+                    &system(&[range], has_link),
+                    &networks
+                ));
+            }
+        }
+        // Permitted on this network, so apps reach it.
+        let mut local = system(&[LAN], false);
+        local.paths[0].1 = Path::Local(LocalPath {
+            connection: networks.list[0].confirmed().unwrap(),
+            gateway: None,
+        });
+        assert!(!hides_dns_of_network(&local, &networks));
+        // The user's own server is asked, not the network's.
+        networks.own_dns_servers = vec![ip("127.0.0.1")];
+        assert!(!hides_dns_of_network(&system(&[LAN], false), &networks));
     }
 
     /// Its own questions go to the network's server, and must not come back.

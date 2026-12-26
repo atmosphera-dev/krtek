@@ -180,6 +180,9 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   unless it is in a private range.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
   that ask it get the forwarder.
+- **On a network whose DNS server is in a private range** the forwarder also runs without
+  split DNS. Home and a cafe can have the same range. Apps can't reach the cafe's router
+  then, and get no opening for it. The forwarder asks it for them, with no listed names.
 - **After a crash** the kernel removes the forwarder's link, and the service runs
   `krtek-daemon --restore-dns`, which removes the redirection and gives the system
   its own DNS servers back.

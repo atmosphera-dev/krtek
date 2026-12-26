@@ -1,4 +1,5 @@
-//! Turns split DNS on and off: the forwarder, the redirection to it, and system DNS.
+//! Turns the DNS forwarder on and off, with the redirection to it and system DNS. It is there for
+//! split DNS, and on networks whose DNS server apps can't reach.
 
 use super::Shared;
 use hickory_proto::{
@@ -31,6 +32,9 @@ const LOOKUP_TIMEOUT: Duration = Duration::from_secs(3);
 /// What the rest of the paths has to know about it.
 #[derive(Default)]
 pub struct State {
+    is_wanted: bool,
+    /// What the one that turns it on and off was last told.
+    was_told: bool,
     /// Where redirected questions go. `Some(None)`: there is no forwarder, or not yet, so they get
     /// no answer. Otherwise listed names would go to the network.
     redirection: Option<Option<watch::Sender<DnsPlan>>>,
@@ -44,12 +48,18 @@ impl State {
         self.redirection.is_some()
     }
 
-    /// From the moment that split DNS is wanted no question goes past it, also while there is no
-    /// forwarder yet. Until then there is no answer.
-    pub fn redirect_if(&mut self, is_wanted: bool) {
+    /// From the moment that the forwarder is wanted no question goes past it, also while there is
+    /// none yet. Until then there is no answer.
+    pub fn want(&mut self, is_wanted: bool) {
+        self.is_wanted = is_wanted;
         if is_wanted {
             self.redirection.get_or_insert(None);
         }
+    }
+
+    /// Whether another state is wanted than when this was last asked.
+    pub fn has_news(&mut self) -> bool {
+        std::mem::replace(&mut self.was_told, self.is_wanted) != self.is_wanted
     }
 
     pub fn set_plan(&self, plan: DnsPlan) {
@@ -58,19 +68,22 @@ impl State {
         }
     }
 
-    pub fn applied(&self, is_wanted: bool) -> Applied {
-        match (&self.problem, self.reported(is_wanted)) {
-            (Some((_, problem)), _) => Applied::Failed(problem.clone()),
-            (None, SplitDnsState::Off) => Applied::Idle,
-            (None, SplitDnsState::Active) => Applied::Active,
-            (None, _) => Applied::Working,
+    pub fn applied(&self) -> Applied {
+        match (&self.problem, self.is_wanted, self.is_active) {
+            (Some((_, problem)), _, _) => Applied::Failed(problem.clone()),
+            (None, false, false) => Applied::Idle,
+            (None, true, true) => Applied::Active,
+            (None, _, _) => Applied::Working,
         }
     }
 
-    pub fn reported(&self, is_wanted: bool) -> SplitDnsState {
-        match (&self.problem, is_wanted, self.is_active) {
+    /// Of split DNS, which may be off while the forwarder is there for another reason. Then only
+    /// what keeps names from being answered is of interest.
+    pub fn reported(&self, is_split: bool) -> SplitDnsState {
+        match (&self.problem, is_split, self.is_active) {
+            (Some((SplitDnsState::PortInUse, _)), false, _) => SplitDnsState::Off,
             (Some((state, _)), _, _) => *state,
-            (None, false, false) => SplitDnsState::Off,
+            (None, false, _) if self.is_active == self.is_wanted => SplitDnsState::Off,
             (None, true, true) => SplitDnsState::Active,
             (None, _, _) => SplitDnsState::Changing,
         }
@@ -106,10 +119,14 @@ impl super::State {
     pub fn wants_split_dns(&self) -> bool {
         self.plan.dns.matcher.is_some() && !self.stopped
     }
+
+    fn wants_forwarder(&self) -> bool {
+        self.dns.is_wanted && !self.stopped
+    }
 }
 
 impl Shared {
-    /// The only one that turns split DNS on and off, so that the two can't overtake each other.
+    /// The only one that turns the forwarder on and off, so that the two can't overtake each other.
     /// Ends with it turned off, once no path is wanted any more.
     pub(super) async fn manage_dns(self: Arc<Self>) {
         let mut forwarder = None;
@@ -141,7 +158,7 @@ impl Shared {
     }
 
     async fn settle_dns(&self, forwarder: &mut Option<DnsForwarder>) -> Result<(), Problem> {
-        let is_wanted = self.lock().wants_split_dns();
+        let is_wanted = self.lock().wants_forwarder();
         if is_wanted {
             self.turn_dns_on(forwarder).await?;
         } else if self.lock().dns.is_redirecting() {
@@ -283,20 +300,51 @@ mod tests {
     use super::*;
 
     #[test]
-    fn questions_are_redirected_from_the_moment_that_split_dns_is_wanted() {
+    fn questions_are_redirected_from_the_moment_that_the_forwarder_is_wanted() {
         let mut state = State::default();
-        state.redirect_if(false);
-        assert!(!state.is_redirecting());
-        state.redirect_if(true);
+        state.want(false);
+        assert!(!state.is_redirecting() && !state.has_news());
+        state.want(true);
         assert!(state.is_redirecting());
+        assert!(state.has_news() && !state.has_news(), "it is told once");
         assert_eq!(state.reported(true), SplitDnsState::Changing);
 
         // One that runs stays, and it is turned off in its own order.
         let plans = watch::Sender::default();
         state.redirection = Some(Some(plans));
         for is_wanted in [true, false] {
-            state.redirect_if(is_wanted);
+            state.want(is_wanted);
             assert!(matches!(state.redirection, Some(Some(_))));
+        }
+    }
+
+    #[test]
+    fn split_dns_is_off_while_the_forwarder_is_there_for_another_reason() {
+        let mut state = State::default();
+        for (is_wanted, is_active, off, on) in [
+            (false, false, SplitDnsState::Off, SplitDnsState::Changing),
+            (
+                true,
+                false,
+                SplitDnsState::Changing,
+                SplitDnsState::Changing,
+            ),
+            (true, true, SplitDnsState::Off, SplitDnsState::Active),
+            (false, true, SplitDnsState::Changing, SplitDnsState::Active),
+        ] {
+            (state.is_wanted, state.is_active) = (is_wanted, is_active);
+            assert_eq!([state.reported(false), state.reported(true)], [off, on]);
+        }
+        // Names are answered all the same. After any other problem they are not.
+        for (problem, off) in [
+            (SplitDnsState::PortInUse, SplitDnsState::Off),
+            (SplitDnsState::Failed, SplitDnsState::Failed),
+        ] {
+            state.problem = Some((problem, String::new()));
+            assert_eq!(
+                [state.reported(false), state.reported(true)],
+                [off, problem]
+            );
         }
     }
 }

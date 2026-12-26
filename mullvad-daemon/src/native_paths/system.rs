@@ -2,7 +2,7 @@
 //! the WireGuard engine. System DNS is in [`forwarder`].
 
 use super::{
-    split_dns::{dns_plan, dns_redirect},
+    split_dns::{dns_plan, dns_redirect, hides_dns_of_network},
     system_plan::{Mullvad, or_off, system_plan},
 };
 use crate::settings::home_tunnel::into_runtime;
@@ -157,8 +157,8 @@ impl State {
         let mut next = system_plan(revision, &self.plan, link, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
         let asks = dns_plan(&self.plan, &next, connection, &self.networks);
-        let is_wanted = self.wants_split_dns();
-        self.dns.redirect_if(is_wanted);
+        let is_hidden = !self.stopped && hides_dns_of_network(&next, &self.networks);
+        self.dns.want(self.wants_split_dns() || is_hidden);
         if self.dns.is_redirecting() {
             next.dns = Some(dns_redirect(&asks, connection, &self.networks));
         }
@@ -379,7 +379,7 @@ impl Shared {
             applied: (ranges == Applied::Active || ranges == Applied::Idle)
                 .then_some(state.plan.revision),
             ranges,
-            dns: state.dns.applied(state.wants_split_dns()),
+            dns: state.dns.applied(),
             wireguard: state.engine.state(),
         }
     }
@@ -439,9 +439,18 @@ impl Shared {
         state.link = None;
     }
 
+    /// Whether the system has to change. The DNS forwarder's owner is told if that has to.
+    fn decide(&self, state: &mut State) -> bool {
+        let has_changed = state.decide();
+        if state.dns.has_news() {
+            self.dns_wanted.notify_one();
+        }
+        has_changed
+    }
+
     /// Returns whether anything changed.
     fn restrict_to_state(&self, state: &mut State) -> bool {
-        if !state.decide() {
+        if !self.decide(state) {
             return false;
         }
         if let Err(error) = self.system.restrict(&state.system) {
@@ -558,7 +567,7 @@ impl Shared {
                 return Err(replaced());
             }
             state.link = Some(link.clone());
-            state.decide();
+            self.decide(&mut state);
         }
         self.settle().await.map_err(io::Error::other)?;
         let state = self.lock();
