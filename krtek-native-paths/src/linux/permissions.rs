@@ -514,7 +514,7 @@ fn to_dns(chain: Chain, server: IpAddr, conditions: &[Match], action: Action) ->
 }
 
 /// Everything that is in one of the lists.
-fn either<T: Clone + PartialEq>(one: &[T], other: &[T]) -> Vec<T> {
+pub fn either<T: Clone + PartialEq>(one: &[T], other: &[T]) -> Vec<T> {
     let new = other.iter().filter(|value| !one.contains(value));
     one.iter().chain(new).cloned().collect()
 }

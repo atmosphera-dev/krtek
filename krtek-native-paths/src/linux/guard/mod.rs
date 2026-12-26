@@ -313,6 +313,14 @@ impl Programs {
         let mut counts = BTreeMap::new();
         for candidate in candidates {
             let interface = candidate.interface;
+            if self
+                .open
+                .get(&interface)
+                .is_some_and(|open| open.count.is_none())
+            {
+                // It keeps the count of its own until it is closed.
+                continue;
+            }
             let link = candidate.counted.unwrap_or(interface);
             if let Err(error) = self.start_counting(interface, link) {
                 log::warn!(
@@ -412,12 +420,13 @@ impl Programs {
         let count = match connection.count {
             Some(count) => count,
             // The kernel does not notice every change. So at least the devices of the last
-            // connection are not known any more.
+            // connection are not known any more. The count is one of its own, because another
+            // connection may be counted by the same link.
             None => {
-                let link = self.links.get(interface.0)?.unwrap_or(interface.0);
-                let next = self.count(interface).unwrap_or(0) + 1;
-                self.counts.set(link, next)?;
-                next
+                let count = new_count()?;
+                self.links.set(interface.0, interface.0)?;
+                self.counts.set(interface.0, count)?;
+                count
             }
         };
         self.approved.set(interface.0, count)?;
@@ -425,12 +434,8 @@ impl Programs {
         Ok(())
     }
 
-    /// From a number that was never there before, also not in an earlier life of the guard. Otherwise
-    /// an old approval or an old device could fit again.
     fn start_counting(&self, interface: InterfaceIndex, link: InterfaceIndex) -> io::Result<()> {
-        let since_boot = clock_gettime(ClockId::CLOCK_BOOTTIME)?;
-        let first = Duration::from(since_boot).as_nanos() as u64;
-        self.counts.set_new(link.0, first)?;
+        self.counts.set_new(link.0, new_count()?)?;
         self.links.set(interface.0, link.0)?;
         self.dropped.set_new(interface.0, 0)
     }
@@ -568,6 +573,13 @@ fn no_function(name: &str) -> io::Error {
     io::Error::other(format!(
         "it has no function {name} with the expected arguments"
     ))
+}
+
+/// The time since boot: a number that was never there before, also not in an earlier life of the guard.
+/// Otherwise an old approval or an old device could fit again.
+fn new_count() -> io::Result<u64> {
+    let since_boot = clock_gettime(ClockId::CLOCK_BOOTTIME)?;
+    Ok(Duration::from(since_boot).as_nanos() as u64)
 }
 
 /// `SO_NETNS_COOKIE`, since Linux 5.14.

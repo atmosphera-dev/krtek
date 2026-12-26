@@ -273,10 +273,12 @@ impl Worker {
                 return;
             }
         };
-        if let Err(error) = self.firewall.close_ended(&plan) {
-            log::warn!("A local network was not closed: {}", describe(&error));
+        // If that is not certain, everything starts over, which closes them until it is.
+        let closed = self.firewall.close_ended(&plan);
+        if let Err(error) = &closed {
+            log::warn!("A local network can't be checked: {}", describe(error));
         }
-        let result = if self.complete && !self.firewall.is_outdated() {
+        let result = if closed.is_ok() && self.complete && !self.firewall.is_outdated() {
             match self.repair_routing(&plan).await {
                 // From the start, which also blocks when that fails too.
                 Err(error) => {

@@ -375,6 +375,43 @@ fn a_kernel_that_does_not_describe_itself_gets_the_best_effort() {
     });
 }
 
+/// Two virtual LANs of one cable. Opening one does not take the other one away.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn uncounted_networks_on_one_cable_stay_open_beside_each_other() {
+    nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNS).unwrap();
+    sh("mount --make-rprivate / && mount -t tmpfs none /sys/kernel/btf");
+    in_namespace(async |lan, paths| {
+        sh(
+            "ip link add link wire name other type vlan id 6; ip link set other up
+            ip addr add 192.168.8.100/24 dev other",
+        );
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let first = confirmed(&mut networks, None).await;
+        let has_both =
+            |networks: &Option<Networks>| networks.as_ref().is_some_and(|all| all.list.len() == 2);
+        let both = networks.wait_for(has_both).await.unwrap().clone().unwrap();
+        let second = both.list[1].confirmed().unwrap();
+        assert_eq!((first.count, second.count), (None, None));
+        paths.apply(plan(1, Some(first))).await.unwrap();
+        let _ = arriving(&lan);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(arriving(&lan), [3, 3]);
+        let mut with_both = plan(2, Some(first));
+        let local = LocalPath {
+            connection: second,
+            gateway: None,
+        };
+        let range = "192.168.8.0/24".parse().unwrap();
+        with_both.paths.push((range, Path::Local(local)));
+        paths.apply(with_both).await.unwrap();
+        assert_eq!(arriving(&lan), [3, 3]);
+        // Also after the next look at the networks.
+        tokio::time::sleep(Duration::from_secs(11)).await;
+        assert_eq!(arriving(&lan), [3, 3]);
+    });
+}
+
 const IS_TO_BE_KILLED: &str = "KRTEK_TEST_IS_TO_BE_KILLED";
 
 /// The other process of the next test. Does nothing on its own.

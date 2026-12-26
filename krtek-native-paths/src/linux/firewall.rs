@@ -1,8 +1,12 @@
 //! What the firewall permits right now. The one place where it can become more or less.
 
 use super::{
-    Error, HookError, LocalGuard, Result, Status, guard::Guard, local_table::LocalTable,
-    neighbours, networks, nft, permissions::Permissions, reverse_path,
+    Error, HookError, LocalGuard, Result, Status,
+    guard::Guard,
+    local_table::LocalTable,
+    neighbours, networks, nft,
+    permissions::{Permissions, either},
+    reverse_path,
 };
 use crate::{Confirmed, InterfaceIndex, Openings, SystemPlan};
 use ipnetwork::IpNetwork;
@@ -109,10 +113,10 @@ impl Firewall {
             return Err(Error::Superseded);
         }
         let wanted = Permissions::of(plan);
-        let wants_local = !wanted.connections().is_empty();
-        let is_current = |connection: &_| self.is_current(connection);
+        let connections = wanted.connections();
         // What has ended meanwhile is not even tried.
-        let permissions = wanted.only_with(is_current);
+        let ended = self.ended(&connections)?;
+        let permissions = wanted.only_with(|connection| !ended.contains(connection));
         let is_guarded = self.open_in_kernel(&mut state, &permissions)?;
         // Nothing passes before both agree, so this table is the last word.
         self.open_in_mullvad(&mut state, permissions.openings())?;
@@ -120,7 +124,7 @@ impl Firewall {
             state.write_all(permissions.clone())?;
         }
         state.local_guard = match is_guarded {
-            _ if !wants_local => LocalGuard::Closed,
+            _ if connections.is_empty() => LocalGuard::Closed,
             true => LocalGuard::Kernel,
             false => LocalGuard::BestEffort,
         };
@@ -136,38 +140,43 @@ impl Firewall {
         self.close_ended_locked(&mut self.lock(), plan)
     }
 
-    /// Without a count, the kernel is asked what it is connected to now. If it can't say, the network
-    /// is not known, and that opens nothing.
-    fn is_current(&self, connection: &Confirmed) -> bool {
-        match connection.count {
-            Some(_) => self.guard.is_current(connection),
-            None => networks::still_has(connection).unwrap_or_else(|error| {
-                log::warn!("A local network can't be confirmed: {error}");
-                false
-            }),
+    /// Which of these connections are over. Each is asked for once, so that all ranges of one get the
+    /// same answer.
+    ///
+    /// Without a count, the kernel is asked what it is connected to now. If it can't say, that is an
+    /// error, and like after every other one nothing stays open until it works again.
+    fn ended(&self, connections: &[Confirmed]) -> Result<Vec<Confirmed>> {
+        let mut ended = vec![];
+        for connection in connections {
+            let is_current = match connection.count {
+                Some(_) => self.guard.is_current(connection),
+                None => networks::still_has(connection).map_err(Error::Watch)?,
+            };
+            if !is_current {
+                ended.push(*connection);
+            }
         }
+        Ok(ended)
     }
 
     fn close_ended_locked(&self, state: &mut State, plan: &SystemPlan) -> Result<()> {
-        let has_ended = |connection: &_| !self.is_current(connection);
-        let closed = self.close_locked(state, has_ended);
-        if Permissions::of(plan).connections().iter().any(has_ended) {
+        let wanted = Permissions::of(plan).connections();
+        let open = state.permissions.as_ref().map(Permissions::connections);
+        let ended = self.ended(&either(&wanted, &open.unwrap_or_default()))?;
+        let closed = self.close_locked(state, &ended);
+        if wanted.iter().any(|connection| ended.contains(connection)) {
             state.local_guard = LocalGuard::Ended;
         }
         closed
     }
 
     /// Close the local networks of the connections that have ended.
-    fn close_locked(
-        &self,
-        state: &mut State,
-        has_ended: impl Fn(&Confirmed) -> bool,
-    ) -> Result<()> {
+    fn close_locked(&self, state: &mut State, ended: &[Confirmed]) -> Result<()> {
         let now = state.permissions.clone().unwrap_or_default();
-        if !now.connections().iter().any(&has_ended) {
+        if !now.connections().iter().any(|one| ended.contains(one)) {
             return Ok(());
         }
-        let left = now.only_with(|connection| !has_ended(connection));
+        let left = now.only_with(|connection| !ended.contains(connection));
         self.guard.close_all_but(&left.connections());
         let openings = left.openings();
         let table = self.take_away(state, left);
@@ -196,7 +205,7 @@ impl Firewall {
         if networks::still_has(&connection).map_err(Error::Watch)? {
             return Ok(());
         }
-        self.close_locked(&mut state, |one| *one == connection)
+        self.close_locked(&mut state, &[connection])
     }
 
     /// Approve the local networks, before anything lets packets through to where that is asked.
