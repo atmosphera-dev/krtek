@@ -171,6 +171,12 @@ test.describe('Account', () => {
       ).toBeLessThanOrEqual(0);
       await expect(button('Delete')).toBeEnabled();
       expect(await button('Delete').boundingBox()).toEqual(before);
+
+      // The daemon finds out later that the account is gone.
+      await helpers.setAccount('removed');
+      await helpers.waitForTransitions();
+      await expect(problem).toBeVisible();
+      await util.expectRoute(RoutePath.deleteAccountConfirmation);
     });
 
     test('Should ask again after going back', async () => {

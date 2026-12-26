@@ -19,12 +19,13 @@ export function useDeleteAccount() {
   const [problem, setProblem] = React.useState<DeleteAccountProblem>();
 
   // Deleting the account also logs out. The answer decides what comes next then, and a session that
-  // ends for another reason leaves nothing to delete.
+  // ends for another reason leaves nothing to delete. Without an answer the session can end because
+  // the account is gone, and the user has to be able to read that.
   React.useEffect(() => {
-    if (!loggedIn && !deleting) {
+    if (!loggedIn && !deleting && problem !== 'unknown') {
       history.reset(RoutePath.main, { transition: TransitionType.pop });
     }
-  }, [loggedIn, deleting, history]);
+  }, [loggedIn, deleting, problem, history]);
 
   /** Resolves to true once the account is gone. */
   const confirm = React.useCallback(
