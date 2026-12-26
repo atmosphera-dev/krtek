@@ -55,7 +55,17 @@ impl Firewall {
 
     /// Permit only what the current state and `plan` both permit, and block the ranges of both.
     pub fn restrict(&self, plan: &SystemPlan) -> Result<()> {
+        self.restrict_locked(&mut self.lock(), plan)
+    }
+
+    /// The same as a decision of its own, which ends every removal from before.
+    pub fn decide_to_restrict(&self, plan: &SystemPlan) -> Result<()> {
         let mut state = self.lock();
+        state.decide_on(plan.revision);
+        self.restrict_locked(&mut state, plan)
+    }
+
+    fn restrict_locked(&self, state: &mut State, plan: &SystemPlan) -> Result<()> {
         if plan.revision < state.revision {
             // A newer plan has restricted more already.
             return Ok(());
@@ -75,7 +85,7 @@ impl Firewall {
         // Both, whatever happens to the first: each one blocks by itself.
         let table = state.write(restricted);
         let waiting = state.drop_waiting_packets();
-        let mullvad = self.open_in_mullvad(&mut state, openings);
+        let mullvad = self.open_in_mullvad(state, openings);
         if state.outdated {
             self.failed.notify_one();
         }
@@ -104,9 +114,11 @@ impl Firewall {
             return Ok(());
         };
         let openings = permissions.openings();
+        // Mullvad's table may have been reset too. Forgotten first, so that whoever finishes this
+        // after an error sets them again.
+        state.openings = None;
         state.write(permissions)?;
         state.drop_waiting_packets()?;
-        state.openings = None;
         self.open_in_mullvad(&mut state, openings)
     }
 
@@ -118,20 +130,18 @@ impl Firewall {
         self.lock().revision > revision
     }
 
-    /// To be called when the decision is made, before anything is done about it. An older plan
-    /// decides nothing.
-    pub fn decide_on(&self, plan: &SystemPlan) -> Decision {
+    /// Make a decision, and let `queue` hand on the work that follows from it. Both happen under
+    /// one lock, so the work is done in the order of the decisions, whoever makes them.
+    pub fn decide_to_apply<T>(&self, revision: u64, queue: impl FnOnce(Decision) -> T) -> T {
         let mut state = self.lock();
-        if plan.revision >= state.revision {
-            state.decision.0 += 1;
-        }
-        state.decision
+        state.decide_on(revision);
+        queue(state.decision)
     }
 
-    pub fn decide_to_remove(&self) -> Decision {
+    pub fn decide_to_remove<T>(&self, queue: impl FnOnce(Decision) -> T) -> T {
         let mut state = self.lock();
         state.decision.0 += 1;
-        state.decision
+        queue(state.decision)
     }
 
     pub fn is_the_last(&self, decision: Decision) -> bool {
@@ -152,6 +162,13 @@ impl Firewall {
             .map(|now| now.restricted_to(&Permissions::default()));
         let table = blocked.map_or(Ok(()), |blocked| state.write(blocked));
         table.and(mullvad)
+    }
+
+    /// The same for a plan that failed after it had permitted something.
+    pub fn roll_back(&self) -> Result<()> {
+        let closed = self.close();
+        let waiting = self.lock().drop_waiting_packets();
+        closed.and(waiting)
     }
 
     /// Remove the table, unless something else was decided since.
@@ -216,6 +233,13 @@ impl Firewall {
 }
 
 impl State {
+    /// An older plan decides nothing.
+    fn decide_on(&mut self, revision: u64) {
+        if revision >= self.revision {
+            self.decision.0 += 1;
+        }
+    }
+
     fn drop_waiting_packets(&mut self) -> Result<()> {
         neighbours::drop_waiting_packets().map_err(|error| {
             self.outdated = true;

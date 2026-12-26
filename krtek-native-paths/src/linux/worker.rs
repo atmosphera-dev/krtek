@@ -202,7 +202,7 @@ impl Worker {
             Ok(tunnel_ready) => tunnel_ready,
             Err(error) => {
                 // A plan that failed permits nothing until the next try.
-                if let Err(error) = self.firewall.close() {
+                if let Err(error) = self.firewall.roll_back() {
                     log::error!("The private paths stay open: {}", describe(&error));
                 }
                 return Err(error);
@@ -305,12 +305,16 @@ impl Worker {
 
     /// Remove everything, unless something else was decided since.
     async fn clear(&mut self, decision: Decision) -> Result<()> {
+        if !self.firewall.is_the_last(decision) {
+            // A later plan that is kept here already is not affected.
+            if matches!(self.target, Target::Removal(_)) {
+                self.target = Target::Any;
+            }
+            return Err(Error::Superseded);
+        }
         // From here on nothing is put back.
         self.target = Target::Any;
         self.complete = true;
-        if !self.firewall.is_the_last(decision) {
-            return Err(Error::Superseded);
-        }
         let closed = self.firewall.close();
         let cleared = clear_system(&self.routing, || self.firewall.delete(decision)).await;
         let result = closed.and(cleared);

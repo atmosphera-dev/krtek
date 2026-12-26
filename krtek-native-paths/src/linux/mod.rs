@@ -104,8 +104,7 @@ impl NativePaths {
     ///
     /// From here on no older plan is applied, also not one that is being applied right now.
     pub fn restrict(&self, plan: &SystemPlan) -> Result<()> {
-        self.firewall.decide_on(plan);
-        self.firewall.restrict(&plan.canonical())
+        self.firewall.decide_to_restrict(&plan.canonical())
     }
 
     /// Bring the system to `plan`. Blocks come first and openings last. After an error the
@@ -115,31 +114,28 @@ impl NativePaths {
     /// tunnel's interface may come later, go away and come back: once it is up and has its
     /// addresses, the routes follow by themselves.
     pub async fn apply(&self, plan: SystemPlan) -> Result<()> {
-        let decision = self.firewall.decide_on(&plan);
-        self.command(|done| Command::Apply(plan.canonical(), decision, done))
-            .await
+        let plan = plan.canonical();
+        let (done, result) = oneshot::channel();
+        self.firewall
+            .decide_to_apply(plan.revision, |decision| {
+                self.commands.send(Command::Apply(plan, decision, done))
+            })
+            .map_err(|_| Error::Stopped)?;
+        result.await.map_err(|_| Error::Stopped)?
     }
 
     /// Remove everything. The private ranges are then ordinary addresses. After an error it is
     /// tried again, until it works or something is restricted or applied after this call.
     pub async fn clear(&self) -> Result<()> {
-        let decision = self.firewall.decide_to_remove();
-        self.command(|done| Command::Clear(decision, done)).await
+        let (done, result) = oneshot::channel();
+        self.firewall
+            .decide_to_remove(|decision| self.commands.send(Command::Clear(decision, done)))
+            .map_err(|_| Error::Stopped)?;
+        result.await.map_err(|_| Error::Stopped)?
     }
 
     pub fn status(&self) -> watch::Receiver<Status> {
         self.status.clone()
-    }
-
-    async fn command(
-        &self,
-        command: impl FnOnce(oneshot::Sender<Result<()>>) -> Command,
-    ) -> Result<()> {
-        let (done, result) = oneshot::channel();
-        self.commands
-            .send(command(done))
-            .map_err(|_| Error::Stopped)?;
-        result.await.map_err(|_| Error::Stopped)?
     }
 }
 

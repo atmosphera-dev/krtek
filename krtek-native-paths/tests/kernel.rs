@@ -643,3 +643,70 @@ fn clearing_also_ends_a_plan_that_is_on_its_way() {
         assert!(system().contains(TABLE));
     });
 }
+
+/// Two callers at once. Whoever was last decides, and the status and the system say the same.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn callers_on_different_threads_do_not_overtake_each_other() {
+    in_namespace(async || {
+        let before = system();
+        let (paths, _) = native_paths();
+        let paths = Arc::new(paths);
+        for round in 1..=20 {
+            let caller = |clears: bool| {
+                let paths = paths.clone();
+                tokio::task::spawn_blocking(move || {
+                    let result = futures::executor::block_on(async {
+                        match clears {
+                            true => paths.clear().await,
+                            false => paths.apply(plan(round)).await,
+                        }
+                    });
+                    assert!(matches!(result, Ok(()) | Err(Error::Superseded)));
+                })
+            };
+            let (applied, cleared) = tokio::join!(caller(false), caller(true));
+            applied.unwrap();
+            cleared.unwrap();
+            let status = paths.status().borrow().clone();
+            match status {
+                Status::Off => assert_eq!(system(), before, "round {round}"),
+                Status::Applied { revision, .. } => {
+                    assert_eq!(revision, round);
+                    assert!(system().contains(TABLE), "round {round}");
+                    assert!(is_unreachable("192.168.50.20"), "round {round}");
+                }
+                other => panic!("round {round}: {other:?}"),
+            }
+        }
+    });
+}
+
+/// The home tunnel then only has its IPv4 address.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_works_with_ipv6_switched_off() {
+    in_namespace(async || {
+        sh("sysctl -qw net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1");
+        let before = system();
+        let (paths, _) = native_paths();
+        let mut only_ipv4 = plan(1);
+        only_ipv4.tunnel.as_mut().unwrap().addresses.pop();
+        sh(&format!(
+            "ip tuntap add {HOME} mode tun && ip link set {HOME} up"
+        ));
+        sh(&format!("ip addr add 10.50.0.2/32 dev {HOME}"));
+        paths.apply(only_ipv4).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, true));
+        assert!(way("192.168.50.20").contains(&format!("dev {HOME}")));
+        // It may be switched on again at any time.
+        sh("sysctl -qw net.ipv6.conf.all.disable_ipv6=0");
+        sh("ip -6 addr add 2001:db8:1::2/64 dev lan nodad");
+        sh("ip -6 route add default via 2001:db8:1::1 dev lan");
+        assert!(is_unreachable("fd50:0:50::20"));
+        paths.clear().await.unwrap();
+        sh(&format!("ip link del {HOME}"));
+        sh("sysctl -qw net.ipv6.conf.all.disable_ipv6=1");
+        assert_eq!(system(), before);
+    });
+}
