@@ -176,12 +176,15 @@ fn is_bookkeeping(attribute: &RuleAttribute) -> bool {
             | RuleAttribute::FwMask(u32::MAX)
             | RuleAttribute::SuppressPrefixLen(u32::MAX)
             | RuleAttribute::SuppressIfGroup(u32::MAX)
+            // Unknown to this version. A newer kernel may list it with every rule.
+            | RuleAttribute::Other(_)
     )
 }
 
 #[cfg(test)]
 mod test {
     use super::{super::all_rules, *};
+    use netlink_packet_core::DefaultNla;
     use netlink_packet_route::{route::RouteProtocol, rule::RuleAction};
 
     const MULLVAD: u32 = 0x6d6f6c65;
@@ -234,6 +237,16 @@ mod test {
         for rule in all_rules(MULLVAD, MULLVAD) {
             assert!(same_rule(&listed(rule.clone(), 32765), &rule));
         }
+    }
+
+    /// Otherwise a newer kernel would get one more copy with every connection.
+    #[test]
+    fn attributes_from_a_newer_kernel_do_not_hide_a_rule() {
+        let mut found = listed(home(AddressFamily::Inet), 32765);
+        found
+            .attributes
+            .push(RuleAttribute::Other(DefaultNla::new(1000, vec![0; 4])));
+        assert!(same_rule(&found, &home(AddressFamily::Inet)));
     }
 
     #[test]
