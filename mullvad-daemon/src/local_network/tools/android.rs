@@ -1,8 +1,5 @@
-use super::{
-    Kind, PROBE_TIMEOUT, ToolRouteInfo, answer, blocked, bounded_dns_exchange, classify_ping_route,
-    dns_question,
-    physical::{attach_physical_egress, interface_name, observe_local_network, tunnel_dns_route},
-    relay_label, unanswered,
+use super::physical::{
+    attach_physical_egress, interface_name, observe_local_network, tunnel_dns_route,
 };
 use crate::{
     android_dns::AndroidDnsResolver,
@@ -12,6 +9,10 @@ use crate::{
         platform::home_path::{HomeDnsPath, HomeDnsQuery},
         transport::{ExchangeError, Protocol, validate_reply},
     },
+    tools::{
+        PROBE_TIMEOUT, answer, blocked, bounded_dns_exchange, classify_ping_route, dns_question,
+        relay_label, unanswered,
+    },
 };
 use hickory_proto::{op::Message, rr::Name};
 use krtek_private_paths::tools::{
@@ -19,7 +20,8 @@ use krtek_private_paths::tools::{
     question_lane, through_mullvad, wireguard_block_reason, wireguard_range,
 };
 use mullvad_management_interface::types::{
-    DnsCheckAnswer, DnsCheckResponse, dns_check_answer::Outcome,
+    DnsCheckAnswer, DnsCheckResponse, ToolRouteInfo, dns_check_answer::Outcome,
+    tool_route_info::Kind,
 };
 use mullvad_types::{
     settings::local_network_access::{LocalNetworkAccess, eligibility::NetworkObservation},

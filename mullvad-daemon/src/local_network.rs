@@ -19,6 +19,8 @@ use tokio::sync::watch;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 pub(crate) mod home;
 pub(crate) mod observation;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod tools;
 
 #[cfg(any(target_os = "android", test))]
 fn ensure_home_worker(

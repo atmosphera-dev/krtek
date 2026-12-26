@@ -24,11 +24,6 @@ use std::{
     time::Duration,
 };
 
-#[cfg(target_os = "android")]
-mod android;
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
-mod physical;
-
 pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 fn block_reason(reason: Reason) -> BlockReason {
