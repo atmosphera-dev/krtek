@@ -43,9 +43,18 @@ impl Permission {
 
 impl SendPermission for Permission {
     fn with_live<T>(&self, apply: impl FnOnce() -> T) -> Option<T> {
-        let unchanged = |mullvad: &watch::Receiver<_>| matches!(mullvad.has_changed(), Ok(false));
         self.network
-            .with_current(|| self.mullvad.as_ref().is_none_or(unchanged).then(apply))
+            .with_current(|| {
+                // Held while sending: whoever withdraws Mullvad's tunnel waits for this packet, and
+                // no other follows it.
+                let mullvad = self.mullvad.as_ref().map(|mullvad| mullvad.borrow());
+                let withdrawn = mullvad.as_ref().is_some_and(watch::Ref::has_changed);
+                let ended = self
+                    .mullvad
+                    .as_ref()
+                    .is_some_and(|mullvad| mullvad.has_changed().is_err());
+                (!withdrawn && !ended).then(apply)
+            })
             .flatten()
     }
 }

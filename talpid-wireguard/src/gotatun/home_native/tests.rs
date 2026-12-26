@@ -123,6 +123,48 @@ async fn the_engine_stops_when_nobody_can_tell_it_about_mullvad_any_more() {
     home.worker = None;
 }
 
+/// Mullvad's rules go after the withdrawal. So it has to wait for a packet that is being sent.
+#[test]
+fn nothing_is_sent_after_mullvads_tunnel_is_withdrawn() {
+    use std::{sync::mpsc, thread};
+    let networks = HomeNetworkFeed::default();
+    networks.publish(
+        1,
+        Some(HomeNetworkObservation {
+            handle: 1,
+            transport: 0,
+            addresses: vec![],
+        }),
+    );
+    let network = networks.subscribe().borrow().clone().unwrap();
+    let (connected, changes) = watch::channel(Some(mullvad()));
+    let permission = Permission::new(network, Some(changes));
+    let (sending, is_sending) = mpsc::channel();
+    let (finish, finished) = mpsc::channel::<()>();
+    let (withdrawn, is_withdrawn) = mpsc::channel();
+    thread::scope(|scope| {
+        let permission = &permission;
+        scope.spawn(move || {
+            let sent = permission.with_live(|| {
+                sending.send(()).unwrap();
+                finished.recv().unwrap();
+            });
+            assert!(sent.is_some());
+        });
+        is_sending.recv().unwrap();
+        let connected = &connected;
+        scope.spawn(move || {
+            connected.send_replace(None);
+            withdrawn.send(()).unwrap();
+        });
+        let early = is_withdrawn.recv_timeout(Duration::from_millis(100));
+        finish.send(()).unwrap();
+        assert!(early.is_err(), "withdrawn while a packet was being sent");
+        is_withdrawn.recv().unwrap();
+    });
+    assert!(permission.with_live(|| ()).is_none());
+}
+
 #[tokio::test]
 async fn a_failed_lookup_is_reported_and_tried_again() {
     let system = Arc::new(NoSystem::default());
