@@ -791,11 +791,12 @@ tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or 
 without blocking other changes.
 
 The input can also be a `vpn://` link from Amnezia, for AmneziaWG or WireGuard. A link
-only gives the daemon the text of a client configuration, and the DNS servers and MTU
-that the text leaves open; the same parser reads it. Links are unpacked within fixed
-limits. A link that carries access to a server or a subscription is refused, and its
-secrets are never read. The preview answers with a draft or with a reason, which names a
-setting at most and never holds anything from the input.
+only gives the daemon the text of a client configuration, an MTU for a text that has
+none, and the DNS servers for Amnezia's two placeholders in a DNS line; the same parser
+reads it. Links are unpacked within fixed limits. A link that carries access to a server
+or a subscription is refused. Its secrets are skipped in the unpacked input, never copied
+out of it, and wiped with it. The preview answers with a draft or with a reason, which
+names a setting at most and never holds anything from the input.
 
 Amnezia shows a link as a series of QR codes. The Android app collects their parts in
 memory, in any order, and only gives the daemon the whole link. The parts are wiped when

@@ -186,12 +186,77 @@ class AmneziaWgPeerTest(unittest.TestCase):
 
     def test_nested_tunnel_sends_only_between_the_markers(self):
         settings = CASES["10"]
-        up, down = (client(text, FLOOD, marker=True) for text in (b"carrier connected", b"carrier dropped"))
+        port, up, down = (client(text, FLOOD, marker=True) for text in
+                          (b"carrier port 5", b"carrier connected", b"carrier dropped"))
         wire = prelude(settings) + [server(packet("response", settings)), server(packet("data", settings))]
-        peer.check("10", [up, *wire, down], KEY)
-        self.refuses("10", [*wire, up, down], "before the carrier")
-        self.refuses("10", [up, *wire, down, client(packet("data", settings))], "after the carrier")
-        self.refuses("10", [up, *wire], "markers")
+        peer.check("10", [port, up, *wire, down], KEY)
+        self.refuses("10", [port, *wire, up, down], "before the carrier")
+        self.refuses("10", [port, up, *wire, down, client(packet("data", settings))], "after the carrier")
+        self.refuses("10", [port, up, *wire], "markers")
+        self.refuses("10", [up, *wire, down], "port of the Mullvad carrier")
+        self.refuses("10", [port, up, *wire, client(packet("data", settings), 6), down],
+                     "1 packets left outside")
+
+    def test_imported_nested_tunnel_needs_all_echoes_inside_the_carrier(self):
+        port, up, down = (client(text, FLOOD, marker=True) for text in
+                          (b"carrier port 5", b"carrier connected", b"carrier dropped"))
+        wire = tunnel("17", 1380)
+        peer.check("17", [port, up, *wire, down], KEY)
+        self.refuses("17", [port, up, *tunnel("17", 1379), down], "largest IP packet")
+        self.refuses("17", [port, up, *wire[:-6], *wire[-2:], down], "1000 data packets")
+        self.refuses("17", [port, up, *wire, down, client(wire[-2].payload)], "after the carrier")
+        self.refuses("17", [port, up, *wire, replace(wire[-2], port=6), down], "outside")
+
+    def test_counts_what_leaves_after_each_stop(self):
+        def mark(text):
+            return client(text, FLOOD, marker=True)
+
+        data = client(b"data")
+        on, off, stopped, end = map(mark, (b"tunnel on", b"tunnel off", b"tunnel stopped",
+                                           b"end of the stops"))
+        start = [mark(b"carrier port 5")]
+        stop = [on, *[data] * 64, server(b"data"), off, server(b"data"), stopped]
+        for case in peer.STOP_CASES:
+            good = peer.check(case, start + stop * 200 + [end], KEY)
+            self.assertEqual(good, "stops=200 sent=12800 late=0")
+            late = [on, *[data] * 64, off, data, data, stopped, data]
+            self.refuses(case, start + stop * 198 + late * 2 + [end],
+                         "6 packets left after the tunnel was off, in 2 of 200 stops, at most 3; 2 of")
+            self.refuses(case, start + stop * 199 + [end], "expected 200 stops, not 199")
+            self.refuses(case, start + stop * 200, "expected 200 stops")
+            self.refuses(case, start + stop * 199 + [on, data, off, stopped, end], "idle")
+            self.refuses(case, start + [data] + stop * 200 + [end], "state was carrier port 5")
+            self.refuses(case, start + stop * 200 + [client(b"data", 6), end], "outside")
+
+    def test_bursts_have_numbered_packets_and_are_sent_once(self):
+        text = b"BURST" + struct.pack(">IHHH", 70000, 4, 5, 1200)
+        packets = peer.burst(text)
+        self.assertEqual([len(p) for p in packets], [4, 5, 1200])
+        self.assertEqual([int.from_bytes(p[:4], "big") for p in packets], [70000, 70001, 70002])
+        answered = set()
+        self.assertEqual(peer.special_replies(text, answered), packets)
+        self.assertEqual(peer.special_replies(text, answered), [])
+        self.assertIsNone(peer.special_replies(b"echo 1", answered))
+
+    def test_finds_the_client_in_the_state_of_the_server(self):
+        state = "listen_port=51820\npublic_key=02\nendpoint=10.77.20.1:40123\nerrno=0\n\n"
+        self.assertEqual(peer.client_endpoint(state), ("10.77.20.1", 40123))
+
+    def test_lookalikes_need_enough_ambiguous_packets_and_damaged_handshakes(self):
+        for case in peer.LOOK_ALIKE_CASES:
+            settings = CASES[case]
+            plain = server(packet("data", settings))
+            similar = server(packet("response", settings))
+            damaged = bytearray(packet("response", settings))
+            start = settings.s[1] + peer.DAMAGE_OFFSET
+            damaged[start:start + len(peer.DAMAGE)] = peer.DAMAGE
+            damaged = server(bytes(damaged))
+            wire = [plain] * 8000 + [similar] * 2000
+            peer.check(case, [*wire, damaged, plain], KEY)
+            self.refuses(case, [*wire, plain], "no damaged handshake")
+            self.refuses(case, [*wire, damaged], "nothing after")
+            self.refuses(case, [*wire[1:], damaged, plain], "10000 data packets")
+            self.refuses(case, [plain] * 10000 + [damaged, plain], "look like another kind")
 
 
 if __name__ == "__main__":
