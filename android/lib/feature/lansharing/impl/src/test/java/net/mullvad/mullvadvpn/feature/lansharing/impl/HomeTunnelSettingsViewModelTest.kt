@@ -583,9 +583,9 @@ class HomeTunnelSettingsViewModelTest {
             val cancelled = begin(HomeImportMode.Scan)
             action(HomeTunnelAction.CancelImport(cancelled))
             val active = begin(HomeImportMode.Scan)
-            action(HomeTunnelAction.PreviewText(cancelled, checkNotNull(decoded)))
+            action(HomeTunnelAction.ScannedCode(cancelled, checkNotNull(decoded)))
             assertNull(importEditor().preview)
-            action(HomeTunnelAction.PreviewText(active, checkNotNull(decoded)))
+            action(HomeTunnelAction.ScannedCode(active, checkNotNull(decoded)))
             runCurrent()
             assertEquals(preview, importEditor().preview)
             action(HomeTunnelAction.CancelImport(active))
@@ -594,6 +594,96 @@ class HomeTunnelSettingsViewModelTest {
             coVerify(exactly = 1) { repository.previewHomeImport(text) }
             coVerify(exactly = 1) { repository.cancelHomeImport(preview.draft) }
             coVerify(exactly = 0) { repository.confirmHomeImport(any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `should collect a series of QR codes and review its link`() = runTest {
+        val other = amneziaSeries(payload(3000, seed = 1))
+        val payload = payload(1500, seed = 2)
+        val codes = amneziaSeries(payload)
+        val received = CompletableDeferred<Either<HomeImportError, HomeImportPreview>>()
+        coEvery { repository.previewHomeImport(any<String>()) } coAnswers { received.await() }
+        viewModel.uiState.test {
+            awaitItem()
+            val before = saved.keys()
+            val request = begin(HomeImportMode.Scan)
+            val texts = mutableListOf(importEditor().englishScanText())
+            for (code in listOf(other[0], other[0], other[2], codes[1], codes[1], codes[0])) {
+                coVerify(exactly = 0) { repository.previewHomeImport(any<String>()) }
+                action(HomeTunnelAction.ScannedCode(request, code))
+                runCurrent()
+                texts += importEditor().englishScanText()
+            }
+            assertEquals(
+                listOf(
+                    "Point the camera at a WireGuard or Amnezia QR code.",
+                    "Scanned 1 of 4. Hold still for the next code.",
+                    "Scanned 1 of 4. Hold still for the next code.",
+                    "Scanned 2 of 4. Hold still for the next code.",
+                    "This is a different link. Scanned 1 of 2. Hold still for the next code.",
+                    "This is a different link. Scanned 1 of 2. Hold still for the next code.",
+                    "Scanned 2 of 2. Reading configuration...",
+                ),
+                texts,
+            )
+            // The camera may deliver once more before it stops.
+            action(HomeTunnelAction.ScannedCode(request, codes[0]))
+            received.complete(preview.right())
+            runCurrent()
+            assertEquals(preview, importEditor().preview)
+            assertEquals(before, saved.keys())
+            coVerify(exactly = 1) { repository.previewHomeImport(vpnLink(payload)) }
+            coVerify(exactly = 1) { repository.previewHomeImport(any<String>()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `should stop at a damaged QR code and forget the series when leaving`() = runTest {
+        val codes = amneziaSeries(payload(1500))
+        val damaged = codes[1].dropLast(4)
+        viewModel.uiState.test {
+            awaitItem()
+            val first = begin(HomeImportMode.Scan)
+            action(HomeTunnelAction.ScannedCode(first, codes[0]))
+            action(HomeTunnelAction.ScannedCode(first, damaged))
+            action(HomeTunnelAction.ScannedCode(first, codes[1]))
+            runCurrent()
+            assertEquals(HomeImportError.LinkDamaged, importEditor().failure)
+            assertNull(importEditor().scan)
+            action(HomeTunnelAction.CancelImport(first))
+
+            val second = begin(HomeImportMode.Scan)
+            action(HomeTunnelAction.ScannedCode(second, codes[0]))
+            action(HomeTunnelAction.CancelImport(second))
+            val third = begin(HomeImportMode.Scan)
+            action(HomeTunnelAction.ScannedCode(third, codes[1]))
+            runCurrent()
+            assertEquals(HomeScanProgress(1, 2), importEditor().scan)
+            coVerify(exactly = 0) { repository.previewHomeImport(any<String>()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `should import a single QR code at once in the middle of a series`() = runTest {
+        val received = CompletableDeferred<Either<HomeImportError, HomeImportPreview>>()
+        coEvery { repository.previewHomeImport("fixture") } coAnswers { received.await() }
+        viewModel.uiState.test {
+            awaitItem()
+            val request = begin(HomeImportMode.Scan)
+            action(HomeTunnelAction.ScannedCode(request, amneziaSeries(payload(1500))[0]))
+            action(HomeTunnelAction.ScannedCode(request, "fixture"))
+            runCurrent()
+            assertEquals("Reading configuration...", importEditor().englishScanText())
+            received.complete(HomeImportError.InvalidInput.left())
+            runCurrent()
+            assertEquals(HomeImportError.InvalidInput, importEditor().failure)
+            action(HomeTunnelAction.ScannedCode(request, "fixture"))
+            runCurrent()
+            coVerify(exactly = 1) { repository.previewHomeImport("fixture") }
             cancelAndIgnoreRemainingEvents()
         }
     }

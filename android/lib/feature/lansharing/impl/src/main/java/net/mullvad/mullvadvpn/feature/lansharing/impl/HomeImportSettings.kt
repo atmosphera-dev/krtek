@@ -29,21 +29,29 @@ internal class HomeImportSettings(
 ) {
     private var previewJob: Job? = null
     private var confirmation: PendingConfirmation? = null
+    private val scan =
+        HomeImportScan(editor) { input, text ->
+            preview(input.requestId, HomeImportMode.Scan) { repository.previewHomeImport(text) }
+        }
 
     private data class PendingConfirmation(val draft: HomeImportDraft, val job: Job)
 
     fun handle(action: HomeTunnelAction.Import) {
         when (action) {
             is HomeTunnelAction.PreviewText ->
-                preview(action.requestId, setOf(HomeImportMode.Paste, HomeImportMode.Scan)) {
+                preview(action.requestId, HomeImportMode.Paste) {
                     repository.previewHomeImport(action.text)
                 }
+            is HomeTunnelAction.ScannedCode ->
+                currentImport(action.requestId)
+                    ?.takeUnless { saving.value }
+                    ?.let { scan.read(it, action.text) }
             is HomeTunnelAction.PreviewDocument ->
-                preview(action.requestId, setOf(HomeImportMode.Document)) {
+                preview(action.requestId, HomeImportMode.Document) {
                     repository.previewHomeImport(action.open)
                 }
             is HomeTunnelAction.PreviewManual ->
-                preview(action.requestId, setOf(HomeImportMode.Manual)) {
+                preview(action.requestId, HomeImportMode.Manual) {
                     repository.previewHomeImport(action.source)
                 }
             is HomeTunnelAction.ConfirmImport -> confirm(action.requestId)
@@ -54,17 +62,18 @@ internal class HomeImportSettings(
     }
 
     fun begin(mode: HomeImportMode) {
+        scan.clear()
         editor.value = HomeTunnelEditor.Import(UUID.randomUUID(), mode)
         error.value = null
     }
 
     private fun preview(
         requestId: UUID,
-        modes: Set<HomeImportMode>,
+        mode: HomeImportMode,
         request: suspend () -> Either<HomeImportError, HomeImportPreview>,
     ) {
         val input = currentImport(requestId) ?: return
-        if (input.mode !in modes || input.preview != null || input.previewLoading || saving.value) {
+        if (input.mode != mode || input.preview != null || input.previewLoading || saving.value) {
             return
         }
         // Both completions descend from the same clean attempt, never the previous failure.
@@ -190,6 +199,7 @@ internal class HomeImportSettings(
     }
 
     fun clear() {
+        scan.clear()
         val pending = previewJob
         previewJob = null
         pending?.cancel()

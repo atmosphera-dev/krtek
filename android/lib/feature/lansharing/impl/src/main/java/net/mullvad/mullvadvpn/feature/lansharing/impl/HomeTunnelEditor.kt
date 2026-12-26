@@ -24,6 +24,7 @@ sealed interface HomeTunnelEditor {
         val preview: HomeImportPreview? = null,
         val routedPrefixes: List<String> = emptyList(),
         val failure: HomeImportError? = null,
+        val scan: HomeScanProgress? = null,
         val useSplitDns: Boolean = false,
         val splitDns: SplitDnsDraft? = null,
     ) : HomeTunnelEditor {
@@ -32,6 +33,10 @@ sealed interface HomeTunnelEditor {
                 preview != null &&
                     failure != HomeImportError.PreviewExpired &&
                     failure != HomeImportError.PolicyChanged
+
+        val canScan: Boolean
+            get() =
+                mode == HomeImportMode.Scan && preview == null && !previewLoading && failure == null
 
         override fun toString() = "HomeTunnelEditor.Import(mode=$mode, failure=$failure)"
     }
@@ -58,6 +63,9 @@ sealed interface HomeTunnelEditor {
                     draft.conditions != expected.homeTunnels.single().conditions
     }
 }
+
+/** How much of a series of QR codes is read. The parts themselves never go into any state. */
+data class HomeScanProgress(val read: Int, val total: Int, val differentLink: Boolean = false)
 
 sealed interface HomeTunnelAction {
     sealed interface Import : HomeTunnelAction
@@ -98,6 +106,8 @@ sealed interface HomeTunnelAction {
     data class BeginImport(val mode: HomeImportMode) : HomeTunnelAction
 
     class PreviewText(val requestId: UUID, val text: String) : Import
+
+    class ScannedCode(val requestId: UUID, val text: String) : Import
 
     class PreviewDocument(val requestId: UUID, val open: () -> InputStream?) : Import
 

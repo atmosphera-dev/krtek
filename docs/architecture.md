@@ -698,6 +698,10 @@ limits. A link that carries access to a server or a subscription is refused, and
 secrets are never read. The preview answers with a draft or with a reason, which names a
 setting at most and never holds anything from the input.
 
+Amnezia shows a link as a series of QR codes. The Android app collects their parts in
+memory, in any order, and only gives the daemon the whole link. The parts are wiped when
+the link is complete and when the user leaves the page.
+
 Conditional Home compares the current selected non-VPN network's assigned IPv4
 addresses and the permission-scoped Wi-Fi identity for that exact handle. A
 condition pause retires the carrier without changing saved enable intent or the

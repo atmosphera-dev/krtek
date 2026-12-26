@@ -277,6 +277,7 @@ internal fun HomeImportPicker(
                 IconListItem(
                     modifier = Modifier.fillMaxWidth(),
                     title = stringResource(label),
+                    singeLine = false,
                     leadingIcon = icon,
                     position = Position.Middle,
                     leadingIconTint = MaterialTheme.colorScheme.positive,
