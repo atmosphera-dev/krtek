@@ -2581,6 +2581,8 @@ export class HomeImportPreview extends jspb.Message {
     getIgnoredList(): Array<HomeImportPreview.IgnoredDirective>;
     setIgnoredList(value: Array<HomeImportPreview.IgnoredDirective>): HomeImportPreview;
     addIgnored(value?: HomeImportPreview.IgnoredDirective, index?: number): HomeImportPreview.IgnoredDirective;
+    getAmneziaWg(): boolean;
+    setAmneziaWg(value: boolean): HomeImportPreview;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): HomeImportPreview.AsObject;
@@ -2605,6 +2607,7 @@ export namespace HomeImportPreview {
         dnsServersList: Array<string>,
         dnsSearchList: Array<string>,
         ignoredList: Array<HomeImportPreview.IgnoredDirective.AsObject>,
+        amneziaWg: boolean,
     }
 
 

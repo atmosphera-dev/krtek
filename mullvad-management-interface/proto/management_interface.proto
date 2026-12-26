@@ -777,6 +777,8 @@ message HomeImportPreview {
   repeated string dns_servers = 9;
   repeated string dns_search = 10;
   repeated IgnoredDirective ignored = 11;
+  // Whether the tunnel uses AmneziaWG instead of plain WireGuard.
+  bool amnezia_wg = 12;
 }
 
 message HomeImportResult {

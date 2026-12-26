@@ -88,6 +88,7 @@ class HomeTunnelSettingsViewModelTest {
                     listOf("10.0.0.1"),
                     emptyList(),
                 ),
+            amneziaWg = false,
             ignored = emptyList(),
         )
     private val settings = MutableStateFlow<Settings?>(null)

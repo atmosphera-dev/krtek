@@ -127,6 +127,7 @@ private fun HomeTunnelControls(
     conditions()
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
         ListGroup {
+            HomeProtocolDetails(amneziaWg = profile.amnezia != null)
             HomeDetails(CommonR.string.home_tunnel_routed_ranges, profile.routedPrefixes)
             NavigationListItem(
                 title = stringResource(R.string.split_dns_title),

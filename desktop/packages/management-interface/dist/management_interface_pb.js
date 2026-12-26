@@ -20650,7 +20650,8 @@ proto.mullvad_daemon.management_interface.HomeImportPreview.toObject = function(
     dnsServersList: (f = jspb.Message.getRepeatedField(msg, 9)) == null ? undefined : f,
     dnsSearchList: (f = jspb.Message.getRepeatedField(msg, 10)) == null ? undefined : f,
     ignoredList: jspb.Message.toObjectList(msg.getIgnoredList(),
-    proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.toObject, includeInstance)
+    proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.toObject, includeInstance),
+    amneziaWg: jspb.Message.getBooleanFieldWithDefault(msg, 12, false)
   };
 
   if (includeInstance) {
@@ -20732,6 +20733,10 @@ proto.mullvad_daemon.management_interface.HomeImportPreview.deserializeBinaryFro
       var value = new proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective;
       reader.readMessage(value,proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.deserializeBinaryFromReader);
       msg.addIgnored(value);
+      break;
+    case 12:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setAmneziaWg(value);
       break;
     default:
       reader.skipField();
@@ -20839,6 +20844,13 @@ proto.mullvad_daemon.management_interface.HomeImportPreview.serializeBinaryToWri
       11,
       f,
       proto.mullvad_daemon.management_interface.HomeImportPreview.IgnoredDirective.serializeBinaryToWriter
+    );
+  }
+  f = message.getAmneziaWg();
+  if (f) {
+    writer.writeBool(
+      12,
+      f
     );
   }
 };
@@ -21399,6 +21411,24 @@ proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.addIgnored
  */
 proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.clearIgnoredList = function() {
   return this.setIgnoredList([]);
+};
+
+
+/**
+ * optional bool amnezia_wg = 12;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.getAmneziaWg = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 12, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.HomeImportPreview} returns this
+ */
+proto.mullvad_daemon.management_interface.HomeImportPreview.prototype.setAmneziaWg = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 12, value);
 };
 
 

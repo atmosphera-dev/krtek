@@ -126,6 +126,7 @@ impl From<Preview> for types::HomeImportPreview {
                 .map(ToString::to_string)
                 .collect(),
             dns_search: preview.dns_search,
+            amnezia_wg: profile.amnezia.is_some(),
             ignored: preview
                 .ignored
                 .into_iter()
@@ -193,6 +194,26 @@ mod tests {
             Some(types::home_import_result::Result::Draft(draft))
                 if draft.endpoint_host == "example.test"
         ));
+    }
+
+    #[test]
+    fn the_preview_names_the_protocol_of_the_tunnel() {
+        let private = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+        let public = "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=";
+        let preview = |parameters: &str| {
+            let config = format!(
+                "[Interface]\nPrivateKey = {private}\nAddress = 10.0.0.2/24\n{parameters}\
+                 [Peer]\nPublicKey = {public}\nAllowedIPs = 192.0.2.0/24\nEndpoint = example.test:51820\n",
+            );
+            let draft = home_import::text(config.as_bytes()).expect("valid configuration");
+            let preview = home_import::Imports::default()
+                .preview(draft, &Default::default())
+                .expect("preview for valid configuration");
+            types::HomeImportPreview::from(preview)
+        };
+        assert!(!preview("").amnezia_wg);
+        assert!(!preview("S1 = 0\n").amnezia_wg);
+        assert!(preview("Jc = 4\nJmin = 40\nJmax = 70\n").amnezia_wg);
     }
 
     #[test]

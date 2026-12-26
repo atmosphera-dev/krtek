@@ -24,7 +24,8 @@ class HomeImportModelTest {
                 emptyList(),
                 HomeImportPreview.Peer(emptyList(), "example.test", 1, null),
                 HomeImportPreview.Network(emptyList(), null, emptyList(), emptyList()),
-                emptyList(),
+                amneziaWg = false,
+                ignored = emptyList(),
             )
         val display =
             listOf(

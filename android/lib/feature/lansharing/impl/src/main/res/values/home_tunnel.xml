@@ -45,6 +45,8 @@
     <string name="home_tunnel_reading">Reading configuration...</string>
     <string name="home_tunnel_review_action">Review configuration</string>
     <string name="home_tunnel_review">Import WireGuard</string>
+    <string name="home_tunnel_protocol">Protocol</string>
+    <string name="home_tunnel_protocol_amneziawg" translatable="false">AmneziaWG</string>
     <string name="home_tunnel_endpoint">Peer endpoint</string>
     <string name="home_tunnel_addresses">Tunnel addresses</string>
     <string name="home_tunnel_keys_hidden">Keys are hidden.</string>

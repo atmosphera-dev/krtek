@@ -50,6 +50,7 @@ data class HomeImportPreview(
     val routedPrefixes: List<String>,
     val peer: Peer,
     val network: Network,
+    val amneziaWg: Boolean,
     val ignored: List<IgnoredDirective>,
 ) {
     data class Peer(
