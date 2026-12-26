@@ -410,7 +410,7 @@ class Krtek:
     def in_step(self):
         """Whether Krtek's rule is first and its openings are in Mullvad's current table."""
         ordered = all(first(sh(f"ip {family} rule show").splitlines()) for family in ("-4", "-6"))
-        table = sh("nft list table inet mullvad", check=False)
+        table = sh("nft list table inet krtek", check=False)
         opened = not table or self.openings != "rules" or 'comment "krtek' in table
         return ordered, opened
 
@@ -493,7 +493,7 @@ class Krtek:
 
 def insert_openings(rules):
     """Insert at the top, so ahead of Mullvad's DNS block. Does nothing without its table."""
-    listing = sh("nft -a list table inet mullvad", check=False)
+    listing = sh("nft -a list table inet krtek", check=False)
     if not listing:
         return
     stale, chain = [], None
@@ -502,9 +502,9 @@ def insert_openings(rules):
         if words[:1] == ["chain"]:
             chain = words[1]
         elif 'comment "krtek' in line:
-            stale.append(f"delete rule inet mullvad {chain} handle {words[-1]}")
+            stale.append(f"delete rule inet krtek {chain} handle {words[-1]}")
     fresh = [
-        f'insert rule inet mullvad {rule.split(" ", 1)[0]} {rule.split(" ", 1)[1]} accept comment "krtek {name}"'
+        f'insert rule inet krtek {rule.split(" ", 1)[0]} {rule.split(" ", 1)[1]} accept comment "krtek {name}"'
         for name, rule in rules.items()
     ]
     sh("nft -f -", stdin="\n".join(stale + fresh) + "\n")

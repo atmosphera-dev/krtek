@@ -148,7 +148,7 @@ def userspace_daemon_killed(report):
         gone = not sh(f"ip -br link show {MULLVAD_IFACE}", check=False)
         if not table:
             # What a daemon that starts again without a wish to connect does first.
-            sh("nft delete table inet mullvad")
+            sh("nft delete table inet krtek")
         client, web_client = home.finish(), web.finish()
         outer, inner, plain = carriers(since)["pp-lan1"], leaks(home.since), plain_web(since)
         name = f"GotaTun-based Mullvad killed, its table {'left' if table else 'removed'}, guard {'on' if guard else 'off'}"
@@ -165,7 +165,7 @@ def userspace_daemon_killed(report):
                           not plain and web_client["echoes"] > 50, plain_web_on_lan=plain, client=web_client)
         krtek.down()
         mullvad.stop()
-        sh("nft delete table inet mullvad", check=False)
+        sh("nft delete table inet krtek", check=False)
 
 
 def restarted_daemon(report):

@@ -60,7 +60,7 @@ def mullvad_state(table):
 
 
 def mullvad_table():
-    return sh("nft list table inet mullvad", check=False)
+    return sh("nft list table inet krtek", check=False)
 
 
 def plan(krtek, state):

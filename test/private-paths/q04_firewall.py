@@ -15,7 +15,7 @@ HOMES = (net.HOME_DEVICE4, net.HOME_DEVICE6)
 
 def mullvad_table():
     """Mullvad's table without what changes between two identical runs."""
-    text = sh("nft -s list table inet mullvad", check=False)
+    text = sh("nft -s list table inet krtek", check=False)
     return re.sub(r"[io]if \S+", "if", text)
 
 
@@ -106,7 +106,7 @@ def missing_interface(report):
     """An opening for an interface that does not exist at that moment."""
     answers = {}
     for match in ("oif", "oifname"):
-        answers[match] = sh(f"nft --check add rule inet mullvad output {match} absent0 accept 2>&1", check=False) or "accepted"
+        answers[match] = sh(f"nft --check add rule inet krtek output {match} absent0 accept 2>&1", check=False) or "accepted"
     report.note("a rule for a missing interface, by index and by name", **answers)
     report.expect("matching by name does not need the interface to exist", answers["oifname"] == "accepted")
 

@@ -222,8 +222,8 @@ def exempt_management():
             meta l4proto {{ tcp, udp }} th dport {{ 5353, 5355 }} counter name multicast_names drop
             udp dport 67 accept comment "address renewal"
             ip daddr 224.0.0.0/4 counter name multicast drop
-            ip daddr != {subnet} counter name elsewhere drop
-            ip6 daddr != {{ fe80::/10, ff00::/8 }} counter name elsewhere drop
+            ip daddr != {subnet} log prefix "pp-elsewhere " flags skuid counter name elsewhere drop
+            ip6 daddr != {{ fe80::/10, ff00::/8 }} log prefix "pp-elsewhere " flags skuid counter name elsewhere drop
           }}
         }}""",
     )
@@ -356,7 +356,7 @@ def remove_leftovers():
         uuid, name = line.split(":", 1)
         if name.startswith("pp-") or name in ("krtek-dns", "mullvad-dns"):
             sh(f"nmcli connection delete uuid {uuid}", check=False)
-    for table in ("inet krtek-private", "netdev krtek", "inet mullvad"):
+    for table in ("inet krtek-private", "netdev krtek", "inet krtek"):
         sh(f"nft delete table {table}", check=False)
     for family in ("-4", "-6"):
         for line in sh(f"ip {family} rule show", check=False).splitlines():
