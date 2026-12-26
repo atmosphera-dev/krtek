@@ -51,6 +51,9 @@ pub struct Shared {
     /// Another tunnel is wanted, or none.
     wanted: Notify,
     engine_changed: Arc<Notify>,
+    /// Held by the one that brings the system to the state. Two at a time would replace each
+    /// other's work without end.
+    settling: tokio::sync::Mutex<()>,
     status: watch::Sender<ImplementationStatus>,
 }
 
@@ -152,6 +155,7 @@ impl LinuxPaths {
             mullvad: watch::Sender::default(),
             wanted: Notify::new(),
             engine_changed: Arc::default(),
+            settling: tokio::sync::Mutex::default(),
             status: watch::Sender::default(),
         });
         Ok(Self {
@@ -324,6 +328,7 @@ impl Shared {
 
     /// Bring the system to the latest state, also if that changes meanwhile.
     async fn settle(&self) -> Result<(), Error> {
+        let _only_one = self.settling.lock().await;
         loop {
             let plan = self.lock().system.clone();
             let revision = plan.revision;
