@@ -1814,7 +1814,7 @@ fn map_daemon_error(error: crate::Error) -> Status {
         DaemonError::AlreadyLoggedIn => Status::already_exists(error.to_string()),
         DaemonError::LoginError(error) => map_device_error(&error),
         DaemonError::LogoutError(error) => map_device_error(&error),
-        DaemonError::DeleteAccountError(error) => map_device_error(&error),
+        DaemonError::DeleteAccountError(error) => map_deletion_error(&error),
         DaemonError::KeyRotationError(error) => map_device_error(&error),
         DaemonError::ListDevicesError(error) => map_device_error(&error),
         DaemonError::RemoveDeviceError(error) => map_device_error(&error),
@@ -1897,6 +1897,17 @@ fn map_device_error(error: &device::Error) -> Status {
     }
 }
 
+/// Like [`map_device_error`], but `DEADLINE_EXCEEDED` always means that the account may be deleted.
+fn map_deletion_error(error: &device::Error) -> Status {
+    match error {
+        device::Error::DeletionUnknown => Status::deadline_exceeded(error.to_string()),
+        device::Error::OtherRestError(RestError::TimeoutError) => {
+            Status::unavailable("Cannot reach the API")
+        }
+        error => map_device_error(error),
+    }
+}
+
 /// Converts an instance of [`crate::account_history::Error`] into a tonic status.
 fn map_account_history_error(error: account_history::Error) -> Status {
     match error {
@@ -1926,7 +1937,7 @@ fn map_protobuf_type_err(err: types::FromProtobufTypeError) -> Status {
 
 #[cfg(test)]
 mod test {
-    use super::{Code, map_daemon_error};
+    use super::{Code, RestError, map_daemon_error};
     use crate::{Error, device};
 
     /// The apps only say that the number does not match when that is the reason.
@@ -1935,6 +1946,12 @@ mod test {
         for (error, code) in [
             (device::Error::OtherAccount, Code::InvalidArgument),
             (device::Error::NoDevice, Code::NotFound),
+            (device::Error::DeletionUnknown, Code::DeadlineExceeded),
+            // The request was never sent.
+            (
+                device::Error::OtherRestError(RestError::TimeoutError),
+                Code::Unavailable,
+            ),
         ] {
             let status = map_daemon_error(Error::DeleteAccountError(error));
             assert_eq!(status.code(), code);

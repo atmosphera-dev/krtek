@@ -152,6 +152,7 @@ service ManagementService {
   rpc GetWwwAuthToken(google.protobuf.Empty) returns (google.protobuf.StringValue) {}
   rpc SubmitVoucher(google.protobuf.StringValue) returns (VoucherSubmission) {}
   // Takes the number that the user confirmed, and refuses any other than the current account's.
+  // DEADLINE_EXCEEDED means that the account may be deleted.
   rpc DeleteAccount(google.protobuf.StringValue) returns (google.protobuf.Empty) {}
 
   // Device management

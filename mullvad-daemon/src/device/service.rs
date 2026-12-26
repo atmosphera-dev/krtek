@@ -404,24 +404,26 @@ impl AccountService {
         result.map_err(map_rest_error)
     }
 
-    pub async fn delete_account(&self, account_number: AccountNumber) -> Result<(), Error> {
-        let proxy = self.proxy.clone();
-        let api_handle = self.api_availability.clone();
+    pub async fn delete_account(self, account_number: AccountNumber) -> Result<(), Error> {
+        let proxy = self.proxy;
+        let api_handle = self.api_availability;
+        let mut unanswered = false;
 
-        let factory = move || {
-            let account_number = account_number.clone();
-
-            proxy.delete_account(account_number)
-        };
-        retry_future(
-            factory,
-            move |result| should_retry(result, &api_handle),
+        let result = retry_future(
+            move || proxy.delete_account(account_number.clone()),
+            |result| {
+                unanswered |= matches!(result, Err(rest::Error::Unanswered));
+                should_retry(result, &api_handle)
+            },
             RETRY_ACTION_STRATEGY,
         )
-        .await
-        .map_err(map_rest_error)?;
+        .await;
+        deletion_result(result.map_err(map_rest_error), unanswered)
+    }
 
-        Ok(())
+    /// Starts [`Self::delete_account`] whenever it is called.
+    pub fn into_delete_account(self) -> super::DeleteAccount {
+        Box::new(move |account_number| Box::pin(self.clone().delete_account(account_number)))
     }
 }
 
@@ -507,6 +509,17 @@ fn should_retry_backoff<T>(result: &Result<T, rest::Error>) -> bool {
     }
 }
 
+/// What the last answer about a deletion means. `unanswered` tells if any of the requests was sent
+/// without an answer. That one may have deleted the account.
+fn deletion_result(result: Result<(), Error>, unanswered: bool) -> Result<(), Error> {
+    match result {
+        // It is gone already, for example because an earlier attempt went unanswered.
+        Err(Error::InvalidAccount) => Ok(()),
+        Err(_) if unanswered => Err(Error::DeletionUnknown),
+        result => result,
+    }
+}
+
 fn map_rest_error(error: rest::Error) -> Error {
     match error {
         rest::Error::ApiError(_status, ref code) => match code.as_str() {
@@ -519,5 +532,35 @@ fn map_rest_error(error: rest::Error) -> Error {
             _ => Error::OtherRestError(error),
         },
         error => Error::OtherRestError(error),
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::{Error, deletion_result, rest};
+
+    #[test]
+    fn test_deletion_result() {
+        let unreachable = || Err(Error::OtherRestError(rest::Error::TimeoutError));
+
+        // Every request was answered, or never sent.
+        assert!(matches!(
+            deletion_result(unreachable(), false),
+            Err(Error::OtherRestError(rest::Error::TimeoutError))
+        ));
+
+        // A request may have deleted the account, even if a later one could not be sent.
+        assert!(matches!(
+            deletion_result(unreachable(), true),
+            Err(Error::DeletionUnknown)
+        ));
+        // An answer settles it: the account is gone.
+        for unanswered in [false, true] {
+            assert!(matches!(deletion_result(Ok(()), unanswered), Ok(())));
+            assert!(matches!(
+                deletion_result(Err(Error::InvalidAccount), unanswered),
+                Ok(())
+            ));
+        }
     }
 }

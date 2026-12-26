@@ -77,6 +77,8 @@ pub enum Error {
     AccountChange,
     #[error("The account is not the one that was confirmed")]
     OtherAccount,
+    #[error("The API did not answer, so the account may be deleted")]
+    DeletionUnknown,
     #[error("The account manager is down")]
     AccountManagerDown,
 }
@@ -132,9 +134,10 @@ impl PrivateDeviceState {
     }
 
     /// Checks that `account_number` may be deleted: it has to be the account that is logged in, and
-    /// no login may be in progress. The user may have changed accounts since confirming.
-    fn confirm_deletion(&self, account_number: &str, logging_in: bool) -> Result<(), Error> {
-        if logging_in {
+    /// no login or other deletion may be in progress. The user may have changed accounts since
+    /// confirming.
+    fn confirm_deletion(&self, account_number: &str, changing_account: bool) -> Result<(), Error> {
+        if changing_account {
             return Err(Error::AccountChange);
         }
         let device = self.device().ok_or(Error::NoDevice)?;
@@ -422,9 +425,13 @@ impl AccountManagerHandle {
     }
 }
 
+/// Starts the request that deletes an account.
+type DeleteAccount = Box<dyn Fn(AccountNumber) -> api::ApiCall<()> + Send>;
+
 pub(crate) struct AccountManager {
     cacher: DeviceCacher,
     account_service: AccountService,
+    delete_account: DeleteAccount,
     device_service: DeviceService,
     data: PrivateDeviceState,
     rotation_interval: RotationInterval,
@@ -457,6 +464,7 @@ impl AccountManager {
         let manager = AccountManager {
             cacher,
             account_service: account_service.clone(),
+            delete_account: account_service.clone().into_delete_account(),
             device_service: device_service.clone(),
             data: data.clone(),
             rotation_interval: initial_rotation_interval,
@@ -500,15 +508,28 @@ impl AccountManager {
                             break;
                         }
                         Some(AccountManagerCommand::Login(number, tx)) => {
+                            if current_api_call.is_deleting() {
+                                let _ = tx.send(Err(Error::AccountChange));
+                                continue
+                            }
                             let job = self.device_service
                                 .generate_for_account(number);
                             current_api_call.set_login(Box::pin(job), tx);
                         }
                         Some(AccountManagerCommand::Logout(tx)) => {
+                            if current_api_call.is_deleting() {
+                                let _ = tx.send(Err(Error::AccountChange));
+                                continue
+                            }
                             current_api_call.clear();
+                            self.cancel_requests();
                             self.logout(tx).await;
                         }
                         Some(AccountManagerCommand::SetData(data, tx)) => {
+                            if current_api_call.is_deleting() {
+                                let _ = tx.send(Err(Error::AccountChange));
+                                continue
+                            }
                             let _ = tx.send(self.set(PrivateDeviceEvent::Login(data)).await);
                         }
                         Some(AccountManagerCommand::GetData(tx)) => {
@@ -522,7 +543,7 @@ impl AccountManager {
                             }
                         }
                         Some(AccountManagerCommand::RotateKey(tx)) => {
-                            if current_api_call.is_logging_in() {
+                            if current_api_call.is_changing_account() {
                                 let _ = tx.send(Err(Error::AccountChange));
                                 continue
                             }
@@ -542,9 +563,7 @@ impl AccountManager {
                         }
                         Some(AccountManagerCommand::SetRotationInterval(interval, tx)) => {
                             self.rotation_interval = interval;
-                            if current_api_call.is_running_timed_rotation() {
-                                current_api_call.clear();
-                            }
+                            current_api_call.clear_timed_rotation();
                             let _ = tx.send(Ok(()));
                         }
                         Some(AccountManagerCommand::ValidateDevice(tx)) => {
@@ -565,7 +584,7 @@ impl AccountManager {
                             self.handle_verify_play_purchase(tx, play_purchase, &mut current_api_call);
                         },
                         Some(AccountManagerCommand::Delete(tx, account_number)) => {
-                            self.delete(tx, account_number, &mut current_api_call).await;
+                            self.start_deletion(tx, account_number, &mut current_api_call);
                         },
 
                         None => {
@@ -575,6 +594,7 @@ impl AccountManager {
                 }
             }
         }
+        current_api_call.clear();
         self.shutdown().await;
         if let Some(tx) = shutdown_tx {
             let _ = tx.send(());
@@ -587,7 +607,7 @@ impl AccountManager {
         tx: ResponseTx<()>,
         current_api_call: &mut api::CurrentApiCall,
     ) {
-        if current_api_call.is_logging_in() {
+        if current_api_call.is_changing_account() {
             let _ = tx.send(Err(Error::AccountChange));
             return;
         }
@@ -617,7 +637,7 @@ impl AccountManager {
         voucher: String,
         current_api_call: &mut api::CurrentApiCall,
     ) {
-        if current_api_call.is_logging_in() {
+        if current_api_call.is_changing_account() {
             let _ = tx.send(Err(Error::AccountChange));
             return;
         }
@@ -649,7 +669,7 @@ impl AccountManager {
         tx: ResponseTx<PlayPurchasePaymentToken>,
         current_api_call: &mut api::CurrentApiCall,
     ) {
-        if current_api_call.is_logging_in() {
+        if current_api_call.is_changing_account() {
             let _ = tx.send(Err(Error::AccountChange));
             return;
         }
@@ -676,7 +696,7 @@ impl AccountManager {
         tx: ResponseTx<DateTime<Utc>>,
         current_api_call: &mut api::CurrentApiCall,
     ) {
-        if current_api_call.is_logging_in() {
+        if current_api_call.is_changing_account() {
             let _ = tx.send(Err(Error::AccountChange));
             return;
         }
@@ -703,7 +723,7 @@ impl AccountManager {
         play_purchase: PlayPurchase,
         current_api_call: &mut api::CurrentApiCall,
     ) {
-        if current_api_call.is_logging_in() {
+        if current_api_call.is_changing_account() {
             let _ = tx.send(Err(Error::AccountChange));
             return;
         }
@@ -743,6 +763,7 @@ impl AccountManager {
                 self.consume_voucher_result(data_response, tx).await
             }
             ExpiryCheck(data_response) => self.consume_expiry_result(data_response).await,
+            Deletion(response, tx) => self.consume_deletion(response, tx, api_call).await,
             #[cfg(target_os = "android")]
             InitPlayPurchase(data_response, tx) => {
                 self.consume_init_play_purchase_result(data_response, tx)
@@ -1048,48 +1069,56 @@ impl AccountManager {
         }
     }
 
-    async fn delete(
+    fn start_deletion(
         &mut self,
         tx: ResponseTx<()>,
         account_number: AccountNumber,
         current_api_call: &mut api::CurrentApiCall,
     ) {
-        // A refused request must not disturb the work of others, such as a login.
         if let Err(error) = self
             .data
-            .confirm_deletion(&account_number, current_api_call.is_logging_in())
+            .confirm_deletion(&account_number, current_api_call.is_changing_account())
         {
             let _ = tx.send(Err(error));
             return;
         }
+        current_api_call.set_deletion((self.delete_account)(account_number), tx);
+    }
+
+    async fn consume_deletion(
+        &mut self,
+        response: Result<(), Error>,
+        tx: ResponseTx<()>,
+        current_api_call: &mut api::CurrentApiCall,
+    ) {
+        if response.is_err() {
+            current_api_call.resume();
+            let _ = tx.send(response);
+            return;
+        }
 
         current_api_call.clear();
-        // Nothing would answer these anymore.
+        self.cancel_requests();
+        // The account is gone, whether or not that can be written down.
+        if let Err(error) = self.cacher.write(&PrivateDeviceState::LoggedOut).await {
+            log::error!(
+                "{}",
+                error.display_chain_with_msg("Failed to save the logged out state")
+            );
+        }
+        self.data.logout();
+        self.listeners.retain(|listener| {
+            listener
+                .send(AccountEvent::Device(PrivateDeviceEvent::Logout))
+                .is_ok()
+        });
+        let _ = tx.send(Ok(()));
+    }
+
+    /// Answers the requests that wait for a call that has been ended.
+    fn cancel_requests(&mut self) {
         self.drain_device_requests_with_err(Error::AccountChange);
         Self::drain_requests(&mut self.expiry_requests, || Err(Error::AccountChange));
-
-        let service = self.account_service.clone();
-        match service.delete_account(account_number).await {
-            Ok(_) => {
-                // The account is gone, whether or not that can be written down.
-                if let Err(error) = self.cacher.write(&PrivateDeviceState::LoggedOut).await {
-                    log::error!(
-                        "{}",
-                        error.display_chain_with_msg("Failed to save the logged out state")
-                    );
-                }
-                self.data.logout();
-                self.listeners.retain(|listener| {
-                    listener
-                        .send(AccountEvent::Device(PrivateDeviceEvent::Logout))
-                        .is_ok()
-                });
-                let _ = tx.send(Ok(()));
-            }
-            Err(err) => {
-                let _ = tx.send(Err(err));
-            }
-        }
     }
 
     fn logout_api_call(
@@ -1462,25 +1491,37 @@ impl TunnelStateChangeHandler {
 #[cfg(test)]
 mod test {
     use chrono::Utc;
+    use futures::{
+        Future, StreamExt,
+        channel::{mpsc, oneshot},
+        poll,
+    };
     use mullvad_types::wireguard::{AssociatedAddresses, WireguardData};
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
+    use std::{
+        net::{Ipv4Addr, SocketAddr},
+        path::PathBuf,
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+        time::Duration,
     };
     use talpid_types::{net::wireguard::PrivateKey, tunnel::TunnelStateTransition};
 
     use super::{
-        Error, PrivateAccountAndDevice, PrivateDevice, PrivateDeviceState,
-        TunnelStateChangeHandler, WG_DEVICE_CHECK_THRESHOLD,
+        AccountEvent, AccountManager, AccountManagerHandle, DeviceCacher, DeviceService, Error,
+        PrivateAccountAndDevice, PrivateDevice, PrivateDeviceEvent, PrivateDeviceState,
+        TunnelStateChangeHandler, WG_DEVICE_CHECK_THRESHOLD, service,
     };
 
     const TIMEOUT_ERROR: Error = Error::OtherRestError(mullvad_api::rest::Error::TimeoutError);
 
-    /// Deleting an account can't be undone, so only the one that the user confirmed may be deleted.
-    #[test]
-    fn test_confirm_deletion() {
-        let state = PrivateDeviceState::LoggedIn(PrivateAccountAndDevice {
-            account_number: "1234123412341234".to_owned(),
+    const ACCOUNT: &str = "1234123412341234";
+    const OTHER_ACCOUNT: &str = "4321432143214321";
+
+    fn logged_in(account_number: &str) -> PrivateAccountAndDevice {
+        PrivateAccountAndDevice {
+            account_number: account_number.to_owned(),
             device: PrivateDevice {
                 id: "id".to_owned(),
                 name: "ideal bongo".to_owned(),
@@ -1495,7 +1536,221 @@ mod test {
                 hijack_dns: false,
                 created: Utc::now(),
             },
-        });
+        }
+    }
+
+    /// A request to delete an account, and what to answer it with.
+    type Deletion = (String, oneshot::Sender<Result<(), Error>>);
+
+    /// An account manager that is logged in to [`ACCOUNT`]. The test answers its deletions. All its
+    /// other requests to the API never get an answer.
+    struct TestManager {
+        handle: AccountManagerHandle,
+        state: PrivateDeviceState,
+        deletions: mpsc::UnboundedReceiver<Deletion>,
+        events: mpsc::UnboundedReceiver<AccountEvent>,
+        directory: PathBuf,
+    }
+
+    impl TestManager {
+        async fn start() -> Self {
+            let directory =
+                std::env::temp_dir().join(format!("krtek-device-{:016x}", rand::random::<u64>()));
+            std::fs::create_dir_all(&directory).unwrap();
+            let state = PrivateDeviceState::LoggedIn(logged_in(ACCOUNT));
+            let (mut cacher, _) = DeviceCacher::new(&directory).await.unwrap();
+            cacher.write(&state).await.unwrap();
+
+            let endpoint = mullvad_api::ApiEndpoint::new(
+                "localhost".to_owned(),
+                SocketAddr::from((Ipv4Addr::LOCALHOST, 1)),
+            );
+            let api = <mullvad_api::Runtime>::new(
+                tokio::runtime::Handle::current(),
+                &endpoint,
+                #[cfg(target_os = "android")]
+                None,
+            )
+            .mullvad_rest_handle(mullvad_api::proxy::ApiConnectionMode::Direct);
+            let availability = api.availability.clone();
+            availability.suspend();
+            let account_service =
+                service::spawn_account_service(api.clone(), None, availability.clone());
+            let device_service = DeviceService::new(api, availability);
+
+            let (cmd_tx, cmd_rx) = mpsc::unbounded();
+            let (event_tx, events) = mpsc::unbounded();
+            let (deletion_tx, deletions) = mpsc::unbounded();
+            let manager = AccountManager {
+                cacher,
+                account_service: account_service.clone(),
+                delete_account: Box::new(move |account_number| {
+                    let (tx, rx) = oneshot::channel();
+                    deletion_tx.unbounded_send((account_number, tx)).unwrap();
+                    Box::pin(async { rx.await.unwrap() })
+                }),
+                device_service: device_service.clone(),
+                data: state.clone(),
+                rotation_interval: Default::default(),
+                listeners: vec![Box::new(event_tx)],
+                last_validation: None,
+                validation_requests: vec![],
+                expiry_requests: vec![],
+                rotation_requests: vec![],
+                data_requests: vec![],
+            };
+            tokio::spawn(manager.run(cmd_rx));
+
+            TestManager {
+                handle: AccountManagerHandle {
+                    cmd_tx,
+                    account_service,
+                    device_service,
+                },
+                state,
+                deletions,
+                events,
+                directory,
+            }
+        }
+
+        /// Stops the manager and returns what a new one would start with.
+        async fn stop(self) -> PrivateDeviceState {
+            in_time(self.handle.shutdown()).await;
+            let (cacher, state) = DeviceCacher::new(&self.directory).await.unwrap();
+            drop(cacher);
+            std::fs::remove_dir_all(&self.directory).unwrap();
+            state
+        }
+    }
+
+    /// Fails instead of waiting forever.
+    async fn in_time<T>(future: impl Future<Output = T>) -> T {
+        tokio::time::timeout(Duration::from_secs(5), future)
+            .await
+            .expect("no answer")
+    }
+
+    /// The daemon waits for this data while it handles commands, so it could not even disconnect.
+    #[tokio::test]
+    async fn test_answer_during_deletion() {
+        let mut manager = TestManager::start().await;
+        let handle = manager.handle.clone();
+        let mut deletion = Box::pin(handle.delete(ACCOUNT.to_owned()));
+        assert!(poll!(&mut deletion).is_pending());
+        let (account_number, answer) = in_time(manager.deletions.next()).await.unwrap();
+        assert_eq!(account_number, ACCOUNT);
+
+        assert!(in_time(handle.data()).await.unwrap() == manager.state);
+        assert!(in_time(handle.data_after_login()).await.unwrap() == manager.state);
+        assert!(poll!(&mut deletion).is_pending());
+
+        assert!(answer.send(Ok(())).is_ok());
+        assert!(in_time(deletion).await.is_ok());
+        assert!(in_time(handle.data()).await.unwrap().logged_out());
+        manager.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_refuse_account_changes_during_deletion() {
+        let mut manager = TestManager::start().await;
+        let handle = manager.handle.clone();
+        let mut deletion = Box::pin(handle.delete(ACCOUNT.to_owned()));
+        assert!(poll!(&mut deletion).is_pending());
+        let (_, answer) = in_time(manager.deletions.next()).await.unwrap();
+
+        let refusals = [
+            in_time(handle.login(OTHER_ACCOUNT.to_owned())).await,
+            in_time(handle.set(logged_in(OTHER_ACCOUNT))).await,
+            in_time(handle.logout()).await,
+            in_time(handle.delete(ACCOUNT.to_owned())).await,
+            in_time(handle.rotate_key()).await,
+            in_time(handle.validate_device()).await,
+            in_time(handle.submit_voucher("voucher".to_owned()))
+                .await
+                .map(|_| ()),
+            in_time(handle.check_expiry()).await.map(|_| ()),
+        ];
+        for (index, refusal) in refusals.iter().enumerate() {
+            assert!(
+                matches!(refusal, Err(Error::AccountChange)),
+                "{index}: {refusal:?}"
+            );
+        }
+        // There was only the one deletion, and it still runs.
+        assert!(poll!(manager.deletions.next()).is_pending());
+        assert!(poll!(&mut deletion).is_pending());
+        assert!(in_time(handle.data()).await.unwrap() == manager.state);
+
+        assert!(answer.send(Ok(())).is_ok());
+        assert!(in_time(deletion).await.is_ok());
+        manager.stop().await;
+    }
+
+    /// The account may change between the request and the deletion.
+    #[tokio::test]
+    async fn test_confirm_when_deletion_starts() {
+        let mut manager = TestManager::start().await;
+        let handle = manager.handle.clone();
+        let (login, deletion) = in_time(futures::future::join(
+            handle.set(logged_in(OTHER_ACCOUNT)),
+            handle.delete(ACCOUNT.to_owned()),
+        ))
+        .await;
+        assert!(login.is_ok());
+        assert!(matches!(deletion, Err(Error::OtherAccount)));
+        assert!(poll!(manager.deletions.next()).is_pending());
+        assert!(manager.stop().await.logged_in());
+    }
+
+    #[tokio::test]
+    async fn test_nothing_changes_when_deletion_fails() {
+        let mut manager = TestManager::start().await;
+        let handle = manager.handle.clone();
+        let mut voucher = Box::pin(handle.submit_voucher("voucher".to_owned()));
+        assert!(poll!(&mut voucher).is_pending());
+        let mut deletion = Box::pin(handle.delete(ACCOUNT.to_owned()));
+        assert!(poll!(&mut deletion).is_pending());
+
+        let (_, answer) = in_time(manager.deletions.next()).await.unwrap();
+        assert!(answer.send(Err(Error::DeletionUnknown)).is_ok());
+        assert!(matches!(
+            in_time(deletion).await,
+            Err(Error::DeletionUnknown)
+        ));
+
+        assert!(in_time(handle.data()).await.unwrap() == manager.state);
+        assert!(poll!(&mut voucher).is_pending());
+        assert!(poll!(manager.events.next()).is_pending());
+        let state = manager.state.clone();
+        assert!(manager.stop().await == state);
+    }
+
+    #[tokio::test]
+    async fn test_log_out_when_deleted_without_a_caller() {
+        let mut manager = TestManager::start().await;
+        let handle = manager.handle.clone();
+        let mut voucher = Box::pin(handle.submit_voucher("voucher".to_owned()));
+        assert!(poll!(&mut voucher).is_pending());
+        let mut deletion = Box::pin(handle.delete(ACCOUNT.to_owned()));
+        assert!(poll!(&mut deletion).is_pending());
+        let (_, answer) = in_time(manager.deletions.next()).await.unwrap();
+        drop(deletion);
+
+        assert!(answer.send(Ok(())).is_ok());
+        assert!(matches!(
+            in_time(manager.events.next()).await,
+            Some(AccountEvent::Device(PrivateDeviceEvent::Logout))
+        ));
+        assert!(matches!(in_time(voucher).await, Err(Error::AccountChange)));
+        assert!(in_time(handle.data()).await.unwrap().logged_out());
+        assert!(manager.stop().await.logged_out());
+    }
+
+    /// Deleting an account can't be undone, so only the one that the user confirmed may be deleted.
+    #[test]
+    fn test_confirm_deletion() {
+        let state = PrivateDeviceState::LoggedIn(logged_in(ACCOUNT));
 
         assert!(state.confirm_deletion("1234123412341234", false).is_ok());
         assert!(matches!(
