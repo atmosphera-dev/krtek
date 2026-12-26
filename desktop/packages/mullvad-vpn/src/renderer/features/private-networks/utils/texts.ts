@@ -275,10 +275,14 @@ export function wireGuardStatusText(
   }
 }
 
-/** The ranges of the tunnel that it can't carry, or undefined if there are none. */
-export function blockedRangesText(tunnel: WireGuardTunnel): string | undefined {
-  const ranges = rangesOutside(tunnel.routedPrefixes, tunnel.peerAllowedIps);
-  return ranges.length === 0
+const MAX_BLOCKED_RANGES = 4;
+
+/** What a tunnel can't carry of its ranges, or undefined if it carries all of them. */
+export function blockedRangesText(ranges: string[], allowedIps: string[]): string | undefined {
+  const blocked = rangesOutside(ranges, allowedIps);
+  // The rest of a large range can be in many pieces.
+  const shown = blocked.slice(0, MAX_BLOCKED_RANGES);
+  return blocked.length === 0
     ? undefined
     : sprintf(
         // New wording.
@@ -288,7 +292,7 @@ export function blockedRangesText(tunnel: WireGuardTunnel): string | undefined {
           'wireguard-tunnel-feature',
           'Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s',
         ),
-        { ranges: ranges.join(', ') },
+        { ranges: shown.concat(blocked.length > shown.length ? ['...'] : []).join(', ') },
       );
 }
 

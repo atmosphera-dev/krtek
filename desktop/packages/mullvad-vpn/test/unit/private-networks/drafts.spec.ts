@@ -68,10 +68,17 @@ describe('Routed ranges', () => {
   });
 
   it('should find the ranges that the peer does not let through', () => {
-    const allowed = ['192.168.0.0/16', 'fd50::/64'];
-    const ranges = ['192.168.50.0/24', '192.0.0.0/8', '10.0.0.0/8', 'fd50::7/128', 'fd51::/64'];
-    expect(rangesOutside(ranges, allowed)).toEqual(['192.0.0.0/8', '10.0.0.0/8', 'fd51::/64']);
-    expect(rangesOutside(ranges, ['0.0.0.0/0', '::/0'])).toEqual([]);
+    // The same as in the CLI, mullvad-cli/src/cmds/wireguard.rs.
+    const allowed = ['192.168.50.0/25', '192.168.50.128/25', '192.168.60.0/25', 'fd50::/64'];
+    // Two halves together are the whole.
+    const covered = ['192.168.50.0/24', '192.168.50.7/32', 'fd50::7/128'];
+    expect(rangesOutside(covered, allowed)).toEqual([]);
+    expect(rangesOutside(['192.168.60.0/24'], allowed)).toEqual(['192.168.60.128/25']);
+    expect(rangesOutside(['10.0.0.0/8', 'fd60::/64'], allowed)).toEqual([
+      '10.0.0.0/8',
+      'fd60::/64',
+    ]);
+    expect(rangesOutside(['10.0.0.0/8'], ['0.0.0.0/1', '128.0.0.0/1'])).toEqual([]);
     // What is not a range has its own message.
     expect(rangesOutside(['', '10.0'], allowed)).toEqual([]);
     expect(initialRanges(importPreview())).toEqual(['192.168.0.0/16']);

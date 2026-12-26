@@ -4227,10 +4227,6 @@ msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
-msgid "Not in the Allowed IPs of the tunnel, so only blocked."
-msgstr ""
-
-msgctxt "wireguard-tunnel-feature"
 msgid "Off"
 msgstr ""
 

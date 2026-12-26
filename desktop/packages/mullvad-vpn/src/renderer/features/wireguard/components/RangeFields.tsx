@@ -5,8 +5,8 @@ import styled from 'styled-components';
 import { messages } from '../../../../shared/gettext';
 import { colors, krtekType } from '../../../lib/foundations';
 import { Group, MaterialIcon, RepeatedFields, Section, SectionHeading } from '../../../lib/krtek';
-import { rangesOutside } from '../../private-networks/utils/ranges';
 import { Row } from '../../private-networks/utils/rows';
+import { blockedRangesText } from '../../private-networks/utils/texts';
 
 const StyledDefaultRoute = styled.div({
   display: 'flex',
@@ -58,18 +58,11 @@ export function RangeFields({
   onChange,
 }: RangeFieldsProps) {
   const hint = React.useCallback(
-    ({ text }: Row) => {
-      if (rangesOutside([text], allowedIps).length > 0) {
-        // New wording.
-        return messages.pgettext(
-          'wireguard-tunnel-feature',
-          'Not in the Allowed IPs of the tunnel, so only blocked.',
-        );
-      }
-      return suggestedRange !== undefined && text === suggestedRange
+    ({ text }: Row) =>
+      blockedRangesText([text], allowedIps) ??
+      (suggestedRange !== undefined && text === suggestedRange
         ? messages.pgettext('wireguard-tunnel-feature', 'Suggested from your tunnel address')
-        : undefined;
-    },
+        : undefined),
     [allowedIps, suggestedRange],
   );
 

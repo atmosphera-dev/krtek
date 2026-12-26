@@ -75,7 +75,7 @@ export function useWireGuardTunnel() {
     status,
     statusText: tunnel && wireGuardStatusText(tunnel, status, now, observesNetworks),
     /** Some of the ranges are only blocked, whatever the tunnel does. */
-    blockedRangesText: tunnel && blockedRangesText(tunnel),
+    blockedRangesText: tunnel && blockedRangesText(tunnel.routedPrefixes, tunnel.peerAllowedIps),
     conditionsRow: tunnel && conditionsRow(tunnel, status),
     splitDnsText: splitDnsRowText(condition, policy?.splitDns.enabled ?? false),
     canChange: condition === 'ready' && tunnel !== undefined && !busy,
