@@ -29,6 +29,10 @@ Line wrap the file at 100 chars.                                              Th
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
 
+### Fixed
+- Show where a ping goes also after the VPN interface was replaced. Before, it often said "Route
+  unknown" until the network changed.
+
 
 ## [android/0.1.1] - 2026-12-26
 ### Added

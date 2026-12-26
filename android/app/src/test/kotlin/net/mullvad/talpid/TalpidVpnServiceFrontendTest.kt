@@ -33,10 +33,13 @@ import net.mullvad.mullvadvpn.lib.common.util.prepareVpnSafe
 import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.talpid.model.CreateTunResult
 import net.mullvad.talpid.model.LocalNetworkSnapshot
+import net.mullvad.talpid.model.NetworkState
+import net.mullvad.talpid.model.RouteInfo
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -265,6 +268,39 @@ class TalpidVpnServiceFrontendTest {
         service.finishLocalFrontend(741)
         assertEquals(null, listener.currentDefaultNetworkState)
     }
+
+    @Test
+    fun `should keep the reported network when a replaced or failed interface ends`() {
+        enableCaptureObservation()
+        val listener = ConnectivityListener(mockk(), mockk())
+        every { service getProperty "connectivityListener" } returns listener
+        val config =
+            TalpidVpnServiceFallbackDnsTest.baseTunConfig.copy(
+                dnsServers = arrayListOf(InetAddress.getByName("1.1.1.1"))
+            )
+        assertTrue(service.openSecuredFrontend(760, config).isOpen)
+        assertTrue(service.handoverSecuredFrontend(760, 761, config).result.isOpen)
+        val replaced = listener.report(761)
+        service.finishLocalFrontend(760)
+        assertSame(replaced, listener.currentDefaultNetworkState)
+
+        every { anyConstructed<VpnService.Builder>().establish() } returns null
+        assertFalse(service.handoverSecuredFrontend(761, 762, config).result.isOpen)
+        service.finishLocalFrontend(762)
+        assertSame(replaced, listener.currentDefaultNetworkState)
+
+        service.finishLocalFrontend(761)
+        assertEquals(null, listener.currentDefaultNetworkState)
+        val physical = listener.report(1)
+        assertFalse(service.openSecuredFrontend(763, config).isOpen)
+        assertSame(physical, listener.currentDefaultNetworkState)
+    }
+
+    /** What Android's callback leaves behind. */
+    private fun ConnectivityListener.report(handle: Long) =
+        NetworkState(handle, arrayListOf<RouteInfo>(), arrayListOf<InetAddress>()).also {
+            restoreNetworkStateCache(it)
+        }
 
     @Test
     fun `should preserve empty DNS fallback and DNS specific recovery inputs`() {

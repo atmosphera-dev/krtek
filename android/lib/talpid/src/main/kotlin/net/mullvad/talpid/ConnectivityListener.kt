@@ -125,6 +125,11 @@ class ConnectivityListener(
         _mutableNetworkState.value = null
     }
 
+    /** The VPN did not change after all, so Android has nothing new to report. */
+    fun restoreNetworkStateCache(known: NetworkState?) {
+        _mutableNetworkState.compareAndSet(null, known)
+    }
+
     private fun LinkProperties.dnsServersWithoutFallback(): List<InetAddress> = dnsServers.filter {
         it.hostAddress != TalpidVpnService.FALLBACK_DUMMY_DNS_SERVER
     }
