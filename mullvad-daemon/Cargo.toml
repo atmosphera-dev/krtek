@@ -124,9 +124,6 @@ insta = { workspace = true, features = ["json"] }
 talpid-time = { path = "../talpid-time", features = ["test"] }
 tokio = { workspace = true, features = ["test-util"] }
 
-[target.'cfg(target_os = "linux")'.dev-dependencies]
-nix = { workspace = true, features = ["sched"] }
-
 [target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
 hickory-net = { workspace = true }
 hickory-proto = { workspace = true }
@@ -164,6 +161,9 @@ talpid-macos = { path = "../talpid-macos" }
 [target.'cfg(target_os = "linux")'.dependencies]
 mullvad-update = { path = "../mullvad-update" }
 nix = { workspace = true, features = ["time"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { workspace = true, features = ["sched"] }
 
 [target."cfg(unix)".dependencies]
 nix = { workspace = true, features = ["signal", "user"] }
