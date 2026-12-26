@@ -49,6 +49,10 @@ pub enum Error {
     #[error("Firewall error")]
     FirewallError(#[source] firewall::Error),
 
+    #[cfg(target_os = "linux")]
+    #[error("Failed to remove the private paths")]
+    PrivatePathsError(#[source] krtek_native_paths::Error),
+
     #[error("Failed to initialize mullvad RPC runtime")]
     RpcInitializationError(#[source] mullvad_api::Error),
 
@@ -235,6 +239,16 @@ async fn reset_firewall() -> Result<(), Error> {
         return Err(Error::DaemonIsRunning);
     }
 
+    let mullvad = reset_mullvads_firewall();
+    // Whatever happened to the other one.
+    #[cfg(target_os = "linux")]
+    krtek_native_paths::clear()
+        .await
+        .map_err(Error::PrivatePathsError)?;
+    mullvad
+}
+
+fn reset_mullvads_firewall() -> Result<(), Error> {
     Firewall::new(
         #[cfg(target_os = "linux")]
         mullvad_types::TUNNEL_FWMARK,
