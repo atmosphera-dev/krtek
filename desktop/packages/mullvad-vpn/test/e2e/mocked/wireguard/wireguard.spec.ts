@@ -403,6 +403,19 @@ test.describe('WireGuard', () => {
       });
     }
 
+    test('Should say which ranges are only blocked', async () => {
+      const peerAllowedIps = ['10.8.0.0/16'];
+      await openDetails({ peerAllowedIps, routedPrefixes: ['10.8.0.0/24', '192.168.7.0/24'] });
+      const text = 'Not in the Allowed IPs of the tunnel, so only blocked';
+      await expect(page.getByTestId('blocked-ranges')).toHaveText(`${text}: 192.168.7.0/24`);
+
+      await button('Edit').click();
+      await expect(field('Routed range')).toHaveCount(2);
+      await expect(page.getByText(`${text}.`)).toHaveCount(1);
+      await field('Routed range').nth(1).fill('10.8.7.0/24');
+      await expect(page.getByText(`${text}.`)).toHaveCount(0);
+    });
+
     test('Should show in green that it is paused', async () => {
       await openDetails();
       await setStatus({ type: 'paused', reason: { type: 'wifi', wifiName: burrow } }, onBurrow);

@@ -20,7 +20,7 @@ import {
 import { wifiNameText } from '../../../../shared/private-networks/wifi-name';
 import { ConditionEntryProblem, ConditionsPreview, ConditionsProblem } from './conditions';
 import { PolicyCondition } from './policy';
-import { RangeProblem } from './ranges';
+import { RangeProblem, rangesOutside } from './ranges';
 import { SplitDnsProblem } from './split-dns-draft';
 import { domainText, normalizeDomain } from './split-dns-policy';
 
@@ -264,6 +264,23 @@ export function wireGuardStatusText(
     default:
       return stateText(status?.state);
   }
+}
+
+/** The ranges of the tunnel that it can't carry, or undefined if there are none. */
+export function blockedRangesText(tunnel: WireGuardTunnel): string | undefined {
+  const ranges = rangesOutside(tunnel.routedPrefixes, tunnel.peerAllowedIps);
+  return ranges.length === 0
+    ? undefined
+    : sprintf(
+        // New wording.
+        // TRANSLATORS: Available placeholders:
+        // TRANSLATORS: %(ranges)s - one or more address ranges, such as "192.168.1.0/24"
+        messages.pgettext(
+          'wireguard-tunnel-feature',
+          'Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s',
+        ),
+        { ranges: ranges.join(', ') },
+      );
 }
 
 // The states that read the same everywhere.

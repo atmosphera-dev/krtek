@@ -83,6 +83,7 @@ export function ImportReview({ preview, wireGuardImport, onSave, onClose }: Impo
       <RangeFields
         ranges={ranges}
         defaultRoutes={wireGuardImport.defaultRoutes}
+        allowedIps={preview.peerAllowedIps}
         suggestedRange={wireGuardImport.suggestedRange}
         problemText={wireGuardImport.rangeProblemText}
         disabled={saving}

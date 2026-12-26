@@ -20,6 +20,7 @@ export function RangesEditor({ tunnel }: { tunnel: WireGuardTunnel }) {
       <RangeFields
         ranges={editor.ranges}
         defaultRoutes={editor.defaultRoutes}
+        allowedIps={tunnel.peerAllowedIps}
         problemText={editor.rangeProblemText}
         disabled={editor.saving}
         onChange={editor.setRanges}

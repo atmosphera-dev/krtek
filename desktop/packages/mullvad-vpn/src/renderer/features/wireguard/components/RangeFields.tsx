@@ -5,6 +5,7 @@ import styled from 'styled-components';
 import { messages } from '../../../../shared/gettext';
 import { colors, krtekType } from '../../../lib/foundations';
 import { Group, MaterialIcon, RepeatedFields, Section, SectionHeading } from '../../../lib/krtek';
+import { rangesOutside } from '../../private-networks/utils/ranges';
 import { Row } from '../../private-networks/utils/rows';
 
 const StyledDefaultRoute = styled.div({
@@ -37,6 +38,8 @@ interface RangeFieldsProps {
   ranges: Row[];
   /** Shown for information. They can't be routed. */
   defaultRoutes: string[];
+  /** What the peer lets through. Other ranges are only blocked. */
+  allowedIps: string[];
   /** The range that Krtek made up because the profile has none. */
   suggestedRange?: string;
   problemText: (row: Row) => string | undefined;
@@ -48,17 +51,26 @@ interface RangeFieldsProps {
 export function RangeFields({
   ranges,
   defaultRoutes,
+  allowedIps,
   suggestedRange,
   problemText,
   disabled,
   onChange,
 }: RangeFieldsProps) {
   const hint = React.useCallback(
-    ({ text }: Row) =>
-      suggestedRange !== undefined && text === suggestedRange
+    ({ text }: Row) => {
+      if (rangesOutside([text], allowedIps).length > 0) {
+        // New wording.
+        return messages.pgettext(
+          'wireguard-tunnel-feature',
+          'Not in the Allowed IPs of the tunnel, so only blocked.',
+        );
+      }
+      return suggestedRange !== undefined && text === suggestedRange
         ? messages.pgettext('wireguard-tunnel-feature', 'Suggested from your tunnel address')
-        : undefined,
-    [suggestedRange],
+        : undefined;
+    },
+    [allowedIps, suggestedRange],
   );
 
   return (

@@ -129,6 +129,10 @@ export function cidrContains(cidr: Cidr, address: number[]): boolean {
   );
 }
 
+export function cidrCovers(outer: Cidr, inner: Cidr): boolean {
+  return outer.prefix <= inner.prefix && cidrContains(outer, inner.address);
+}
+
 /** An address with a prefix length. Host bits are kept. */
 export function parsePrefix(text: string): Cidr | undefined {
   const [addressText, prefixText, ...rest] = text.split('/');
