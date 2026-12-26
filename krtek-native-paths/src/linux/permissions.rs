@@ -370,7 +370,17 @@ impl Permissions {
                 action: Action::Mark(DNS_DIRECT_MARK),
             })
         });
-        rules.collect()
+        // A router behind the gateway can have a public address.
+        let local = self.local.iter().filter(|local| local.range.is_ipv4());
+        let errors = local.map(|local| Rule {
+            chain: Chain::Arriving,
+            matches: vec![
+                Match::ArrivingOn(local.connection.interface),
+                Match::RelatedTo(local.range),
+            ],
+            action: Action::Mark(DNS_DIRECT_MARK),
+        });
+        rules.chain(errors).collect()
     }
 
     /// Every private range.
@@ -584,6 +594,8 @@ pub enum Match {
     DhcpAnswer,
     /// What a router says about a connection of this machine, such as that a packet was too big.
     Related,
+    /// The same, about a connection that was opened to an address in the range.
+    RelatedTo(IpNetwork),
     Mark(u32),
     /// This bit of the mark is set.
     MarkBit(u32),
@@ -688,7 +700,7 @@ mod tests {
                 Match::To(range) => range.contains(to),
                 Match::ToPort(protocol, port) => *protocol == Protocol::Udp && packet.port == *port,
                 Match::NeighborDiscovery => false,
-                Match::FromRange(_) | Match::DhcpAnswer | Match::Related => {
+                Match::FromRange(_) | Match::DhcpAnswer | Match::Related | Match::RelatedTo(_) => {
                     panic!("the packets here are on their way out")
                 }
                 Match::Mark(mark) => packet.mark == *mark,
@@ -1483,6 +1495,19 @@ mod tests {
             }
         };
         assert_eq!(rules, [from(Match::Related), from(Match::DhcpAnswer)]);
+        let mut local = plan(&HOME_RANGES, None, MullvadState::Blocked);
+        let (range, path) = &mut local.paths[0];
+        *path = Path::Local(LocalPath {
+            connection: confirmed(LAN_INDEX, 7),
+            gateway: None,
+        });
+        let error = Rule {
+            chain: Chain::Arriving,
+            matches: vec![Match::ArrivingOn(LAN_INDEX), Match::RelatedTo(*range)],
+            action: Action::Mark(DNS_DIRECT_MARK),
+        };
+        let last = Permissions::of(&local).network_rules().pop();
+        assert_eq!(last, Some(error));
         // Nothing with that mark goes out by itself.
         let marked = question("192.168.50.20", DNS_DIRECT_MARK);
         assert!(!passes(&down(), marked));

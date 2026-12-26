@@ -9,10 +9,10 @@ use netlink_sys::{
 use nftnl::{
     Batch, FinalizedBatch, MsgType, ProtoFamily, Table,
     expr::{
-        IcmpCode, Icmpv6HeaderField, InterfaceName, Nat, NatType, Payload, Register, RejectionType,
-        TransportHeaderField, Verdict, ct::States,
+        Expression, IcmpCode, Icmpv6HeaderField, InterfaceName, Nat, NatType, Payload, Register,
+        RejectionType, TransportHeaderField, Verdict, ct::States,
     },
-    nft_expr,
+    nft_expr, nftnl_sys as sys,
 };
 use nix::sys::socket::{setsockopt, sockopt};
 use std::{
@@ -20,6 +20,7 @@ use std::{
     io,
     net::IpAddr,
     os::fd::{AsRawFd, BorrowedFd},
+    ptr::NonNull,
 };
 
 /// After the source address has been rewritten (`srcnat` is 100).
@@ -281,11 +282,19 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&nft_expr!(payload udp dport));
             rule.add_expr(&nft_expr!(cmp == CLIENT.to_be()));
         }
-        Match::Related => {
-            let related = States::RELATED.bits();
-            rule.add_expr(&nft_expr!(ct state));
-            rule.add_expr(&nft_expr!(bitwise mask related, xor 0u32));
-            rule.add_expr(&nft_expr!(cmp != 0u32));
+        Match::Related => match_related(rule),
+        Match::RelatedTo(range) => {
+            match_related(rule);
+            rule.add_expr(&OriginalDestination {
+                is_ipv4: range.is_ipv4(),
+            });
+            match range {
+                IpNetwork::V4(_) => rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor 0u32)),
+                IpNetwork::V6(_) => {
+                    rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor &[0u16; 8][..]));
+                }
+            }
+            rule.add_expr(&nft_expr!(cmp == range.network()));
         }
         Match::NeighborDiscovery => {
             const SOLICITATION: u8 = 135;
@@ -332,6 +341,48 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+fn match_related(rule: &mut nftnl::Rule<'_>) {
+    let related = States::RELATED.bits();
+    rule.add_expr(&nft_expr!(ct state));
+    rule.add_expr(&nft_expr!(bitwise mask related, xor 0u32));
+    rule.add_expr(&nft_expr!(cmp != 0u32));
+}
+
+/// `ct original ip daddr` and `ct original ip6 daddr`, which nftnl has no expression for. A
+/// connection of the other family does not match. Mullvad's firewall has the same one, because it
+/// knows nothing of this crate.
+struct OriginalDestination {
+    is_ipv4: bool,
+}
+
+impl Expression for OriginalDestination {
+    fn to_expr(&self, _rule: &nftnl::Rule<'_>) -> NonNull<sys::nftnl_expr> {
+        /// Of `linux/netfilter/nf_tables.h`.
+        const DESTINATION_IPV4: u32 = 20;
+        const DESTINATION_IPV6: u32 = 22;
+        const ORIGINAL: u8 = 0;
+        let key = match self.is_ipv4 {
+            true => DESTINATION_IPV4,
+            false => DESTINATION_IPV6,
+        };
+        // SAFETY: The name ends with a zero. The expression is a new one, and these are attributes
+        // of its kind, with their types.
+        unsafe {
+            let expression = sys::nftnl_expr_alloc(c"ct".as_ptr());
+            let expression = NonNull::new(expression).expect("memory for a firewall rule");
+            let to = expression.as_ptr();
+            sys::nftnl_expr_set_u32(
+                to,
+                sys::NFTNL_EXPR_CT_DREG as u16,
+                sys::libc::NFT_REG_1 as u32,
+            );
+            sys::nftnl_expr_set_u32(to, sys::NFTNL_EXPR_CT_KEY as u16, key);
+            sys::nftnl_expr_set_u8(to, sys::NFTNL_EXPR_CT_DIR as u16, ORIGINAL);
+            expression
+        }
+    }
 }
 
 /// Has to come before anything is read from the packet's network header.

@@ -1478,8 +1478,11 @@ impl Router {
         let _ = Command::new("ip").args(["netns", "del", &name]).output();
         sh(&format!(
             "ip link del lan; ip netns add {name}
-             ip link add lan type veth peer name lan netns {name}; ip link set lan up
-             ip -n {name} link set lo up; ip -n {name} link set lan up
+             ip link add wire type veth peer name wire netns {name}
+             ip link add link wire name lan type vlan id 5
+             ip -n {name} link add link wire name lan type vlan id 5
+             ip link set wire up; ip link set lan up; ip -n {name} link set lo up
+             ip -n {name} link set wire up; ip -n {name} link set lan up
              ip addr add 192.168.50.100/24 dev lan; ip route add default via 192.168.50.1 dev lan
              ip -n {name} addr add 192.168.50.1/24 dev lan
              ip -n {name} addr add 192.0.2.80/32 dev lo
@@ -1506,11 +1509,11 @@ impl Router {
     }
 
     /// Whether this machine learns from the router that a packet was too big for the way behind it.
-    fn tells_the_size(&self) -> bool {
+    fn tells_the_size(&self, address: &str) -> bool {
         sh("ip route flush cache");
-        let ping = "ping -q -c 2 -i 0.2 -W 1 -M do -s 1400 198.51.100.7";
-        let _ = Command::new("sh").args(["-c", ping]).output().unwrap();
-        way("198.51.100.7").contains("mtu 1280")
+        let ping = format!("ping -q -c 2 -i 0.2 -W 1 -M do -s 1400 {address}");
+        let _ = Command::new("sh").args(["-c", &ping]).output().unwrap();
+        way(address).contains("mtu 1280")
     }
 
     /// Whether the answer of a server that gives out addresses arrives here.
@@ -1563,7 +1566,7 @@ fn the_internet_works_on_a_network_that_has_a_private_range() {
                     ));
                     let works = [
                         ("internet", router.answers()),
-                        ("size", router.tells_the_size()),
+                        ("size", router.tells_the_size("198.51.100.7")),
                         ("address", router.renews_the_address()),
                     ];
                     let broken = works.into_iter().filter(|(_, works)| !works);
@@ -1582,5 +1585,36 @@ fn the_internet_works_on_a_network_that_has_a_private_range() {
             [],
             "what, plan, rp_filter of all and of the interface"
         );
+    });
+}
+
+/// It is not in the local range, and not in any other private one. Mullvad's routing would expect
+/// what it says from the tunnel.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_router_with_a_public_address_can_say_what_is_too_big_for_a_local_range() {
+    in_namespace(async || {
+        let router = Router::new();
+        router.sh("ip route add 10.9.0.0/16 dev far");
+        router.sh("ip route replace 192.168.50.0/24 dev lan src 192.0.2.80");
+        sh("ip link add mullvad type dummy; ip link set mullvad up
+            ip route add default dev mullvad table 0x6d6f6c65
+            sysctl -qw net.ipv4.conf.all.rp_filter=1 net.ipv4.conf.lan.rp_filter=1");
+        mullvad_connects();
+        let (paths, _) = native_paths();
+        let local = LocalPath {
+            connection: connection().await,
+            gateway: Some("192.168.50.1".parse().unwrap()),
+        };
+        let blocked = SystemPlan {
+            paths: vec![
+                ("192.168.50.0/24".parse().unwrap(), Path::Blocked),
+                ("10.9.0.0/16".parse().unwrap(), Path::Local(local)),
+            ],
+            ..plan(1).blocked()
+        };
+        paths.apply(blocked).await.unwrap();
+        assert_eq!(*paths.status().borrow(), best_effort(1));
+        assert!(router.tells_the_size("10.9.0.7"), "{}", system());
     });
 }
