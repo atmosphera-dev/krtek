@@ -105,6 +105,25 @@ async fn a_tunnel_through_mullvad_waits_and_never_uses_the_plain_network() {
 }
 
 #[tokio::test]
+async fn the_engine_stops_when_nobody_can_tell_it_about_mullvad_any_more() {
+    let (connected, mullvad_changes) = watch::channel(Some(mullvad()));
+    drop(connected);
+    let mut home = HomeNative::spawn(
+        config("home.example", true),
+        names(),
+        Arc::new(NoSystem::default()),
+        mullvad_changes,
+        Arc::default(),
+    );
+    tokio::time::timeout(TIMEOUT, home.worker.as_mut().unwrap())
+        .await
+        .expect("kept running")
+        .unwrap();
+    assert_eq!(home.status(), HomeCarrierStatus::WaitingForMullvad);
+    home.worker = None;
+}
+
+#[tokio::test]
 async fn a_failed_lookup_is_reported_and_tried_again() {
     let system = Arc::new(NoSystem::default());
     let changed = Arc::<Notify>::default();

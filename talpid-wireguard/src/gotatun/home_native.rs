@@ -171,7 +171,7 @@ impl HomeNative {
         if self
             .mullvad
             .as_ref()
-            .is_some_and(|mullvad| mullvad.borrow().is_none())
+            .is_some_and(|mullvad| mullvad.borrow().is_none() || mullvad.has_changed().is_err())
         {
             return HomeCarrierStatus::WaitingForMullvad;
         }
@@ -307,6 +307,10 @@ impl<S: HomeSystem> Worker<S> {
                 None => None,
                 Some(mullvad) => {
                     let current = mullvad.borrow_and_update().clone();
+                    if mullvad.has_changed().is_err() {
+                        // Nobody can tell any more whether Mullvad is connected.
+                        break;
+                    }
                     if current.is_none() {
                         self.close_interface().await;
                         self.publish(Observation::Connecting);
