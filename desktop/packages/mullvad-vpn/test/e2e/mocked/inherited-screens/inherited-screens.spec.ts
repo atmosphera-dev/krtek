@@ -4,7 +4,7 @@ import path from 'path';
 import { ElectronApplication, Page } from 'playwright';
 
 import { getDefaultSettings } from '../../../../src/main/default-settings';
-import { ISettings, Ownership } from '../../../../src/shared/daemon-rpc-types';
+import { ErrorStateCause, ISettings, Ownership } from '../../../../src/shared/daemon-rpc-types';
 import { RoutePath } from '../../../../src/shared/routes';
 import { defaultWindowSize, minWindowSize } from '../../../../src/shared/window-size';
 import { RoutesObjectModel } from '../../route-object-models';
@@ -205,16 +205,16 @@ test.describe('Account screens', () => {
     await util?.closePage();
   });
 
-  test('Should fit when time is added', async () => {
-    const expectToFit = async (name: string) => {
-      for (const { name: sizeName, size } of windowSizes) {
-        await helpers.setWindowSize(size);
-        await helpers.waitForTransitions();
-        await capture(`${sizeName}-${name}`);
-        expect(await findLayoutProblems(page), `${name} at ${sizeName}`).toEqual([]);
-      }
-    };
+  const expectToFit = async (name: string) => {
+    for (const { name: sizeName, size } of windowSizes) {
+      await helpers.setWindowSize(size);
+      await helpers.waitForTransitions();
+      await capture(`${sizeName}-${name}`);
+      expect(await findLayoutProblems(page), `${name} at ${sizeName}`).toEqual([]);
+    }
+  };
 
+  test('Should fit when time is added', async () => {
     await helpers.setAccount('logged-out');
     await util.ipc.accountHistory[''].notify('1234567890124821');
     await routes.main.gotoLogin();
@@ -238,6 +238,30 @@ test.describe('Account screens', () => {
     await expect(page.getByText('Voucher was successfully redeemed')).toBeVisible();
     await expectToFit('voucher-redeemed');
   });
+
+  test('Should fit when an account is new', async () => {
+    await helpers.setAccount('logged-out');
+    await util.ipc.accountHistory[''].notify(undefined);
+    await routes.vpnSettings.goBackToRoute(RoutePath.main);
+    await routes.main.gotoLogin();
+    await util.ipc.account.create.handle('1234123412341234');
+    await routes.login.createNewAccount();
+    await helpers.setAccount('out-of-time');
+    await routes.expired.waitForRoute();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Congrats!');
+    await expectToFit('new-account');
+
+    await util.ipc.account[''].notify({
+      expiry: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    await routes.timeAdded.waitForRoute();
+    await expectToFit('time-added');
+    await routes.timeAdded.gotoNext();
+    await routes.setupFinished.waitForRoute();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('You’re all set!');
+    await expectToFit('setup-finished');
+    await routes.setupFinished.startUsingTheApp();
+  });
 });
 
 test.describe('Inherited screens stay in place', () => {
@@ -256,6 +280,24 @@ test.describe('Inherited screens stay in place', () => {
 
   const open = async (name: string) => {
     await screens.find((screen) => screen.name === name)!.open();
+  };
+
+  const footerError = () => page.getByTestId('page-footer').getByRole('alert');
+
+  // The other errors are there too, but hidden, to keep the room for them.
+  const expectFooterError = (text: string) =>
+    expect(footerError()).toHaveText(text, { useInnerText: true });
+
+  const fillApiMethod = async () => {
+    await page.getByPlaceholder('Enter name').fill('Test');
+    await page.getByPlaceholder('Enter IP').fill('192.0.2.1');
+    await page.getByPlaceholder('Enter port').fill('443');
+  };
+
+  const leaveWithoutSaving = async () => {
+    await page.getByTestId('back-button').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
+    await util.expectRoute(RoutePath.apiAccessMethods);
   };
 
   test('Should not move the DNS switches when one of them changes the other', async () => {
@@ -308,7 +350,101 @@ test.describe('Inherited screens stay in place', () => {
     await page.getByPlaceholder('Enter IP').fill('not an address');
     await expect(page.getByText('Please enter a valid IPv4 or IPv6 address.')).toBeVisible();
     expect([await getTop(add), await getTop(port)]).toEqual(tops);
+    await expectFooterError('Please enter a valid IPv4 or IPv6 address.');
+    await expect(footerError()).toBeInViewport({ ratio: 1 });
     await capture('640x480-api-access-add-error');
+
+    // The latest one is shown, and then what is still wrong.
+    await port.fill('99999');
+    await expectFooterError('Please enter a valid remote server port.');
+    expect([await getTop(add), await getTop(port)]).toEqual(tops);
+    await port.fill('443');
+    await expectFooterError('Please enter a valid IPv4 or IPv6 address.');
+    await page.getByPlaceholder('Enter IP').fill('192.0.2.1');
+    await expectFooterError('');
+    expect([await getTop(add), await getTop(port)]).toEqual(tops);
+    await leaveWithoutSaving();
+  });
+
+  test('Should show every error of an API method above the buttons', async () => {
+    const settings = getDefaultSettings();
+    settings.apiAccessMethods.custom = [
+      {
+        id: '3',
+        name: 'Taken',
+        enabled: true,
+        type: 'socks5-remote',
+        ip: '192.0.2.1',
+        port: 1080,
+      },
+    ];
+    await setSettings(settings);
+    await open('api-access-add');
+    await page.getByPlaceholder('Enter name').fill('Taken');
+    await expectFooterError('Please select a name for the access method not already in use.');
+    await expect(footerError()).toBeInViewport({ ratio: 1 });
+    expect(await findLayoutProblems(page)).toEqual([]);
+    await page.getByPlaceholder('Enter name').fill('Free');
+    await expectFooterError('');
+
+    await page.getByRole('listbox').first().focus();
+    await page.keyboard.press('End');
+    await page.getByPlaceholder('Enter port').first().fill('99999');
+    await expectFooterError('Please enter a valid localhost port.');
+    await leaveWithoutSaving();
+    await setSettings({});
+  });
+
+  test('Should ask before changes to an API method are lost', async () => {
+    const question = page.getByRole('dialog', { name: 'Discard changes?' });
+    const name = page.getByPlaceholder('Enter name');
+
+    // There is nothing to lose yet.
+    await open('api-access-add');
+    await helpers.waitForTransitions();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await util.expectRoute(RoutePath.apiAccessMethods);
+
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await name.fill('Test');
+    await name.fill('');
+    await page.getByPlaceholder('Enter IP').fill('not an address');
+
+    const waysOut = [
+      () => page.getByTestId('page-footer').getByRole('button', { name: 'Cancel' }).click(),
+      () => page.getByTestId('back-button').click(),
+      () => page.getByTestId('settings-button').click(),
+      () => page.keyboard.press('Escape'),
+    ];
+    for (const leave of waysOut) {
+      await leave();
+      await expect(question).toBeVisible();
+      await capture('640x480-api-access-discard');
+      await question.getByRole('button', { name: 'Keep editing' }).click();
+      await expect(question).not.toBeVisible();
+      await expect(page.getByPlaceholder('Enter IP')).toHaveValue('not an address');
+    }
+
+    // Without changes again.
+    await page.getByPlaceholder('Enter IP').fill('');
+    await page.getByTestId('back-button').click();
+    await util.expectRoute(RoutePath.apiAccessMethods);
+
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await name.fill('Test');
+    await page.getByTestId('back-button').click();
+    await question.getByRole('button', { name: 'Discard' }).click();
+    await util.expectRoute(RoutePath.apiAccessMethods);
+  });
+
+  test('Should save an API method without asking', async () => {
+    await util.ipc.settings.testCustomApiAccessMethod.handle(true);
+    await util.ipc.settings.addApiAccessMethod.handle('4');
+    await open('api-access-add');
+    await fillApiMethod();
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await util.expectRoute(RoutePath.apiAccessMethods);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
   test('Should keep the buttons in place when the test of an API method fails', async () => {
@@ -324,9 +460,7 @@ test.describe('Inherited screens stay in place', () => {
     }, util.ipc.settings.testCustomApiAccessMethod.eventKey);
 
     await open('api-access-add');
-    await page.getByPlaceholder('Enter name').fill('Test');
-    await page.getByPlaceholder('Enter IP').fill('192.0.2.1');
-    await page.getByPlaceholder('Enter port').fill('443');
+    await fillApiMethod();
     await page.getByRole('button', { name: 'Add', exact: true }).click();
 
     const dialog = page.getByRole('dialog');
@@ -349,6 +483,7 @@ test.describe('Inherited screens stay in place', () => {
 
     await cancel.click();
     await expect(dialog).not.toBeVisible();
+    await leaveWithoutSaving();
   });
 
   test('Should keep the buttons for adding time in place', async () => {
@@ -423,10 +558,31 @@ test.describe('Inherited screens stay in place', () => {
     await helpers.setAccount('logged-out');
     await expect(loginInput()).toBeEnabled();
     await util.ipc.tunnel[''].notify({ state: 'disconnected', lockedDown: true });
-    await expect(page.getByTestId('page-column').getByText('Blocking internet')).toBeAttached();
+    const slot = page.getByTestId('notice-slot');
+    const unblock = page.getByRole('button', { name: 'Unblock' });
+    await expect(slot.getByTestId('notice-text')).toHaveText(
+      'Turn on Mullvad, or turn off Lockdown mode, to unblock the internet.',
+    );
+    await expect(slot.getByRole('button', { name: 'Unblock' })).toBeInViewport({ ratio: 1 });
+    // Notices are only in the left column.
+    await expect(unblock).toHaveCount(1);
+    await expect(page.getByTestId('page-column').getByText('Lockdown mode')).toHaveCount(0);
     expect(await measure()).toEqual(tops);
     await capture('640x480-login-blocked');
+
+    const [turnedOn] = await Promise.all([
+      util.ipc.settings.setLockdownMode.expect(),
+      unblock.click(),
+    ]);
+    expect(turnedOn).toBe(false);
+
+    await util.ipc.tunnel[''].notify({
+      state: 'error',
+      details: { cause: ErrorStateCause.isOffline },
+    });
+    await Promise.all([util.ipc.tunnel.disconnect.expect(), unblock.click()]);
     await util.ipc.tunnel[''].notify({ state: 'disconnected', lockedDown: false });
+    await expect(unblock).toHaveCount(0);
   });
 
   test('Should hide and show the typed account number', async () => {
