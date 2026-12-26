@@ -1115,6 +1115,13 @@ message LocalNetworkStatus {
   repeated LocalRuleStatus rules = 5;
   // Ephemeral source identity, not a forwarding grant. Zero means unavailable.
   uint64 observation_sequence = 6;
+  enum UnprotectedReason {
+    INTERRUPTED = 0;
+    OTHER_VPN = 1;
+    VPN_PERMISSION_MISSING = 2;
+  }
+  // Present while Local or WireGuard ranges that should be held are not.
+  optional UnprotectedReason unprotected = 7;
 }
 
 message ConnectedWifi {

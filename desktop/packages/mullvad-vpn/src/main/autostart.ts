@@ -2,10 +2,11 @@ import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 
+import { APP_ID } from '../shared/constants';
 import log from '../shared/logging';
 import { getDesktopEntries } from './linux-desktop-entry';
 
-const DESKTOP_FILE_NAME = 'mullvad-vpn.desktop';
+const DESKTOP_FILE_NAME = `${APP_ID}.desktop`;
 
 export function getOpenAtLogin() {
   if (process.platform === 'linux') {

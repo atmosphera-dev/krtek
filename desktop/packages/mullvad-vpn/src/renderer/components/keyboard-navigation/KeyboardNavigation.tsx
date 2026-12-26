@@ -1,5 +1,8 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router';
 
+import { hasBackButton } from '../../features/shell/utils';
+import { usePopOrMain } from '../../history/hooks';
 import { useEffectEvent } from '../../lib/utility-hooks';
 import { useEffectRegisterEventListener } from './hooks';
 
@@ -17,12 +20,24 @@ export function KeyboardNavigation(props: IKeyboardNavigationProps) {
     setBackActionImpl(() => backAction);
   }, []);
 
-  useEffectRegisterEventListener(backAction);
+  // Views without a back action of their own can be left as well.
+  const { pathname } = useLocation();
+  const popOrMain = usePopOrMain();
+  const currentBackAction = backAction ?? (hasBackButton(pathname) ? popOrMain : undefined);
 
-  return <BackActionTracker registerBackAction={setBackAction}>{props.children}</BackActionTracker>;
+  useEffectRegisterEventListener(currentBackAction);
+
+  return (
+    <CurrentBackActionContext.Provider value={currentBackAction}>
+      <BackActionTracker registerBackAction={setBackAction}>{props.children}</BackActionTracker>
+    </CurrentBackActionContext.Provider>
+  );
 }
 
 export type BackActionFn = () => void;
+
+// What going back does right now. The back button outside of the views does the same as the keys.
+export const CurrentBackActionContext = React.createContext<BackActionFn | undefined>(undefined);
 
 interface IBackActionContext {
   parentBackAction?: BackActionFn;
@@ -64,7 +79,8 @@ export function BackAction(props: IBackActionProps) {
   }, [props.action, childrenBackAction]);
 
   // Every time the action or the disabled property changes the action needs to be reregistered.
-  useEffect((): (() => void) | void => {
+  // All of it happens before anything is drawn, so that a key never does what it did before.
+  useLayoutEffect((): (() => void) | void => {
     if (!props.disabled && backAction) {
       registerBackAction(backAction);
       return () => removeBackAction(backAction);
@@ -106,7 +122,7 @@ function BackActionTracker(props: IBackActionTracker) {
     props.registerBackAction(backActions.at(0));
   });
 
-  useEffect(() => registerBackActionEvent(backActions), [backActions]);
+  useLayoutEffect(() => registerBackActionEvent(backActions), [backActions]);
 
   return (
     <BackActionContext.Provider value={backActionContext}>

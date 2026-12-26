@@ -283,8 +283,8 @@ class DnsSettingsScreenTest {
 
     companion object {
         private const val LOCAL_DNS_SERVER_WARNING =
-            "The local DNS server will not work unless you enable " +
-                "\"Local Network Sharing\" under VPN settings."
+            "To use the local DNS server, go to Local network sharing under Settings → VPN " +
+                "and enable \"Sharing while connected\"."
         private const val DUMMY_DNS_ADDRESS = "0.0.0.1"
         private const val DUMMY_DNS_ADDRESS_2 = "0.0.0.2"
         private const val DUMMY_DNS_ADDRESS_3 = "0.0.0.3"

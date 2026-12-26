@@ -1,4 +1,9 @@
 import { IChangelog } from './ipc-types';
+import {
+  LocalNetworkAccessReading,
+  LocalNetworkStatus,
+  WireGuardStatus,
+} from './private-networks/types';
 
 export type DisconnectSource =
   | 'gui-disconnect-button'
@@ -171,7 +176,9 @@ export type DaemonEvent =
   | { appVersionInfo: IAppVersionInfo }
   | { device: DeviceEvent }
   | { deviceRemoval: Array<IDevice> }
-  | { accessMethodSetting: AccessMethodSetting };
+  | { accessMethodSetting: AccessMethodSetting }
+  | { wireGuardStatus?: WireGuardStatus }
+  | { localNetworkStatus: LocalNetworkStatus };
 
 export type DaemonAppUpgradeEventStatusDownloadStarted = {
   type: 'APP_UPGRADE_STATUS_DOWNLOAD_STARTED';
@@ -503,6 +510,8 @@ export interface ISettings {
   recents?: Recents;
   apiAccessMethods: ApiAccessMethodSettings;
   relayOverrides: Array<RelayOverride>;
+  /** Missing until the settings have been read from the daemon. */
+  localNetworkAccess?: LocalNetworkAccessReading;
 }
 
 export type SplitTunnelSettings = {

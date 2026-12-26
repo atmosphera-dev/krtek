@@ -1,10 +1,10 @@
 import styled from 'styled-components';
 
-import { colors } from '../lib/foundations';
+import { colors, FontFamilies } from '../lib/foundations';
 
 export default styled.span({
   display: 'inline-block',
-  fontFamily: 'Open Sans',
+  fontFamily: FontFamilies.openSans,
   color: colors.blue,
   fontSize: '12px',
   fontWeight: 800,

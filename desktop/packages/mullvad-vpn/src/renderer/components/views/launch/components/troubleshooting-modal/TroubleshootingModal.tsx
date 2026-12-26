@@ -30,7 +30,7 @@ export function TroubleshootingModal({ open, onOpenChange }: TroubleshootingModa
             // TRANSLATORS: Message in troubleshooting modal when the background process failed to start.
             messages.pgettext(
               'launch-view',
-              'The Mullvad background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:',
+              'The Krtek background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:',
             )
           }
         </StatusDialog.Text>

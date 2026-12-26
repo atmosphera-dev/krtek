@@ -18,8 +18,10 @@ internal fun withResumedMainActivity(block: () -> Unit) {
     val created = AtomicReference<MainActivity?>()
     val resumed = CountDownLatch(1)
     instrumentation.runOnMainSync {
+        // The monitor still lists a destroyed activity until it is garbage collected.
+        val liveStages = Stage.values().filter { it != Stage.DESTROYED }
         check(
-            Stage.values().all { stage ->
+            liveStages.all { stage ->
                 lifecycle.getActivitiesInStage(stage).none { it is MainActivity }
             }
         ) {

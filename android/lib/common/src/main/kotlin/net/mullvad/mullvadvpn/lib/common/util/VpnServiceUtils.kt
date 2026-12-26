@@ -1,5 +1,6 @@
 package net.mullvad.mullvadvpn.lib.common.util
 
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -8,6 +9,7 @@ import android.net.VpnService
 import android.net.VpnService.prepare
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.provider.Settings
 import androidx.annotation.DeprecatedSinceApi
 import arrow.core.Either
@@ -58,6 +60,33 @@ fun Context.prepareVpnSafe(): Either<PrepareError, Prepared> =
                 return@flatMap PrepareError.NotPrepared(intent).left()
             }
         }
+
+/** What the user's approval of a VPN app is recorded as. */
+const val OP_ACTIVATE_VPN = "android:activate_vpn"
+
+/**
+ * Whether the user allows this app to be the VPN.
+ *
+ * Only reads. [prepareVpnSafe] also claims the VPN: it ends that of another app, and even this
+ * app's own if the permission was withdrawn. Use it only when the user asks for a connection.
+ */
+@Suppress("DEPRECATION")
+fun Context.hasVpnPermission(): Boolean {
+    val appOps = getSystemService(AppOpsManager::class.java)
+    return try {
+        val mode =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(OP_ACTIVATE_VPN, Process.myUid(), packageName)
+            } else {
+                appOps.checkOpNoThrow(OP_ACTIVATE_VPN, Process.myUid(), packageName)
+            }
+        mode == AppOpsManager.MODE_ALLOWED
+    } catch (error: IllegalArgumentException) {
+        // Setting up the interface still asks Android.
+        Logger.w("VPN permission cannot be read: $error")
+        true
+    }
+}
 
 private const val ALWAYS_ON_VPN_APP = "always_on_vpn_app"
 

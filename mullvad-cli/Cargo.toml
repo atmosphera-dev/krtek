@@ -2,16 +2,16 @@
 name = "mullvad-cli"
 edition.workspace = true
 rust-version.workspace = true
-description = "Manage the Mullvad VPN daemon via a convenient CLI"
+description = "Manage the Krtek daemon via a convenient CLI"
 repository.workspace = true
 license.workspace = true
 
 [package.metadata.winresource]
-ProductName = "Mullvad VPN"
+ProductName = "Krtek"
 CompanyName = "Mullvad VPN AB"
 LegalCopyright = "(c) 2026 Mullvad VPN AB"
 InternalName = "mullvad-cli"
-OriginalFilename = "mullvad.exe"
+OriginalFilename = "krtek.exe"
 
 [[bin]]
 name = "mullvad"

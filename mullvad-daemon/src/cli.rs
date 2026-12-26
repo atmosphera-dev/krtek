@@ -24,7 +24,7 @@ static ENV_DESC: LazyLock<String> = LazyLock::new(|| {
 });
 
 #[derive(Debug, Parser)]
-#[command(author, version = mullvad_version::VERSION, about, long_about = None, after_help = &*ENV_DESC)]
+#[command(name = "krtek-daemon", version = mullvad_version::VERSION, about, long_about = None, after_help = &*ENV_DESC)]
 struct Cli {
     /// Set the level of verbosity. Zero `-v` flag defaults to "Error" log level.
     #[arg(short='v', action = clap::ArgAction::Count)]
@@ -48,7 +48,7 @@ pub struct CommandFlags {
     #[arg(long)]
     run_as_service: bool,
 
-    /// Register Mullvad daemon as a system service
+    /// Register the Krtek daemon as a system service
     #[cfg(target_os = "windows")]
     #[arg(long)]
     register_service: bool,
@@ -86,7 +86,7 @@ pub enum Command {
     #[cfg(target_os = "windows")]
     RunAsService,
 
-    /// Register Mullvad daemon as a system service.
+    /// Register the Krtek daemon as a system service.
     #[cfg(target_os = "windows")]
     RegisterService,
 

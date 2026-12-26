@@ -1,12 +1,13 @@
 package net.mullvad.mullvadvpn.lib.pushnotification.tunnelstate
 
 import android.content.Context
+import android.content.Intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import net.mullvad.mullvadvpn.lib.common.util.prepareVpnSafe
+import net.mullvad.mullvadvpn.lib.common.util.hasVpnPermission
 import net.mullvad.mullvadvpn.lib.model.ActionAfterDisconnect
 import net.mullvad.mullvadvpn.lib.model.DeviceState
 import net.mullvad.mullvadvpn.lib.model.ErrorStateCause
@@ -33,6 +34,9 @@ class TunnelStateNotificationProvider(
 ) : NotificationProvider<Notification.Tunnel> {
     val notificationId = NotificationId(2)
 
+    // The notification opens the app, which then asks Android for the real intent.
+    private val notPrepared = PrepareError.NotPrepared(Intent())
+
     override val notifications: StateFlow<NotificationUpdate<Notification.Tunnel>> =
         combine(
                 connectionProxy.tunnelState,
@@ -46,7 +50,7 @@ class TunnelStateNotificationProvider(
                 }
                 val notificationTunnelState =
                     tunnelState.toNotificationTunnelState(
-                        prepareError = context.prepareVpnSafe().leftOrNull(),
+                        prepareError = notPrepared.takeUnless { context.hasVpnPermission() },
                         showLocation = prefs.showLocationInSystemNotification,
                     )
 

@@ -19,7 +19,7 @@ test.afterAll(async () => {
 });
 
 test('App should fail to login', async () => {
-  await util.expectRoute(RoutePath.deviceRevoked);
+  await util.expectRoute(RoutePath.main);
 
   await expect(page.getByTestId('title')).toHaveText('Device is inactive');
 

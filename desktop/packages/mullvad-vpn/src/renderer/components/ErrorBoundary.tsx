@@ -1,7 +1,7 @@
 import React from 'react';
 import styled from 'styled-components';
 
-import { strings } from '../../shared/constants';
+import { urls } from '../../shared/constants';
 import { messages } from '../../shared/gettext';
 import log from '../../shared/logging';
 import { ErrorView } from './views';
@@ -14,7 +14,7 @@ interface IState {
   hasError: boolean;
 }
 
-const Email = styled.span({
+const SupportAddress = styled.span({
   fontWeight: 900,
 });
 
@@ -36,13 +36,13 @@ export default class ErrorBoundary extends React.Component<IProps, IState> {
       const reachBackMessage: React.ReactNode[] =
         // TRANSLATORS: The message displayed to the user in case of critical error in the GUI
         // TRANSLATORS: Available placeholders:
-        // TRANSLATORS: %(email)s - support email
+        // TRANSLATORS: %(email)s - web address where problems are reported
         messages
           .pgettext('error-boundary-view', 'Something went wrong. Please contact us at %(email)s')
           .split('%(email)s', 2);
-      void reachBackMessage.splice(1, 0, <Email>{strings.supportEmail}</Email>);
+      void reachBackMessage.splice(1, 0, <SupportAddress>{urls.issues}</SupportAddress>);
 
-      return <ErrorView settingsUnavailable>{reachBackMessage}</ErrorView>;
+      return <ErrorView>{reachBackMessage}</ErrorView>;
     } else {
       return this.props.children;
     }

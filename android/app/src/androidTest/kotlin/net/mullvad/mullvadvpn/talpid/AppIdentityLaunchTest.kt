@@ -1,6 +1,7 @@
 package net.mullvad.mullvadvpn.talpid
 
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
@@ -21,28 +22,77 @@ class AppIdentityLaunchTest {
     private val packageManager = context.packageManager
 
     @Test
-    fun openAppIntentShouldStartTheActiveIdentityWithItsOwnSplash() {
-        val repository = AppObfuscationRepository(packageManager, PackageName(context.packageName))
+    fun openAppIntentShouldStartTheActiveIdentityWithItsOwnSplash() = restoringIcons {
+        val repository = repository()
+        // Created before any switch, like the intent of a notification that is already shown
+        val intent = openAppIntent(context.packageName)
+
+        AppObfuscation.entries.forEach { identity ->
+            repository.setAppObfuscation(identity)
+
+            val resolved = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            val activity = assertNotNull(resolved, identity.name).activityInfo
+            assertEquals(identity.className, activity.name)
+            assertEquals(identity.iconId, activity.iconResource)
+            assertEquals(identity.labelId, activity.labelRes)
+            assertEquals(identity.splashThemeId, activity.themeResource)
+            assertEquals(identity.iconId, splashIcon(activity.themeResource), identity.name)
+            assertEquals(listOf(identity.className), launcherIcons())
+        }
+    }
+
+    @Test
+    fun repairShouldBringBackAMissingLauncherIcon() = restoringIcons {
+        AppObfuscation.entries.forEach { setIcon(it, enabled = false) }
+        assertEquals(emptyList<String>(), launcherIcons())
+
+        repository().repairLauncherIcon()
+
+        assertEquals(listOf(AppObfuscation.DEFAULT.className), launcherIcons())
+    }
+
+    @Test
+    fun repairShouldLeaveOneOfSeveralLauncherIcons() = restoringIcons {
+        repository().setAppObfuscation(AppObfuscation.DEFAULT)
+        setIcon(AppObfuscation.WEATHER, enabled = true)
+        assertEquals(2, launcherIcons().size)
+
+        repository().repairLauncherIcon()
+
+        assertEquals(listOf(AppObfuscation.WEATHER.className), launcherIcons())
+    }
+
+    private fun repository() =
+        AppObfuscationRepository(packageManager, PackageName(context.packageName))
+
+    private fun setIcon(identity: AppObfuscation, enabled: Boolean) =
+        packageManager.setComponentEnabledSetting(
+            ComponentName(context.packageName, identity.className),
+            if (enabled) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            },
+            PackageManager.DONT_KILL_APP,
+        )
+
+    private fun launcherIcons(): List<String> =
+        packageManager
+            .queryIntentActivities(
+                Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setPackage(context.packageName),
+                0,
+            )
+            .map { it.activityInfo.name }
+
+    private fun restoringIcons(test: () -> Unit) {
         val aliasSettings =
             AppObfuscation.entries
                 .map { ComponentName(context.packageName, it.className) }
                 .associateWith(packageManager::getComponentEnabledSetting)
-        // Created before any switch, like the intent of a notification that is already shown
-        val intent = openAppIntent(context.packageName)
-
         try {
-            AppObfuscation.entries.forEach { identity ->
-                repository.setAppObfuscation(identity)
-
-                val resolved =
-                    packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                val activity = assertNotNull(resolved, identity.name).activityInfo
-                assertEquals(identity.className, activity.name)
-                assertEquals(identity.iconId, activity.iconResource)
-                assertEquals(identity.labelId, activity.labelRes)
-                assertEquals(identity.splashThemeId, activity.themeResource)
-                assertEquals(identity.iconId, splashIcon(activity.themeResource), identity.name)
-            }
+            test()
         } finally {
             aliasSettings.forEach { (alias, state) ->
                 packageManager.setComponentEnabledSetting(

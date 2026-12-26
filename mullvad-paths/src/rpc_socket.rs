@@ -9,10 +9,10 @@ pub fn get_rpc_socket_path() -> PathBuf {
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn get_default_rpc_socket_path() -> PathBuf {
-    PathBuf::from("/var/run/mullvad-vpn")
+    PathBuf::from("/var/run/krtek")
 }
 
 #[cfg(windows)]
 pub fn get_default_rpc_socket_path() -> PathBuf {
-    PathBuf::from("//./pipe/Mullvad VPN")
+    PathBuf::from("//./pipe/Krtek")
 }

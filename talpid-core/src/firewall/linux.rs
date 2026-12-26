@@ -7,11 +7,12 @@ use nftnl::{
     nft_expr, table,
 };
 use std::{
+    collections::HashSet,
     env,
-    ffi::CStr,
+    ffi::{CStr, CString},
     fs, io,
     net::{IpAddr, Ipv4Addr},
-    sync::LazyLock,
+    sync::{Arc, LazyLock},
 };
 use talpid_cgroup::v2::CGroup2;
 use talpid_tunnel::TunnelMetadata;
@@ -19,6 +20,11 @@ use talpid_types::net::{
     ALLOWED_LAN_MULTICAST_NETS, ALLOWED_LAN_NETS, AllowedEndpoint, AllowedTunnelTraffic, Endpoint,
     TransportProtocol,
 };
+
+mod openings;
+#[cfg(test)]
+mod policy_test;
+pub use openings::SharedOpenings;
 
 /// Priority for rules that tag split tunneling packets. Equals NF_IP_PRI_MANGLE.
 const MANGLE_CHAIN_PRIORITY: i32 = libc::NF_IP_PRI_MANGLE;
@@ -60,7 +66,7 @@ pub enum Error {
 
 /// TODO(linus): This crate is not supposed to be Mullvad-aware. So at some point this should be
 /// replaced by allowing the table name to be configured from the public API of this crate.
-const TABLE_NAME: &CStr = c"mullvad";
+const TABLE_NAME: &CStr = c"krtek";
 const IN_CHAIN_NAME: &CStr = c"input";
 const OUT_CHAIN_NAME: &CStr = c"output";
 const FORWARD_CHAIN_NAME: &CStr = c"forward";
@@ -105,10 +111,12 @@ pub struct Firewall {
     fwmark: u32,
     /// The cgroup2 used for split tunneling.
     /// Traffic from processes in this cgroup2 should be allowed outside the tunnel.
-    excluded_cgroup2: Option<CGroup2>,
+    excluded_cgroup2: Option<Arc<CGroup2>>,
     /// The net_cls id of the v1 cgroup used for split tunneling.
     /// This is used as a fallback to [`Self::excluded_cgroup2`] since old kernels don't support cgroups v2.
     net_cls: Option<u32>,
+    /// What Krtek's private paths need open in every policy.
+    openings: SharedOpenings,
 }
 
 impl Firewall {
@@ -119,6 +127,10 @@ impl Firewall {
             args.linux_ids.excluded_cgroup2,
             args.linux_ids.net_cls,
         )
+        .map(|firewall| Firewall {
+            openings: args.linux_ids.private_paths.openings,
+            ..firewall
+        })
     }
 
     /// Create a `Firewall`.
@@ -136,16 +148,15 @@ impl Firewall {
 
         Ok(Firewall {
             fwmark,
-            excluded_cgroup2,
+            excluded_cgroup2: excluded_cgroup2.map(Arc::new),
             net_cls,
+            openings: SharedOpenings::default(),
         })
     }
 
     /// Apply a [`FirewallPolicy`] by setting up [`TABLE_NAME`] nftable.
     pub fn apply_policy(&mut self, policy: FirewallPolicy) -> Result<()> {
-        let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
-        let batch = PolicyBatch::new(&table).finalize(&policy, self)?;
-        Self::send_and_process(&batch)?;
+        self.openings.apply(self, &policy)?;
         Self::apply_kernel_config(&policy);
         self.verify_tables(&[TABLE_NAME])
     }
@@ -164,7 +175,7 @@ impl Firewall {
         let batch = batch.finalize();
 
         log::debug!("Removing table and chain from netfilter");
-        Self::send_and_process(&batch)?;
+        self.openings.remove_policy(&batch)?;
 
         Ok(())
     }
@@ -224,7 +235,12 @@ impl Firewall {
         Ok(())
     }
 
-    fn verify_tables(&self, expected_tables: &[&CStr]) -> Result<()> {
+    /// Whether there is an nftables table with this name, no matter who made it.
+    pub fn table_exists(name: &CStr) -> Result<bool> {
+        Ok(Self::table_names()?.contains(name))
+    }
+
+    fn table_names() -> Result<HashSet<CString>> {
         let socket = mnl::Socket::new(mnl::Bus::Netfilter).map_err(Error::NetlinkOpenError)?;
         let portid = socket.portid();
         let seq = 1;
@@ -234,7 +250,7 @@ impl Firewall {
             .send(&get_tables_msg)
             .map_err(Error::NetlinkSendError)?;
 
-        let mut table_set = std::collections::HashSet::new();
+        let mut table_set = HashSet::new();
         let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
 
         // Process acknowledgment messages from netfilter.
@@ -247,6 +263,11 @@ impl Firewall {
             mnl::cb_run2(message, seq, portid, table::get_tables_cb, &mut table_set)
                 .map_err(Error::ProcessNetlinkError)?;
         }
+        Ok(table_set)
+    }
+
+    fn verify_tables(&self, expected_tables: &[&CStr]) -> Result<()> {
+        let table_set = Self::table_names()?;
 
         for expected_table in expected_tables {
             if !table_set.contains(*expected_table) {
@@ -1187,4 +1208,15 @@ fn lock_down_arp_ignore_sysctl() -> io::Result<()> {
         _ => log::trace!("Not locking down arp_ignore since it is set to {current_arp_ignore}"),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TABLE_NAME;
+
+    /// Mullvad VPN can be installed too. Changing its table would open or block its firewall.
+    #[test]
+    fn the_table_is_not_mullvads() {
+        assert_ne!(TABLE_NAME, c"mullvad");
+    }
 }

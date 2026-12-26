@@ -63,6 +63,11 @@ import {
   wrapConstraint,
 } from '../shared/daemon-rpc-types';
 import { parseChangelog } from './changelog';
+import {
+  convertFromLocalNetworkAccess,
+  convertFromLocalNetworkStatus,
+  convertFromWireGuardStatus,
+} from './private-networks/grpc-conversions';
 
 export class ResponseParseError extends Error {
   constructor(message: string) {
@@ -458,6 +463,8 @@ export function convertFromSettings(settings: grpcTypes.Settings): ISettings | u
     apiAccessMethods,
     relayOverrides,
     recents,
+    // Replaces the raw message from `toObject()`, which holds the peer's public key.
+    localNetworkAccess: convertFromLocalNetworkAccess(settings.getLocalNetworkAccess()),
   };
 }
 
@@ -822,6 +829,16 @@ export function convertFromDaemonEvent(data: grpcTypes.DaemonEvent): DaemonEvent
   const newAccessMethod = data.getNewAccessMethod();
   if (newAccessMethod !== undefined) {
     return { accessMethodSetting: convertFromApiAccessMethodSetting(newAccessMethod) };
+  }
+
+  const wireGuardStatus = data.getHomeTunnelStatus();
+  if (wireGuardStatus !== undefined) {
+    return { wireGuardStatus: convertFromWireGuardStatus(wireGuardStatus) };
+  }
+
+  const localNetworkStatus = data.getLocalNetworkStatus();
+  if (localNetworkStatus !== undefined) {
+    return { localNetworkStatus: convertFromLocalNetworkStatus(localNetworkStatus) };
   }
 
   // Handle unknown daemon events

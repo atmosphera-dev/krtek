@@ -36,8 +36,56 @@ cleanup() {
     if [[ -n ${TEMP_DOWNLOAD_DIR-} ]]; then
         rm -rf "$TEMP_DOWNLOAD_DIR"
     fi
+    if [[ -n ${PREVIOUS_HIDE_ERROR_DIALOGS-} ]]; then
+        restore_error_dialogs || echo "Could not restore the error dialogs setting"
+    fi
 }
 trap cleanup EXIT
+
+hide_error_dialogs() {
+    PREVIOUS_HIDE_ERROR_DIALOGS=$(adb shell settings get global hide_error_dialogs)
+    PREVIOUS_HIDE_ERROR_DIALOGS=${PREVIOUS_HIDE_ERROR_DIALOGS:-null}
+    adb shell settings put global hide_error_dialogs 1
+}
+
+restore_error_dialogs() {
+    if [[ $PREVIOUS_HIDE_ERROR_DIALOGS == "null" ]]; then
+        adb shell settings delete global hide_error_dialogs
+    else
+        adb shell settings put global hide_error_dialogs "$PREVIOUS_HIDE_ERROR_DIALOGS"
+    fi
+}
+
+# Prints the packages that run in the given process, which can have a name of its own.
+packages_in_process() {
+    adb shell dumpsys activity processes | awk -v process="$1" '
+        /^  [*](APP|PERS)[*]/ { found = index($0, ":" process "/") > 0 }
+        found && /packageList=[{]/ {
+            gsub(/.*packageList=[{]|[}].*|,/, "")
+            print
+            exit
+        }'
+}
+
+# A system app that hangs while the device boots leaves an error dialog that keeps the input focus,
+# so no key press or window lookup reaches the tested app. Stop that app.
+close_not_responding_dialogs() {
+    local process package
+    for _ in {1..5}; do
+        process=$(adb shell dumpsys window windows |
+            sed -nE 's/.*Application Not Responding: ([A-Za-z0-9_.:]+).*/\1/p' | head -n 1)
+        if [[ -z $process ]]; then
+            return 0
+        fi
+        echo "Stopping $process, which is not responding"
+        for package in $(packages_in_process "$process"); do
+            adb shell am force-stop "$package"
+        done
+        sleep 1
+    done
+    echo "Error: $process keeps showing a not responding dialog"
+    return 1
+}
 
 while [[ "$#" -gt 0 ]]; do
     case $1 in
@@ -254,6 +302,11 @@ adb uninstall androidx.test.services || echo "Test services package not installe
 adb uninstall androidx.test.orchestrator || echo "Test orchestrator package not installed"
 echo ""
 
+echo "### Close error dialogs of other apps ###"
+hide_error_dialogs
+close_not_responding_dialogs
+echo ""
+
 echo "Starting instrumented tests of type: $TEST_TYPE"
 echo ""
 
@@ -284,11 +337,12 @@ if [[ "$USE_ORCHESTRATOR" == "true" ]]; then
     ${OPTIONAL_TEST_ARGUMENTS:-""} \
     androidx.test.orchestrator/androidx.test.orchestrator.AndroidTestOrchestrator"
 else
-    # Home fixture methods are invoked separately with staged state and a token.
+    # The methods of these classes are invoked separately, each with its own staged device state.
+    STAGED_TEST_CLASSES=$(paste -sd, "$SCRIPT_DIR/../config/staged-instrumented-tests.txt")
     INSTRUMENTATION_COMMAND="\
     am instrument -w \
     -e runnerBuilder de.mannodermaus.junit5.AndroidJUnit5Builder \
-    -e notClass net.mullvad.mullvadvpn.talpid.HomeTunnelInstrumentedTest \
+    -e notClass $STAGED_TEST_CLASSES \
     $TEST_PACKAGE_NAME/androidx.test.runner.AndroidJUnitRunner"
 fi
 adb shell "$INSTRUMENTATION_COMMAND" | tee "$INSTRUMENTATION_LOG_FILE_PATH"

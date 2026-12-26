@@ -15,7 +15,6 @@ import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
 import { IconBadge } from '../../../lib/icon-badge';
 import { formatDeviceName } from '../../../lib/utils';
 import { useSelector } from '../../../redux/store';
-import { AppMainHeader } from '../../app-main-header';
 import DeviceInfoButton from '../../DeviceInfoButton';
 import {
   StyledAccountNumberContainer,
@@ -65,12 +64,6 @@ function ExpiredAccountErrorViewComponent() {
 
   return (
     <View backgroundColor="darkBlue">
-      <AppMainHeader
-        variant={isNewAccount ? 'default' : 'basedOnConnectionStatus'}
-        size="basedOnLoginStatus">
-        <AppMainHeader.AccountButton />
-        <AppMainHeader.SettingsButton />
-      </AppMainHeader>
       <StyledCustomScrollbars fillContainer>
         <View.Content>
           <View.Container
