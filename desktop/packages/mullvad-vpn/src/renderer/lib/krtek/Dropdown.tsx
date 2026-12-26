@@ -2,7 +2,7 @@ import React from 'react';
 import styled from 'styled-components';
 
 import { colors, krtekRadius, krtekType } from '../foundations';
-import { dropdownKeyAction } from './dropdown-keys';
+import { dropdownKeyAction, highlightedOption } from './dropdown-keys';
 import { dropdownPlacement, visibleArea } from './dropdown-placement';
 import { MaterialIcon } from './MaterialIcon';
 
@@ -127,10 +127,12 @@ export function Dropdown<T extends string>({
 }: DropdownProps<T>) {
   const menuId = React.useId();
   const [open, setOpen] = React.useState(false);
-  const [highlighted, setHighlighted] = React.useState(0);
+  const [lastHighlighted, setHighlighted] = React.useState(0);
+  const highlighted = highlightedOption(lastHighlighted, options.length);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const menuRef = React.useRef<HTMLUListElement>(null);
   const selected = options.findIndex((option) => option.value === value);
+  const optionId = (index: number) => `${menuId}-${index}`;
 
   // The height of the menu is only known once it is there.
   React.useLayoutEffect(() => {
@@ -178,15 +180,18 @@ export function Dropdown<T extends string>({
         case 'close':
           return close();
         case 'highlight':
-          return setHighlighted(action.index);
+          setHighlighted(action.index);
+          // Only for the keyboard. What the mouse points at can be seen already.
+          document
+            .getElementById(`${menuId}-${action.index}`)
+            ?.scrollIntoView({ block: 'nearest' });
+          return;
         case 'select':
           return select(action.index);
       }
     },
-    [open, highlighted, options.length, show, close, select],
+    [open, highlighted, options.length, menuId, show, close, select],
   );
-
-  const optionId = (index: number) => `${menuId}-${index}`;
 
   return (
     <StyledDropdown data-testid={testId}>

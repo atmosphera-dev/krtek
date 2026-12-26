@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createRow } from '../../../src/renderer/features/private-networks/utils/rows';
 import { SplitDnsDraft } from '../../../src/renderer/features/private-networks/utils/split-dns-draft';
-import { dropdownKeyAction } from '../../../src/renderer/lib/krtek/dropdown-keys';
+import {
+  dropdownKeyAction,
+  highlightedOption,
+} from '../../../src/renderer/lib/krtek/dropdown-keys';
 import { dropdownPlacement } from '../../../src/renderer/lib/krtek/dropdown-placement';
 import { LeaveGuard } from '../../../src/renderer/lib/krtek/leave-guard';
 import { localRuleNote } from '../../../src/renderer/lib/krtek/split-dns-notes';
@@ -59,6 +62,12 @@ describe('Dropdown keys', () => {
     expect(dropdownKeyAction('ArrowUp', true, 0, 3)).toEqual({ type: 'highlight', index: 0 });
     expect(dropdownKeyAction('Home', true, 2, 3)).toEqual({ type: 'highlight', index: 0 });
     expect(dropdownKeyAction('End', true, 0, 3)).toEqual({ type: 'highlight', index: 2 });
+  });
+
+  it('should highlight the last option when the one after it is gone', () => {
+    expect(highlightedOption(2, 3)).toBe(2);
+    expect(highlightedOption(2, 1)).toBe(0);
+    expect(highlightedOption(2, 0)).toBe(0);
   });
 
   it('should choose or close', () => {

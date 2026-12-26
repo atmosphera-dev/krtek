@@ -4,6 +4,11 @@ export type DropdownKeyAction =
   | { type: 'highlight'; index: number }
   | { type: 'select'; index: number };
 
+/** The options can become fewer while the menu is open. */
+export function highlightedOption(highlighted: number, count: number): number {
+  return Math.max(Math.min(highlighted, count - 1), 0);
+}
+
 /** What a key does in a dropdown, or undefined for a key that isn't about it. */
 export function dropdownKeyAction(
   key: string,
