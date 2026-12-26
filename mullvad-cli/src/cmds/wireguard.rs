@@ -223,9 +223,29 @@ async fn show_ranges() -> Result<()> {
 
 async fn set_ranges(ranges: Vec<IpNetwork>) -> Result<()> {
     let ranges = checked_ranges(&ranges)?;
-    change_tunnel(|tunnel| tunnel.routed_prefixes = ranges).await?;
+    let mut unreachable = vec![];
+    change_tunnel(|tunnel| {
+        unreachable = outside(&ranges, &tunnel.peer_allowed_ips);
+        tunnel.routed_prefixes = ranges;
+    })
+    .await?;
     println!("Changed the ranges of the WireGuard tunnel");
+    for range in unreachable {
+        println!("{range} is not in the AllowedIPs of the import, so it is only blocked");
+    }
     Ok(())
+}
+
+/// The ranges that the tunnel can't carry, because it was imported without them.
+fn outside(ranges: &[IpNetwork], allowed: &[IpNetwork]) -> Vec<IpNetwork> {
+    let is_allowed = |range: &IpNetwork| {
+        allowed
+            .iter()
+            .any(|allowed| range.prefix() >= allowed.prefix() && allowed.contains(range.network()))
+    };
+    let mut ranges = ranges.to_vec();
+    ranges.retain(|range| !is_allowed(range));
+    ranges
 }
 
 /// Each range once, and written with its first address.
@@ -384,6 +404,22 @@ mod tests {
         for everything in ["0.0.0.0/0", "::/0"] {
             assert!(checked_ranges(&ranges(&[everything])).is_err());
         }
+    }
+
+    #[test]
+    fn ranges_outside_of_the_import_are_found() {
+        let allowed = ranges(&["192.168.0.0/16", "fd50::/64"]);
+        let wanted = ranges(&[
+            "192.168.50.0/24",
+            "192.0.0.0/8",
+            "10.0.0.0/8",
+            "fd50::7/128",
+        ]);
+        assert_eq!(
+            outside(&wanted, &allowed),
+            ranges(&["192.0.0.0/8", "10.0.0.0/8"])
+        );
+        assert_eq!(outside(&wanted, &ranges(&["0.0.0.0/0", "::/0"])), []);
     }
 
     #[test]
