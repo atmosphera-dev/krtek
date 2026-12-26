@@ -157,6 +157,12 @@ enum Cli {
     #[clap(subcommand)]
     Tunnel(tunnel::Tunnel),
 
+    /// Manage your own WireGuard tunnel, for example to your home.
+    ///
+    /// It works beside Mullvad and without a Mullvad account.
+    #[clap(subcommand)]
+    Wireguard(wireguard::Wireguard),
+
     /// Show information about the current Krtek version
     /// and available versions
     Version,
@@ -240,6 +246,7 @@ async fn main() -> Result<()> {
         } => reset::handle_settings_reset(assume_yes, preserve).await,
         Cli::Relay(cmd) => cmd.handle().await,
         Cli::Tunnel(cmd) => cmd.handle().await,
+        Cli::Wireguard(cmd) => cmd.handle().await,
         Cli::SplitTunnel(cmd) => cmd.handle().await,
         Cli::Status { cmd, args } => status::handle(cmd, args).await,
         Cli::CustomList(cmd) => cmd.handle().await,
