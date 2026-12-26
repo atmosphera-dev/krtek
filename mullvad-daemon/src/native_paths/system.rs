@@ -176,6 +176,11 @@ impl LinuxPaths {
         })
     }
 
+    /// End this one too before anything is removed.
+    pub fn end_with_paths(&mut self, observer: JoinHandle<()>) {
+        self.observers.push(observer);
+    }
+
     /// For the parts that take something away on their own.
     pub fn shared(&self) -> Arc<Shared> {
         self.shared.clone()
@@ -580,10 +585,14 @@ mod tests {
     use super::*;
     use crate::{
         native_paths::{
+            LocalNetworkRuntime,
             fixtures::{home_policy, parameters},
             policy::Policy,
         },
         settings::file_vault::FileVault,
+    };
+    use mullvad_types::settings::local_network_access::home_tunnel::{
+        HomeConditionMode, HomeConditions,
     };
 
     #[test]
@@ -683,6 +692,66 @@ mod tests {
             paths.observe_phase(TunnelPhase::Connecting);
             shared.settle().await.unwrap();
             assert_eq!(left(), "", "after settling");
+        });
+    }
+
+    /// The observer of the networks decides by itself when a tunnel starts and stops.
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn a_network_that_comes_after_the_removal_changes_nothing() {
+        let plug_in = |address: &str| {
+            sh(&format!(
+                "ip link add wire type veth peer name far
+                 ip link add link wire name lan type vlan id 5
+                 ip link set far up; ip link set wire up; ip link set lan up
+                 ip addr add {address}/24 dev lan
+                 ip route add default via 192.168.8.1 dev lan"
+            ))
+        };
+        in_namespace(async || {
+            let mut saved = home_policy(&["10.0.0.0/8"]);
+            saved.home_tunnels[0].conditions = HomeConditions {
+                enabled: true,
+                mode: HomeConditionMode::ConnectOnlyOnMatch,
+                cidrs: vec!["192.168.8.0/24".parse().unwrap()],
+                ..Default::default()
+            };
+            let vault = Arc::new(FileVault::new(std::env::temp_dir()));
+            let mut runtime = LocalNetworkRuntime::new(&saved, vault).unwrap();
+            runtime.block().await;
+            runtime.observe_networks();
+            let state = |runtime: &LocalNetworkRuntime| runtime.sample_home_status().0.state;
+            assert_eq!(state(&runtime), HomeTunnelState::WaitingForNetwork);
+
+            plug_in("192.168.8.2");
+            let started = async {
+                while state(&runtime) == HomeTunnelState::WaitingForNetwork {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            };
+            let started = tokio::time::timeout(Duration::from_secs(5), started).await;
+            assert!(started.is_ok(), "the network was not noticed");
+            sh("ip link del wire");
+
+            runtime.shutdown().await.unwrap();
+            assert_eq!(left(), "");
+            assert!(runtime.paths.observers.is_empty(), "one is still running");
+            let last = runtime.sample_home_status().0;
+            // With another address, which would show in the status.
+            plug_in("192.168.8.3");
+            // Whoever still watches has seen it by then too.
+            let mut networks = krtek_native_paths::watch_networks().unwrap();
+            let is_there = |networks: &Option<krtek_native_paths::Networks>| {
+                let selected = networks.as_ref().and_then(|networks| networks.selected());
+                selected.is_some_and(|network| !network.addresses.is_empty())
+            };
+            let seen = networks.wait_for(is_there);
+            let seen = tokio::time::timeout(Duration::from_secs(5), seen).await;
+            // Not kept: nobody can report a network while somebody holds one.
+            assert!(seen.map(drop).is_ok(), "there is no other network");
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert_eq!(left(), "", "after another network");
+            assert_eq!(runtime.sample_home_status(), (last, false));
         });
     }
 
