@@ -163,6 +163,12 @@ enum Cli {
     #[clap(subcommand)]
     Wireguard(wireguard::Wireguard),
 
+    /// Look up your own domains only at your own DNS server.
+    ///
+    /// They are never looked up anywhere else, also when that server can't be reached.
+    #[clap(subcommand)]
+    SplitDns(split_dns::SplitDns),
+
     /// Show information about the current Krtek version
     /// and available versions
     Version,
@@ -247,6 +253,7 @@ async fn main() -> Result<()> {
         Cli::Relay(cmd) => cmd.handle().await,
         Cli::Tunnel(cmd) => cmd.handle().await,
         Cli::Wireguard(cmd) => cmd.handle().await,
+        Cli::SplitDns(cmd) => cmd.handle().await,
         Cli::SplitTunnel(cmd) => cmd.handle().await,
         Cli::Status { cmd, args } => status::handle(cmd, args).await,
         Cli::CustomList(cmd) => cmd.handle().await,

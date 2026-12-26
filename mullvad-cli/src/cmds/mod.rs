@@ -17,6 +17,7 @@ pub mod proxies;
 pub mod relay;
 pub mod relay_constraints;
 pub mod reset;
+pub mod split_dns;
 pub mod split_tunnel;
 pub mod status;
 pub mod tunnel;

@@ -340,17 +340,27 @@ async fn delete(assume_yes: bool) -> Result<()> {
     Ok(())
 }
 
-/// The daemon refuses the change if someone else has changed the settings meanwhile.
 async fn change_tunnel(change: impl FnOnce(&mut HomeTunnel)) -> Result<()> {
+    change_policy(|policy| {
+        change(the_tunnel(policy)?);
+        Ok(())
+    })
+    .await
+}
+
+/// The daemon refuses the change if someone else has changed the settings meanwhile.
+pub(super) async fn change_policy(
+    change: impl FnOnce(&mut LocalNetworkAccess) -> Result<()>,
+) -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;
     let expected = current_policy(&mut rpc).await?;
     let mut policy = expected.clone();
-    change(the_tunnel(&mut policy)?);
+    change(&mut policy)?;
     rpc.set_local_network_access(&policy, &expected).await?;
     Ok(())
 }
 
-async fn current_policy(rpc: &mut MullvadProxyClient) -> Result<LocalNetworkAccess> {
+pub(super) async fn current_policy(rpc: &mut MullvadProxyClient) -> Result<LocalNetworkAccess> {
     let settings = rpc.get_settings().await?;
     let policy = settings.local_network_access.policy;
     policy.context("This version can't read the daemon's WireGuard settings")
@@ -363,11 +373,11 @@ fn the_tunnel(policy: &mut LocalNetworkAccess) -> Result<&mut HomeTunnel> {
     }
 }
 
-fn line(name: &str, value: &str) -> String {
+pub(super) fn line(name: &str, value: &str) -> String {
     format!("{:<17}{value}\n", format!("{name}:"))
 }
 
-fn list_or_none(entries: &[String]) -> String {
+pub(super) fn list_or_none(entries: &[String]) -> String {
     match entries {
         [] => "none".to_owned(),
         entries => entries.join(", "),
@@ -380,6 +390,11 @@ fn endpoint(host: &str, port: u32) -> String {
     } else {
         format!("{host}:{port}")
     }
+}
+
+#[cfg(test)]
+pub(super) fn test_tunnel() -> HomeTunnel {
+    tests::tunnel()
 }
 
 #[cfg(test)]
@@ -402,7 +417,7 @@ mod tests {
         list.iter().map(|range| range.parse().unwrap()).collect()
     }
 
-    fn tunnel() -> HomeTunnel {
+    pub(super) fn tunnel() -> HomeTunnel {
         HomeTunnel {
             id: Default::default(),
             enabled: true,
