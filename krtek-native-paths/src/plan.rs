@@ -154,7 +154,7 @@ impl SystemPlan {
 
     /// What can be carried out of the plan, and what is wrong with it. Of a wrong one that is
     /// nothing but the blocks: none of its names is used, and Mullvad's DNS is not opened.
-    pub(crate) fn checked(self) -> (Self, Result<(), PlanError>) {
+    pub fn checked(self) -> (Self, Result<(), PlanError>) {
         let checked = self.check();
         if checked.is_ok() {
             return (self, checked);
