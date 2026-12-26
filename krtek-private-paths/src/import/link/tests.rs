@@ -576,15 +576,87 @@ fn secrets_of_a_server_appear_in_no_error() {
 }
 
 #[test]
+fn an_open_variable_only_matters_in_the_setting_that_failed() {
+    let (_, name, config) = &versions()[0];
+    let refused = |lines: &str| {
+        let config = config.replace("[Peer]\n", &format!("{lines}[Peer]\n"));
+        refusal(&exported(&connection_json(name, &config)))
+    };
+    let mtu = Refusal::InvalidField("MTU");
+    for elsewhere in ["PostUp = echo $HOME\n", "# $HOME\n"] {
+        assert_eq!(refused(&format!("{elsewhere}MTU = 20\n")), mtu);
+        assert_eq!(refused(&format!("MTU = 20\n{elsewhere}")), mtu);
+    }
+    // The first setting that fails decides.
+    assert_eq!(refused("MTU = 20\nS3 = $S3\n"), mtu);
+    assert_eq!(refused("S3 = $S3\nMTU = 20\n"), Refusal::Incomplete);
+    assert_eq!(refused("MTU = $MTU\n"), Refusal::Incomplete);
+    assert_eq!(refused("MTU = 20 # $MTU\n"), mtu);
+}
+
+/// The QR codes of a link hold at most this many bytes of it each.
+const PART_BYTES: usize = 850;
+
+#[test]
+fn parts_of_two_links_never_make_a_link() {
+    // As random as real packets, so that the links do not get smaller.
+    let packet = |mut state: u32| {
+        let bytes = (0..1200).map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            format!("{:02x}", state >> 24)
+        });
+        format!("<b 0x{}>", bytes.collect::<String>())
+    };
+    let json = |seed: u32| {
+        let (_, name, config) = &versions()[1];
+        let (i2, i3) = (packet(seed), packet(seed + 1));
+        let config = config.replace("[Peer]\n", &format!("I2 = {i2}\nI3 = {i3}\n[Peer]\n"));
+        connection_json(name, &config).to_string()
+    };
+    let (first, second) = (json(1), json(3));
+    // The size that a link gives for itself does not tell these two apart.
+    assert_eq!(first.len(), second.len());
+    let payloads = [first, second].map(|json| qt_compress(json.as_bytes()));
+    let texts = payloads
+        .each_ref()
+        .map(|payload| encoded(payload).into_bytes());
+    let as_link = |parts: &[u8]| encoded(parts);
+    let as_text = |parts: &[u8]| str::from_utf8(parts).unwrap().to_owned();
+    let mixed = |links: &[Vec<u8>; 2], input: &dyn Fn(&[u8]) -> String| {
+        let links = links
+            .each_ref()
+            .map(|link| link.chunks(PART_BYTES).collect::<Vec<_>>());
+        let count = links[0].len();
+        assert_eq!(count, links[1].len());
+        assert!(count > 2);
+        let all = (1 << count) - 1;
+        for pick in 0..=all {
+            let parts: Vec<u8> = (0..count)
+                .flat_map(|i| links[(pick >> i) & 1][i])
+                .copied()
+                .collect();
+            let input = input(&parts);
+            if pick == 0 || pick == all {
+                imported(&input);
+            } else {
+                assert_eq!(refusal(&input), Refusal::Damaged, "{pick:b}");
+            }
+        }
+    };
+    mixed(&payloads, &as_link);
+    mixed(&texts, &as_text);
+}
+
+#[test]
 fn a_variable_counts_as_open_unless_a_dns_server_can_fill_it() {
-    for (config, open) in [
+    for (line, open) in [
         ("Endpoint = $SERVER_IP_ADDRESS:1", true),
         ("DNS = $PRIMARY_DNS, $SECONDARY_DNS", false),
         ("DNS = $PRIMARY_DNS_2", true),
         ("DNS = 1.1.1.1 # $OTHER", false),
         ("PostUp = echo $dev $", false),
     ] {
-        assert_eq!(crate::import::has_open_variable(config), open, "{config}");
+        assert_eq!(crate::import::has_open_variable(line), open, "{line}");
     }
 }
 

@@ -456,29 +456,32 @@ pub fn text(bytes: &[u8]) -> Result<Draft, ImportError> {
         return configuration(input, Defaults::default());
     };
     bounded(link.config.len())?;
-    configuration(&link.config, link.defaults).map_err(|error| {
-        if matches!(error, ImportError::Field { .. }) && has_open_variable(&link.config) {
+    configuration(&link.config, link.defaults).map_err(|error| match error {
+        ImportError::Field { line, .. } if is_open(&link.config, line) => {
             ImportError::Link(Refusal::Incomplete)
-        } else {
-            error
         }
+        error => error,
     })
 }
 
-/// Whether a configuration still has a variable of Amnezia's templates that nothing fills in.
-fn has_open_variable(config: &str) -> bool {
-    config
-        .lines()
-        .map(|line| line.split_once('#').map_or(line, |(data, _)| data))
-        .flat_map(|line| line.split('$').skip(1))
-        .any(|rest| {
-            let end = rest
-                .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
-                .unwrap_or(rest.len());
-            let name = &rest[..end];
-            let known = |placeholder: &&str| placeholder.strip_prefix('$') == Some(name);
-            !name.is_empty() && !DNS_PLACEHOLDERS.iter().any(known)
-        })
+/// Whether the line of an error has an open variable. Line 0 stands for no line.
+fn is_open(config: &str, line: usize) -> bool {
+    line.checked_sub(1)
+        .and_then(|index| config.lines().nth(index))
+        .is_some_and(has_open_variable)
+}
+
+/// Whether a line still has a variable of Amnezia's templates that nothing fills in.
+fn has_open_variable(line: &str) -> bool {
+    let data = line.split_once('#').map_or(line, |(data, _)| data);
+    data.split('$').skip(1).any(|rest| {
+        let end = rest
+            .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        let known = |placeholder: &&str| placeholder.strip_prefix('$') == Some(name);
+        !name.is_empty() && !DNS_PLACEHOLDERS.iter().any(known)
+    })
 }
 
 fn configuration(input: &str, defaults: Defaults) -> Result<Draft, ImportError> {
