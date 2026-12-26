@@ -1,7 +1,9 @@
 //! Krtek's private paths on Linux: the home WireGuard tunnel, and its ranges that never go
-//! anywhere else. Local rules, split DNS and conditions are kept but not carried out yet.
+//! anywhere else. The tunnel pauses and resumes with the network. Local rules and split DNS are
+//! kept but not carried out yet.
 
 use crate::{local_network_common::ConnectContinuation, local_network_inert};
+use krtek_native_paths::{Networks, watch_networks};
 use krtek_private_paths::{Plan, PrivatePaths, TunnelPhase, Vault};
 use mullvad_types::{
     settings::local_network_access::{
@@ -9,6 +11,7 @@ use mullvad_types::{
     },
     states::TargetState,
 };
+use observation::observed;
 use policy::{Policy, cause};
 use std::{future::Pending, io, sync::Arc, time::Duration};
 use system::{LinuxPaths, Shared};
@@ -16,10 +19,16 @@ use talpid_core::{private_paths::Hooks, tunnel_state_machine::TunnelCommand};
 use talpid_error::ErrorExt;
 use talpid_routing::RouteManagerHandle;
 use talpid_types::net::wireguard::TunnelParameters;
-use tokio::sync::Notify;
+use tokio::{
+    sync::{Notify, watch},
+    task::JoinHandle,
+};
 
 #[cfg(test)]
+mod auto_switch_tests;
+#[cfg(test)]
 mod fixtures;
+mod observation;
 mod policy;
 mod system;
 mod system_plan;
@@ -33,6 +42,9 @@ pub struct LocalNetworkRuntime {
     policy: Arc<Policy>,
     paths: LinuxPaths,
     status_changed: Arc<Notify>,
+    /// Another plan was made because of the network, and has to be applied.
+    network_changed: Arc<Notify>,
+    network_observer: Option<JoinHandle<()>>,
     /// The daemon will be back soon, or the machine is about to stop.
     keeps_blocks: bool,
 }
@@ -69,8 +81,30 @@ impl LocalNetworkRuntime {
             policy,
             paths,
             status_changed,
+            network_changed: Arc::default(),
+            network_observer: None,
             keeps_blocks: false,
         })
+    }
+
+    /// Follow the networks of this machine from now on. Until then, and if they can't be read, a
+    /// tunnel with conditions waits.
+    pub fn observe_networks(&mut self) {
+        match watch_networks() {
+            Ok(networks) => {
+                let observer = NetworkObserver {
+                    policy: self.policy.clone(),
+                    paths: self.paths.shared(),
+                    status_changed: self.status_changed.clone(),
+                    network_changed: self.network_changed.clone(),
+                };
+                self.network_observer = Some(tokio::spawn(observer.follow(networks)));
+            }
+            Err(error) => {
+                let message = "WireGuard can't follow the networks of this machine";
+                log::error!("{}", error.display_chain_with_msg(message));
+            }
+        }
     }
 
     /// Block the private ranges, before anything else of the daemon starts.
@@ -104,8 +138,10 @@ impl LocalNetworkRuntime {
         });
     }
 
-    pub fn notifications(&mut self) -> (Pending<()>, Pending<()>, Pending<()>) {
-        self.local.notifications()
+    /// The first one asks for an `internal_update`.
+    pub fn notifications(&mut self) -> (impl Future<Output = ()>, Pending<()>, Pending<()>) {
+        let (_, owner, broker) = self.local.notifications();
+        (self.network_changed.notified(), owner, broker)
     }
 
     pub fn home_status_notifier(&self) -> Option<Arc<Notify>> {
@@ -230,5 +266,44 @@ impl LocalNetworkRuntime {
     ) -> io::Result<()> {
         self.local.shutdown_with_transport(joined).await?;
         self.shutdown().await
+    }
+}
+
+impl Drop for LocalNetworkRuntime {
+    fn drop(&mut self) {
+        if let Some(observer) = &self.network_observer {
+            observer.abort();
+        }
+    }
+}
+
+/// Lets the policy decide on every change of the networks.
+struct NetworkObserver {
+    policy: Arc<Policy>,
+    paths: Arc<Shared>,
+    status_changed: Arc<Notify>,
+    network_changed: Arc<Notify>,
+}
+
+impl NetworkObserver {
+    async fn follow(self, mut networks: watch::Receiver<Option<Networks>>) {
+        loop {
+            self.observe(networks.borrow_and_update().as_ref());
+            if networks.changed().await.is_err() {
+                log::error!("The networks of this machine are no longer watched");
+                return self.observe(None);
+            }
+        }
+    }
+
+    fn observe(&self, networks: Option<&Networks>) {
+        let restrict = |plan: &Arc<Plan>| self.paths.restrict(plan);
+        let change = self.policy.observe_networks(observed(networks), restrict);
+        if change.restart {
+            self.network_changed.notify_one();
+        }
+        if change.status {
+            self.status_changed.notify_one();
+        }
     }
 }

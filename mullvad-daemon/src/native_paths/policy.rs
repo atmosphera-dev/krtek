@@ -1,8 +1,9 @@
 //! Turns settings and Mullvad's state into plans. No system code.
 
+use super::observation::Observed;
 use krtek_private_paths::{
-    Cause, ImplementationStatus, OtherDns, PathInputs, Plan, TunnelPhase, WireGuardIntent,
-    other_dns,
+    Cause, ImplementationStatus, IntentChange, OtherDns, PathInputs, Plan, TunnelPhase,
+    WireGuardIntent, other_dns,
 };
 use mullvad_types::{
     settings::local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnelStatus},
@@ -23,12 +24,16 @@ struct State {
 
 impl State {
     fn new_plan(&mut self) {
-        self.plan = Arc::new(Plan::new(
+        self.plan = Arc::new(self.next_plan());
+    }
+
+    fn next_plan(&self) -> Plan {
+        Plan::new(
             self.plan.revision + 1,
             &self.inputs,
             &self.intent,
             self.other_dns,
-        ));
+        )
     }
 }
 
@@ -76,6 +81,27 @@ impl Policy {
             state.other_dns = other_dns;
             state.new_plan();
         }
+    }
+
+    /// Other networks, or something new about them. A tunnel that has to pause is stopped before
+    /// this returns. After a `restart` the plan has to be applied.
+    pub fn observe_networks(
+        &self,
+        Observed {
+            observation,
+            is_complete,
+        }: Observed,
+        restrict: impl FnOnce(&Arc<Plan>),
+    ) -> IntentChange {
+        let mut state = self.lock();
+        let change = state.intent.observe_both(observation, is_complete);
+        let next = state.next_plan();
+        // Also when only the reason for the pause is another one.
+        if next.wireguard != state.plan.wireguard {
+            state.plan = Arc::new(next);
+            restrict(&state.plan);
+        }
+        change
     }
 
     /// No tunnel may run any more. Its ranges stay private.
@@ -207,7 +233,7 @@ mod tests {
         status.ranges = Applied::Failed("on purpose".into());
         assert_eq!(state(&policy, &status), HomeTunnelState::CarrierFailed);
 
-        // Nothing observes networks on Linux yet.
+        // No network was seen yet.
         saved.home_tunnels[0].conditions = HomeConditions {
             enabled: true,
             cidrs: vec!["192.168.8.0/24".parse().unwrap()],
