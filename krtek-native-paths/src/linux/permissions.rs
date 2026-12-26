@@ -235,7 +235,12 @@ impl Permissions {
             // business.
             if server.is_ipv6() {
                 let to_server = Match::To((*server).into());
-                rules.push(Rule::accept(chain, [to_server, Match::NeighborDiscovery]));
+                rules.push(Rule {
+                    chain,
+                    matches: vec![to_server, Match::NeighborDiscovery],
+                    // It may have got the bit, when the server is in a local range.
+                    action: Action::AcceptAndTakeOffMark(LOCAL_MARK_BIT),
+                });
             }
         }
         rules.push(Rule::block(chain, [Match::Mark(DNS_DIRECT_MARK)]));
@@ -1283,8 +1288,11 @@ mod tests {
             .filter(|rule| rule.matches.contains(&Match::NeighborDiscovery))
             .collect();
         let to_server = [Match::To(SERVER.parse().unwrap()), Match::NeighborDiscovery];
-        let expected =
-            [Chain::Output, Chain::Leaving].map(|chain| Rule::accept(chain, to_server.clone()));
+        let expected = [Chain::Output, Chain::Leaving].map(|chain| Rule {
+            chain,
+            matches: to_server.clone().into(),
+            action: Action::AcceptAndTakeOffMark(LOCAL_MARK_BIT),
+        });
         assert_eq!(discovery, expected);
     }
 

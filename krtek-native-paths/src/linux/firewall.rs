@@ -110,7 +110,7 @@ impl Firewall {
         }
         let wanted = Permissions::of(plan);
         let wants_local = !wanted.connections().is_empty();
-        let is_current = |connection: &_| self.guard.is_current(connection);
+        let is_current = |connection: &_| self.is_current(connection);
         // What has ended meanwhile is not even tried.
         let permissions = wanted.only_with(is_current);
         let is_guarded = self.open_in_kernel(&mut state, &permissions)?;
@@ -136,8 +136,20 @@ impl Firewall {
         self.close_ended_locked(&mut self.lock(), plan)
     }
 
+    /// Without a count, the kernel is asked what it is connected to now. If it can't say, the network
+    /// is not known, and that opens nothing.
+    fn is_current(&self, connection: &Confirmed) -> bool {
+        match connection.count {
+            Some(_) => self.guard.is_current(connection),
+            None => networks::still_has(connection).unwrap_or_else(|error| {
+                log::warn!("A local network can't be confirmed: {error}");
+                false
+            }),
+        }
+    }
+
     fn close_ended_locked(&self, state: &mut State, plan: &SystemPlan) -> Result<()> {
-        let has_ended = |connection: &_| !self.guard.is_current(connection);
+        let has_ended = |connection: &_| !self.is_current(connection);
         let closed = self.close_locked(state, has_ended);
         if Permissions::of(plan).connections().iter().any(has_ended) {
             state.local_guard = LocalGuard::Ended;
@@ -209,10 +221,9 @@ impl Firewall {
             state.local_guard = LocalGuard::Closed;
         }
         // All, whatever happens to the first: each one blocks by itself.
-        let local = state.write_local(&permissions);
-        let table = state.write(permissions);
+        let tables = state.write_less(permissions);
         let waiting = state.drop_waiting_packets();
-        let result = local.and(table).and(waiting);
+        let result = tables.and(waiting);
         if result.is_ok() {
             self.guard.release_all_but(&ranges_of(state));
         }
@@ -289,10 +300,7 @@ impl Firewall {
             .clone()
             .map(|now| now.restricted_to(&Permissions::default()));
         self.guard.close_all_but(&[]);
-        let table = blocked.map_or(Ok(()), |blocked| {
-            let local = state.write_local(&blocked);
-            local.and(state.write(blocked))
-        });
+        let table = blocked.map_or(Ok(()), |blocked| state.write_less(blocked));
         // Writing this table says nothing about Mullvad's.
         state.outdated |= mullvad.is_err();
         table.and(mullvad)
@@ -414,6 +422,15 @@ impl State {
     fn write_all(&mut self, permissions: Permissions) -> Result<()> {
         self.write(permissions.clone())?;
         self.write_local(&permissions)
+    }
+
+    /// The table that opens local networks comes first. If it fails, writing the other one does not
+    /// make up for that.
+    fn write_less(&mut self, permissions: Permissions) -> Result<()> {
+        let local = self.write_local(&permissions);
+        let table = self.write(permissions);
+        self.outdated |= local.is_err();
+        local.and(table)
     }
 
     fn write_local(&mut self, permissions: &Permissions) -> Result<()> {

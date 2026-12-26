@@ -3,7 +3,7 @@ use crate::{
     names::{DIRECT_CARRIER_MARK, DNS_TUNNEL_MARK, NESTED_CARRIER_MARK},
 };
 use ipnetwork::IpNetwork;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 /// Everything the system has to do for the private paths, complete each time.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,7 +93,7 @@ pub enum PlanError {
     InterfaceName(String),
     /// Ranges are open for two connections of one interface, and it can only have one.
     Connections(InterfaceIndex),
-    /// An IPv4 device can't pass on IPv6 packets, nor the other way round.
+    /// The gateway is no device, or has no address of the range's family.
     Gateway(IpNetwork),
 }
 
@@ -190,10 +190,15 @@ impl SystemPlan {
     }
 
     fn check_local(&self, range: IpNetwork, local: &LocalPath) -> Result<(), PlanError> {
-        if local
-            .gateway
-            .is_some_and(|gateway| gateway.is_ipv4() != range.is_ipv4())
-        {
+        let is_possible = |gateway: IpAddr| {
+            let is_broadcast = gateway == IpAddr::V4(Ipv4Addr::BROADCAST);
+            let is_device = !gateway.is_unspecified()
+                && !gateway.is_loopback()
+                && !gateway.is_multicast()
+                && !is_broadcast;
+            is_device && gateway.is_ipv4() == range.is_ipv4()
+        };
+        if !local.gateway.is_none_or(is_possible) {
             return Err(PlanError::Gateway(range));
         }
         let interface = local.connection.interface;
@@ -482,6 +487,10 @@ mod tests {
         let refused = |range: &str| Err(PlanError::Gateway(range.parse().unwrap()));
         assert_eq!(behind("10.0.0.0/16", "fe80::1"), refused("10.0.0.0/16"));
         assert_eq!(behind("fd00::/16", "192.168.1.1"), refused("fd00::/16"));
+        for no_device in ["0.0.0.0", "127.0.0.1", "224.0.0.1", "255.255.255.255"] {
+            assert_eq!(behind("10.0.0.0/16", no_device), refused("10.0.0.0/16"));
+        }
+        assert_eq!(behind("fd00::/16", "ff02::1"), refused("fd00::/16"));
     }
 
     #[test]
