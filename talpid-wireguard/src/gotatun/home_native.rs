@@ -213,6 +213,8 @@ struct Connection {
     device: HomeDevice,
     permission: Arc<Permission>,
     endpoint: IpAddr,
+    /// The tunnel's own interface, and what carries the outer packets.
+    interface: Option<Underlay>,
     underlay: Option<Underlay>,
     underlays: Underlays,
 }
@@ -505,6 +507,7 @@ impl<S: HomeSystem> Worker<S> {
             device,
             permission,
             endpoint: address,
+            interface: underlays.interface(&self.names.interface).await,
             underlay,
             underlays,
         })
@@ -574,6 +577,12 @@ impl<S: HomeSystem> Worker<S> {
                 last_handshake = Instant::now();
             }
             let was_offline = offline;
+            // An idle device does not notice that its interface was deleted or changed.
+            let own = connection.underlays.interface(&self.names.interface).await;
+            if own.is_none() || own != connection.interface {
+                log::warn!("Something changed or removed the interface of the WireGuard tunnel");
+                return (End::Failed, handshake.is_some());
+            }
             // Mullvad can also lower the MTU of its interface while it is connected.
             let now = self
                 .underlay(&connection.underlays, mullvad, connection.endpoint)
