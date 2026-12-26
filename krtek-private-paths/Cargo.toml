@@ -8,15 +8,18 @@ license.workspace = true
 
 [dependencies]
 base64 = "0.22.0"
+flate2 = "1.1"
 ipnetwork = { workspace = true }
 mullvad-types = { path = "../mullvad-types" }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
 talpid-types = { path = "../talpid-types" }
 thiserror = { workspace = true }
 uuid = { version = "1.4.1", features = ["v4"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]
-serde_json = { workspace = true }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

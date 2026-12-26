@@ -188,6 +188,32 @@ describe('Daemon calls', () => {
     expect(result).toEqual({ type: 'error', error: 'invalid-input' });
   });
 
+  it('should read the preview of an import, or that it was refused', async () => {
+    const draft = new grpcTypes.HomeImportDraft();
+    draft.setId('draft');
+    const preview = new grpcTypes.HomeImportPreview();
+    preview.setDraft(draft);
+    preview.setEndpointHost('vpn.example.net');
+    const accepted = new grpcTypes.HomeImportResult();
+    accepted.setDraft(preview);
+    const refusal = new grpcTypes.HomeImportRefusal();
+    refusal.setReason(grpcTypes.HomeImportRefusal.Reason.DAMAGED);
+    const refused = new grpcTypes.HomeImportResult();
+    refused.setRefusal(refusal);
+    const answers = [accepted, refused, new grpcTypes.HomeImportResult()];
+    await start({
+      previewHomeImport: (_call: unknown, reply: Reply<grpcTypes.HomeImportResult>) =>
+        reply(null, answers.shift()),
+    });
+    const ask = () => rpc.previewImport(new grpcTypes.HomeImportRequest());
+    expect(await ask()).toMatchObject({
+      type: 'success',
+      value: { draftId: 'draft', endpointHost: 'vpn.example.net' },
+    });
+    expect(await ask()).toEqual({ type: 'error', error: 'invalid-input' });
+    expect(await ask()).toEqual({ type: 'error', error: 'unexpected' });
+  });
+
   it('should answer without a connection', async () => {
     await start();
     const policy = await readPolicy();

@@ -665,6 +665,28 @@ class HomeTunnelSettingsViewModelTest {
     }
 
     @Test
+    fun `should keep the reason of a refused import until the next attempt`() = runTest {
+        val refusals = listOf(HomeImportError.AdminLink, HomeImportError.InvalidSetting("Jc"))
+        coEvery { repository.previewHomeImport("synthetic link") } returnsMany
+            refusals.map { it.left() } + preview.right()
+        viewModel.uiState.test {
+            awaitItem()
+            val request = begin(HomeImportMode.Paste)
+            for (refusal in refusals) {
+                action(HomeTunnelAction.PreviewText(request, "synthetic link"))
+                runCurrent()
+                assertEquals(refusal, importEditor().failure)
+                assertNull(importEditor().preview)
+            }
+            action(HomeTunnelAction.PreviewText(request, "synthetic link"))
+            runCurrent()
+            assertNull(importEditor().failure)
+            assertEquals(preview, importEditor().preview)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `should save only the proposed range edited by the user for a default route profile`() =
         runTest {
             val defaultOnly =

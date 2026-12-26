@@ -290,14 +290,14 @@ interface IManagementServiceService_IGetSettings extends grpc.MethodDefinition<g
     responseSerialize: grpc.serialize<management_interface_pb.Settings>;
     responseDeserialize: grpc.deserialize<management_interface_pb.Settings>;
 }
-interface IManagementServiceService_IPreviewHomeImport extends grpc.MethodDefinition<management_interface_pb.HomeImportRequest, management_interface_pb.HomeImportPreview> {
+interface IManagementServiceService_IPreviewHomeImport extends grpc.MethodDefinition<management_interface_pb.HomeImportRequest, management_interface_pb.HomeImportResult> {
     path: "/mullvad_daemon.management_interface.ManagementService/PreviewHomeImport";
     requestStream: false;
     responseStream: false;
     requestSerialize: grpc.serialize<management_interface_pb.HomeImportRequest>;
     requestDeserialize: grpc.deserialize<management_interface_pb.HomeImportRequest>;
-    responseSerialize: grpc.serialize<management_interface_pb.HomeImportPreview>;
-    responseDeserialize: grpc.deserialize<management_interface_pb.HomeImportPreview>;
+    responseSerialize: grpc.serialize<management_interface_pb.HomeImportResult>;
+    responseDeserialize: grpc.deserialize<management_interface_pb.HomeImportResult>;
 }
 interface IManagementServiceService_IConfirmHomeImport extends grpc.MethodDefinition<management_interface_pb.HomeImportConfirm, google_protobuf_empty_pb.Empty> {
     path: "/mullvad_daemon.management_interface.ManagementService/ConfirmHomeImport";
@@ -1078,7 +1078,7 @@ export interface IManagementServiceServer extends grpc.UntypedServiceImplementat
     setRelaySettings: grpc.handleUnaryCall<management_interface_pb.RelaySettings, google_protobuf_empty_pb.Empty>;
     setObfuscationSettings: grpc.handleUnaryCall<management_interface_pb.ObfuscationSettings, google_protobuf_empty_pb.Empty>;
     getSettings: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, management_interface_pb.Settings>;
-    previewHomeImport: grpc.handleUnaryCall<management_interface_pb.HomeImportRequest, management_interface_pb.HomeImportPreview>;
+    previewHomeImport: grpc.handleUnaryCall<management_interface_pb.HomeImportRequest, management_interface_pb.HomeImportResult>;
     confirmHomeImport: grpc.handleUnaryCall<management_interface_pb.HomeImportConfirm, google_protobuf_empty_pb.Empty>;
     cancelHomeImport: grpc.handleUnaryCall<management_interface_pb.HomeImportDraft, google_protobuf_empty_pb.Empty>;
     resetSettings: grpc.handleUnaryCall<management_interface_pb.SettingsKeyList, google_protobuf_empty_pb.Empty>;
@@ -1222,9 +1222,9 @@ export interface IManagementServiceClient {
     getSettings(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
     getSettings(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
     getSettings(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
-    previewHomeImport(request: management_interface_pb.HomeImportRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
-    previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
-    previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
+    previewHomeImport(request: management_interface_pb.HomeImportRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportResult) => void): grpc.ClientUnaryCall;
+    previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportResult) => void): grpc.ClientUnaryCall;
+    previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportResult) => void): grpc.ClientUnaryCall;
     confirmHomeImport(request: management_interface_pb.HomeImportConfirm, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     confirmHomeImport(request: management_interface_pb.HomeImportConfirm, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     confirmHomeImport(request: management_interface_pb.HomeImportConfirm, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
@@ -1534,9 +1534,9 @@ export class ManagementServiceClient extends grpc.Client implements IManagementS
     public getSettings(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
     public getSettings(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
     public getSettings(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.Settings) => void): grpc.ClientUnaryCall;
-    public previewHomeImport(request: management_interface_pb.HomeImportRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
-    public previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
-    public previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportPreview) => void): grpc.ClientUnaryCall;
+    public previewHomeImport(request: management_interface_pb.HomeImportRequest, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportResult) => void): grpc.ClientUnaryCall;
+    public previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportResult) => void): grpc.ClientUnaryCall;
+    public previewHomeImport(request: management_interface_pb.HomeImportRequest, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: management_interface_pb.HomeImportResult) => void): grpc.ClientUnaryCall;
     public confirmHomeImport(request: management_interface_pb.HomeImportConfirm, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public confirmHomeImport(request: management_interface_pb.HomeImportConfirm, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public confirmHomeImport(request: management_interface_pb.HomeImportConfirm, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;

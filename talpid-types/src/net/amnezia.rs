@@ -134,6 +134,18 @@ pub enum ConfigError {
     MissingNoncePadding(&'static str),
 }
 
+impl ConfigError {
+    /// The setting to correct. If two are in conflict, the first one.
+    pub fn field(&self) -> &'static str {
+        match self {
+            Self::ReversedRange(field)
+            | Self::OverlappingHeaders(field, _)
+            | Self::TooLarge(field)
+            | Self::MissingNoncePadding(field) => field,
+        }
+    }
+}
+
 impl AmneziaConfig {
     pub fn validate(&self, has_header_key: bool) -> Result<(), ConfigError> {
         if self.junk.min > self.junk.max {
@@ -334,6 +346,18 @@ mod tests {
             config.validate(true),
             Err(ConfigError::MissingNoncePadding("S1"))
         );
+    }
+
+    #[test]
+    fn errors_name_the_setting_to_correct() {
+        for (error, field) in [
+            (ConfigError::ReversedRange("Jmin/Jmax"), "Jmin/Jmax"),
+            (ConfigError::OverlappingHeaders("H1", "H3"), "H1"),
+            (ConfigError::TooLarge("I2"), "I2"),
+            (ConfigError::MissingNoncePadding("S4"), "S4"),
+        ] {
+            assert_eq!(error.field(), field);
+        }
     }
 
     #[test]

@@ -509,6 +509,18 @@ export function convertToImportConfirmation(
   return converted;
 }
 
+const refusedImportError = Object.assign(new Error('Import refused'), {
+  code: grpc.status.INVALID_ARGUMENT,
+});
+
+/** A refused configuration is an invalid one here, without the reason that the daemon gives. */
+export function convertFromImportResult(result: grpcTypes.HomeImportResult): ImportPreview {
+  if (result.hasRefusal()) {
+    throw refusedImportError;
+  }
+  return convertFromImportPreview(required(result.getDraft()));
+}
+
 export function convertFromImportPreview(preview: grpcTypes.HomeImportPreview): ImportPreview {
   return {
     draftId: required(preview.getDraft()).getId(),

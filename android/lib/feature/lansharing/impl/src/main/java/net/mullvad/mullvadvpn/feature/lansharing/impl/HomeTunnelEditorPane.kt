@@ -53,8 +53,9 @@ internal fun HomeTunnelEditorPane(
                         title = null,
                         save = R.string.home_tunnel_save,
                         error =
-                            editor.failure?.let { R.string.home_tunnel_save_settings_failed }
-                                ?: error,
+                            (editor.failure?.let { R.string.home_tunnel_save_settings_failed }
+                                    ?: error)
+                                ?.let { stringResource(it) },
                         canSave = canSaveHomeImport(editor, policy),
                         canCancel = !saving,
                         onSave = { onAction(HomeTunnelAction.ConfirmImport(editor.requestId)) },
@@ -117,7 +118,7 @@ private fun HomeRoutesEditorPane(
         modifier = modifier,
         title = null,
         save = R.string.home_tunnel_range_save,
-        error = error,
+        error = error?.let { stringResource(it) },
         canSave = !saving,
         canCancel = !saving,
         onSave = { onAction(HomeTunnelAction.SaveRoutes) },
@@ -196,7 +197,7 @@ internal fun HomeEditorLayout(
     modifier: Modifier,
     title: Int?,
     save: Int,
-    error: Int?,
+    error: String?,
     canSave: Boolean,
     canCancel: Boolean,
     onSave: () -> Unit,
@@ -222,7 +223,7 @@ internal fun HomeEditorLayout(
             busy = !canCancel,
             onConfirm = onSave,
             onCancel = onCancel,
-            error = error?.let { stringResource(it) },
+            error = error,
             confirmModifier = Modifier.testTag("home_tunnel_save"),
             cancelModifier = Modifier.testTag("home_tunnel_cancel"),
         )

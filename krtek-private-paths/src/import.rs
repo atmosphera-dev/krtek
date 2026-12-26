@@ -1,4 +1,6 @@
-//! Parse WireGuard configurations and the manual form. Nothing here acts on them.
+//! Parse WireGuard configurations, Amnezia's links and the manual form. Nothing here acts on them.
+
+mod link;
 
 use crate::Credentials;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -56,6 +58,47 @@ pub enum ImportError {
     Route,
     #[error("Home policy is invalid or collides with Local policy")]
     Policy,
+    #[error("link refused: {0:?}")]
+    Link(Refusal),
+}
+
+/// Why a configuration cannot be imported, in the terms the user is told.
+/// It names a setting at most, and never holds anything from the input.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    /// Not a configuration, or one without the usual structure.
+    Unrecognized,
+    TooLarge,
+    /// A link that is cut off or changed.
+    Damaged,
+    NewerFormat,
+    Subscription,
+    /// A link that carries access to the server itself.
+    AdminLink,
+    OtherProtocol,
+    Ambiguous,
+    /// A link without a client configuration.
+    Incomplete,
+    InvalidField(&'static str),
+}
+
+impl From<&ImportError> for Refusal {
+    fn from(error: &ImportError) -> Self {
+        match error {
+            ImportError::TooLarge => Self::TooLarge,
+            ImportError::Missing(field)
+            | ImportError::Field { field, .. }
+            | ImportError::Duplicate { field, .. } => Self::InvalidField(field),
+            ImportError::Amnezia(error) => Self::InvalidField(error.field()),
+            ImportError::Link(refusal) => *refusal,
+            // The last two only concern the review of an imported tunnel.
+            ImportError::Encoding
+            | ImportError::Structure(_)
+            | ImportError::Sections
+            | ImportError::Route
+            | ImportError::Policy => Self::Unrecognized,
+        }
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -137,6 +180,25 @@ struct Fields {
     endpoint: Option<(String, u16)>,
     keepalive: Option<u16>,
     ignored: Vec<IgnoredDirective>,
+    defaults: Defaults,
+}
+
+/// What a link adds to its configuration.
+#[derive(Default)]
+struct Defaults {
+    /// The servers that [`DNS_PLACEHOLDERS`] stand for, in the same order.
+    dns: [Option<IpAddr>; 2],
+    /// Used if the configuration has none.
+    mtu: Option<String>,
+}
+
+impl Defaults {
+    /// What a part of the DNS list stands for: `None` if it is not a placeholder, and
+    /// `Some(None)` if nothing is known for it.
+    fn dns_for(&self, part: &str) -> Option<Option<IpAddr>> {
+        let index = DNS_PLACEHOLDERS.iter().position(|name| *name == part)?;
+        Some(self.dns[index])
+    }
 }
 
 impl Fields {
@@ -176,8 +238,10 @@ impl Fields {
                 }
             }
             Field::Dns => {
-                for part in list(value).filter(|part| !DNS_PLACEHOLDERS.contains(part)) {
-                    if let Ok(ip) = part.parse() {
+                for part in list(value) {
+                    if let Some(server) = self.defaults.dns_for(part) {
+                        self.dns_servers.extend(server);
+                    } else if let Ok(ip) = part.parse() {
                         self.dns_servers.push(ip);
                     } else if hostname(part) {
                         self.dns_search
@@ -235,6 +299,11 @@ impl Fields {
     }
 
     fn finish(mut self) -> Result<Draft, ImportError> {
+        if self.mtu.is_none()
+            && let Some(mtu) = self.defaults.mtu.take()
+        {
+            self.insert(Field::Mtu, &mtu, 0)?;
+        }
         let private_key = self.private_key.ok_or(ImportError::Missing("PrivateKey"))?;
         let peer_public_key = self.public_key.ok_or(ImportError::Missing("PublicKey"))?;
         let (endpoint_host, endpoint_port) =
@@ -383,7 +452,43 @@ pub fn text(bytes: &[u8]) -> Result<Draft, ImportError> {
     bounded(bytes.len())?;
     let input = str::from_utf8(bytes).map_err(|_| ImportError::Encoding)?;
     let input = input.strip_prefix('\u{feff}').unwrap_or(input);
-    let mut fields = Fields::default();
+    let Some(link) = link::read(input).map_err(ImportError::Link)? else {
+        return configuration(input, Defaults::default());
+    };
+    bounded(link.config.len())?;
+    configuration(&link.config, link.defaults).map_err(|error| match error {
+        ImportError::Field { line, .. } if is_open(&link.config, line) => {
+            ImportError::Link(Refusal::Incomplete)
+        }
+        error => error,
+    })
+}
+
+/// Whether the line of an error has an open variable. Line 0 stands for no line.
+fn is_open(config: &str, line: usize) -> bool {
+    line.checked_sub(1)
+        .and_then(|index| config.lines().nth(index))
+        .is_some_and(has_open_variable)
+}
+
+/// Whether a line still has a variable of Amnezia's templates that nothing fills in.
+fn has_open_variable(line: &str) -> bool {
+    let data = line.split_once('#').map_or(line, |(data, _)| data);
+    data.split('$').skip(1).any(|rest| {
+        let end = rest
+            .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        let known = |placeholder: &&str| placeholder.strip_prefix('$') == Some(name);
+        !name.is_empty() && !DNS_PLACEHOLDERS.iter().any(known)
+    })
+}
+
+fn configuration(input: &str, defaults: Defaults) -> Result<Draft, ImportError> {
+    let mut fields = Fields {
+        defaults,
+        ..Fields::default()
+    };
     let mut section = None;
     for (index, raw) in input.lines().enumerate() {
         let number = index + 1;

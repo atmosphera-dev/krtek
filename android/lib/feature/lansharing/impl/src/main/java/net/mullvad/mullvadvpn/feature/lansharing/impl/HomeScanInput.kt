@@ -60,8 +60,7 @@ internal fun HomeScanInput(
         when {
             editor.previewLoading ->
                 ScreenDescription(stringResource(R.string.home_tunnel_reading), style = bodyStyle)
-            failure != null ->
-                ScreenDescription(stringResource(failure.message()), style = bodyStyle)
+            failure != null -> ScreenDescription(failure.text(), style = bodyStyle)
             cameraFailed ->
                 ScreenDescription(
                     stringResource(R.string.home_tunnel_camera_unavailable),

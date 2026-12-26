@@ -61,7 +61,7 @@ private fun HomePasteInput(
         modifier,
         R.string.home_tunnel_paste,
         R.string.home_tunnel_review_action,
-        editor.failure?.message(),
+        editor.failure?.text(),
         config.isNotBlank() && !editor.previewLoading,
         true,
         onSave = {
@@ -103,7 +103,7 @@ private fun HomeManualInput(
         modifier,
         R.string.home_tunnel_manual,
         R.string.home_tunnel_review_action,
-        editor.failure?.message(),
+        editor.failure?.text(),
         !editor.previewLoading &&
             ManualField.entries.all {
                 !it.required || !values[it].isNullOrBlank()
@@ -213,7 +213,7 @@ private fun HomeDocumentInput(
         modifier,
         R.string.home_tunnel_document,
         R.string.try_again,
-        editor.failure?.message(),
+        editor.failure?.text(),
         editor.failure != null && !editor.previewLoading,
         true,
         onSave = launch,
@@ -228,11 +228,24 @@ private fun HomeDocumentInput(
     }
 }
 
+@Composable
+internal fun HomeImportError.text(): String =
+    if (this is HomeImportError.InvalidSetting) stringResource(message(), name)
+    else stringResource(message())
+
 internal fun HomeImportError.message(): Int =
     when (this) {
         HomeImportError.InvalidInput -> R.string.home_tunnel_invalid_config
+        is HomeImportError.InvalidSetting -> R.string.home_tunnel_invalid_setting
         HomeImportError.InputTooLarge -> R.string.home_tunnel_config_too_large
         HomeImportError.DocumentUnreadable -> R.string.home_tunnel_document_unreadable
+        HomeImportError.LinkDamaged -> R.string.home_tunnel_link_damaged
+        HomeImportError.LinkFormatTooNew -> R.string.home_tunnel_link_too_new
+        HomeImportError.SubscriptionLink -> R.string.home_tunnel_link_subscription
+        HomeImportError.AdminLink -> R.string.home_tunnel_link_admin
+        HomeImportError.UnsupportedProtocol -> R.string.home_tunnel_link_protocol
+        HomeImportError.SeveralConnections -> R.string.home_tunnel_link_several
+        HomeImportError.NoClientConfiguration -> R.string.home_tunnel_link_incomplete
         HomeImportError.PreviewExpired -> R.string.home_tunnel_preview_expired
         HomeImportError.PolicyChanged -> R.string.local_access_conflict
         HomeImportError.Unavailable,

@@ -2636,6 +2636,81 @@ export namespace HomeImportPreview {
 
 }
 
+export class HomeImportResult extends jspb.Message { 
+
+    hasDraft(): boolean;
+    clearDraft(): void;
+    getDraft(): HomeImportPreview | undefined;
+    setDraft(value?: HomeImportPreview): HomeImportResult;
+
+    hasRefusal(): boolean;
+    clearRefusal(): void;
+    getRefusal(): HomeImportRefusal | undefined;
+    setRefusal(value?: HomeImportRefusal): HomeImportResult;
+
+    getResultCase(): HomeImportResult.ResultCase;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeImportResult.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeImportResult): HomeImportResult.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeImportResult, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeImportResult;
+    static deserializeBinaryFromReader(message: HomeImportResult, reader: jspb.BinaryReader): HomeImportResult;
+}
+
+export namespace HomeImportResult {
+    export type AsObject = {
+        draft?: HomeImportPreview.AsObject,
+        refusal?: HomeImportRefusal.AsObject,
+    }
+
+    export enum ResultCase {
+        RESULT_NOT_SET = 0,
+        DRAFT = 1,
+        REFUSAL = 2,
+    }
+
+}
+
+export class HomeImportRefusal extends jspb.Message { 
+    getReason(): HomeImportRefusal.Reason;
+    setReason(value: HomeImportRefusal.Reason): HomeImportRefusal;
+    getField(): string;
+    setField(value: string): HomeImportRefusal;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): HomeImportRefusal.AsObject;
+    static toObject(includeInstance: boolean, msg: HomeImportRefusal): HomeImportRefusal.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: HomeImportRefusal, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): HomeImportRefusal;
+    static deserializeBinaryFromReader(message: HomeImportRefusal, reader: jspb.BinaryReader): HomeImportRefusal;
+}
+
+export namespace HomeImportRefusal {
+    export type AsObject = {
+        reason: HomeImportRefusal.Reason,
+        field: string,
+    }
+
+    export enum Reason {
+    UNRECOGNIZED = 0,
+    TOO_LARGE = 1,
+    DAMAGED = 2,
+    NEWER_FORMAT = 3,
+    SUBSCRIPTION = 4,
+    ADMIN_LINK = 5,
+    OTHER_PROTOCOL = 6,
+    AMBIGUOUS = 7,
+    INCOMPLETE = 8,
+    INVALID_FIELD = 9,
+    }
+
+}
+
 export class LocalNetworkPolicyUpdate extends jspb.Message { 
 
     hasPolicy(): boolean;

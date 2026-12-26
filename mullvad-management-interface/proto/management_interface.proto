@@ -116,7 +116,7 @@ service ManagementService {
 
   // Settings
   rpc GetSettings(google.protobuf.Empty) returns (Settings) {}
-  rpc PreviewHomeImport(HomeImportRequest) returns (HomeImportPreview) {}
+  rpc PreviewHomeImport(HomeImportRequest) returns (HomeImportResult) {}
   rpc ConfirmHomeImport(HomeImportConfirm) returns (google.protobuf.Empty) {}
   rpc CancelHomeImport(HomeImportDraft) returns (google.protobuf.Empty) {}
   // SettingsKeyList contains a list of settings to preserve during reset.
@@ -777,6 +777,34 @@ message HomeImportPreview {
   repeated string dns_servers = 9;
   repeated string dns_search = 10;
   repeated IgnoredDirective ignored = 11;
+}
+
+message HomeImportResult {
+  oneof result {
+    HomeImportPreview draft = 1;
+    HomeImportRefusal refusal = 2;
+  }
+}
+
+// Why a configuration cannot be imported. Never holds input text or values.
+message HomeImportRefusal {
+  enum Reason {
+    // Also stands for reasons that the client does not know.
+    UNRECOGNIZED = 0;
+    TOO_LARGE = 1;
+    DAMAGED = 2;
+    NEWER_FORMAT = 3;
+    SUBSCRIPTION = 4;
+    ADMIN_LINK = 5;
+    OTHER_PROTOCOL = 6;
+    AMBIGUOUS = 7;
+    INCOMPLETE = 8;
+    INVALID_FIELD = 9;
+  }
+
+  Reason reason = 1;
+  // The fixed name of a setting, only with INVALID_FIELD.
+  string field = 2;
 }
 
 message LocalNetworkPolicyUpdate {

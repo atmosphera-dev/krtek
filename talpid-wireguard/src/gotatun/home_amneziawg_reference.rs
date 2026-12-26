@@ -2,7 +2,7 @@
 //!
 //! `test/scripts/amneziawg_peer.sh` starts the server for one case, runs this test and checks
 //! the captured datagrams. The client settings below are deliberately written a second time.
-//! In cases 11 to 13 they come from a configuration file, imported and saved by the daemon.
+//! In cases 11 to 14 they come from a configuration or a link, imported and saved by the daemon.
 use super::*;
 use rand::RngCore;
 use talpid_lan_forwarder::packet as ip_packet;
@@ -48,7 +48,7 @@ impl Reference {
     }
 
     fn settings(&self, config: &Config) -> HomeRoamingConfig {
-        if matches!(self.case.as_str(), "11" | "12" | "13") {
+        if matches!(self.case.as_str(), "11" | "12" | "13" | "14") {
             let path = std::env::var_os("KRTEK_AWG_IMPORTED").expect("the imported settings");
             return imported(config, &std::fs::read_to_string(path).unwrap());
         }
@@ -310,7 +310,7 @@ async fn direct(reference: &Reference) {
     feed.publish(1, selected_network());
     started(&owner).await;
     match reference.case.as_str() {
-        "1" | "2" | "3" | "4" | "11" | "12" | "13" => {
+        "1" | "2" | "3" | "4" | "11" | "12" | "13" | "14" => {
             echoes(&config, capture, 1000).await;
             pings(&config, capture).await;
             if reference.case == "3" {

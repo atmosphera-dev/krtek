@@ -9,11 +9,13 @@ home_amneziawg_reference.rs, so both sides must agree on their own.
 import argparse
 import base64
 from dataclasses import dataclass, replace
+import json
 from pathlib import Path
 import selectors
 import socket
 import struct
 import threading
+import zlib
 
 CLIENT, SERVER = "10.77.20.1", "10.77.20.2"
 PORT, MARKER_PORT = 51820, 9
@@ -64,7 +66,7 @@ V3 = Settings(
         "max_handshake_attempts=15-20",
     ),
 )
-# What the client imports in cases 11 to 13, in the form of Amnezia's templates.
+# What the client imports in cases 11 to 14, in the form of Amnezia's templates.
 IMPORT_CONNECTION = """
 [Peer]
 PublicKey = {server_public_key}
@@ -131,6 +133,8 @@ RandomTrailers = on
 DisableCookies = on
 """ + IMPORT_CONNECTION + "PersistentKeepalive = 25-35\n",
 }
+# Case 14 is case 13 shared as a link.
+IMPORTS["14"] = IMPORTS["13"]
 CASES = {
     "1": V1,
     "2": replace(V1, i1=True),
@@ -150,6 +154,7 @@ CASES = {
     "11": replace(V1, junk=(4, 10, 50)),
     "12": Settings(s=(15, 33, 47, 16), h=RANGED_H, i1=True, junk=(4, 10, 50)),
     "13": V3,
+    "14": V3,
 }
 
 
@@ -182,8 +187,21 @@ def server_frame(case, private_key, client_public_key, header_key, preshared_key
 
 
 def client_config(case, endpoint, **keys):
-    """The configuration file a user would import, in the form of Amnezia's templates."""
-    return IMPORTS[case].format(endpoint=endpoint, **keys)
+    """What a user would import: a configuration in the form of Amnezia's templates, or a link."""
+    config = IMPORTS[case].format(endpoint=endpoint, **keys)
+    return amnezia_link(config) if case == "14" else config
+
+
+def amnezia_link(config):
+    """Share a configuration as Amnezia does: JSON, Qt's qCompress, and Base64url without padding."""
+    last_config = json.dumps({"config": config}, separators=(",", ":"))
+    text = json.dumps({
+        "containers": [{"awg": {"last_config": last_config}, "container": "amnezia-awg2"}],
+        "defaultContainer": "amnezia-awg2",
+        "format_version": 1,
+    }, indent=4).encode()
+    payload = struct.pack(">I", len(text)) + zlib.compress(text, 8)
+    return "vpn://" + base64.urlsafe_b64encode(payload).decode().rstrip("=")
 
 
 def read_key(path):
@@ -423,7 +441,7 @@ def check(case, datagrams, key):
         check_tunnel(sent, received, settings)
     if case == "3":
         check_full_size(wire)
-    if case in ("4", "10", "13"):
+    if case in ("4", "10", "13", "14"):
         check_no_wireguard_type(wire)
     if case == "5":
         check_server_rekey(kinds)

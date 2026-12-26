@@ -3081,8 +3081,11 @@ name = "krtek-private-paths"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "flate2",
  "ipnetwork",
  "mullvad-types",
+ "proptest",
+ "serde",
  "serde_json",
  "talpid-types",
  "thiserror 2.0.19",
