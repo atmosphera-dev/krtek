@@ -262,6 +262,9 @@ impl Worker {
                 return;
             }
         };
+        if let Err(error) = self.firewall.close_ended(&plan) {
+            log::warn!("A local network was not closed: {}", describe(&error));
+        }
         let result = if self.complete && !self.firewall.is_outdated() {
             match self.repair_routing(&plan).await {
                 // From the start, which also blocks when that fails too.

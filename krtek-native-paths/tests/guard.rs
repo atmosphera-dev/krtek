@@ -1,0 +1,300 @@
+//! The guard inside a real kernel, on cables in network namespaces of their own. Needs root, the
+//! tools `ip` and `nft`, and Linux 6.6 with type information:
+//!
+//!     cargo test -p krtek-native-paths --test guard -- --ignored --test-threads 1
+//!
+//! Wi-Fi needs simulated radios. That is tested in the test network of `test/private-paths`.
+#![cfg(target_os = "linux")]
+
+use krtek_native_paths::{
+    Confirmed, LocalGuard, LocalPath, MullvadState, NativePaths, Networks, Path, Status,
+    SystemPlan, watch_networks,
+};
+use std::{net::UdpSocket, process::Command, time::Duration};
+use tokio::sync::watch::Receiver;
+
+const DEVICES: [&str; 2] = ["192.168.7.20", "fd07::20"];
+
+fn sh(command: &str) -> String {
+    let done = Command::new("sh").args(["-c", command]).output().unwrap();
+    let errors = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{command}: {errors}");
+    String::from_utf8_lossy(&done.stdout).trim().to_owned()
+}
+
+/// The other end of the cable, with two devices that answer.
+struct Lan(String);
+
+impl Lan {
+    /// `lan` is this machine's end. A virtual LAN counts as a cable.
+    fn new() -> Self {
+        let name = format!("guard-{}", std::process::id());
+        let _ = Command::new("ip").args(["netns", "del", &name]).output();
+        sh(&format!(
+            "ip netns add {name}
+             ip link add wire type veth peer name wire netns {name}
+             ip link add link wire name lan type vlan id 5
+             ip -n {name} link add link wire name lan type vlan id 5
+             ip netns exec {name} sysctl -qw net.ipv6.conf.all.keep_addr_on_down=1
+             ip link set wire up; ip link set lan up
+             ip -n {name} link set wire up; ip -n {name} link set lan up
+             ip addr add 192.168.7.100/24 dev lan; ip addr add fd07::100/64 dev lan nodad
+             ip -n {name} addr add 192.168.7.20/24 dev lan
+             ip -n {name} addr add fd07::20/64 dev lan nodad"
+        ));
+        let lan = Lan(name);
+        lan.sh("nft add table netdev wire");
+        lan.sh(
+            "nft 'add chain netdev wire in { type filter hook ingress device lan priority 0; }'",
+        );
+        for device in DEVICES {
+            let family = if device.contains(':') { "ip6" } else { "ip" };
+            lan.sh(&format!(
+                "nft add rule netdev wire in {family} daddr {device} udp dport 7 counter"
+            ));
+        }
+        lan
+    }
+
+    fn sh(&self, command: &str) -> String {
+        sh(&format!("ip netns exec {} {command}", self.0))
+    }
+
+    /// Packets for the devices that have arrived here.
+    fn received(&self) -> [u32; 2] {
+        let table = self.sh("nft list table netdev wire");
+        let mut counts = table.split("counter packets ").skip(1);
+        let mut next = || {
+            let count = counts.next().unwrap();
+            count.split_whitespace().next().unwrap().parse().unwrap()
+        };
+        [next(), next()]
+    }
+
+    /// Too short for anybody to notice who is not the kernel.
+    fn unplug_for_a_moment(&self) {
+        sh(&format!(
+            "ip -n {0} link set wire down; ip -n {0} link set wire up",
+            self.0
+        ));
+        // Until the link has its carrier back. Nobody else has run meanwhile.
+        while !sh("ip link show lan").contains("LOWER_UP") {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+impl Drop for Lan {
+    fn drop(&mut self) {
+        let _ = Command::new("ip").args(["netns", "del", &self.0]).output();
+    }
+}
+
+/// How many of three packets to each device arrive. Blocks the thread, so nothing in this process
+/// can react to anything meanwhile.
+fn arriving(lan: &Lan) -> [u32; 2] {
+    let before = lan.received();
+    for _ in 0..3 {
+        for (device, any) in DEVICES.into_iter().zip(["0.0.0.0:0", "[::]:0"]) {
+            // It may be refused, which is what some of these tests want.
+            let _ = UdpSocket::bind(any).unwrap().send_to(b"test", (device, 7));
+        }
+        // Longer than it takes to ask for a hardware address.
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let after = lan.received();
+    [after[0] - before[0], after[1] - before[1]]
+}
+
+fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce(Lan, NativePaths) -> F) {
+    // The namespace belongs to the thread, and so to the threads that it starts.
+    nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("these tests need root");
+    sh("ip link set lo up");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let paths = NativePaths::new(|_| Ok(()), |_| async { Ok(()) }).unwrap();
+        paths.guard().set_needed(true);
+        test(Lan::new(), paths).await;
+    });
+}
+
+/// The cable's connection that is not `last` any more.
+async fn confirmed(
+    networks: &mut Receiver<Option<Networks>>,
+    last: Option<Confirmed>,
+) -> Confirmed {
+    let connection = |networks: &Option<Networks>| {
+        let network = networks.as_ref()?.list.first()?;
+        // Until IPv6 is ready too.
+        let is_complete = network.addresses.iter().any(|one| one.is_ipv6());
+        network.confirmed().filter(|_| is_complete)
+    };
+    let is_new = |networks: &Option<Networks>| {
+        let connection = connection(networks);
+        connection.is_some() && connection != last
+    };
+    let found = networks.wait_for(is_new);
+    let found = tokio::time::timeout(Duration::from_secs(5), found).await;
+    connection(&found.expect("a connection").unwrap()).unwrap()
+}
+
+fn plan(revision: u64, connection: Option<Confirmed>) -> SystemPlan {
+    let path = connection.map_or(Path::Blocked, |connection| {
+        Path::Local(LocalPath {
+            connection,
+            gateway: None,
+        })
+    });
+    let ranges = ["192.168.7.0/24", "fd07::/64"];
+    SystemPlan {
+        revision,
+        paths: ranges.map(|range| (range.parse().unwrap(), path)).into(),
+        tunnel: None,
+        mullvad: MullvadState::Off,
+    }
+}
+
+fn applied(revision: u64, local: LocalGuard) -> Status {
+    Status::Applied {
+        revision,
+        tunnel_ready: false,
+        local,
+    }
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_kernel_closes_a_network_that_was_changed_in_a_moment() {
+    in_namespace(async |lan, paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let first = confirmed(&mut networks, None).await;
+        assert!(first.count.is_some());
+        paths.apply(plan(1, Some(first))).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::Kernel));
+        assert_eq!(arriving(&lan), [3, 3]);
+        assert_eq!(paths.guard().dropped(first.interface), Some(0));
+
+        lan.unplug_for_a_moment();
+        assert_eq!(arriving(&lan), [0, 0]);
+        // The firewall still permits them, so it was not the one.
+        assert!(sh("nft list tables").contains("krtek-private-local"));
+        assert!(paths.guard().dropped(first.interface).unwrap() > 0);
+
+        // Krtek notices too, and closes the rest.
+        let mut status = paths.status();
+        let ended = applied(1, LocalGuard::Ended);
+        status.wait_for(|status| *status == ended).await.unwrap();
+        assert!(!sh("nft list tables").contains("krtek-private-local"));
+
+        // The next look finds another connection.
+        let second = confirmed(&mut networks, Some(first)).await;
+        assert_ne!(second.count, first.count);
+        paths.apply(plan(2, Some(second))).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(2, LocalGuard::Kernel));
+        assert_eq!(arriving(&lan), [3, 3]);
+    });
+}
+
+/// Between looking at the network and opening it, or later.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn an_outdated_look_opens_nothing() {
+    in_namespace(async |lan, paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let first = confirmed(&mut networks, None).await;
+        lan.unplug_for_a_moment();
+        paths.apply(plan(1, Some(first))).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::Ended));
+        assert_eq!(arriving(&lan), [0, 0]);
+        // Not even for a moment.
+        assert_eq!(paths.guard().dropped(first.interface), Some(0));
+    });
+}
+
+/// An address from another network. Here somebody else tells the kernel, as if it was still known.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn only_devices_of_this_connection_are_reached() {
+    in_namespace(async |lan, paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let hardware = lan.sh("ip link show lan");
+        let (_, address) = hardware.split_once("link/ether ").unwrap();
+        let address = address.split_whitespace().next().unwrap().to_owned();
+        let known = |state: &str| {
+            for device in DEVICES {
+                sh(&format!(
+                    "ip neigh replace {device} lladdr {address} dev lan nud {state}"
+                ));
+            }
+        };
+        let first = confirmed(&mut networks, None).await;
+        paths.apply(plan(1, Some(first))).await.unwrap();
+        known("reachable");
+        assert_eq!(arriving(&lan), [0, 0]);
+        // A new connection asks for all of them again.
+        lan.unplug_for_a_moment();
+        let second = confirmed(&mut networks, Some(first)).await;
+        known("reachable");
+        paths.apply(plan(2, Some(second))).await.unwrap();
+        assert_eq!(arriving(&lan), [3, 3]);
+        // Set by hand on purpose, so nobody is asked.
+        lan.unplug_for_a_moment();
+        known("permanent");
+        let third = confirmed(&mut networks, Some(second)).await;
+        paths.apply(plan(3, Some(third))).await.unwrap();
+        assert_eq!(arriving(&lan), [3, 3]);
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn what_is_not_private_any_more_is_free_again() {
+    in_namespace(async |lan, paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let connection = confirmed(&mut networks, None).await;
+        paths.apply(plan(1, Some(connection))).await.unwrap();
+        paths.apply(plan(2, None)).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(2, LocalGuard::Closed));
+        assert_eq!(arriving(&lan), [0, 0]);
+        paths.apply(plan(3, Some(connection))).await.unwrap();
+        let mut other = plan(4, None);
+        other.paths = vec![("192.168.9.0/24".parse().unwrap(), Path::Blocked)];
+        paths.apply(other).await.unwrap();
+        assert_eq!(arriving(&lan), [3, 3]);
+        paths.apply(plan(5, Some(connection))).await.unwrap();
+        paths.clear().await.unwrap();
+        lan.unplug_for_a_moment();
+        assert_eq!(arriving(&lan), [3, 3]);
+
+        // Nothing stays in the kernel without need.
+        assert!(paths.guard().dropped(connection.interface).is_some());
+        paths.guard().set_needed(false);
+        assert_eq!(paths.guard().dropped(connection.interface), None);
+        assert_eq!(arriving(&lan), [3, 3]);
+        let uncounted = confirmed(&mut networks, Some(connection)).await;
+        assert_eq!(uncounted.count, None);
+    });
+}
+
+/// The control: without the kernel's count, a change that nobody has noticed leaves it open.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn without_the_guard_a_quick_change_is_a_leak() {
+    in_namespace(async |lan, paths| {
+        paths.guard().set_needed(false);
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let connection = confirmed(&mut networks, None).await;
+        assert_eq!(connection.count, None);
+        paths.apply(plan(1, Some(connection))).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(1, LocalGuard::BestEffort));
+        lan.unplug_for_a_moment();
+        assert_eq!(arriving(&lan), [3, 3]);
+        // But it is another connection for whoever makes the next plan.
+        let next = confirmed(&mut networks, Some(connection)).await;
+        paths.restrict(&plan(2, Some(next))).unwrap();
+        assert_eq!(arriving(&lan), [0, 0]);
+    });
+}

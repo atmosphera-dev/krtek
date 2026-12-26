@@ -1,6 +1,7 @@
 //! Linux: an own nftables table, an own routing table, and routing rules ahead of Mullvad's.
 
 mod firewall;
+mod guard;
 mod local_table;
 mod neighbours;
 mod netlink;
@@ -14,6 +15,7 @@ mod worker;
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
 use firewall::Firewall;
 use futures::FutureExt;
+pub use guard::Guard;
 use ipnetwork::IpNetwork;
 use netlink_packet_route::rule::RuleMessage;
 pub use networks::watch_networks;
@@ -80,12 +82,18 @@ pub enum Status {
 }
 
 /// What closes the local networks that are open when a connection ends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LocalGuard {
-    /// None is open.
+    /// The plan has none.
+    #[default]
     Closed,
+    /// The kernel does, before a packet can get into the next network.
+    Kernel,
     /// Krtek does, once it has noticed. Packets can get into the next network before that.
     BestEffort,
+    /// At least one connection of the plan has ended, and is closed. A plan with the new one opens
+    /// it again.
+    Ended,
 }
 
 /// The private paths of this system. There can be only one.
@@ -94,6 +102,7 @@ pub enum LocalGuard {
 /// private ranges stay blocked. Only [`NativePaths::clear`] removes it.
 pub struct NativePaths {
     firewall: Arc<Firewall>,
+    guard: Guard,
     commands: mpsc::UnboundedSender<Command>,
     status: watch::Receiver<Status>,
 }
@@ -118,12 +127,15 @@ impl NativePaths {
     {
         let set_first_rules = move |rules| set_first_rules(rules).boxed();
         let (status_tx, status) = watch::channel(Status::Unknown);
-        let firewall = Arc::new(Firewall::new(Box::new(set_openings), status_tx));
+        let guard = Guard::default();
+        let firewall = Firewall::new(Box::new(set_openings), guard.clone(), status_tx);
+        let firewall = Arc::new(firewall);
         let (commands, command_rx) = mpsc::unbounded_channel();
         let worker = Worker::new(firewall.clone(), Box::new(set_first_rules), command_rx)?;
         tokio::spawn(worker.run());
         Ok(NativePaths {
             firewall,
+            guard,
             commands,
             status,
         })
@@ -166,6 +178,11 @@ impl NativePaths {
             .decide_to_remove(|decision| self.commands.send(Command::Clear(decision, done)))
             .map_err(|_| Error::Stopped)?;
         result.await.map_err(|_| Error::Stopped)?
+    }
+
+    /// For [`watch_networks`], which has to see the networks with the kernel's counts.
+    pub fn guard(&self) -> Guard {
+        self.guard.clone()
     }
 
     pub fn status(&self) -> watch::Receiver<Status> {

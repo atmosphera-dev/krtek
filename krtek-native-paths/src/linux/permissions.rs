@@ -134,6 +134,18 @@ impl Permissions {
         connections
     }
 
+    /// The local ranges, each with the connection it is open for.
+    pub fn local_ranges(&self) -> Vec<(Confirmed, IpNetwork)> {
+        let local = self.local.iter();
+        local.map(|local| (local.connection, local.range)).collect()
+    }
+
+    /// The same without the local ranges of other connections.
+    pub fn only_with(mut self, is_wanted: impl Fn(&Confirmed) -> bool) -> Self {
+        self.local.retain(|local| is_wanted(&local.connection));
+        self
+    }
+
     /// The complete content of the table, in order.
     pub fn rules(&self) -> Vec<Rule> {
         let mut rules = vec![];
@@ -928,6 +940,9 @@ mod tests {
         assert_eq!(between.connections(), []);
         assert_eq!(next.connections(), [confirmed(LAN_INDEX, 8)]);
         assert!(!passes(&now.restricted_to(&down()), TO_LAN));
+        let without = next.only_with(|connection| connection.count == Some(7));
+        assert_eq!(without.local_ranges(), []);
+        assert!(!passes(&without, TO_LAN));
     }
 
     /// Packets that `after` lets through and `before` does not.

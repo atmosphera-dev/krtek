@@ -5,6 +5,7 @@ mod snapshot;
 
 use super::{
     Error, Result,
+    guard::Guard,
     netlink::Connection,
     wifi::{Family, Wifi, WifiInterfaces},
 };
@@ -18,7 +19,7 @@ use netlink_sys::{
     AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket,
     protocols::{NETLINK_GENERIC, NETLINK_ROUTE},
 };
-use snapshot::Listed;
+use snapshot::{Listed, candidates};
 use std::{io, time::Duration};
 use tokio::{
     sync::watch,
@@ -44,10 +45,13 @@ const ATTEMPT_PAUSE: Duration = Duration::from_millis(10);
 /// The networks of this machine, a new value whenever something about them changes. `None` before
 /// the first look, and while they can't be read.
 ///
+/// `guard` counts the changes of each network, while it is needed.
+///
 /// Has to be called inside a Tokio runtime. It ends when nobody has the receiver any more.
-pub fn watch_networks() -> Result<watch::Receiver<Option<Networks>>> {
+pub fn watch_networks(guard: &Guard) -> Result<watch::Receiver<Option<Networks>>> {
     let watcher = Watcher {
-        reader: Some(Reader::new().map_err(Error::Watch)?),
+        guard_needed: guard.needed(),
+        reader: Some(Reader::new(guard.clone()).map_err(Error::Watch)?),
         changes: Changes::new().map_err(Error::Watch)?,
         networks: watch::Sender::default(),
         dns: DnsServers::default(),
@@ -58,6 +62,8 @@ pub fn watch_networks() -> Result<watch::Receiver<Option<Networks>>> {
 }
 
 struct Watcher {
+    /// The counts come and go with it.
+    guard_needed: watch::Receiver<bool>,
     /// Not here while it is looking.
     reader: Option<Reader>,
     changes: Changes,
@@ -78,6 +84,11 @@ impl Watcher {
                     wifi_pause = FIRST_WIFI_PAUSE;
                     has_changed = true;
                     next_look = next_look.min(Instant::now() + PAUSE);
+                    continue;
+                }
+                // The reader keeps the other end.
+                Ok(()) = self.guard_needed.changed() => {
+                    next_look = Instant::now();
                     continue;
                 }
                 () = self.dns.read() => {
@@ -165,13 +176,15 @@ fn waits_for_wifi(networks: &Networks) -> bool {
 struct Reader {
     routing: Connection,
     wifi: Wifi,
+    guard: Guard,
     /// As of the last look.
     family: Option<Family>,
 }
 
 impl Reader {
-    fn new() -> io::Result<Self> {
+    fn new(guard: Guard) -> io::Result<Self> {
         Ok(Reader {
+            guard,
             routing: Connection::new(NETLINK_ROUTE)?,
             wifi: Wifi::new()?,
             family: None,
@@ -193,9 +206,18 @@ impl Reader {
 
     /// Wi-Fi is read before and after everything else. When it has changed, the addresses and
     /// routes could be the ones of another Wi-Fi network.
+    ///
+    /// The kernel's counts come before all that they stand for: the links, addresses and routes, and
+    /// the second look at Wi-Fi. So a change during the look makes them outdated, even if it is not
+    /// seen here.
     fn look_once(&mut self) -> io::Result<Networks> {
         self.family = self.wifi.family()?;
         let wifi = self.wifi_interfaces()?;
+        let candidates = match self.guard.is_needed() {
+            true => candidates(&self.links()?, &wifi),
+            false => vec![],
+        };
+        let counts = self.guard.counts(&candidates);
         let listed = Listed {
             links: self.links()?,
             addresses: self.addresses()?,
@@ -204,7 +226,11 @@ impl Reader {
         if self.wifi_interfaces()? != wifi || listed.has_default_into_unknown_link() {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        Ok(listed.networks(&wifi))
+        let mut networks = listed.networks(&wifi);
+        for network in &mut networks.list {
+            network.count = counts.get(&network.interface).copied();
+        }
+        Ok(networks)
     }
 
     fn wifi_interfaces(&mut self) -> io::Result<WifiInterfaces> {

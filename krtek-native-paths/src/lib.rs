@@ -12,7 +12,8 @@ mod plan;
 
 #[cfg(target_os = "linux")]
 pub use linux::{
-    Error, HookError, LocalGuard, NativePaths, Result, Status, boot_block, clear, watch_networks,
+    Error, Guard, HookError, LocalGuard, NativePaths, Result, Status, boot_block, clear,
+    watch_networks,
 };
 pub use networks::{
     BootTime, Confirmed, Connection, InterfaceIndex, MacAddress, Network, Networks, Route,

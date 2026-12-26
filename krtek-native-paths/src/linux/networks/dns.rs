@@ -80,6 +80,7 @@ mod tests {
             wifi: None,
             dns_servers: vec!["192.0.2.1".parse().unwrap()],
             carrier_losses: None,
+            count: None,
         }
     }
 

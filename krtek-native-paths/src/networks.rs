@@ -33,6 +33,8 @@ pub struct Network {
     /// How often the kernel has seen the link lose its carrier. A cable that was unplugged for a
     /// moment may be in another network now.
     pub carrier_losses: Option<u32>,
+    /// What the kernel had counted before any of this was read. See [`Confirmed`].
+    pub count: Option<u64>,
 }
 
 /// One connection to a network that was looked at. A permission for the network belongs to it, and
@@ -113,7 +115,7 @@ impl Network {
         }
         Some(Confirmed {
             interface: self.interface,
-            count: None,
+            count: self.count,
             connection: Connection {
                 access_point: wifi.map(|wifi| wifi.access_point),
                 since: wifi.and_then(|wifi| wifi.since),
@@ -133,6 +135,7 @@ impl fmt::Debug for Network {
             .field("wifi", &self.wifi)
             .field("dns_server_count", &self.dns_servers.len())
             .field("carrier_losses", &self.carrier_losses)
+            .field("count", &self.count)
             .finish()
     }
 }
@@ -175,6 +178,7 @@ mod tests {
             }),
             dns_servers: vec!["192.168.7.53".parse().unwrap()],
             carrier_losses: Some(2),
+            count: Some(9),
         }
     }
 
@@ -182,7 +186,7 @@ mod tests {
     fn only_a_network_that_is_known_can_be_confirmed() {
         let mut network = wifi();
         let first = network.confirmed().unwrap();
-        assert_eq!(first.interface, InterfaceIndex(3));
+        assert_eq!((first.interface, first.count), (InterfaceIndex(3), Some(9)));
         // The same access point again, a minute later.
         let since = Some(BootTime(Duration::from_secs(120)));
         network.wifi.as_mut().unwrap().since = since;

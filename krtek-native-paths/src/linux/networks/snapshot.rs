@@ -1,6 +1,7 @@
 //! Makes [`Networks`] of what the kernel lists.
 
 use super::super::{
+    guard::Candidate,
     routing::{MAIN_TABLE, ip, table_of_route},
     wifi::{WifiInterfaces, WifiUse},
 };
@@ -48,7 +49,8 @@ impl Listed {
                 routes: routes_into(interface, &routes),
                 wifi,
                 dns_servers: vec![],
-                carrier_losses: carrier_losses(link),
+                carrier_losses: self.carrier_losses(link),
+                count: None,
             })
         });
         let mut list: Vec<_> = links.collect();
@@ -61,6 +63,52 @@ impl Listed {
         let selected = selected(&list, &hidden, &routes);
         Networks { list, selected }
     }
+
+    fn carrier_losses(&self, link: &LinkMessage) -> Option<u32> {
+        let attributes = &carrying(link, &self.links)?.attributes;
+        attributes.iter().find_map(|attribute| match attribute {
+            LinkAttribute::CarrierDownCount(losses) => Some(*losses),
+            _ => None,
+        })
+    }
+}
+
+/// The link whose carrier is that of the cable: for a virtual LAN the one below it, which the
+/// kernel tells about later, and not at all when the cable is back by then. `None` for a bond, which
+/// can move to another cable by itself.
+fn carrying<'a>(link: &'a LinkMessage, links: &'a [LinkMessage]) -> Option<&'a LinkMessage> {
+    match kind(link) {
+        Some(InfoKind::Bond | InfoKind::Team) => None,
+        Some(InfoKind::Vlan) => {
+            let below = link
+                .attributes
+                .iter()
+                .find_map(|attribute| match attribute {
+                    LinkAttribute::Link(below) => Some(*below),
+                    _ => None,
+                })?;
+            let mut links_below = links
+                .iter()
+                .filter(|one| one.header.index < link.header.index);
+            let below = links_below.find(|one| one.header.index == below)?;
+            carrying(below, links)
+        }
+        _ => Some(link),
+    }
+}
+
+/// The links that lead into networks, as far as that can be said without their connection.
+pub fn candidates(links: &[LinkMessage], wifi: &WifiInterfaces) -> Vec<Candidate> {
+    let candidates = links.iter().filter_map(|link| {
+        let interface = InterfaceIndex(link.header.index);
+        let (transport, _) = transport(link, wifi.get(&interface))?;
+        Some(Candidate {
+            interface,
+            is_wifi: transport == Transport::Wifi,
+            counted: carrying(link, links).map(|link| InterfaceIndex(link.header.index)),
+        })
+    });
+    candidates.collect()
 }
 
 /// What kind of network a link leads into. `None` if it is down, or no network at all.
@@ -90,15 +138,6 @@ fn transport(
         // Bridges, tunnels, and links of containers and virtual machines.
         _ => None,
     }
-}
-
-fn carrier_losses(link: &LinkMessage) -> Option<u32> {
-    link.attributes
-        .iter()
-        .find_map(|attribute| match attribute {
-            LinkAttribute::CarrierDownCount(losses) => Some(*losses),
-            _ => None,
-        })
 }
 
 /// Whether the system's own traffic could leave this way without a tunnel, over a network that is
@@ -358,6 +397,47 @@ mod tests {
         let mut loopback = link(1, None);
         loopback.header.link_layer_type = LinkLayerType::Loopback;
         assert_eq!(only(vec![loopback]), None);
+    }
+
+    #[test]
+    fn what_can_be_a_network_is_followed_before_it_is_known() {
+        let wifi = WifiInterfaces::from([(InterfaceIndex(3), WifiUse::Client(None))]);
+        let bridge = link(5, Some(InfoKind::Bridge));
+        let found = candidates(&[link(3, None), link(4, None), bridge], &wifi);
+        let candidate = |interface, is_wifi| Candidate {
+            interface: InterfaceIndex(interface),
+            is_wifi,
+            counted: Some(InterfaceIndex(interface)),
+        };
+        assert_eq!(found, [candidate(3, true), candidate(4, false)]);
+    }
+
+    #[test]
+    fn the_carrier_of_a_virtual_lan_is_that_of_the_link_below() {
+        let mut cable = link(3, None);
+        cable.attributes.push(LinkAttribute::CarrierDownCount(5));
+        let above = |index, below| {
+            let mut vlan = link(index, Some(InfoKind::Vlan));
+            vlan.attributes.push(LinkAttribute::Link(below));
+            vlan.attributes.push(LinkAttribute::CarrierDownCount(0));
+            vlan
+        };
+        let bond = link(6, Some(InfoKind::Bond));
+        let links = vec![
+            cable,
+            above(4, 3),
+            above(5, 4),
+            bond,
+            above(7, 6),
+            above(8, 8),
+        ];
+        let candidates = candidates(&links, &WifiInterfaces::new());
+        let counted: Vec<_> = candidates.iter().map(|one| one.counted).collect();
+        let cable = Some(InterfaceIndex(3));
+        assert_eq!(counted, [cable, cable, cable, None, None, None]);
+        let list = networks(links, vec![]).list;
+        let losses: Vec<_> = list.iter().map(|network| network.carrier_losses).collect();
+        assert_eq!(losses, [Some(5), Some(5), Some(5), None, None, None]);
     }
 
     #[test]
