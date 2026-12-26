@@ -55,8 +55,8 @@ internal class CaptureSetUpObserver(
         }
         try {
             appOps.startWatchingMode(OP_ACTIVATE_VPN, context.packageName, permission)
-        } catch (error: RuntimeException) {
-            Logger.w("Changes of the VPN permission are only noticed later: $error")
+        } catch (@Suppress("TooGenericExceptionCaught") error: RuntimeException) {
+            Logger.w("Changes of the VPN permission are only noticed later: $error") // Never fatal.
         }
     }
 
@@ -119,8 +119,8 @@ internal class CaptureSetUpObserver(
         try {
             register(callback)
             callbacks += callback
-        } catch (error: RuntimeException) {
-            // The daemon also asks and tries again by itself, only later.
+        } catch (@Suppress("TooGenericExceptionCaught") error: RuntimeException) {
+            // Never fatal: the daemon also asks and tries again by itself, only later.
             Logger.w("Network changes will not hasten another set-up: $error")
         }
     }

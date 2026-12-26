@@ -41,7 +41,7 @@ import net.mullvad.talpid.model.TunConfig
 import net.mullvad.talpid.util.TalpidSdkUtils.setMeteredIfSupported
 import net.mullvad.talpid.util.UnderlyingConnectivityStatusResolver
 
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass") // Native code calls its methods here.
 open class TalpidVpnService : LifecycleVpnService() {
     private fun Builder.establishObserved() = run {
         establishEntries.incrementAndGet()
