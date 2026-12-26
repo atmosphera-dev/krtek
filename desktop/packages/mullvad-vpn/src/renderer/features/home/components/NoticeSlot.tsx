@@ -106,7 +106,7 @@ function Notice() {
   switch (notice?.type) {
     case 'wireguard-problem':
       return (
-        <NoticeBox icon={blockIcon} title={wireGuardName} titleTestId="title">
+        <NoticeBox icon={blockIcon} title={wireGuardName} titleTestId="title" action={unblock}>
           {notice.text}
         </NoticeBox>
       );

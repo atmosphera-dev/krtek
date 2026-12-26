@@ -318,4 +318,15 @@ test.describe('Main layout', () => {
     await showState(stripStates[4]);
     await Promise.all([util.ipc.tunnel.disconnect.expect(), mullvad.click()]);
   });
+
+  test('Should keep the button to unblock when WireGuard has a problem', async () => {
+    await showState(allStates.find(({ name }) => name === 'lockdown mode without an account')!);
+    const slot = page.getByTestId('notice-slot');
+    await expect(slot.getByTestId('notificationTitle')).toHaveText('BLOCKING INTERNET');
+
+    await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
+    await page.getByRole('switch', { name: 'WireGuard' }).click();
+    await expect(slot.getByTestId('title')).toHaveText('WireGuard');
+    await expectInside(slot.getByRole('button', { name: 'Unblock' }), slot, 'WireGuard problem');
+  });
 });
