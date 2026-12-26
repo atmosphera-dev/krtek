@@ -101,6 +101,15 @@ fn of_resolvconf(interfaces: &[(u32, String)]) -> Option<DnsServersInUse> {
     Some(found)
 }
 
+/// Whether resolvconf has a record with this name that contains `server`.
+pub fn is_in_record(name: &str, server: IpAddr) -> bool {
+    let folders = RESOLVCONF_RECORDS.iter().map(Path::new);
+    let records = folders.filter_map(|folder| fs::read(folder.join(name)).ok());
+    records
+        .map(servers_of)
+        .any(|servers| servers.contains(&server))
+}
+
 /// While Mullvad has changed the file, what was in it before.
 fn of_file() -> DnsServersInUse {
     let paths = [

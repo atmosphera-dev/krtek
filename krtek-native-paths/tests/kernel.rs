@@ -150,6 +150,7 @@ fn plan(revision: u64) -> SystemPlan {
             },
         }),
         mullvad: MullvadState::Off,
+        dns: None,
     }
 }
 
@@ -207,12 +208,13 @@ fn applied(revision: u64, tunnel_ready: bool) -> Status {
     }
 }
 
-/// The three rules, in order, right after the one for local addresses, and nowhere else.
+/// The own rules, in order, right after the one for local addresses, and nowhere else.
 fn own_rules_are_first(family: &str) -> bool {
     let rules = sh(&format!("ip {family} rule"));
     let own = [
         "fwmark 0x6b76 lookup main",
         "fwmark 0x6b73 lookup 1836018789",
+        "fwmark 0x6b75 lookup main",
         "from all lookup 27506",
     ];
     let place = |rule: &str| {
@@ -223,7 +225,7 @@ fn own_rules_are_first(family: &str) -> bool {
         let first = places.next().map(|(place, _)| place);
         first.filter(|_| places.next().is_none())
     };
-    own.map(place) == [Some(1), Some(2), Some(3)]
+    own.map(place) == [Some(1), Some(2), Some(3), Some(4)]
 }
 
 #[test]
@@ -397,7 +399,8 @@ fn rules_stay_where_they_are_however_often_they_are_put_back() {
         sh("ip -4 rule del priority 5210");
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(*paths.status().borrow(), applied(1, false));
-        assert_eq!(sh("ip -4 rule").lines().count(), 6);
+        // Four own rules, and the three of every system.
+        assert_eq!(sh("ip -4 rule").lines().count(), 7);
     });
 }
 
@@ -909,7 +912,7 @@ fn a_plan_after_a_flush_opens_mullvads_firewall_again() {
 
 fn has_own_rules() -> bool {
     let rules = sh("ip -4 rule; ip -6 rule");
-    ["0x6b76", "0x6b73", "27506"]
+    ["0x6b76", "0x6b73", "0x6b75", "27506"]
         .iter()
         .any(|own| rules.contains(own))
 }

@@ -3,8 +3,14 @@
 //! They must differ from each other, from Mullvad's, and from what Tailscale, Docker and
 //! wg-quick use. The tests below hold the values they were compared with.
 
+use std::net::{Ipv4Addr, Ipv6Addr};
+
 /// The nftables table of the private paths. `krtek` is the main firewall table.
 pub const FIREWALL_TABLE: &str = "krtek-private";
+
+/// The nftables table that redirects DNS queries to the forwarder. Without a forwarder they would
+/// be lost, so this one can be removed by itself.
+pub const DNS_FIREWALL_TABLE: &str = "krtek-private-dns";
 
 /// The nftables table that says which packets are for a permitted local network. It belongs to the
 /// running process: the kernel removes it when that ends, however it ends.
@@ -13,16 +19,41 @@ pub const LOCAL_FIREWALL_TABLE: &str = "krtek-private-local";
 /// The home WireGuard interface.
 pub const TUNNEL_INTERFACE: &str = "krtek-wg";
 
+/// The link of the DNS forwarder, for DNS managers that attach servers to a link. They only use one
+/// with an address, and this one has no other purpose.
+pub const DNS_INTERFACE: &str = "krtek-dns";
+pub const DNS_INTERFACE_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 54);
+
+/// The system's DNS server while there is a forwarder. A loopback address, because that is what
+/// DNS managers and container engines know as a server on this machine.
+pub const DNS_ADDRESS: Ipv4Addr = Ipv4Addr::new(127, 0, 10, 53);
+
+/// Where the forwarder gets queries that were sent to another server. Forwarded packets can't be
+/// redirected to a loopback address. The first is from a block that is reserved for protocols and
+/// never routed, the second from a private one with "krtek" in its digits.
+///
+/// They are on the loopback link. NetworkManager takes the addresses of the forwarder's own link
+/// away when it sets DNS there, and does not put all of them back.
+pub const DNS_REDIRECT_ADDRESS4: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 53);
+pub const DNS_REDIRECT_ADDRESS6: Ipv6Addr = Ipv6Addr::new(0xfd6b, 0x7274, 0x656b, 0, 0, 0, 0, 0x53);
+
 /// The routing table that holds the private ranges.
 pub const ROUTING_TABLE: u32 = 0x6b72;
 
 /// On the home tunnel's outer socket when it goes through Mullvad.
 pub const NESTED_CARRIER_MARK: u32 = 0x6b73;
 
-/// Kept for the DNS forwarder: its queries that go into a tunnel, and its queries to the
-/// plain network.
+/// On the DNS forwarder's queries that follow the routing rules, into a tunnel or to a network
+/// that a Local rule permits, and on its queries to the servers of the plain network.
 pub const DNS_TUNNEL_MARK: u32 = 0x6b74;
 pub const DNS_DIRECT_MARK: u32 = 0x6b75;
+
+/// On connections that were redirected to the forwarder. Never on a packet.
+pub const DNS_REDIRECTED_MARK: u32 = 0x6b77;
+
+/// The packets that may go to Mullvad's DNS servers while there is a forwarder: its own, and the
+/// lookup of the home server's name.
+pub const DNS_MARKS: [u32; 3] = [DNS_TUNNEL_MARK, DNS_DIRECT_MARK, NESTED_CARRIER_MARK];
 
 /// On the home tunnel's outer socket when it goes directly to its server, and on the
 /// connection those packets belong to.
@@ -44,12 +75,15 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const MARKS: [u32; 4] = [
+    const MARKS: [u32; 5] = [
         NESTED_CARRIER_MARK,
         DNS_TUNNEL_MARK,
         DNS_DIRECT_MARK,
+        DNS_REDIRECTED_MARK,
         DIRECT_CARRIER_MARK,
     ];
+
+    const INTERFACES: [&str; 2] = [TUNNEL_INTERFACE, DNS_INTERFACE];
 
     #[test]
     fn numbers_differ_from_each_other() {
@@ -121,24 +155,23 @@ mod tests {
             "docker-bridges",
             "firewalld",
         ];
-        for own in [FIREWALL_TABLE, LOCAL_FIREWALL_TABLE] {
+        for own in [FIREWALL_TABLE, DNS_FIREWALL_TABLE, LOCAL_FIREWALL_TABLE] {
             assert!(!tables.contains(&own));
             // wg-quick names its table after the interface.
             assert!(!own.starts_with("wg-quick-"));
         }
 
         let interfaces = ["wg0-mullvad", "tailscale0", "docker0", "wg0"];
-        assert!(!interfaces.contains(&TUNNEL_INTERFACE));
-        assert!(
-            !["br-", "veth", "docker"]
-                .iter()
-                .any(|prefix| TUNNEL_INTERFACE.starts_with(prefix))
-        );
+        for own in INTERFACES {
+            assert!(!interfaces.contains(&own));
+            let containers = ["br-", "veth", "docker"];
+            assert!(!containers.iter().any(|prefix| own.starts_with(prefix)));
+        }
     }
 
     /// The kernel's limit, with the closing zero.
     #[test]
     fn interface_name_fits() {
-        const { assert!(TUNNEL_INTERFACE.len() < 16) };
+        assert!(INTERFACES.iter().all(|name| name.len() < 16));
     }
 }

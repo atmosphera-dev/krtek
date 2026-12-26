@@ -287,8 +287,9 @@ fn selected(list: &[Network], hidden: &[InterfaceIndex], ways: &[Way]) -> Option
                 && way.route.destination.is_ipv4() == is_ipv4
                 && (is_network(way.interface) || hidden.contains(&way.interface))
         });
-        // The first one of equal ones, as the kernel does.
-        defaults.min_by_key(|way| way.metric)
+        // Of equal ones a hidden link, because then it is not clear which network is used.
+        // Otherwise the first one, as the kernel does.
+        defaults.min_by_key(|way| (way.metric, is_network(way.interface)))
     };
     let best = best(true).or_else(|| best(false))?.interface;
     is_network(best).then_some(best)
@@ -601,10 +602,11 @@ mod tests {
         let default = |index, metric| route(index, "0.0.0.0/0", Some("192.168.1.1"), metric);
         let selected = |kind, metric| {
             let links = vec![link(3, None), link(8, Some(kind))];
-            networks(links, vec![default(8, metric), default(3, 600)]).selected
+            networks(links, vec![default(3, 600), default(8, metric)]).selected
         };
         let network = Some(InterfaceIndex(3));
         assert_eq!(selected(InfoKind::Bridge, 100), None);
+        assert_eq!(selected(InfoKind::Bridge, 600), None);
         assert_eq!(selected(InfoKind::Bridge, 700), network);
         assert_eq!(selected(InfoKind::Veth, 100), None);
         assert_eq!(selected(InfoKind::Wireguard, 100), network);

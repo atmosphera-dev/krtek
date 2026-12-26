@@ -1,0 +1,201 @@
+//! What the DNS forwarder does with each name. How its queries leave the machine is up to the
+//! system.
+
+use crate::InterfaceIndex;
+use hickory_net::runtime::RuntimeProvider;
+use hickory_proto::op::{Message, ResponseCode};
+use krtek_dns::{
+    attempts::{HomeDeadline, ordered_exchange},
+    response::{failure, fit},
+    transport::{ExchangeError, Protocol, decode_message, exchange, exchange_wire},
+};
+use krtek_private_paths::{TcpVerdict, UdpVerdict, tcp_verdict, udp_verdict};
+use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
+use std::{
+    fmt,
+    future::pending,
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
+use tokio::sync::watch;
+
+/// Whom the forwarder asks, complete each time. The default is nobody.
+#[derive(Clone, Debug, Default)]
+pub struct DnsPlan {
+    /// The names that go over a private path or fail.
+    pub listed: Arc<SuffixMatcher>,
+    /// The one server for them. `None`: they fail.
+    pub listed_server: Option<Upstream>,
+    /// For all other names, in this order. None: they fail.
+    pub other_servers: Vec<Upstream>,
+}
+
+/// A DNS server, and the only way on which it may be asked.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Upstream {
+    pub server: IpAddr,
+    pub way: Way,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// This network, which advertises the server. Also when the server's address is in a private
+    /// range, since it is the network's own.
+    Network(InterfaceIndex),
+    /// This network, for as long as a Local rule is permitted on it.
+    Local(InterfaceIndex),
+    /// This tunnel, Mullvad's or the WireGuard one. By name, since it may come later.
+    Tunnel(String),
+}
+
+impl Upstream {
+    /// An address that is only valid on one link needs the number of that link.
+    pub(crate) fn endpoint(&self) -> SocketAddr {
+        const DNS: u16 = 53;
+        let mut endpoint = SocketAddr::new(self.server, DNS);
+        if let SocketAddr::V6(address) = &mut endpoint
+            && address.ip().is_unicast_link_local()
+            && let Way::Network(interface) | Way::Local(interface) = &self.way
+        {
+            address.set_scope_id(interface.0);
+        }
+        endpoint
+    }
+}
+
+/// Addresses stay out of logs.
+impl fmt::Debug for Upstream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Upstream")
+            .field("way", &self.way)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a plan says about one message.
+#[derive(Clone, PartialEq, Eq)]
+enum Decision {
+    /// It is no question, so there is no answer.
+    Ignore,
+    Refuse(ResponseCode),
+    Listed(Option<Upstream>),
+    Other(Vec<Upstream>),
+}
+
+impl DnsPlan {
+    fn decide(&self, request: &Message, protocol: Protocol) -> Decision {
+        let listed = || Decision::Listed(self.listed_server.clone());
+        let other = || Decision::Other(self.other_servers.clone());
+        match protocol {
+            Protocol::Udp => match udp_verdict(&self.listed, request) {
+                UdpVerdict::Drop => Decision::Ignore,
+                UdpVerdict::Refuse(code) => Decision::Refuse(code),
+                UdpVerdict::Listed => listed(),
+                UdpVerdict::Pass => other(),
+            },
+            Protocol::Tcp => match tcp_verdict(&self.listed, request) {
+                TcpVerdict::Close => Decision::Ignore,
+                TcpVerdict::Refuse(code) => Decision::Refuse(code),
+                TcpVerdict::Listed => listed(),
+                TcpVerdict::Unlisted => other(),
+            },
+        }
+    }
+}
+
+/// The answer to a message that arrived over `protocol`. `None`: there is none, and over TCP the
+/// connection ends.
+///
+/// `connect` gives what sends to a server on its way, and the server's address. When the plan
+/// changes and another server is responsible for the name, the question is asked again there, and
+/// what the first one says no longer counts.
+pub(crate) async fn answer<P: RuntimeProvider>(
+    mut plan: watch::Receiver<DnsPlan>,
+    protocol: Protocol,
+    bytes: &[u8],
+    connect: impl Fn(&Upstream) -> (P, SocketAddr),
+) -> Option<Vec<u8>> {
+    let request = decode_message(bytes).ok()?;
+    let deadline = HomeDeadline::new();
+    loop {
+        let decision = plan.borrow_and_update().decide(&request, protocol);
+        let ask = async {
+            match &decision {
+                Decision::Ignore => None,
+                Decision::Refuse(code) => Some(failure(&request, *code)),
+                Decision::Listed(server) => {
+                    let server = server.as_ref().ok_or(ExchangeError::Closed);
+                    let answer = async { ask_listed(&request, protocol, connect(server?)).await };
+                    Some(deadline.run(answer).await.or_else(|_| no_answer(&request)))
+                }
+                Decision::Other(servers) => {
+                    let servers = servers.iter().map(&connect);
+                    let answer = ask_in_order(&request, protocol, bytes, servers).await;
+                    Some(answer.or_else(|_| no_answer(&request)))
+                }
+            }
+        };
+        tokio::select! {
+            biased;
+            () = replaced(&mut plan, &decision, &request, protocol) => (),
+            answer = ask => return answer?.ok(),
+        }
+    }
+}
+
+/// Ends when the plan says something else about this message.
+async fn replaced(
+    plan: &mut watch::Receiver<DnsPlan>,
+    decision: &Decision,
+    request: &Message,
+    protocol: Protocol,
+) {
+    while plan.changed().await.is_ok() {
+        if plan.borrow_and_update().decide(request, protocol) != *decision {
+            return;
+        }
+    }
+    // The forwarder is ending, and this with it.
+    pending().await
+}
+
+fn no_answer(request: &Message) -> Result<Vec<u8>, ExchangeError> {
+    failure(request, ResponseCode::ServFail)
+}
+
+/// As on Android: an answer that is too long for UDP is fetched over TCP on the same way.
+async fn ask_listed<P: RuntimeProvider>(
+    request: &Message,
+    protocol: Protocol,
+    (sockets, server): (P, SocketAddr),
+) -> Result<Vec<u8>, ExchangeError> {
+    let mut reply = exchange(sockets.clone(), server, protocol, request.clone()).await?;
+    if protocol == Protocol::Tcp {
+        return Ok(reply.as_buffer().to_vec());
+    }
+    if reply.metadata.truncation {
+        reply = exchange(sockets, server, Protocol::Tcp, request.clone()).await?;
+        if reply.metadata.truncation {
+            return Err(ExchangeError::Malformed);
+        }
+    }
+    fit(reply, request.max_payload())
+}
+
+/// Question and answer are passed on as they are. The next server is asked only when one can't be
+/// reached.
+async fn ask_in_order<P: RuntimeProvider>(
+    request: &Message,
+    protocol: Protocol,
+    bytes: &[u8],
+    servers: impl Iterator<Item = (P, SocketAddr)>,
+) -> Result<Vec<u8>, ExchangeError> {
+    let ask =
+        |(sockets, server)| exchange_wire(sockets, server, protocol, None, bytes.to_vec(), request);
+    let reply = ordered_exchange(servers, || true, ask).await?;
+    let reply = reply.ok_or(ExchangeError::Closed)?;
+    Ok(reply.as_buffer().to_vec())
+}
+
+#[cfg(test)]
+mod tests;

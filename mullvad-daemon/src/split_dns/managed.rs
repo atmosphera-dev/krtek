@@ -1,16 +1,11 @@
 //! Capture-owned projection state. The alias and ordered list confer no I/O authority.
 
 use std::{
-    future::Future,
-    io,
     net::IpAddr,
     sync::atomic::{AtomicBool, AtomicUsize, Ordering},
-    time::Duration,
 };
 
-use super::transport::ExchangeError;
-
-pub(super) const SYSTEM_DEADLINE: Duration = Duration::from_secs(5);
+pub(super) use krtek_dns::attempts::{SYSTEM_DEADLINE, ordered_exchange, retryable_io};
 
 pub(super) struct ManagedResolvers {
     pub(super) alias: IpAddr,
@@ -68,57 +63,6 @@ impl ManagedResolvers {
                 Ordering::Acquire,
             );
         }
-    }
-}
-
-fn retryable(error: &ExchangeError) -> bool {
-    match error {
-        ExchangeError::Io(error) => retryable_io(error),
-        ExchangeError::Transport(hickory_net::NetError::Io(error)) => retryable_io(error),
-        ExchangeError::Closed | ExchangeError::Transport(hickory_net::NetError::Timeout) => true,
-        _ => false,
-    }
-}
-
-pub(super) fn retryable_io(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::TimedOut
-            | io::ErrorKind::ConnectionRefused
-            | io::ErrorKind::ConnectionReset
-            | io::ErrorKind::ConnectionAborted
-            | io::ErrorKind::HostUnreachable
-            | io::ErrorKind::NetworkUnreachable
-            | io::ErrorKind::UnexpectedEof
-    )
-}
-
-/// An answer (including a negative answer, SERVFAIL or TC) is terminal. A bad
-/// reply or local admission failure is not evidence that a resolver timed out.
-/// Keep one serial attempt in flight and test the pinned lane after every await.
-pub(super) async fn ordered_exchange<T, R, F: Future<Output = Result<R, ExchangeError>>>(
-    candidates: impl IntoIterator<Item = T>,
-    current: impl Fn() -> bool,
-    mut exchange: impl FnMut(T) -> F,
-) -> Result<Option<R>, ExchangeError> {
-    for candidate in candidates {
-        if !current() {
-            return Err(ExchangeError::Closed);
-        }
-        let result = tokio::time::timeout(SYSTEM_DEADLINE, exchange(candidate)).await;
-        if !current() {
-            return Err(ExchangeError::Closed);
-        }
-        match result {
-            Ok(Ok(reply)) => return Ok(Some(reply)),
-            Ok(Err(error)) if !retryable(&error) => return Err(error),
-            Ok(Err(_)) | Err(_) => {}
-        }
-    }
-    if current() {
-        Ok(None)
-    } else {
-        Err(ExchangeError::Closed)
     }
 }
 

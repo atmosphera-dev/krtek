@@ -154,6 +154,7 @@ fn plan(revision: u64, connection: Option<Confirmed>) -> SystemPlan {
         paths: ranges.map(|range| (range.parse().unwrap(), path)).into(),
         tunnel: None,
         mullvad: MullvadState::Off,
+        dns: None,
     }
 }
 

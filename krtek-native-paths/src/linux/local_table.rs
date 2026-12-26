@@ -5,7 +5,7 @@
 //! permitted, and the private paths' own table lets nothing into a local network without that.
 
 use super::{
-    nft::{BEFORE_OTHERS, batch_for, nft_rule, send_over},
+    nft::{BEFORE_OTHERS, add_chains, batch_for, send_over},
     permissions::{Chain, Rule},
 };
 use crate::names::LOCAL_FIREWALL_TABLE;
@@ -46,18 +46,9 @@ impl LocalTable {
         batch.add(&owned, MsgType::Add);
         batch.add(&owned, MsgType::Del);
         batch.add(&owned, MsgType::Add);
-        for chain in [Chain::Output, Chain::Forward, Chain::Leaving] {
-            let mut nft_chain = nftnl::Chain::new(chain.name(), &table);
-            let (hook, priority) = chain.hook();
-            // Right before the table that asks for the mark.
-            nft_chain.set_hook(hook, priority - BEFORE_OTHERS - 1);
-            nft_chain.set_type(nftnl::ChainType::Filter);
-            nft_chain.set_policy(nftnl::Policy::Accept);
-            batch.add(&nft_chain, MsgType::Add);
-            for rule in rules.iter().filter(|rule| rule.chain == chain) {
-                batch.add(&nft_rule(&nft_chain, rule)?, MsgType::Add);
-            }
-        }
+        let chains = [Chain::Output, Chain::Forward, Chain::Leaving];
+        // Right before the table that asks for the mark.
+        add_chains(&mut batch, &table, &chains, rules, BEFORE_OTHERS + 1)?;
         send_over(&socket.0, &batch.finalize())?;
         self.socket = Some(socket);
         Ok(())

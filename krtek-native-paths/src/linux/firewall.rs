@@ -372,10 +372,10 @@ impl State {
     }
 
     fn write(&mut self, permissions: Permissions) -> Result<()> {
-        let rules = permissions.rules();
+        let (rules, dns_rules) = (permissions.rules(), permissions.dns_rules());
         self.permissions = Some(permissions);
         self.outdated = true;
-        let port = nft::replace_table(&rules).map_err(Error::Firewall)?;
+        let port = nft::replace_table(&rules, &dns_rules).map_err(Error::Firewall)?;
         self.ports.insert(port);
         self.outdated = false;
         Ok(())
