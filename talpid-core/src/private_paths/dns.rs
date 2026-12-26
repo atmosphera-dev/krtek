@@ -84,6 +84,9 @@ pub(super) trait SetDns: Send {
     fn set(&mut self, interface: &str, config: ResolvedDnsConfig) -> Result<(), DnsError>;
     fn reset(&mut self) -> Result<(), DnsError>;
     fn reset_before_interface_removal(&mut self) -> Result<(), DnsError>;
+    /// Take `server` out of the system's settings, after a reset that failed. Upstream's monitor
+    /// tries that only once.
+    fn remove(&mut self, server: IpAddr) -> Result<(), DnsError>;
 }
 
 impl SetDns for DnsMonitor {
@@ -97,6 +100,10 @@ impl SetDns for DnsMonitor {
 
     fn reset_before_interface_removal(&mut self) -> Result<(), DnsError> {
         DnsMonitor::reset_before_interface_removal(self)
+    }
+
+    fn remove(&mut self, server: IpAddr) -> Result<(), DnsError> {
+        talpid_dns::restore_after(server)
     }
 }
 
@@ -112,6 +119,8 @@ struct State {
     mullvads: Option<(String, ResolvedDnsConfig)>,
     /// Whether the system has what the fields above say.
     in_place: bool,
+    /// A forwarder's address that may still be there, because replacing it has failed.
+    left: Option<IpAddr>,
 }
 
 impl Default for State {
@@ -121,6 +130,7 @@ impl Default for State {
             forwarder: None,
             mullvads: None,
             in_place: true,
+            left: None,
         }
     }
 }
@@ -134,16 +144,31 @@ impl SharedDns {
 
 impl State {
     fn set_forwarder(&mut self, forwarder: Option<Forwarder>) -> Result<(), DnsError> {
-        if self.forwarder != forwarder {
-            self.forwarder = forwarder;
-            self.in_place = false;
+        if self.forwarder == forwarder {
+            return self.settle();
         }
-        self.settle()
+        let old = std::mem::replace(&mut self.forwarder, forwarder);
+        self.in_place = false;
+        let result = self.settle();
+        if result.is_err() {
+            self.left = self.left.or(old.map(|old| old.address));
+        }
+        result
+    }
+
+    /// To be called before anything else is set.
+    fn remove_left(&mut self) -> Result<(), DnsError> {
+        if let (Some(server), Some(monitor)) = (self.left, self.monitor.as_mut()) {
+            monitor.remove(server)?;
+            self.left = None;
+        }
+        Ok(())
     }
 
     /// Asked again and again, a forwarder stays where it is. Setting it anew would leave the
     /// system with its own servers for a moment.
     fn settle(&mut self) -> Result<(), DnsError> {
+        self.remove_left()?;
         let Some(monitor) = self.monitor.as_mut().filter(|_| !self.in_place) else {
             return Ok(());
         };
@@ -203,6 +228,10 @@ impl SystemDns {
         if state.forwarder.is_some() {
             return state.settle();
         }
+        if let Err(error) = state.remove_left() {
+            state.in_place = false;
+            return Err(error);
+        }
         let Some(monitor) = state.monitor.as_mut() else {
             return Ok(());
         };
@@ -215,10 +244,12 @@ impl SystemDns {
 impl Drop for SystemDns {
     fn drop(&mut self) {
         let mut state = self.0.lock();
+        let mut result = state.remove_left();
         let monitor = state.monitor.take();
-        if state.forwarder.is_some()
-            && let Some(Err(error)) = monitor.map(|mut monitor| monitor.reset())
-        {
+        if let (Some(_), Some(mut monitor)) = (&state.forwarder, monitor) {
+            result = result.and(monitor.reset());
+        }
+        if let Err(error) = result {
             let message = "Failed to restore system DNS";
             log::error!("{}", error.display_chain_with_msg(message));
         }
@@ -239,6 +270,7 @@ mod test {
         Set(String, ResolvedDnsConfig),
         Reset,
         ResetBeforeRemoval,
+        Remove(IpAddr),
     }
 
     /// Writes down what it is asked, and fails while `broken`.
@@ -273,6 +305,10 @@ mod test {
 
         fn reset_before_interface_removal(&mut self) -> Result<(), DnsError> {
             self.record(Call::ResetBeforeRemoval)
+        }
+
+        fn remove(&mut self, server: IpAddr) -> Result<(), DnsError> {
+            self.record(Call::Remove(server))
         }
     }
 
@@ -331,6 +367,10 @@ mod test {
 
         fn reset_before_interface_removal(&mut self) -> Result<(), DnsError> {
             SystemDns::reset_before_interface_removal(self)
+        }
+
+        fn remove(&mut self, _: IpAddr) -> Result<(), DnsError> {
+            unreachable!("upstream does not know it")
         }
     }
 
@@ -397,12 +437,41 @@ mod test {
         dns.set(TUNNEL, config(GATEWAY)).unwrap();
         dns.set(TUNNEL, config(GATEWAY)).unwrap();
         assert_eq!(recorder.take(), [forwarders(), forwarders(), forwarders()]);
+    }
 
-        *recorder.broken.lock().unwrap() = true;
-        assert!(hooks.change_forwarder(None).is_err());
-        *recorder.broken.lock().unwrap() = false;
+    /// Upstream's monitor forgets what it has to restore, also when that fails. Asked again, it
+    /// would say that all is well.
+    #[test]
+    fn a_forwarder_that_could_not_be_removed_is_removed_another_way() {
+        let remove = Call::Remove(forwarder().address);
+        let failed = || {
+            let hooks = Hooks::default();
+            let (dns, recorder) = system_dns(&hooks);
+            hooks.change_forwarder(Some(forwarder())).unwrap();
+            *recorder.broken.lock().unwrap() = true;
+            assert!(hooks.change_forwarder(None).is_err());
+            assert_eq!(recorder.take(), [forwarders(), Call::Reset]);
+            assert!(hooks.change_forwarder(None).is_err());
+            assert_eq!(recorder.take(), std::slice::from_ref(&remove));
+            *recorder.broken.lock().unwrap() = false;
+            (hooks, dns, recorder)
+        };
+        let (hooks, _dns, recorder) = failed();
         hooks.change_forwarder(None).unwrap();
-        assert_eq!(recorder.take(), [mullvads(GATEWAY), mullvads(GATEWAY)]);
+        hooks.change_forwarder(None).unwrap();
+        assert_eq!(recorder.take(), [remove.clone(), Call::Reset]);
+
+        // The state machine may be faster.
+        let (_hooks, mut dns, recorder) = failed();
+        dns.set(TUNNEL, config(GATEWAY)).unwrap();
+        dns.reset().unwrap();
+        let calls = [remove.clone(), mullvads(GATEWAY), Call::Reset];
+        assert_eq!(recorder.take(), calls);
+
+        // Or end.
+        let (_hooks, dns, recorder) = failed();
+        drop(dns);
+        assert_eq!(recorder.take(), std::slice::from_ref(&remove));
     }
 
     #[test]
