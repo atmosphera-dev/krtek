@@ -490,6 +490,10 @@ impl AccountManager {
         let mut current_api_call = api::CurrentApiCall::new();
 
         loop {
+            if let Some(result) = current_api_call.take_result() {
+                self.consume_api_result(result, &mut current_api_call).await;
+            }
+
             if current_api_call.is_idle()
                 && let Some(timed_rotation) = self.spawn_timed_key_rotation()
             {

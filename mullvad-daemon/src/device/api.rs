@@ -52,16 +52,27 @@ impl CurrentApiCall {
 
     /// Sets the current call aside until [`Self::resume`].
     pub fn set_deletion(&mut self, deletion: ApiCall<()>, tx: ResponseTx<()>) {
-        self.clear_aside();
         self.call_aside = self.current_call.take();
         self.current_call = Some(Call::Deletion(deletion, Some(tx)));
     }
 
-    /// Goes on with the call that was set aside as if nothing had happened.
+    /// Goes on with the call that was set aside as if nothing had happened. If it is done by now,
+    /// [`Self::take_result`] has its result.
     pub fn resume(&mut self) {
         if self.current_call.is_none() {
             self.current_call = self.call_aside.take();
         }
+    }
+
+    /// The result of the current call, if that call was done before it was resumed. It has to be
+    /// used before anything else can take the place of the call.
+    pub fn take_result(&mut self) -> Option<ApiResult> {
+        if self.call_aside.is_some() {
+            return None;
+        }
+        let result = self.result_aside.take()?;
+        self.current_call = None;
+        Some(result)
     }
 
     /// Ends the timed key rotation, so that it can start again with another interval.
@@ -164,17 +175,12 @@ impl Future for CurrentApiCall {
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<Self::Output> {
         let this = &mut *self;
-        if let Some(call) = this.call_aside.as_mut() {
-            // This call may hold the connection that the deletion needs, so it has to go on.
-            if this.result_aside.is_none()
-                && let Poll::Ready(result) = Pin::new(call).poll(cx)
-            {
-                this.result_aside = Some(result);
-            }
-        } else if let Some(result) = this.result_aside.take() {
-            // The current call was set aside when it finished.
-            this.current_call = None;
-            return Poll::Ready(result);
+        // This call may hold the connection that the deletion needs, so it has to go on.
+        if let Some(call) = this.call_aside.as_mut()
+            && this.result_aside.is_none()
+            && let Poll::Ready(result) = Pin::new(call).poll(cx)
+        {
+            this.result_aside = Some(result);
         }
 
         match this.current_call.as_mut() {
@@ -399,15 +405,43 @@ mod test {
             assert!(!current.is_idle());
             assert!(voucher_rx.try_recv().unwrap().is_none());
 
-            if !answer_during_deletion {
+            let result = if answer_during_deletion {
+                current.take_result().unwrap()
+            } else {
+                assert!(current.take_result().is_none());
                 answer_voucher();
-            }
-            assert!(matches!(
-                (&mut current).await,
-                ApiResult::VoucherSubmission(Ok(_), _)
-            ));
+                (&mut current).await
+            };
+            assert!(matches!(result, ApiResult::VoucherSubmission(Ok(_), _)));
             assert!(current.is_idle());
         }
+    }
+
+    /// A call that is done must not run again, and its result must not get lost.
+    #[tokio::test]
+    async fn test_delete_again_with_a_result_aside() {
+        let mut current = CurrentApiCall::new();
+        let (voucher_answer, voucher) = api_call();
+        let (voucher_tx, _voucher_rx) = oneshot::channel();
+        current.set_voucher_submission(voucher, voucher_tx);
+        assert!(voucher_answer.send(Ok(voucher_submission())).is_ok());
+
+        for _ in 0..2 {
+            let (deletion_answer, deletion) = api_call();
+            let (deletion_tx, _deletion_rx) = oneshot::channel();
+            current.set_deletion(deletion, deletion_tx);
+            assert!(poll!(&mut current).is_pending());
+            assert!(current.take_result().is_none());
+            assert!(deletion_answer.send(Err(Error::DeletionUnknown)).is_ok());
+            assert!(matches!((&mut current).await, ApiResult::Deletion(..)));
+            current.resume();
+        }
+
+        assert!(matches!(
+            current.take_result(),
+            Some(ApiResult::VoucherSubmission(Ok(_), _))
+        ));
+        assert!(current.is_idle());
     }
 
     /// Without an answer the caller would think that the account manager is down.
