@@ -778,6 +778,10 @@ class LocalCaptureServiceTest {
             assertTrue(service.bindLocalFrontend(12, "tun8"))
             service.finishLocalFrontend(11)
             assertTrue(service.isLocalFrontendActive())
+            // The old interface ends under its own number. The feed goes by it, so this late
+            // report cannot touch the new interface.
+            assertEquals(11L, publications.last().second)
+            assertTrue(publications.last().third.lost)
             val observation = publications.last { it.second == 12L }.third
             assertTrue(observation.fresh)
             assertEquals(api, observation.apiLevel)
