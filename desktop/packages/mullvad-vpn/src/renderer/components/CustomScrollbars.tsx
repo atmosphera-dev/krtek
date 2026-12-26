@@ -3,6 +3,7 @@ import styled from 'styled-components';
 
 import { MacOsScrollbarVisibility } from '../../shared/ipc-schema';
 import { Scheduler } from '../../shared/scheduler';
+import { colors } from '../lib/foundations';
 import { useSelector } from '../redux/store';
 
 const StyledScrollableContent = styled.div({
@@ -52,9 +53,9 @@ const StyledThumb = styled.div<{ $show: boolean; $isDragging: boolean; $wide: bo
     transition:
       'width 0.25s ease-in-out, border-radius 0.25s ease-in-out, height 0.25s ease-in-out, opacity 0.25s ease-in-out, background-color 0.1s ease-in-out',
     opacity: props.$show ? 1 : 0,
-    backgroundColor: props.$isDragging ? 'rgba(255, 255, 255, 0.65)' : 'rgba(255, 255, 255, 0.4)',
+    backgroundColor: props.$isDragging ? colors.chevron : colors.controlOutline,
     '&:hover': {
-      backgroundColor: 'rgba(255, 255, 255, 0.65)',
+      backgroundColor: colors.chevron,
     },
     zIndex: 100,
   }),

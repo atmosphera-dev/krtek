@@ -135,11 +135,7 @@ class Login extends React.Component<IProps, IState> {
           <AppNavigationHeader title={this.formTitle()} aria-live="polite" />
           <StyledCustomScrollbars fillContainer>
             <View.Content>
-              <View.Container
-                flexDirection="column"
-                horizontalMargin="medium"
-                gap="medium"
-                padding={{ top: 'tiny' }}>
+              <View.Container flexDirection="column" horizontalMargin="medium" gap="medium">
                 {this.createLoginForm()}
                 <StyledOr>
                   {

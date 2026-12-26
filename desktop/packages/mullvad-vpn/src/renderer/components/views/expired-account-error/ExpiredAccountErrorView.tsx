@@ -71,7 +71,6 @@ function ExpiredAccountErrorViewComponent() {
           <View.Container
             flexDirection="column"
             horizontalMargin="medium"
-            padding={{ top: 'tiny' }}
             flexGrow={1}
             justifyContent="space-between">
             <FlexColumn>{isNewAccount ? <WelcomeView /> : <Content />}</FlexColumn>

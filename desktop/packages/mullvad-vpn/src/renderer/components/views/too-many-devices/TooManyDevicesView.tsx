@@ -46,11 +46,7 @@ export function TooManyDevicesView() {
         <StyledCustomScrollbars fillContainer>
           <View.Content>
             {devices !== undefined && (
-              <View.Container
-                flexDirection="column"
-                horizontalMargin="medium"
-                gap="medium"
-                padding={{ top: 'tiny' }}>
+              <View.Container flexDirection="column" horizontalMargin="medium" gap="medium">
                 <Text variant="labelTiny" color="whiteAlpha60">
                   <SteadyText shown={devices.length === 5 ? 0 : 1} texts={getSubtitles()} />
                 </Text>
