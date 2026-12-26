@@ -21,6 +21,7 @@ netlink-sys = { workspace = true, features = ["tokio_socket"] }
 nftnl = { version = "0.9.2", features = ["nftnl-1-2-0"] }
 nix = { workspace = true, features = ["socket"] }
 rtnetlink = { workspace = true }
+talpid-dns = { path = "../talpid-dns" }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 
@@ -29,7 +30,6 @@ mullvad-types = { path = "../mullvad-types" }
 nix = { workspace = true, features = ["sched"] }
 serde_json = { workspace = true }
 talpid-core = { path = "../talpid-core" }
-talpid-dns = { path = "../talpid-dns" }
 talpid-routing = { path = "../talpid-routing" }
 talpid-tunnel = { path = "../talpid-tunnel" }
 tokio = { workspace = true, features = ["io-std", "io-util"] }
