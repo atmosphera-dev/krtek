@@ -13,6 +13,7 @@ import { ActionButton, ActionButtonPair } from '../ActionButton';
 import { leaveGuard } from '../leave-guard';
 import { Note } from '../Texts';
 import { LeaveQuestion } from './LeaveQuestion';
+import { useLeaveSaved } from './use-leave-saved';
 
 const StyledBody = styled.main({
   display: 'flex',
@@ -70,23 +71,15 @@ export function EditorPage({
   children,
 }: EditorPageProps) {
   const back = usePopOrMain();
-  const isOpen = React.useRef(false);
-
-  React.useEffect(() => {
-    isOpen.current = true;
-    return () => {
-      isOpen.current = false;
-    };
-  }, []);
+  const leaveSaved = useLeaveSaved();
 
   const close = React.useCallback(() => leaveGuard.leave(onClose ?? back), [onClose, back]);
   const save = React.useCallback(async () => {
     // Losing the daemon closes every page, and then there is nothing left to go back from.
-    if ((await onSave()) && isOpen.current) {
-      leaveGuard.release();
-      (onSaved ?? back)();
+    if (await onSave()) {
+      leaveSaved(onSaved ?? back);
     }
-  }, [onSave, onSaved, back]);
+  }, [onSave, onSaved, back, leaveSaved]);
 
   return (
     <View backgroundColor="darkBlue">
