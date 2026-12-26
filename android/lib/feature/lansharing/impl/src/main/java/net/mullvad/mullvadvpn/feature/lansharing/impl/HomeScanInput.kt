@@ -60,7 +60,7 @@ internal fun HomeScanInput(
         modifier = modifier,
     ) { pictureModifier ->
         HomeScanCamera(
-            modifier = pictureModifier.accessibilityDataSensitive(),
+            modifier = pictureModifier.accessibilityDataSensitive().testTag("home_tunnel_camera"),
             onDecoded = { onAction(HomeTunnelAction.ScannedCode(editor.requestId, it)) },
             onUnavailable = { cameraFailed = true },
         )
