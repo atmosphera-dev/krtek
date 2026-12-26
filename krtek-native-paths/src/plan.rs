@@ -1,5 +1,5 @@
 use crate::{
-    CarrierOpening, Openings,
+    CarrierOpening, InterfaceIndex, Openings,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK},
 };
 use ipnetwork::IpNetwork;
@@ -15,6 +15,22 @@ pub struct SystemPlan {
     pub paths: Vec<(IpNetwork, Path)>,
     pub tunnel: Option<Tunnel>,
     pub mullvad: MullvadState,
+    /// Only while the DNS forwarder answers.
+    pub dns: Option<DnsRedirect>,
+}
+
+/// Apps that ask one of these servers are answered by the DNS forwarder. What still reaches for
+/// the server itself, over a connection from before, is refused.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct DnsRedirect {
+    /// The servers that Mullvad and every network hand out.
+    pub advertised: Vec<IpAddr>,
+    /// Those of them that the forwarder asks over the plain network ([`crate::Way::Network`]). It
+    /// may do so also when they are in a private range.
+    pub direct: Vec<IpAddr>,
+    /// Every network. Containers and virtual machines may use the forwarder, but nobody who comes
+    /// from there.
+    pub networks: Vec<InterfaceIndex>,
 }
 
 /// Where a private range goes. It never goes anywhere else.
@@ -105,6 +121,7 @@ impl SystemPlan {
             paths: vec![],
             tunnel: None,
             mullvad: MullvadState::Off,
+            dns: None,
         }
     }
 
@@ -121,7 +138,7 @@ impl SystemPlan {
     }
 
     pub fn is_off(&self) -> bool {
-        self.paths.is_empty() && self.tunnel.is_none()
+        self.paths.is_empty() && self.tunnel.is_none() && self.dns.is_none()
     }
 
     /// Whether the plan can be carried out as it is.
@@ -177,6 +194,8 @@ impl SystemPlan {
                 .collect(),
             tunnel: None,
             mullvad: self.mullvad.clone(),
+            // Without it, listed names would leave.
+            dns: self.dns.clone(),
         }
     }
 
@@ -199,6 +218,17 @@ impl SystemPlan {
             tunnel_interface: Some(tunnel.interface.clone()),
             carrier,
         }
+    }
+}
+
+/// Addresses stay out of logs.
+impl std::fmt::Debug for DnsRedirect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DnsRedirect")
+            .field("advertised_count", &self.advertised.len())
+            .field("direct_count", &self.direct.len())
+            .field("networks", &self.networks)
+            .finish()
     }
 }
 
@@ -243,6 +273,7 @@ mod tests {
                 .collect(),
             tunnel,
             mullvad: MullvadState::Off,
+            dns: None,
         }
     }
 
@@ -385,6 +416,25 @@ mod tests {
             .collect();
         assert_eq!(ranges, ["192.168.50.0/24", "fd50:0:50::/64", "10.0.0.0/8"]);
         assert_eq!(canonical.canonical(), canonical);
+    }
+
+    #[test]
+    fn a_plan_for_dns_alone_is_a_plan() {
+        let mut names = plan(&[], None);
+        assert!(names.is_off());
+        names.dns = Some(DnsRedirect::default());
+        assert!(!names.is_off());
+        assert_eq!(names.blocked().dns, names.dns);
+    }
+
+    #[test]
+    fn debug_output_does_not_tell_dns_servers() {
+        let redirect = DnsRedirect {
+            advertised: vec!["192.168.7.1".parse().unwrap()],
+            direct: vec!["192.168.7.1".parse().unwrap()],
+            networks: vec![InterfaceIndex(3)],
+        };
+        assert!(!format!("{redirect:?}").contains("192"));
     }
 
     #[test]

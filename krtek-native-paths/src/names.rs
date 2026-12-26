@@ -8,6 +8,10 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 /// The nftables table of the private paths. `krtek` is the main firewall table.
 pub const FIREWALL_TABLE: &str = "krtek-private";
 
+/// The nftables table that redirects DNS queries to the forwarder. Without a forwarder they would
+/// be lost, so this one can be removed by itself.
+pub const DNS_FIREWALL_TABLE: &str = "krtek-private-dns";
+
 /// The home WireGuard interface.
 pub const TUNNEL_INTERFACE: &str = "krtek-wg";
 
@@ -35,6 +39,13 @@ pub const NESTED_CARRIER_MARK: u32 = 0x6b73;
 pub const DNS_TUNNEL_MARK: u32 = 0x6b74;
 pub const DNS_DIRECT_MARK: u32 = 0x6b75;
 
+/// On connections that were redirected to the forwarder. Never on a packet.
+pub const DNS_REDIRECTED_MARK: u32 = 0x6b77;
+
+/// The packets that may go to Mullvad's DNS servers while there is a forwarder: its own, and the
+/// lookup of the home server's name.
+pub const DNS_MARKS: [u32; 3] = [DNS_TUNNEL_MARK, DNS_DIRECT_MARK, NESTED_CARRIER_MARK];
+
 /// On the home tunnel's outer socket when it goes directly to its server, and on the
 /// connection those packets belong to.
 ///
@@ -52,10 +63,11 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const MARKS: [u32; 4] = [
+    const MARKS: [u32; 5] = [
         NESTED_CARRIER_MARK,
         DNS_TUNNEL_MARK,
         DNS_DIRECT_MARK,
+        DNS_REDIRECTED_MARK,
         DIRECT_CARRIER_MARK,
     ];
 
@@ -119,9 +131,11 @@ mod tests {
             "docker-bridges",
             "firewalld",
         ];
-        assert!(!tables.contains(&FIREWALL_TABLE));
-        // wg-quick names its table after the interface.
-        assert!(!FIREWALL_TABLE.starts_with("wg-quick-"));
+        for own in [FIREWALL_TABLE, DNS_FIREWALL_TABLE] {
+            assert!(!tables.contains(&own));
+            // wg-quick names its table after the interface.
+            assert!(!own.starts_with("wg-quick-"));
+        }
 
         let interfaces = ["wg0-mullvad", "tailscale0", "docker0", "wg0"];
         for own in INTERFACES {

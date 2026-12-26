@@ -4,7 +4,7 @@ mod link;
 mod server;
 mod upstream;
 
-use super::{Error, Result};
+use super::{Error, Result, nft};
 use crate::{
     dns::DnsPlan,
     names::{DNS_ADDRESS, DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6},
@@ -13,6 +13,18 @@ use link::Link;
 use server::Server;
 use std::net::IpAddr;
 use tokio::sync::watch;
+
+/// Give the system its own DNS servers back, after a forwarder that was killed. Private ranges stay
+/// blocked.
+///
+/// Not while there is a [`DnsForwarder`]. Without anything left behind it changes nothing.
+pub fn restore_dns() -> Result<()> {
+    // Or the system's own servers would still be redirected to nobody.
+    let redirect = nft::delete_dns_table().map_err(Error::Firewall);
+    let system = talpid_dns::restore_after(DNS_ADDRESS.into()).map_err(Error::SystemDns);
+    redirect?;
+    system
+}
 
 /// Answers on [`DNS_ADDRESS`] and on the addresses that queries are redirected to.
 ///

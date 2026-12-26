@@ -12,7 +12,7 @@ mod wifi;
 mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
-pub use dns::DnsForwarder;
+pub use dns::{DnsForwarder, restore_dns};
 use firewall::Firewall;
 use futures::FutureExt;
 use ipnetwork::IpNetwork;
@@ -52,6 +52,8 @@ pub enum Error {
     DnsLink(#[source] io::Error),
     #[error("The DNS forwarder can't listen on its addresses")]
     DnsServer(#[source] io::Error),
+    #[error("Failed to restore the system's DNS servers")]
+    SystemDns(#[source] talpid_dns::Error),
     #[error("The private paths have stopped")]
     Stopped,
 }
@@ -171,7 +173,7 @@ pub fn boot_block(ranges: &[IpNetwork]) -> Result<()> {
     }
     let ranges: Vec<_> = ranges.iter().copied().map(canonical).collect();
     let rules = Permissions::block(&ranges).rules();
-    nft::replace_table(&rules)
+    nft::replace_table(&rules, &[])
         .map(drop)
         .map_err(Error::Firewall)
 }

@@ -1,11 +1,17 @@
-//! The DNS forwarder's link and sockets on a real kernel, in a network namespace of its own.
+//! The DNS forwarder and the redirection to it on a real kernel, in network namespaces of their own.
+//! Needs root and the tools `ip`, `nft`, `sysctl` and `dig`.
 //!
 //!     cargo test -p krtek-native-paths --test dns -- --ignored --test-threads 1
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    DnsForwarder, DnsPlan, Error, Upstream, Way,
-    names::{DNS_ADDRESS, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6},
+    DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, NativePaths, Path, SystemPlan,
+    Upstream, Way,
+    names::{
+        DNS_ADDRESS, DNS_FIREWALL_TABLE, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4,
+        DNS_REDIRECT_ADDRESS6, FIREWALL_TABLE,
+    },
+    restore_dns,
 };
 use std::{
     net::IpAddr,
@@ -171,5 +177,190 @@ fn many_open_questions_do_not_stop_it() {
         forwarder.set_plan(DnsPlan::default());
         assert_eq!(ask_over_udp(DNS_ADDRESS.into()).await, SERVFAIL);
         println!("answered after {:?}", started.elapsed());
+    });
+}
+
+const ROUTER: &str = "192.168.1.1";
+const ROUTER6: &str = "2001:db8:1::1";
+const LAN: &str = "192.168.1.0/24";
+
+/// On a network whose range is private, with a router that also is the DNS server.
+fn join_network() {
+    sh("ip link add lan type dummy && ip link set lan up");
+    sh("ip addr add 192.168.1.100/24 dev lan && ip route add default via 192.168.1.1 dev lan");
+    sh("ip -6 addr add 2001:db8:1::2/64 dev lan nodad");
+    sh("ip -6 route add default via 2001:db8:1::1 dev lan");
+}
+
+fn index_of(interface: &str) -> InterfaceIndex {
+    InterfaceIndex(nix::net::if_::if_nametoindex(interface).unwrap())
+}
+
+fn redirecting(revision: u64, networks: &[&str], range: &str) -> SystemPlan {
+    let servers: Vec<IpAddr> = vec![ROUTER.parse().unwrap(), ROUTER6.parse().unwrap()];
+    SystemPlan {
+        paths: vec![(range.parse().unwrap(), Path::Blocked)],
+        dns: Some(DnsRedirect {
+            advertised: servers.clone(),
+            direct: servers,
+            networks: networks.iter().map(|name| index_of(name)).collect(),
+        }),
+        ..SystemPlan::off(revision)
+    }
+}
+
+fn native_paths() -> NativePaths {
+    NativePaths::new(|_| Ok(()), |_| async { Ok(()) }).unwrap()
+}
+
+fn tables() -> [bool; 2] {
+    let tables = sh("nft list tables");
+    let mut names = tables
+        .lines()
+        .map(|line| line.trim_start_matches("table inet "));
+    let names: Vec<_> = names.by_ref().collect();
+    [FIREWALL_TABLE, DNS_FIREWALL_TABLE].map(|table| names.contains(&table))
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_question_for_the_networks_server_is_answered_here() {
+    in_namespace(async || {
+        join_network();
+        let _forwarder = DnsForwarder::start().await.unwrap();
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        assert_eq!(tables(), [true, true]);
+        for server in [ROUTER, ROUTER6].map(|server| server.parse().unwrap()) {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+            assert_eq!(ask_over_tcp(server).await, [SERVFAIL; 2], "{server}");
+        }
+        // Only DNS. The rest of the range is blocked as before.
+        let web = TcpStream::connect((ROUTER, 80)).await;
+        assert!(web.is_err());
+
+        // Listed names are gone from the plan.
+        let without = SystemPlan {
+            dns: None,
+            ..redirecting(2, &[], LAN)
+        };
+        paths.apply(without).await.unwrap();
+        assert_eq!(tables(), [true, false]);
+        paths.clear().await.unwrap();
+        assert_eq!(tables(), [false, false]);
+    });
+}
+
+/// The switch is there on some machines, and must not keep the plan from being applied.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn servers_with_an_ipv6_address_are_no_problem_without_ipv6_on_the_link() {
+    in_namespace(async || {
+        join_network();
+        sh("sysctl -w net.ipv6.conf.default.disable_ipv6=1");
+        let _forwarder = DnsForwarder::start().await.unwrap();
+        let paths = native_paths();
+        let mut plan = redirecting(1, &["lan"], LAN);
+        let range6 = "2001:db8:1::/64".parse().unwrap();
+        plan.paths.push((range6, Path::Blocked));
+        paths.apply(plan).await.unwrap();
+        assert_eq!(ask_over_udp(ROUTER.parse().unwrap()).await, SERVFAIL);
+        let over_ipv6 = TcpStream::connect((ROUTER6, 53)).await;
+        assert!(over_ipv6.is_err());
+    });
+}
+
+/// The forwarder was killed. Its link is gone, and `restore_dns` runs as soon as it can.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
+    in_namespace(async || {
+        join_network();
+        let forwarder = DnsForwarder::start().await.unwrap();
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        // Dropping them changes nothing on the system but the link.
+        drop((forwarder, paths));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(tables(), [true, true]);
+        let sent = || sh("ip -s link show lan | tail -1");
+        let before = sent();
+        for server in [ROUTER, ROUTER6] {
+            sh(&format!("dig +time=1 +tries=2 @{server} a.test"));
+            sh(&format!("dig +tcp +time=1 +tries=1 @{server} a.test"));
+        }
+        assert_eq!(sent(), before);
+
+        restore_dns().unwrap();
+        assert_eq!(tables(), [true, false]);
+        sh(&format!("dig +time=1 +tries=2 @{ROUTER6} a.test"));
+        assert_ne!(sent(), before);
+        restore_dns().unwrap();
+    });
+}
+
+/// Namespaces on two links: a container, and somebody on the same network.
+struct Neighbors;
+
+impl Neighbors {
+    fn new() -> Self {
+        sh("sysctl -w net.ipv4.ip_forward=1");
+        for (name, range) in [("container", "172.30.0"), ("stranger", "192.168.1")] {
+            for command in [
+                format!("ip netns add dns-{name}"),
+                format!("ip link add {name} type veth peer name eth0 netns dns-{name}"),
+                format!("ip addr add {range}.200/24 dev {name} && ip link set {name} up"),
+                format!("ip -n dns-{name} addr add {range}.2/24 dev eth0"),
+                format!("ip -n dns-{name} link set eth0 up"),
+                format!("ip -n dns-{name} route add default via {range}.200"),
+            ] {
+                sh(&command);
+            }
+        }
+        // Asked directly, the forwarder's own address has a way here too.
+        sh("ip -n dns-stranger route add 192.0.0.53 via 192.168.1.200");
+        Neighbors
+    }
+
+    /// Whether the forwarder has answered. It needs this thread, so somebody else waits.
+    async fn is_answered(&self, name: &str, server: &str) -> bool {
+        let dig = format!("ip netns exec dns-{name} dig +time=1 +tries=2 @{server} a.test");
+        let asking = std::thread::spawn(move || sh(&dig));
+        while !asking.is_finished() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        asking.join().unwrap().contains("SERVFAIL")
+    }
+}
+
+impl Drop for Neighbors {
+    fn drop(&mut self) {
+        sh("ip netns del dns-container; ip netns del dns-stranger");
+    }
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn containers_may_use_the_forwarder_and_others_on_the_network_may_not() {
+    in_namespace(async || {
+        let neighbors = Neighbors::new();
+        let _forwarder = DnsForwarder::start().await.unwrap();
+        let paths = native_paths();
+        let plan = redirecting(1, &["stranger"], "10.99.0.0/16");
+        paths.apply(plan).await.unwrap();
+        assert!(neighbors.is_answered("container", ROUTER).await);
+        assert!(!neighbors.is_answered("stranger", ROUTER).await);
+        assert!(!neighbors.is_answered("stranger", "192.0.0.53").await);
+
+        // It is the rules that stop them. Nobody repairs the table any more.
+        drop(paths);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        sh(&format!("nft flush chain inet {FIREWALL_TABLE} arriving"));
+        assert!(neighbors.is_answered("stranger", "192.0.0.53").await);
+        sh(&format!("nft delete table inet {FIREWALL_TABLE}"));
+        sh(&format!(
+            "nft flush chain inet {DNS_FIREWALL_TABLE} forwarded-queries"
+        ));
+        assert!(!neighbors.is_answered("container", ROUTER).await);
     });
 }
