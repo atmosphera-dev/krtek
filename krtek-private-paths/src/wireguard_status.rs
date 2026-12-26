@@ -39,8 +39,9 @@ impl WireGuardIntent {
         (status, true)
     }
 
-    /// The first reason that applies.
-    fn state(
+    /// The first reason that applies. Unlike [`Self::sample_status`], this leaves a change for
+    /// the one who reports it.
+    pub fn state(
         &self,
         mullvad_verified: impl FnOnce() -> bool,
         carrier: impl FnOnce() -> Option<HomeTunnelState>,
@@ -164,5 +165,21 @@ mod tests {
         intent.has_profile = true;
         assert_eq!(sample(&mut intent, failed()), (3, true, true));
         assert_eq!(sample(&mut intent, failed()), (3, false, true));
+    }
+
+    #[test]
+    fn reading_the_state_leaves_a_change_for_the_one_who_reports_it() {
+        let mut intent = WireGuardIntent {
+            settings_unusable: true,
+            ..Default::default()
+        };
+        assert!(intent.sample_status(unasked, unasked).1);
+        intent.settings_unusable = false;
+        assert_eq!(intent.state(unasked, unasked), HomeTunnelState::Inactive);
+        let (status, changed) = intent.sample_status(unasked, unasked);
+        assert_eq!(
+            (status.state, status.revision, changed),
+            (HomeTunnelState::Inactive, 2, true)
+        );
     }
 }

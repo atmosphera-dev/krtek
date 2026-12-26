@@ -1023,7 +1023,7 @@ async fn home_worker_unusable_settings_are_reported_at_load_and_start_nothing() 
     for on in [true, false] {
         let harness = Harness::new();
         let broker = broker();
-        let state = || harness.policy.sample_status(&broker).0.state;
+        let state = || harness.policy.state(&broker);
         let mut damaged = enabled(1);
         damaged.home_tunnels[0].enabled = on;
         damaged.home_tunnels[0].amnezia = Some(HomeAmnezia {
