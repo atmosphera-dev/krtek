@@ -422,13 +422,14 @@ fn uncounted_networks_on_one_cable_stay_open_beside_each_other() {
 
 const IS_TO_BE_KILLED: &str = "KRTEK_TEST_IS_TO_BE_KILLED";
 
-/// The other process of the next test. Does nothing on its own.
+/// The other process of the next test. Does nothing on its own. It is told which file to create when
+/// it is ready.
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn opens_a_network_until_it_is_killed() {
-    if std::env::var_os(IS_TO_BE_KILLED).is_none() {
+    let Some(is_ready) = std::env::var_os(IS_TO_BE_KILLED) else {
         return;
-    }
+    };
     // Mullvad is told between the guard and the permission. So the guard's files have higher numbers
     // than those of the permission would get.
     let below = (0..50).map(|_| std::fs::File::open("/dev/null").unwrap());
@@ -446,6 +447,7 @@ fn opens_a_network_until_it_is_killed() {
         // It must not keep anything open.
         #[expect(clippy::zombie_processes, reason = "it outlives this process")]
         let _ = Command::new("sleep").arg("20").spawn().unwrap();
+        std::fs::write(is_ready, "").unwrap();
         std::future::pending().await
     });
 }
@@ -456,16 +458,17 @@ fn opens_a_network_until_it_is_killed() {
 #[ignore = "needs root in a disposable machine"]
 fn a_killed_process_leaves_no_network_open_without_its_guard() {
     in_namespace(async |lan, _| {
+        let is_ready = std::env::temp_dir().join(format!("krtek-{}", std::process::id()));
         let mut killed = Command::new(std::env::current_exe().unwrap())
             .args(["opens_a_network_until_it_is_killed", "--exact", "--ignored"])
-            .env(IS_TO_BE_KILLED, "yes")
+            .env(IS_TO_BE_KILLED, &is_ready)
             .spawn()
             .unwrap();
-        // Without a table, everything arrives.
-        while !sh("nft list tables").contains("krtek-private-local") {
+        while !is_ready.exists() {
             assert!(killed.try_wait().unwrap().is_none(), "it ended early");
             std::thread::sleep(Duration::from_millis(50));
         }
+        std::fs::remove_file(&is_ready).unwrap();
         let _ = arriving(&lan);
         assert_eq!(arriving(&lan), [3, 3]);
         // Otherwise this machine asks for them only once a second, which would hide a short gap.
@@ -479,7 +482,7 @@ fn a_killed_process_leaves_no_network_open_without_its_guard() {
         lan.unplug_for_a_moment();
         let before = lan.received();
         // They are sent all the time, from before it dies until it is gone.
-        let is_gone = AtomicBool::new(false);
+        let (is_gone, has_sent) = (AtomicBool::new(false), AtomicBool::new(false));
         std::thread::scope(|threads| {
             threads.spawn(|| {
                 let sockets = ["0.0.0.0:0", "[::]:0"].map(|any| UdpSocket::bind(any).unwrap());
@@ -487,9 +490,12 @@ fn a_killed_process_leaves_no_network_open_without_its_guard() {
                     for (socket, device) in sockets.iter().zip(DEVICES) {
                         let _ = socket.send_to(b"test", (device, 7));
                     }
+                    has_sent.store(true, Ordering::Relaxed);
                 }
             });
-            std::thread::sleep(Duration::from_millis(100));
+            while !has_sent.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             killed.kill().unwrap();
             killed.wait().unwrap();
             is_gone.store(true, Ordering::Relaxed);
