@@ -27,6 +27,7 @@ const STACK: Register = Register(10);
 
 #[derive(Clone, Copy)]
 enum Size {
+    Byte,
     Four,
     Eight,
 }
@@ -85,6 +86,11 @@ impl Assembler {
         self.add(0x07, to, R0, 0, offset);
     }
 
+    /// `to &= bits`
+    fn keep_bits(&mut self, to: Register, bits: i32) {
+        self.add(0x57, to, R0, 0, bits);
+    }
+
     fn set_long(&mut self, to: Register, value: u64) {
         self.wide(to, Register(0), value);
     }
@@ -103,6 +109,7 @@ impl Assembler {
     /// `to = *(from + offset)`
     fn load(&mut self, size: Size, to: Register, from: Register, offset: i16) {
         let code = match size {
+            Size::Byte => 0x71,
             Size::Four => 0x61,
             Size::Eight => 0x79,
         };
@@ -112,6 +119,7 @@ impl Assembler {
     /// `*(STACK + offset) = from`
     fn store(&mut self, size: Size, offset: i16, from: Register) {
         let code = match size {
+            Size::Byte => 0x73,
             Size::Four => 0x63,
             Size::Eight => 0x7b,
         };
@@ -121,6 +129,7 @@ impl Assembler {
     /// `*(STACK + offset) = value`
     fn store_value(&mut self, size: Size, offset: i16, value: i32) {
         let code = match size {
+            Size::Byte => 0x72,
             Size::Four => 0x62,
             Size::Eight => 0x7a,
         };
@@ -317,15 +326,23 @@ pub struct Tables {
     pub dropped: i32,
 }
 
-/// The key of a range, as the kernel compares it: first the interface, then the address. IPv4
-/// addresses are written as IPv6 ones.
+/// The key of a range, as the kernel compares it: first the interface and the family, then the
+/// address. IPv4 addresses are followed by zeros.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[repr(C)]
 pub struct RangeKey {
     /// In bits, of what follows.
     pub length: u32,
     pub interface: u32,
+    pub family: u32,
     pub address: [u8; 16],
+}
+
+impl RangeKey {
+    pub const IPV4: u32 = 4;
+    pub const IPV6: u32 = 6;
+    /// Of the interface and the family, in bits.
+    pub const BEFORE_ADDRESS: u32 = 64;
 }
 
 // SAFETY: Numbers and bytes, without gaps.
@@ -346,11 +363,12 @@ pub fn gate(tables: Tables, free_marks: [u32; 2]) -> Vec<Instruction> {
     const DROP: i32 = 2;
     const NEXT: i32 = -1;
     // `RangeKey` on the stack.
-    const KEY: i16 = -24;
+    const KEY: i16 = -28;
     const KEY_INTERFACE: i16 = KEY + 4;
-    const ADDRESS: i16 = KEY + 8;
+    const KEY_FAMILY: i16 = KEY + 8;
+    const ADDRESS: i16 = KEY + 12;
     // `DeviceKey` below it.
-    const DEVICE: i16 = KEY - 16;
+    const DEVICE: i16 = KEY - 20;
     const LINK: i16 = DEVICE - 4;
 
     let mut program = Assembler::default();
@@ -359,7 +377,7 @@ pub fn gate(tables: Tables, free_marks: [u32; 2]) -> Vec<Instruction> {
     for mark in free_marks {
         program.if_value(R1, mark as i32, Label::Pass);
     }
-    program.store_value(Size::Four, KEY, 32 + 128);
+    program.store_value(Size::Four, KEY, RangeKey::BEFORE_ADDRESS as i32 + 128);
     program.load(Size::Four, R1, R6, INTERFACE);
     program.store(Size::Four, KEY_INTERFACE, R1);
 
@@ -376,15 +394,12 @@ pub fn gate(tables: Tables, free_marks: [u32; 2]) -> Vec<Instruction> {
     program.load(Size::Four, R1, R6, PROTOCOL);
     program.if_value(R1, IPV4, Label::IpV4);
     program.unless_value(R1, IPV6, Label::Pass);
+    program.store_value(Size::Four, KEY_FAMILY, RangeKey::IPV6 as i32);
     read(&mut program, 24, ADDRESS, 16);
     program.go(Label::Look);
     program.label(Label::IpV4);
-    program.store_value(
-        Size::Four,
-        ADDRESS + 8,
-        i32::from_ne_bytes([0, 0, 0xff, 0xff]),
-    );
-    read(&mut program, 16, ADDRESS + 12, 4);
+    program.store_value(Size::Four, KEY_FAMILY, RangeKey::IPV4 as i32);
+    read(&mut program, 16, ADDRESS, 4);
 
     program.label(Label::Look);
     // Too short to have an address.
@@ -404,6 +419,11 @@ pub fn gate(tables: Tables, free_marks: [u32; 2]) -> Vec<Instruction> {
     program.set(R4, 6);
     program.call(Call::ReadFrame);
     program.unless_value(R0, 0, Label::Drop);
+    // For a group of devices, such as the question for a hardware address. No device tells such an
+    // address, and it means whoever is there while the count is right.
+    program.load(Size::Byte, R1, STACK, DEVICE + 4);
+    program.keep_bits(R1, 1);
+    program.unless_value(R1, 0, Label::Pass);
     program.load(Size::Four, R1, R6, INTERFACE);
     program.store(Size::Four, DEVICE, R1);
     program.find(tables.devices, DEVICE.into(), Label::Drop);
@@ -478,7 +498,7 @@ mod tests {
 
     #[test]
     fn keys_have_no_gaps() {
-        assert_eq!(size_of::<RangeKey>(), 24);
+        assert_eq!(size_of::<RangeKey>(), 28);
         assert_eq!(size_of::<DeviceKey>(), 12);
     }
 }

@@ -17,7 +17,10 @@ use crate::{
 use bpf::{Map, MapKind, ModuleTypes, Place};
 use btf::{Function, Kernel, Types};
 use ipnetwork::IpNetwork;
-use nix::sys::socket::{AddressFamily, SockFlag, SockType, socket};
+use nix::{
+    sys::socket::{AddressFamily, SockFlag, SockType, socket},
+    time::{ClockId, clock_gettime},
+};
 use program::{
     Counts, DeviceKey, LICENSE, Namespace, Offsets, RangeKey, Tables, counter, gate, learner,
 };
@@ -27,6 +30,7 @@ use std::{
     net::IpAddr,
     os::fd::{AsFd, AsRawFd, OwnedFd},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
 };
 use tokio::sync::watch;
 
@@ -421,9 +425,12 @@ impl Programs {
         Ok(())
     }
 
-    /// From one on, so that zero is never approved.
+    /// From a number that was never there before, also not in an earlier life of the guard. Otherwise
+    /// an old approval or an old device could fit again.
     fn start_counting(&self, interface: InterfaceIndex, link: InterfaceIndex) -> io::Result<()> {
-        self.counts.set_new(link.0, 1)?;
+        let since_boot = clock_gettime(ClockId::CLOCK_BOOTTIME)?;
+        let first = Duration::from(since_boot).as_nanos() as u64;
+        self.counts.set_new(link.0, first)?;
         self.links.set(interface.0, link.0)?;
         self.dropped.set_new(interface.0, 0)
     }
@@ -599,14 +606,22 @@ fn device_key(interface: InterfaceIndex, address: [u8; 6]) -> DeviceKey {
 }
 
 fn range_key(interface: InterfaceIndex, range: IpNetwork) -> RangeKey {
-    let (address, before) = match range.network() {
-        IpAddr::V4(address) => (address.to_ipv6_mapped(), 128 - 32),
-        IpAddr::V6(address) => (address, 0),
+    let mut address = [0; 16];
+    let family = match range.network() {
+        IpAddr::V4(network) => {
+            address[..4].copy_from_slice(&network.octets());
+            RangeKey::IPV4
+        }
+        IpAddr::V6(network) => {
+            address = network.octets();
+            RangeKey::IPV6
+        }
     };
     RangeKey {
-        length: 32 + before + u32::from(range.prefix()),
+        length: RangeKey::BEFORE_ADDRESS + u32::from(range.prefix()),
         interface: interface.0,
-        address: address.octets(),
+        family,
+        address,
     }
 }
 
@@ -618,12 +633,13 @@ mod tests {
     fn a_range_is_written_as_the_program_looks_it_up() {
         let key = |range: &str| range_key(InterfaceIndex(3), range.parse().unwrap());
         let ipv4 = key("192.168.7.0/24");
-        assert_eq!((ipv4.length, ipv4.interface), (32 + 96 + 24, 3));
-        let address = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 192, 168, 7, 0];
-        assert_eq!(ipv4.address, address);
+        assert_eq!((ipv4.length, ipv4.interface), (64 + 24, 3));
+        assert_eq!(ipv4.address[..5], [192, 168, 7, 0, 0]);
         let ipv6 = key("fd07::/64");
-        assert_eq!(ipv6.length, 32 + 64);
+        assert_eq!(ipv6.length, 64 + 64);
         assert_eq!(ipv6.address[..3], [0xfd, 0x07, 0]);
+        // A wide range of one family says nothing about the other.
+        assert_ne!(key("0.0.0.0/1").family, key("::/1").family);
     }
 
     #[test]

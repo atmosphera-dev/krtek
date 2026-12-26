@@ -24,7 +24,7 @@ netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
 netlink-sys = { workspace = true, features = ["tokio_socket"] }
 nftnl = { version = "0.9.2", features = ["nftnl-1-2-0"] }
-nix = { workspace = true, features = ["net", "socket"] }
+nix = { workspace = true, features = ["net", "socket", "time"] }
 rtnetlink = { workspace = true }
 socket2 = { workspace = true, features = ["all"] }
 talpid-dns = { path = "../talpid-dns" }

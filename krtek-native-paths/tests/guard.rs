@@ -250,6 +250,29 @@ fn only_devices_of_this_connection_are_reached() {
     });
 }
 
+/// As wide as it can be, so that it has the addresses of groups too, with which this machine asks for
+/// hardware addresses. IPv4 is none of its business.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_wide_range_can_be_reached_and_leaves_the_other_family_alone() {
+    in_namespace(async |lan, paths| {
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let connection = confirmed(&mut networks, None).await;
+        let mut wide = plan(1, Some(connection));
+        wide.paths = vec![("::/0".parse().unwrap(), wide.paths[0].1)];
+        paths.apply(wide).await.unwrap();
+        // The guard does not know this address, and must not ask for it here.
+        let address = lan.sh("ip link show lan");
+        let (_, address) = address.split_once("link/ether ").unwrap();
+        let address = address.split_whitespace().next().unwrap();
+        sh(&format!(
+            "ip neigh replace 192.168.7.20 lladdr {address} dev lan nud permanent"
+        ));
+        assert_eq!(arriving(&lan), [3, 3]);
+        assert_eq!(paths.guard().dropped(connection.interface), Some(0));
+    });
+}
+
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn what_is_not_private_any_more_is_free_again() {

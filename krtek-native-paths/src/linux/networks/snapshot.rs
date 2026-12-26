@@ -115,11 +115,13 @@ fn carrying<'a>(link: &'a LinkMessage, links: &'a [LinkMessage]) -> Option<&'a L
 pub fn candidates(links: &[LinkMessage], wifi: &WifiInterfaces) -> Vec<Candidate> {
     let candidates = links.iter().filter_map(|link| {
         let interface = InterfaceIndex(link.header.index);
-        let (transport, _) = transport(link, wifi.get(&interface))?;
+        transport(link, wifi.get(&interface))?;
+        let counted = carrying(link, links).map(|link| InterfaceIndex(link.header.index));
         Some(Candidate {
             interface,
-            is_wifi: transport == Transport::Wifi,
-            counted: carrying(link, links).map(|link| InterfaceIndex(link.header.index)),
+            // Also a virtual LAN on top of one.
+            is_wifi: wifi.contains_key(&counted.unwrap_or(interface)),
+            counted,
         })
     });
     candidates.collect()
@@ -425,6 +427,15 @@ mod tests {
             counted: Some(InterfaceIndex(interface)),
         };
         assert_eq!(found, [candidate(3, true), candidate(4, false)]);
+
+        let mut vlan = link(6, Some(InfoKind::Vlan));
+        vlan.attributes.push(LinkAttribute::Link(3));
+        let over_wifi = Candidate {
+            interface: InterfaceIndex(6),
+            is_wifi: true,
+            counted: Some(InterfaceIndex(3)),
+        };
+        assert_eq!(candidates(&[link(3, None), vlan], &wifi)[1], over_wifi);
     }
 
     #[test]
