@@ -482,7 +482,7 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
 
     fun preview(config: HomeImportConfigTest) {
         // Do not inspect the outgoing input screen: paste intentionally contains the source text.
-        requireAppText("Review WireGuard tunnel")
+        requireAppText("Import WireGuard")
         requireAppText(config.endpoint, audit = config::checkUiText)
         requireAppText(config.address, audit = config::checkUiText)
         requireAppText("Keys are hidden.", audit = config::checkUiText)
@@ -493,7 +493,7 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
             audit = config::checkUiText,
         )
         requireAppText(
-            "The WireGuard tunnel stays off until you turn it on.",
+            "WireGuard stays off until you turn it on.",
             scroll = true,
             audit = config::checkUiText,
         )
