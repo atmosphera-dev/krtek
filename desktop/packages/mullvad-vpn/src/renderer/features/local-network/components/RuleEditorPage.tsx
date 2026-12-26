@@ -32,12 +32,14 @@ const StyledWifiText = styled.div({
 interface RuleEditorPageProps {
   /** Missing for a new rule. */
   original?: LocalRule;
+  /** There is something to lose before anything is changed here. */
+  dirty?: boolean;
   /** Takes the rule instead of saving it, to save it together with split DNS. */
   onStage?: (rule: LocalRule) => void;
   onClose?: () => void;
 }
 
-export function RuleEditorPage({ original, onStage, onClose }: RuleEditorPageProps) {
+export function RuleEditorPage({ original, dirty = false, onStage, onClose }: RuleEditorPageProps) {
   const { condition, conditionText } = useLocalNetworkAccess();
   const editor = useRuleEditor(original);
   const { draft, rule, update } = editor;
@@ -100,7 +102,7 @@ export function RuleEditorPage({ original, onStage, onClose }: RuleEditorPagePro
           ? messages.pgettext('local-network-rules-feature', 'Edit rule')
           : messages.pgettext('local-network-rules-feature', 'Add rule')
       }
-      dirty={editor.dirty}
+      dirty={dirty || editor.dirty}
       saving={editor.saving}
       errorText={
         canSave ? withSuggestion(errorText, editor.suggestedRange) : (errorText ?? conditionText)

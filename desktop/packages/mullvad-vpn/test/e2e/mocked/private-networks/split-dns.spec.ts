@@ -232,6 +232,10 @@ test.describe('Split DNS', () => {
     await field('Domain').fill('lan');
     await field('DNS server IP').fill('10.20.0.1');
     await button('Edit local rules').click();
+    // Leaving would lose both steps, also when nothing has changed in this one.
+    await button('Cancel').click();
+    await expect(page.getByRole('dialog')).toContainText('Discard changes?');
+    await button('Keep editing').click();
     await field('Local range').fill('10.20.0.0/24');
     await button('Next').click();
     await expect(field('Domain')).toHaveValue('lan');

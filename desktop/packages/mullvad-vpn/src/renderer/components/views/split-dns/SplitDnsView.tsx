@@ -45,7 +45,15 @@ export function SplitDnsView() {
   if (setup.opened) {
     return <SplitDnsEditorPage opened={setup.opened} onSaved={setup.finish} />;
   } else if (repair?.step === 'rule') {
-    return <RuleEditorPage original={repair.rule} onStage={stageRule} onClose={stopRepair} />;
+    return (
+      <RuleEditorPage
+        original={repair.rule}
+        // Leaving also drops the rule and the fields of the other step.
+        dirty={repair.rule !== undefined}
+        onStage={stageRule}
+        onClose={stopRepair}
+      />
+    );
   } else if (repair && policy) {
     return (
       <SplitDnsEditorPage
