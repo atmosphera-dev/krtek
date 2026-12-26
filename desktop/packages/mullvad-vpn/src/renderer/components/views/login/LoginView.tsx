@@ -9,9 +9,8 @@ import { useAppContext } from '../../../context';
 import { usePopOrMain } from '../../../history/hooks';
 import { formatAccountNumber, maskAccountNumber } from '../../../lib/account';
 import useActions from '../../../lib/actionsHook';
-import { Button, Flex, Spinner, Text } from '../../../lib/components';
+import { Button, Flex, Spinner } from '../../../lib/components';
 import { View } from '../../../lib/components/view';
-import { formatHtml } from '../../../lib/html-formatter';
 import { MaterialIcon, TextAction } from '../../../lib/krtek';
 import accountActions from '../../../redux/account/actions';
 import { LoginState } from '../../../redux/account/reducers';
@@ -21,10 +20,8 @@ import CustomScrollbars from '../../CustomScrollbars';
 import { BackAction } from '../../keyboard-navigation';
 import ClearAccountHistoryDialog from './ClearAccountHistoryDialog';
 import CreateAccountDialog from './CreateAccountDialog';
-import { isBlockingInternet } from './is-blocking-internet';
 import {
   StyledAccountInputBox,
-  StyledBlockMessage,
   StyledFields,
   StyledForgetButton,
   StyledForm,
@@ -49,9 +46,6 @@ export function LoginView() {
 
   const { accountNumber, accountHistory, status } = useSelector((state) => state.account);
 
-  const tunnelState = useSelector((state) => state.connection.status);
-  const showBlockMessage = isBlockingInternet(tunnelState);
-
   const isPerformingPostUpgrade = useSelector(
     (state) => state.userInterface.isPerformingPostUpgrade,
   );
@@ -62,7 +56,6 @@ export function LoginView() {
       accountNumber={accountNumber}
       accountHistory={accountHistory}
       loginState={status}
-      showBlockMessage={showBlockMessage}
       openExternalLink={openUrl}
       login={login}
       resetLoginError={resetLoginError}
@@ -79,7 +72,6 @@ interface IProps {
   accountNumber?: AccountNumber;
   accountHistory?: AccountNumber;
   loginState: LoginState;
-  showBlockMessage: boolean;
   openExternalLink: (type: Url) => void;
   login: (accountNumber: AccountNumber) => void;
   resetLoginError: () => void;
@@ -158,8 +150,6 @@ class Login extends React.Component<IProps, IState> {
                   }
                 </StyledOr>
                 {this.createFooter()}
-                {/* Last, so that nothing moves when the internet gets blocked. */}
-                {this.props.showBlockMessage && <BlockMessage />}
               </View.Container>
             </View.Content>
           </StyledCustomScrollbars>
@@ -481,54 +471,5 @@ function SavedAccount({ accountNumber, disabled, onSelect, onForget }: SavedAcco
         <MaterialIcon name="close" size={20} />
       </StyledForgetButton>
     </StyledSavedAccount>
-  );
-}
-
-function BlockMessage() {
-  const { setLockdownMode, disconnectTunnel } = useAppContext();
-  const tunnelState = useSelector((state) => state.connection.status);
-  const lockdownMode = tunnelState.state === 'disconnected' && tunnelState.lockedDown;
-
-  const unlock = useCallback(() => {
-    if (lockdownMode) {
-      void setLockdownMode(false);
-    }
-
-    if (tunnelState.state === 'error') {
-      void disconnectTunnel('gui-login-unblock');
-    }
-  }, [lockdownMode, tunnelState, setLockdownMode, disconnectTunnel]);
-
-  const lockdownModeSettingName = messages.pgettext('vpn-settings-view', 'Lockdown mode');
-  const message = formatHtml(
-    lockdownMode
-      ? sprintf(
-          // TRANSLATORS: This is a warning message shown when the app is blocking the users
-          // TRANSLATORS: internet connection while logged out.
-          // TRANSLATORS: Available placeholder:
-          // TRANSLATORS: %(lockdownModeSettingName)s - The translation of "Lockdown mode"
-          messages.pgettext(
-            'login-view',
-            '<b>%(lockdownModeSettingName)s</b> is enabled. Disable it to unblock your connection.',
-          ),
-          { lockdownModeSettingName },
-        )
-      : // This makes the translator comment appear on it's own line.
-        // TRANSLATORS: This is a warning message shown when the app is blocking the users
-        // TRANSLATORS: internet connection while logged out.
-        messages.pgettext('login-view', 'Our kill switch is currently blocking your connection.'),
-  );
-  const buttonText = lockdownMode ? messages.gettext('Disable') : messages.gettext('Unblock');
-
-  return (
-    <StyledBlockMessage>
-      <Text variant="bodySmallSemibold">{messages.gettext('Blocking internet')}</Text>
-      <Text variant="labelTiny" color="whiteAlpha60">
-        {message}
-      </Text>
-      <Button color="destructive" onClick={unlock}>
-        <Button.Text>{buttonText}</Button.Text>
-      </Button>
-    </StyledBlockMessage>
   );
 }

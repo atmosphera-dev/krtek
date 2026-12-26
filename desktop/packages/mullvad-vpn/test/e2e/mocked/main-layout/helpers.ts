@@ -33,6 +33,8 @@ export interface MainState {
   headline: string;
   subtitle: string;
   mascot: string;
+  // Has a button that lets traffic through again.
+  unblocks?: boolean;
 }
 
 const here: ILocation = {
@@ -215,6 +217,26 @@ export const otherStates: MainState[] = [
     headline: 'Disconnected',
     subtitle: 'United States, Portland',
     mascot: 'disconnected',
+  },
+  {
+    name: 'lockdown mode without an account',
+    account: 'logged-out',
+    tunnel: { ...disconnected, lockedDown: true },
+    wireGuard: wireGuardOff,
+    headline: 'Disconnected',
+    subtitle: 'United States, Portland',
+    mascot: 'disconnected',
+    unblocks: true,
+  },
+  {
+    name: 'blocked without an account',
+    account: 'logged-out',
+    tunnel: { state: 'error', details: { cause: ErrorStateCause.isOffline } },
+    wireGuard: wireGuardOff,
+    headline: 'Blocked',
+    subtitle: 'United States, Portland',
+    mascot: 'frozen',
+    unblocks: true,
   },
   {
     name: 'traffic might be leaking',

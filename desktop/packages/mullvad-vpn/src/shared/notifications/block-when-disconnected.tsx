@@ -46,9 +46,12 @@ export class LockdownModeNotificationProvider
   public getInAppNotification(): InAppNotification {
     const lockdownModeSettingName = messages.pgettext('vpn-settings-view', 'Lockdown mode');
     let subtitle = sprintf(
+      // TRANSLATORS: Shown while Lockdown mode blocks the internet and Mullvad is off.
+      // TRANSLATORS: Available placeholder:
+      // TRANSLATORS: %(lockdownModeSettingName)s - The translation of "Lockdown mode"
       messages.pgettext(
         'in-app-notifications',
-        '<a>%(lockdownModeSettingName)s</a> is enabled. Please click “Connect“ or disable “%(lockdownModeSettingName)s“ to unblock internet.',
+        'Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet.',
       ),
       { lockdownModeSettingName },
     );

@@ -160,12 +160,12 @@ test.describe('Main layout', () => {
 
       test('Should show all of the notices that have a button', async () => {
         const slot = page.getByTestId('notice-slot');
-        const withButton = allStates.filter(({ account }) =>
-          ['out-of-time', 'removed'].includes(account),
+        const withButton = allStates.filter(
+          ({ account, unblocks }) => unblocks || ['out-of-time', 'removed'].includes(account),
         );
         for (const state of withButton) {
           await showState(state);
-          const text = slot.getByTestId('notice-text');
+          const text = slot.getByTestId('notice-text').or(slot.locator('#notification-area'));
           const [scrollHeight, clientHeight] = await text.evaluate((element) => [
             element.scrollHeight,
             element.clientHeight,
