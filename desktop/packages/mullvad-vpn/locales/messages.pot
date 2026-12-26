@@ -11,6 +11,18 @@ msgstr ""
 msgid "%(wireguard)s port"
 msgstr ""
 
+msgid "<b>Account recovery will not be possible.</b>"
+msgstr ""
+
+msgid "<b>This action cannot be undone.</b>"
+msgstr ""
+
+msgid "<b>Warning:</b>"
+msgstr ""
+
+msgid "<b>You will lose access to this account on all devices.</b>"
+msgstr ""
+
 msgid "1 day"
 msgid_plural "%d days"
 msgstr[0] ""
@@ -41,7 +53,16 @@ msgid_plural "%d years left"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Account deleted"
+msgstr ""
+
+msgid "Account number must match"
+msgstr ""
+
 msgid "Account paid until %(expiry)s."
+msgstr ""
+
+msgid "Account recovery will not be possible."
 msgstr ""
 
 msgid "Account settings"
@@ -50,10 +71,19 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
+msgid "Add time"
+msgstr ""
+
 msgid "Any"
 msgstr ""
 
+msgid "Any remaining time will be null and void."
+msgstr ""
+
 msgid "Apply"
+msgstr ""
+
+msgid "Auto-connect & Lockdown mode"
 msgstr ""
 
 msgid "Automatic"
@@ -65,13 +95,16 @@ msgstr ""
 msgid "BLOCKED CONNECTION"
 msgstr ""
 
-msgid "Blocking internet"
+msgid "Blocking..."
 msgstr ""
 
 msgid "Buy credit"
 msgstr ""
 
 msgid "Buy more credit"
+msgstr ""
+
+msgid "By checking this box I agree to the risks involved with deleting my account"
 msgstr ""
 
 msgid "Cancel"
@@ -93,6 +126,18 @@ msgid "Connected"
 msgstr ""
 
 msgid "Connecting"
+msgstr ""
+
+msgid "Connecting..."
+msgstr ""
+
+msgid "Continue"
+msgstr ""
+
+msgid "Copied Mullvad account number to clipboard"
+msgstr ""
+
+msgid "Could not display remaining days."
 msgstr ""
 
 msgid "Create"
@@ -119,7 +164,16 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
+msgid "Delete account"
+msgstr ""
+
 msgid "Delete list"
+msgstr ""
+
+msgid "Deleting your account cannot be undone."
+msgstr ""
+
+msgid "Deleting your account:"
 msgstr ""
 
 msgid "Disable"
@@ -137,6 +191,9 @@ msgstr ""
 msgid "Disconnecting"
 msgstr ""
 
+msgid "Disconnecting..."
+msgstr ""
+
 msgid "Edit"
 msgstr ""
 
@@ -144,6 +201,15 @@ msgid "Enable"
 msgstr ""
 
 msgid "Enable anyway"
+msgstr ""
+
+msgid "Enter account number digits"
+msgstr ""
+
+msgid "FAILED TO CONNECT"
+msgstr ""
+
+msgid "Failed to delete account, please contact support"
 msgstr ""
 
 #. Error message shown trying to login but the app fails
@@ -183,6 +249,12 @@ msgid "less than a day"
 msgstr ""
 
 msgid "less than a day left"
+msgstr ""
+
+msgid "Log in"
+msgstr ""
+
+msgid "More actions"
 msgstr ""
 
 #. This refers to the multihop setting in the VPN settings view. This is
@@ -226,6 +298,9 @@ msgstr ""
 msgid "Port"
 msgstr ""
 
+msgid "Privacy policy"
+msgstr ""
+
 #. This refers to the quantum resistance setting in the WireGuard settings view.
 #. This is displayed when the feature is on.
 msgid "Quantum resistance"
@@ -239,6 +314,9 @@ msgid "Quit"
 msgstr ""
 
 msgid "Reconnect"
+msgstr ""
+
+msgid "Refunds will not be possible."
 msgstr ""
 
 #. Button label in confirmation dialog that confirms a remove action.
@@ -281,13 +359,31 @@ msgstr ""
 msgid "Test"
 msgstr ""
 
+msgid "Thanks for being part of our community.\\nPrivacy is for the people!"
+msgstr ""
+
+msgid "The API did not answer, so the account may already be deleted"
+msgstr ""
+
+msgid "To delete your Mullvad VPN account, please enter your account number below."
+msgstr ""
+
 msgid "Troubleshoot"
 msgstr ""
 
 msgid "Try a different search."
 msgstr ""
 
+msgid "Try again"
+msgstr ""
+
 msgid "Type"
+msgstr ""
+
+msgid "Unable to reach API"
+msgstr ""
+
+msgid "Unable to verify account number, please contact support"
 msgstr ""
 
 msgid "Unblock"
@@ -301,6 +397,17 @@ msgstr ""
 
 msgid "Username"
 msgstr ""
+
+msgid "You are about to delete your Mullvad VPN account."
+msgstr ""
+
+msgid "You will lose access to this account on all devices."
+msgstr ""
+
+msgid "You will lose your remaining day."
+msgid_plural "You will lose your remaining %d days."
+msgstr[0] ""
+msgstr[1] ""
 
 #. Text for screen readers to describe the LWO settings navigation button.
 #. Available placeholders:
@@ -429,11 +536,6 @@ msgctxt "accessibility"
 msgid "Illustration showing VPN traffic without DAITA"
 msgstr ""
 
-#. This is used by screenreaders to communicate the login button.
-msgctxt "accessibility"
-msgid "Login"
-msgstr ""
-
 #. This is used by screenreaders to communicate logging in with a saved account number.
 #. Available placeholders:
 #. %(accountNumber)s - the saved account number
@@ -557,11 +659,11 @@ msgid "Manage devices"
 msgstr ""
 
 msgctxt "account-view"
-msgid "OUT OF TIME"
+msgid "Paid until"
 msgstr ""
 
 msgctxt "account-view"
-msgid "Paid until"
+msgid "You will lose your remaining time."
 msgstr ""
 
 #. Page title for anti censorship settings view
@@ -1269,7 +1371,6 @@ msgctxt "device-management"
 msgid "Failed to remove device"
 msgstr ""
 
-#. Button label for navigating to login.
 msgctxt "device-management"
 msgid "Go to login"
 msgstr ""
@@ -1395,13 +1496,6 @@ msgctxt "home-view"
 msgid "%(wireguard)s settings"
 msgstr ""
 
-#. Shown while the app can't use the user's own WireGuard tunnel yet.
-#. Available placeholders:
-#. %(wireguard)s - will be replaced with WireGuard
-msgctxt "home-view"
-msgid "%(wireguard)s tunnels are not available here yet."
-msgstr ""
-
 #. The row on the main screen that opens the ways to add a tunnel.
 #. Available placeholders:
 #. %(wireguard)s - will be replaced with WireGuard
@@ -1442,20 +1536,8 @@ msgctxt "home-view"
 msgid "Paused"
 msgstr ""
 
-#. Status of WireGuard while it is paused because of the network the computer is on.
-#. Available placeholders:
-#. %(network)s - the name or address range of the network
-msgctxt "home-view"
-msgid "Paused on %(network)s"
-msgstr ""
-
 msgctxt "home-view"
 msgid "Routed ranges"
-msgstr ""
-
-#. Used in "Paused on this network" when the network has no name.
-msgctxt "home-view"
-msgid "this network"
 msgstr ""
 
 #. Status of WireGuard while it waits for Mullvad to be connected.
@@ -1477,10 +1559,6 @@ msgstr ""
 #. - %(suggestedUpgradeVersion)s: Upgrade version to be installed.
 msgctxt "in-app-notifications"
 msgid "%(suggestedUpgradeVersion)s is ready to be installed."
-msgstr ""
-
-msgctxt "in-app-notifications"
-msgid "<a>%(lockdownModeSettingName)s</a> is enabled. Please click “Connect“ or disable “%(lockdownModeSettingName)s“ to unblock internet."
 msgstr ""
 
 msgctxt "in-app-notifications"
@@ -1621,7 +1699,7 @@ msgstr ""
 #. Available placeholders:
 #. %(wireGuard)s - Will be replaced with WireGuard
 msgctxt "in-app-notifications"
-msgid "The selected %(wireGuard)s port is not supported, please <a>change it under VPN settings.</a>"
+msgid "The selected %(wireGuard)s port is not supported, please <a>change it under Mullvad settings.</a>"
 msgstr ""
 
 #. Notification text when a new device has been created.
@@ -1637,6 +1715,18 @@ msgstr ""
 #. %(version)s - The version number of the new beta version.
 msgctxt "in-app-notifications"
 msgid "Try out the newest beta version (%(version)s)."
+msgstr ""
+
+#. Available placeholder:
+#. %(lockdownModeSettingName)s - The translation of "Lockdown mode"
+msgctxt "in-app-notifications"
+msgid "Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet."
+msgstr ""
+
+#. Available placeholder:
+#. %(lockdownModeSettingName)s - The translation of "Lockdown mode"
+msgctxt "in-app-notifications"
+msgid "Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet."
 msgstr ""
 
 msgctxt "in-app-notifications"
@@ -1754,11 +1844,31 @@ msgid "Unable to contact the Krtek system service, your connection might be unse
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "<b>It can reduce your anonymity</b> by making your device visible to others. Avoid it on public or untrusted networks."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Add a rule to choose local addresses."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Add a rule to start local delivery."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Add rule"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Add Wi-Fi name"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Any Wi-Fi or wired network"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Bypass while connected"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -1778,11 +1888,61 @@ msgid "Could not save the rules. Try again."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Delete"
+msgstr ""
+
+#. Available placeholders:
+#. %(name)s - the name of a rule
+msgctxt "local-network-rules-feature"
+msgid "Delete “%(name)s”?"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Delete rule?"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Discard"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Discard changes?"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Edit"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Edit rule"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Enable a rule to start local delivery."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Enable local network rules?"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Enable rule"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Excluded apps skip local rules"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Forwarding"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "How it works"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Keep editing"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -1810,11 +1970,19 @@ msgid "Local forwarding is not available in this version yet."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Local network rules"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Local network rules are off"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
 msgid "Local network status is unavailable"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Local range"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -1826,11 +1994,19 @@ msgid "Local rules could not be read. Editing is unavailable; stored rules have 
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Match names exactly, including spaces. Leave empty for any network."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "More than one network matches"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
 msgid "More than one Wi-Fi is connected"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Name"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -1854,7 +2030,19 @@ msgid "Not connected to Wi-Fi"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Private IP ranges"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Remove a Wi-Fi name before adding another."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Remove Wi-Fi name"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -1862,7 +2050,23 @@ msgid "Rule is off"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Save local addresses, optionally for a specific Wi-Fi."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Save rule"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Sharing while connected"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Stored Local rules are invalid. Editing is unavailable; stored rules have not been changed."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -1885,6 +2089,24 @@ msgctxt "local-network-rules-feature"
 msgid "Unnamed rule"
 msgstr ""
 
+#. Available placeholders:
+#. %(range)s - a network, such as "192.168.1.0/24"
+msgctxt "local-network-rules-feature"
+msgid "Use %(range)s instead."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Use connected Wi-Fi"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Use local file sharing, printing, media streaming and device discovery while connected to Mullvad."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Use local ranges such as 192.168.1.0/24. Separate ranges with commas."
+msgstr ""
+
 msgctxt "local-network-rules-feature"
 msgid "Waiting for network details"
 msgstr ""
@@ -1898,7 +2120,19 @@ msgid "Waiting for the Wi-Fi name"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi name"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Wi-Fi name is unavailable"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Wi-Fi names (optional)"
 msgstr ""
 
 #. Available placeholders:
@@ -1932,25 +2166,12 @@ msgctxt "locations-feature"
 msgid "Exit"
 msgstr ""
 
-#. This is a warning message shown when the app is blocking the users
-#. internet connection while logged out.
-#. Available placeholder:
-#. %(lockdownModeSettingName)s - The translation of "Lockdown mode"
-msgctxt "login-view"
-msgid "<b>%(lockdownModeSettingName)s</b> is enabled. Disable it to unblock your connection."
-msgstr ""
-
 msgctxt "login-view"
 msgid "Account created"
 msgstr ""
 
 msgctxt "login-view"
 msgid "Checking account number"
-msgstr ""
-
-#. Text in button that allows user to create a new account.
-msgctxt "login-view"
-msgid "Create a new account"
 msgstr ""
 
 #. Button which confirms the action to create a new account.
@@ -1970,10 +2191,6 @@ msgstr ""
 #. Text that asks the user if they really want to remove the saved account.
 msgctxt "login-view"
 msgid "Do you want to remove the saved account number?"
-msgstr ""
-
-msgctxt "login-view"
-msgid "Enter your account number"
 msgstr ""
 
 msgctxt "login-view"
@@ -2002,11 +2219,6 @@ msgctxt "login-view"
 msgid "Logging in..."
 msgstr ""
 
-#. Label for the login button.
-msgctxt "login-view"
-msgid "Login"
-msgstr ""
-
 msgctxt "login-view"
 msgid "Login failed"
 msgstr ""
@@ -2016,12 +2228,6 @@ msgstr ""
 #. or creating a new account, "Login or Create a new account".
 msgctxt "login-view"
 msgid "Or"
-msgstr ""
-
-#. This is a warning message shown when the app is blocking the users
-#. internet connection while logged out.
-msgctxt "login-view"
-msgid "Our kill switch is currently blocking your connection."
 msgstr ""
 
 msgctxt "login-view"
@@ -2256,6 +2462,35 @@ msgstr ""
 #. The system notification which is displayed to the user when the running app becomes unsupported.
 msgctxt "notifications"
 msgid "Your privacy might be at risk with this unsupported app version. Please update now."
+msgstr ""
+
+msgctxt "privacy-policy-view"
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your computer."
+msgstr ""
+
+msgctxt "privacy-policy-view"
+msgid "Krtek is open source. Its code is on GitHub."
+msgstr ""
+
+#. Link to the source code of the app.
+msgctxt "privacy-policy-view"
+msgid "Krtek on GitHub"
+msgstr ""
+
+msgctxt "privacy-policy-view"
+msgid "Krtek saves your Mullvad account number on this computer and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, and look up your public IP and approximate location. The IP lookup can run while Mullvad is disconnected."
+msgstr ""
+
+msgctxt "privacy-policy-view"
+msgid "Mullvad’s privacy policy"
+msgstr ""
+
+msgctxt "privacy-policy-view"
+msgid "Report a problem in Settings opens a blank GitHub issue. A report started elsewhere in the app opens GitHub with your text, the app version and your operating system filled in, before you post it. Logs are never attached; you can share them separately. Leave private details out of anything you share."
+msgstr ""
+
+msgctxt "privacy-policy-view"
+msgid "Without Route through Mullvad, a WireGuard tunnel connects directly to the server you set, and a hostname is looked up with your current network’s DNS. With it, the connection and the lookup both go through Mullvad’s tunnel and use that tunnel’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS."
 msgstr ""
 
 #. Cancel button label for voucher redemption.
@@ -2500,6 +2735,17 @@ msgctxt "settings-view"
 msgid "App info"
 msgstr ""
 
+#. Heading of the settings that are about the app itself.
+msgctxt "settings-view"
+msgid "Application"
+msgstr ""
+
+#. Navigation button to the settings of the Mullvad connection
+#. Opens the settings of the connection to Mullvad.
+msgctxt "settings-view"
+msgid "Mullvad settings"
+msgstr ""
+
 msgctxt "settings-view"
 msgid "Multihop"
 msgstr ""
@@ -2515,12 +2761,15 @@ msgctxt "settings-view"
 msgid "Settings"
 msgstr ""
 
-#. Navigation button to the 'Support' view
 msgctxt "settings-view"
-msgid "Support"
+msgid "Split DNS"
 msgstr ""
 
-#. Label for the app info list item indicating that an update is available and can be downloaded
+#. Heading of the ping and DNS check rows.
+msgctxt "settings-view"
+msgid "Tools"
+msgstr ""
+
 msgctxt "settings-view"
 msgid "Update available"
 msgstr ""
@@ -2530,9 +2779,9 @@ msgctxt "settings-view"
 msgid "User interface settings"
 msgstr ""
 
-#. Navigation button to the 'VPN settings' view
+#. Heading of the settings that are about both Mullvad and WireGuard.
 msgctxt "settings-view"
-msgid "VPN settings"
+msgid "VPN"
 msgstr ""
 
 #. Display name of the currently selected option for the Multihop mode setting
@@ -2541,8 +2790,25 @@ msgctxt "settings-view"
 msgid "When needed"
 msgstr ""
 
+#. Opens the settings of the user's own WireGuard tunnel.
+msgctxt "settings-view"
+msgid "WireGuard settings"
+msgstr ""
+
 msgctxt "split-dns-feature"
 msgid "Add at least one domain."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Add domain"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Add local network rule"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Apps with their own secure DNS (for example Chrome) skip split DNS. Turn it off to use it."
 msgstr ""
 
 msgctxt "split-dns-feature"
@@ -2551,6 +2817,10 @@ msgstr ""
 
 msgctxt "split-dns-feature"
 msgid "Check the domains, DNS server IP and network."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Choose a local network"
 msgstr ""
 
 msgctxt "split-dns-feature"
@@ -2566,6 +2836,38 @@ msgid "Choose one DNS path."
 msgstr ""
 
 msgctxt "split-dns-feature"
+msgid "Connection"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "DNS answers do not add local network rules. Use full names, like nas.lan; bare names are not expanded."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "DNS server"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "DNS server IP"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Domain"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Domains"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Edit local rules"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Edit Split DNS"
+msgstr ""
+
+msgctxt "split-dns-feature"
 msgid "Enter a DNS server IP, like 192.168.1.1."
 msgstr ""
 
@@ -2573,10 +2875,34 @@ msgctxt "split-dns-feature"
 msgid "Enter a domain, like home.arpa."
 msgstr ""
 
+msgctxt "split-dns-feature"
+msgid "Enter the DNS server IP to find a local rule."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Enter the IP address of your router or DNS server."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "From your WireGuard profile."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "If the server can’t be reached, Krtek won’t ask another DNS server."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Import WireGuard tunnel"
+msgstr ""
+
 #. Available placeholders:
 #. %(domain)s - a domain name, such as "home.arpa"
 msgctxt "split-dns-feature"
 msgid "Includes subdomains, like nas.%(domain)s."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Local network"
 msgstr ""
 
 msgctxt "split-dns-feature"
@@ -2599,8 +2925,42 @@ msgctxt "split-dns-feature"
 msgid "On"
 msgstr ""
 
+#. Available placeholders:
+#. %(position)d - which of the domains in the list, counted from 1
+msgctxt "split-dns-feature"
+msgid "Remove domain %(position)d"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Save"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Save turns on Split DNS."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Saving adds the local network rule and updates Split DNS together."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Set up a connection"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Split DNS"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Split DNS needs a WireGuard tunnel or a local network rule first."
+msgstr ""
+
 msgctxt "split-dns-feature"
 msgid "The saved split DNS settings are invalid. Edit them to fix this."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "The selected local rule doesn’t include this IP."
 msgstr ""
 
 msgctxt "split-dns-feature"
@@ -2608,7 +2968,15 @@ msgid "This domain is already listed."
 msgstr ""
 
 msgctxt "split-dns-feature"
+msgid "This local rule is off."
+msgstr ""
+
+msgctxt "split-dns-feature"
 msgid "This tunnel can’t reach that DNS server. Check the IP or AllowedIPs."
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Use Split DNS"
 msgstr ""
 
 msgctxt "split-dns-feature"
@@ -2638,7 +3006,15 @@ msgid "Used on any Wi-Fi or wired network"
 msgstr ""
 
 msgctxt "split-dns-feature"
+msgid "WireGuard is off."
+msgstr ""
+
+msgctxt "split-dns-feature"
 msgid "WireGuard tunnel"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "Your saved Split DNS settings need a connection."
 msgstr ""
 
 msgctxt "split-tunneling-view"
@@ -2834,6 +3210,10 @@ msgctxt "tools-feature"
 msgid "AAAA (IPv6)"
 msgstr ""
 
+msgctxt "tools-feature"
+msgid "Answers"
+msgstr ""
+
 #. The average time of all replies.
 #. Available placeholders:
 #. %(time)s - for example "22.5 ms"
@@ -2850,11 +3230,19 @@ msgid "Cellular: %(network)s"
 msgstr ""
 
 msgctxt "tools-feature"
+msgid "Check"
+msgstr ""
+
+msgctxt "tools-feature"
 msgid "Could not resolve the hostname."
 msgstr ""
 
 msgctxt "tools-feature"
 msgid "Direct (no VPN)"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "DNS check"
 msgstr ""
 
 msgctxt "tools-feature"
@@ -2866,7 +3254,23 @@ msgid "DNS response code %(code)d"
 msgstr ""
 
 msgctxt "tools-feature"
+msgid "DNS server used"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "Domain name"
+msgstr ""
+
+msgctxt "tools-feature"
 msgid "Domain not found."
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "Enter a domain name."
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "Enter an IP address or hostname."
 msgstr ""
 
 msgctxt "tools-feature"
@@ -2874,7 +3278,19 @@ msgid "Ethernet: %(network)s"
 msgstr ""
 
 msgctxt "tools-feature"
+msgid "Finding route..."
+msgstr ""
+
+msgctxt "tools-feature"
 msgid "Interface unavailable"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "IP address or hostname"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "Latency"
 msgstr ""
 
 msgctxt "tools-feature"
@@ -2895,6 +3311,18 @@ msgstr ""
 
 msgctxt "tools-feature"
 msgid "Network changed. Ping again."
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "No ping sent"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "No probe yet"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "No records"
 msgstr ""
 
 msgctxt "tools-feature"
@@ -2942,7 +3370,23 @@ msgid "Nothing sent. WireGuard is unavailable."
 msgstr ""
 
 msgctxt "tools-feature"
+msgid "Ping"
+msgstr ""
+
+msgctxt "tools-feature"
 msgid "Relay: %(relay)s"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "Resolved IP"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "Results"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "Route out of device"
 msgstr ""
 
 msgctxt "tools-feature"
@@ -2957,12 +3401,23 @@ msgctxt "tools-feature"
 msgid "Rule: %(rule)s"
 msgstr ""
 
+#. The number of a packet in a ping.
+#. Available placeholders:
+#. %(number)d - 1 for the first packet
+msgctxt "tools-feature"
+msgid "seq=%(number)d"
+msgstr ""
+
 msgctxt "tools-feature"
 msgid "Split DNS matched %(domain)s. Neither the local network nor WireGuard is active."
 msgstr ""
 
 msgctxt "tools-feature"
 msgid "Split DNS: %(domain)s"
+msgstr ""
+
+msgctxt "tools-feature"
+msgid "Stop"
 msgstr ""
 
 msgctxt "tools-feature"
@@ -3343,11 +3798,6 @@ msgctxt "vpn-settings-view"
 msgid "Use custom DNS server"
 msgstr ""
 
-#. Title label in navigation bar
-msgctxt "vpn-settings-view"
-msgid "VPN settings"
-msgstr ""
-
 msgctxt "vpn-settings-view"
 msgid "Warning: The malware blocker is not an anti-virus and should not be treated as such, this is just an extra layer of protection."
 msgstr ""
@@ -3536,11 +3986,39 @@ msgid "Active / %(conditions)s"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Add"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add a Wi-Fi name or IP range."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet"
+msgstr ""
+
+#. Available placeholders:
+#. %(range)s - the IP range of the network that the computer is on
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current subnet (%(range)s)"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi"
+msgstr ""
+
+#. Available placeholders:
+#. %(network)s - the name of the Wi-Fi that the computer is on
+msgctxt "wireguard-tunnel-feature"
+msgid "Add current Wi-Fi (%(network)s)"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Add or clear the pending entry before saving."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Add range"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -3560,7 +4038,23 @@ msgid "After saving: WireGuard will pause"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Allowed IPs"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Already added"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Any one match is enough."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch conditions"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Auto-switch WireGuard"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -3569,6 +4063,14 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Check your WireGuard configuration and try again."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose .conf file"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Connect only on matching networks"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -3627,6 +4129,34 @@ msgid "Default routes can’t be selected. Choose specific ranges."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Delete"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Delete WireGuard tunnel?"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DHCP IP ranges (CIDR)"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "DNS (optional)"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Edit routed ranges"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Enable conditional switching"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Enter a network and prefix length, like 192.168.1.0/24."
 msgstr ""
 
@@ -3639,7 +4169,43 @@ msgid "Enter an IP range like 192.168.1.0/24."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Enter manually"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Ethernet"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "From the profile. Default routes can’t be selected."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "If the WireGuard tunnel is off or unavailable, its traffic is blocked."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Import WireGuard"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Imported DNS"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "IP range"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Keys are hidden."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Matching conditions"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "MTU (optional)"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -3647,7 +4213,37 @@ msgid "No match"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "No WireGuard tunnel yet. Add one from a configuration file, a QR code, or by hand."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "None"
+msgstr ""
+
+#. Available placeholders:
+#. %(ranges)s - one or more address ranges, such as "192.168.1.0/24"
+msgctxt "wireguard-tunnel-feature"
+msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Off"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Or a picture of a QR code"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Paste configuration"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause on matching networks"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Pause WireGuard here and connect everywhere else."
 msgstr ""
 
 #. WireGuard is paused because of the network that the computer is on.
@@ -3658,11 +4254,88 @@ msgid "Paused on %(network)s"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Peer endpoint"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Peer public key"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Persistent keepalive (optional)"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Preshared key (optional)"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Private key"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Reading configuration..."
+msgstr ""
+
+#. For screen readers. Available placeholders:
+#. %(name)s - the Wi-Fi name or IP range that gets removed
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove %(name)s"
+msgstr ""
+
+#. Available placeholders:
+#. %(position)d - which of the ranges in the list, counted from 1
+#. For screen readers. Available placeholders:
+msgctxt "wireguard-tunnel-feature"
+msgid "Remove range %(position)d"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Remove the duplicate routed range."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Review configuration"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Route through Mullvad"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed range"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Routed ranges"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Run WireGuard only on a matching Wi-Fi or IP range."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Save ranges"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Saving will update your Split DNS settings."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Split DNS"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Suggested from your tunnel address"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -3674,11 +4347,19 @@ msgid "The WireGuard tunnel or local settings changed. Review your settings and 
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "These settings are ignored."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "This is not available in this version yet."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "this network"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This removes the WireGuard tunnel configuration and its keys."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -3690,7 +4371,23 @@ msgid "This WireGuard configuration is too large."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Tunnel addresses"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Tunnel keys are unavailable. Import the configuration again."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Unsupported settings"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use for Split DNS"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Use WireGuard tunnel"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -3702,11 +4399,27 @@ msgid "Waiting for network"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Wi-Fi"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi name"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Wi-Fi networks (SSID)"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "WireGuard active"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard configuration"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -3715,6 +4428,10 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "WireGuard paused"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "WireGuard stays off until you turn it on."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -3727,13 +4444,28 @@ msgstr ""
 msgid "%1$s Back"
 msgstr ""
 
+msgid "%1$s km/h"
+msgstr ""
+
+msgid "%1$s left"
+msgstr ""
+
 msgid "%1$s more..."
+msgstr ""
+
+msgid "%1$s support uses public GitHub issues. Opening the link shares the reviewed text with your browser and GitHub. Never include your account number."
 msgstr ""
 
 msgid "%1$s was added to \"%2$s\""
 msgstr ""
 
 msgid "%1$s was removed from \"%2$s\""
+msgstr ""
+
+msgid "%1$s%%"
+msgstr ""
+
+msgid "%1$s%2$s"
 msgstr ""
 
 msgid "%1$s, %2$s, %3$s"
@@ -3769,13 +4501,13 @@ msgstr ""
 msgid "(%d)"
 msgstr ""
 
-msgid "1. After clicking on the \"Go to VPN settings\" button below, click on the cogwheel next to the \"Mullvad VPN\" name."
+msgid "1. After clicking on the \"Go to VPN settings\" button below, click on the cogwheel next to the \"Krtek\" name."
 msgstr ""
 
 msgid "2. To enable Auto-connect, click on the toggle next to \"Always-on VPN\"."
 msgstr ""
 
-msgid "3. To enable Lockdown mode, click on the toggle next to \"Block connections without VPN\".<br /><br /><b>Warning: This setting blocks split apps and the Local Network Sharing feature.</b>"
+msgid "3. To enable Lockdown mode, click on the toggle next to \"Block connections without VPN\".<br /><br /><b>Warning: This setting blocks excluded apps and the legacy local-network bypass while connected. Local rules for included apps are independent.</b>"
 msgstr ""
 
 msgid "30 days was added to your account."
@@ -3784,22 +4516,19 @@ msgstr ""
 msgid "90 days was added to your account."
 msgstr ""
 
-msgid "<b>Account recovery will not be possible.</b>"
-msgstr ""
-
 msgid "<b>Always</b>\\nMultihop is enabled. Your connection is routed through an entry server before exiting through the selected location."
 msgstr ""
 
 msgid "<b>Attention: DNS settings might not go into effect immediately.</b>"
 msgstr ""
 
-msgid "<b>Attention:</b> Local network sharing is not compatible with “Block connections without VPN”."
-msgstr ""
-
 msgid "<b>Attention:</b> Only some servers support the full port range."
 msgstr ""
 
-msgid "<b>Attention:</b> The app will close automatically and needs to be manually opened again after selecting a new icon and title. This will not impact your VPN connection."
+msgid "<b>Attention:</b> The app will close automatically when you change the icon. Reopen it manually. This won’t affect your VPN."
+msgstr ""
+
+msgid "<b>Attention:</b> The legacy local-network bypass while connected is not compatible with \"Block connections without VPN\". Local rules are independent."
 msgstr ""
 
 msgid "<b>DNS content blockers</b>"
@@ -3814,19 +4543,13 @@ msgstr ""
 msgid "<b>Private IP ranges</b>"
 msgstr ""
 
-msgid "<b>This action cannot be undone.</b>"
-msgstr ""
-
 msgid "<b>This can impact your anonymity.</b> Avoid enabling this on public or untrusted networks, as your device may become visible to others."
-msgstr ""
-
-msgid "<b>Warning:</b>"
 msgstr ""
 
 msgid "<b>When needed</b>\\nNot all our locations/servers support every feature in the app. If your selected location/server doesn’t support the features you’ve enabled, the app will automatically multihop via a compatible server."
 msgstr ""
 
-msgid "<b>You will lose access to this account on all devices.</b>"
+msgid "A new icon and name, with a hint of the mole."
 msgstr ""
 
 msgid "API reachable, adding method..."
@@ -3836,15 +4559,6 @@ msgid "API unreachable, save method anyway?"
 msgstr ""
 
 msgid "Account credit expires in a few minutes"
-msgstr ""
-
-msgid "Account deleted"
-msgstr ""
-
-msgid "Account number must match"
-msgstr ""
-
-msgid "Account recovery will not be possible."
 msgstr ""
 
 msgid "Account time reminders"
@@ -3859,16 +4573,22 @@ msgstr ""
 msgid "Add DNS server"
 msgstr ""
 
-msgid "Add locations"
+msgid "Add WireGuard tunnel"
 msgstr ""
 
-msgid "Add time"
+msgid "Add locations"
 msgstr ""
 
 msgid "Add to list"
 msgstr ""
 
 msgid "Adding method..."
+msgstr ""
+
+msgid "Advanced"
+msgstr ""
+
+msgid "Advanced settings"
 msgstr ""
 
 msgid "After updating a VPN app on Android 16, devices might end up in a state where VPN apps are no longer able to reach the internet."
@@ -3880,7 +4600,19 @@ msgstr ""
 msgid "All applications"
 msgstr ""
 
+msgid "All notes"
+msgstr ""
+
 msgid "All overrides will be reset and servers IP addresses, in the Select location view, will go back to default."
+msgstr ""
+
+msgid "Allow"
+msgstr ""
+
+msgid "Allow approximate location?"
+msgstr ""
+
+msgid "Allow location access in Android settings to see your local forecast."
 msgstr ""
 
 msgid "Always-on VPN assigned to %s"
@@ -3898,7 +4630,10 @@ msgstr ""
 msgid "Android 16 has a known issue. Please restart your device and try again. To learn more,"
 msgstr ""
 
-msgid "Any remaining time will be null and void."
+msgid "Any location"
+msgstr ""
+
+msgid "Any, %1$s"
 msgstr ""
 
 msgid "App icon"
@@ -3911,6 +4646,9 @@ msgid "Applying changes..."
 msgstr ""
 
 msgid "Are you sure you want to log <b>%s</b> out?"
+msgstr ""
+
+msgid "Ash Gray"
 msgstr ""
 
 msgid "At least one method needs to be enabled"
@@ -3928,9 +4666,6 @@ msgstr ""
 msgid "Attention: With the “Automatic” location, filters are ignored for the entry server."
 msgstr ""
 
-msgid "Auto-connect & Lockdown mode"
-msgstr ""
-
 msgid "Auto-connect is called Always-on VPN in the Android system settings and it makes sure you are constantly connected to the VPN tunnel and auto connects after restart."
 msgstr ""
 
@@ -3940,37 +4675,40 @@ msgstr ""
 msgid "Automatically connect on device start-up."
 msgstr ""
 
+msgid "Bark Brown"
+msgstr ""
+
+msgid "Blocking internet"
+msgstr ""
+
 msgid "Blocking internet (device offline)"
-msgstr ""
-
-msgid "Blocking..."
-msgstr ""
-
-msgid "Browser"
-msgstr ""
-
-msgid "By attaching your account token it links this report to your account, which helps us resolve your issue quicker. All reports are automatically deleted after a period of time."
-msgstr ""
-
-msgid "By checking this box I agree to the risks involved with deleting my account"
 msgstr ""
 
 msgid "Can’t connect?"
 msgstr ""
 
-msgid "Change the title and icon of the Mullvad VPN app on your Android device. This will not change the icon for any Mullvad VPN related notifications."
-msgstr ""
-
 msgid "Change to “When needed”"
 msgstr ""
 
-msgid "Clear input"
+msgid "Changes the helmet icon and app accent color. The name stays Krtek."
+msgstr ""
+
+msgid "Clear search"
+msgstr ""
+
+msgid "Clear sky"
 msgstr ""
 
 msgid "Click here to read more"
 msgstr ""
 
+msgid "Cloud White"
+msgstr ""
+
 msgid "Collapse"
+msgstr ""
+
+msgid "Collapsed"
 msgstr ""
 
 msgid "Connect on device start-up"
@@ -3979,25 +4717,13 @@ msgstr ""
 msgid "Connect to a different network"
 msgstr ""
 
-msgid "Connecting..."
-msgstr ""
-
 msgid "Contact support"
-msgstr ""
-
-msgid "Continue"
-msgstr ""
-
-msgid "Copied Mullvad account number to clipboard"
 msgstr ""
 
 msgid "Copied logs to clipboard"
 msgstr ""
 
 msgid "Copy"
-msgstr ""
-
-msgid "Could not display remaining days."
 msgstr ""
 
 msgid "Create new list"
@@ -4009,7 +4735,13 @@ msgstr ""
 msgid "Current: %s"
 msgstr ""
 
+msgid "Cursive"
+msgstr ""
+
 msgid "Custom DNS server addresses %1$s are invalid"
+msgstr ""
+
+msgid "Custom URL"
 msgstr ""
 
 msgid "DNS settings"
@@ -4021,19 +4753,13 @@ msgstr ""
 msgid "Delete \"%s\"?"
 msgstr ""
 
-msgid "Delete account"
-msgstr ""
-
 msgid "Delete method"
 msgstr ""
 
 msgid "Delete method?"
 msgstr ""
 
-msgid "Deleting your account cannot be undone."
-msgstr ""
-
-msgid "Deleting your account:"
+msgid "Delete this note?"
 msgstr ""
 
 msgid "Direct"
@@ -4045,19 +4771,13 @@ msgstr ""
 msgid "Disable multihop"
 msgstr ""
 
-msgid "Discard"
-msgstr ""
-
-msgid "Discard changes?"
-msgstr ""
-
 msgid "Disconnected (No VPN permission)"
 msgstr ""
 
-msgid "Disconnecting..."
+msgid "Dismiss"
 msgstr ""
 
-msgid "Dismiss"
+msgid "Drizzle"
 msgstr ""
 
 msgid "Edit custom lists"
@@ -4070,6 +4790,9 @@ msgid "Edit lists"
 msgstr ""
 
 msgid "Edit locations"
+msgstr ""
+
+msgid "Edit quotes"
 msgstr ""
 
 msgid "Enable all & retry"
@@ -4087,10 +4810,13 @@ msgstr ""
 msgid "Enter MTU"
 msgstr ""
 
-msgid "Enter account number digits"
+msgid "Enter a valid HTTPS URL"
 msgstr ""
 
 msgid "Enter an account number"
+msgstr ""
+
+msgid "Enter your account number"
 msgstr ""
 
 msgid "Entry filter"
@@ -4108,16 +4834,19 @@ msgstr ""
 msgid "Expand"
 msgstr ""
 
+msgid "Expanded"
+msgstr ""
+
+msgid "Export"
+msgstr ""
+
+msgid "Export as archive"
+msgstr ""
+
 msgid "External link"
 msgstr ""
 
-msgid "FAILED TO CONNECT"
-msgstr ""
-
 msgid "Failed to apply patch"
-msgstr ""
-
-msgid "Failed to delete account, please contact support"
 msgstr ""
 
 msgid "Failed to load products, please try again"
@@ -4138,10 +4867,40 @@ msgstr ""
 msgid "Filters can now be set separately for entry and exit locations."
 msgstr ""
 
-msgid "For details, please see our %s."
+msgid "Flame Red"
 msgstr ""
 
-msgid "For the VPN to connect automatically on device startup, the app must have VPN permissions. You can grant these by clicking “Connect” in the map view and selecting “OK” if prompted. Additionally, ensure the app is installed on the internal storage by checking the storage information in the app details in system settings."
+msgid "Flamingo Pink"
+msgstr ""
+
+msgid "Fog"
+msgstr ""
+
+msgid "Font"
+msgstr ""
+
+msgid "Font size"
+msgstr ""
+
+msgid "For the VPN to connect automatically on device startup, the app must have VPN permissions. On the main screen, tap “Connect” or turn on the “Mullvad” switch, then select “OK” if prompted. Additionally, ensure the app is installed on the internal storage by checking the storage information in the app details in system settings."
+msgstr ""
+
+msgid "Forecast source"
+msgstr ""
+
+msgid "Forecast source: %1$s"
+msgstr ""
+
+msgid "Forecast unavailable"
+msgstr ""
+
+msgid "Forget saved account number"
+msgstr ""
+
+msgid "Freezing drizzle"
+msgstr ""
+
+msgid "Freezing rain"
 msgstr ""
 
 msgid "Generating..."
@@ -4165,7 +4924,16 @@ msgstr ""
 msgid "Google Play unavailable"
 msgstr ""
 
-msgid "How it works"
+msgid "Grape Purple"
+msgstr ""
+
+msgid "Grass Green"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
+msgid "Humidity"
 msgstr ""
 
 msgid "IPv4 is not available, please try changing \"Device IP version\" setting."
@@ -4174,19 +4942,19 @@ msgstr ""
 msgid "IPv6 is not available, please try changing \"Device IP version\" setting."
 msgstr ""
 
-msgid "Icon and title"
+msgid "If the problem continues, open GitHub for help. No report or device details are attached."
 msgstr ""
 
-msgid "If the icon and title is still not changed after the app has closed, please try restarting the device."
-msgstr ""
-
-msgid "If these steps don’t work, please send an email to support using the button below. It will automatically attach the logs which have been anonymized."
+msgid "If you are not connected to the Mullvad VPN, then the Encrypted DNS proxy will use your own non-VPN IP when connecting. The DoH servers are hosted by one of the following providers: Quad9 or Cloudflare."
 msgstr ""
 
 msgid "If you have any issues"
 msgstr ""
 
 msgid "Import new overrides by"
+msgstr ""
+
+msgid "Import overrides by text"
 msgstr ""
 
 msgid "Import successful, overrides active"
@@ -4196,9 +4964,6 @@ msgid "Importing new overrides might replace some previously imported overrides.
 msgstr ""
 
 msgid "In-app products unavailable, please make sure you have the latest version of Google Play."
-msgstr ""
-
-msgid "Include my account token for faster help with payment or account related issues"
 msgstr ""
 
 msgid "Info"
@@ -4222,10 +4987,25 @@ msgstr ""
 msgid "It does this by performing an extra key exchange using a quantum safe algorithm and mixing the result into WireGuard’s regular encryption. This extra step uses approximately 500 kiB of traffic every time a new tunnel is established."
 msgstr ""
 
+msgid "Krtek"
+msgstr ""
+
+msgid "Krtek does not track how you use the app and does not automatically upload crash reports or logs. It keeps your settings and diagnostic logs on your device.\\n\\nKrtek saves your Mullvad account number on this device and sends it to Mullvad to sign in and renew access. Krtek also contacts Mullvad to register this device, fetch the server list, check for app updates, and look up your public IP and approximate location. Update checks sometimes include the app and Android versions. The IP lookup can run while Mullvad is disconnected.\\n\\nWhen the Weather disguise is open and Location permission is granted, forecast requests can send rounded coordinates to your chosen weather service (Open-Meteo, MET Norway, wttr.in, or a custom HTTPS URL).\\n\\nA WireGuard tunnel connects directly to the server you set. If you enter a hostname, Android looks it up with your current network’s DNS. With split DNS on, matching names are sent only to your chosen split DNS server and fail if it can’t be reached; other names use your usual DNS.\\n\\nReport a problem in Settings opens a blank GitHub issue. A report started from App info opens GitHub with your text, the app and Android versions, and your device make and model filled in, before you post it. Logs are never attached; you can share them separately. Leave private details out of anything you share.\\n\\nKrtek is open source. Its code is on GitHub."
+msgstr ""
+
+msgid "Large"
+msgstr ""
+
+msgid "Leave a blank line between quotes."
+msgstr ""
+
 msgid "Less than a day left on this account"
 msgstr ""
 
 msgid "Lets you select apps that should access the Internet directly without going through the VPN tunnel."
+msgstr ""
+
+msgid "Light disguise"
 msgstr ""
 
 msgid "List name"
@@ -4234,22 +5014,34 @@ msgstr ""
 msgid "Loading products"
 msgstr ""
 
+msgid "Location permission required"
+msgstr ""
+
 msgid "Locations"
 msgstr ""
 
 msgid "Locations were changed for \"%s\""
 msgstr ""
 
-msgid "Log in"
+msgid "Low"
 msgstr ""
 
-msgid "Makes sure the device is always on the VPN tunnel."
+msgid "MET Norway"
+msgstr ""
+
+msgid "Mainly clear"
 msgstr ""
 
 msgid "Migrated settings"
 msgstr ""
 
-msgid "More actions"
+msgid "Monospace"
+msgstr ""
+
+msgid "Mullvad"
+msgstr ""
+
+msgid "Mullvad + WireGuard"
 msgstr ""
 
 msgid "Mullvad services unavailable"
@@ -4291,6 +5083,9 @@ msgstr ""
 msgid "New multihop modes"
 msgstr ""
 
+msgid "New note"
+msgstr ""
+
 msgid "Next %1$s"
 msgstr ""
 
@@ -4300,13 +5095,13 @@ msgstr ""
 msgid "No browser app installed, could not open link"
 msgstr ""
 
+msgid "No browser is available. Copy this link and open it in a browser."
+msgstr ""
+
 msgid "No changelog was added for this version"
 msgstr ""
 
 msgid "No custom lists available"
-msgstr ""
-
-msgid "No email app available on the device"
 msgstr ""
 
 msgid "No entry server match your settings, try changing server or other settings."
@@ -4321,10 +5116,22 @@ msgstr ""
 msgid "No matching servers found."
 msgstr ""
 
+msgid "No notes yet"
+msgstr ""
+
+msgid "No quotes yet"
+msgstr ""
+
 msgid "No result for \"%s\", please try a different search"
 msgstr ""
 
 msgid "Not found"
+msgstr ""
+
+msgid "Not now"
+msgstr ""
+
+msgid "Note"
 msgstr ""
 
 msgid "Notes"
@@ -4333,7 +5140,28 @@ msgstr ""
 msgid "Notification settings"
 msgstr ""
 
+msgid "Obsidian Black"
+msgstr ""
+
+msgid "Old icon or name? Try restarting your device."
+msgstr ""
+
 msgid "Open app details"
+msgstr ""
+
+msgid "Open app settings"
+msgstr ""
+
+msgid "Open-Meteo"
+msgstr ""
+
+msgid "Other traffic is blocked: Block connections without VPN is on."
+msgstr ""
+
+msgid "Out"
+msgstr ""
+
+msgid "Overcast"
 msgstr ""
 
 msgid "Overrides active"
@@ -4345,10 +5173,13 @@ msgstr ""
 msgid "Overrides inactive"
 msgstr ""
 
+msgid "Partly cloudy"
+msgstr ""
+
 msgid "Password (optional)"
 msgstr ""
 
-msgid "Paste or write overrides to be imported"
+msgid "Paste server IP overrides here"
 msgstr ""
 
 msgid "Patch not matching specification"
@@ -4378,16 +5209,13 @@ msgstr ""
 msgid "Please enter an IP address"
 msgstr ""
 
-msgid "Please enter an IP override text"
-msgstr ""
-
 msgid "Please press connect to request VPN permission"
 msgstr ""
 
 msgid "Please remove a device before continuing logging in"
 msgstr ""
 
-msgid "Please restart your device and try connecting again. If this does not work, please write an email to %s in Swedish or English."
+msgid "Please restart your device and try connecting again. If this does not work, report the problem at %s."
 msgstr ""
 
 msgid "Please try changing your filters."
@@ -4399,7 +5227,16 @@ msgstr ""
 msgid "Prevents the device from contacting certain domains or websites known for distributing ads, malware, trackers and more."
 msgstr ""
 
-msgid "Privacy policy"
+msgid "Previous"
+msgstr ""
+
+msgid "Quotes"
+msgstr ""
+
+msgid "Rain"
+msgstr ""
+
+msgid "Rain showers"
 msgstr ""
 
 msgid "Read more"
@@ -4411,13 +5248,16 @@ msgstr ""
 msgid "Recursion limit"
 msgstr ""
 
-msgid "Refunds will not be possible."
+msgid "Refresh"
 msgstr ""
 
 msgid "Remove %s?"
 msgstr ""
 
 msgid "Remove custom port"
+msgstr ""
+
+msgid "Report on GitHub"
 msgstr ""
 
 msgid "Reset"
@@ -4438,13 +5278,19 @@ msgstr ""
 msgid "Restart your device"
 msgstr ""
 
+msgid "Rime fog"
+msgstr ""
+
+msgid "Sans"
+msgstr ""
+
 msgid "Search"
 msgstr ""
 
-msgid "Send email"
+msgid "Separate filters"
 msgstr ""
 
-msgid "Separate filters"
+msgid "Serif"
 msgstr ""
 
 msgid "Set WireGuard MTU value. Valid range: %1$d - %2$d."
@@ -4489,6 +5335,21 @@ msgstr ""
 msgid "Shows reminders when the account time is about to expire"
 msgstr ""
 
+msgid "Sky Blue"
+msgstr ""
+
+msgid "Small"
+msgstr ""
+
+msgid "Snow"
+msgstr ""
+
+msgid "Snow grains"
+msgstr ""
+
+msgid "Snow showers"
+msgstr ""
+
 msgid "Some of your settings have been migrated, please review the changes and resolve any issues."
 msgstr ""
 
@@ -4496,6 +5357,9 @@ msgid "Some of your settings have been migrated, please review the changes."
 msgstr ""
 
 msgid "Something went wrong while verifying your purchase. Please contact support."
+msgstr ""
+
+msgid "Strongest disguise"
 msgstr ""
 
 msgid "Submit"
@@ -4507,10 +5371,25 @@ msgstr ""
 msgid "Suggested multihop entry"
 msgstr ""
 
+msgid "Switch location"
+msgstr ""
+
+msgid "Switch to %1$s"
+msgstr ""
+
+msgid "Switch to %1$s?"
+msgstr ""
+
 msgid "System network settings"
 msgstr ""
 
 msgid "TCP"
+msgstr ""
+
+msgid "Tangerine Orange"
+msgstr ""
+
+msgid "Temperature unit"
 msgstr ""
 
 msgid "Test method"
@@ -4543,7 +5422,13 @@ msgstr ""
 msgid "The app allows local multicast and broadcast network traffic, as well as traffic to and from private IP ranges, to bypass the VPN tunnel."
 msgstr ""
 
+msgid "The app icon was not changed. Try saving the note again, or discard its latest changes."
+msgstr ""
+
 msgid "The app is blocking internet, please disconnect first"
+msgstr ""
+
+msgid "The app opens to the screen you choose below instead of the Krtek VPN home screen."
 msgstr ""
 
 msgid "The app was unable to create an account due to not being able to reach the Mullvad API."
@@ -4552,16 +5437,19 @@ msgstr ""
 msgid "The app was unable to login due to not being able to reach the Mullvad API."
 msgstr ""
 
-msgid "The app will only multihop if it can’t connect to your selected location. This can happen if the server in that location doesn’t support the features you’ve enabled. In that case, the app will automatically route your traffic through a server that support those features before reaching your selected location."
+msgid "The app will close automatically. If your VPN is connected, it will stay connected."
 msgstr ""
 
-msgid "The local DNS server will not work unless you enable \"Local Network Sharing\" under VPN settings."
+msgid "The app will only multihop if it can’t connect to your selected location. This can happen if the server in that location doesn’t support the features you’ve enabled. In that case, the app will automatically route your traffic through a server that support those features before reaching your selected location."
 msgstr ""
 
 msgid "The multihop mode “Always” now features an “Automatic” location for the entry server selection."
 msgstr ""
 
 msgid "The selected %s port is not supported, please change it under"
+msgstr ""
+
+msgid "Theme colors"
 msgstr ""
 
 msgid "These methods may be useful in situations where you are blocked from reaching Mullvad. When “Automatic” is selected, the app will attempt all methods until one works."
@@ -4576,9 +5464,6 @@ msgstr ""
 msgid "This field is required"
 msgstr ""
 
-msgid "This impacts your anonymity"
-msgstr ""
-
 msgid "This is already set as current"
 msgstr ""
 
@@ -4591,7 +5476,16 @@ msgstr ""
 msgid "This will be indicated by the %1$s symbol."
 msgstr ""
 
+msgid "Thunderstorm"
+msgstr ""
+
+msgid "Thunderstorm with hail"
+msgstr ""
+
 msgid "Time added"
+msgstr ""
+
+msgid "Time left: %s"
 msgstr ""
 
 msgid "To add locations to a list, press the pen or long press on a country, city, or server."
@@ -4606,10 +5500,16 @@ msgstr ""
 msgid "To create a custom list press the \"+\""
 msgstr ""
 
-msgid "To delete your Mullvad VPN account, please enter your account number below."
+msgid "To ensure your current settings work with your selected location, and to avoid blocking your connection, the app might automatically multihop via a different entry server.\\nThis will be indicated by the %1$s symbol."
 msgstr ""
 
-msgid "To ensure your current settings work with your selected location, and to avoid blocking your connection, the app might automatically multihop via a different entry server.\\nThis will be indicated by the %1$s symbol."
+msgid "To get back to Krtek, tap the gear icon in the top right, then tap Advanced settings."
+msgstr ""
+
+msgid "To use the local DNS server, go to Local network sharing under Settings → VPN and enable \"Sharing while connected\"."
+msgstr ""
+
+msgid "Today"
 msgstr ""
 
 msgid "Toggle VPN"
@@ -4618,7 +5518,7 @@ msgstr ""
 msgid "Too many attempts, please try again later"
 msgstr ""
 
-msgid "Turn off Private DNS in %s as it might interfere with Mullvad’s DNS settings."
+msgid "Turn off Private DNS in %s as it might interfere with the app’s DNS settings."
 msgstr ""
 
 msgid "UDP"
@@ -4627,25 +5527,34 @@ msgstr ""
 msgid "Unable to apply firewall rules. Please troubleshoot or send a problem report."
 msgstr ""
 
+msgid "Unable to fetch forecast data from the server. Check your connection and try again."
+msgstr ""
+
+msgid "Unable to import or export quotes. Import a UTF-8 text file of at most 1 MiB with at least one quote."
+msgstr ""
+
+msgid "Unable to load or save quotes"
+msgstr ""
+
+msgid "Unable to load or save settings"
+msgstr ""
+
 msgid "Unable to open the VPN permission dialog, please check your OS configuration"
 msgstr ""
 
 msgid "Unable to parse patch"
 msgstr ""
 
-msgid "Unable to reach API"
-msgstr ""
-
 msgid "Unable to reach API, %s"
 msgstr ""
 
-msgid "Unable to start tunnel connection. Please disable Always-on VPN before using Mullvad VPN."
+msgid "Unable to read, save or export notes"
 msgstr ""
 
-msgid "Unable to start tunnel connection. Please disable Always-on VPN for <b>%s</b> before using Mullvad VPN."
+msgid "Unable to start tunnel connection. Please disable Always-on VPN before using Krtek."
 msgstr ""
 
-msgid "Unable to verify account number, please contact support"
+msgid "Unable to start tunnel connection. Please disable Always-on VPN for <b>%s</b> before using Krtek."
 msgstr ""
 
 msgid "Unable to verify purchase"
@@ -4657,7 +5566,13 @@ msgstr ""
 msgid "Undo"
 msgstr ""
 
+msgid "Unknown conditions"
+msgstr ""
+
 msgid "Unknown or prohibited key \"%1$s\""
+msgstr ""
+
+msgid "Untitled note"
 msgstr ""
 
 msgid "Update DNS server"
@@ -4732,6 +5647,9 @@ msgstr ""
 msgid "Weather"
 msgstr ""
 
+msgid "Weather uses it for your local forecast and sends rounded coordinates to the weather service you choose. Without it, Weather opens without a forecast."
+msgstr ""
+
 msgid "Welcome, this device is now called <b>%s</b>."
 msgstr ""
 
@@ -4744,13 +5662,22 @@ msgstr ""
 msgid "When selected, the app automatically picks a random server, prioritizing those closer to the exit location for better performance."
 msgstr ""
 
+msgid "When you reopen the app, you will see %1$s instead of the Krtek VPN home screen."
+msgstr ""
+
+msgid "Wind"
+msgstr ""
+
+msgid "WireGuard"
+msgstr ""
+
 msgid "WireGuard port"
 msgstr ""
 
-msgid "Yes, log out device"
+msgid "With the “Encrypted DNS proxy” method, the app will communicate with the Mullvad API through a proxy address. It does this by retrieving an address from a DNS over HTTPS (DoH) server and then using that to reach Mullvad’s API servers."
 msgstr ""
 
-msgid "You are about to delete your Mullvad VPN account."
+msgid "Yes, log out device"
 msgstr ""
 
 msgid "You can add more time via the account view or website to continue using the VPN."
@@ -4760,9 +5687,6 @@ msgid "You can add more time via the account view to continue using the VPN."
 msgstr ""
 
 msgid "You can either use our built-in content blockers or use a custom DNS server. This might cause issues on certain websites, services, and apps."
-msgstr ""
-
-msgid "You will lose access to this account on all devices."
 msgstr ""
 
 msgid "You will lose your remaining"
@@ -4792,6 +5716,9 @@ msgstr ""
 msgid "Your multihop setting was migrated from “On” to “Always”"
 msgstr ""
 
+msgid "Your note is not saved"
+msgstr ""
+
 msgid "\"%s\" was created"
 msgstr ""
 
@@ -4804,16 +5731,25 @@ msgstr ""
 msgid "here"
 msgstr ""
 
-msgid "less than one day"
+msgid "https://example.com/weather?lat={lat}&lon={lon}"
 msgstr ""
 
-msgid "privacy policy"
+msgid "less than one day"
 msgstr ""
 
 msgid "read more here"
 msgstr ""
 
 msgid "via %1$s, %2$s"
+msgstr ""
+
+msgid "wttr.in"
+msgstr ""
+
+msgid "°C"
+msgstr ""
+
+msgid "°F"
 msgstr ""
 
 msgid "“Direct Only” removed"
@@ -4834,6 +5770,11 @@ msgid_plural "%d months"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "%d quote"
+msgid_plural "%d quotes"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "1 day left on this account"
 msgid_plural "%d days left on this account"
 msgstr[0] ""
@@ -4851,10 +5792,5 @@ msgstr[1] ""
 
 msgid "Account credit expires in an hour"
 msgid_plural "Account credit expires in %d hours"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "You will lose your remaining day."
-msgid_plural "You will lose your remaining %d days."
 msgstr[0] ""
 msgstr[1] ""

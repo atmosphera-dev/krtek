@@ -12,6 +12,7 @@ import {
 } from './components';
 import { StyledListItemTrailingAction } from './components/list-item-trailing-actions/components';
 import { useListItemAnimation, useMaxLevel } from './hooks';
+import { levels } from './levels';
 import { ListItemProvider } from './ListItemContext';
 
 export type ListItemAnimation = 'flash' | 'dim';
@@ -20,12 +21,15 @@ export type ListItemPositions = 'first' | 'middle' | 'last' | 'solo' | 'auto';
 export const StyledListItemRoot = styled.div``;
 
 export const StyledListItem = styled(StyledListItemRoot)<{
+  $level: keyof typeof levels;
   $position?: ListItemPositions;
   $animation?: RuleSet<object>;
 }>`
-  ${({ $animation, $position }) => {
+  ${({ $animation, $level, $position }) => {
     return css`
       --disabled-border-radius: 0;
+      --hover-color: ${levels[$level].hover};
+      --divider-color: ${levels[$level].divider};
 
       display: grid;
       grid-template-columns: 1fr;
@@ -34,6 +38,7 @@ export const StyledListItem = styled(StyledListItemRoot)<{
       &&:has(> ${StyledListItemTrailingActions}, > ${StyledListItemTrigger}:nth-child(2)) {
         grid-template-columns: 1fr auto;
         ${StyledListItemItem} {
+          border-right: none;
           border-top-right-radius: var(--disabled-border-radius);
           border-bottom-right-radius: var(--disabled-border-radius);
         }
@@ -45,7 +50,7 @@ export const StyledListItem = styled(StyledListItemRoot)<{
           return css`
             // If directly preceded by another ListItem
             ${StyledListItemRoot} + & {
-              margin-top: 1px;
+              margin-top: ${levels[$level].gap};
               ${StyledListItemItem} {
                 border-top-left-radius: var(--disabled-border-radius);
                 border-top-right-radius: var(--disabled-border-radius);
@@ -85,7 +90,7 @@ export const StyledListItem = styled(StyledListItemRoot)<{
         if ($position === 'middle' || $position === 'last') {
           return css`
             && {
-              margin-top: 1px;
+              margin-top: ${levels[$level].gap};
               ${StyledListItemItem} {
                 border-top-left-radius: var(--disabled-border-radius);
                 border-top-right-radius: var(--disabled-border-radius);
@@ -149,6 +154,7 @@ const ListItem = ({
       disabled={disabled}
       animation={animationProp}>
       <StyledListItem
+        $level={level}
         $position={position}
         $animation={animationProp == 'dim' ? animation : undefined}
         {...props}>

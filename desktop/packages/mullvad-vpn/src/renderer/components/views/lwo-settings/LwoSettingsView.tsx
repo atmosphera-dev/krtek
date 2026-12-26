@@ -15,16 +15,16 @@ export function LwoSettingsView() {
     <View backgroundColor="darkBlue">
       <BackAction action={pop}>
         <NavigationContainer>
-          <View.Content>
-            <AppNavigationHeader title={strings.lwo} />
+          <AppNavigationHeader title={strings.lwo} />
 
-            <NavigationScrollbars>
+          <NavigationScrollbars>
+            <View.Content>
               <View.Container horizontalMargin="medium" flexDirection="column" gap="medium">
                 <HeaderTitle>{strings.lwo}</HeaderTitle>
                 <LwoPortSetting />
               </View.Container>
-            </NavigationScrollbars>
-          </View.Content>
+            </View.Content>
+          </NavigationScrollbars>
         </NavigationContainer>
       </BackAction>
     </View>

@@ -39,8 +39,8 @@ test('App should fail to login', async () => {
   const title = page.locator('h1');
   const subtitle = page.getByTestId('subtitle');
 
-  await expect(title).toHaveText('Login');
-  await expect(subtitle).toHaveText('Enter your account number');
+  await expect(title).toHaveText('Log in');
+  await expect(subtitle).toBeEmpty();
 
   await routes.login.fillAccountNumber('1234 1234 1324 1234');
   await routes.login.loginByPressingEnter();
@@ -57,7 +57,7 @@ test('App should create account', async () => {
   await routes.login.createNewAccount();
   await util.expectRoute(RoutePath.expired);
 
-  const outOfTimeTitle = page.getByTestId('title');
+  const outOfTimeTitle = page.locator('h1');
   await expect(outOfTimeTitle).toHaveText('Congrats!');
 
   const inputValue = await page.getByTestId('account-number').textContent();
@@ -77,8 +77,8 @@ test('App should log in', async () => {
   const title = page.locator('h1');
   const subtitle = page.getByTestId('subtitle');
 
-  await expect(title).toHaveText('Login');
-  await expect(subtitle).toHaveText('Enter your account number');
+  await expect(title).toHaveText('Log in');
+  await expect(subtitle).toBeEmpty();
 
   await routes.login.fillAccountNumber(process.env.ACCOUNT_NUMBER!);
   await routes.login.loginByClickingLoginButton();
@@ -102,8 +102,8 @@ test('App should log out', async () => {
 
   const title = page.locator('h1');
   const subtitle = page.getByTestId('subtitle');
-  await expect(title).toHaveText('Login');
-  await expect(subtitle).toHaveText('Enter your account number');
+  await expect(title).toHaveText('Log in');
+  await expect(subtitle).toBeEmpty();
 });
 
 test('App should log in to expired account', async () => {
@@ -112,8 +112,8 @@ test('App should log in to expired account', async () => {
   const title = page.locator('h1');
   const subtitle = page.getByTestId('subtitle');
 
-  await expect(title).toHaveText('Login');
-  await expect(subtitle).toHaveText('Enter your account number');
+  await expect(title).toHaveText('Log in');
+  await expect(subtitle).toBeEmpty();
 
   await routes.login.fillAccountNumber(accountNumber);
 

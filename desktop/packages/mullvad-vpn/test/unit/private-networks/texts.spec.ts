@@ -8,6 +8,7 @@ import {
 } from '../../../src/renderer/features/private-networks/utils/split-dns-draft';
 import { splitDnsFields } from '../../../src/renderer/features/private-networks/utils/split-dns-fields';
 import {
+  blockedRangesText,
   conditionsRow,
   currentNetworkText,
   domainHelp,
@@ -90,6 +91,24 @@ describe('WireGuard texts', () => {
     );
   });
 
+  it('should say why it waits when the daemon knows no networks', () => {
+    const waiting = status({ type: 'waiting-for-network' });
+    expect(wireGuardStatusText(tunnel, waiting, 0)).toBe('Waiting for network');
+    expect(wireGuardStatusText(tunnel, waiting, 0, false)).toBe(
+      'Waiting. Conditions are not available yet.',
+    );
+  });
+
+  it('should name the ranges that are only blocked', () => {
+    const text = (ranges: string[]) => blockedRangesText(ranges, ['192.168.0.0/16', 'fd60::/64']);
+    expect(text(['192.168.50.0/24'])).toBeUndefined();
+    expect(text(['192.168.50.0/24', '10.1.0.0/16', 'fd50::/64'])).toBe(
+      'Not in the Allowed IPs of the tunnel, so only blocked: 10.1.0.0/16, fd50::/64',
+    );
+    // 48 pieces are left of it.
+    expect(text(['fd60::/16'])).toMatch(/: (\S+, ){4}\.\.\.$/);
+  });
+
   it('should name what it is paused on', () => {
     expect(pausedText({ type: 'range', cidr: '10.20.0.0/24' }, wifi)).toBe(
       'Paused on 10.20.0.0/24',
@@ -162,7 +181,9 @@ describe('Local network texts', () => {
     expect(forwardingText(policy, status('not-available'))).toBe(unavailable);
     expect(enableRulesText(status('not-available'))).toContain(unavailable);
     expect(enableRulesText(undefined)).toContain(unavailable);
-    expect(enableRulesText(status('off'))).not.toContain(unavailable);
+    expect(enableRulesText(status('off'))).toMatch(
+      /^Krtek delivers .*\n\nWhile Mullvad is disconnected/,
+    );
     expect(ruleStateText(undefined)).toBe('Waiting for rule status');
     expect(ruleStateText({ type: 'forwarding' })).toBe('Forwarding');
     expect(ruleStateText({ type: 'inactive', reason: 'different-wifi' })).toBe(

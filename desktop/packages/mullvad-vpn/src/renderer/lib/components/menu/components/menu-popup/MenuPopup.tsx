@@ -29,10 +29,10 @@ export const StyledMenuPopup = styled(Popup).attrs<{ $popupId: string }>(({ $pop
   scale: var(--initial-scale);
 
   box-sizing: border-box;
-  background: ${colors.blue40};
-  border-radius: ${Radius.radius4};
-  border: 2px solid ${colors.darkBlue};
-  padding: 6px ${spacings.tiny};
+  background: ${colors.menuPanel};
+  border-radius: ${Radius.radius16};
+  border: 1px solid ${colors.menuEdge};
+  padding: ${spacings.small} 0;
   max-width: 65vw;
   max-height: calc(50vh - ${spacings.medium});
 

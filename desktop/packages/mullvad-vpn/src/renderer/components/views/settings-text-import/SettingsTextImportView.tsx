@@ -11,13 +11,22 @@ import { useCombinedRefs, useRefCallback, useStyledRef } from '../../../lib/util
 import settingsImportActions from '../../../redux/settings-import/actions';
 import { useSelector } from '../../../redux/store';
 import { AppNavigationHeader } from '../..';
+import { normalText } from '../../common-styles';
 import { BackAction } from '../../keyboard-navigation';
 
-const StyledTextArea = styled.textarea({
-  width: '100%',
+const StyledTextArea = styled.textarea(normalText, {
   flex: 1,
-  padding: '13px',
-  color: colors.blue,
+  margin: '4px var(--page-margin-right) 24px var(--page-margin-left)',
+  padding: '14px 16px',
+  resize: 'none',
+  color: colors.white,
+  backgroundColor: colors.panel,
+  border: `1px solid ${colors.edge}`,
+  borderRadius: '16px',
+  '&&:focus': {
+    outline: `2px solid ${colors.hatYellow}`,
+    outlineOffset: '-2px',
+  },
 });
 
 export function SettingsTextImportView() {

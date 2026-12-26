@@ -6,6 +6,7 @@ import {
   fitWindowBounds,
   fitWindowSize,
   minWindowSize,
+  reactionToChange,
 } from '../../src/shared/window-size';
 
 vi.mock('electron', () => ({ app: { getPath: () => '' } }));
@@ -55,6 +56,14 @@ describe('Window size', () => {
 });
 
 describe('Window state', () => {
+  it('should only save what the user changes', () => {
+    // The system places a window before it is shown, and decides about its title bar.
+    expect(reactionToChange(false, false)).toBe('ignore');
+    expect(reactionToChange(false, true)).toBe('ignore');
+    expect(reactionToChange(true, true)).toBe('restore');
+    expect(reactionToChange(true, false)).toBe('save');
+  });
+
   it('should read back what was saved', () => {
     const state = { width: 900, height: 700, position: { x: 10, y: -20 } };
     expect(parseWindowState(JSON.stringify(state))).toEqual(state);

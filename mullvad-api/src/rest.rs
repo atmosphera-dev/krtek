@@ -29,7 +29,10 @@ use std::{
     net::SocketAddr,
     ops::{Deref, DerefMut},
     pin::Pin,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use tokio::{
@@ -77,6 +80,11 @@ pub enum Error {
     #[error("Request timed out")]
     TimeoutError,
 
+    /// The server may or may not have acted on the request. Only returned for requests that use
+    /// [`Request::report_unanswered`].
+    #[error("Request was sent but not answered")]
+    Unanswered,
+
     #[error("Failed to deserialize data")]
     DeserializeError(#[from] Arc<serde_json::Error>),
 
@@ -114,7 +122,11 @@ impl Error {
     pub fn is_network_error(&self) -> bool {
         matches!(
             self,
-            Error::HyperError(_) | Error::TimeoutError | Error::Connect(..) | Error::Dns(..)
+            Error::HyperError(_)
+                | Error::TimeoutError
+                | Error::Unanswered
+                | Error::Connect(..)
+                | Error::Dns(..)
         )
     }
 
@@ -474,11 +486,18 @@ impl RequestService {
 
         let connection = self.get_connection().await?;
         let connection = self.connection.insert(connection);
-        let response = connection
-            .send_request
-            .send_request(request.request)
-            .await
-            .map_err(Error::from)?;
+        let unanswered = request.unanswered.take().unwrap_or_default();
+        unanswered.store(true, Ordering::SeqCst);
+        let response = connection.send_request.send_request(request.request).await;
+        // Hyper only cancels requests that it has not sent.
+        if response
+            .as_ref()
+            .err()
+            .is_none_or(hyper::Error::is_canceled)
+        {
+            unanswered.store(false, Ordering::SeqCst);
+        }
+        let response = response.map_err(Error::from)?;
 
         if !request.expected_status.contains(&response.status()) {
             if !request.expected_status.is_empty() {
@@ -536,6 +555,7 @@ impl RequestServiceHandle {
 
     /// Submits a [`Request`] for execution to the request service.
     async fn dispatch(&self, request: Request<Full<Bytes>>) -> Result<Response<Incoming>> {
+        let unanswered = request.unanswered.clone();
         let (response_tx, response_rx) = oneshot::channel();
         self.tx
             .unbounded_send(SendRequest {
@@ -543,7 +563,16 @@ impl RequestServiceHandle {
                 response_tx,
             })
             .map_err(|_| Error::RestServiceDown)?;
-        response_rx.await.map_err(|_| Error::RestServiceDown)?
+        let result = response_rx
+            .await
+            .map_err(|_| Error::RestServiceDown)
+            .flatten();
+        match (result, unanswered) {
+            (Err(_), Some(unanswered)) if unanswered.load(Ordering::SeqCst) => {
+                Err(Error::Unanswered)
+            }
+            (result, _) => result,
+        }
     }
 
     /// Get a [`RequestFactory`] that can be used to construct HTTP requests for dispatch on this [`RequestService`].
@@ -563,6 +592,8 @@ pub struct Request<B> {
     service: RequestServiceHandle,
     account: Option<AccountNumber>,
     expected_status: &'static [hyper::StatusCode],
+    /// Whether the request is sent and waits for its answer. Only kept if someone wants to know.
+    unanswered: Option<Arc<AtomicBool>>,
 }
 
 impl<B: Body> Request<B> {
@@ -573,6 +604,7 @@ impl<B: Body> Request<B> {
             service,
             account: None,
             expected_status: &[],
+            unanswered: None,
         }
     }
 
@@ -592,6 +624,13 @@ impl<B: Body> Request<B> {
 
     pub fn expected_status(mut self, expected_status: &'static [hyper::StatusCode]) -> Self {
         self.expected_status = expected_status;
+        self
+    }
+
+    /// Fail with [`Error::Unanswered`] if the request was sent but no answer came, whatever the
+    /// reason. For requests that must not be mistaken for ones that did nothing.
+    pub fn report_unanswered(mut self) -> Self {
+        self.unanswered = Some(Arc::default());
         self
     }
 
@@ -921,7 +960,10 @@ mod test {
         },
         task::{Context, Poll, Wake, Waker},
     };
-    use tokio::net::{TcpListener, TcpSocket};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::{TcpListener, TcpSocket},
+    };
 
     use super::*;
     use crate::proxy::ProxyConfig;
@@ -1289,5 +1331,85 @@ mod test {
         mock_auth_token.assert();
         mock_secret_ok.assert();
         mock_forbidden.assert();
+    }
+
+    /// Starts a server that reads a request and then does what `answer` says.
+    async fn serve_once(answer: Option<&'static [u8]>) -> RequestServiceHandle {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buffer = [0; 1024];
+            assert_ne!(stream.read(&mut buffer).await.unwrap(), 0);
+            match answer {
+                Some(answer) => stream.write_all(answer).await.unwrap(),
+                None => pending().await,
+            }
+        });
+        spawn_service(address)
+    }
+
+    fn spawn_service(address: SocketAddr) -> RequestServiceHandle {
+        RequestService::spawn(
+            "api.mullvad.net",
+            ApiAvailability::default(),
+            ApiConnectionMode::Direct,
+            Arc::new(MockResolver(address)),
+            true, // disable_tls
+        )
+    }
+
+    fn deletion(service: &RequestServiceHandle) -> Request<Full<Bytes>> {
+        let request = service.request().delete("test").unwrap();
+        request.timeout(Duration::from_millis(500))
+    }
+
+    /// Nobody knows what the server did with a request that was sent and not answered.
+    #[tokio::test]
+    async fn unanswered_request() {
+        // The answer does not come in time.
+        let service = serve_once(None).await;
+        let result = deletion(&service).report_unanswered().await;
+        assert!(matches!(result, Err(Error::Unanswered)), "{result:?}");
+
+        // The connection is closed instead of answering.
+        let service = serve_once(Some(b"")).await;
+        let result = deletion(&service).report_unanswered().await;
+        assert!(matches!(result, Err(Error::Unanswered)), "{result:?}");
+
+        // Nobody asked for the difference.
+        let service = serve_once(None).await;
+        let result = deletion(&service).await;
+        assert!(matches!(result, Err(Error::TimeoutError)), "{result:?}");
+    }
+
+    /// The server did not get the request, or it said what happened.
+    #[tokio::test]
+    async fn answered_or_unsent_request() {
+        let service = serve_once(Some(
+            b"HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\n\r\n",
+        ))
+        .await;
+        let result = deletion(&service).report_unanswered().await;
+        assert!(matches!(result, Err(Error::ApiError(..))), "{result:?}");
+
+        // Nothing listens there anymore.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        let result = deletion(&spawn_service(address)).report_unanswered().await;
+        // Windows takes its time to refuse a connection.
+        assert!(
+            matches!(result, Err(Error::Connect(_) | Error::TimeoutError)),
+            "{result:?}"
+        );
+
+        let service = serve_once(None).await;
+        let result = deletion(&service)
+            .account(ACCOUNT.into())
+            .report_unanswered()
+            .await;
+        // Only the request for an access token was sent, not the deletion.
+        assert!(matches!(result, Err(Error::TimeoutError)), "{result:?}");
     }
 }

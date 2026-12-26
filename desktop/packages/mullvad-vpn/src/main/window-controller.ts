@@ -2,7 +2,13 @@ import { BrowserWindow, Display, screen, Tray, WebContents } from 'electron';
 
 import { IWindowShapeParameters } from '../shared/ipc-types';
 import { Scheduler } from '../shared/scheduler';
-import { defaultWindowSize, fitWindowBounds, fitWindowSize, Size } from '../shared/window-size';
+import {
+  defaultWindowSize,
+  fitWindowBounds,
+  fitWindowSize,
+  reactionToChange,
+  Size,
+} from '../shared/window-size';
 import { IpcMainEventChannel } from './ipc-event-channel';
 import { isWindows11OrNewer } from './platform-version';
 import { WindowStateStore } from './window-state';
@@ -260,11 +266,18 @@ export default class WindowController {
       // What happens right after the window is shown is not the user's doing.
       let restored = false;
       const onChange = () => {
-        if (!this.windowSettleScheduler.isRunning) {
-          this.windowStateScheduler.schedule(() => this.saveWindowState(), SAVE_WINDOW_STATE_DELAY);
-        } else if (!restored) {
-          // Only once, since a tiling window manager insists on its own size.
-          restored = this.restoreContentSize();
+        const isShown = this.window?.isVisible() ?? false;
+        switch (reactionToChange(isShown, this.windowSettleScheduler.isRunning)) {
+          case 'save':
+            this.windowStateScheduler.schedule(
+              () => this.saveWindowState(),
+              SAVE_WINDOW_STATE_DELAY,
+            );
+            break;
+          case 'restore':
+            // Only once, since a tiling window manager insists on its own size.
+            restored ||= this.restoreContentSize();
+            break;
         }
       };
 

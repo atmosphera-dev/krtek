@@ -1,6 +1,5 @@
 import { ElectronApplication, Page } from 'playwright';
 
-import { WireGuardSummary } from '../../../../src/renderer/features/wireguard';
 import {
   ErrorStateCause,
   FeatureIndicator,
@@ -10,19 +9,33 @@ import {
   TunnelParameterError,
   TunnelState,
 } from '../../../../src/shared/daemon-rpc-types';
+import {
+  LocalNetworkAccess,
+  WireGuardState,
+  WireGuardTunnel,
+} from '../../../../src/shared/private-networks/types';
+import { wifiNameFromText } from '../../../../src/shared/private-networks/wifi-name';
 import { Size } from '../../../../src/shared/window-size';
 import { MockedTestUtils } from '../mocked-utils';
 
 export type Account = 'logged-out' | 'logged-in' | 'out-of-time' | 'removed';
 
+export interface WireGuardSetup {
+  tunnel?: Pick<WireGuardTunnel, 'enabled' | 'routedPrefixes'>;
+  state?: WireGuardState;
+}
+
 export interface MainState {
   name: string;
   account: Account;
   tunnel: TunnelState;
-  wireGuard: WireGuardSummary;
+  wireGuard: WireGuardSetup;
+  lockdownMode?: boolean;
   headline: string;
   subtitle: string;
   mascot: string;
+  // Has a button that lets traffic through again.
+  unblocks?: boolean;
 }
 
 const here: ILocation = {
@@ -59,11 +72,28 @@ const live = {
 const connecting: TunnelState = { state: 'connecting', ...live };
 const connected: TunnelState = { state: 'connected', ...live };
 
-const routedRanges = ['192.168.0.0/16'];
-const wireGuardOff: WireGuardSummary = { tunnel: { enabled: false, routedRanges } };
-const wireGuardOn: WireGuardSummary = {
-  tunnel: { enabled: true, routedRanges },
-  carrier: 'connected',
+const routedPrefixes = ['192.168.0.0/16'];
+const wireGuardOff: WireGuardSetup = { tunnel: { enabled: false, routedPrefixes } };
+const wireGuardOn: WireGuardSetup = {
+  tunnel: { enabled: true, routedPrefixes },
+  state: { type: 'connected', lastHandshake: Date.now() },
+};
+const pausedOn = (name: string): WireGuardState => ({
+  type: 'paused',
+  reason: { type: 'wifi', wifiName: wifiNameFromText(name)! },
+});
+
+const savedTunnel: WireGuardTunnel = {
+  id: '00000000-0000-0000-0000-000000000001',
+  enabled: false,
+  routeThroughMullvad: false,
+  routedPrefixes,
+  conditions: { enabled: false, mode: 'pause-on-match', wifiNames: [], cidrs: [] },
+  peerAllowedIps: ['0.0.0.0/0'],
+  addresses: ['10.8.0.2/32'],
+  endpointHost: 'vpn.example.net',
+  endpointPort: 51820,
+  dnsServers: [],
 };
 
 // The ten states of mock 1s, in the same order.
@@ -118,9 +148,8 @@ export const stripStates: MainState[] = [
     account: 'logged-in',
     tunnel: disconnected,
     wireGuard: {
-      tunnel: { enabled: true, routedRanges },
-      carrier: 'paused',
-      pausedOn: 'Burrow',
+      tunnel: { enabled: true, routedPrefixes },
+      state: pausedOn('Burrow'),
     },
     headline: 'Paused',
     subtitle: 'WireGuard',
@@ -145,7 +174,7 @@ export const stripStates: MainState[] = [
     name: 'WireGuard failed',
     account: 'logged-in',
     tunnel: disconnected,
-    wireGuard: { tunnel: { enabled: true, routedRanges }, carrier: 'failed' },
+    wireGuard: { tunnel: { enabled: true, routedPrefixes }, state: { type: 'failed' } },
     headline: 'Disconnected',
     subtitle: 'United States, Portland',
     mascot: 'wireGuardError',
@@ -191,6 +220,37 @@ export const otherStates: MainState[] = [
     mascot: 'disconnected',
   },
   {
+    name: 'lockdown mode without an account',
+    account: 'logged-out',
+    tunnel: { ...disconnected, lockedDown: true },
+    wireGuard: wireGuardOff,
+    headline: 'Disconnected',
+    subtitle: 'United States, Portland',
+    mascot: 'disconnected',
+    unblocks: true,
+  },
+  {
+    name: 'blocked without an account',
+    account: 'logged-out',
+    tunnel: { state: 'error', details: { cause: ErrorStateCause.isOffline } },
+    wireGuard: wireGuardOff,
+    headline: 'Blocked',
+    subtitle: 'Mullvad',
+    mascot: 'frozen',
+    unblocks: true,
+  },
+  {
+    name: 'lockdown mode with only WireGuard and without an account',
+    account: 'logged-out',
+    tunnel: { ...disconnected, lockedDown: true },
+    wireGuard: wireGuardOn,
+    lockdownMode: true,
+    headline: 'Connected',
+    subtitle: 'WireGuard',
+    mascot: 'wireGuard',
+    unblocks: true,
+  },
+  {
     name: 'traffic might be leaking',
     account: 'logged-in',
     tunnel: {
@@ -210,7 +270,10 @@ export const otherStates: MainState[] = [
     name: 'waiting for network',
     account: 'logged-in',
     tunnel: disconnected,
-    wireGuard: { tunnel: { enabled: true, routedRanges }, carrier: 'waiting-for-network' },
+    wireGuard: {
+      tunnel: { enabled: true, routedPrefixes },
+      state: { type: 'waiting-for-network' },
+    },
     headline: 'Waiting for network',
     subtitle: 'WireGuard',
     mascot: 'disconnected',
@@ -219,7 +282,7 @@ export const otherStates: MainState[] = [
     name: 'both connecting',
     account: 'logged-in',
     tunnel: connecting,
-    wireGuard: { tunnel: { enabled: true, routedRanges }, carrier: 'connecting' },
+    wireGuard: { tunnel: { enabled: true, routedPrefixes }, state: { type: 'connecting' } },
     headline: 'Connecting...',
     subtitle: 'Mullvad + WireGuard',
     mascot: 'both',
@@ -254,10 +317,10 @@ export const longNames = {
     wireGuard: {
       tunnel: {
         enabled: true,
-        routedRanges: ['192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', 'fd00:1234:5678::/48'],
+        routedPrefixes: ['192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', 'fd00:1234:5678::/48'],
       },
-      carrier: 'paused',
-      pausedOn: 'The Longest Wireless Network Name Around Here, Upstairs',
+      // The longest that a name can be.
+      state: pausedOn('WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW'),
     },
     headline: 'Connected',
     subtitle: 'Mullvad',
@@ -312,7 +375,25 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
   const setState = async (state: MainState, deviceName?: string) => {
     await setAccount(state.account, deviceName);
     await util.ipc.tunnel[''].notify(state.tunnel);
-    await page.evaluate((wireGuard) => window.e2e.setWireGuard!(wireGuard), state.wireGuard);
+    await setWireGuard(state.wireGuard, state.lockdownMode);
+  };
+
+  // Sends what the daemon would send. It keeps the snapshot, so that the fake daemon accepts changes.
+  const setWireGuard = async (
+    { tunnel, state = { type: 'inactive' } }: WireGuardSetup,
+    lockdownMode = false,
+  ) => {
+    const { settings, privateNetworks } = await page.evaluate(() => window.ipc.state.get());
+    const policy = settings.localNetworkAccess as LocalNetworkAccess;
+    await util.ipc.settings[''].notify({
+      ...settings,
+      lockdownMode,
+      localNetworkAccess: { ...policy, tunnels: tunnel ? [{ ...savedTunnel, ...tunnel }] : [] },
+    });
+    await util.ipc.privateNetworks[''].notify({
+      ...privateNetworks!,
+      wireGuardStatus: { ...privateNetworks!.wireGuardStatus!, state },
+    });
   };
 
   // With reduced motion every change of a style is a transition of a millisecond, also of a font size.
@@ -379,7 +460,7 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
       return layout;
     });
 
-  return { setAccount, setState, setWindowSize, waitForTransitions, measure };
+  return { setAccount, setState, setWireGuard, setWindowSize, waitForTransitions, measure };
 };
 
 export type MainLayoutHelpers = ReturnType<typeof createHelpers>;

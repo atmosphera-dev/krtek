@@ -1,28 +1,28 @@
 import React, { useCallback, useContext, useMemo, useState } from 'react';
 import styled from 'styled-components';
 
-import { Icon } from '../../lib/components';
 import { colors } from '../../lib/foundations';
 import { AriaInputGroup, AriaLabel } from '../AriaGroup';
-import { measurements, smallNormalText, tinyText } from '../common-styles';
-import { StyledSettingsGroup, useSettingsGroupContext } from './SettingsGroup';
+import { buttonText, measurements } from '../common-styles';
+import { useSettingsFormErrorReporter } from './SettingsForm';
+import { StyledSettingsGroup } from './SettingsGroup';
 
 const StyledSettingsRow = styled.label<{ $invalid: boolean }>((props) => ({
   display: 'flex',
   alignItems: 'center',
 
-  margin: `0 ${measurements.horizontalViewMargin} ${measurements.rowVerticalMargin}`,
-  padding: '0 8px',
-  minHeight: '36px',
-  backgroundColor: colors.blue60,
-  borderRadius: '4px',
+  marginBottom: measurements.rowVerticalMargin,
+  padding: '0 16px',
+  minHeight: '56px',
+  backgroundColor: colors.panel,
+  borderRadius: '16px',
 
   [`${StyledSettingsGroup} &&`]: {
     marginBottom: 0,
   },
 
   [`${StyledSettingsGroup} &&:not(:last-child)`]: {
-    marginBottom: '1px',
+    marginBottom: '-1px',
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
   },
@@ -32,19 +32,19 @@ const StyledSettingsRow = styled.label<{ $invalid: boolean }>((props) => ({
     borderTopRightRadius: 0,
   },
 
-  borderWidth: '1px',
-  outlineWidth: '1px',
-  borderStyle: 'solid',
-  outlineStyle: 'solid',
-  borderColor: props.$invalid ? colors.red : colors.transparent,
-  outlineColor: props.$invalid ? colors.red : colors.transparent,
+  position: 'relative',
+  border: `1px solid ${props.$invalid ? colors.red : colors.edge}`,
+  outline: `1px solid ${props.$invalid ? colors.red : colors.transparent}`,
+  // Above the rows next to it, which share their line with it.
+  zIndex: props.$invalid ? 1 : 0,
   '&&:focus-within': {
-    borderColor: props.$invalid ? colors.red : colors.white,
-    outlineColor: props.$invalid ? colors.red : colors.white,
+    zIndex: 2,
+    borderColor: props.$invalid ? colors.red : colors.hatYellow,
+    outlineColor: props.$invalid ? colors.red : colors.hatYellow,
   },
 }));
 
-const StyledLabel = styled.div(smallNormalText, {
+const StyledLabel = styled.div(buttonText, {
   display: 'flex',
   flex: 1,
   margin: '4px 0',
@@ -54,19 +54,6 @@ const StyledInputContainer = styled.div({
   display: 'flex',
   flex: 1,
   justifyContent: 'end',
-});
-
-const StyledSettingsRowErrorMessage = styled.div(tinyText, {
-  display: 'flex',
-  alignItems: 'center',
-  marginLeft: measurements.horizontalViewMargin,
-  marginRight: measurements.horizontalViewMargin,
-  marginTop: '5px',
-  color: colors.whiteAlpha60,
-});
-
-const StyledErrorMessageAlertIcon = styled(Icon)({
-  marginRight: '5px',
 });
 
 interface SettingsRowContext {
@@ -93,16 +80,16 @@ export interface IndentedRowProps {
 }
 
 export function SettingsRow(props: React.PropsWithChildren<IndentedRowProps>) {
-  const { reportError, unsetError } = useSettingsGroupContext();
+  const { reportError, unsetError } = useSettingsFormErrorReporter();
   const [invalid, setInvalid] = useState(false);
 
   const setInvalidImpl = useCallback(
     (invalid: boolean) => {
       setInvalid(invalid);
-      if (reportError !== undefined && props.errorMessage !== undefined && invalid) {
+      if (props.errorMessage !== undefined && invalid) {
         reportError(props.errorMessage);
-      } else if (unsetError !== undefined && !invalid) {
-        unsetError?.();
+      } else if (!invalid) {
+        unsetError();
       }
     },
     [props.errorMessage, reportError, unsetError],
@@ -122,19 +109,7 @@ export function SettingsRow(props: React.PropsWithChildren<IndentedRowProps>) {
             <StyledInputContainer>{props.children}</StyledInputContainer>
           </StyledSettingsRow>
         </AriaLabel>
-        {reportError === undefined && invalid && props.errorMessage && (
-          <SettingsRowErrorMessage>{props.errorMessage}</SettingsRowErrorMessage>
-        )}
       </AriaInputGroup>
     </settingsRowContext.Provider>
-  );
-}
-
-export function SettingsRowErrorMessage(props: React.PropsWithChildren) {
-  return (
-    <StyledSettingsRowErrorMessage>
-      <StyledErrorMessageAlertIcon icon="alert-circle" color="red" size="small" />
-      {props.children}
-    </StyledSettingsRowErrorMessage>
   );
 }

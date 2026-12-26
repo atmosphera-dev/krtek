@@ -1,17 +1,15 @@
 import { Flex } from '../../../../../../../lib/components';
 import Accordion from '../../../../../../Accordion';
-import { useHasNonSplitApplications, useHasSplitApplications } from '../../hooks';
+import { useHasNonSplitApplications } from '../../hooks';
 import { NonSplitApplicationSection, SplitApplicationSection } from './components';
 
 export function ApplicationLists() {
   const hasNonSplitApplications = useHasNonSplitApplications();
-  const hasSplitApplications = useHasSplitApplications();
 
   return (
     <Flex flexDirection="column" gap="medium">
-      <Accordion expanded={hasSplitApplications}>
-        <SplitApplicationSection />
-      </Accordion>
+      {/* Always there, so that the list below stays in place when the first app is excluded. */}
+      <SplitApplicationSection />
       <Accordion expanded={hasNonSplitApplications}>
         <NonSplitApplicationSection />
       </Accordion>

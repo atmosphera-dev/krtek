@@ -696,6 +696,7 @@ impl AccountsProxy {
         .instrument(span)
     }
 
+    /// Fails with [`rest::Error::Unanswered`] if the account may be deleted without us knowing.
     pub fn delete_account(
         &self,
         account: AccountNumber,
@@ -709,6 +710,7 @@ impl AccountsProxy {
                 .account(account.clone())
                 .header("Mullvad-Account-Number", &account)?
                 .expected_status(&[StatusCode::NO_CONTENT])
+                .report_unanswered()
                 .await?;
             Ok(())
         }

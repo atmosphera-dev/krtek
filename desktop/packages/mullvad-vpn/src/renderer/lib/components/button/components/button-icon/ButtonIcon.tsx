@@ -16,7 +16,7 @@ export function ButtonIcon({ disabled: disabledProp, ...props }: ButtonIconProps
     <StyledButtonIcon
       size="medium"
       aria-hidden="true"
-      color={disabled ? 'whiteAlpha40' : 'white'}
+      color={disabled ? 'value' : 'white'}
       {...props}
     />
   );

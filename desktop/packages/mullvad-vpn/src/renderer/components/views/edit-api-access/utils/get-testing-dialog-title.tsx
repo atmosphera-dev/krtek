@@ -1,25 +1,34 @@
 import { messages } from '../../../../../shared/gettext';
 import { Dialog } from '../../../../lib/components/dialog';
+import { SteadyText } from '../../../steady-text';
 import type { ApiAccessMethodTestingState } from '../types';
 
+const states: ApiAccessMethodTestingState[] = ['testing', 'success', 'failure'];
+
 export function getTestingDialogTitle(type: ApiAccessMethodTestingState, newMethod: boolean) {
-  let title = '';
+  return (
+    <Dialog.Subtitle>
+      <SteadyText
+        texts={states.map((state) => getTitle(state, newMethod))}
+        shown={states.indexOf(type)}
+      />
+    </Dialog.Subtitle>
+  );
+}
+
+function getTitle(type: ApiAccessMethodTestingState, newMethod: boolean): string {
   switch (type) {
     case 'success':
-      title = newMethod
+      return newMethod
         ? messages.pgettext('api-access-methods-view', 'API reachable, adding method…')
         : messages.pgettext('api-access-methods-view', 'API reachable, saving method…');
-      break;
     case 'failure':
-      title = newMethod
+      return newMethod
         ? messages.pgettext('api-access-methods-view', 'API unreachable, add anyway?')
         : messages.pgettext('api-access-methods-view', 'API unreachable, save anyway?');
-      break;
     case 'testing':
-      title = messages.pgettext('api-access-methods-view', 'Testing method...');
-      break;
+      return messages.pgettext('api-access-methods-view', 'Testing method...');
     default:
       return type satisfies never;
   }
-  return <Dialog.Subtitle>{title}</Dialog.Subtitle>;
 }

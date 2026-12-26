@@ -229,6 +229,34 @@ describe('Hooks', () => {
     });
   });
 
+  it('should say that conditions are not available', async () => {
+    const policy = localNetworkAccess({ tunnels: [tunnel] });
+    setPolicy(policy);
+    setState({
+      localNetworkStatus: {
+        revision: 1,
+        observerAvailable: false,
+        forwarding: 'not-available',
+        connectedWifi: { type: 'unknown', reason: 'pending' },
+        rules: [],
+      },
+    });
+    const text = 'This is not available in this version yet.';
+    const editor = render(() => useConditionsEditor(policy));
+    expect(editor.current).toMatchObject({ networkText: text, errorText: undefined });
+
+    act(() =>
+      editor.current.update((draft) =>
+        withConditions(draft, { enabled: true, cidrs: ['192.168.1.0/24'] }),
+      ),
+    );
+    // Nobody knows what saving would do on this network.
+    expect(editor.current).toMatchObject({ canSave: true, futureText: undefined });
+    app.privateNetworks.setPolicy.mockResolvedValue({ type: 'error', error: 'unsupported' });
+    await act(() => editor.current.save());
+    expect(editor.current.errorText).toBe(text);
+  });
+
   it('should list, change and delete local rules', async () => {
     const policy = localNetworkAccess({ rules: [rule] });
     setPolicy(policy);

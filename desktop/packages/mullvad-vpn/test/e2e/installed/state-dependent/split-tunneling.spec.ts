@@ -59,7 +59,8 @@ test.describe('Split tunneling', () => {
 
     await routes.splitTunnelingSettings.toggleSplitTunneling();
     await expect(toggle).toBeChecked();
-    await expect(splitList).not.toBeVisible();
+    await expect(splitList).toBeVisible();
+    await expect(splitList).toHaveText('None');
     await expect(nonSplitList).toBeVisible();
     await expect(applicationLocator).toBeVisible();
   });
@@ -164,7 +165,8 @@ test.describe('Split tunneling', () => {
     await expect(splitApplication).not.toBeVisible();
     await expect(nonSplitApplication).toBeVisible();
 
-    await expect(splitList).not.toBeVisible();
+    await expect(splitList).toBeVisible();
+    await expect(splitList).toHaveText('None');
     await expect(
       routes.splitTunnelingSettings.selectors.applicationButtonsInList(splitList),
     ).toHaveCount(0);

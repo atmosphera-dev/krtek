@@ -1,11 +1,6 @@
 import { messages } from '../../../../shared/gettext';
-import { AutoConnectSetting, AutoStartSetting } from '../../../features/client/components';
-import { AllowLanSetting } from '../../../features/lan-sharing/components';
-import {
-  EnableIpv6Setting,
-  LockdownModeSetting,
-  QuantumResistantSetting,
-} from '../../../features/tunnel/components';
+import { AutoStartSetting } from '../../../features/client/components';
+import { EnableIpv6Setting, QuantumResistantSetting } from '../../../features/tunnel/components';
 import { FlexColumn } from '../../../lib/components/flex-column';
 import { View } from '../../../lib/components/view';
 import { useHistory } from '../../../lib/history';
@@ -24,6 +19,7 @@ import {
   MtuSetting,
 } from './components';
 
+// Auto-connect, Lockdown mode and local network sharing have pages of their own in Settings.
 export function VpnSettingsView() {
   const { pop } = useHistory();
 
@@ -33,34 +29,26 @@ export function VpnSettingsView() {
         <NavigationContainer>
           <AppNavigationHeader
             title={
-              // TRANSLATORS: Title label in navigation bar
-              messages.pgettext('vpn-settings-view', 'VPN settings')
+              // TRANSLATORS: Navigation button to the settings of the Mullvad connection
+              messages.pgettext('settings-view', 'Mullvad settings')
             }
           />
 
           <NavigationScrollbars>
             <View.Content>
               <View.Container horizontalMargin="medium" gap="medium" flexDirection="column">
-                <HeaderTitle>{messages.pgettext('vpn-settings-view', 'VPN settings')}</HeaderTitle>
+                <HeaderTitle>{messages.pgettext('settings-view', 'Mullvad settings')}</HeaderTitle>
 
                 <FlexColumn gap="medium">
-                  <FlexColumn>
-                    <AutoStartSetting />
-                    <AutoConnectSetting />
-                  </FlexColumn>
+                  <AutoStartSetting />
 
-                  <AllowLanSetting />
-
-                  <FlexColumn gap="small">
+                  <FlexColumn gap="medium">
                     <DnsBlockerSettings position="solo" />
                     <CustomDnsSettings position="solo" />
                   </FlexColumn>
 
-                  <EnableIpv6Setting />
-                  <FlexColumn>
-                    <KillSwitchSetting />
-                    <LockdownModeSetting />
-                  </FlexColumn>
+                  <EnableIpv6Setting position="solo" />
+                  <KillSwitchSetting position="solo" />
                   <AntiCensorshipListItem position="solo" />
                   <QuantumResistantSetting position="solo" />
                   <IpVersionSetting />

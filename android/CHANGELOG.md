@@ -26,6 +26,9 @@ Line wrap the file at 100 chars.                                              Th
 - Import AmneziaWG setups, versions 1.0 to 3.1, as your WireGuard connection. Scan a QR code, open
   a file, or paste the text.
 
+### Fixed
+- Keep the remembered account number when deleting the account fails.
+
 
 ## [android/0.1.1] - 2026-12-26
 ### Added

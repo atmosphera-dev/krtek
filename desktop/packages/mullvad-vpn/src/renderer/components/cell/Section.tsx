@@ -2,12 +2,11 @@ import React, { useEffect, useRef } from 'react';
 import styled from 'styled-components';
 
 import { useAppContext } from '../../context';
-import { colors, spacings } from '../../lib/foundations';
+import { colors, krtekType, spacings } from '../../lib/foundations';
 import { useHistory } from '../../lib/history';
 import { useBoolean, useEffectEvent } from '../../lib/utility-hooks';
 import Accordion from '../Accordion';
 import ChevronButton from '../ChevronButton';
-import { buttonText, openSans, sourceSansPro } from '../common-styles';
 import { Container } from './Container';
 import { Row } from './Row';
 
@@ -18,15 +17,15 @@ const StyledSection = styled.div({
 
 interface SectionTitleProps {
   disabled?: boolean;
-  $thin?: boolean;
 }
 
-export const SectionTitle = styled(Row)<SectionTitleProps>(buttonText, (props) => ({
-  paddingRight: spacings.medium,
+export const SectionTitle = styled(Row)<SectionTitleProps>((props) => ({
+  ...krtekType.heading,
+  minHeight: 0,
+  marginBottom: spacings.small,
+  padding: `0 ${spacings.tiny}`,
+  backgroundColor: colors.transparent,
   color: props.disabled ? colors.whiteAlpha20 : colors.white,
-  fontWeight: props.$thin ? 400 : 600,
-  fontSize: props.$thin ? '15px' : '18px',
-  ...(props.$thin ? openSans : sourceSansPro),
 }));
 
 export const CellSectionContext = React.createContext<boolean>(false);
@@ -54,7 +53,9 @@ const StyledChevronButton = styled(ChevronButton)({
 
 const StyledTitleContainer = styled(Container)({
   display: 'flex',
+  minHeight: 0,
   padding: 0,
+  backgroundColor: colors.transparent,
 });
 
 interface ExpandableSectionProps extends SectionProps {
