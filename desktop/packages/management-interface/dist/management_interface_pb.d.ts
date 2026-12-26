@@ -4022,6 +4022,8 @@ export class LocalNetworkStatus extends jspb.Message {
     addRules(value?: LocalRuleStatus, index?: number): LocalRuleStatus;
     getObservationSequence(): number;
     setObservationSequence(value: number): LocalNetworkStatus;
+    getSplitDns(): LocalNetworkStatus.SplitDnsState;
+    setSplitDns(value: LocalNetworkStatus.SplitDnsState): LocalNetworkStatus;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
@@ -4041,6 +4043,7 @@ export namespace LocalNetworkStatus {
         currentWifi?: ConnectedWifi.AsObject,
         rulesList: Array<LocalRuleStatus.AsObject>,
         observationSequence: number,
+        splitDns: LocalNetworkStatus.SplitDnsState,
     }
 
     export enum ForwardingAvailability {
@@ -4049,6 +4052,15 @@ export namespace LocalNetworkStatus {
     ACTIVE = 2,
     PAUSED_WHILE_CONNECTED = 3,
     FAILED = 4,
+    }
+
+    export enum SplitDnsState {
+    SPLIT_DNS_NOT_REPORTED = 0,
+    SPLIT_DNS_OFF = 1,
+    SPLIT_DNS_CHANGING = 2,
+    SPLIT_DNS_ACTIVE = 3,
+    SPLIT_DNS_PORT_IN_USE = 4,
+    SPLIT_DNS_FAILED = 5,
     }
 
 }

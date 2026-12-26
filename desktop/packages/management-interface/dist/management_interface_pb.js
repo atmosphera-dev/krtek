@@ -129,6 +129,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkAccess'
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkPolicyUpdate', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleInactiveReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleStatus.State', null, global);
@@ -31191,7 +31192,8 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.toObject = function
     currentWifi: (f = msg.getCurrentWifi()) && proto.mullvad_daemon.management_interface.ConnectedWifi.toObject(includeInstance, f),
     rulesList: jspb.Message.toObjectList(msg.getRulesList(),
     proto.mullvad_daemon.management_interface.LocalRuleStatus.toObject, includeInstance),
-    observationSequence: jspb.Message.getFieldWithDefault(msg, 6, 0)
+    observationSequence: jspb.Message.getFieldWithDefault(msg, 6, 0),
+    splitDns: jspb.Message.getFieldWithDefault(msg, 7, 0)
   };
 
   if (includeInstance) {
@@ -31253,6 +31255,10 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinaryFr
     case 6:
       var value = /** @type {number} */ (reader.readUint64());
       msg.setObservationSequence(value);
+      break;
+    case 7:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState} */ (reader.readEnum());
+      msg.setSplitDns(value);
       break;
     default:
       reader.skipField();
@@ -31327,6 +31333,13 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.serializeBinaryToWr
       f
     );
   }
+  f = message.getSplitDns();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      7,
+      f
+    );
+  }
 };
 
 
@@ -31339,6 +31352,18 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailabil
   ACTIVE: 2,
   PAUSED_WHILE_CONNECTED: 3,
   FAILED: 4
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState = {
+  SPLIT_DNS_NOT_REPORTED: 0,
+  SPLIT_DNS_OFF: 1,
+  SPLIT_DNS_CHANGING: 2,
+  SPLIT_DNS_ACTIVE: 3,
+  SPLIT_DNS_PORT_IN_USE: 4,
+  SPLIT_DNS_FAILED: 5
 };
 
 /**
@@ -31485,6 +31510,24 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getObserv
  */
 proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setObservationSequence = function(value) {
   return jspb.Message.setProto3IntField(this, 6, value);
+};
+
+
+/**
+ * optional SplitDnsState split_dns = 7;
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getSplitDns = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState} */ (jspb.Message.getFieldWithDefault(this, 7, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setSplitDns = function(value) {
+  return jspb.Message.setProto3EnumField(this, 7, value);
 };
 
 

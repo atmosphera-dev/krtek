@@ -37,6 +37,7 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
                     },
                 })
                 .collect(),
+            split_dns: proto::local_network_status::SplitDnsState::from(status.split_dns) as i32,
         }
     }
 }
@@ -90,6 +91,9 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
                 })
             })
             .collect::<Result<_, FromProtobufTypeError>>()?;
+        let split_dns = proto::local_network_status::SplitDnsState::try_from(status.split_dns)
+            .map_err(|_| invalid())?
+            .into();
         Ok(Self {
             revision: status.revision,
             observation_sequence: status.observation_sequence,
@@ -97,6 +101,7 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
             forwarding,
             current_wifi,
             rules,
+            split_dns,
         })
     }
 }
@@ -120,6 +125,31 @@ enum_conversion!(
     PausedWhileConnected,
     Failed
 );
+impl From<SplitDnsState> for proto::local_network_status::SplitDnsState {
+    fn from(state: SplitDnsState) -> Self {
+        match state {
+            SplitDnsState::NotReported => Self::SplitDnsNotReported,
+            SplitDnsState::Off => Self::SplitDnsOff,
+            SplitDnsState::Changing => Self::SplitDnsChanging,
+            SplitDnsState::Active => Self::SplitDnsActive,
+            SplitDnsState::PortInUse => Self::SplitDnsPortInUse,
+            SplitDnsState::Failed => Self::SplitDnsFailed,
+        }
+    }
+}
+impl From<proto::local_network_status::SplitDnsState> for SplitDnsState {
+    fn from(state: proto::local_network_status::SplitDnsState) -> Self {
+        use proto::local_network_status::SplitDnsState as Wire;
+        match state {
+            Wire::SplitDnsNotReported => Self::NotReported,
+            Wire::SplitDnsOff => Self::Off,
+            Wire::SplitDnsChanging => Self::Changing,
+            Wire::SplitDnsActive => Self::Active,
+            Wire::SplitDnsPortInUse => Self::PortInUse,
+            Wire::SplitDnsFailed => Self::Failed,
+        }
+    }
+}
 enum_conversion!(
     InactiveReason,
     proto::LocalRuleInactiveReason,
@@ -194,6 +224,7 @@ mod tests {
                     }
                 }))
                 .collect(),
+                split_dns: SplitDnsState::NotReported,
             })
             .collect()
     }
@@ -237,6 +268,29 @@ mod tests {
     }
 
     #[test]
+    fn split_dns_is_an_additional_field_that_older_ones_leave_out() {
+        let mut sample = samples().remove(0);
+        for state in [
+            SplitDnsState::Off,
+            SplitDnsState::Changing,
+            SplitDnsState::Active,
+            SplitDnsState::PortInUse,
+            SplitDnsState::Failed,
+        ] {
+            sample.split_dns = state;
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let (rest, field) = encoded.split_at(encoded.len() - 2);
+            assert_eq!(field[0], 0x38); // Field 7.
+            let decode = |bytes| {
+                let wire = proto::LocalNetworkStatus::decode(bytes).unwrap();
+                LocalNetworkStatus::try_from(wire).unwrap()
+            };
+            assert_eq!(decode(encoded.as_slice()), sample);
+            assert_eq!(decode(rest).split_dns, SplitDnsState::NotReported);
+        }
+    }
+
+    #[test]
     fn forwarding_values_and_rule_states_round_trip_without_changing_legacy_fixtures() {
         for availability in [
             ForwardingAvailability::NotAvailable,
@@ -267,7 +321,7 @@ mod tests {
     #[test]
     fn local_status_rejects_incoherent_or_unknown_wire_values_without_payloads() {
         let original = proto::LocalNetworkStatus::from(&samples()[0]);
-        for case in 0..6 {
+        for case in 0..7 {
             let mut wire = original.clone();
             match case {
                 0 => wire.forwarding = 99,
@@ -278,6 +332,7 @@ mod tests {
                 }
                 3 => wire.rules[0].reason = Some(0),
                 4 => wire.rules[1].reason = None,
+                5 => wire.split_dns = 99,
                 _ => wire.rules[1].reason = Some(99),
             }
             let error = LocalNetworkStatus::try_from(wire).unwrap_err();

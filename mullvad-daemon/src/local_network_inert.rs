@@ -159,6 +159,7 @@ mod tests {
                 id,
                 state: RuleState::Inactive(InactiveReason::ObserverUnavailable),
             }],
+            split_dns: Default::default(),
         };
         assert_eq!(runtime.status(), &expected);
 

@@ -44,6 +44,21 @@ pub enum ForwardingAvailability {
     Failed,
 }
 
+/// Whether split DNS is in place. It says nothing about the path to its server.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SplitDnsState {
+    #[default]
+    NotReported,
+    Off,
+    /// It is being turned on or off.
+    Changing,
+    Active,
+    /// Listed names are private, but another DNS server on this computer keeps Krtek from being
+    /// the system's.
+    PortInUse,
+    Failed,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WifiUnknownReason {
     PermissionMissing,
@@ -67,6 +82,7 @@ pub struct LocalNetworkStatus {
     pub forwarding: ForwardingAvailability,
     pub current_wifi: ConnectedWifi,
     pub rules: Vec<LocalRuleStatus>,
+    pub split_dns: SplitDnsState,
 }
 
 pub fn rule_statuses(
@@ -172,6 +188,7 @@ impl LocalNetworkStatus {
             forwarding: ForwardingAvailability::NotAvailable,
             current_wifi: current_wifi(observation),
             rules: rule_statuses(policy, observation),
+            split_dns: SplitDnsState::default(),
         }
     }
 }
