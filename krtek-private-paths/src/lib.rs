@@ -12,6 +12,7 @@ mod pause;
 mod phase;
 mod ranges;
 mod status;
+mod wireguard_status;
 
 #[cfg(test)]
 mod fixtures;

@@ -4,7 +4,7 @@ use mullvad_types::settings::local_network_access::{
     eligibility::{NetworkObservation, SelectedNetwork},
     home_tunnel::{
         HomeConditionDecision, HomeConditionMode, HomeConditionTransport, HomeTunnel,
-        evaluate_home_conditions,
+        HomeTunnelStatus, evaluate_home_conditions,
     },
 };
 use std::net::IpAddr;
@@ -30,6 +30,8 @@ pub struct WireGuardIntent {
     pub revision: u64,
     pub stopped: bool,
     pub credentials_unavailable: bool,
+    /// The last status that was sampled.
+    pub(crate) status: Option<HomeTunnelStatus>,
 }
 
 /// What the owner of a [`WireGuardIntent`] has to do after an input.

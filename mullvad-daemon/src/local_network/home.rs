@@ -4,9 +4,7 @@ use crate::settings::home_tunnel::{Credentials, Vault};
 use krtek_private_paths::{IntentChange, WireGuardIntent};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
-    home_tunnel::{
-        HomeConditionDecision, HomeConditionNetwork, HomeTunnel, HomeTunnelState, HomeTunnelStatus,
-    },
+    home_tunnel::{HomeConditionDecision, HomeTunnel, HomeTunnelState, HomeTunnelStatus},
     split_dns::TunnelDnsAssociation,
 };
 use std::{
@@ -58,7 +56,6 @@ pub(crate) trait HomeCarrier: Send + Sized + 'static {
 struct Intent<C> {
     wanted: WireGuardIntent,
     carrier: Option<C>,
-    status: Option<HomeTunnelStatus>,
 }
 
 impl<C> Default for Intent<C> {
@@ -66,7 +63,6 @@ impl<C> Default for Intent<C> {
         Self {
             wanted: WireGuardIntent::default(),
             carrier: None,
-            status: None,
         }
     }
 }
@@ -90,59 +86,17 @@ impl<C> Default for HomePolicyOwner<C> {
 impl<C: HomeCarrier> HomePolicyOwner<C> {
     pub(super) fn sample_status(&self, broker: &AttachmentBroker) -> (HomeTunnelStatus, bool) {
         let mut intent = self.intent.lock().unwrap();
-        let state = if intent.wanted.stopped || intent.wanted.profile.is_none() {
-            HomeTunnelState::Inactive
-        } else if let HomeConditionDecision::Pause(reason) = &intent.wanted.decision {
-            HomeTunnelState::PausedByCondition {
-                reason: reason.clone(),
-            }
-        } else if intent.wanted.decision == HomeConditionDecision::WaitForNetwork {
-            HomeTunnelState::WaitingForNetwork
-        } else if intent
-            .wanted
-            .profile
-            .as_ref()
-            .is_some_and(|profile| profile.route_through_mullvad)
-            && !broker
-                .mullvad_carrier_changes()
-                .borrow()
-                .as_ref()
-                .is_some_and(MullvadCarrierAdmission::current)
-        {
-            // The committed policy is visible while its new worker is still
-            // loading credentials or joining the previous carrier.
-            HomeTunnelState::WaitingForMullvad
-        } else if intent.wanted.credentials_unavailable {
-            HomeTunnelState::CredentialsUnavailable
-        } else {
-            intent
-                .carrier
-                .as_ref()
-                .map_or(HomeTunnelState::Connecting, C::state)
-        };
-        let network = intent
-            .wanted
-            .has_profile
-            .then(|| HomeConditionNetwork::from_observation(&intent.wanted.observation))
-            .flatten();
-        if let Some(previous) = &intent.status
-            && previous.state == state
-            && previous.network == network
-        {
-            return (previous.clone(), false);
-        }
-        let status = HomeTunnelStatus {
-            revision: intent.status.as_ref().map_or(1, |previous| {
-                previous
-                    .revision
-                    .checked_add(1)
-                    .expect("Home status revision")
-            }),
-            state,
-            network,
-        };
-        intent.status = Some(status.clone());
-        (status, true)
+        let Intent { wanted, carrier } = &mut *intent;
+        wanted.sample_status(
+            || {
+                broker
+                    .mullvad_carrier_changes()
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(MullvadCarrierAdmission::current)
+            },
+            || carrier.as_ref().map(C::state),
+        )
     }
 
     pub(crate) fn pin_dns(
