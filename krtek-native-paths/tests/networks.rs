@@ -133,6 +133,43 @@ fn the_better_cable_is_selected_and_a_tunnel_never() {
     });
 }
 
+/// As on a computer with virtual machines: the addresses are on the bridge, and the cable is one of
+/// its ports.
+#[test]
+#[ignore = "needs root"]
+fn a_bridge_is_a_network_while_a_cable_is_plugged_into_it() {
+    in_namespace(async |mut networks| {
+        sh("ip link add br0 type bridge; ip link set br0 up
+            ip link add vm-a type veth peer name vm-b; ip link set vm-a master br0 up
+            ip link set vm-b up; ip addr add 192.168.1.100/24 dev br0
+            ip route add default via 192.168.1.1 dev br0
+            ip link add lan-a type veth peer name lan-b; ip link set lan-a up; ip link set lan-b up
+            ip link add link lan-a name lan type vlan id 5");
+        let bridge = number_of("br0");
+        // Another one shows that it was looked at.
+        let other = plug_in("other", "192.168.2.100", "192.168.2.1", 600);
+        let has_other = |networks: &Networks| networks.get(other).is_some();
+        let found = until(&mut networks, "the other cable", has_other).await;
+        assert_eq!(found.get(bridge), None, "only a virtual machine is on it");
+        assert_eq!(found.selected, None);
+
+        sh("ip link set lan master br0 up");
+        let found = until(&mut networks, "a cable in the bridge", selects(bridge)).await;
+        let network = found.get(bridge).unwrap();
+        assert_eq!(network.transport, Transport::Cable);
+        assert_eq!(network.addresses[0], "192.168.1.100/24".parse().unwrap());
+        assert_eq!(found.list.len(), 2, "the port is only a part of it");
+
+        // The virtual machine keeps the bridge itself up.
+        sh("ip link set lan-b down");
+        let is_gone = |networks: &Networks| networks.get(bridge).is_none();
+        let found = until(&mut networks, "unplugged", is_gone).await;
+        assert_eq!(found.selected, None);
+        sh("ip link set lan-b up");
+        until(&mut networks, "plugged in again", selects(bridge)).await;
+    });
+}
+
 #[test]
 #[ignore = "needs root"]
 fn an_interface_made_again_under_the_same_name_is_another_network() {
