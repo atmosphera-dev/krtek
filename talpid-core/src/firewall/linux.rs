@@ -290,6 +290,8 @@ struct PolicyBatch<'a> {
     prerouting_chain: Chain<'a>,
     mangle_chain: Chain<'a>,
     nat_chain: Chain<'a>,
+    /// Who may ask DNS servers. `None`: everybody, as upstream.
+    dns_marks: Option<Vec<u32>>,
 }
 
 impl<'a> PolicyBatch<'a> {
@@ -343,6 +345,7 @@ impl<'a> PolicyBatch<'a> {
             prerouting_chain,
             mangle_chain,
             nat_chain,
+            dns_marks: None,
         }
     }
 
@@ -427,6 +430,7 @@ impl<'a> PolicyBatch<'a> {
                     &tunnel.interface,
                     TransportProtocol::Udp,
                     *server,
+                    None,
                 )?;
                 self.batch.add(&allow_rule, nftnl::MsgType::Add);
                 let allow_rule = allow_tunnel_dns_rule(
@@ -434,6 +438,7 @@ impl<'a> PolicyBatch<'a> {
                     &tunnel.interface,
                     TransportProtocol::Tcp,
                     *server,
+                    None,
                 )?;
                 self.batch.add(&allow_rule, nftnl::MsgType::Add);
             }
@@ -835,8 +840,9 @@ impl<'a> PolicyBatch<'a> {
         protocol: TransportProtocol,
         host: IpAddr,
     ) -> Result<()> {
-        for chain in &[&self.out_chain, &self.forward_chain] {
-            let allow_rule = allow_tunnel_dns_rule(chain, interface, protocol, host)?;
+        let chains = [&self.out_chain, &self.forward_chain].map(|chain| (chain, Direction::Out));
+        for (chain, _, sender) in openings::with_senders(chains, &self.dns_marks) {
+            let allow_rule = allow_tunnel_dns_rule(chain, interface, protocol, host, sender)?;
             self.batch.add(&allow_rule, nftnl::MsgType::Add);
         }
         Ok(())
@@ -855,8 +861,9 @@ impl<'a> PolicyBatch<'a> {
             (&self.forward_chain, Direction::In),
         ];
 
-        for (chain, direction) in &chains {
+        for (chain, direction, sender) in &openings::with_senders(chains, &self.dns_marks) {
             let mut allow_rule = Rule::new(chain);
+            openings::check_sender(&mut allow_rule, *sender);
             let addr = match (host, direction) {
                 (IpAddr::V4(_), Direction::Out) => nft_expr!(payload ipv4 daddr),
                 (IpAddr::V6(_), Direction::Out) => nft_expr!(payload ipv6 daddr),
@@ -1025,8 +1032,10 @@ fn allow_tunnel_dns_rule<'a>(
     iface: &str,
     protocol: TransportProtocol,
     host: IpAddr,
+    sender: Option<u32>,
 ) -> Result<Rule<'a>> {
     let mut rule = Rule::new(chain);
+    openings::check_sender(&mut rule, sender);
     check_iface(&mut rule, Direction::Out, iface)?;
     check_port(&mut rule, protocol, End::Dst, 53);
 

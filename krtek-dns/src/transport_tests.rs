@@ -523,7 +523,7 @@ async fn hickory_update_and_transfer_operations_do_not_open_sockets() {
 
 #[tokio::test]
 async fn hickory_all_normal_types_reach_the_requesting_transport_intact() {
-    use super::super::fixture;
+    use crate::fixture;
     for protocol in [Protocol::Udp, Protocol::Tcp] {
         for kind in [
             RecordType::A,

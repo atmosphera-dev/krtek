@@ -5,9 +5,8 @@
 //! caller retains that authority through final emission; transport completion is
 //! not permission to write a reply into a successor capture.
 
-#[cfg(any(target_os = "android", test))]
-use std::future::Future;
 use std::{
+    future::Future,
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     time::Duration,
@@ -27,16 +26,16 @@ use hickory_proto::{
 
 /// DNS-over-TCP's two-byte frame length is the largest complete DNS message.
 /// A full UDP datagram fits too, independently of EDNS and capture MTU.
-pub(super) const MAX_MESSAGE_BYTES: usize = u16::MAX as usize;
+pub const MAX_MESSAGE_BYTES: usize = u16::MAX as usize;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Protocol {
+pub enum Protocol {
     Udp,
     Tcp,
 }
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum ExchangeError {
+pub enum ExchangeError {
     #[error("DNS transport failed")]
     Transport(#[from] hickory_net::NetError),
     #[error("DNS I/O failed")]
@@ -55,7 +54,7 @@ pub(crate) enum ExchangeError {
 ///
 /// All message sections and request options pass through Hickory's message
 /// transport, not its high-level resolver. TCP framing is owned by Hickory.
-pub(super) async fn exchange<P: RuntimeProvider>(
+pub async fn exchange<P: RuntimeProvider>(
     provider: P,
     resolver: SocketAddr,
     protocol: Protocol,
@@ -66,8 +65,7 @@ pub(super) async fn exchange<P: RuntimeProvider>(
     restore_client_id(reply, client_id)
 }
 
-#[cfg(any(target_os = "android", test))]
-pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Result<R>>>(
+pub async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Result<R>>>(
     mut message: Message,
     udp_payload_limit: u16,
     send: impl FnOnce(Vec<u8>) -> F,
@@ -85,11 +83,10 @@ pub(super) async fn exchange_home_udp<R: AsRef<[u8]>, F: Future<Output = io::Res
     )
 }
 
-#[cfg(any(target_os = "android", test))]
-pub(crate) async fn exchange_home_tcp<S>(
+pub async fn exchange_home_tcp<S>(
     message: Message,
     resolver: SocketAddr,
-    connect: impl std::future::Future<Output = io::Result<S>>,
+    connect: impl Future<Output = io::Result<S>>,
 ) -> Result<DnsResponse, ExchangeError>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Sync + Unpin + 'static,
@@ -133,7 +130,7 @@ fn home_request(message: Message) -> Result<(Message, u16, Vec<u8>), ExchangeErr
 
 /// Ordinary forwarding preserves the complete original wire message, including
 /// its ID and compression. No retry, alternate upstream or TC fallback.
-pub(crate) async fn exchange_bytes<P: RuntimeProvider>(
+pub async fn exchange_bytes<P: RuntimeProvider>(
     provider: P,
     resolver: SocketAddr,
     protocol: Protocol,
@@ -147,7 +144,7 @@ pub(crate) async fn exchange_bytes<P: RuntimeProvider>(
     .await?
 }
 
-pub(super) async fn exchange_wire<P: RuntimeProvider>(
+pub async fn exchange_wire<P: RuntimeProvider>(
     provider: P,
     resolver: SocketAddr,
     protocol: Protocol,
@@ -196,7 +193,7 @@ pub(super) async fn exchange_wire<P: RuntimeProvider>(
 
 /// Decode exactly one complete library message; Hickory's convenience
 /// `Message::from_vec` permits trailing bytes and is insufficient here.
-pub(crate) fn decode_message(bytes: &[u8]) -> Result<Message, ExchangeError> {
+pub fn decode_message(bytes: &[u8]) -> Result<Message, ExchangeError> {
     if bytes.len() > MAX_MESSAGE_BYTES {
         return Err(ExchangeError::Malformed);
     }
@@ -227,10 +224,7 @@ fn minimum_section_bytes(counts: HeaderCounts) -> usize {
     usize::from(counts.queries) * MIN_QUESTION_BYTES + records * MIN_RECORD_BYTES
 }
 
-pub(crate) fn validate_reply(
-    bytes: Vec<u8>,
-    request: &Message,
-) -> Result<DnsResponse, ExchangeError> {
+pub fn validate_reply(bytes: Vec<u8>, request: &Message) -> Result<DnsResponse, ExchangeError> {
     let response = decode_message(&bytes)?;
     if response.metadata.message_type != MessageType::Response
         || response.metadata.id != request.metadata.id
