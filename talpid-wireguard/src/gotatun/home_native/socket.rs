@@ -109,15 +109,12 @@ pub(super) struct InsideMullvad {
 }
 
 impl InsideMullvad {
-    async fn ask(&self, resolver: SocketAddr, query: &[u8]) -> io::Result<Vec<u8>> {
-        let host = resolver.ip().to_string();
-        let prepared = prepare(
-            &self.socket,
-            self.permission.network(),
-            &host,
-            resolver.port(),
-        )?;
-        let socket = UdpSocket::from_std(prepared.socket)?;
+    async fn ask(
+        &self,
+        socket: &UdpSocket,
+        resolver: SocketAddr,
+        query: &[u8],
+    ) -> io::Result<Vec<u8>> {
         // The kernel then drops answers from anyone else.
         socket.connect(resolver).await?;
         socket.writable().await?;
@@ -145,6 +142,11 @@ impl MullvadResolver for InsideMullvad {
     }
 
     async fn exchange(&self, resolver: SocketAddr, query: Vec<u8>) -> io::Result<Option<Vec<u8>>> {
-        Ok(self.ask(resolver, &query).await.ok())
+        // Without a socket inside Mullvad's tunnel, another server would not help either.
+        let host = resolver.ip().to_string();
+        let port = resolver.port();
+        let prepared = prepare(&self.socket, self.permission.network(), &host, port)?;
+        let socket = UdpSocket::from_std(prepared.socket)?;
+        Ok(self.ask(&socket, resolver, &query).await.ok())
     }
 }

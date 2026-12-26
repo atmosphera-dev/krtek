@@ -57,8 +57,12 @@ mod linux {
                 .ok_or_else(|| format!("{name} is missing").into())
         }
 
-        fn number<T: std::str::FromStr>(&self, name: &str) -> Option<T> {
-            self.0.get(name)?.parse().ok()
+        fn number<T: std::str::FromStr>(&self, name: &str) -> Result<Option<T>> {
+            let Some(value) = self.0.get(name) else {
+                return Ok(None);
+            };
+            let number = value.parse().map_err(|_| format!("{name} is no number"))?;
+            Ok(Some(number))
         }
 
         fn config(&self) -> Result<HomeRoamingConfig> {
@@ -71,9 +75,9 @@ mod linux {
                     .map_err(|_| "bad peer key")?,
                 psk: None,
                 allowed_ips: vec!["0.0.0.0/0".parse()?, "::/0".parse()?],
-                keepalive: self.number("KEEPALIVE"),
+                keepalive: self.number("KEEPALIVE")?,
                 assigned: sources(self.get("ADDRESSES")?)?,
-                configured_mtu: self.number("MTU"),
+                configured_mtu: self.number("MTU")?,
                 route_through_mullvad: self.0.contains_key("NESTED"),
                 amnezia: None,
             })
@@ -82,8 +86,8 @@ mod linux {
         fn names(&self) -> Result<NativeNames> {
             Ok(NativeNames {
                 interface: self.get("INTERFACE")?.to_owned(),
-                direct_mark: self.number("DIRECT_MARK").unwrap_or(0),
-                nested_mark: self.number("NESTED_MARK").unwrap_or(0),
+                direct_mark: self.number("DIRECT_MARK")?.unwrap_or(0),
+                nested_mark: self.number("NESTED_MARK")?.unwrap_or(0),
             })
         }
     }
