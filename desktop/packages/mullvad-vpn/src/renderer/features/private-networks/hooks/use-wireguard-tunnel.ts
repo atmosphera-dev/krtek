@@ -15,6 +15,7 @@ import {
 } from '../utils/texts';
 import { useLocalNetworkAccess } from './use-local-network-access';
 import { useNow } from './use-now';
+import { useObservesNetworks } from './use-observes-networks';
 import { usePolicyChange } from './use-policy-change';
 
 /** The WireGuard rows of the main window and of Settings, and the WireGuard page. */
@@ -22,6 +23,7 @@ export function useWireGuardTunnel() {
   const { privateNetworks } = useAppContext();
   const { condition, conditionText, policy } = useLocalNetworkAccess();
   const status = useSelector((state) => state.privateNetworks.wireGuardStatus);
+  const observesNetworks = useObservesNetworks();
   const support = useSelector((state) => state.privateNetworks.support);
   const { saving, problem, save, clearProblem } = usePolicyChange();
   const [deleting, setDeleting] = useState(false);
@@ -71,7 +73,7 @@ export function useWireGuardTunnel() {
     /** Missing means that a tunnel can be added, once `condition` is no longer `loading`. */
     tunnel,
     status,
-    statusText: tunnel && wireGuardStatusText(tunnel, status, now),
+    statusText: tunnel && wireGuardStatusText(tunnel, status, now, observesNetworks),
     /** Some of the ranges are only blocked, whatever the tunnel does. */
     blockedRangesText: tunnel && blockedRangesText(tunnel),
     conditionsRow: tunnel && conditionsRow(tunnel, status),

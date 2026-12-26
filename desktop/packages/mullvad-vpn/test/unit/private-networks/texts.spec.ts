@@ -91,6 +91,14 @@ describe('WireGuard texts', () => {
     );
   });
 
+  it('should say why it waits when the daemon knows no networks', () => {
+    const waiting = status({ type: 'waiting-for-network' });
+    expect(wireGuardStatusText(tunnel, waiting, 0)).toBe('Waiting for network');
+    expect(wireGuardStatusText(tunnel, waiting, 0, false)).toBe(
+      'Waiting. Conditions are not available yet.',
+    );
+  });
+
   it('should name the ranges that are only blocked', () => {
     const peerAllowedIps = ['192.168.0.0/16'];
     const text = (routedPrefixes: string[]) =>

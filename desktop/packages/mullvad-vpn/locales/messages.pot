@@ -4403,6 +4403,10 @@ msgid "Waiting for network"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Waiting. Conditions are not available yet."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Wi-Fi"
 msgstr ""
 
