@@ -35,6 +35,10 @@ use super::to_gotatun_peer;
 
 mod amnezia;
 mod nested;
+#[cfg(any(target_os = "android", test))]
+pub(super) mod patience;
+#[cfg(any(target_os = "android", test))]
+pub(super) mod requests;
 mod wire;
 
 /// Runtime Home settings and secret material, before selecting a network.

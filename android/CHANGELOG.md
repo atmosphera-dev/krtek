@@ -29,6 +29,14 @@ Line wrap the file at 100 chars.                                              Th
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
 
+### Changed
+- Ask your WireGuard server for a first handshake as soon as you turn the tunnel on, and every
+  15 minutes when nothing else uses it.
+
+### Fixed
+- Stop saying that WireGuard is connected when its server no longer answers, and connect again by
+  itself when the server is back.
+
 
 ## [android/0.1.1] - 2026-12-26
 ### Added

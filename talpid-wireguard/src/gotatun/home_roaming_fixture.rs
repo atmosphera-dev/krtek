@@ -790,7 +790,7 @@ async fn home_tunnel_delete_revokes_running_attempt_and_joins_carrier() {
 }
 
 #[tokio::test]
-async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() {
+async fn home_tunnel_roaming_asks_for_a_handshake_by_itself() {
     for keepalive in [None, Some(1)] {
         let first = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let port = first.local_addr().unwrap().port();
@@ -799,7 +799,7 @@ async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() 
             .unwrap();
         let Fixture {
             broker,
-            capture,
+            capture: _capture,
             _request,
             ..
         } = attachment().await;
@@ -823,15 +823,6 @@ async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() 
             step(&mut steps, Step::Resolve(token)).await;
             step(&mut steps, Step::Prepare(token)).await;
             started(&owner).await;
-            if keepalive.is_none() {
-                assert!(
-                    tokio::time::timeout(Duration::from_millis(400), peer.recv_from(&mut frame))
-                        .await
-                        .is_err()
-                );
-                let request = packet(&config, false, 17, b"demand", false, false);
-                capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
-            }
             let (size, _) = tokio::time::timeout(TIMEOUT, peer.recv_from(&mut frame))
                 .await
                 .unwrap()

@@ -7,11 +7,12 @@ use std::{
 };
 
 use gotatun::{
-    device::{Device, DeviceBuilder},
+    device::{Device, DeviceBuilder, Peer},
+    noise::TimerParams,
     packet::{Ip, Packet, PacketBufPool},
     tun::{IpRecv, IpSend, MtuWatcher},
     udp::UdpTransportFactory,
-    x25519::StaticSecret,
+    x25519::{PublicKey, StaticSecret},
 };
 use talpid_netstack::{
     address_translation::{Direction, TargetConfig, TargetPacketPath},
@@ -30,6 +31,7 @@ use talpid_tunnel::packet_attachment::{
 };
 use talpid_types::{
     home_network::HomeNetwork,
+    net::wireguard::PeerConfig,
     relay_flow::{RelayAttempt, RelayBufferAllocator, RelayFlowError, RelayPacket},
 };
 use zerocopy::IntoBytes;
@@ -69,6 +71,13 @@ pub struct HomeDevice<Udp: UdpTransportFactory> {
     device: Device<(Udp, HomeSend, SourceFilter<HomeReceive>)>,
     dns: Option<HomeUdpEndpoint>,
     stack: Option<SmoltcpNetworkGuard>,
+    server: Server,
+}
+
+/// What the engine needs to begin anew with the same server.
+struct Server {
+    peer: PeerConfig,
+    timer_params: Option<TimerParams>,
 }
 
 struct HomeTransport {
@@ -228,10 +237,10 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
                 Err(_) => log::warn!("Home DNS stack storage unavailable"),
             }
         }
-        let peer = home_peer(&peer, keepalive, timer_params);
+        let server = Server { peer, timer_params };
         let device = DeviceBuilder::new()
             .with_private_key(StaticSecret::from(private_key.to_bytes()))
-            .with_peer(peer)
+            .with_peer(server.with_keepalive(keepalive))
             .with_udp(udp(control.clone()))
             .with_ip_pair(
                 HomeSend {
@@ -281,7 +290,39 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
             device,
             dns,
             stack,
+            server,
         })
+    }
+
+    /// Begin anew with the server. With a keepalive the engine asks it for a handshake now,
+    /// without one only when an app sends something.
+    async fn restart_server(&self, keepalive: Option<u16>) {
+        let key = PublicKey::from(*self.server.peer.public_key.as_bytes());
+        let restarted = self
+            .device
+            .write(async |device| {
+                device.remove_peer(&key).await;
+                device.add_peer(self.server.with_keepalive(keepalive))
+            })
+            .await;
+        if !restarted.unwrap_or(false) {
+            log::warn!("The WireGuard server could not be asked again");
+        }
+    }
+
+    async fn set_keepalive(&self, keepalive: Option<u16>) {
+        let key = PublicKey::from(*self.server.peer.public_key.as_bytes());
+        let changed = self
+            .device
+            .write(async |device| {
+                device
+                    .modify_peer(&key, |server| server.set_keepalive(keepalive))
+                    .await
+            })
+            .await;
+        if !changed.unwrap_or(false) {
+            log::warn!("The WireGuard tunnel keeps sending keepalives");
+        }
     }
 
     /// Return the capability for this exact attachment attempt.
@@ -318,6 +359,12 @@ impl<Udp: UdpTransportFactory> HomeDevice<Udp> {
 async fn stop_stack(stack: &mut Option<SmoltcpNetworkGuard>) {
     if let Some(stack) = stack {
         stack.stop().await;
+    }
+}
+
+impl Server {
+    fn with_keepalive(&self, keepalive: Option<u16>) -> Peer {
+        home_peer(&self.peer, keepalive, self.timer_params.clone())
     }
 }
 

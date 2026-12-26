@@ -21,7 +21,13 @@ use super::{
 };
 pub(in crate::gotatun) use crate::gotatun::home_carrier::Platform;
 pub use crate::gotatun::home_carrier::{Amnezia, HomeCarrierStatus, HomeRoamingConfig};
-use crate::gotatun::home_carrier::{HandshakeClock, MullvadResolver, prepare, resolve_endpoint};
+use crate::gotatun::home_carrier::{
+    HandshakeClock, MullvadResolver,
+    patience::{Patience, Step, has_keepalive, keepalive_until_answered},
+    prepare,
+    requests::{NotesRequests, Requests, is_silent},
+    resolve_endpoint,
+};
 
 #[cfg(target_os = "android")]
 mod android;
@@ -297,6 +303,24 @@ impl NetworkChanges {
     }
 }
 
+type RoamingDevice = HomeDevice<NotesRequests<WireUdp>>;
+
+/// A device, and how long the server has not answered it.
+struct Connection {
+    device: RoamingDevice,
+    requests: Requests,
+}
+
+/// Why a connection has ended.
+enum End {
+    /// The inputs changed, or `false`: there will be no more.
+    Inputs(bool),
+    /// Neither the inputs nor the profile are to blame, so try the same again.
+    StartOver,
+    /// The device or its attachment is gone. Only other inputs can help.
+    Device { failed: bool },
+}
+
 impl<P: Platform> Worker<P> {
     fn publish_observation(&self, state: Option<CarrierObservation>) {
         self.observe.send_replace(state.map(|state| Observation {
@@ -308,12 +332,14 @@ impl<P: Platform> Worker<P> {
     }
 
     async fn run(mut self) {
+        let mut unanswered = 0;
         while !*self.stopping.borrow() {
             let admission = self.capture.borrow_and_update().clone();
             let selected = self.network.selected();
             self.status_changed.notify_one();
-            let mut device = if let (Some(admission), Some(network)) = (admission, selected) {
-                let device = match network {
+            let mut patience = Patience::after(unanswered);
+            let mut connection = if let (Some(admission), Some(network)) = (admission, selected) {
+                let connection = match network {
                     Network::Direct(network) => self.build(admission, network).await,
                     Network::Mullvad(carrier) => {
                         let mut stopping = self.stopping.clone();
@@ -322,6 +348,7 @@ impl<P: Platform> Worker<P> {
                         let resolver = InsideMullvad(&self.broker, &carrier);
                         let endpoint = tokio::select! { biased;
                             change = inputs_changed(&mut stopping, &mut capture, &mut network) => {
+                                unanswered = 0;
                                 if change { continue; }
                                 break;
                             }
@@ -333,34 +360,53 @@ impl<P: Platform> Worker<P> {
                         }
                     }
                 };
-                if device.is_none() {
+                if connection.is_none() {
+                    patience = Patience::without_connection(unanswered);
                     self.publish_observation(Some(CarrierObservation::Failed));
                 }
-                device
+                Some(connection)
             } else {
                 None
             };
             self.publish
-                .send_replace(device.as_ref().map(|device| Attached {
-                    attempt: device.attempt(),
-                    dns: device.dns(),
-                }));
-            let (next, failed) = self.observe_until_change(&mut device).await;
-            if let Some(device) = &device {
-                device.revoke();
+                .send_replace(
+                    connection
+                        .iter()
+                        .flatten()
+                        .next()
+                        .map(|connection| Attached {
+                            attempt: connection.device.attempt(),
+                            dns: connection.device.dns(),
+                        }),
+                );
+            let end = match &mut connection {
+                Some(connection) => self.observe(connection, &mut patience).await,
+                None => End::Inputs(self.inputs_changed().await),
+            };
+            let connection = connection.flatten();
+            if let Some(connection) = &connection {
+                connection.device.revoke();
             }
             self.publish.send_replace(None);
+            let failed = match end {
+                End::Device { failed } => failed,
+                End::StartOver => connection.is_none(),
+                End::Inputs(_) => false,
+            };
             self.publish_observation(failed.then_some(CarrierObservation::Failed));
-            if let Some(device) = device {
-                device.stop().await;
+            if let Some(connection) = connection {
+                connection.device.stop().await;
             }
-            let changed = match next {
-                Some(changed) => changed,
+            unanswered = 0;
+            let changed = match end {
+                End::Inputs(changed) => changed,
+                End::StartOver => {
+                    unanswered = patience.unanswered();
+                    true
+                }
                 // Exact attempt retirement wakes us even when the Ordinary
                 // snapshot hasn't changed. Never retry on the same inputs.
-                None => {
-                    inputs_changed(&mut self.stopping, &mut self.capture, &mut self.network).await
-                }
+                End::Device { .. } => self.inputs_changed().await,
             };
             if !changed {
                 break;
@@ -368,37 +414,81 @@ impl<P: Platform> Worker<P> {
         }
     }
 
-    async fn observe_until_change(
+    async fn inputs_changed(&mut self) -> bool {
+        inputs_changed(&mut self.stopping, &mut self.capture, &mut self.network).await
+    }
+
+    /// Watch a connection, or wait to try again if there is none.
+    async fn observe(
         &mut self,
-        device: &mut Option<HomeDevice<WireUdp>>,
-    ) -> (Option<bool>, bool) {
+        connection: &mut Option<Connection>,
+        patience: &mut Patience,
+    ) -> End {
+        let own_keepalive = self.config.keepalive;
+        let clock = Requests::new();
         let mut handshakes = HandshakeClock::start();
+        let mut silent = false;
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {
                 biased;
-                change = inputs_changed(&mut self.stopping, &mut self.capture, &mut self.network) => return (Some(change), false),
-                failed = wait_for_device(device) => return (None, failed),
-                _ = tick.tick(), if device.is_some() => {}
+                change = self.inputs_changed() => return End::Inputs(change),
+                failed = wait_for_device(connection) => return End::Device { failed },
+                _ = tick.tick() => {}
             }
-            if let Some(device) = device.as_ref()
-                && let Some(seconds) = handshakes.sample(&device.device).await
+            let Some(Connection { device, requests }) = connection else {
+                if patience.step(clock.now(), None) == Step::StartOver {
+                    return End::StartOver;
+                }
+                continue;
+            };
+            if let Some(seconds) = handshakes.sample(&device.device).await
                 && device.control.0.current()
             {
+                requests.answered();
+                patience.answered(requests.now());
+                silent = false;
+                if !has_keepalive(own_keepalive) {
+                    device.set_keepalive(None).await;
+                }
                 self.publish_observation(Some(CarrierObservation::Connected(
                     device.attempt(),
                     seconds,
                 )));
             }
+            let now = requests.now();
+            let waiting = requests.waiting(now);
+            if is_silent(waiting) && !silent {
+                silent = true;
+                log::info!("The WireGuard server does not answer");
+                self.publish_observation(None);
+            }
+            match patience.step(now, waiting) {
+                Step::Wait => {}
+                Step::Ask => {
+                    device
+                        .restart_server(keepalive_until_answered(own_keepalive))
+                        .await;
+                }
+                Step::BeQuiet => device.restart_server(None).await,
+                Step::StartOver => return End::StartOver,
+            }
         }
+    }
+
+    /// The server is asked at once, so that the status does not wait for an app's traffic.
+    fn resolved(&self, endpoint: SocketAddr, assigned: RelaySources, mtu: u16) -> HomeDeviceConfig {
+        let mut config = self.config.resolved(endpoint, assigned, mtu);
+        config.keepalive = keepalive_until_answered(config.keepalive);
+        config
     }
 
     async fn build(
         &self,
         admission: HomeCaptureAdmission,
         network: Arc<HomeNetwork>,
-    ) -> Option<HomeDevice<WireUdp>> {
+    ) -> Option<Connection> {
         let codec = self.config.codec().ok()?;
         let platform = self.platform.clone();
         let host = self.config.endpoint_host.clone();
@@ -413,7 +503,8 @@ impl<P: Platform> Worker<P> {
                 .ok()?;
         let socket = tokio::net::UdpSocket::from_std(prepared.socket).ok()?;
         let (mtu, assigned) = self.config.direct_limits(prepared.endpoint.is_ipv6())?;
-        let config = self.config.resolved(prepared.endpoint, assigned, mtu);
+        let config = self.resolved(prepared.endpoint, assigned, mtu);
+        let requests = Requests::new();
         let transport =
             network.with_current(|| self.owner.acquire(&self.broker, admission, &config))??;
         HomeDevice::start_inner(
@@ -422,10 +513,14 @@ impl<P: Platform> Worker<P> {
             config,
             Activation::Home(&network),
             self.dns.as_ref(),
-            |attempt| WireUdp::new(PreparedUdp::new(socket, attempt), codec),
+            |attempt| NotesRequests {
+                inner: WireUdp::new(PreparedUdp::new(socket, attempt), codec),
+                requests: requests.clone(),
+            },
         )
         .await
         .ok()
+        .map(|device| Connection { device, requests })
     }
 
     async fn build_nested(
@@ -433,11 +528,12 @@ impl<P: Platform> Worker<P> {
         admission: HomeCaptureAdmission,
         carrier: &MullvadCarrierAdmission,
         address: IpAddr,
-    ) -> Option<HomeDevice<WireUdp>> {
+    ) -> Option<Connection> {
         let codec = self.config.codec().ok()?;
         let endpoint = SocketAddr::new(address, self.config.endpoint_port);
         let (mtu, assigned) = self.config.nested_limits(carrier.mtu, address.is_ipv6())?;
-        let config = self.config.resolved(endpoint, assigned, mtu);
+        let config = self.resolved(endpoint, assigned, mtu);
+        let requests = Requests::new();
         let transport = self.owner.acquire(&self.broker, admission, &config)?;
         let socket = self
             .broker
@@ -449,10 +545,14 @@ impl<P: Platform> Worker<P> {
             config,
             Activation::Mullvad(carrier),
             self.dns.as_ref(),
-            |attempt| WireUdp::new(PreparedUdp::inside_mullvad(socket, attempt), codec),
+            |attempt| NotesRequests {
+                inner: WireUdp::new(PreparedUdp::inside_mullvad(socket, attempt), codec),
+                requests: requests.clone(),
+            },
         )
         .await
         .ok()
+        .map(|device| Connection { device, requests })
     }
 }
 
@@ -493,9 +593,9 @@ async fn inputs_changed(
     }
 }
 
-async fn wait_for_device(device: &mut Option<HomeDevice<WireUdp>>) -> bool {
-    match device {
-        Some(device) => tokio::select! {
+async fn wait_for_device(connection: &mut Option<Connection>) -> bool {
+    match connection {
+        Some(Connection { device, .. }) => tokio::select! {
             biased;
             _ = device.control.0.cancelled() => false,
             _ = device.device.wait() => true,
