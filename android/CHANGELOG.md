@@ -26,6 +26,7 @@ Line wrap the file at 100 chars.                                              Th
 - Import AmneziaWG setups, versions 1.0 to 3.1, as your WireGuard connection. Scan a QR code, open
   a file, or paste the text.
 - Import `vpn://` links that Amnezia makes for AmneziaWG and WireGuard connections.
+- Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
 
 

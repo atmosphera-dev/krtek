@@ -160,6 +160,7 @@ class LocalNetworkSharingScreenTest {
                                 emptyList(),
                                 emptyList(),
                             ),
+                        amneziaWg = true,
                         ignored =
                             listOf(HomeImportPreview.IgnoredDirective("Interface", "PostUp", 1)),
                     ),
@@ -811,7 +812,8 @@ class LocalNetworkSharingScreenTest {
                     listOf("192.168.1.1"),
                     emptyList(),
                 ),
-                emptyList(),
+                amneziaWg = false,
+                ignored = emptyList(),
             )
         val policy = LocalNetworkAccess(supportsSplitDnsPathModes = true)
         initScreen(

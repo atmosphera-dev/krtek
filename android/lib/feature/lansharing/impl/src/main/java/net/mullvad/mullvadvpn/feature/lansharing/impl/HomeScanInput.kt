@@ -2,9 +2,12 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -47,7 +53,28 @@ internal fun HomeScanInput(
 ) {
     SecureScreenWhileInView()
     var cameraFailed by remember { mutableStateOf(false) }
-    val failure = editor.failure
+    HomeScanContent(
+        text = scanText(editor, cameraFailed),
+        scanning = editor.canScan && !cameraFailed,
+        onClose = onClose,
+        modifier = modifier,
+    ) { pictureModifier ->
+        HomeScanCamera(
+            modifier = pictureModifier.accessibilityDataSensitive().testTag("home_tunnel_camera"),
+            onDecoded = { onAction(HomeTunnelAction.ScannedCode(editor.requestId, it)) },
+            onUnavailable = { cameraFailed = true },
+        )
+    }
+}
+
+@Composable
+internal fun HomeScanContent(
+    text: String,
+    scanning: Boolean,
+    onClose: () -> Unit,
+    modifier: Modifier,
+    picture: @Composable (Modifier) -> Unit,
+) {
     Column(
         modifier = modifier.fillMaxWidth().padding(Dimens.sideMarginNew),
         verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
@@ -56,30 +83,43 @@ internal fun HomeScanInput(
             stringResource(R.string.home_tunnel_scan),
             style = MaterialTheme.typography.titleMedium,
         )
-        val bodyStyle = MaterialTheme.typography.bodyMedium
-        when {
-            editor.previewLoading ->
-                ScreenDescription(stringResource(R.string.home_tunnel_reading), style = bodyStyle)
-            failure != null -> ScreenDescription(failure.text(), style = bodyStyle)
-            cameraFailed ->
-                ScreenDescription(
-                    stringResource(R.string.home_tunnel_camera_unavailable),
-                    style = bodyStyle,
-                )
-            else -> {
-                ScreenDescription(stringResource(R.string.home_tunnel_scan_help), style = bodyStyle)
-                HomeScanCamera(
-                    modifier = Modifier.weight(1f).fillMaxWidth().accessibilityDataSensitive(),
-                    onDecoded = { onAction(HomeTunnelAction.PreviewText(editor.requestId, it)) },
-                    onUnavailable = { cameraFailed = true },
-                )
-            }
-        }
+        ScreenDescription(
+            text,
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyMedium,
+            // Keeps the picture in place when a longer text comes.
+            minLines = if (scanning) 2 else 1,
+        )
+        if (scanning) picture(Modifier.weight(1f).fillMaxWidth())
         PrimaryTextButton(
             modifier = Modifier.align(Alignment.CenterHorizontally).testTag("home_tunnel_cancel"),
             text = stringResource(android.R.string.cancel),
             onClick = onClose,
         )
+    }
+}
+
+@Composable
+private fun scanText(editor: HomeTunnelEditor.Import, cameraFailed: Boolean): String {
+    val failure = editor.failure
+    val scan = editor.scan
+    return when {
+        failure != null -> failure.text()
+        scan != null -> stringResource(scanMessage(editor, cameraFailed), scan.read, scan.total)
+        else -> stringResource(scanMessage(editor, cameraFailed))
+    }
+}
+
+/** What the page says as long as nothing failed to import. */
+internal fun scanMessage(editor: HomeTunnelEditor.Import, cameraFailed: Boolean): Int {
+    val scan = editor.scan
+    return when {
+        editor.previewLoading && scan != null -> R.string.home_tunnel_scan_complete
+        editor.previewLoading -> R.string.home_tunnel_reading
+        cameraFailed -> R.string.home_tunnel_camera_unavailable
+        scan == null -> R.string.home_tunnel_scan_help
+        scan.differentLink -> R.string.home_tunnel_scan_different
+        else -> R.string.home_tunnel_scan_next
     }
 }
 
@@ -109,6 +149,28 @@ private fun HomeScanCamera(
     }
 }
 
+/** Amnezia's codes are dense, so they need more pixels than the camera would choose. */
+private fun analysisResolution(): ResolutionSelector =
+    ResolutionSelector.Builder()
+        .setResolutionStrategy(
+            ResolutionStrategy(
+                Size(ANALYSIS_WIDTH, ANALYSIS_HEIGHT),
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+            )
+        )
+        .setResolutionFilter { sizes, _ -> largeEnoughFirst(sizes) }
+        .build()
+
+/** The camera sorts sizes by shape first. This moves those that are large enough to the front. */
+internal fun largeEnoughFirst(sizes: List<Size>): List<Size> {
+    val (large, small) =
+        sizes.partition { it.width >= ANALYSIS_WIDTH && it.height >= ANALYSIS_HEIGHT }
+    return large + small
+}
+
+private const val ANALYSIS_WIDTH = 1280
+private const val ANALYSIS_HEIGHT = 720
+
 /** Camera binding and delivery run on main; only the worker reads the borrowed image. */
 private class HomeScanCameraSession(
     private val view: PreviewView,
@@ -120,6 +182,7 @@ private class HomeScanCameraSession(
     private val analysis =
         ImageAnalysis.Builder()
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setResolutionSelector(analysisResolution())
             .build()
     private val worker = Executors.newSingleThreadExecutor()
     private val delivery = Handler(Looper.getMainLooper())
@@ -169,17 +232,14 @@ private class HomeScanCameraSession(
         )
     }
 
+    /** Reading goes on after a delivery, until the owner of this session closes it. */
     private fun deliver(text: String) {
         pending.set(true)
         delivery.post {
-            when {
-                closed -> Unit
-                owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) -> {
-                    analysis.clearAnalyzer()
-                    onDecoded(text)
-                }
-                else -> pending.set(false)
+            if (!closed && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                onDecoded(text)
             }
+            pending.set(false)
         }
     }
 

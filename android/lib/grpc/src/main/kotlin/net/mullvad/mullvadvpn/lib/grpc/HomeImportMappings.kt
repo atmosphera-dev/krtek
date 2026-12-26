@@ -95,6 +95,7 @@ internal fun WireHomeImportPreview.toHomeImportPreview() =
                 persistent_keepalive,
             ),
         network = HomeImportPreview.Network(addresses, mtu, dns_servers, dns_search),
+        amneziaWg = amnezia_wg,
         ignored = ignored.map { HomeImportPreview.IgnoredDirective(it.section, it.key, it.line) },
     )
 

@@ -165,6 +165,19 @@ class HomeImportGrpcTest {
     }
 
     @Test
+    fun `ensure the preview names the protocol of the tunnel`() {
+        for (amneziaWg in listOf(true, false)) {
+            val wire =
+                WireHomeImportPreview(
+                    draft = HomeImportDraft("draft").toWireDraft(),
+                    amnezia_wg = amneziaWg,
+                )
+            val received = WireHomeImportPreview.ADAPTER.decode(wire.encode())
+            assertEquals(amneziaWg, received.toHomeImportPreview().amneziaWg)
+        }
+    }
+
+    @Test
     fun `ensure an answer without a result is unexpected`() {
         assertEquals(HomeImportError.Unexpected.left(), HomeImportResult().toHomeImportResult())
     }

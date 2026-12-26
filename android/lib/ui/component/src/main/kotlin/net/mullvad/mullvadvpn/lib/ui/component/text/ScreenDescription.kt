@@ -15,10 +15,12 @@ fun ScreenDescription(
     modifier: Modifier = Modifier,
     inlineContent: Map<String, InlineTextContent> = mapOf(),
     style: TextStyle = MaterialTheme.typography.labelLarge,
+    minLines: Int = 1,
 ) {
     Text(
         text = text,
         style = style,
+        minLines = minLines,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         inlineContent = inlineContent,
         modifier = modifier,
@@ -31,11 +33,13 @@ fun ScreenDescription(
     modifier: Modifier = Modifier,
     inlineContent: Map<String, InlineTextContent> = mapOf(),
     style: TextStyle = MaterialTheme.typography.labelLarge,
+    minLines: Int = 1,
 ) {
     ScreenDescription(
         text = AnnotatedString(text),
         modifier = modifier,
         inlineContent = inlineContent,
         style = style,
+        minLines = minLines,
     )
 }

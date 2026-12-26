@@ -8,8 +8,8 @@
     <string name="home_tunnel_delete_split_dns">Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel.</string>
     <string name="home_tunnel_delete_error">The app could not finish deleting the WireGuard
     tunnel.</string>
-    <string name="home_tunnel_empty">No WireGuard tunnel yet. Add one from a configuration file, a
-    QR code, or by hand.</string>
+    <string name="home_tunnel_empty">No WireGuard tunnel yet. Add one from a configuration file, an
+    Amnezia link, a QR code, or by hand.</string>
     <string name="home_tunnel_enable">Use WireGuard tunnel</string>
     <string name="home_tunnel_route_through_mullvad">Route through Mullvad</string>
     <string name="home_tunnel_route_through_mullvad_description">Send WireGuard traffic inside Mullvad. Pauses while Mullvad is off.</string>
@@ -26,15 +26,20 @@
     again.</string>
     <string name="home_tunnel_connection_error">Couldn\'t connect to the WireGuard tunnel.</string>
     <string name="home_tunnel_status_unavailable">WireGuard tunnel status is unavailable.</string>
-    <string name="home_tunnel_paste">Paste configuration</string>
-    <string name="home_tunnel_document">Choose .conf file</string>
+    <string name="home_tunnel_paste">Paste configuration or link</string>
+    <string name="home_tunnel_document">Choose .conf or .vpn file</string>
     <string name="home_tunnel_scan">Scan QR code</string>
-    <string name="home_tunnel_scan_help">Point the camera at a WireGuard configuration QR
+    <string name="home_tunnel_scan_help">Point the camera at a WireGuard or Amnezia QR
     code.</string>
+    <string name="home_tunnel_scan_next">Scanned %1$d of %2$d. Hold still for the next code.</string>
+    <string name="home_tunnel_scan_different">This is a different link. Scanned %1$d of %2$d. Hold
+    still for the next code.</string>
+    <string name="home_tunnel_scan_complete">Scanned %1$d of %2$d. Reading
+    configuration...</string>
     <string name="home_tunnel_camera_unavailable">Couldn\'t open the camera. Try again or use
     another import method.</string>
     <string name="home_tunnel_manual">Enter manually</string>
-    <string name="home_tunnel_config">WireGuard configuration</string>
+    <string name="home_tunnel_config">Configuration or Amnezia link</string>
     <string name="home_tunnel_private_key">Private key</string>
     <string name="home_tunnel_manual_dns">DNS (optional)</string>
     <string name="home_tunnel_manual_mtu">MTU (optional)</string>
@@ -45,6 +50,8 @@
     <string name="home_tunnel_reading">Reading configuration...</string>
     <string name="home_tunnel_review_action">Review configuration</string>
     <string name="home_tunnel_review">Import WireGuard</string>
+    <string name="home_tunnel_protocol">Protocol</string>
+    <string name="home_tunnel_protocol_amneziawg" translatable="false">AmneziaWG</string>
     <string name="home_tunnel_endpoint">Peer endpoint</string>
     <string name="home_tunnel_addresses">Tunnel addresses</string>
     <string name="home_tunnel_keys_hidden">Keys are hidden.</string>
@@ -76,15 +83,15 @@
     again.</string>
     <string name="home_tunnel_config_too_large">This configuration is too large.</string>
     <string name="home_tunnel_invalid_setting">Check %1$s in your configuration.</string>
-    <string name="home_tunnel_link_damaged">This link is damaged or incomplete. Copy it again.</string>
+    <string name="home_tunnel_link_damaged">This link is damaged or incomplete. Try again.</string>
     <string name="home_tunnel_link_too_new">This link was made by a newer Amnezia version.</string>
     <string name="home_tunnel_link_subscription">Amnezia Premium and Free keys aren\'t supported.</string>
     <string name="home_tunnel_link_admin">This link gives full access to a server. Share a connection instead.</string>
     <string name="home_tunnel_link_protocol">This link uses a protocol Krtek doesn\'t support.</string>
     <string name="home_tunnel_link_several">This link has several connections. Share just one.</string>
-    <string name="home_tunnel_link_incomplete">This link has no client configuration.</string>
-    <string name="home_tunnel_document_unreadable">Couldn\'t read the configuration file. Choose a
-    .conf file and try again.</string>
+    <string name="home_tunnel_link_incomplete">This link has no connection to import.</string>
+    <string name="home_tunnel_document_unreadable">Couldn\'t read the file. Choose a .conf or .vpn
+    file.</string>
     <string name="home_tunnel_preview_expired">This review expired. Cancel and import the
     configuration again.</string>
     <string name="home_tunnel_import_unavailable">Couldn\'t import the WireGuard tunnel. Try

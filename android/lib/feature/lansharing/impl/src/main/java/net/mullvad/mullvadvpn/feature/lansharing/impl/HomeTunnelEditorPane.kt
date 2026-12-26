@@ -3,6 +3,7 @@ package net.mullvad.mullvadvpn.feature.lansharing.impl
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +27,7 @@ import net.mullvad.mullvadvpn.lib.ui.designsystem.ActionFooter
 import net.mullvad.mullvadvpn.lib.ui.designsystem.ListGroup
 import net.mullvad.mullvadvpn.lib.ui.designsystem.MullvadListItem
 import net.mullvad.mullvadvpn.lib.ui.designsystem.Position
+import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import net.mullvad.mullvadvpn.lib.ui.theme.Dimens
 
 @Composable
@@ -239,6 +241,7 @@ private fun HomeReviewDetails(preview: HomeImportPreview) {
         } else peer.endpointHost
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
         ListGroup {
+            HomeProtocolDetails(preview.amneziaWg)
             HomeDetails(R.string.home_tunnel_endpoint, listOf("$host:${peer.endpointPort}"))
             HomeDetails(R.string.home_tunnel_addresses, preview.network.addresses)
         }
@@ -270,6 +273,31 @@ internal fun policyButtonColors() =
 
 @Composable
 internal fun HomeDetails(label: Int, values: List<String>) {
+    HomeDetailsRow(label) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            val displayed = values.ifEmpty { listOf(stringResource(R.string.home_tunnel_none)) }
+            displayed.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+}
+
+/** The name of the protocol is one word, so it keeps its width and the label gives way. */
+@Composable
+internal fun HomeProtocolDetails(amneziaWg: Boolean) {
+    HomeDetailsRow(R.string.home_tunnel_protocol) {
+        Text(
+            stringResource(protocolName(amneziaWg)),
+            maxLines = 1,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+internal fun protocolName(amneziaWg: Boolean): Int =
+    if (amneziaWg) R.string.home_tunnel_protocol_amneziawg else CommonR.string.wireguard
+
+@Composable
+private fun HomeDetailsRow(label: Int, value: @Composable RowScope.() -> Unit) {
     MullvadListItem(position = Position.Middle) {
         Row(
             Modifier.fillMaxWidth()
@@ -288,10 +316,7 @@ internal fun HomeDetails(label: Int, values: List<String>) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                val displayed = values.ifEmpty { listOf(stringResource(R.string.home_tunnel_none)) }
-                displayed.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            }
+            value()
         }
     }
 }

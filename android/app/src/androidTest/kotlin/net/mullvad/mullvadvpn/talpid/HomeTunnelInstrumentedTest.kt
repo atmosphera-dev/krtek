@@ -410,14 +410,14 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
         check(cameraGranted() != requestGrant)
         clickMethod("Scan QR code", opensSystemWindow = requestGrant)
         if (requestGrant) choosePermission("permission_allow_foreground_only_button")
-        requireAppText("Point the camera at a WireGuard configuration QR code.")
+        requireAppText("Point the camera at a WireGuard or Amnezia QR code.")
         check(cameraGranted())
     }
 
     fun paste(config: String) {
         openMethods()
-        clickMethod("Paste configuration")
-        val field = editorField("WireGuard configuration")
+        clickMethod("Paste configuration or link")
+        val field = editorField("Configuration or Amnezia link")
         appStep("focus paste field") { activateApp(field) }
         val clipboard = checkNotNull(target.getSystemService(ClipboardManager::class.java))
         val clip = ClipData.newPlainText("WireGuard configuration", config)
@@ -471,7 +471,7 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
 
     fun document() {
         openMethods()
-        clickMethod("Choose .conf file", opensSystemWindow = true)
+        clickMethod("Choose .conf or .vpn file", opensSystemWindow = true)
         activateSystemControl(
             findSystemControl("staged WireGuard document", DOCUMENT_PICKERS, scroll = true) {
                 it.text?.toString() == "krtek-import.conf"
@@ -482,7 +482,7 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
 
     fun preview(config: HomeImportConfigTest) {
         // Do not inspect the outgoing input screen: paste intentionally contains the source text.
-        requireAppText("Review WireGuard tunnel")
+        requireAppText("Import WireGuard")
         requireAppText(config.endpoint, audit = config::checkUiText)
         requireAppText(config.address, audit = config::checkUiText)
         requireAppText("Keys are hidden.", audit = config::checkUiText)
@@ -493,7 +493,7 @@ internal class HomeImportUiTest(private val compose: ComposeUiTest) {
             audit = config::checkUiText,
         )
         requireAppText(
-            "The WireGuard tunnel stays off until you turn it on.",
+            "WireGuard stays off until you turn it on.",
             scroll = true,
             audit = config::checkUiText,
         )
