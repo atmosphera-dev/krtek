@@ -7,11 +7,11 @@ import { canQuit, quitDisconnects } from '../utils/quit';
 /** "Disconnect & quit" turns off both connections. The daemon would keep WireGuard on by itself. */
 export function useQuit() {
   const { quit: quitApp } = useAppContext();
-  const { mullvad } = useHomeState();
+  const { known: connectedToDaemon, mullvad } = useHomeState();
   const { tunnel, condition, setEnabled, errorText } = useWireGuardTunnel();
-  // Settings that the app can't read or change keep WireGuard as it is, and then the button must not
-  // promise anything else.
-  const wireGuardEnabled = condition === 'ready' && (tunnel?.enabled ?? false);
+  // Without a daemon, or with settings that the app can't read or change, WireGuard stays as it is,
+  // and then the button must not promise anything else.
+  const wireGuardEnabled = connectedToDaemon && condition === 'ready' && (tunnel?.enabled ?? false);
 
   const [quit, quitting] = useExclusiveTask(async () => {
     // Without this the button would have promised something that didn't happen.
@@ -24,7 +24,7 @@ export function useQuit() {
   return {
     disconnects: quitDisconnects(mullvad, wireGuardEnabled),
     quit,
-    canQuit: canQuit(condition, quitting),
+    canQuit: canQuit(condition, connectedToDaemon, quitting),
     errorText,
   };
 }

@@ -192,6 +192,17 @@ test.describe('Settings overview', () => {
     await Promise.all([util.ipc.app.quit.expect(), quitButton().click()]);
   });
 
+  test('Should quit without a daemon', async () => {
+    await saveTunnel({ enabled: true });
+    await util.ipc.daemon.disconnected.notify();
+    await util.expectRoute(RoutePath.launch);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await util.expectRoute(RoutePath.settings);
+
+    await expect(quitButton()).toHaveText('Quit');
+    await Promise.all([util.ipc.app.quit.expect(), quitButton().click()]);
+  });
+
   test('Should not quit when WireGuard could not be turned off', async () => {
     await saveTunnel({ enabled: true });
     await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });

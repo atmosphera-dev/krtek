@@ -111,11 +111,12 @@ describe('Quit button', () => {
     }
   });
 
-  it('should wait for the settings, but not for settings that can not be read', () => {
-    expect(canQuit('loading', false)).toBe(false);
+  it('should wait for the settings, but not for settings that never come', () => {
+    expect(canQuit('loading', true, false)).toBe(false);
+    expect(canQuit('loading', false, false)).toBe(true);
     for (const condition of ['unreadable', 'invalid', 'split-dns-invalid', 'ready'] as const) {
-      expect(canQuit(condition, false), condition).toBe(true);
-      expect(canQuit(condition, true), condition).toBe(false);
+      expect(canQuit(condition, true, false), condition).toBe(true);
+      expect(canQuit(condition, true, true), condition).toBe(false);
     }
   });
 });

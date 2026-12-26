@@ -6,7 +6,14 @@ export function quitDisconnects(mullvad: ConnectionStatus, wireGuardEnabled: boo
   return mullvad !== 'disconnected' || wireGuardEnabled;
 }
 
-/** Until the settings are known the app can't tell whether WireGuard has to be turned off. */
-export function canQuit(condition: PolicyCondition, quitting: boolean): boolean {
-  return condition !== 'loading' && !quitting;
+/**
+ * Until the settings are known the app can't tell whether WireGuard has to be turned off. Without a
+ * daemon they never will be, and there is nothing to wait for.
+ */
+export function canQuit(
+  condition: PolicyCondition,
+  connectedToDaemon: boolean,
+  quitting: boolean,
+): boolean {
+  return !quitting && (condition !== 'loading' || !connectedToDaemon);
 }
