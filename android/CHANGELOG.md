@@ -29,6 +29,9 @@ Line wrap the file at 100 chars.                                              Th
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
 
+### Changed
+- Say that unprotected ranges stay blocked if Android blocks connections without VPN.
+
 
 ## [android/0.1.1] - 2026-12-26
 ### Added
