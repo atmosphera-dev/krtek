@@ -373,6 +373,19 @@ impl SystemdResolved {
     }
 }
 
+/// Every DNS server that systemd-resolved uses, with the number of its interface. Zero for those of
+/// the whole system.
+///
+/// Uses a connection of its own, so it never holds up whoever changes DNS.
+pub fn servers_in_use() -> Result<Vec<(u32, IpAddr)>, Error> {
+    let servers = SystemdResolved::new()?.ensure_resolved_exists()?;
+    let servers = servers.into_iter().filter_map(|server| {
+        let interface = u32::try_from(server.iface_index).ok()?;
+        Some((interface, IpAddr::try_from(server.address).ok()?))
+    });
+    Ok(servers.collect())
+}
+
 // TODO: nuke when the whole module is converted to async-first.
 impl AsyncHandle {
     fn new(dbus_interface: SystemdResolved) -> Self {

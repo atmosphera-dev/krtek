@@ -1,8 +1,11 @@
+mod in_use;
 mod interface;
 mod network_manager;
 mod resolvconf;
 mod static_resolv_conf;
 mod systemd_resolved;
+
+pub use in_use::{DnsServersInUse, dns_servers_in_use};
 
 use std::env;
 use std::fmt;
