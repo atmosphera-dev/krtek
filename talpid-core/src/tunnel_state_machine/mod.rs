@@ -131,6 +131,8 @@ pub struct LinuxNetworkingIdentifiers {
     /// The net_cls id of the v1 cgroup used for split tunneling.
     /// This is used as a fallback to [`Self::excluded_cgroup2`] since old kernels don't support cgroups v2.
     pub net_cls: Option<u32>,
+    /// Hooks for Krtek's private paths.
+    pub private_paths: crate::private_paths::Hooks,
 }
 
 /// Spawn the tunnel state machine thread, returning a channel for sending tunnel commands.
@@ -390,6 +392,8 @@ impl TunnelStateMachine {
 
         #[cfg(target_os = "linux")]
         let fwmark = args.linux_ids.fwmark;
+        #[cfg(target_os = "linux")]
+        let connection_reporter = args.linux_ids.private_paths.connection_reporter();
 
         let fw_args = FirewallArguments {
             #[cfg(not(target_os = "android"))]
@@ -490,6 +494,8 @@ impl TunnelStateMachine {
             resource_dir: args.resource_dir,
             #[cfg(target_os = "linux")]
             connectivity_check_was_enabled: None,
+            #[cfg(target_os = "linux")]
+            connection_reporter,
             #[cfg(target_os = "macos")]
             filtering_resolver,
         };
@@ -606,6 +612,10 @@ struct SharedTunnelStateValues {
     /// NetworkManager's connecitivity check state.
     #[cfg(target_os = "linux")]
     connectivity_check_was_enabled: Option<bool>,
+
+    /// Tells Krtek's private paths about the connected state.
+    #[cfg(target_os = "linux")]
+    connection_reporter: crate::private_paths::ConnectionReporter,
 
     /// Filtering resolver handle
     #[cfg(target_os = "macos")]

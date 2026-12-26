@@ -12,7 +12,7 @@ use std::{
     ffi::{CStr, CString},
     fs, io,
     net::{IpAddr, Ipv4Addr},
-    sync::LazyLock,
+    sync::{Arc, LazyLock},
 };
 use talpid_cgroup::v2::CGroup2;
 use talpid_tunnel::TunnelMetadata;
@@ -20,6 +20,11 @@ use talpid_types::net::{
     ALLOWED_LAN_MULTICAST_NETS, ALLOWED_LAN_NETS, AllowedEndpoint, AllowedTunnelTraffic, Endpoint,
     TransportProtocol,
 };
+
+mod openings;
+#[cfg(test)]
+mod policy_test;
+pub use openings::SharedOpenings;
 
 /// Priority for rules that tag split tunneling packets. Equals NF_IP_PRI_MANGLE.
 const MANGLE_CHAIN_PRIORITY: i32 = libc::NF_IP_PRI_MANGLE;
@@ -106,10 +111,12 @@ pub struct Firewall {
     fwmark: u32,
     /// The cgroup2 used for split tunneling.
     /// Traffic from processes in this cgroup2 should be allowed outside the tunnel.
-    excluded_cgroup2: Option<CGroup2>,
+    excluded_cgroup2: Option<Arc<CGroup2>>,
     /// The net_cls id of the v1 cgroup used for split tunneling.
     /// This is used as a fallback to [`Self::excluded_cgroup2`] since old kernels don't support cgroups v2.
     net_cls: Option<u32>,
+    /// What Krtek's private paths need open in every policy.
+    openings: SharedOpenings,
 }
 
 impl Firewall {
@@ -120,6 +127,10 @@ impl Firewall {
             args.linux_ids.excluded_cgroup2,
             args.linux_ids.net_cls,
         )
+        .map(|firewall| Firewall {
+            openings: args.linux_ids.private_paths.openings,
+            ..firewall
+        })
     }
 
     /// Create a `Firewall`.
@@ -137,16 +148,15 @@ impl Firewall {
 
         Ok(Firewall {
             fwmark,
-            excluded_cgroup2,
+            excluded_cgroup2: excluded_cgroup2.map(Arc::new),
             net_cls,
+            openings: SharedOpenings::default(),
         })
     }
 
     /// Apply a [`FirewallPolicy`] by setting up [`TABLE_NAME`] nftable.
     pub fn apply_policy(&mut self, policy: FirewallPolicy) -> Result<()> {
-        let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
-        let batch = PolicyBatch::new(&table).finalize(&policy, self)?;
-        Self::send_and_process(&batch)?;
+        self.openings.apply(self, &policy)?;
         Self::apply_kernel_config(&policy);
         self.verify_tables(&[TABLE_NAME])
     }
@@ -165,7 +175,7 @@ impl Firewall {
         let batch = batch.finalize();
 
         log::debug!("Removing table and chain from netfilter");
-        Self::send_and_process(&batch)?;
+        self.openings.remove_policy(&batch)?;
 
         Ok(())
     }
