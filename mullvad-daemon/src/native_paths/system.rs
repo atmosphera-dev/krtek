@@ -641,6 +641,7 @@ mod tests {
                 ipv6_gateway: None,
             },
             dns_servers: vec![],
+            network_dns_servers: vec![],
         }
     }
 
