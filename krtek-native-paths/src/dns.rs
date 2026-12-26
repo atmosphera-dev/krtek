@@ -46,6 +46,9 @@ pub enum Way {
     Network(InterfaceIndex),
     /// This network, for as long as a Local rule is permitted on it.
     Local(InterfaceIndex),
+    /// The WireGuard tunnel, for listed names. Only the server that the `SystemPlan` has for them
+    /// is asked there, wherever its address is.
+    WireGuard(String),
     /// This tunnel, Mullvad's or the WireGuard one. By name, since it may come later.
     Tunnel(String),
 }

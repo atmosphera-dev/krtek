@@ -3,8 +3,9 @@
 use crate::{
     DnsRedirect, Path, SystemPlan, Tunnel,
     names::{
-        DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4,
-        DNS_REDIRECT_ADDRESS6, MULLVAD_ROUTING_TABLE, NESTED_CARRIER_MARK, ROUTING_TABLE,
+        DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, DNS_INTERFACE, DNS_LISTED_MARK,
+        DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6, DNS_ROUTING_TABLE, MULLVAD_ROUTING_TABLE,
+        NESTED_CARRIER_MARK, ROUTING_TABLE,
     },
 };
 use futures::TryStreamExt;
@@ -27,7 +28,7 @@ use std::{
 pub const MAIN_TABLE: u32 = libc::RT_TABLE_MAIN as u32;
 const LOCAL_TABLE: u32 = libc::RT_TABLE_LOCAL as u32;
 
-const OWN_RULES: usize = 4;
+const OWN_RULES: usize = 5;
 
 /// Of the system's own rule for the main table.
 const MAIN_RULE_PRIORITY: u32 = 32766;
@@ -65,6 +66,8 @@ fn rules_of(family: AddressFamily) -> [RuleMessage; OWN_RULES] {
         rule(Some(NESTED_CARRIER_MARK), MULLVAD_ROUTING_TABLE),
         // So may the DNS server of the network.
         rule(Some(DNS_DIRECT_MARK), MAIN_TABLE),
+        // Nobody else goes to the server for listed names through the tunnel.
+        rule(Some(DNS_LISTED_MARK), DNS_ROUTING_TABLE),
         rule(None, ROUTING_TABLE),
     ]
 }
@@ -169,7 +172,7 @@ fn in_order(listed: &[RuleMessage], wanted: &[RuleMessage]) -> bool {
 fn priorities(listed: &[RuleMessage], own: &[RuleMessage; OWN_RULES]) -> [u32; OWN_RULES] {
     let next = others(listed, own).map(priority_of).min();
     let next = next.unwrap_or(MAIN_RULE_PRIORITY);
-    [4, 3, 2, 1].map(|places| next.saturating_sub(places))
+    [5, 4, 3, 2, 1].map(|places| next.saturating_sub(places))
 }
 
 /// Of the own rules that were there before, those that are not wanted: all but one at each place.
@@ -192,7 +195,7 @@ fn is_own(rule: &RuleMessage, own: &[RuleMessage]) -> bool {
     own.iter().any(|other| same_rule(rule, other))
 }
 
-/// One entry of the routing table.
+/// One entry of the routing tables.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Route {
     range: IpNetwork,
@@ -202,7 +205,15 @@ struct Route {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Way {
     Nowhere,
-    Tunnel { interface: u32, source: IpAddr },
+    Tunnel {
+        interface: u32,
+        source: IpAddr,
+    },
+    /// Into the tunnel too, but only for queries for listed names.
+    Listed {
+        interface: u32,
+        source: IpAddr,
+    },
 }
 
 /// The tunnel's interface, up, with those of the plan's addresses that it has.
@@ -286,16 +297,37 @@ fn routes_to_forwarder(
     servers.map(route).collect()
 }
 
+/// The way to the server for listed names, in a table of its own.
+fn listed_route(plan: &SystemPlan, interface: Option<&Interface>, ipv6: bool) -> Option<Route> {
+    let server = plan.dns.as_ref()?.tunnel_server?;
+    let range = IpNetwork::from(server);
+    let interface = interface.filter(|_| ipv6 || server.is_ipv4())?;
+    Some(Route {
+        range,
+        way: Way::Listed {
+            interface: interface.index,
+            source: interface.source_for(range, plan.tunnel.as_ref()?)?,
+        },
+    })
+}
+
 impl Route {
+    fn table(&self) -> u32 {
+        match self.way {
+            Way::Listed { .. } => DNS_ROUTING_TABLE,
+            Way::Nowhere | Way::Tunnel { .. } => ROUTING_TABLE,
+        }
+    }
+
     fn message(&self) -> RouteMessage {
         let mut message = match self.range {
             IpNetwork::V4(range) => RouteMessageBuilder::<Ipv4Addr>::new()
                 .destination_prefix(range.network(), range.prefix())
-                .table_id(ROUTING_TABLE)
+                .table_id(self.table())
                 .build(),
             IpNetwork::V6(range) => RouteMessageBuilder::<Ipv6Addr>::new()
                 .destination_prefix(range.network(), range.prefix())
-                .table_id(ROUTING_TABLE)
+                .table_id(self.table())
                 .build(),
         };
         match self.way {
@@ -305,7 +337,7 @@ impl Route {
                     .attributes
                     .push(RouteAttribute::Priority(BLOCK_PRIORITY));
             }
-            Way::Tunnel { interface, source } => {
+            Way::Tunnel { interface, source } | Way::Listed { interface, source } => {
                 message.attributes.extend([
                     RouteAttribute::Priority(TUNNEL_PRIORITY),
                     RouteAttribute::Oif(interface),
@@ -336,7 +368,13 @@ impl Route {
             AddressFamily::Inet6 => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
             _ => return None,
         };
+        let is_listed = table_of_route(message) == DNS_ROUTING_TABLE;
         let way = match (message.header.kind, priority) {
+            (RouteType::Unicast, Some(TUNNEL_PRIORITY)) if is_listed => Way::Listed {
+                interface: interface?,
+                source: source?,
+            },
+            _ if is_listed => return None,
             (RouteType::Unreachable, Some(BLOCK_PRIORITY)) => Way::Nowhere,
             (RouteType::Unicast, Some(TUNNEL_PRIORITY)) => Way::Tunnel {
                 interface: interface?,
@@ -369,13 +407,17 @@ pub fn table_of_route(message: &RouteMessage) -> u32 {
     table.unwrap_or(message.header.table.into())
 }
 
+fn is_in_own_table(message: &RouteMessage) -> bool {
+    [ROUTING_TABLE, DNS_ROUTING_TABLE].contains(&table_of_route(message))
+}
+
 /// Whether a change in the system's network may concern the private paths.
 pub fn concerns_us(message: &RouteNetlinkMessage, plan: &SystemPlan) -> bool {
     let tunnel = plan.tunnel.as_ref();
     match message {
         RouteNetlinkMessage::NewRule(_) | RouteNetlinkMessage::DelRule(_) => true,
         RouteNetlinkMessage::NewRoute(route) | RouteNetlinkMessage::DelRoute(route) => {
-            table_of_route(route) == ROUTING_TABLE
+            is_in_own_table(route)
         }
         RouteNetlinkMessage::NewLink(link) | RouteNetlinkMessage::DelLink(link) => {
             is_named(link, DNS_INTERFACE)
@@ -489,7 +531,7 @@ impl Routing {
             request.header.address_family = family;
             let mut found = self.0.route().get(request).execute();
             while let Some(route) = found.try_next().await? {
-                if table_of_route(&route) == ROUTING_TABLE {
+                if is_in_own_table(&route) {
                     routes.push(route);
                 }
             }
@@ -534,6 +576,7 @@ impl Routing {
         let mut wanted = wanted_routes(plan, interface, has_ipv6());
         let ipv6 = plan.dns.is_some() && self.has_address(DNS_REDIRECT_ADDRESS6.into()).await?;
         wanted.extend(routes_to_forwarder(plan, &wanted, forwarder, ipv6));
+        wanted.extend(listed_route(plan, interface, has_ipv6()));
         Ok(differences(self.listed_routes().await?, wanted))
     }
 
@@ -658,6 +701,13 @@ fn may_stay(route: Option<Route>, plan: &SystemPlan) -> bool {
             plan.paths.contains(&(range, Path::WireGuard))
                 || plan.dns.as_ref().is_some_and(is_redirected)
         }
+        Some(Route {
+            range,
+            way: Way::Listed { .. },
+        }) => {
+            let server = plan.dns.as_ref().and_then(|dns| dns.tunnel_server);
+            plan.tunnel.is_some() && server.map(IpNetwork::from) == Some(range)
+        }
         None => false,
     }
 }
@@ -668,7 +718,9 @@ fn takes_place_of(new: &Route, old: &Route) -> bool {
     new.range == old.range
         && matches!(
             (new.way, old.way),
-            (Way::Nowhere, Way::Nowhere) | (Way::Tunnel { .. }, Way::Tunnel { .. })
+            (Way::Nowhere, Way::Nowhere)
+                | (Way::Tunnel { .. }, Way::Tunnel { .. })
+                | (Way::Listed { .. }, Way::Listed { .. })
         )
 }
 
@@ -761,7 +813,7 @@ mod tests {
     }
 
     fn plain(table: u32) -> RuleMessage {
-        let mut rule = ours()[3].clone();
+        let mut rule = ours()[4].clone();
         rule.attributes = vec![RuleAttribute::Table(table)];
         rule
     }
@@ -802,10 +854,10 @@ mod tests {
             &system(&[mullvads().as_slice(), &ours()].concat()),
             &ours()
         ));
-        let [first, second, third, last] = ours();
+        let [first, second, third, fourth, last] = ours();
         let [without_default, marked] = mullvads();
         assert!(!in_order(
-            &system(&[first, second, third, without_default, last, marked]),
+            &system(&[first, second, third, fourth, without_default, last, marked]),
             &ours()
         ));
     }
@@ -815,20 +867,29 @@ mod tests {
         assert!(!in_order(&system(&[]), &ours()));
         assert!(!in_order(&system(&ours()[1..]), &ours()));
         assert!(!in_order(&system(&[ours(), ours()].concat()), &ours()));
-        let [first, second, third, last] = ours();
-        assert!(!in_order(&system(&[last, first, second, third]), &ours()));
+        let [first, second, third, fourth, last] = ours();
+        assert!(!in_order(
+            &system(&[last, first, second, third, fourth]),
+            &ours()
+        ));
     }
 
     #[test]
     fn rules_get_the_places_before_all_others() {
         assert_eq!(
             priorities(&system(&[]), &ours()),
-            [32762, 32763, 32764, 32765]
+            [32761, 32762, 32763, 32764, 32765]
         );
-        assert_eq!(priorities(&system(&mullvads()), &ours()), [96, 97, 98, 99]);
+        assert_eq!(
+            priorities(&system(&mullvads()), &ours()),
+            [95, 96, 97, 98, 99]
+        );
         // `ip rule flush` leaves one rule.
         let flushed = [listed(plain(LOCAL_TABLE), 0)];
-        assert_eq!(priorities(&flushed, &ours()), [32762, 32763, 32764, 32765]);
+        assert_eq!(
+            priorities(&flushed, &ours()),
+            [32761, 32762, 32763, 32764, 32765]
+        );
     }
 
     /// Or they would move towards zero each time they are put back.
@@ -836,8 +897,8 @@ mod tests {
     fn own_rules_do_not_count_for_the_places() {
         let behind = system(&[mullvads().as_slice(), &ours()].concat());
         let twice = system(&[ours().as_slice(), &mullvads()].concat());
-        assert_eq!(priorities(&behind, &ours()), [96, 97, 98, 99]);
-        assert_eq!(priorities(&twice, &ours()), [100, 101, 102, 103]);
+        assert_eq!(priorities(&behind, &ours()), [95, 96, 97, 98, 99]);
+        assert_eq!(priorities(&twice, &ours()), [100, 101, 102, 103, 104]);
     }
 
     #[test]
@@ -847,7 +908,7 @@ mod tests {
         rules.extend(
             ours()
                 .into_iter()
-                .zip([32762, 32763, 32764, 32765])
+                .zip([32761, 32762, 32763, 32764, 32765])
                 .map(|(rule, priority)| listed(rule, priority)),
         );
         assert!(in_order(&rules, &ours()));
@@ -858,9 +919,9 @@ mod tests {
     #[test]
     fn another_program_in_front_is_noticed() {
         let mut rules = system(&ours());
-        rules.insert(1, listed(plain(52), 5));
+        rules.insert(1, listed(plain(52), 6));
         assert!(!in_order(&rules, &ours()));
-        assert_eq!(priorities(&rules, &ours()), [1, 2, 3, 4]);
+        assert_eq!(priorities(&rules, &ours()), [1, 2, 3, 4, 5]);
     }
 
     /// The system's own rule for the main table is not the carrier's, and Mullvad's rule is not
@@ -878,11 +939,11 @@ mod tests {
             // Every packet without a mark.
             RuleAttribute::FwMask(u32::MAX),
         ] {
-            let mut lookalike = ours()[3].clone();
+            let mut lookalike = ours()[4].clone();
             lookalike.attributes.push(selector);
             assert!(!is_own(&lookalike, &ours()), "{lookalike:?}");
         }
-        let mut for_one_service = ours()[3].clone();
+        let mut for_one_service = ours()[4].clone();
         for_one_service.header.tos = 0x10;
         assert!(!is_own(&for_one_service, &ours()));
         let mut for_more_marks = ours()[0].clone();
@@ -893,7 +954,7 @@ mod tests {
     /// The kernel lists it without a mark, like ours.
     #[test]
     fn the_mark_zero_without_a_mask_selects_nothing() {
-        let mut ours_too = ours()[3].clone();
+        let mut ours_too = ours()[4].clone();
         ours_too.attributes.push(RuleAttribute::FwMark(0));
         assert!(is_own(&ours_too, &ours()));
         ours_too.attributes.push(RuleAttribute::FwMask(u32::MAX));
@@ -902,12 +963,13 @@ mod tests {
 
     #[test]
     fn of_two_equal_rules_one_is_obsolete() {
-        let places = [96, 97, 98, 99];
-        let [first, second, third, last] = ours();
+        let places = [95, 96, 97, 98, 99];
+        let [first, second, third, fourth, last] = ours();
         let right = [
-            listed(first.clone(), 96),
-            listed(second, 97),
-            listed(third, 98),
+            listed(first.clone(), 95),
+            listed(second, 96),
+            listed(third, 97),
+            listed(fourth, 98),
             listed(last, 99),
         ];
         assert!(obsolete_rules(&right, &ours(), places).is_empty());
@@ -955,6 +1017,32 @@ mod tests {
             ["192.168.60.1/32", "192.168.50.1/32"]
         );
         assert!(redirected(None, None, true).is_empty());
+    }
+
+    #[test]
+    fn the_server_for_listed_names_has_a_way_of_its_own() {
+        for server in ["192.0.2.53", "2001:db8::53", "192.168.50.53"] {
+            let server: IpAddr = server.parse().unwrap();
+            let mut plan = plan();
+            plan.dns = Some(DnsRedirect {
+                tunnel_server: Some(server),
+                ..DnsRedirect::default()
+            });
+            assert_eq!(listed_route(&plan, None, true), None);
+            let route = listed_route(&plan, Some(&interface(&plan)), true).unwrap();
+            assert_eq!(route.range, server.into());
+            assert_eq!(table_of_route(&route.message()), DNS_ROUTING_TABLE);
+            assert_eq!(Route::parse(&route.message()), Some(route));
+            assert!(may_stay(Some(route), &plan));
+            assert!(!may_stay(Some(route), &plan.blocked()));
+            // Nobody else sees it.
+            let others = wanted_routes(&plan, Some(&interface(&plan)), true);
+            assert!(others.iter().all(|other| other.table() == ROUTING_TABLE));
+            assert_eq!(
+                others.len(),
+                wanted_routes(&super::tests::plan(), Some(&interface(&plan)), true).len()
+            );
+        }
     }
 
     #[test]

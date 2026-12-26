@@ -5,17 +5,19 @@
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, NativePaths, Path, SystemPlan,
-    Upstream, Way,
+    Carrier, DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, NativePaths, Path,
+    SystemPlan, Tunnel, Upstream, Way,
     names::{
         DNS_ADDRESS, DNS_FIREWALL_TABLE, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4,
         DNS_REDIRECT_ADDRESS6, DNS_REDIRECT_PORT, FIREWALL_TABLE,
     },
     restore_dns,
 };
+use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
 use std::{
     net::{IpAddr, SocketAddr},
     process::Command,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tokio::{
@@ -225,6 +227,7 @@ fn redirecting(revision: u64, networks: &[&str], range: &str) -> SystemPlan {
         dns: Some(DnsRedirect {
             advertised: servers.clone(),
             direct: servers,
+            tunnel_server: None,
             networks: networks.iter().map(|name| index_of(name)).collect(),
         }),
         ..SystemPlan::off(revision)
@@ -271,6 +274,99 @@ fn a_question_for_the_networks_server_is_answered_here() {
         paths.clear().await.unwrap();
         assert_eq!(tables(), [false, false]);
     });
+}
+
+/// Counts the packets to `server` that leave on each of the two links.
+struct Leaving(&'static str);
+
+impl Leaving {
+    fn count(server: &'static str) -> Self {
+        let family = if server.contains(':') { "ip6" } else { "ip" };
+        sh("nft add table inet leaving");
+        sh("nft 'add chain inet leaving out { type filter hook postrouting priority 300; }'");
+        for link in ["krtek-wg", "lan"] {
+            sh(&format!(
+                "nft add rule inet leaving out oifname {link} {family} daddr {server} counter"
+            ));
+        }
+        Leaving(server)
+    }
+
+    /// Into the tunnel, and into the network, since the last time.
+    fn since(&self) -> [bool; 2] {
+        let rules = sh("nft list table inet leaving");
+        sh("nft reset rules table inet leaving");
+        ["krtek-wg", "lan"].map(|link| {
+            let rule = rules.lines().find(|line| line.contains(link)).unwrap();
+            !rule.contains("packets 0 ")
+        })
+    }
+
+    async fn ask_as_an_app(&self) {
+        let any = if self.0.contains(':') {
+            "[::]:0"
+        } else {
+            "0.0.0.0:0"
+        };
+        let socket = UdpSocket::bind(any).await.unwrap();
+        // The firewall may refuse it.
+        let server: IpAddr = self.0.parse().unwrap();
+        let _ = socket.send_to(QUESTION, (server, 53)).await;
+        let _ = socket.send_to(b"hello", (server, 7)).await;
+    }
+}
+
+/// The server for listed names is a public one, in no private range.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn only_the_forwarder_goes_to_its_server_through_the_tunnel_and_never_elsewhere() {
+    for server in ["192.0.2.53", "2001:db8:80::53"] {
+        in_namespace(async || {
+            join_network();
+            sh("ip link add krtek-wg type dummy && ip link set krtek-wg up");
+            sh("ip addr add 10.50.0.2/32 dev krtek-wg");
+            sh("ip addr add fd50:0:1::2/128 dev krtek-wg nodad");
+            let leaving = Leaving::count(server);
+            let address: IpAddr = server.parse().unwrap();
+            let forwarder = start_forwarder().await;
+            forwarder.set_plan(DnsPlan {
+                listed: Arc::new(SuffixMatcher::compile(["test"]).unwrap()),
+                listed_server: Some(Upstream {
+                    server: address,
+                    way: Way::WireGuard("krtek-wg".to_owned()),
+                }),
+                ..DnsPlan::default()
+            });
+            let paths = native_paths();
+            let mut plan = redirecting(1, &["lan"], "10.99.0.0/16");
+            plan.dns.as_mut().unwrap().tunnel_server = Some(address);
+            plan.tunnel = Some(Tunnel {
+                interface: "krtek-wg".to_owned(),
+                addresses: vec!["10.50.0.2".parse().unwrap(), "fd50:0:1::2".parse().unwrap()],
+                mtu: 1420,
+                carrier: Carrier::Direct {
+                    endpoint: "198.51.100.22:51820".parse().unwrap(),
+                },
+            });
+            for is_up in [true, false] {
+                if !is_up {
+                    // Its interface is still there, and so is the forwarder's old plan.
+                    plan = SystemPlan {
+                        revision: 2,
+                        tunnel: None,
+                        ..plan
+                    };
+                }
+                paths.apply(plan.clone()).await.unwrap();
+                leaving.since();
+                // Nobody answers.
+                assert_eq!(ask_over_udp(SYSTEM).await, SERVFAIL);
+                assert_eq!(leaving.since(), [is_up, false], "{server}, listed name");
+                leaving.ask_as_an_app().await;
+                assert_eq!(leaving.since(), [false, true], "{server}, another program");
+            }
+        });
+    }
 }
 
 /// As dnsmasq has it, unless it is told otherwise.

@@ -18,11 +18,10 @@ pub fn dns_plan(
 ) -> DnsPlan {
     DnsPlan {
         listed: plan.dns.matcher.clone().unwrap_or_default(),
-        listed_server: plan
-            .dns
-            .tunnel_server
-            .filter(|server| path_to(system, *server) == Some(Path::WireGuard))
-            .and_then(|server| into_wireguard(system, server)),
+        listed_server: plan.dns.tunnel_server.and_then(|server| {
+            let way = Way::WireGuard(system.tunnel.as_ref()?.interface.clone());
+            Some(Upstream { server, way })
+        }),
         other_servers: match plan.dns.other {
             OtherDns::Nowhere => vec![],
             OtherDns::System => networks_servers(networks),
@@ -59,6 +58,7 @@ pub fn dns_redirect(
                 .copied(),
         ),
         direct: each_once(direct.map(|upstream| upstream.server)),
+        tunnel_server: asks.listed_server.as_ref().map(|listed| listed.server),
         networks: networks.list.iter().map(|one| one.interface).collect(),
     }
 }
@@ -252,7 +252,7 @@ mod tests {
         for other in [OtherDns::System, OtherDns::Mullvad, OtherDns::Nowhere] {
             case.has_link = true;
             let asks = case.asks(other);
-            assert!(asks.listed_server == Some(via(HOME_DNS, tunnel("krtek-wg"))));
+            assert!(asks.listed_server == Some(via(HOME_DNS, Way::WireGuard("krtek-wg".into()))));
             let name = "nas.home.".parse().unwrap();
             assert_eq!(asks.listed.lane_for_name(&name), DnsLane::Home);
             case.has_link = false;
@@ -265,17 +265,30 @@ mod tests {
     }
 
     #[test]
-    fn a_server_with_one_of_mullvads_addresses_is_not_asked() {
-        let policy = split_dns_through_wireguard(&["192.168.50.0/24"], GATEWAY);
-        let plan = plan(&policy, OtherDns::Mullvad);
-        let mut mullvad = Mullvad::default();
-        for is_connected in [false, true] {
-            if is_connected {
-                mullvad.prepare(&crate::native_paths::fixtures::parameters());
-            }
+    fn the_servers_address_is_private_only_in_a_range() {
+        // In a range, a public one, and the one of Mullvad's gateway.
+        for (server, path) in [
+            (HOME_DNS, Some(Path::WireGuard)),
+            ("192.0.2.53", None),
+            (GATEWAY, None),
+        ] {
+            let policy = split_dns_through_wireguard(&["192.168.50.0/24"], server);
+            let plan = plan(&policy, OtherDns::System);
+            let mullvad = Mullvad::default();
             let system = system_plan(1, &plan, Some(&home_link(false)), &mullvad);
+            assert_eq!(path_to(&system, ip(server)), path);
             let asks = dns_plan(&plan, &system, None, &two_networks());
-            assert_eq!(asks.listed_server.is_none(), is_connected);
+            let redirect = dns_redirect(&asks, None, &two_networks());
+            assert_eq!(redirect.tunnel_server, Some(ip(server)));
+            assert!(!redirect.advertised.contains(&ip(server)));
+
+            let system = system_plan(1, &plan, None, &mullvad);
+            assert_eq!(path_to(&system, ip(server)), path.map(|_| Path::Blocked));
+            let asks = dns_plan(&plan, &system, None, &two_networks());
+            assert_eq!(
+                dns_redirect(&asks, None, &two_networks()).tunnel_server,
+                None
+            );
         }
     }
 

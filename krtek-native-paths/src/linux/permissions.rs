@@ -5,7 +5,7 @@ use crate::{
     Carrier, CarrierOpening, DnsRedirect, InterfaceIndex, MullvadState, Openings, Path, SystemPlan,
     Tunnel,
     names::{
-        DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, DNS_MARKS, DNS_REDIRECT_ADDRESS4,
+        DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, DNS_LISTED_MARK, DNS_MARKS, DNS_REDIRECT_ADDRESS4,
         DNS_REDIRECT_ADDRESS6, DNS_REDIRECTED_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE,
     },
     plan::overlap,
@@ -119,6 +119,7 @@ impl Permissions {
         for chain in [Chain::Output, Chain::Leaving] {
             rules.push(Rule::accept(chain, [Match::Into("lo".to_owned())]));
             rules.extend(self.forwarder_rules(chain));
+            rules.extend(self.listed_rules(chain));
             rules.extend(self.carrier_rule(chain));
             rules.push(Rule::block(chain, [Match::Mark(DIRECT_CARRIER_MARK)]));
             rules.extend(self.tunnel_rules(chain));
@@ -142,6 +143,7 @@ impl Permissions {
         for chain in [Chain::OwnQueries, Chain::Output, Chain::Leaving] {
             let own = |mark| Rule::accept(chain, [Match::Mark(mark)]);
             rules.extend(DNS_MARKS.map(own));
+            rules.push(own(DNS_LISTED_MARK));
         }
         // Not for others on the same network, nor at the other end of a tunnel.
         let networks = dns.networks.iter().map(|index| Match::ArrivingOn(*index));
@@ -198,9 +200,33 @@ impl Permissions {
         rules
     }
 
+    /// Queries for listed names go through the tunnel to their one server, wherever its address is.
+    /// Nothing else with their mark leaves.
+    fn listed_rules(&self, chain: Chain) -> Vec<Rule> {
+        let server = self.dns.as_ref().and_then(|dns| dns.tunnel_server);
+        let mut rules = vec![];
+        if let (Some(server), Some(tunnel)) = (server, &self.tunnel) {
+            let action = match chain {
+                Chain::Output => Action::AcceptAndMarkConnection(DNS_LISTED_MARK),
+                _ => Action::Accept,
+            };
+            let sources = tunnel.sources.iter();
+            for source in sources.filter(|source| source.is_ipv4() == server.is_ipv4()) {
+                let conditions = [
+                    Match::Mark(DNS_LISTED_MARK),
+                    Match::Into(tunnel.interface.clone()),
+                    Match::From(*source),
+                ];
+                rules.extend(to_dns(chain, server, &conditions, action));
+            }
+        }
+        rules.push(Rule::block(chain, [Match::Mark(DNS_LISTED_MARK)]));
+        rules
+    }
+
     /// The forwarder's own addresses are only for packets of this machine and for redirected ones,
-    /// which still have the address of the server here. Its answers from the plain network need
-    /// their mark back, as those of a carrier do.
+    /// which still have the address of the server here. The answers it gets from the plain network
+    /// and for listed names need their mark back, as those of a carrier do.
     fn arriving_dns_rules(&self) -> Vec<Rule> {
         if self.dns.is_none() {
             return vec![];
@@ -209,11 +235,11 @@ impl Permissions {
         let mut rules: Vec<_> = redirect_ranges()
             .map(|range| Rule::block(Chain::Arriving, [from_outside(), Match::To(range)]))
             .into();
-        rules.push(Rule {
+        rules.extend([DNS_DIRECT_MARK, DNS_LISTED_MARK].map(|mark| Rule {
             chain: Chain::Arriving,
-            matches: vec![Match::ConnectionMark(DNS_DIRECT_MARK)],
-            action: Action::Mark(DNS_DIRECT_MARK),
-        });
+            matches: vec![Match::ConnectionMark(mark)],
+            action: Action::Mark(mark),
+        }));
         rules
     }
 
@@ -380,6 +406,7 @@ fn restricted_dns(now: &Option<DnsRedirect>, next: &Option<DnsRedirect>) -> Opti
     Some(DnsRedirect {
         advertised: either(&now.advertised, &next.advertised),
         direct: direct.copied().collect(),
+        tunnel_server: common_value(&now.tunnel_server, &next.tunnel_server),
         networks: either(&now.networks, &next.networks),
     })
 }
@@ -927,6 +954,7 @@ mod tests {
                 "fe80::1".parse().unwrap(),
             ],
             direct: vec![ROUTER.parse().unwrap()],
+            tunnel_server: Some(PUBLIC_DNS.parse().unwrap()),
             networks: vec![LAN_INDEX],
         });
         Permissions::of(&plan)
@@ -962,6 +990,57 @@ mod tests {
         assert_eq!(decision, to_forwarder("fd6b:7274:656b::53"));
         assert_eq!(redirected(PUBLIC_DNS, 0), None);
         assert_eq!(up(direct(), connected()).dns_rules(), []);
+    }
+
+    /// The server is a public one, in no private range.
+    #[test]
+    fn listed_names_are_asked_only_in_the_tunnel_and_others_reach_the_server_as_usual() {
+        let ask = Packet {
+            into: HOME,
+            from: "10.50.0.2",
+            ..question(PUBLIC_DNS, DNS_LISTED_MARK)
+        };
+        let of_an_app = question(PUBLIC_DNS, 0);
+        for mullvad in [MullvadState::Off, MullvadState::Blocked, connected()] {
+            let on = with_dns(mullvad.clone());
+            assert!(passes(&on, ask));
+            // Neither another server, another port, nor another way.
+            for other in [
+                Packet { into: LAN, ..ask },
+                Packet {
+                    into: MULLVAD,
+                    ..ask
+                },
+                Packet { port: 443, ..ask },
+                Packet {
+                    to: "192.168.50.53",
+                    ..ask
+                },
+                Packet {
+                    from: "192.168.50.100",
+                    ..ask
+                },
+            ] {
+                assert!(!passes(&on, other));
+            }
+            // Only the mark gets there through the tunnel.
+            assert!(!passes(&on, Packet { mark: 0, ..ask }));
+            assert!(passes(&on, of_an_app));
+
+            let mut off = plan(&[("192.168.50.0/24", Path::Blocked)], None, mullvad);
+            off.dns = on.dns.clone();
+            let off = Permissions::of(&off);
+            for into in [HOME, LAN, MULLVAD] {
+                assert!(!passes(&off, Packet { into, ..ask }), "{into}");
+            }
+            assert!(passes(&off, of_an_app));
+        }
+        // The next plan may have another server.
+        let mut other = with_dns(MullvadState::Off);
+        other.dns.as_mut().unwrap().tunnel_server = None;
+        let between = with_dns(MullvadState::Off).restricted_to(&other);
+        assert!(!passes(&between, ask));
+        assert!(!passes(&down(), ask), "without split DNS");
     }
 
     /// The kernel redirects only new connections.

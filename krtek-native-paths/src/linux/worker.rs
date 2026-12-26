@@ -45,7 +45,7 @@ pub type SetFirstRules = Box<
 >;
 
 pub enum Command {
-    Apply(SystemPlan, Decision, oneshot::Sender<Result<()>>),
+    Apply(Box<SystemPlan>, Decision, oneshot::Sender<Result<()>>),
     Clear(Decision, oneshot::Sender<Result<()>>),
 }
 
@@ -108,7 +108,7 @@ impl Worker {
             tokio::select! {
                 command = self.commands.recv() => match command {
                     Some(Command::Apply(plan, decision, done)) => {
-                        let result = self.apply(plan, decision).await;
+                        let result = self.apply(*plan, decision).await;
                         let _ = done.send(result);
                     }
                     Some(Command::Clear(decision, done)) => {

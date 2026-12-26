@@ -137,6 +137,10 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   go while the blocks stay. It leads to a port of its own too, so it also works while
   another program has port 53 on every address. System DNS is then left alone, and what
   that program asks is redirected.
+- **Queries for listed names stay in the WireGuard tunnel by their mark.** Only this mark
+  has a route to their server through the tunnel, and the firewall lets nothing with it go
+  anywhere else. The server's address is not private: other programs reach it as usual,
+  unless it is in a private range.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
   that ask it get the forwarder.
 - **After a crash** the kernel removes the forwarder's link, and the service runs
@@ -145,10 +149,8 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
 
 In the daemon, `native_paths::split_dns` decides whom the forwarder asks, and
 `native_paths::system::forwarder` turns split DNS on and off: first the forwarder and the
-redirection, then system DNS, and in the opposite order. The address of the DNS server is
-private like the tunnel's ranges, also when it is in none of them. The name of the WireGuard
-server is looked up past split DNS, because a listed one would need the tunnel that is still
-to come.
+redirection, then system DNS, and in the opposite order. The name of the WireGuard server is
+looked up past split DNS, because a listed one would need the tunnel that is still to come.
 
 ### Problem reports
 

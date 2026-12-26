@@ -53,7 +53,7 @@ pub struct Dns {
     /// The names that go over a private path or fail. `None` if there are none.
     pub matcher: Option<Arc<SuffixMatcher>>,
     /// The server for these names inside the WireGuard tunnel, also while the tunnel does not run.
-    /// Its address is as private as the tunnel's ranges, and need not be in one of them.
+    /// It need not be in one of the tunnel's ranges, and is not private by itself.
     pub tunnel_server: Option<IpAddr>,
     /// Who answers all other names.
     pub other: OtherDns,
@@ -249,7 +249,7 @@ mod tests {
     }
 
     #[test]
-    fn the_dns_server_in_the_tunnel_stays_private_while_the_tunnel_is_off() {
+    fn the_dns_server_in_the_tunnel_is_known_while_the_tunnel_is_off() {
         for enabled in [true, false] {
             let mut policy = policy(enabled);
             let tunnel = &policy.home_tunnels[0];

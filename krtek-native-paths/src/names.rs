@@ -48,6 +48,14 @@ pub const NESTED_CARRIER_MARK: u32 = 0x6b73;
 pub const DNS_TUNNEL_MARK: u32 = 0x6b74;
 pub const DNS_DIRECT_MARK: u32 = 0x6b75;
 
+/// On the forwarder's queries for listed names inside the home tunnel. The server may be a public one
+/// that others reach as usual. Only packets with this mark go to it through the tunnel, and they go
+/// nowhere else.
+pub const DNS_LISTED_MARK: u32 = 0x6b78;
+
+/// The routing table with the way to that server, only for this mark.
+pub const DNS_ROUTING_TABLE: u32 = 0x6b78;
+
 /// On connections that were redirected to the forwarder. Never on a packet.
 pub const DNS_REDIRECTED_MARK: u32 = 0x6b77;
 
@@ -72,8 +80,9 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const MARKS: [u32; 5] = [
+    const MARKS: [u32; 6] = [
         NESTED_CARRIER_MARK,
+        DNS_LISTED_MARK,
         DNS_TUNNEL_MARK,
         DNS_DIRECT_MARK,
         DNS_REDIRECTED_MARK,
@@ -91,6 +100,12 @@ mod tests {
     #[test]
     fn mullvads_table_is_the_one_mullvad_uses() {
         assert_eq!(MULLVAD_ROUTING_TABLE, mullvad_types::TUNNEL_TABLE_ID);
+    }
+
+    #[test]
+    fn a_mark_and_its_table_have_the_same_number_on_purpose() {
+        assert_eq!(DNS_LISTED_MARK, DNS_ROUTING_TABLE);
+        const { assert!(DNS_ROUTING_TABLE != ROUTING_TABLE) };
     }
 
     #[test]

@@ -143,7 +143,8 @@ impl NativePaths {
         let (done, result) = oneshot::channel();
         self.firewall
             .decide_to_apply(plan.revision, |decision| {
-                self.commands.send(Command::Apply(plan, decision, done))
+                self.commands
+                    .send(Command::Apply(Box::new(plan), decision, done))
             })
             .map_err(|_| Error::Stopped)?;
         result.await.map_err(|_| Error::Stopped)?

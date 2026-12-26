@@ -3,7 +3,7 @@
 
 use crate::{
     dns::Way,
-    names::{DNS_DIRECT_MARK, DNS_TUNNEL_MARK},
+    names::{DNS_DIRECT_MARK, DNS_LISTED_MARK, DNS_TUNNEL_MARK},
 };
 use hickory_net::runtime::{RuntimeProvider, TokioHandle, TokioTime, iocompat::AsyncIoTokioAsStd};
 use socket2::{Domain, SockRef, Socket, Type};
@@ -27,6 +27,7 @@ impl Way {
     fn mark(&self) -> u32 {
         match self {
             Way::Network(_) => DNS_DIRECT_MARK,
+            Way::WireGuard(_) => DNS_LISTED_MARK,
             Way::Local(_) | Way::Tunnel(_) => DNS_TUNNEL_MARK,
         }
     }
@@ -38,7 +39,7 @@ impl Sockets {
         socket.set_mark(self.0.mark())?;
         match &self.0 {
             Way::Network(interface) | Way::Local(interface) => bind_to(&socket, interface.0),
-            Way::Tunnel(name) => socket.bind_device(Some(name.as_bytes())),
+            Way::WireGuard(name) | Way::Tunnel(name) => socket.bind_device(Some(name.as_bytes())),
         }
     }
 

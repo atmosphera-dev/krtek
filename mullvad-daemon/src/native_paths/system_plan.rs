@@ -2,7 +2,7 @@
 
 use ipnetwork::IpNetwork;
 use krtek_native_paths::{Carrier, MullvadState, Path, SystemPlan, Tunnel};
-use krtek_private_paths::{Destination, Live, Plan, TunnelPhase, is_reserved};
+use krtek_private_paths::{Destination, Live, Plan, TunnelPhase};
 use std::net::IpAddr;
 use talpid_core::private_paths::MullvadConnection;
 use talpid_tunnel::tun_provider::SOCKS_PROXIES;
@@ -98,21 +98,11 @@ pub fn system_plan(
         wireguard_ready: link.is_some(),
     };
     let table = plan.ranges.table(live).into_iter();
-    let mut paths: Vec<_> = table
-        .map(|(range, destination)| (range, path(destination)))
-        .collect();
-    let in_a_range = |server: &IpAddr| paths.iter().any(|(range, _)| range.contains(*server));
-    let server = plan.dns.tunnel_server.filter(|server| !in_a_range(server));
-    if let Some(server) = server.filter(|server| !is_reserved(&mullvad.addresses, *server)) {
-        let path = match link {
-            Some(_) => Path::WireGuard,
-            None => Path::Blocked,
-        };
-        paths.push((server.into(), path));
-    }
     SystemPlan {
         revision,
-        paths,
+        paths: table
+            .map(|(range, destination)| (range, path(destination)))
+            .collect(),
         tunnel: link.map(tunnel),
         mullvad: mullvad.state(),
         dns: None,
@@ -152,7 +142,7 @@ fn tunnel(link: &HomeLink) -> Tunnel {
 mod tests {
     use super::*;
     use crate::native_paths::{
-        fixtures::{home_link as link, home_policy, parameters, split_dns_through_wireguard},
+        fixtures::{home_link as link, home_policy, parameters},
         split_dns::path_to as path_of,
     };
     use krtek_private_paths::{OtherDns, PathInputs, WireGuardIntent};
@@ -207,24 +197,6 @@ mod tests {
         for address in ["192.168.50.20", "192.168.1.20"] {
             assert_eq!(path_to(&system, address), Some(Path::Blocked), "{address}");
         }
-    }
-
-    #[test]
-    fn a_dns_server_outside_of_the_ranges_is_as_private_as_they_are() {
-        const SERVER: &str = "192.168.51.53";
-        let policy = split_dns_through_wireguard(&["192.168.50.0/24"], SERVER);
-        let link = link(false);
-        for (link, path) in [(Some(&link), Path::WireGuard), (None, Path::Blocked)] {
-            let system = system_plan(1, &plan(&policy), link, &Mullvad::default());
-            assert_eq!(system.check(), Ok(()));
-            assert_eq!(path_to(&system, SERVER), Some(path));
-            assert_eq!(path_to(&system, "192.168.51.54"), None);
-        }
-        // Inside of one there is nothing to add.
-        let inside = split_dns_through_wireguard(&["192.168.50.0/24"], "192.168.50.53");
-        let system = system_plan(1, &plan(&inside), Some(&link), &Mullvad::default());
-        assert_eq!(system.check(), Ok(()));
-        assert_eq!(system.paths.len(), 1);
     }
 
     #[test]
