@@ -43,15 +43,25 @@ pub enum Command {
     Clear(oneshot::Sender<Result<()>>),
 }
 
+/// What the system is kept at.
+#[derive(Clone)]
+enum Target {
+    /// Whatever it is. There was no plan yet, or everything has been removed.
+    Any,
+    Plan(SystemPlan),
+    /// Nothing of the private paths, which has not worked yet. With the revision of the plan that
+    /// says so, unless it is to go whatever any plan says.
+    Removal(Option<u64>),
+}
+
 pub struct Worker {
     firewall: Arc<Firewall>,
     routing: Routing,
     commands: mpsc::UnboundedReceiver<Command>,
     changes: MessageReceiver<(NetlinkMessage<RouteNetlinkMessage>, SocketAddr)>,
     table_changes: Watcher,
-    /// What the system is kept at. `None`: no private paths.
-    plan: Option<SystemPlan>,
-    /// Whether every step for `plan` worked, and nobody has touched the firewall table since.
+    target: Target,
+    /// Whether every step for the plan worked, and nobody has touched the firewall table since.
     complete: bool,
     /// The tunnel's interface as it was when the routes were last looked at.
     interface: Option<Interface>,
@@ -74,7 +84,7 @@ impl Worker {
             commands,
             changes,
             table_changes,
-            plan: None,
+            target: Target::Any,
             complete: true,
             interface: None,
             next_check: Instant::now() + CHECK_INTERVAL,
@@ -105,7 +115,7 @@ impl Worker {
     }
 
     fn network_changed(&mut self, change: &NetlinkMessage<RouteNetlinkMessage>) {
-        let Some(plan) = &self.plan else {
+        let Target::Plan(plan) = &self.target else {
             return;
         };
         if let NetlinkPayload::InnerMessage(change) = &change.payload
@@ -122,7 +132,7 @@ impl Worker {
     /// The rules in the table are not compared with the wanted ones. Whoever else touches it, it
     /// is written again.
     fn table_changed(&mut self, ports: std::io::Result<Vec<u32>>) {
-        let Some(revision) = self.plan.as_ref().map(|plan| plan.revision) else {
+        let Target::Plan(SystemPlan { revision, .. }) = self.target else {
             return;
         };
         let foreign = match ports {
@@ -167,77 +177,93 @@ impl Worker {
         } else {
             plan.blocked()
         };
-        self.plan = Some(plan.clone());
+        self.target = Target::Plan(plan.clone());
         let result = self.carry_out(&plan).await;
         self.finish(&plan, &result);
         checked?;
         result.map(drop)
     }
 
-    /// Blocks, rules, openings, routes. Each step only happens when the ones before it worked,
-    /// except that both kinds of blocks are always tried.
+    /// Blocks, rules, openings, routes. All that takes something away is tried, whatever happens
+    /// to the rest of it. Only when all of it worked, something is opened.
     ///
     /// Returns whether the tunnel's interface is ready.
     async fn carry_out(&mut self, plan: &SystemPlan) -> Result<bool> {
         let firewall = self.firewall.restrict(plan);
-        let blocks = self.routing.add_blocks(plan).await;
+        let routes = self.routing.restrict(plan).await;
         let rules = self.routing.ensure_rules().await;
         firewall?;
-        self.routing.drop_waiting_packets().await?;
-        blocks?;
+        routes?;
         rules?;
         if plan.tunnel.is_some() {
             routing::respect_marks_in_reverse_path().map_err(Error::Setting)?;
         }
         self.firewall.permit(plan)?;
-        self.route(plan).await
+        let tunnel_ready = self.route(plan, Reason::NewPlan).await?;
+        // `restrict` does not wait for this to end.
+        if self.firewall.has_newer_than(plan.revision) {
+            return Err(Error::Superseded);
+        }
+        Ok(tunnel_ready)
     }
 
     /// Look whether everything is still as it should be, and put it right.
     async fn repair(&mut self) {
         self.next_check = Instant::now() + CHECK_INTERVAL;
-        let Some(plan) = self.plan.clone() else {
-            return;
+        let plan = match self.target.clone() {
+            Target::Any => return,
+            Target::Plan(plan) => plan,
+            Target::Removal(revision) => {
+                // It has reported an error itself.
+                let _ = self.clear(revision).await;
+                return;
+            }
         };
         let result = if self.complete && !self.firewall.is_outdated() {
             self.repair_routing(&plan).await
         } else {
             self.last_repair = Some(Instant::now());
-            match self.firewall.restore() {
-                Ok(()) => self.carry_out(&plan).await,
-                Err(error) => Err(error),
-            }
+            let restored = self.firewall.restore();
+            let carried_out = self.carry_out(&plan).await;
+            restored.and(carried_out)
         };
         self.finish(&plan, &result);
     }
 
     async fn repair_routing(&mut self, plan: &SystemPlan) -> Result<bool> {
         if !self.routing.has_rules().await? {
-            log::info!("The private paths' routing rules are missing or behind Mullvad's");
-            self.report_problem(plan.revision, None);
-            self.last_repair = Some(Instant::now());
+            log::info!("The private paths' routing rules are missing or not the first");
+            self.somebody_else_changed(plan);
             self.routing.ensure_rules().await?;
         }
-        self.route(plan).await
+        self.route(plan, Reason::Check).await
     }
 
     /// Returns whether the tunnel's interface is ready.
-    async fn route(&mut self, plan: &SystemPlan) -> Result<bool> {
+    async fn route(&mut self, plan: &SystemPlan, reason: Reason) -> Result<bool> {
         let interface = match &plan.tunnel {
             Some(tunnel) => self.routing.ready_interface(tunnel).await?,
             None => None,
         };
-        let changed = self.routing.ensure_routes(plan, interface.as_ref()).await?;
-        // Following an interface that comes, goes or gets its addresses is no repair, so the
-        // next change to it is not kept waiting.
-        if changed && interface == self.interface {
-            log::debug!("Another program changed the routes of the private paths");
-            self.last_repair = Some(Instant::now());
+        let differences = self.routing.differences(plan, interface.as_ref()).await?;
+        if !differences.is_empty() {
+            // Following an interface that comes, goes or gets its addresses is no repair.
+            if matches!(reason, Reason::Check) && interface == self.interface {
+                log::info!("The private paths' routes were changed by another program");
+                self.somebody_else_changed(plan);
+            }
+            self.routing.settle(differences).await?;
         }
         let ready = plan.tunnel.as_ref().zip(interface.as_ref());
         let ready = ready.is_some_and(|(tunnel, interface)| interface.has_all_addresses(tunnel));
         self.interface = interface;
         Ok(ready)
+    }
+
+    /// To be called before it is put right.
+    fn somebody_else_changed(&mut self, plan: &SystemPlan) {
+        self.report_problem(plan.revision, None);
+        self.last_repair = Some(Instant::now());
     }
 
     fn finish(&mut self, plan: &SystemPlan, result: &Result<bool>) {
@@ -269,23 +295,45 @@ impl Worker {
 
     /// `revision` is that of the plan that says so. `None`: whatever any plan says.
     async fn clear(&mut self, revision: Option<u64>) -> Result<()> {
+        let last = match &self.target {
+            Target::Plan(plan) => plan.revision,
+            Target::Any | Target::Removal(_) => 0,
+        };
         // From here on nothing is put back.
-        let last = self.plan.take().map_or(0, |plan| plan.revision);
+        self.target = Target::Removal(revision);
         self.complete = true;
         let closed = self.firewall.close();
         let cleared = clear_system(&self.routing, || self.firewall.delete(revision)).await;
         let result = closed.and(cleared);
-        let reported = revision.unwrap_or(u64::MAX);
         let status = match &result {
-            Ok(()) => Status::Off,
-            Err(error) => Status::NotApplied {
-                revision: revision.unwrap_or(last),
-                reason: Some(describe(error)),
-            },
+            Ok(()) => {
+                self.target = Target::Any;
+                Status::Off
+            }
+            // Its `apply` is on the way.
+            Err(Error::Superseded) => {
+                self.target = Target::Any;
+                return result;
+            }
+            Err(error) => {
+                let reason = describe(error);
+                log::error!("The private paths are not removed: {reason}");
+                self.next_check = Instant::now() + RETRY_PAUSE;
+                Status::NotApplied {
+                    revision: revision.unwrap_or(last),
+                    reason: Some(reason),
+                }
+            }
         };
-        self.firewall.report(reported, status);
+        self.firewall.report(revision.unwrap_or(u64::MAX), status);
         result
     }
+}
+
+/// Why the routes are looked at.
+enum Reason {
+    NewPlan,
+    Check,
 }
 
 /// An error with its causes, for the status and the log.

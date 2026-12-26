@@ -1,12 +1,13 @@
 //! Linux: an own nftables table, an own routing table, and routing rules ahead of Mullvad's.
 
 mod firewall;
+mod neighbours;
 mod nft;
 mod permissions;
 mod routing;
 mod worker;
 
-use crate::{Openings, PlanError, SystemPlan};
+use crate::{Openings, PlanError, SystemPlan, plan::canonical};
 use firewall::Firewall;
 use ipnetwork::IpNetwork;
 use permissions::Permissions;
@@ -29,6 +30,8 @@ pub enum Error {
     Superseded,
     #[error("Failed to change the firewall table of the private paths")]
     Firewall(#[source] io::Error),
+    #[error("Failed to drop the packets that wait for a hardware address")]
+    WaitingPackets(#[source] io::Error),
     #[error("Failed to change what Mullvad's firewall lets through")]
     Openings(#[source] OpeningsError),
     #[error("Failed to change the routes of the private paths")]
@@ -46,6 +49,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Whether the system is as the plan says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Status {
+    /// No plan yet. What the boot block or an earlier process set may still be in place.
+    Unknown,
     /// There are no private paths, and nothing of them is on the system.
     Off,
     /// Everything is in place. `tunnel_ready`: the tunnel's interface is up with its addresses,
@@ -81,7 +86,7 @@ impl NativePaths {
     where
         F: Fn(Openings) -> std::result::Result<(), OpeningsError> + Send + Sync + 'static,
     {
-        let (status_tx, status) = watch::channel(Status::Off);
+        let (status_tx, status) = watch::channel(Status::Unknown);
         let firewall = Arc::new(Firewall::new(Box::new(set_openings), status_tx));
         let (commands, command_rx) = mpsc::unbounded_channel();
         let worker = Worker::new(firewall.clone(), command_rx)?;
@@ -94,11 +99,12 @@ impl NativePaths {
     }
 
     /// Take away everything `plan` does not permit, and open nothing. It is gone when this
-    /// returns, which takes one or two firewall transactions.
+    /// returns, also packets that had passed the firewall and were still waiting to leave. That
+    /// takes one or two firewall transactions.
     ///
     /// From here on no older plan is applied, also not one that is being applied right now.
     pub fn restrict(&self, plan: &SystemPlan) -> Result<()> {
-        self.firewall.restrict(plan)
+        self.firewall.restrict(&plan.canonical())
     }
 
     /// Bring the system to `plan`. Blocks come first and openings last. After an error the
@@ -108,10 +114,12 @@ impl NativePaths {
     /// tunnel's interface may come later, go away and come back: once it is up and has its
     /// addresses, the routes follow by themselves.
     pub async fn apply(&self, plan: SystemPlan) -> Result<()> {
-        self.command(|done| Command::Apply(plan, done)).await
+        self.command(|done| Command::Apply(plan.canonical(), done))
+            .await
     }
 
-    /// Remove everything. The private ranges are then ordinary addresses.
+    /// Remove everything. The private ranges are then ordinary addresses. After an error it is
+    /// tried again, until it works or there is another plan.
     pub async fn clear(&self) -> Result<()> {
         self.command(Command::Clear).await
     }
@@ -139,7 +147,8 @@ pub fn boot_block(ranges: &[IpNetwork]) -> Result<()> {
     if ranges.is_empty() {
         return Ok(());
     }
-    let rules = Permissions::block(ranges).rules();
+    let ranges: Vec<_> = ranges.iter().copied().map(canonical).collect();
+    let rules = Permissions::block(&ranges).rules();
     nft::replace_table(&rules)
         .map(drop)
         .map_err(Error::Firewall)

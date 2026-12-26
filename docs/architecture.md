@@ -89,7 +89,8 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   the addresses the server gave out. Outer packets carry a mark of their own and
   go only to the server, directly or through Mullvad, as the plan says.
 - **`restrict` before `apply`.** `restrict` only takes away and is done when it
-  returns. `apply` blocks first, then adds rules, openings and routes. An older
+  returns, also with packets that had passed the firewall and still waited for a
+  hardware address. `apply` blocks first, then adds rules, openings and routes. An older
   plan can't open what a newer one has closed. After an error the ranges stay
   blocked and it is tried again.
 - **Mullvad's table is Mullvad's.** What has to be open there is handed over as

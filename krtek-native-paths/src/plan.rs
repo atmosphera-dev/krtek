@@ -108,6 +108,18 @@ impl SystemPlan {
         }
     }
 
+    /// The same plan with every range written with its first address. `192.168.50.7/24` and
+    /// `192.168.50.0/24` are the same range, but not the same value.
+    pub fn canonical(&self) -> Self {
+        let paths = self.paths.iter();
+        SystemPlan {
+            paths: paths
+                .map(|(range, path)| (canonical(*range), *path))
+                .collect(),
+            ..self.clone()
+        }
+    }
+
     pub fn is_off(&self) -> bool {
         self.paths.is_empty() && self.tunnel.is_none()
     }
@@ -175,6 +187,10 @@ impl SystemPlan {
             carrier,
         }
     }
+}
+
+pub(crate) fn canonical(range: IpNetwork) -> IpNetwork {
+    IpNetwork::new(range.network(), range.prefix()).unwrap_or(range)
 }
 
 /// Whether two ranges share an address. Ranges either contain each other or are disjoint.
@@ -313,6 +329,23 @@ mod tests {
         for error in [PlanError::Overlap(range, range), PlanError::NoTunnel(range)] {
             assert!(!error.to_string().contains("10.50"));
         }
+    }
+
+    #[test]
+    fn a_range_is_the_same_whichever_address_it_is_written_with() {
+        let written = [
+            ("192.168.50.7/24", Path::Blocked),
+            ("fd50:0:50::7/64", Path::Blocked),
+            ("10.0.0.0/8", Path::Blocked),
+        ];
+        let canonical = plan(&written, None).canonical();
+        let ranges: Vec<_> = canonical
+            .paths
+            .iter()
+            .map(|(range, _)| range.to_string())
+            .collect();
+        assert_eq!(ranges, ["192.168.50.0/24", "fd50:0:50::/64", "10.0.0.0/8"]);
+        assert_eq!(canonical.canonical(), canonical);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! What the firewall permits right now. The one place where it can become more or less.
 
-use super::{Error, OpeningsError, Result, Status, nft, permissions::Permissions};
+use super::{Error, OpeningsError, Result, Status, neighbours, nft, permissions::Permissions};
 use crate::{Openings, SystemPlan};
 use std::{
     collections::HashSet,
@@ -66,11 +66,12 @@ impl Firewall {
         let openings = restricted.openings();
         // Both, whatever happens to the first: each one blocks by itself.
         let table = state.write(restricted);
+        let waiting = state.drop_waiting_packets();
         let mullvad = self.open_in_mullvad(&mut state, openings);
         if state.outdated {
             self.failed.notify_one();
         }
-        table.and(mullvad)
+        table.and(waiting).and(mullvad)
     }
 
     /// Permit everything that `plan` does, unless there is a newer one.
@@ -96,6 +97,7 @@ impl Firewall {
         };
         let openings = permissions.openings();
         state.write(permissions)?;
+        state.drop_waiting_packets()?;
         state.openings = None;
         self.open_in_mullvad(&mut state, openings)
     }
@@ -170,6 +172,13 @@ impl Firewall {
 }
 
 impl State {
+    fn drop_waiting_packets(&mut self) -> Result<()> {
+        neighbours::drop_waiting_packets().map_err(|error| {
+            self.outdated = true;
+            Error::WaitingPackets(error)
+        })
+    }
+
     fn write(&mut self, permissions: Permissions) -> Result<()> {
         let rules = permissions.rules();
         self.permissions = Some(permissions);

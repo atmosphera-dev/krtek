@@ -11,7 +11,6 @@ use netlink_packet_route::{
     AddressFamily, RouteNetlinkMessage,
     address::{AddressAttribute, AddressMessage},
     link::{LinkAttribute, LinkFlags, LinkMessage},
-    neighbour::NeighbourState,
     route::{RouteAddress, RouteAttribute, RouteMessage, RouteType},
     rule::{RuleAction, RuleAttribute, RuleFlags, RuleHeader, RuleMessage},
 };
@@ -63,43 +62,47 @@ fn rules_of(family: AddressFamily) -> [RuleMessage; 3] {
     ]
 }
 
-/// Whether two messages describe the same rule, wherever it stands. The kernel adds more
-/// attributes to the rules it lists.
+/// Whether two messages describe the same rule, wherever it stands: they select the same packets
+/// and send them to the same table. The kernel adds more attributes to the rules it lists.
 fn same_rule(one: &RuleMessage, other: &RuleMessage) -> bool {
-    let key = |rule: &RuleMessage| {
-        let mark = rule
-            .attributes
-            .iter()
-            .find_map(|attribute| match attribute {
-                RuleAttribute::FwMark(mark) if *mark != 0 => Some(*mark),
-                _ => None,
-            });
-        (
-            rule.header.family,
-            rule.header.action,
-            mark,
-            table_of_rule(rule),
-            is_plain(rule),
-        )
-    };
-    key(one) == key(other)
+    let key = |rule: &RuleMessage| (rule.header.family, mark_of_rule(rule), table_of_rule(rule));
+    key(one) == key(other) && selects_by_mark_only(one) && selects_by_mark_only(other)
 }
 
-/// Without conditions that these rules never have.
-fn is_plain(rule: &RuleMessage) -> bool {
-    !rule.header.flags.contains(RuleFlags::Invert)
-        && rule.header.src_len == 0
-        && rule.header.dst_len == 0 && !rule.attributes.iter().any(|attribute| {
-        matches!(
-            attribute,
-            RuleAttribute::Iifname(_)
-                | RuleAttribute::Oifname(_)
-                | RuleAttribute::UidRange(_)
-                | RuleAttribute::SourcePortRange(_)
-                | RuleAttribute::DestinationPortRange(_)
-        ) || matches!(attribute, RuleAttribute::IpProtocol(protocol) if u8::from(*protocol) != 0)
-            || matches!(attribute, RuleAttribute::SuppressPrefixLen(length) if *length != u32::MAX)
-    })
+/// The mark and its mask. A rule without a mark is another one than a rule for the mark zero,
+/// which the kernel lists as a mask alone.
+fn mark_of_rule(rule: &RuleMessage) -> Option<(u32, u32)> {
+    let (mut mark, mut mask) = (None, None);
+    for attribute in &rule.attributes {
+        match attribute {
+            RuleAttribute::FwMark(value) => mark = Some(*value),
+            RuleAttribute::FwMask(value) => mask = Some(*value),
+            _ => (),
+        }
+    }
+    let selects = mark.is_some() || mask.is_some_and(|mask| mask != 0);
+    selects.then(|| (mark.unwrap_or(0), mask.unwrap_or(u32::MAX)))
+}
+
+/// Whether the rule looks up a table, for all packets or for those with a mark.
+fn selects_by_mark_only(rule: &RuleMessage) -> bool {
+    let header = &rule.header;
+    header.action == RuleAction::ToTable
+        && !header.flags.contains(RuleFlags::Invert)
+        && (header.src_len, header.dst_len, header.tos) == (0, 0, 0)
+        && rule.attributes.iter().all(|attribute| match attribute {
+            RuleAttribute::Table(_)
+            | RuleAttribute::FwMark(_)
+            | RuleAttribute::FwMask(_)
+            | RuleAttribute::Priority(_)
+            | RuleAttribute::Protocol(_) => true,
+            RuleAttribute::SuppressPrefixLen(length) => *length == u32::MAX,
+            RuleAttribute::SuppressIfGroup(group) => *group == u32::MAX,
+            // What this version does not know yet. Refusing it would mean not to recognize our
+            // own rules on a kernel that lists something new with every rule.
+            RuleAttribute::Other(_) => true,
+            _ => false,
+        })
 }
 
 fn table_of_rule(rule: &RuleMessage) -> u32 {
@@ -157,6 +160,22 @@ fn priorities(listed: &[RuleMessage], own: &[RuleMessage; 3]) -> [u32; 3] {
     let next = others(listed, own).map(priority_of).min();
     let next = next.unwrap_or(MAIN_RULE_PRIORITY);
     [3, 2, 1].map(|places| next.saturating_sub(places))
+}
+
+/// Of the own rules that were there before, those that are not wanted: all but one at each place.
+fn obsolete_rules<'a>(
+    old: &'a [RuleMessage],
+    wanted: &[RuleMessage; 3],
+    priorities: [u32; 3],
+) -> Vec<&'a RuleMessage> {
+    let mut places: Vec<_> = wanted.iter().zip(priorities).collect();
+    let mut stays = |rule: &RuleMessage| {
+        let place = places
+            .iter()
+            .position(|(new, priority)| same_rule(new, rule) && priority_of(rule) == *priority);
+        place.map(|place| places.swap_remove(place)).is_some()
+    };
+    old.iter().filter(|rule| !stays(rule)).collect()
 }
 
 fn is_own(rule: &RuleMessage, own: &[RuleMessage]) -> bool {
@@ -382,11 +401,8 @@ impl Routing {
                 self.add_rule(rule, priority).await?;
             }
             if !crowded {
-                let is_new = |rule: &RuleMessage| {
-                    let mut new = wanted.iter().zip(priorities);
-                    new.any(|(new, priority)| same_rule(new, rule) && priority_of(rule) == priority)
-                };
-                for rule in old.filter(|rule| !is_new(rule)) {
+                let old: Vec<_> = old.cloned().collect();
+                for rule in obsolete_rules(&old, &wanted, priorities) {
                     self.delete_rule(rule.clone()).await?;
                 }
             }
@@ -434,48 +450,46 @@ impl Routing {
         Ok(routes)
     }
 
-    /// Block every range of `plan`, and leave all routes that are there.
-    pub async fn add_blocks(&self, plan: &SystemPlan) -> Result<(), Error> {
-        let listed: Vec<_> = self
-            .listed_routes()
-            .await?
-            .iter()
-            .filter_map(Route::parse)
-            .collect();
-        let blocks = wanted_routes(plan, None, has_ipv6());
-        for route in blocks.iter().filter(|route| !listed.contains(route)) {
-            self.add_route(route).await?;
+    /// Block every range of `plan`, and take away every route that `plan` would not have. The
+    /// blocks of an older plan stay. This opens nothing.
+    pub async fn restrict(&self, plan: &SystemPlan) -> Result<(), Error> {
+        let listed = self.listed_routes().await?;
+        let present: Vec<_> = listed.iter().filter_map(Route::parse).collect();
+        for route in wanted_routes(plan, None, has_ipv6()) {
+            if !present.contains(&route) {
+                self.add_route(&route).await?;
+            }
+        }
+        for message in listed {
+            if !may_stay(Route::parse(&message), plan) {
+                ignore_missing(self.0.route().del(message).execute().await)?;
+            }
         }
         Ok(())
     }
 
-    /// Give the table exactly the routes of `plan`. The ones into the tunnel only when its
-    /// interface is ready. Says whether anything had to be changed.
-    pub async fn ensure_routes(
+    /// What is missing from the routes of `plan`, and what should not be there. Routes into the
+    /// tunnel are only wanted when its interface is ready.
+    pub async fn differences(
         &self,
         plan: &SystemPlan,
         interface: Option<&Interface>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Differences, Error> {
         let listed = self.listed_routes().await?;
-        let wanted = wanted_routes(plan, interface, has_ipv6());
-        let known: Vec<_> = listed.iter().map(Route::parse).collect();
-        let mut changed = false;
-        for route in wanted
-            .iter()
-            .filter(|route| !known.contains(&Some(**route)))
-        {
+        Ok(differences(
+            listed,
+            wanted_routes(plan, interface, has_ipv6()),
+        ))
+    }
+
+    pub async fn settle(&self, differences: Differences) -> Result<(), Error> {
+        for route in &differences.missing {
             self.add_route(route).await?;
-            changed = true;
         }
-        for (message, route) in listed.into_iter().zip(known) {
-            let replaced =
-                route.is_some_and(|route| wanted.iter().any(|other| takes_place_of(other, &route)));
-            if !replaced {
-                ignore_missing(self.0.route().del(message).execute().await)?;
-                changed = true;
-            }
+        for route in differences.unwanted {
+            ignore_missing(self.0.route().del(route).execute().await)?;
         }
-        Ok(changed)
+        Ok(())
     }
 
     pub async fn delete_routes(&self) -> Result<(), Error> {
@@ -527,25 +541,55 @@ impl Routing {
         Ok(Some(Interface { index, addresses }))
     }
 
-    /// Drop the packets that wait for another device's hardware address. They have passed the
-    /// firewall already, so they would still go out, also to a range that has become private.
-    /// Whoever sent another one just asks again.
-    pub async fn drop_waiting_packets(&self) -> Result<(), Error> {
-        let mut listed = self.0.neighbours().get().execute();
-        while let Some(neighbour) = listed.try_next().await? {
-            if neighbour.header.state == NeighbourState::Incomplete {
-                ignore_missing(self.0.neighbours().del(neighbour).execute().await)?;
-            }
-        }
-        Ok(())
-    }
-
     async fn find_link(&self, name: &str) -> Result<Option<LinkMessage>, Error> {
         let mut found = self.0.link().get().match_name(name).execute();
         match found.try_next().await {
             Err(Error::NetlinkError(error)) if is_missing(&error) => Ok(None),
             other => other,
         }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Differences {
+    missing: Vec<Route>,
+    unwanted: Vec<RouteMessage>,
+}
+
+impl Differences {
+    pub fn is_empty(&self) -> bool {
+        self.missing.is_empty() && self.unwanted.is_empty()
+    }
+}
+
+fn differences(listed: Vec<RouteMessage>, wanted: Vec<Route>) -> Differences {
+    let present: Vec<_> = listed.iter().map(Route::parse).collect();
+    let missing = wanted
+        .iter()
+        .filter(|route| !present.contains(&Some(**route)));
+    let missing = missing.copied().collect();
+    let replaced = |old: Option<Route>| {
+        old.is_some_and(|old| wanted.iter().any(|new| takes_place_of(new, &old)))
+    };
+    let unwanted = listed.into_iter().zip(present);
+    let unwanted = unwanted.filter(|(_, route)| !replaced(*route));
+    Differences {
+        missing,
+        unwanted: unwanted.map(|(message, _)| message).collect(),
+    }
+}
+
+/// Whether a route blocks, or leads into the tunnel for a range that `plan` sends there.
+fn may_stay(route: Option<Route>, plan: &SystemPlan) -> bool {
+    match route {
+        Some(Route {
+            way: Way::Nowhere, ..
+        }) => true,
+        Some(Route {
+            range,
+            way: Way::Tunnel { .. },
+        }) => plan.paths.contains(&(range, Path::WireGuard)),
+        None => false,
     }
 }
 
@@ -637,10 +681,12 @@ mod tests {
 
     /// As the kernel lists it.
     fn listed(mut rule: RuleMessage, priority: u32) -> RuleMessage {
+        if mark_of_rule(&rule).is_some() {
+            rule.attributes.push(RuleAttribute::FwMask(u32::MAX));
+        }
         rule.attributes.extend([
             RuleAttribute::Priority(priority),
             RuleAttribute::SuppressPrefixLen(u32::MAX),
-            RuleAttribute::FwMask(u32::MAX),
         ]);
         rule
     }
@@ -752,11 +798,41 @@ mod tests {
         for rule in system(&mullvads()) {
             assert!(!is_own(&rule, &ours()), "{rule:?}");
         }
-        let mut for_one_user = ours()[2].clone();
-        for_one_user
-            .attributes
-            .push(RuleAttribute::Iifname("eth0".to_owned()));
-        assert!(!is_own(&for_one_user, &ours()));
+        for selector in [
+            RuleAttribute::Iifname("eth0".to_owned()),
+            RuleAttribute::Oifname("eth0".to_owned()),
+            RuleAttribute::L3MDev(true),
+            RuleAttribute::TunId(1),
+            // Every packet without a mark.
+            RuleAttribute::FwMask(u32::MAX),
+        ] {
+            let mut lookalike = ours()[2].clone();
+            lookalike.attributes.push(selector);
+            assert!(!is_own(&lookalike, &ours()), "{lookalike:?}");
+        }
+        let mut for_one_service = ours()[2].clone();
+        for_one_service.header.tos = 0x10;
+        assert!(!is_own(&for_one_service, &ours()));
+        let mut for_more_marks = ours()[0].clone();
+        for_more_marks.attributes.push(RuleAttribute::FwMask(0xff));
+        assert!(!is_own(&for_more_marks, &ours()));
+    }
+
+    #[test]
+    fn of_two_equal_rules_one_is_obsolete() {
+        let places = [97, 98, 99];
+        let [first, second, third] = ours();
+        let right = [
+            listed(first.clone(), 97),
+            listed(second, 98),
+            listed(third, 99),
+        ];
+        assert!(obsolete_rules(&right, &ours(), places).is_empty());
+        let twice = [right[0].clone(), right[0].clone(), listed(first, 50)];
+        assert_eq!(
+            obsolete_rules(&twice, &ours(), places),
+            [&twice[1], &twice[2]]
+        );
     }
 
     #[test]
@@ -880,6 +956,41 @@ mod tests {
             !new.iter()
                 .any(|new| new.way != Way::Nowhere && takes_place_of(new, &block))
         );
+    }
+
+    #[test]
+    fn routes_that_are_as_wanted_are_left_alone() {
+        let wanted = wanted_routes(&plan(), Some(&interface(&plan())), true);
+        let listed: Vec<_> = wanted.iter().map(Route::message).collect();
+        assert!(differences(listed.clone(), wanted.clone()).is_empty());
+
+        let without_one = differences(listed[1..].to_vec(), wanted.clone());
+        assert_eq!(without_one.missing, wanted[..1]);
+        assert!(without_one.unwanted.is_empty());
+
+        let mut foreign = wanted[0].message();
+        foreign.header.kind = RouteType::Unicast;
+        let with_foreign = differences([listed, vec![foreign.clone()]].concat(), wanted);
+        assert!(with_foreign.missing.is_empty());
+        assert_eq!(with_foreign.unwanted, [foreign]);
+    }
+
+    #[test]
+    fn restricting_only_keeps_blocks_and_what_the_new_plan_has_too() {
+        let routes = wanted_routes(&plan(), Some(&interface(&plan())), true);
+        let kept = |next: &SystemPlan| {
+            let kept = routes.iter().filter(|route| may_stay(Some(**route), next));
+            (
+                kept.clone().count(),
+                into_tunnel(&kept.copied().collect::<Vec<_>>()),
+            )
+        };
+        assert_eq!(kept(&plan()).0, routes.len());
+        assert_eq!(kept(&plan().blocked()), (3, vec![]));
+        let mut fewer = plan();
+        fewer.paths[0].1 = Path::Blocked;
+        assert_eq!(kept(&fewer), (4, vec!["fd50:0:50::/64".to_owned()]));
+        assert!(!may_stay(None, &plan()));
     }
 
     fn link(flags: LinkFlags, mtu: u32) -> LinkMessage {

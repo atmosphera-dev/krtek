@@ -64,8 +64,10 @@ mod linux {
                 paths.restrict(&parse_plan(plan)?)
             } else if let Some(plan) = order.get("apply") {
                 paths.apply(parse_plan(plan)?).await
-            } else {
+            } else if order.get("clear").is_some() {
                 paths.clear().await
+            } else {
+                return Err(format!("not an order: {line}").into());
             };
             say(&json!({ "done": result.err().map(|error| format!("{error:?}")) }));
         }
