@@ -139,7 +139,8 @@ private const val MARK: Short = 0x07C0
 private const val MARK_CHARS = 4
 private const val HEADER_BYTES = 8
 private const val MAX_PART_BYTES = 850
-/** As many full parts as a link of 64 KiB can have. */
-private const val MAX_PARTS = 57
+
+/** Enough for a link of 64 KiB in a series of its text. As a payload it needs fewer parts. */
+private const val MAX_PARTS = 78
 /** The largest part and its header in Base64. */
 private const val MAX_CODE_CHARS = (HEADER_BYTES + MAX_PART_BYTES + 2) / 3 * 4

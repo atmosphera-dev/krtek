@@ -15,7 +15,7 @@ class HomeQrSeriesTest {
 
     @Test
     fun `ensure every number of parts gives the exact link in any order and with repeats`() {
-        for (count in 1..57) {
+        for (count in 1..78) {
             val payload = payload(count * 850 - count, seed = count)
             val codes = amneziaSeries(payload)
             assertEquals(count, codes.size)
@@ -31,16 +31,22 @@ class HomeQrSeriesTest {
 
     @Test
     fun `ensure sizes around the end of a part give the exact link`() {
-        for (size in listOf(1, 2, 849, 850, 851, 1700, 1701, 57 * 850)) {
+        for (size in listOf(1, 2, 849, 850, 851, 1700, 1701)) {
             val payload = payload(size)
             assertEquals(vpnLink(payload), scan(amneziaSeries(payload)).text)
         }
     }
 
     @Test
-    fun `ensure the largest series fits the import limit`() {
-        val text = scan(amneziaSeries(payload(57 * 850))).text
-        assertTrue(text.length <= MAX_HOME_IMPORT_BYTES)
+    fun `ensure the largest link can be scanned as a payload and as text`() {
+        val payload = payload((MAX_HOME_IMPORT_BYTES - "vpn://".length) / 4 * 3 + 1)
+        val link = vpnLink(payload)
+        assertEquals(MAX_HOME_IMPORT_BYTES, link.length)
+        val asPayload = amneziaSeries(payload)
+        val asText = amneziaSeries(link.toByteArray())
+        assertEquals(58 to 78, asPayload.size to asText.size)
+        assertEquals(link, scan(asPayload).text)
+        assertEquals(link, scan(asText).text)
     }
 
     @Test
@@ -104,7 +110,7 @@ class HomeQrSeriesTest {
         val damaged =
             mapOf(
                 "no parts" to code(0, 0, part),
-                "too many parts" to code(58, 0, part),
+                "too many parts" to code(79, 0, part),
                 "index after the last part" to code(3, 3, part),
                 "length too small" to code(3, 1, part, length = 9),
                 "length too large" to code(3, 1, part, length = 11),
