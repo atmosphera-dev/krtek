@@ -21,7 +21,7 @@ export function getMullvadAccess(loginState: LoginState): MullvadAccess {
 }
 
 export const loginRoutes: readonly string[] = [RoutePath.login, RoutePath.tooManyDevices];
-const addTimeRoutes: readonly string[] = [RoutePath.expired, RoutePath.redeemVoucher];
+export const addTimeRoutes: readonly string[] = [RoutePath.expired, RoutePath.redeemVoucher];
 const accountRoutes: readonly string[] = [
   RoutePath.account,
   RoutePath.deleteAccount,

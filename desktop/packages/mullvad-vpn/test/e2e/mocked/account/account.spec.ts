@@ -92,6 +92,10 @@ test.describe('Account', () => {
     await util.expectRoute(RoutePath.expired);
     await refresh(-1);
     await expect(title('Out of time')).toBeVisible();
+    // The notice leads to the page that is already open, which must not open it again.
+    await page.getByTestId('notice-slot').getByRole('button', { name: 'Add time' }).click();
+    await page.keyboard.press('Escape');
+    await util.expectRoute(RoutePath.account);
   });
 
   test('Should log out and go back to the main screen', async () => {

@@ -14,10 +14,10 @@ import {
 } from '../../../components/NotificationBanner';
 import { NotificationSubtitle } from '../../../components/NotificationSubtitle';
 import { colors, krtekType } from '../../../lib/foundations';
-import { useHistory } from '../../../lib/history';
 import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
 import { MaterialIcon, TextButton } from '../../../lib/krtek';
-import { useLeaveRemovedDevice } from '../../mullvad-access';
+import { addTimeRoutes, useLeaveRemovedDevice } from '../../mullvad-access';
+import { useOpenFromShell } from '../../shell/hooks';
 import { useWireGuard } from '../../wireguard';
 import { NoticeAction, useHomeState, useUnblock } from '../hooks';
 import { getNotice, getTrafficNoteLabel, wireGuardName } from '../utils';
@@ -198,8 +198,7 @@ function DeviceRemovedNotice({ unblocks }: { unblocks: boolean }) {
 }
 
 function OutOfTimeNotice() {
-  const history = useHistory();
-  const addTime = React.useCallback(() => history.push(RoutePath.expired), [history]);
+  const addTime = useOpenFromShell(RoutePath.expired, addTimeRoutes);
 
   return (
     <NoticeBox
