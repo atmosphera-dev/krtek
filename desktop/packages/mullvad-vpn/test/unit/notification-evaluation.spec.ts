@@ -5,6 +5,7 @@ import { TunnelState } from '../../src/shared/daemon-rpc-types';
 import { ErrorStateCause } from '../../src/shared/daemon-rpc-types';
 import { FirewallPolicyErrorType } from '../../src/shared/daemon-rpc-types';
 import {
+  getLockdownModeText,
   UnsupportedVersionNotificationProvider,
   UpdateAvailableNotificationProvider,
 } from '../../src/shared/notifications';
@@ -37,6 +38,17 @@ function createController() {
     showNotificationIcon: vi.fn(),
   });
 }
+
+describe('Lockdown mode notice', () => {
+  it('should only name what the user can do', () => {
+    expect(getLockdownModeText(false)).toBe(
+      'Turn on Mullvad, or turn off <a>Lockdown mode</a>, to unblock the internet.',
+    );
+    expect(getLockdownModeText(true)).toBe(
+      'Turn off <a>Lockdown mode</a>, or log in and turn on Mullvad, to unblock the internet.',
+    );
+  });
+});
 
 describe('System notifications', () => {
   it('should evaluate unspupported version notification to show', () => {

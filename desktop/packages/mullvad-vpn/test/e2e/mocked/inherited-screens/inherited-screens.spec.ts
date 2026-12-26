@@ -565,7 +565,7 @@ test.describe('Inherited screens stay in place', () => {
     const slot = page.getByTestId('notice-slot');
     const unblock = page.getByRole('button', { name: 'Unblock' });
     await expect(slot.getByTestId('notice-text')).toHaveText(
-      'Turn on Mullvad, or turn off Lockdown mode, to unblock the internet.',
+      'Turn off Lockdown mode, or log in and turn on Mullvad, to unblock the internet.',
     );
     await expect(slot.getByRole('button', { name: 'Unblock' })).toBeInViewport({ ratio: 1 });
     // Notices are only in the left column.

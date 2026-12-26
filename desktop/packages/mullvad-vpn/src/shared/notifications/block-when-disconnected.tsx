@@ -19,6 +19,28 @@ interface LockdownModeNotificationContext {
   tunnelState: TunnelState;
   lockdownModeSetting: boolean;
   hasExcludedApps: boolean;
+  loggedOut: boolean;
+}
+
+// How to get out of it. Mullvad can only be turned on with a login.
+export function getLockdownModeText(loggedOut: boolean): string {
+  const lockdownModeSettingName = messages.pgettext('vpn-settings-view', 'Lockdown mode');
+  const text = loggedOut
+    ? // TRANSLATORS: Shown while Lockdown mode blocks the internet and the user is logged out.
+      // TRANSLATORS: Available placeholder:
+      // TRANSLATORS: %(lockdownModeSettingName)s - The translation of "Lockdown mode"
+      messages.pgettext(
+        'in-app-notifications',
+        'Turn off <a>%(lockdownModeSettingName)s</a>, or log in and turn on Mullvad, to unblock the internet.',
+      )
+    : // TRANSLATORS: Shown while Lockdown mode blocks the internet and Mullvad is off.
+      // TRANSLATORS: Available placeholder:
+      // TRANSLATORS: %(lockdownModeSettingName)s - The translation of "Lockdown mode"
+      messages.pgettext(
+        'in-app-notifications',
+        'Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet.',
+      );
+  return sprintf(text, { lockdownModeSettingName });
 }
 
 export class LockdownModeNotificationProvider
@@ -44,17 +66,7 @@ export class LockdownModeNotificationProvider
   }
 
   public getInAppNotification(): InAppNotification {
-    const lockdownModeSettingName = messages.pgettext('vpn-settings-view', 'Lockdown mode');
-    let subtitle = sprintf(
-      // TRANSLATORS: Shown while Lockdown mode blocks the internet and Mullvad is off.
-      // TRANSLATORS: Available placeholder:
-      // TRANSLATORS: %(lockdownModeSettingName)s - The translation of "Lockdown mode"
-      messages.pgettext(
-        'in-app-notifications',
-        'Turn on Mullvad, or turn off <a>%(lockdownModeSettingName)s</a>, to unblock the internet.',
-      ),
-      { lockdownModeSettingName },
-    );
+    let subtitle = getLockdownModeText(this.context.loggedOut);
 
     if (this.context.hasExcludedApps) {
       subtitle = `${subtitle} ${sprintf(

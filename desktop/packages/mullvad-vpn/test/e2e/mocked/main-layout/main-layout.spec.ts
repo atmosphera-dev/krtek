@@ -181,6 +181,40 @@ test.describe('Main layout', () => {
         }
       });
 
+      test('Should show all of the notice about Lockdown mode', async () => {
+        const settings = await page.evaluate(() => window.ipc.state.get().settings);
+        const app = { absolutepath: '/opt/app', name: 'App', deletable: true };
+        for (const withExcludedApps of [false, true]) {
+          for (const [account, text] of [
+            ['logged-in', 'Turn on Mullvad, or turn off Lockdown mode, to unblock the internet.'],
+            [
+              'logged-out',
+              'Turn off Lockdown mode, or log in and turn on Mullvad, to unblock the internet.',
+            ],
+          ] as const) {
+            await helpers.setState({ ...stripStates[0], account });
+            await util.ipc.settings[''].notify({
+              ...settings,
+              splitTunnel: { enableExclusions: withExcludedApps, appsList: [] },
+            });
+            await util.ipc.splitTunneling[''].notify([app]);
+            await util.ipc.tunnel[''].notify({ state: 'disconnected', lockedDown: true });
+
+            const notice = page.getByTestId('notice-slot').getByTestId('notice-text');
+            await expect(notice).toContainText(text);
+            const [scrollHeight, clientHeight] = await notice.evaluate((element) => [
+              element.scrollHeight,
+              element.clientHeight,
+            ]);
+            const name = `${account}, excluded apps ${withExcludedApps}`;
+            expect(scrollHeight, name).toBeLessThanOrEqual(clientHeight);
+            await expectInside(notice, page.getByTestId('notice-slot'), name);
+          }
+        }
+        await util.ipc.settings[''].notify(settings);
+        await util.ipc.splitTunneling[''].notify([]);
+      });
+
       test('Should keep every control in place with long names', async () => {
         await showState(stripStates[4]);
         const expected = await helpers.measure();
