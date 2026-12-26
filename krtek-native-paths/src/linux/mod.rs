@@ -12,7 +12,7 @@ mod wifi;
 mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
-pub use dns::{DnsForwarder, restore_dns};
+pub use dns::{DnsForwarder, ask, restore_dns};
 use firewall::Firewall;
 use futures::FutureExt;
 use ipnetwork::IpNetwork;

@@ -478,8 +478,8 @@ pub enum Action {
     AcceptAndMarkConnection(u32),
     Block,
     Mark(u32),
-    /// Send it to the forwarder at this address instead, and mark the connection with
-    /// [`DNS_REDIRECTED_MARK`].
+    /// Send it to the forwarder at this address and its port for that instead, and mark the
+    /// connection with [`DNS_REDIRECTED_MARK`].
     Redirect(IpAddr),
 }
 

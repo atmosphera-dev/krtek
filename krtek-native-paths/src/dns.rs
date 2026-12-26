@@ -19,6 +19,8 @@ use std::{
 };
 use tokio::sync::watch;
 
+pub(crate) const DNS_PORT: u16 = 53;
+
 /// Whom the forwarder asks, complete each time. The default is nobody.
 #[derive(Clone, Debug, Default)]
 pub struct DnsPlan {
@@ -51,8 +53,7 @@ pub enum Way {
 impl Upstream {
     /// An address that is only valid on one link needs the number of that link.
     pub(crate) fn endpoint(&self) -> SocketAddr {
-        const DNS: u16 = 53;
-        let mut endpoint = SocketAddr::new(self.server, DNS);
+        let mut endpoint = SocketAddr::new(self.server, DNS_PORT);
         if let SocketAddr::V6(address) = &mut endpoint
             && address.ip().is_unicast_link_local()
             && let Way::Network(interface) | Way::Local(interface) = &self.way

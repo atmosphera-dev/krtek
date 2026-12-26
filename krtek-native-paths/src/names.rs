@@ -33,6 +33,10 @@ pub const DNS_ADDRESS: Ipv4Addr = Ipv4Addr::new(127, 0, 10, 53);
 pub const DNS_REDIRECT_ADDRESS4: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 53);
 pub const DNS_REDIRECT_ADDRESS6: Ipv6Addr = Ipv6Addr::new(0xfd6b, 0x7274, 0x656b, 0, 0, 0, 0, 0x53);
 
+/// Not port 53: another DNS server on this machine may have that one on every address. Outside of
+/// the range from which the kernel takes ports for connections.
+pub const DNS_REDIRECT_PORT: u16 = 0x6b72;
+
 /// The routing table that holds the private ranges.
 pub const ROUTING_TABLE: u32 = 0x6b72;
 
@@ -148,6 +152,12 @@ mod tests {
             let containers = ["br-", "veth", "docker"];
             assert!(!containers.iter().any(|prefix| own.starts_with(prefix)));
         }
+    }
+
+    #[test]
+    fn the_port_for_redirected_queries_is_not_one_of_a_connection() {
+        const FIRST_OF_CONNECTIONS: u16 = 32768;
+        const { assert!(DNS_REDIRECT_PORT > 1023 && DNS_REDIRECT_PORT < FIRST_OF_CONNECTIONS) };
     }
 
     /// The kernel's limit, with the closing zero.

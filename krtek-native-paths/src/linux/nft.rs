@@ -1,7 +1,7 @@
 //! The private paths' own nftables table: writing it, and noticing when others change it.
 
 use super::permissions::{Action, Chain, Match, Protocol, Rule};
-use crate::names::{DNS_FIREWALL_TABLE, DNS_REDIRECTED_MARK, FIREWALL_TABLE};
+use crate::names::{DNS_FIREWALL_TABLE, DNS_REDIRECT_PORT, DNS_REDIRECTED_MARK, FIREWALL_TABLE};
 use ipnetwork::IpNetwork;
 use netlink_sys::{
     AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket, protocols::NETLINK_NETFILTER,
@@ -9,8 +9,8 @@ use netlink_sys::{
 use nftnl::{
     Batch, FinalizedBatch, MsgType, ProtoFamily, Table,
     expr::{
-        IcmpCode, Icmpv6HeaderField, InterfaceName, Nat, NatType, Payload, Register, RejectionType,
-        TransportHeaderField, Verdict,
+        IcmpCode, Icmpv6HeaderField, Immediate, InterfaceName, Nat, NatType, Payload, Register,
+        RejectionType, TransportHeaderField, Verdict,
     },
     nft_expr,
 };
@@ -171,11 +171,12 @@ fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::R
                     ProtoFamily::Ipv6
                 }
             };
+            nft_rule.add_expr(&Immediate::new(DNS_REDIRECT_PORT.to_be(), Register::Reg2));
             nft_rule.add_expr(&Nat {
                 nat_type: NatType::DNat,
                 family,
                 ip_register: Register::Reg1,
-                port_register: None,
+                port_register: Some(Register::Reg2),
             });
         }
     }

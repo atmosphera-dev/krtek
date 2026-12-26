@@ -5,10 +5,15 @@ mod server;
 mod upstream;
 
 use super::{Error, Result, nft};
-use crate::{dns::DnsPlan, names::DNS_ADDRESS};
+use crate::{
+    dns::{DNS_PORT, DnsPlan, Upstream},
+    names::{DNS_ADDRESS, DNS_REDIRECT_PORT},
+};
+use hickory_proto::op::{DnsResponse, Message};
+use krtek_dns::transport::{ExchangeError, Protocol, exchange};
 use link::Link;
 use server::Server;
-use std::net::IpAddr;
+use std::net::SocketAddr;
 use tokio::sync::watch;
 
 /// Give the system its own DNS servers back, after a forwarder that was killed. Private ranges stay
@@ -23,13 +28,28 @@ pub fn restore_dns() -> Result<()> {
     redirect.and(system).and(addresses)
 }
 
-/// Answers on [`DNS_ADDRESS`] and on the addresses that queries are redirected to.
+/// Send one question to a server on its way, past the forwarder and its plan. Nothing is tried
+/// again. The caller limits the time.
+///
+/// What the firewall permits to the forwarder is permitted to this too, and nothing else.
+pub async fn ask(
+    upstream: &Upstream,
+    protocol: Protocol,
+    question: Message,
+) -> std::result::Result<DnsResponse, ExchangeError> {
+    let (sockets, server) = server::connect(upstream);
+    exchange(sockets, server, protocol, question).await
+}
+
+/// Answers the queries that are redirected to it, and on [`DNS_ADDRESS`] once that was asked for.
 ///
 /// Dropping it ends it at once. The link also disappears when the process is killed, and DNS
 /// managers that attach servers to a link then forget this one by themselves.
 pub struct DnsForwarder {
     plan: watch::Sender<DnsPlan>,
-    _server: Server,
+    _redirected: Server,
+    /// What the system itself asks.
+    system: Option<Server>,
     _link: Link,
 }
 
@@ -40,14 +60,34 @@ impl DnsForwarder {
     pub async fn start() -> Result<Self> {
         let link = Link::create().map_err(Error::DnsLink)?;
         let plan = watch::Sender::default();
-        let mut addresses = vec![IpAddr::from(DNS_ADDRESS)];
-        addresses.extend(link.addresses());
-        let server = Server::start(&addresses, &plan).await;
+        let addresses = link.addresses().iter().copied();
+        let addresses: Vec<_> = addresses
+            .map(|address| SocketAddr::new(address, DNS_REDIRECT_PORT))
+            .collect();
+        let redirected = Server::start(&addresses, &plan).await;
         Ok(DnsForwarder {
             plan,
-            _server: server.map_err(Error::DnsServer)?,
+            _redirected: redirected.map_err(Error::DnsServer)?,
+            system: None,
             _link: link,
         })
+    }
+
+    /// Answer on [`DNS_ADDRESS`] too, which can then become the system's DNS server.
+    ///
+    /// It fails while another program has port 53 on every address. Can be called again.
+    pub async fn serve_system(&mut self) -> Result<()> {
+        if self.system.is_none() {
+            let address = (DNS_ADDRESS, DNS_PORT).into();
+            let server = Server::start(&[address], &self.plan).await;
+            self.system = Some(server.map_err(Error::DnsServer)?);
+        }
+        Ok(())
+    }
+
+    /// Sets the plan from elsewhere, for as long as the forwarder is there.
+    pub fn plans(&self) -> watch::Sender<DnsPlan> {
+        self.plan.clone()
     }
 
     /// Counts at once, also for questions that wait for an answer.
