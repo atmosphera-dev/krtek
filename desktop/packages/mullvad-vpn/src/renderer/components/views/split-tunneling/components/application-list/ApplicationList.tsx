@@ -20,16 +20,30 @@ export const StyledSpinnerRow = styled(CellButton)({
 
 // Has room for one application, so that the first one that is added doesn't move what is below.
 const StyledPanelGroup = styled(PanelGroup)<{ $reserveRow: boolean }>((props) => ({
+  position: 'relative',
+  isolation: 'isolate',
   minHeight: props.$reserveRow ? `calc(${measurements.rowMinHeight} + 2px)` : undefined,
-  justifyContent: 'center',
+  // For a moment there is neither the text nor the first row.
+  '&&:empty': {
+    display: props.$reserveRow ? 'flex' : 'none',
+  },
 }));
 
+// Behind the rows, because the last one is still there for a moment after it is removed.
 const StyledEmptyText = styled.span(krtekType.text, {
+  position: 'absolute',
+  inset: 0,
+  zIndex: -1,
   padding: '0 16px',
+  lineHeight: measurements.rowMinHeight,
   overflow: 'hidden',
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
   color: colors.value,
+  // It is not a row, so there is no line between it and the row that leaves.
+  '&& + *': {
+    borderTop: 'none',
+  },
 });
 
 export type ApplicationListProps<T extends IApplication> = {
