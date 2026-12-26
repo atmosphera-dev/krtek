@@ -1226,6 +1226,7 @@ createNewAccount: {
     responseDeserialize: deserialize_mullvad_daemon_management_interface_VoucherSubmission,
   },
   // Takes the number that the user confirmed, and refuses any other than the current account's.
+// DEADLINE_EXCEEDED means that the account may be deleted.
 deleteAccount: {
     path: '/mullvad_daemon.management_interface.ManagementService/DeleteAccount',
     requestStream: false,
