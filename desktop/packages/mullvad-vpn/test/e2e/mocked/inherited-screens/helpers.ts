@@ -197,7 +197,7 @@ export const findLayoutProblems = (page: Page) =>
 
     const problems = new Set<string>();
     const column = document.querySelector('[data-testid="page-column"]')!;
-    const { left, right, bottom } = column.getBoundingClientRect();
+    const { left, right, top, bottom } = column.getBoundingClientRect();
     const contentLeft = left + MARGIN_LEFT;
     const contentRight = right - MARGIN_RIGHT;
 
@@ -258,6 +258,12 @@ export const findLayoutProblems = (page: Page) =>
           problems.add(`${describe(element)} is cut off`);
         }
       }
+    }
+
+    // The title has to be at the same height on every page.
+    const titleBar = column.querySelector('nav');
+    if (!titleBar || Math.abs(titleBar.getBoundingClientRect().top - top) > 0.5) {
+      problems.add('the title bar is not at the top');
     }
 
     // The bar with the buttons of a form has to be on the screen without scrolling.
