@@ -4,7 +4,7 @@
 #[cfg(target_os = "linux")]
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    use krtek_native_paths::{Network, Networks, watch_networks};
+    use krtek_native_paths::{Guard, Network, Networks, watch_networks};
     use serde_json::{Value, json};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -37,7 +37,7 @@ async fn main() {
         });
         println!("{line}");
     };
-    let mut networks = watch_networks().expect("the kernel can be asked");
+    let mut networks = watch_networks(&Guard::default()).expect("the kernel can be asked");
     loop {
         print(&networks.borrow_and_update());
         if networks.changed().await.is_err() {

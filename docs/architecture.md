@@ -115,6 +115,39 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   are changed by others, says so in its status, and puts them back.
 - **A crash leaves the blocks.** Only `clear` removes them.
 
+#### Local rules on Linux
+
+`Path::Local` sends a range directly into the network that the machine is on. It
+belongs to one connection (`Confirmed`), not to an interface or its name: the
+access point and time of association, or for a cable how often it lost its
+carrier, and the kernel's own count of such changes.
+
+- **The kernel closes it.** Small programs (`linux/guard`) count every step
+  towards another connection, on Wi-Fi before anything is sent to the new access
+  point. A gate on the interface stops packets for local ranges unless the count
+  is the approved one. The count is read first, then the network is looked at. So
+  a change that nobody has noticed is closed too.
+- **No compiler and no loader library.** The programs are written as instructions
+  in `program.rs`. `bpf.rs` loads them, and `btf.rs` finds functions and fields in
+  the running kernel. `aya` can't attach to a module, and `libbpf` needs a C
+  compiler for BPF. They are only loaded while `Guard::set_needed` says so.
+- **Only known devices.** The gate remembers which hardware addresses were told
+  since the last change, and lets packets through to those.
+- **"Best effort"** is what `LocalGuard` says when the kernel can't count: before
+  Linux 6.6 (no gate either), without type information, with other names in its
+  Wi-Fi code, or for a bond. Krtek then closes when it notices a change. Cards that
+  change access points in their firmware tell the kernel afterwards, which nobody
+  can guard.
+- **A crash closes them.** The permission is a mark that a table of its own
+  (`krtek-private-local`) sets, and the kernel removes that table with the process,
+  before it removes the guard (see `Socket` in `local_table.rs`).
+- **DNS stays Mullvad's.** Its firewall opens a local range for everything but
+  port 53. Only the DNS forwarder's mark may ask a server there.
+
+A network can also have a range that is private and not permitted there. Its
+devices stay blocked, but it still carries the internet: `reverse_path.rs` lets
+the router's own messages in when the kernel checks the way back (`rp_filter`).
+
 #### Split DNS on Linux
 
 `DnsForwarder` in the same crate is a DNS server on this machine. Its `DnsPlan`

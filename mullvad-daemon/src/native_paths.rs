@@ -273,7 +273,7 @@ impl NetworkObserver {
     async fn run(self) {
         let mut is_failing = false;
         loop {
-            match watch_networks() {
+            match watch_networks(&self.paths.guard()) {
                 Ok(networks) => {
                     is_failing = false;
                     self.follow(networks).await;

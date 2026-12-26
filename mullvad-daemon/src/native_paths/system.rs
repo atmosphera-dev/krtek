@@ -4,7 +4,7 @@
 use super::system_plan::{Mullvad, system_plan};
 use crate::settings::home_tunnel::into_runtime;
 use krtek_native_paths::{
-    Error, HookError, NativePaths, Status, SystemPlan,
+    Error, Guard, HookError, NativePaths, Status, SystemPlan,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
@@ -298,6 +298,11 @@ impl Shared {
             dns: Applied::Unsupported,
             wireguard: state.engine.state(),
         }
+    }
+
+    /// Counts the changes of the networks, once there are Local rules to carry out.
+    pub fn guard(&self) -> Guard {
+        self.system.guard()
     }
 
     pub fn is_mullvad_connected(&self) -> bool {
@@ -601,6 +606,7 @@ mod tests {
         let applied_revision = |revision| Status::Applied {
             revision,
             tunnel_ready: true,
+            local: krtek_native_paths::LocalGuard::Closed,
         };
         let not_applied = |reason: Option<&str>| Status::NotApplied {
             revision: 3,
@@ -746,7 +752,8 @@ mod tests {
             // With another address, which would show in the status.
             plug_in("192.168.8.3");
             // Whoever still watches has seen it by then too.
-            let mut networks = krtek_native_paths::watch_networks().unwrap();
+            let guard = Guard::default();
+            let mut networks = krtek_native_paths::watch_networks(&guard).unwrap();
             let is_there = |networks: &Option<krtek_native_paths::Networks>| {
                 let selected = networks.as_ref().and_then(|networks| networks.selected());
                 selected.is_some_and(|network| !network.addresses.is_empty())
