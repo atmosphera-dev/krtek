@@ -2,7 +2,7 @@
 
 use super::{
     Error, HookError, LocalGuard, Result, Status, guard::Guard, local_table::LocalTable,
-    neighbours, nft, permissions::Permissions,
+    neighbours, nft, permissions::Permissions, reverse_path,
 };
 use crate::{InterfaceIndex, Openings, SystemPlan};
 use ipnetwork::IpNetwork;
@@ -47,6 +47,8 @@ struct State {
     openings: Option<Openings>,
     /// This table or Mullvad's may say something else, because the last change failed.
     outdated: bool,
+    /// It is said once.
+    has_arp_failed: bool,
     /// Where this process made its changes from.
     ports: HashSet<u32>,
 }
@@ -277,6 +279,7 @@ impl Firewall {
         }
         self.guard.close_all_but(&[]);
         state.write_local(&Permissions::default())?;
+        state.answer_arp(&[]);
         let port = nft::delete_table().map_err(Error::Firewall)?;
         state.ports.insert(port);
         state.permissions = None;
@@ -358,6 +361,21 @@ impl State {
         })
     }
 
+    /// Without it a network with a private range may lose the internet, but nothing gets out.
+    fn answer_arp(&mut self, private: &[IpNetwork]) {
+        match reverse_path::answer_arp(private) {
+            Ok(port) => {
+                self.ports.insert(port);
+                self.has_arp_failed = false;
+            }
+            Err(error) => {
+                if !std::mem::replace(&mut self.has_arp_failed, true) {
+                    log::warn!("Networks with a private range may lose the internet: {error}");
+                }
+            }
+        }
+    }
+
     /// The table that opens local networks comes last.
     fn write_all(&mut self, permissions: Permissions) -> Result<()> {
         self.write(permissions.clone())?;
@@ -373,6 +391,7 @@ impl State {
 
     fn write(&mut self, permissions: Permissions) -> Result<()> {
         let (rules, dns_rules) = (permissions.rules(), permissions.dns_rules());
+        self.answer_arp(permissions.private_ranges());
         self.permissions = Some(permissions);
         self.outdated = true;
         let port = nft::replace_table(&rules, &dns_rules).map_err(Error::Firewall)?;

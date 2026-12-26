@@ -10,7 +10,7 @@ use nftnl::{
     Batch, FinalizedBatch, MsgType, ProtoFamily, Table,
     expr::{
         IcmpCode, Icmpv6HeaderField, InterfaceName, Nat, NatType, Payload, Register, RejectionType,
-        TransportHeaderField, Verdict,
+        TransportHeaderField, Verdict, ct::States,
     },
     nft_expr,
 };
@@ -231,6 +231,21 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             }
             rule.add_expr(&nft_expr!(cmp == *address));
         }
+        Match::FromRange(range) => {
+            match_family(rule, range.ip());
+            match range {
+                IpNetwork::V4(range) => {
+                    rule.add_expr(&nft_expr!(payload ipv4 saddr));
+                    rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor 0u32));
+                    rule.add_expr(&nft_expr!(cmp == range.network()));
+                }
+                IpNetwork::V6(range) => {
+                    rule.add_expr(&nft_expr!(payload ipv6 saddr));
+                    rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor &[0u16; 8][..]));
+                    rule.add_expr(&nft_expr!(cmp == range.network()));
+                }
+            }
+        }
         Match::To(range) => {
             match_family(rule, range.ip());
             match range {
@@ -255,6 +270,22 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&nft_expr!(cmp == number as u8));
             rule.add_expr(&field);
             rule.add_expr(&nft_expr!(cmp == port.to_be()));
+        }
+        Match::DhcpAnswer => {
+            const SERVER: u16 = 67;
+            const CLIENT: u16 = 68;
+            rule.add_expr(&nft_expr!(meta l4proto));
+            rule.add_expr(&nft_expr!(cmp == libc::IPPROTO_UDP as u8));
+            rule.add_expr(&nft_expr!(payload udp sport));
+            rule.add_expr(&nft_expr!(cmp == SERVER.to_be()));
+            rule.add_expr(&nft_expr!(payload udp dport));
+            rule.add_expr(&nft_expr!(cmp == CLIENT.to_be()));
+        }
+        Match::Related => {
+            let related = States::RELATED.bits();
+            rule.add_expr(&nft_expr!(ct state));
+            rule.add_expr(&nft_expr!(bitwise mask related, xor 0u32));
+            rule.add_expr(&nft_expr!(cmp != 0u32));
         }
         Match::NeighborDiscovery => {
             const SOLICITATION: u8 = 135;
@@ -323,7 +354,7 @@ pub fn batch_for(rules: usize) -> Batch {
 }
 
 /// Send one transaction and wait until the kernel has confirmed every part of it.
-fn send(batch: &FinalizedBatch) -> io::Result<u32> {
+pub fn send(batch: &FinalizedBatch) -> io::Result<u32> {
     send_over(&mnl::Socket::new(mnl::Bus::Netfilter)?, batch)
 }
 

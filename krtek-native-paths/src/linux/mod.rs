@@ -9,6 +9,7 @@ mod netlink;
 mod networks;
 mod nft;
 mod permissions;
+mod reverse_path;
 mod routing;
 mod wifi;
 mod worker;
@@ -219,6 +220,9 @@ pub async fn clear() -> Result<()> {
     let (connection, handle, _) = rtnetlink::new_connection().map_err(Error::Watch)?;
     let connection = tokio::spawn(connection);
     let result = clear_system(&Routing::new(handle), || {
+        if let Err(error) = reverse_path::answer_arp(&[]) {
+            log::warn!("The firewall table for hardware addresses was not removed: {error}");
+        }
         nft::delete_table().map(drop).map_err(Error::Firewall)
     })
     .await;

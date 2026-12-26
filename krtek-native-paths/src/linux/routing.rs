@@ -833,16 +833,6 @@ fn refuse_router_advertisements(interface: &str) -> io::Result<()> {
     Ok(())
 }
 
-/// Let the mark on an incoming packet count for reverse path filtering. Mullvad sets the same
-/// when it connects, and like Mullvad this never sets it back: the other may need it.
-pub fn respect_marks_in_reverse_path() -> io::Result<()> {
-    const SWITCH: &str = "/proc/sys/net/ipv4/conf/all/src_valid_mark";
-    if fs::read_to_string(SWITCH)?.trim() != "1" {
-        fs::write(SWITCH, "1")?;
-    }
-    Ok(())
-}
-
 pub fn has_ipv6() -> bool {
     FilePath::new("/proc/sys/net/ipv6").exists()
 }

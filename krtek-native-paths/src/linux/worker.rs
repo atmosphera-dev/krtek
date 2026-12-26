@@ -4,6 +4,7 @@ use super::{
     Error, HookError, Result, Status, clear_system,
     firewall::{Decision, Firewall},
     nft::Watcher,
+    reverse_path,
     routing::{self, Interface, LocalInterface, Routing},
 };
 use crate::SystemPlan;
@@ -223,9 +224,7 @@ impl Worker {
         firewall?;
         routes?;
         rules?;
-        if plan.tunnel.is_some() || plan.dns.is_some() {
-            routing::respect_marks_in_reverse_path().map_err(Error::Setting)?;
-        }
+        reverse_path::respect_marks().map_err(Error::Setting)?;
         self.firewall.permit(plan)?;
         self.route(plan, Reason::NewPlan).await
     }

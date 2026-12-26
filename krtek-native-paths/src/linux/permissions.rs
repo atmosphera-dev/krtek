@@ -171,6 +171,7 @@ impl Permissions {
         }
         rules.extend(self.tunnel_rules(Chain::Forward));
         rules.extend(self.range_rules(Chain::Forward));
+        rules.extend(self.network_rules());
         rules.extend(self.reply_rule());
         rules.extend(self.arriving_dns_rules());
         rules
@@ -349,6 +350,27 @@ impl Permissions {
         });
         let private = self.private.iter();
         local.chain(private.map(move |range| Rule::block(chain, [Match::To(*range)])))
+    }
+
+    /// What the network itself has to say to this machine, also when its range is private. Without
+    /// the mark it could be dropped, see [`super::reverse_path`]. IPv6 has no such check.
+    fn network_rules(&self) -> Vec<Rule> {
+        let not_tunnel = self.interfaces.iter().cloned().map(Match::NotArrivingFrom);
+        let not_tunnel: Vec<_> = not_tunnel.collect();
+        let ranges = self.private.iter().filter(|range| range.is_ipv4());
+        let rules = ranges.flat_map(|range| {
+            [Match::Related, Match::DhcpAnswer].map(|kind| Rule {
+                chain: Chain::Arriving,
+                matches: [&not_tunnel[..], &[Match::FromRange(*range), kind]].concat(),
+                action: Action::Mark(DNS_DIRECT_MARK),
+            })
+        });
+        rules.collect()
+    }
+
+    /// Every private range.
+    pub fn private_ranges(&self) -> &[IpNetwork] {
+        &self.private
     }
 
     /// With strict reverse path filtering, an answer has to arrive where a packet with its
@@ -548,10 +570,15 @@ pub enum Match {
     IntoInterface(InterfaceIndex),
     NotInto(String),
     From(IpAddr),
+    FromRange(IpNetwork),
     To(IpNetwork),
     ToPort(Protocol, u16),
     /// A question for a hardware address or the answer to one, which never leave the link.
     NeighborDiscovery,
+    /// The answer of a server that gives out addresses.
+    DhcpAnswer,
+    /// What a router says about a connection of this machine, such as that a packet was too big.
+    Related,
     Mark(u32),
     /// This bit of the mark is set.
     MarkBit(u32),
@@ -656,6 +683,9 @@ mod tests {
                 Match::To(range) => range.contains(to),
                 Match::ToPort(protocol, port) => *protocol == Protocol::Udp && packet.port == *port,
                 Match::NeighborDiscovery => false,
+                Match::FromRange(_) | Match::DhcpAnswer | Match::Related => {
+                    panic!("the packets here are on their way out")
+                }
                 Match::Mark(mark) => packet.mark == *mark,
                 Match::MarkBit(bit) => packet.mark & bit != 0,
                 Match::ConnectionMark(_) => false,
@@ -1431,6 +1461,25 @@ mod tests {
         assert_eq!(down().openings(), Openings::default());
     }
 
+    /// Only about what arrives, and only what belongs to the network itself.
+    #[test]
+    fn a_network_with_a_private_range_can_tell_this_machine_what_it_needs() {
+        let rules = down().network_rules();
+        let from = |kind| {
+            let not_tunnel = Match::NotArrivingFrom(HOME.to_owned());
+            let range = Match::FromRange("192.168.50.0/24".parse().unwrap());
+            Rule {
+                chain: Chain::Arriving,
+                matches: vec![not_tunnel, range, kind],
+                action: Action::Mark(DNS_DIRECT_MARK),
+            }
+        };
+        assert_eq!(rules, [from(Match::Related), from(Match::DhcpAnswer)]);
+        // Nothing with that mark goes out by itself.
+        let marked = question("192.168.50.20", DNS_DIRECT_MARK);
+        assert!(!passes(&down(), marked));
+    }
+
     /// The connection is marked on its way out, and its answers on their way in.
     #[test]
     fn answers_from_the_server_get_the_mark_back() {
@@ -1441,17 +1490,11 @@ mod tests {
                 .iter()
                 .any(|rule| rule.chain == Chain::Output && rule.action == marks_connection)
         );
-        let reply = rules
-            .iter()
-            .find(|rule| rule.chain == Chain::Arriving)
-            .unwrap();
+        let is_reply = |rule: &&Rule| {
+            rule.chain == Chain::Arriving && rule.action == Action::Mark(DIRECT_CARRIER_MARK)
+        };
+        let reply = rules.iter().find(is_reply).unwrap();
         assert_eq!(reply.matches, [Match::ConnectionMark(DIRECT_CARRIER_MARK)]);
-        assert_eq!(reply.action, Action::Mark(DIRECT_CARRIER_MARK));
-        assert!(
-            !down()
-                .rules()
-                .iter()
-                .any(|rule| rule.chain == Chain::Arriving)
-        );
+        assert_eq!(down().rules().iter().find(is_reply), None);
     }
 }
