@@ -183,6 +183,7 @@ export namespace ToolRouteInfo {
     MULLVAD_BLOCKED = 7,
     SPLIT_DNS_UNAVAILABLE = 8,
     PRIVATE_DNS = 9,
+    NOT_IN_ALLOWED_IPS = 10,
     }
 
 }

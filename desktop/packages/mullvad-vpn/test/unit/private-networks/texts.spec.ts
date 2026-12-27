@@ -275,6 +275,10 @@ describe('Tool texts', () => {
       { text: 'Routed range: 192.168.0.0/16', error: false },
       { text: 'Nothing sent. WireGuard is off.', error: true },
     ]);
+    expect(routeDetails({ ...blocked, blockReason: 'not-in-allowed-ips' })).toEqual([
+      { text: 'Routed range: 192.168.0.0/16', error: false },
+      { text: 'Nothing sent. Not in the Allowed IPs of the tunnel.', error: true },
+    ]);
     const cable = toolRoute({
       transport: 'ethernet',
       interfaceName: 'enp3s0',

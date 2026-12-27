@@ -44,6 +44,29 @@ class ToolScreensTest {
     }
 
     @Test
+    fun pingOutsideOfTheAllowedIpsDisplaysThatNothingWasSent() = composeExtension.use {
+        val route =
+            ToolRoute(
+                ToolRouteKind.BLOCKED,
+                ToolBlockReason.NOT_IN_ALLOWED_IPS,
+                range = "10.9.0.0/16",
+            )
+        setContentWithTheme {
+            PingScreen(
+                PingState("10.9.0.1", destination = "10.9.0.1", route = route),
+                {},
+                {},
+                {},
+                {},
+            )
+        }
+        onNodeWithText("Blocked").performScrollTo().assertIsDisplayed()
+        onNodeWithText("Nothing sent. Not in the Allowed IPs of the tunnel.")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun blockedDnsDisplaysServfailWithoutAServer() = composeExtension.use {
         val route =
             ToolRoute(
