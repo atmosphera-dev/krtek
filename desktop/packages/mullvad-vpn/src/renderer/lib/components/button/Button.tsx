@@ -27,30 +27,39 @@ const styles = {
   variants: {
     neutral: {
       color: colors.blue,
-      hover: colors.blue60,
-      pressed: colors.blue40,
-      disabled: colors.blue40,
+      hover: colors.whiteOnBlue10,
+      pressed: colors.whiteOnBlue20,
+      disabled: colors.blue,
     },
     success: {
       color: colors.green,
       hover: colors.green80,
       pressed: colors.green80,
-      disabled: colors.green40,
+      disabled: colors.blue,
     },
     destructive: {
       color: colors.red,
       hover: colors.red80,
       pressed: colors.red80,
-      disabled: colors.red40,
+      disabled: colors.blue,
     },
   },
+};
+
+// A button that is only outlined, like Cancel next to Save.
+const outlined = {
+  color: colors.controlOutline,
+  hover: colors.chevron,
+  pressed: colors.value,
+  disabled: colors.edge,
 };
 
 type StyledButtonProps = TransientProps<Required<Pick<ButtonProps, 'variant' | 'color' | 'width'>>>;
 
 export const StyledButton = styled.button<StyledButtonProps>`
   ${({ $width, $color, $variant }) => {
-    const variant = styles.variants[$color];
+    const variant =
+      $variant === 'secondary' && $color === 'neutral' ? outlined : styles.variants[$color];
     const backgroundOrBorderColor = $variant === 'primary' ? 'background' : 'border-color';
 
     return css`
@@ -63,11 +72,12 @@ export const StyledButton = styled.button<StyledButtonProps>`
 
       display: flex;
       align-items: center;
-      padding: ${spacings.tiny} ${spacings.small};
+      padding: ${spacings.tiny} ${spacings.medium};
       gap: ${spacings.small};
       overflow-wrap: anywhere;
+      text-align: center;
 
-      min-height: 32px;
+      min-height: 44px;
       min-width: 60px;
       border-radius: var(--radius);
 

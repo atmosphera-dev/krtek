@@ -7,7 +7,7 @@ export type MenuTitleProps = BodySmallProps;
 
 export const StyledMenuTitle = styled(LabelTinySemiBold)`
   display: inline-block;
-  padding: ${spacings.tiny} ${spacings.small};
+  padding: ${spacings.tiny} ${spacings.medium};
 `;
 
 export function MenuTitle({ children, ...props }: MenuTitleProps) {

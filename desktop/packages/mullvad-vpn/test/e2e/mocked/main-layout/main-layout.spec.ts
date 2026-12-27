@@ -160,19 +160,59 @@ test.describe('Main layout', () => {
 
       test('Should show all of the notices that have a button', async () => {
         const slot = page.getByTestId('notice-slot');
-        const withButton = allStates.filter(({ account }) =>
-          ['out-of-time', 'removed'].includes(account),
+        const withButton = allStates.filter(
+          ({ account, unblocks }) => unblocks || ['out-of-time', 'removed'].includes(account),
         );
         for (const state of withButton) {
           await showState(state);
-          const text = slot.getByTestId('notice-text');
+          // Not every notice is in a box.
+          const text = slot
+            .getByTestId(/^(notice-text|notificationSubTitle|traffic-note)$/)
+            .first();
           const [scrollHeight, clientHeight] = await text.evaluate((element) => [
             element.scrollHeight,
             element.clientHeight,
           ]);
           expect(scrollHeight, state.name).toBeLessThanOrEqual(clientHeight);
-          await expectInside(slot.getByRole('button'), slot, state.name);
+          const button = state.unblocks
+            ? slot.getByRole('button', { name: 'Unblock' })
+            : slot.getByRole('button');
+          await expectInside(button, slot, state.name);
         }
+      });
+
+      test('Should show all of the notice about Lockdown mode', async () => {
+        const settings = await page.evaluate(() => window.ipc.state.get().settings);
+        const app = { absolutepath: '/opt/app', name: 'App', deletable: true };
+        for (const withExcludedApps of [false, true]) {
+          for (const [account, text] of [
+            ['logged-in', 'Turn on Mullvad, or turn off Lockdown mode, to unblock the internet.'],
+            [
+              'logged-out',
+              'Turn off Lockdown mode, or log in and turn on Mullvad, to unblock the internet.',
+            ],
+          ] as const) {
+            await helpers.setState({ ...stripStates[0], account });
+            await util.ipc.settings[''].notify({
+              ...settings,
+              splitTunnel: { enableExclusions: withExcludedApps, appsList: [] },
+            });
+            await util.ipc.splitTunneling[''].notify([app]);
+            await util.ipc.tunnel[''].notify({ state: 'disconnected', lockedDown: true });
+
+            const notice = page.getByTestId('notice-slot').getByTestId('notice-text');
+            await expect(notice).toContainText(text);
+            const [scrollHeight, clientHeight] = await notice.evaluate((element) => [
+              element.scrollHeight,
+              element.clientHeight,
+            ]);
+            const name = `${account}, excluded apps ${withExcludedApps}`;
+            expect(scrollHeight, name).toBeLessThanOrEqual(clientHeight);
+            await expectInside(notice, page.getByTestId('notice-slot'), name);
+          }
+        }
+        await util.ipc.settings[''].notify(settings);
+        await util.ipc.splitTunneling[''].notify([]);
       });
 
       test('Should keep every control in place with long names', async () => {
@@ -311,5 +351,16 @@ test.describe('Main layout', () => {
     await Promise.all([util.ipc.tunnel.connect.expect(), mullvad.click()]);
     await showState(stripStates[4]);
     await Promise.all([util.ipc.tunnel.disconnect.expect(), mullvad.click()]);
+  });
+
+  test('Should keep the button to unblock when WireGuard has a problem', async () => {
+    await showState(allStates.find(({ name }) => name === 'lockdown mode without an account')!);
+    const slot = page.getByTestId('notice-slot');
+    await expect(slot.getByTestId('notificationTitle')).toHaveText('BLOCKING INTERNET');
+
+    await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
+    await page.getByRole('switch', { name: 'WireGuard' }).click();
+    await expect(slot.getByTestId('title')).toHaveText('WireGuard');
+    await expectInside(slot.getByRole('button', { name: 'Unblock' }), slot, 'WireGuard problem');
   });
 });

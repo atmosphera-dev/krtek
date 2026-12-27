@@ -3,6 +3,7 @@ import {
   LocalNetworkAccessReading,
   LocalRule,
   SplitDnsPolicy,
+  WireGuardState,
   WireGuardTunnel,
 } from '../../../../shared/private-networks/types';
 import { sameValue } from './same-value';
@@ -77,6 +78,14 @@ export function hasRepairableSplitDns(policy: LocalNetworkAccess): boolean {
     policyProblem(policy) !== undefined &&
     policyProblem({ ...policy, splitDns: defaultSplitDns }) === undefined
   );
+}
+
+/** As on Android, a tunnel that has to be imported again can be turned off, but not on. */
+export function canSwitchTunnel(
+  tunnel: Pick<WireGuardTunnel, 'enabled'>,
+  state?: WireGuardState,
+): boolean {
+  return tunnel.enabled || state?.type !== 'keys-unavailable';
 }
 
 export function hasSplitDnsSettings(policy: LocalNetworkAccess): boolean {

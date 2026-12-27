@@ -20,7 +20,8 @@ export const StyledAddCustomDnsLabel = styled(Cell.Label)<{ $paddingLeft?: numbe
 
 export const StyledItemContainer = styled(Cell.Container)({
   display: 'flex',
-  backgroundColor: colors.blue40,
+  paddingRight: '8px',
+  backgroundColor: colors.blue,
   '&&:hover': {
     backgroundColor: colors.blue80,
   },
@@ -28,9 +29,12 @@ export const StyledItemContainer = styled(Cell.Container)({
 
 export const AddServerContainer = styled(Cell.Container)({
   display: 'flex',
-  backgroundColor: colors.blue20,
+  marginBottom: 0,
+  paddingRight: '8px',
+  borderRadius: '0 0 16px 16px',
+  backgroundColor: colors.blue,
   '&&:hover': {
-    backgroundColor: colors.blue60,
+    backgroundColor: colors.blue80,
   },
 });
 

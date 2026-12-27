@@ -5,6 +5,8 @@ import { colors } from '../../../../foundations';
 import { useSwitchContext } from '../../SwitchContext';
 import { useBackgroundColor, useBorderColor } from './hooks';
 
+// The same switch as in `SwitchRow`: 52 x 32, with a thumb that grows when it is on.
+
 export type SwitchInputProps = React.ComponentPropsWithRef<'input'>;
 
 export const StyledSwitchInput = styled.input<{
@@ -14,15 +16,13 @@ export const StyledSwitchInput = styled.input<{
 }>`
   ${({ $borderColor, $indicatorColor, $checked }) => {
     return css`
-      --transition-duration: 0.1s;
-      --scale: 1;
+      --transition-duration: 0.15s;
 
       appearance: none;
 
       margin: 0;
       padding: 0;
-      border: 0;
-      background: none;
+      background: ${$checked ? colors.hatYellow : colors.black};
 
       box-sizing: border-box;
       display: inline-block;
@@ -31,15 +31,21 @@ export const StyledSwitchInput = styled.input<{
       position: relative;
       display: flex;
       align-items: center;
-      width: 32px;
-      height: 20px;
+      flex: none;
+      width: 52px;
+      height: 32px;
       border: 2px solid ${$borderColor};
       border-radius: 100px;
-      transition: border-color 200ms ease;
+      transition:
+        border-color var(--transition-duration) ease-out,
+        background-color var(--transition-duration) ease-out;
 
-      &&:not(:disabled):hover {
-        // Scale takes a unitless ratio, so we derive it from the 12px base: 14 / 12 = ~1.1667
-        --scale: calc(14 / 12);
+      &&:disabled:checked {
+        opacity: 0.36;
+      }
+
+      &&:disabled:not(:checked)::before {
+        opacity: 0.2;
       }
 
       &&:focus-visible {
@@ -50,11 +56,11 @@ export const StyledSwitchInput = styled.input<{
       &&::before {
         content: '';
         position: absolute;
-        left: 2px;
+        left: 0;
         background-color: ${$indicatorColor};
 
-        min-width: 12px;
-        width: 12px;
+        min-width: 24px;
+        width: 24px;
         aspect-ratio: 1 / 1;
         border-radius: 50%;
 
@@ -62,7 +68,7 @@ export const StyledSwitchInput = styled.input<{
         transition:
           transform var(--transition-duration) ease-out,
           background-color var(--transition-duration) linear;
-        transform: translateX(${$checked ? '12px' : '0px'}) scale(var(--scale));
+        transform: ${$checked ? 'translateX(22px)' : 'translateX(2px) scale(0.6667)'};
       }
     `;
   }}

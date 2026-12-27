@@ -1,8 +1,5 @@
-import styled from 'styled-components';
-
 import { ISplitTunnelingApplication } from '../../../../../../shared/application-types';
 import { Flex } from '../../../../../lib/components';
-import { colors } from '../../../../../lib/foundations';
 import { Container } from '../../../../cell';
 import { ApplicationIcon } from '../application-icon';
 import { ApplicationLabel } from '../application-label';
@@ -22,10 +19,6 @@ export type ApplicationRowProps = {
   onRemove?: (application: ISplitTunnelingApplication) => void;
 };
 
-export const StyledContainer = styled(Container)({
-  backgroundColor: colors.blue40,
-});
-
 export function ApplicationRowInner() {
   const application = useApplication();
   const showAddButton = useShowAddButton();
@@ -34,7 +27,7 @@ export function ApplicationRowInner() {
 
   return (
     <>
-      <StyledContainer>
+      <Container>
         <ApplicationIcon icon={application.icon} />
         <ApplicationLabel>{application.name}</ApplicationLabel>
         <Flex gap="small">
@@ -42,7 +35,7 @@ export function ApplicationRowInner() {
           {showDeleteButton && <DeleteButton />}
           {showRemoveButton && <RemoveButton />}
         </Flex>
-      </StyledContainer>
+      </Container>
     </>
   );
 }

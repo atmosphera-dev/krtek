@@ -12,9 +12,9 @@ export const sourceSansPro: React.CSSProperties = {
 
 export const tinyText = {
   ...openSans,
-  fontSize: '12px',
-  fontWeight: 600,
-  lineHeight: '18px',
+  fontSize: '14px',
+  fontWeight: 400,
+  lineHeight: '20px',
 };
 
 export const smallText = {
@@ -32,15 +32,15 @@ export const smallNormalText = {
 
 export const normalText = {
   ...openSans,
-  fontSize: '15px',
-  lineHeight: '18px',
+  fontSize: '16px',
+  lineHeight: '22px',
 };
 
 export const largeText = {
   ...sourceSansPro,
   fontWeight: 600,
-  fontSize: '18px',
-  lineHeight: '24px',
+  fontSize: '16px',
+  lineHeight: '22px',
 };
 
 export const buttonText = {
@@ -50,21 +50,21 @@ export const buttonText = {
 
 export const bigText = {
   fontFamily: FontFamilies.display,
-  fontSize: '24px',
+  fontSize: '23px',
   fontWeight: 600,
-  lineHeight: '28px',
+  lineHeight: '30px',
 };
 
 export const hugeText = {
   fontFamily: FontFamilies.display,
-  fontSize: '32px',
+  fontSize: '26px',
   fontWeight: 600,
-  lineHeight: '34px',
+  lineHeight: '32px',
   color: colors.white,
 };
 
 export const measurements = {
-  rowMinHeight: '48px',
+  rowMinHeight: '56px',
   horizontalViewMargin: spacings.medium,
   verticalViewMargin: spacings.large,
   rowVerticalMargin: spacings.large,

@@ -116,14 +116,14 @@ const featureIndicatorWithOption: FeatureIndicatorWithOptionTestOption[] = [
   {
     testId: 'local network sharing',
     featureIndicator: FeatureIndicator.lanSharing,
-    route: RoutePath.vpnSettings,
+    route: RoutePath.localNetworkSharing,
     featureIndicatorLabel: 'Local network sharing',
-    option: { name: 'Local network sharing', type: 'switch' },
+    option: { name: 'Bypass while connected', type: 'switch' },
   },
   {
     testId: 'lockdown mode',
     featureIndicator: FeatureIndicator.lockdownMode,
-    route: RoutePath.vpnSettings,
+    route: RoutePath.autoConnect,
     featureIndicatorLabel: 'Lockdown mode',
     option: { name: 'Lockdown mode', type: 'switch' },
   },

@@ -4,17 +4,18 @@ import styled from 'styled-components';
 import { colors } from '../../lib/foundations';
 import { useEffectEvent } from '../../lib/utility-hooks';
 import { AriaInput } from '../AriaGroup';
-import { smallNormalText } from '../common-styles';
+import { normalText } from '../common-styles';
 import { useSettingsFormSubmittableReporter } from './SettingsForm';
 import { useSettingsRowContext } from './SettingsRow';
 
-const StyledInput = styled.input(smallNormalText, {
+const StyledInput = styled.input(normalText, {
   flex: 1,
   textAlign: 'right',
   background: colors.transparent,
   border: 'none',
   color: colors.white,
   width: '100px',
+  height: '40px',
 
   '&&::placeholder': {
     color: colors.whiteOnBlue60,

@@ -7,7 +7,14 @@ import { formatRelativeDate } from '../../shared/date-helper';
 import { messages } from '../../shared/gettext';
 import { isAccountNumber } from '../../shared/utils';
 import { useAppContext } from '../context';
-import { Button, ButtonProps, Flex, LabelTinySemiBold, Spinner } from '../lib/components';
+import {
+  Button,
+  ButtonProps,
+  Flex,
+  LabelTiny,
+  LabelTinySemiBold,
+  Spinner,
+} from '../lib/components';
 import { Dialog } from '../lib/components/dialog';
 import { FlexColumn } from '../lib/components/flex-column';
 import { useSelector } from '../redux/store';
@@ -180,12 +187,12 @@ export function RedeemVoucherResponse() {
               {messages.pgettext('redeem-voucher-view', 'Voucher code is invalid.')}
             </LabelTinySemiBold>
             {isAccountNumber(submittedValue) ? (
-              <LabelTinySemiBold>
+              <LabelTiny color="whiteAlpha60">
                 {messages.pgettext(
                   'redeem-voucher-view',
                   'It looks like you’ve entered an account number instead of a voucher code. If you would like to change the active account, please log out first.',
                 )}
-              </LabelTinySemiBold>
+              </LabelTiny>
             ) : null}
           </FlexColumn>
         );

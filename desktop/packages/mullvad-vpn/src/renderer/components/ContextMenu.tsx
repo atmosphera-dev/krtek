@@ -4,12 +4,12 @@ import styled from 'styled-components';
 import { IconButton } from '../lib/components';
 import { colors } from '../lib/foundations';
 import { useBoolean, useStyledRef } from '../lib/utility-hooks';
-import { smallText } from './common-styles';
+import { buttonText } from './common-styles';
 import { BackAction } from './keyboard-navigation';
 
 const BORDER_WIDTH = 1;
-const PADDING_VERTICAL = 10;
-const ITEM_HEIGHT = 22;
+const PADDING_VERTICAL = 8;
+const ITEM_HEIGHT = 40;
 
 type Alignment = 'left' | 'right';
 type Direction = 'up' | 'down';
@@ -112,17 +112,17 @@ const StyledMenu = styled.div<StyledMenuProps>((props) => {
     bottom: props.$direction === 'up' ? oppositeSide : 'auto',
     left: props.$align === 'left' ? iconMargin : 'auto',
     right: props.$align === 'left' ? 'auto' : iconMargin,
-    padding: '7px 4px',
-    background: colors.blue40,
-    border: `1px solid ${colors.darkBlue}`,
-    borderRadius: '8px',
+    padding: `${PADDING_VERTICAL}px 0`,
+    background: colors.menuPanel,
+    border: `${BORDER_WIDTH}px solid ${colors.menuEdge}`,
+    borderRadius: '16px',
     zIndex: 1,
   };
 });
 
-const StyledMenuItem = styled.button(smallText, (props) => ({
-  minWidth: '110px',
-  padding: '1px 10px 2px',
+const StyledMenuItem = styled.button(buttonText, (props) => ({
+  minWidth: '130px',
+  padding: '0 16px',
   lineHeight: `${ITEM_HEIGHT}px`,
   background: colors.transparent,
   border: 'none',
@@ -137,8 +137,8 @@ const StyledMenuItem = styled.button(smallText, (props) => ({
 const StyledSeparator = styled.hr({
   height: '1px',
   border: 'none',
-  backgroundColor: colors.darkBlue,
-  margin: '4px 9px',
+  backgroundColor: colors.menuEdge,
+  margin: '4px 0',
 });
 
 type ContextMenuItemItem = {

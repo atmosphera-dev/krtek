@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process';
 import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
+import { RoutePath } from '../../../../../src/shared/routes';
 import { RoutesObjectModel } from '../../../route-object-models';
 import { TestUtils } from '../../../utils';
 import { startInstalledApp } from '../../installed-utils';
@@ -36,10 +37,18 @@ test.describe('VPN settings', () => {
   });
 
   test.describe('Launch on startup and auto-connect', () => {
+    // Auto-connect is on a page of its own. Ends on the VPN settings again.
+    const setAutoConnect = async (enable: boolean) => {
+      await routes.vpnSettings.goBackToRoute(RoutePath.settings);
+      await routes.settings.gotoAutoConnect();
+      await routes.autoConnect.setAutoConnectSwitch(enable);
+      await expect(routes.autoConnect.getAutoConnectSwitch()).toBeChecked({ checked: enable });
+      await routes.autoConnect.goBackToRoute(RoutePath.settings);
+      await routes.settings.gotoVpnSettings();
+    };
+
     test.afterEach(async () => {
-      await routes.vpnSettings.setAutoConnectSwitch(false);
-      const autoConnectSwitch = routes.vpnSettings.getAutoConnectSwitch();
-      await expect(autoConnectSwitch).not.toBeChecked();
+      await setAutoConnect(false);
 
       await routes.vpnSettings.setLaunchAppOnStartupSwitch(false);
       const launchOnStartupSwitch = routes.vpnSettings.getLaunchAppOnStartupSwitch();
@@ -71,13 +80,11 @@ test.describe('VPN settings', () => {
 
     test.describe('Auto-connect', () => {
       test('Should be enabled when switch is clicked', async () => {
-        await routes.vpnSettings.setAutoConnectSwitch(true);
-        const autoConnectSwitchChecked = routes.vpnSettings.getAutoConnectSwitch();
-        await expect(autoConnectSwitchChecked).toBeChecked();
+        await setAutoConnect(true);
       });
 
       test('Should not enable cli auto-connect when enabled alone', async () => {
-        await routes.vpnSettings.setAutoConnectSwitch(true);
+        await setAutoConnect(true);
         const cliAutoConnect = execSync('mullvad auto-connect get').toString();
         expect(cliAutoConnect).toContain('off');
       });
@@ -85,13 +92,10 @@ test.describe('VPN settings', () => {
 
     test('Should enable cli auto-connect when both launch app on start-up and auto-connect are enabled', async () => {
       await routes.vpnSettings.setLaunchAppOnStartupSwitch(true);
-      await routes.vpnSettings.setAutoConnectSwitch(true);
+      await setAutoConnect(true);
 
       const launchOnStartupSwitch = routes.vpnSettings.getLaunchAppOnStartupSwitch();
       await expect(launchOnStartupSwitch).toBeChecked();
-
-      const autoConnectSwitchChecked = routes.vpnSettings.getAutoConnectSwitch();
-      await expect(autoConnectSwitchChecked).toBeChecked();
 
       const cliAutoConnect = execSync('mullvad auto-connect get').toString();
       expect(cliAutoConnect).toContain('on');
@@ -100,7 +104,7 @@ test.describe('VPN settings', () => {
 
   test.describe('LAN settings', () => {
     const expectLocalNetworkSharing = async (checked: boolean, cliState: 'allow' | 'block') => {
-      const lanSwitch = routes.vpnSettings.getLanSwitch();
+      const lanSwitch = routes.localNetworkSharing.getLanSwitch();
       if (checked) {
         await expect(lanSwitch).toBeChecked();
       } else {
@@ -119,7 +123,7 @@ test.describe('VPN settings', () => {
     };
 
     const disableLocalNetworkSharing = async () => {
-      const lanSwitch = routes.vpnSettings.getLanSwitch();
+      const lanSwitch = routes.localNetworkSharing.getLanSwitch();
       if (await lanSwitch.isChecked()) {
         await lanSwitch.click();
       }
@@ -127,6 +131,8 @@ test.describe('VPN settings', () => {
     };
 
     test.beforeAll(async () => {
+      await routes.vpnSettings.goBackToRoute(RoutePath.settings);
+      await routes.settings.gotoLocalNetworkSharing();
       // Ensure local network sharing is disabled before starting the tests
       await disableLocalNetworkSharing();
     });
@@ -138,7 +144,7 @@ test.describe('VPN settings', () => {
     test('Should be enabled when switch is clicked', async () => {
       await expectLocalNetworkSharingDisabled();
 
-      const lanSwitch = routes.vpnSettings.getLanSwitch();
+      const lanSwitch = routes.localNetworkSharing.getLanSwitch();
       await lanSwitch.click();
 
       await expectLocalNetworkSharingEnabled();

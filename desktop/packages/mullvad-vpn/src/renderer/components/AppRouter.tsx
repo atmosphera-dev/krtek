@@ -14,25 +14,34 @@ import {
 import Focus, { IFocusHandle } from './Focus';
 import StateTriggeredNavigation from './StateTriggeredNavigation';
 import {
+  AccountDeletedView,
   AccountView,
   ActiveFeaturesView,
   AntiCensorshipView,
   ApiAccessView,
   AppInfoView,
   AppUpgradeView,
+  AutoConnectView,
   ChangelogView,
   ConnectionDetailsView,
   DaitaSettingsView,
   DebugView,
+  DeleteAccountConfirmationView,
+  DeleteAccountView,
+  DnsCheckView,
   EditApiAccessView,
   ExpiredAccountErrorView,
   FilterView,
   LaunchView,
+  LocalNetworkRuleView,
+  LocalNetworkSharingView,
   LoginView,
   LwoSettingsView,
   MainView,
   ManageDevicesView,
   MultihopSettingsView,
+  PingView,
+  PrivacyPolicyView,
   ProblemReportView,
   SelectLanguageView,
   SelectLocationView,
@@ -40,13 +49,17 @@ import {
   SettingsTextImportView,
   SettingsView,
   ShadowsocksSettingsView,
+  SplitDnsEditorView,
+  SplitDnsView,
   SplitTunnelingView,
   SupportView,
   TooManyDevicesView,
   UdpOverTcpSettingsView,
   UserInterfaceSettingsView,
   VpnSettingsView,
+  WireGuardAutoSwitchView,
   WireguardPortView,
+  WireGuardRangesView,
   WireGuardSettingsView,
 } from './views';
 
@@ -71,13 +84,30 @@ export default function AppRouter() {
             <Route exact path={RoutePath.connectionDetails} component={ConnectionDetailsView} />
             <Route exact path={RoutePath.activeFeatures} component={ActiveFeaturesView} />
             <Route exact path={RoutePath.wireGuardSettings} component={WireGuardSettingsView} />
+            <Route exact path={RoutePath.wireGuardRanges} component={WireGuardRangesView} />
+            <Route exact path={RoutePath.wireGuardAutoSwitch} component={WireGuardAutoSwitchView} />
+            <Route exact path={RoutePath.localNetworkSharing} component={LocalNetworkSharingView} />
+            <Route exact path={RoutePath.localNetworkRule} component={LocalNetworkRuleView} />
+            <Route exact path={RoutePath.splitDns} component={SplitDnsView} />
+            <Route exact path={RoutePath.splitDnsEditor} component={SplitDnsEditorView} />
             <Route exact path={RoutePath.expired} component={ExpiredAccountErrorView} />
             <Route exact path={RoutePath.redeemVoucher} component={VoucherInput} />
             <Route exact path={RoutePath.voucherSuccess} component={VoucherVerificationSuccess} />
             <Route exact path={RoutePath.timeAdded} component={TimeAdded} />
             <Route exact path={RoutePath.setupFinished} component={SetupFinished} />
             <Route exact path={RoutePath.account} component={AccountView} />
+            <Route exact path={RoutePath.deleteAccount} component={DeleteAccountView} />
+            <Route
+              exact
+              path={RoutePath.deleteAccountConfirmation}
+              component={DeleteAccountConfirmationView}
+            />
+            <Route exact path={RoutePath.accountDeleted} component={AccountDeletedView} />
             <Route exact path={RoutePath.settings} component={SettingsView} />
+            <Route exact path={RoutePath.autoConnect} component={AutoConnectView} />
+            <Route exact path={RoutePath.ping} component={PingView} />
+            <Route exact path={RoutePath.dnsCheck} component={DnsCheckView} />
+            <Route exact path={RoutePath.privacyPolicy} component={PrivacyPolicyView} />
             <Route exact path={RoutePath.selectLanguage} component={SelectLanguageView} />
             <Route
               exact

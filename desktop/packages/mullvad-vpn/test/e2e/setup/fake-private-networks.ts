@@ -165,6 +165,7 @@ export class FakePrivateNetworks {
       endpointPort: 51820,
       dnsServers: ['10.8.0.1'],
       dnsSearch: [],
+      amneziaWg: source.type === 'text' && /^\s*Jc\s*=/m.test(source.text),
       ignored: [],
     };
     this.draft = { preview, snapshot: this.policy.snapshot };

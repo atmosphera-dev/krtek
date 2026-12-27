@@ -2,6 +2,8 @@
 // repository, for the app. No links to other websites should be added
 export const urls = {
   purchase: 'https://mullvad.net/account/',
+  privacyPolicy: 'https://mullvad.net/help/privacy-policy/',
+  repository: 'https://github.com/atmosphera-dev/krtek',
   faq: 'https://github.com/atmosphera-dev/krtek/wiki',
   issues: 'https://github.com/atmosphera-dev/krtek/issues',
   newIssue: 'https://github.com/atmosphera-dev/krtek/issues/new',

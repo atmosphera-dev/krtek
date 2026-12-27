@@ -6,3 +6,4 @@ export * from './mascot';
 export * from './mullvad-row';
 export * from './notice';
 export * from './labels';
+export * from './unblock';

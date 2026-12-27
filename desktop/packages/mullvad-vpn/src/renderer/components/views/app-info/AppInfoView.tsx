@@ -8,6 +8,7 @@ import { BackAction } from '../../keyboard-navigation';
 import { NavigationContainer } from '../../NavigationContainer';
 import { NavigationScrollbars } from '../../NavigationScrollbars';
 import { HeaderTitle } from '../../SettingsHeader';
+import { ProblemReportButton } from '../support/components';
 import { ChangelogListItem, UpdateAvailableListItem, VersionListItem } from './components';
 import { useShowUpdateAvailable } from './hooks';
 
@@ -31,12 +32,14 @@ export function AppInfoView() {
                 <HeaderTitle>{messages.pgettext('app-info-view', 'App info')}</HeaderTitle>
 
                 <FlexColumn gap="medium">
-                  {showUpdateAvailable && <UpdateAvailableListItem />}
                   <FlexColumn>
                     <ChangelogListItem />
                     <VersionListItem />
+                    <ProblemReportButton />
                   </FlexColumn>
                   <BetaSetting />
+                  {/* Last, so that nothing moves when an update is found. */}
+                  {showUpdateAvailable && <UpdateAvailableListItem />}
                 </FlexColumn>
               </View.Container>
             </View.Content>

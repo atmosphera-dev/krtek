@@ -33,3 +33,15 @@ export function fitWindowBounds(bounds: Rectangle, workArea: Rectangle): Rectang
     height,
   };
 }
+
+// What to do when the window has another size or place. Only a window that has been shown for a while
+// is changed by the user. Before that the system moves it, and can count a title bar as content.
+export function reactionToChange(
+  isShown: boolean,
+  isSettling: boolean,
+): 'save' | 'restore' | 'ignore' {
+  if (!isShown) {
+    return 'ignore';
+  }
+  return isSettling ? 'restore' : 'save';
+}

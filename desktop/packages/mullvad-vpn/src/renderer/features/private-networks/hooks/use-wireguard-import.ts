@@ -36,7 +36,7 @@ export function useWireGuardImport() {
     (input: ManualTunnelInput) => session.preview({ type: 'manual', input }),
     [session],
   );
-  /** Asks for a .conf file or a picture of a QR code. Resolves to false if none was chosen. */
+  /** Asks for a configuration or a picture of a QR code. Resolves to false if none was chosen. */
   const previewFile = useCallback(
     () =>
       session.previewFile(async () => {

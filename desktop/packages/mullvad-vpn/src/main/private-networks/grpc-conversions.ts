@@ -165,6 +165,7 @@ function convertFromTunnel(tunnel: grpcTypes.HomeTunnel): WireGuardTunnel {
       ? tunnel.getPersistentKeepalive()
       : undefined,
     mtu: tunnel.hasMtu() ? tunnel.getMtu() : undefined,
+    amneziaWg: tunnel.hasAmnezia(),
   };
   check(
     [converted.endpointPort, converted.persistentKeepalive, converted.mtu].every(
@@ -509,16 +510,47 @@ export function convertToImportConfirmation(
   return converted;
 }
 
-const refusedImportError = Object.assign(new Error('Import refused'), {
-  code: grpc.status.INVALID_ARGUMENT,
-});
+class ImportRefusedError extends Error {
+  public constructor(public readonly reason: ImportError) {
+    super('Import refused');
+  }
+}
 
-/** A refused configuration is an invalid one here, without the reason that the daemon gives. */
+/** Throws the reason if the daemon refused. `convertToImportError` reads it. */
 export function convertFromImportResult(result: grpcTypes.HomeImportResult): ImportPreview {
-  if (result.hasRefusal()) {
-    throw refusedImportError;
+  const refusal = result.getRefusal();
+  if (refusal) {
+    throw new ImportRefusedError(convertFromImportRefusal(refusal));
   }
   return convertFromImportPreview(required(result.getDraft()));
+}
+
+function convertFromImportRefusal(refusal: grpcTypes.HomeImportRefusal): ImportError {
+  const { Reason } = grpcTypes.HomeImportRefusal;
+  switch (refusal.getReason()) {
+    case Reason.TOO_LARGE:
+      return 'input-too-large';
+    case Reason.DAMAGED:
+      return 'link-damaged';
+    case Reason.NEWER_FORMAT:
+      return 'link-too-new';
+    case Reason.SUBSCRIPTION:
+      return 'subscription-link';
+    case Reason.ADMIN_LINK:
+      return 'admin-link';
+    case Reason.OTHER_PROTOCOL:
+      return 'unsupported-protocol';
+    case Reason.AMBIGUOUS:
+      return 'several-connections';
+    case Reason.INCOMPLETE:
+      return 'no-client-configuration';
+    case Reason.INVALID_FIELD:
+      return refusal.getField()
+        ? { type: 'invalid-setting', name: refusal.getField() }
+        : 'invalid-input';
+    default:
+      return 'invalid-input';
+  }
 }
 
 export function convertFromImportPreview(preview: grpcTypes.HomeImportPreview): ImportPreview {
@@ -535,6 +567,7 @@ export function convertFromImportPreview(preview: grpcTypes.HomeImportPreview): 
     mtu: preview.hasMtu() ? preview.getMtu() : undefined,
     dnsServers: preview.getDnsServersList(),
     dnsSearch: preview.getDnsSearchList(),
+    amneziaWg: preview.getAmneziaWg(),
     ignored: preview.getIgnoredList().map((ignored) => ({
       section: ignored.getSection(),
       key: ignored.getKey(),
@@ -637,6 +670,9 @@ export function convertToDeleteTunnelError(error: unknown): DeleteTunnelError {
 }
 
 export function convertToImportError(error: unknown): ImportError {
+  if (error instanceof ImportRefusedError) {
+    return error.reason;
+  }
   switch (statusCode(error)) {
     case grpc.status.INVALID_ARGUMENT:
       return 'invalid-input';

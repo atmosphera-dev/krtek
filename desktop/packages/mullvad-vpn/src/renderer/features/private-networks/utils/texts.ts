@@ -20,7 +20,7 @@ import {
 import { wifiNameText } from '../../../../shared/private-networks/wifi-name';
 import { ConditionEntryProblem, ConditionsPreview, ConditionsProblem } from './conditions';
 import { PolicyCondition } from './policy';
-import { RangeProblem } from './ranges';
+import { RangeProblem, rangesOutside } from './ranges';
 import { SplitDnsProblem } from './split-dns-draft';
 import { domainText, normalizeDomain } from './split-dns-policy';
 
@@ -154,6 +154,14 @@ export function policyConditionText(condition: PolicyCondition): string | undefi
 }
 
 export function importErrorText(error: ImportError): string {
+  if (typeof error === 'object') {
+    return sprintf(
+      // TRANSLATORS: Available placeholders:
+      // TRANSLATORS: %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+      messages.pgettext('wireguard-tunnel-feature', 'Check %(setting)s in your configuration.'),
+      { setting: error.name },
+    );
+  }
   switch (error) {
     case 'invalid-input':
       return messages.pgettext(
@@ -161,14 +169,46 @@ export function importErrorText(error: ImportError): string {
         'Check your WireGuard configuration and try again.',
       );
     case 'input-too-large':
+      return messages.pgettext('wireguard-tunnel-feature', 'This configuration is too large.');
+    case 'link-damaged':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'This WireGuard configuration is too large.',
+        'This link is damaged or incomplete. Try again.',
+      );
+    case 'link-too-new':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link was made by a newer Amnezia version.',
+      );
+    case 'subscription-link':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'Amnezia Premium and Free keys aren’t supported.',
+      );
+    case 'admin-link':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link gives full access to a server. Share a connection instead.',
+      );
+    case 'unsupported-protocol':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link uses a protocol Krtek doesn’t support.',
+      );
+    case 'several-connections':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link has several connections. Share just one.',
+      );
+    case 'no-client-configuration':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link has no connection to import.',
       );
     case 'file-unreadable':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Couldn’t read the configuration file. Choose a .conf file and try again.',
+        'Couldn’t read the file. Choose a .conf or .vpn file.',
       );
     case 'preview-expired':
       return messages.pgettext(
@@ -252,18 +292,51 @@ export function wireGuardStatusText(
   tunnel: WireGuardTunnel,
   status: WireGuardStatus | undefined,
   now: number,
+  observesNetworks = true,
 ): string {
   if (!tunnel.enabled) {
-    return messages.pgettext('wireguard-tunnel-feature', 'Off');
+    // A tunnel that has to be imported again says so while it is off, too.
+    return status?.state.type === 'keys-unavailable'
+      ? stateText(status.state)
+      : messages.pgettext('wireguard-tunnel-feature', 'Off');
   }
   switch (status?.state.type) {
     case 'connected':
       return handshakeText(now - status.state.lastHandshake);
     case 'paused':
       return pausedText(status.state.reason, status.network);
+    case 'waiting-for-network':
+      return observesNetworks
+        ? stateText(status.state)
+        : // New wording.
+          messages.pgettext(
+            'wireguard-tunnel-feature',
+            'Waiting. Conditions are not available yet.',
+          );
     default:
       return stateText(status?.state);
   }
+}
+
+const MAX_BLOCKED_RANGES = 4;
+
+/** What a tunnel can't carry of its ranges, or undefined if it carries all of them. */
+export function blockedRangesText(ranges: string[], allowedIps: string[]): string | undefined {
+  const blocked = rangesOutside(ranges, allowedIps);
+  // The rest of a large range can be in many pieces.
+  const shown = blocked.slice(0, MAX_BLOCKED_RANGES);
+  return blocked.length === 0
+    ? undefined
+    : sprintf(
+        // New wording.
+        // TRANSLATORS: Available placeholders:
+        // TRANSLATORS: %(ranges)s - one or more address ranges, such as "192.168.1.0/24"
+        messages.pgettext(
+          'wireguard-tunnel-feature',
+          'Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s',
+        ),
+        { ranges: shown.concat(blocked.length > shown.length ? ['...'] : []).join(', ') },
+      );
 }
 
 // The states that read the same everywhere.
@@ -483,17 +556,24 @@ function forwardingOffText(policy: LocalNetworkAccess): string {
   return messages.pgettext('local-network-rules-feature', 'Local delivery is off.');
 }
 
-/** The body of "Enable local network rules?". Android adds how the phone handles the rest. */
+/** The body of "Enable local network rules?", in paragraphs. */
 export function enableRulesText(status?: LocalNetworkStatus): string {
-  return status === undefined || status.forwarding === 'not-available'
-    ? messages.pgettext(
-        'local-network-rules-feature',
-        'You can add rules now. Local forwarding is not available in this version yet.',
-      )
-    : messages.pgettext(
-        'local-network-rules-feature',
-        'Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect.',
-      );
+  if (status === undefined || status.forwarding === 'not-available') {
+    return messages.pgettext(
+      'local-network-rules-feature',
+      'You can add rules now. Local forwarding is not available in this version yet.',
+    );
+  }
+  const delivery = messages.pgettext(
+    'local-network-rules-feature',
+    'Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect.',
+  );
+  // New wording: Android names its own "Block connections without VPN".
+  const rest = messages.pgettext(
+    'local-network-rules-feature',
+    'While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off.',
+  );
+  return `${delivery}\n\n${rest}`;
 }
 
 export function ruleStateText(state?: LocalRuleState): string {
