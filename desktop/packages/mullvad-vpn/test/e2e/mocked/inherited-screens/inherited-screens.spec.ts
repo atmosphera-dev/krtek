@@ -322,7 +322,8 @@ test.describe('Inherited screens stay in place', () => {
     await setDns({ state: 'default', defaultOptions: { ...dns.defaultOptions, blockAds: true } });
     await expect(customDns).toBeDisabled();
     expect(await getTop(customDns)).toBe(customDnsTop);
-    expect(await getTop(ipv6)).toBe(ipv6Top);
+    // The list of servers in between closes a moment after the switch is disabled.
+    await expect.poll(() => getTop(ipv6)).toBe(ipv6Top);
   });
 
   test('Should not move the rows of app info when an update is found', async () => {
@@ -393,7 +394,9 @@ test.describe('Inherited screens stay in place', () => {
     await page.getByRole('listbox').first().focus();
     await page.keyboard.press('End');
     await expect(page.getByText('Local SOCKS5 server')).toBeVisible();
-    await page.getByPlaceholder('Enter port').first().fill('99999');
+    const localPort = page.getByPlaceholder('Enter port').first();
+    await localPort.fill('99999');
+    await expect(localPort).toHaveValue('99999');
     await expectFooterError('Please enter a valid localhost port.');
     await leaveWithoutSaving();
     await setSettings({});
