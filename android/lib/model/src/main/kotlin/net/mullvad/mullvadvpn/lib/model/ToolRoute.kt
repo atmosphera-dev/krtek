@@ -22,6 +22,7 @@ enum class ToolBlockReason {
     MULLVAD_BLOCKED,
     SPLIT_DNS_UNAVAILABLE,
     PRIVATE_DNS,
+    NOT_IN_ALLOWED_IPS,
 }
 
 data class ToolRoute(
