@@ -98,10 +98,15 @@ test.describe('Windows and macOS split tunneling', () => {
 
   test('Should say that a search found none of the split applications', async () => {
     const splitList = routes.splitTunnelingSettings.selectors.splitApplicationsList();
+    const nonSplitList = routes.splitTunnelingSettings.selectors.nonSplitApplicationsList();
+    const buttons = routes.splitTunnelingSettings.selectors.applicationButtonsInList;
     await routes.splitTunnelingSettings.fillSearchInput('edge');
     await expect(splitList).toHaveText('No result for edge.');
+    // The list loses rows that come back while they are still being removed.
+    await expect(buttons(nonSplitList)).toHaveCount(1);
     await routes.splitTunnelingSettings.clearSearchInput();
     await expect(splitList).toHaveText('None');
+    await expect(buttons(nonSplitList)).toHaveCount(applications.length);
   });
 
   test('Should keep the list of all applications in place when the first one is split', async () => {
