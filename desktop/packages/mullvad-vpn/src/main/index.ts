@@ -59,7 +59,7 @@ import {
   IpcInput,
   OLD_LOG_FILES,
 } from './logging';
-import { isMullvadRunning } from './mullvad-service';
+import { isKrtekTurnedOff, isMullvadRunning } from './mullvad-service';
 import NotificationController, {
   NotificationControllerDelegate,
   NotificationSender,
@@ -118,6 +118,7 @@ class ApplicationMain
   private isPerformingPostUpgrade = false;
   private daemonAllowed?: boolean;
   private mullvadRunning?: boolean;
+  private serviceTurnedOff?: boolean;
   private quitInitiated = false;
 
   private linuxSplitTunneling?: typeof import('./linux-split-tunneling');
@@ -456,7 +457,7 @@ class ApplicationMain
     await this.loadSplitTunneling();
 
     this.connectToDaemon();
-    void this.checkMullvadService();
+    void this.checkServices();
 
     if (process.platform === 'darwin') {
       await this.updateMacOsScrollbarVisibility();
@@ -558,7 +559,7 @@ class ApplicationMain
     this.beforeFirstDaemonConnection = false;
 
     log.info('Connected to the daemon');
-    void this.checkMullvadService();
+    void this.checkServices();
 
     this.notificationController.closeNotificationsInCategory(
       SystemNotificationCategory.tunnelState,
@@ -789,7 +790,7 @@ class ApplicationMain
     if (process.platform === 'darwin') {
       void this.checkMacOsLaunchDaemon();
     }
-    void this.checkMullvadService();
+    void this.checkServices();
   };
 
   private connectToDaemon() {
@@ -897,6 +898,7 @@ class ApplicationMain
       isPerformingPostUpgrade: this.isPerformingPostUpgrade,
       daemonAllowed: this.daemonAllowed,
       mullvadRunning: this.mullvadRunning,
+      serviceTurnedOff: this.serviceTurnedOff,
       deviceState: this.account.deviceState,
       relayList: this.relayList,
       currentVersion: this.version.currentVersion,
@@ -1167,10 +1169,13 @@ class ApplicationMain
     return this.settings.gui.unpinnedWindow && !this.settings.gui.startMinimized;
   }
 
-  // Krtek's daemon doesn't start while Mullvad VPN is running, and the user needs to know why.
-  private async checkMullvadService(): Promise<void> {
+  // Krtek's daemon doesn't start while Mullvad VPN is running, or before somebody has turned it on.
+  // The user needs to know why.
+  private async checkServices(): Promise<void> {
     this.mullvadRunning = await isMullvadRunning();
     IpcMainEventChannel.daemon.notifyMullvadRunning?.(this.mullvadRunning);
+    this.serviceTurnedOff = await isKrtekTurnedOff();
+    IpcMainEventChannel.daemon.notifyServiceTurnedOff?.(this.serviceTurnedOff);
   }
 
   private checkMacOsLaunchDaemon(): Promise<void> {

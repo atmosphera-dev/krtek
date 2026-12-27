@@ -1792,6 +1792,12 @@ msgctxt "launch-view"
 msgid "If these steps do not work please send a problem report."
 msgstr ""
 
+#. Message in launch view when nobody has turned the system service on yet.
+#. Followed by a command for the user to run.
+msgctxt "launch-view"
+msgid "Krtek’s system service is off. To turn it on:"
+msgstr ""
+
 #. Message in launch view when Mullvad's own app is running on the computer,
 #. which keeps the Krtek system service from starting.
 msgctxt "launch-view"
