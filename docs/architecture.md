@@ -87,6 +87,11 @@ old one is stopped and joined first.
 On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
 only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
 
+An AmneziaWG tunnel is imported, saved and checked on Linux as [on Android](#home-tunnel-settings),
+and the engine carries out its settings, directly and through Mullvad. `into_runtime` is the only
+way from a saved tunnel to an engine. It fails if the settings can't be read or don't belong to the
+keys, and then no engine starts.
+
 #### The system layer on Linux
 
 The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
@@ -118,6 +123,11 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   Mullvad is off the crate gives them the same ones. Their packets take the main routing
   table, get the source address that belongs to it, and never enter the tunnel.
 - **A crash leaves the blocks.** Only `clear` removes them.
+- **"Not protected"** is what the status says when the system refuses the firewall table, so that
+  ranges are not blocked (`ranges_held` in `Status`, `unprotected` in `LocalNetworkStatus`). The
+  routes alone don't count, because they don't stop a socket that is bound to an interface. A
+  change that fails leaves the old table in place. So the ranges in it count as held, until
+  somebody else has changed it.
 
 #### Local rules on Linux
 

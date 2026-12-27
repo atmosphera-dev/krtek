@@ -178,6 +178,8 @@ pub struct ImplementationStatus {
     /// Revision of the plan that is in force.
     pub applied: Option<u64>,
     pub ranges: Applied,
+    /// Not even the block of the ranges is in place, so traffic for them can go out directly.
+    pub is_unprotected: bool,
     pub dns: Applied,
     /// `None`: no tunnel is running, or it is being prepared.
     pub wireguard: Option<HomeTunnelState>,

@@ -9,7 +9,7 @@ use mullvad_types::{
     settings::local_network_access::{
         LocalNetworkAccess,
         home_tunnel::HomeTunnelStatus,
-        status::{ForwardingAvailability, LocalGuard, LocalNetworkStatus},
+        status::{ForwardingAvailability, LocalGuard, LocalNetworkStatus, UnprotectedReason},
     },
     states::TargetState,
 };
@@ -79,7 +79,8 @@ impl LocalNetworkRuntime {
         // Ends with the paths.
         tokio::spawn(async move {
             let of_local = |status: &ImplementationStatus| {
-                (status.dns.clone(), status.ranges.clone(), status.local)
+                let ranges = (status.ranges.clone(), status.is_unprotected);
+                (status.dns.clone(), ranges, status.local)
             };
             let mut last = of_local(&changes.borrow());
             while changes.changed().await.is_ok() {
@@ -309,7 +310,8 @@ fn with_delivery(
     };
     status.forwarding = availability;
     status.local_guard = system.local;
-    status
+    let unprotected = system.is_unprotected;
+    status.with_unprotected(unprotected.then_some(UnprotectedReason::Interrupted))
 }
 
 /// Lets the policy decide on every change of the networks.
@@ -430,5 +432,25 @@ mod tests {
         ] {
             assert_eq!(of(&saved, local, ranges), (forwarding, state));
         }
+    }
+
+    /// WireGuard's ranges need no Local rule to be unprotected, and no tunnel that is on.
+    #[test]
+    fn ranges_that_are_not_blocked_are_reported_whatever_is_on() {
+        let mut saved = home_policy(&["192.168.50.0/24"]);
+        saved.home_tunnels[0].enabled = false;
+        let policy = Policy::new(&saved);
+        let of = |is_unprotected| {
+            let system = ImplementationStatus {
+                ranges: Applied::Failed("on purpose".into()),
+                is_unprotected,
+                ..Default::default()
+            };
+            let status = with_delivery(policy.local_status(), &saved, &system);
+            (status.unprotected, status.forwarding)
+        };
+        assert_eq!(of(false), (None, ForwardingAvailability::Off));
+        let unprotected = Some(UnprotectedReason::Interrupted);
+        assert_eq!(of(true), (unprotected, ForwardingAvailability::Failed));
     }
 }

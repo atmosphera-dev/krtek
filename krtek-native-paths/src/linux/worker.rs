@@ -389,8 +389,8 @@ impl Worker {
     }
 
     fn report_problem(&self, revision: u64, reason: Option<String>) {
-        self.firewall
-            .report(revision, Status::NotApplied { revision, reason });
+        let status = self.firewall.problem(revision, reason);
+        self.firewall.report(revision, status);
     }
 
     /// Remove everything, unless something else was decided since.
@@ -421,10 +421,8 @@ impl Worker {
                 log::error!("The private paths are not removed: {reason}");
                 self.target = Target::Removal(decision);
                 self.next_check = Instant::now() + RETRY_PAUSE;
-                Status::NotApplied {
-                    revision: self.firewall.revision(),
-                    reason: Some(reason),
-                }
+                self.firewall
+                    .problem(self.firewall.revision(), Some(reason))
             }
         };
         self.firewall.report_removal(decision, status);

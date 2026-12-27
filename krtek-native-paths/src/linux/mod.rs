@@ -91,6 +91,9 @@ pub enum Status {
     NotApplied {
         revision: u64,
         reason: Option<String>,
+        /// Whether the firewall blocks every private range all the same. If not, traffic for them
+        /// can go out directly. Known only after an attempt: until then it is the last answer.
+        ranges_held: bool,
     },
 }
 

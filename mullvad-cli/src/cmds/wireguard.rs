@@ -1,4 +1,4 @@
-use super::{BooleanOption, receive_confirmation};
+use super::{BooleanOption, local_network::describe_unprotected, receive_confirmation};
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
 use ipnetwork::{IpNetwork, Ipv4Network};
@@ -9,6 +9,7 @@ use mullvad_types::settings::local_network_access::{
         HomeConditionMode, HomeConditionNetwork, HomeConditionTransport, HomeConditions,
         HomePauseReason, HomeTunnel, HomeTunnelState,
     },
+    status::UnprotectedReason,
 };
 use std::{
     fs::File,
@@ -281,12 +282,18 @@ async fn status() -> Result<()> {
         return Ok(());
     };
     let state = rpc.get_home_tunnel_status().await?.state;
+    let unprotected = rpc.get_local_network_status().await?.unprotected;
     let now = chrono::Utc::now().timestamp();
-    print!("{}", describe_tunnel(tunnel, &state, now));
+    print!("{}", describe_tunnel(tunnel, &state, unprotected, now));
     Ok(())
 }
 
-fn describe_tunnel(tunnel: &HomeTunnel, state: &HomeTunnelState, now: i64) -> String {
+fn describe_tunnel(
+    tunnel: &HomeTunnel,
+    state: &HomeTunnelState,
+    unprotected: Option<UnprotectedReason>,
+    now: i64,
+) -> String {
     let ranges: Vec<_> = tunnel
         .routed_prefixes
         .iter()
@@ -295,7 +302,11 @@ fn describe_tunnel(tunnel: &HomeTunnel, state: &HomeTunnelState, now: i64) -> St
     let server = endpoint(&tunnel.endpoint_host, tunnel.endpoint_port.into());
     let through_mullvad = BooleanOption::from(tunnel.route_through_mullvad);
     [
-        line("WireGuard", &describe_state(tunnel.enabled, state, now)),
+        line(
+            "WireGuard",
+            &describe_state(tunnel.enabled, state, unprotected.is_none(), now),
+        ),
+        describe_unprotected(unprotected).to_owned(),
         line("Server", &server),
         line("Through Mullvad", &through_mullvad.to_string()),
         line("Ranges", &list_or_none(&ranges)),
@@ -303,8 +314,16 @@ fn describe_tunnel(tunnel: &HomeTunnel, state: &HomeTunnelState, now: i64) -> St
     .concat()
 }
 
-fn describe_state(enabled: bool, state: &HomeTunnelState, now: i64) -> String {
-    let blocked = |reason: &str| format!("{reason}. Its ranges are blocked");
+fn describe_state(
+    enabled: bool,
+    state: &HomeTunnelState,
+    are_ranges_held: bool,
+    now: i64,
+) -> String {
+    let blocked = |reason: &str| match are_ranges_held {
+        true => format!("{reason}. Its ranges are blocked"),
+        false => reason.to_owned(),
+    };
     // What only another import can put right is said for a tunnel that is off, too.
     if !enabled && *state != HomeTunnelState::CredentialsUnavailable {
         return blocked("Off");
@@ -829,7 +848,7 @@ mod tests {
         let connected = HomeTunnelState::Connected {
             last_handshake_unix_seconds: 100,
         };
-        let text = describe_tunnel(&tunnel(), &connected, 107);
+        let text = describe_tunnel(&tunnel(), &connected, None, 107);
         assert_eq!(
             text,
             "WireGuard:       Connected, last handshake 7 seconds ago\n\
@@ -838,10 +857,10 @@ mod tests {
              Ranges:          192.168.50.0/24, fd50::/64\n"
         );
         let is_blocked = |enabled, state| {
-            describe_state(enabled, &state, 107).ends_with(". Its ranges are blocked")
+            describe_state(enabled, &state, true, 107).ends_with(". Its ranges are blocked")
         };
         assert!(is_blocked(false, HomeTunnelState::Inactive));
-        let damaged = describe_state(false, &HomeTunnelState::CredentialsUnavailable, 107);
+        let damaged = describe_state(false, &HomeTunnelState::CredentialsUnavailable, true, 107);
         assert!(damaged.contains("Import the tunnel again"), "{damaged}");
         assert!(!is_blocked(true, connected));
         for state in [
@@ -851,6 +870,22 @@ mod tests {
             HomeTunnelState::CarrierFailed,
         ] {
             assert!(is_blocked(true, state));
+        }
+    }
+
+    #[test]
+    fn ranges_that_are_not_held_are_never_called_blocked() {
+        let unprotected = Some(UnprotectedReason::Interrupted);
+        for state in [HomeTunnelState::Inactive, HomeTunnelState::CarrierFailed] {
+            for enabled in [true, false] {
+                let tunnel = HomeTunnel {
+                    enabled,
+                    ..tunnel()
+                };
+                let text = describe_tunnel(&tunnel, &state, unprotected, 107);
+                assert!(!text.contains("are blocked"), "{text}");
+                assert!(text.contains("\nNot protected: "), "{text}");
+            }
         }
     }
 

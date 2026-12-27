@@ -14,6 +14,7 @@ use std::{
     collections::HashSet,
     sync::{Mutex, MutexGuard, PoisonError},
 };
+use talpid_types::net::ipnetwork_sub::IpNetworkSub;
 use tokio::sync::{Notify, watch};
 
 pub type SetOpenings = Box<dyn Fn(Openings) -> std::result::Result<(), HookError> + Send + Sync>;
@@ -51,6 +52,11 @@ struct State {
     openings: Option<Openings>,
     /// This table or Mullvad's may say something else, because the last change failed.
     outdated: bool,
+    /// The private ranges in the table that was last written. A change that fails leaves it as it
+    /// is.
+    held: Vec<IpNetwork>,
+    /// Somebody else changed the table since, so `held` may be gone.
+    is_touched: bool,
     /// It is said once.
     has_arp_failed: bool,
     /// Where this process made its changes from.
@@ -92,9 +98,19 @@ impl Firewall {
         if now == restricted && !state.outdated {
             return Ok(());
         }
-        self.status.send_replace(Status::NotApplied {
-            revision: plan.revision,
-            reason: None,
+        self.status.send_modify(|status| {
+            let ranges_held = !matches!(
+                status,
+                Status::NotApplied {
+                    ranges_held: false,
+                    ..
+                }
+            );
+            *status = Status::NotApplied {
+                revision: plan.revision,
+                reason: None,
+                ranges_held,
+            };
         });
         let openings = restricted.openings();
         self.guard.close_all_but(&restricted.connections());
@@ -277,6 +293,7 @@ impl Firewall {
     pub fn mark_outdated(&self) {
         let mut state = self.lock();
         state.outdated = true;
+        state.is_touched = true;
         state.openings = None;
     }
 
@@ -345,6 +362,7 @@ impl Firewall {
         state.ports.insert(port);
         state.permissions = None;
         state.outdated = false;
+        state.held.clear();
         state.local_guard = LocalGuard::Closed;
         self.guard.release_all_but(&[]);
         Ok(())
@@ -354,6 +372,15 @@ impl Firewall {
     pub fn is_foreign(&self, ports: &[u32]) -> bool {
         let state = self.lock();
         state.permissions.is_some() && ports.iter().any(|port| !state.ports.contains(port))
+    }
+
+    /// The status for something that is not in place.
+    pub fn problem(&self, revision: u64, reason: Option<String>) -> Status {
+        Status::NotApplied {
+            revision,
+            reason,
+            ranges_held: self.lock().holds_ranges(),
+        }
     }
 
     /// Say how far `plan` is, unless there is a newer one.
@@ -464,9 +491,56 @@ impl State {
         self.answer_arp(permissions.private_ranges());
         self.permissions = Some(permissions);
         self.outdated = true;
-        let port = nft::replace_table(&rules, &dns_rules).map_err(Error::Firewall)?;
+        let port = nft::replace_table(&rules, &dns_rules).map_err(|error| {
+            if self.is_touched {
+                self.held.clear();
+            }
+            Error::Firewall(error)
+        })?;
         self.ports.insert(port);
         self.outdated = false;
+        self.held = self.private_ranges().to_vec();
+        self.is_touched = false;
         Ok(())
+    }
+
+    fn private_ranges(&self) -> &[IpNetwork] {
+        let permissions = self.permissions.as_ref();
+        permissions.map_or(&[], Permissions::private_ranges)
+    }
+
+    /// The routes that block as well are not enough here: they don't stop a program that has bound
+    /// its socket to an interface.
+    fn holds_ranges(&self) -> bool {
+        covers(&self.held, self.private_ranges())
+    }
+}
+
+/// Whether every address of `wanted` is in one of the ranges that are `held`.
+fn covers(held: &[IpNetwork], wanted: &[IpNetwork]) -> bool {
+    wanted.iter().all(|range| {
+        let same_family = held.iter().filter(|held| held.is_ipv4() == range.is_ipv4());
+        let mut left = range.sub_all(same_family.copied());
+        left.next().is_none()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranges_are_held_only_if_every_address_is() {
+        let ranges = |list: &[&str]| -> Vec<IpNetwork> {
+            list.iter().map(|range| range.parse().unwrap()).collect()
+        };
+        let held = ranges(&["10.0.0.0/9", "10.128.0.0/9", "fd50::/64"]);
+        for covered in [&[][..], &["10.0.0.0/8"], &["10.1.0.0/16", "fd50::7/128"]] {
+            assert!(covers(&held, &ranges(covered)), "{covered:?}");
+        }
+        for open in ["192.168.1.0/24", "8.0.0.0/6", "fd50::/63"] {
+            assert!(!covers(&held, &ranges(&["10.0.0.0/8", open])), "{open}");
+        }
+        assert!(!covers(&[], &ranges(&["10.0.0.0/8"])));
     }
 }

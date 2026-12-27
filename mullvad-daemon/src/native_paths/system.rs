@@ -397,6 +397,7 @@ impl Shared {
             applied: (ranges == Applied::Active || ranges == Applied::Idle)
                 .then_some(state.plan.revision),
             ranges,
+            is_unprotected: is_unprotected(&system),
             dns: state.dns.applied(),
             wireguard: state.engine.state(),
         }
@@ -702,6 +703,16 @@ fn applied(status: &Status, wanted: u64) -> Applied {
     }
 }
 
+fn is_unprotected(status: &Status) -> bool {
+    matches!(
+        status,
+        Status::NotApplied {
+            ranges_held: false,
+            ..
+        }
+    )
+}
+
 fn tunnel_state(status: HomeCarrierStatus) -> HomeTunnelState {
     match status {
         HomeCarrierStatus::Connecting => HomeTunnelState::Connecting,
@@ -798,6 +809,7 @@ mod tests {
         let changing = Status::NotApplied {
             revision: 1,
             reason: None,
+            ranges_held: true,
         };
         let nothing = (SystemPlan::off(1), Networks::default());
         let closed = guard_of(&changing, &nothing.0, &nothing.1);
@@ -814,6 +826,7 @@ mod tests {
         let not_applied = |reason: Option<&str>| Status::NotApplied {
             revision: 3,
             reason: reason.map(str::to_owned),
+            ranges_held: true,
         };
         for (status, expected) in [
             (Status::Unknown, Applied::Working),
@@ -825,6 +838,65 @@ mod tests {
         ] {
             assert_eq!(applied(&status, 3), expected, "{status:?}");
         }
+    }
+
+    #[test]
+    fn only_a_block_that_is_missing_leaves_the_ranges_unprotected() {
+        let problem = |reason: Option<&str>, ranges_held| Status::NotApplied {
+            revision: 3,
+            reason: reason.map(str::to_owned),
+            ranges_held,
+        };
+        for reason in [None, Some("why")] {
+            assert!(is_unprotected(&problem(reason, false)));
+            assert!(!is_unprotected(&problem(reason, true)));
+        }
+        for status in [Status::Unknown, Status::Off] {
+            assert!(!is_unprotected(&status));
+        }
+    }
+
+    /// From the firewall to what the app and the command line get.
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn the_status_says_when_the_system_refuses_to_block_the_ranges() {
+        use mullvad_types::settings::local_network_access::status::UnprotectedReason;
+        use std::{io::Write, process::Stdio};
+        in_namespace(async || {
+            let mut saved = home_policy(&["10.0.0.0/8"]);
+            saved.home_tunnels[0].enabled = false;
+            let vault = Arc::new(FileVault::new(std::env::temp_dir()));
+            let mut runtime = LocalNetworkRuntime::new(&saved, vault).unwrap();
+            runtime.block().await;
+            let (target, phase) = (TargetState::Unsecured, TunnelPhase::Disconnected);
+            runtime.update(&saved, target, phase).await;
+            assert_eq!(runtime.status().unprotected, None);
+
+            // Nobody else can change a table that has an owner. It goes when the owner does.
+            let mut owner = std::process::Command::new("nft")
+                .arg("-i")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            let commands = b"delete table inet krtek-private; \
+                add table inet krtek-private { flags owner; }\n";
+            owner.stdin.as_mut().unwrap().write_all(commands).unwrap();
+            for expected in [Some(UnprotectedReason::Interrupted), None] {
+                let changed = async {
+                    while runtime.status().unprotected != expected {
+                        // As the daemon does it: it updates whenever it is told to.
+                        runtime.notifications().0.await;
+                        runtime.internal_update(&saved, target, phase).await;
+                    }
+                };
+                let changed = tokio::time::timeout(Duration::from_secs(10), changed).await;
+                assert!(changed.is_ok(), "never became {expected:?}");
+                let _ = owner.kill();
+                let _ = owner.wait();
+            }
+            runtime.shutdown().await.unwrap();
+        });
     }
 
     /// With its ranges blocked, and no tunnel started.

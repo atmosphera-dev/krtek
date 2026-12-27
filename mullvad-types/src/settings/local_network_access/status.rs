@@ -47,7 +47,8 @@ pub enum ForwardingAvailability {
 /// Why ranges that should be held are not. Traffic for them can go out directly.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UnprotectedReason {
-    /// The interface was lost or could not be set up. It is tried again.
+    /// The interface was lost or could not be set up, or on Linux the system refused the firewall
+    /// rules that block the ranges. It is tried again.
     Interrupted,
     OtherVpn,
     VpnPermissionMissing,
