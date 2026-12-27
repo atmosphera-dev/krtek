@@ -2930,6 +2930,10 @@ msgid "Nothing sent. Mullvad is connecting."
 msgstr ""
 
 msgctxt "tools-feature"
+msgid "Nothing sent. Not in the Allowed IPs of the tunnel."
+msgstr ""
+
+msgctxt "tools-feature"
 msgid "Nothing sent. Waiting for Mullvad."
 msgstr ""
 

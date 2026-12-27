@@ -33,6 +33,14 @@ class ToolRouteMapperTest {
     }
 
     @Test
+    fun `every reason to block should keep its name`() {
+        for (reason in ToolRouteInfo.BlockReason.entries) {
+            val route = ToolRouteInfo(block_reason = reason).toToolRoute()
+            assertEquals(reason.name.removePrefix("BLOCK_REASON_"), route.blockReason.name)
+        }
+    }
+
+    @Test
     fun `blocked result should never display an upstream server`() {
         val answer =
             DnsCheckAnswer(
