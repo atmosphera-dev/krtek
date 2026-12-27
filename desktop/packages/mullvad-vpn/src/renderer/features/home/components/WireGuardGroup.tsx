@@ -12,7 +12,7 @@ import { getStatusColor, getWireGuardRowLabel, wireGuardName } from '../utils';
 // Always the same two rows. The second one only changes after the user adds or deletes a tunnel.
 export function WireGuardGroup() {
   const history = useHistory();
-  const { wireGuard: summary, canChange, setEnabled } = useWireGuard();
+  const { wireGuard: summary, canSwitch, setEnabled } = useWireGuard();
   const { wireGuard: status } = useHomeState();
   const { tunnel } = summary;
   const enabled = tunnel?.enabled ?? false;
@@ -31,7 +31,7 @@ export function WireGuardGroup() {
         subtitle={getWireGuardRowLabel(status, summary)}
         subtitleColor={getStatusColor(status)}
         checked={enabled}
-        disabled={!canChange}
+        disabled={!canSwitch}
         onToggle={toggle}
         data-testid="wireguard-switch"
       />

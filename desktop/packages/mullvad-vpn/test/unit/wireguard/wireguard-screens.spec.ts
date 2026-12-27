@@ -9,6 +9,7 @@ import {
   manualFieldLabel,
   manualFields,
   manualInputProgress,
+  protocolName,
   readManualInput,
   reviewErrorText,
   valuesText,
@@ -79,6 +80,8 @@ describe('Adding a WireGuard tunnel', () => {
     expect(endpointText({ endpointHost: '[2001:db8::1]', endpointPort: 1 })).toBe(
       '[2001:db8::1]:1',
     );
+    expect(protocolName({ amneziaWg: false })).toBe('WireGuard');
+    expect(protocolName({ amneziaWg: true })).toBe('AmneziaWG');
     expect(valuesText(['a', 'b'])).toBe('a, b');
     expect(valuesText([])).toBe('None');
     const ignored = ['Table', 'PostUp', 'PostUp'].map((key, line) => ({

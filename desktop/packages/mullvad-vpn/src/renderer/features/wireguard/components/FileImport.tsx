@@ -29,7 +29,7 @@ export function FileImport({ reading, errorText, onChooseFile, onClose }: FileIm
       onSave={tryAgain}
       onClose={onClose}>
       <PlainHeading>
-        {messages.pgettext('wireguard-tunnel-feature', 'Choose .conf file')}
+        {messages.pgettext('wireguard-tunnel-feature', 'Choose .conf or .vpn file')}
       </PlainHeading>
       <ReadingNote reading={reading} />
     </EditorPage>

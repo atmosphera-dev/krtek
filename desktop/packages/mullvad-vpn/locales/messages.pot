@@ -4076,7 +4076,11 @@ msgid "Check your WireGuard configuration and try again."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
-msgid "Choose .conf file"
+msgid "Choose .conf or .vpn file"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Configuration or Amnezia link"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4116,7 +4120,7 @@ msgid "Couldn’t import the WireGuard tunnel. Try again."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
-msgid "Couldn’t read the configuration file. Choose a .conf file and try again."
+msgid "Couldn’t read the file. Choose a .conf or .vpn file."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4223,7 +4227,7 @@ msgid "No match"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
-msgid "No WireGuard tunnel yet. Add one from a configuration file, a QR code, or by hand."
+msgid "No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4245,7 +4249,7 @@ msgid "Or a picture of a QR code"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
-msgid "Paste configuration"
+msgid "Paste configuration or link"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4281,6 +4285,10 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Private key"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Protocol"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4361,6 +4369,10 @@ msgid "These settings are ignored."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "This configuration is too large."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "This is not available in this version yet."
 msgstr ""
 
@@ -4398,10 +4410,6 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "This review expired. Cancel and import the configuration again."
-msgstr ""
-
-msgctxt "wireguard-tunnel-feature"
-msgid "This WireGuard configuration is too large."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4450,10 +4458,6 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "WireGuard active"
-msgstr ""
-
-msgctxt "wireguard-tunnel-feature"
-msgid "WireGuard configuration"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"

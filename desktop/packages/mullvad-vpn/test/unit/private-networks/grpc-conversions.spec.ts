@@ -128,6 +128,7 @@ describe('Local network settings', () => {
           endpointPort: 51820,
           persistentKeepalive: 0,
           mtu: undefined,
+          amneziaWg: false,
           dnsServers: ['10.0.0.1'],
           conditions: {
             enabled: true,
@@ -450,7 +451,33 @@ describe('Imports', () => {
       endpointHost: 'vpn.example.net',
       mtu: 1380,
       persistentKeepalive: undefined,
+      amneziaWg: false,
     });
+    preview.setAmneziaWg(true);
+    expect(convertFromImportPreview(preview).amneziaWg).toBe(true);
+  });
+});
+
+describe('AmneziaWG', () => {
+  it('should keep the settings of a tunnel without showing them', () => {
+    const amnezia = new grpcTypes.HomeAmnezia();
+    amnezia.setParameters('Jc = 4');
+    amnezia.setHeaderProtection(true);
+    const tunnel = storedTunnel();
+    tunnel.setAmnezia(amnezia);
+    const stored = new grpcTypes.LocalNetworkAccess();
+    stored.setHomeTunnelsList([tunnel]);
+
+    const policy = convertFromLocalNetworkAccess(stored) as LocalNetworkAccess;
+    expect(policy.tunnels[0].amneziaWg).toBe(true);
+    expect(JSON.stringify(policy)).not.toContain('Jc');
+    const tunnels = [{ ...policy.tunnels[0], enabled: false }];
+    const [saved] = convertToLocalNetworkAccess(stored, {
+      ...policy,
+      tunnels,
+    }).getHomeTunnelsList();
+    expect(saved.getEnabled()).toBe(false);
+    expect(saved.getAmnezia()!.toObject()).toEqual(amnezia.toObject());
   });
 });
 

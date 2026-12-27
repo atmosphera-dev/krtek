@@ -169,10 +169,7 @@ export function importErrorText(error: ImportError): string {
         'Check your WireGuard configuration and try again.',
       );
     case 'input-too-large':
-      return messages.pgettext(
-        'wireguard-tunnel-feature',
-        'This WireGuard configuration is too large.',
-      );
+      return messages.pgettext('wireguard-tunnel-feature', 'This configuration is too large.');
     case 'link-damaged':
       return messages.pgettext(
         'wireguard-tunnel-feature',
@@ -211,7 +208,7 @@ export function importErrorText(error: ImportError): string {
     case 'file-unreadable':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Couldn’t read the configuration file. Choose a .conf file and try again.',
+        'Couldn’t read the file. Choose a .conf or .vpn file.',
       );
     case 'preview-expired':
       return messages.pgettext(
@@ -298,7 +295,10 @@ export function wireGuardStatusText(
   observesNetworks = true,
 ): string {
   if (!tunnel.enabled) {
-    return messages.pgettext('wireguard-tunnel-feature', 'Off');
+    // A tunnel that has to be imported again says so while it is off, too.
+    return status?.state.type === 'keys-unavailable'
+      ? stateText(status.state)
+      : messages.pgettext('wireguard-tunnel-feature', 'Off');
   }
   switch (status?.state.type) {
     case 'connected':

@@ -15,7 +15,7 @@ import { EditorPage } from '../../../lib/krtek/editor';
 import { useWireGuardImport } from '../../private-networks/hooks';
 import { rowTexts } from '../../private-networks/utils/rows';
 import { sameValue } from '../../private-networks/utils/same-value';
-import { endpointText, ignoredSettings, reviewErrorText, valuesText } from '../utils';
+import { endpointText, ignoredSettings, protocolName, reviewErrorText, valuesText } from '../utils';
 import { InsetNote } from './InsetNote';
 import { RangeFields } from './RangeFields';
 
@@ -63,6 +63,11 @@ export function ImportReview({ preview, wireGuardImport, onSave, onClose }: Impo
       onClose={onClose}>
       <Section>
         <Group>
+          <ValueRow
+            title={messages.pgettext('wireguard-tunnel-feature', 'Protocol')}
+            value={protocolName(preview)}
+            data-testid="protocol"
+          />
           <ValueRow
             title={messages.pgettext('wireguard-tunnel-feature', 'Peer endpoint')}
             value={endpointText(preview)}

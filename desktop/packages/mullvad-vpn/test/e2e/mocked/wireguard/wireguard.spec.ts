@@ -49,6 +49,7 @@ const tunnel: WireGuardTunnel = {
   endpointHost: 'vpn.example.net',
   endpointPort: 51820,
   dnsServers: ['10.8.0.1'],
+  amneziaWg: false,
 };
 
 let app: ElectronApplication;
@@ -172,11 +173,11 @@ test.describe('WireGuard', () => {
     test('Should add a pasted configuration', async () => {
       await expect(page.getByTestId('wireguard-row')).toHaveText('Add WireGuard tunnel');
       await openWireGuard();
-      await button('Paste configuration').click();
+      await button('Paste configuration or link').click();
 
-      await expect(field('WireGuard configuration')).toBeFocused();
+      await expect(field('Configuration or Amnezia link')).toBeFocused();
       await expect(button('Review configuration')).toBeDisabled();
-      await field('WireGuard configuration').fill(configuration);
+      await field('Configuration or Amnezia link').fill(configuration);
       await button('Review configuration').click();
 
       await expect(heading('Import WireGuard')).toBeVisible();
@@ -204,6 +205,25 @@ test.describe('WireGuard', () => {
       await expect(page.getByTestId('wireguard-row')).toContainText('Routed ranges');
     });
 
+    test('Should name the protocol of the tunnel', async () => {
+      for (const [text, protocol] of [
+        [configuration, 'WireGuard'],
+        [configuration.replace('DNS =', 'Jc = 4\nDNS ='), 'AmneziaWG'],
+      ]) {
+        await openWireGuard();
+        await button('Paste configuration or link').click();
+        await field('Configuration or Amnezia link').fill(text);
+        await button('Review configuration').click();
+        await expect(page.getByTestId('protocol')).toHaveText(protocol);
+        await button('Save').click();
+        await expect(page.getByTestId('tunnel-enabled')).toBeVisible();
+        await expect(page.getByTestId('protocol')).toHaveText(protocol);
+        await savePolicy({ tunnels: [] });
+        await page.keyboard.press('Escape');
+        await routes.main.waitForRoute();
+      }
+    });
+
     test('Should drop a pasted configuration whichever way the page is left', async () => {
       const ways: Array<[string, () => Promise<void>]> = [
         ['Cancel', () => button('Cancel').click()],
@@ -213,11 +233,11 @@ test.describe('WireGuard', () => {
       ];
       for (const [name, leave] of ways) {
         await openWireGuard();
-        await button('Paste configuration').click();
-        await field('WireGuard configuration').fill(configuration);
-        const textArea = await field('WireGuard configuration').elementHandle();
+        await button('Paste configuration or link').click();
+        await field('Configuration or Amnezia link').fill(configuration);
+        const textArea = await field('Configuration or Amnezia link').elementHandle();
         await leave();
-        await expect(field('WireGuard configuration'), name).toHaveCount(0);
+        await expect(field('Configuration or Amnezia link'), name).toHaveCount(0);
         // Not even in an element that is no longer on the page.
         expect(await textArea!.evaluate((element) => (element as HTMLInputElement).value)).toBe('');
         await expectNoKey();
@@ -232,14 +252,14 @@ test.describe('WireGuard', () => {
 
     test('Should keep the text when the configuration is wrong', async () => {
       await openWireGuard();
-      await button('Paste configuration').click();
-      await field('WireGuard configuration').fill('[Interface]');
+      await button('Paste configuration or link').click();
+      await field('Configuration or Amnezia link').fill('[Interface]');
       await button('Review configuration').click();
       await expect(page.getByRole('alert')).toHaveText(
         'Check your WireGuard configuration and try again.',
       );
-      await expect(field('WireGuard configuration')).toHaveValue('[Interface]');
-      await field('WireGuard configuration').fill(configuration);
+      await expect(field('Configuration or Amnezia link')).toHaveValue('[Interface]');
+      await field('Configuration or Amnezia link').fill(configuration);
       await button('Review configuration').click();
       await expect(heading('Import WireGuard')).toBeVisible();
     });
@@ -277,13 +297,13 @@ test.describe('WireGuard', () => {
       });
       await util.ipc.app.showOpenDialog.handle({ canceled: true, filePaths: [] });
       await openWireGuard();
-      await page.getByRole('button', { name: /^Choose .conf file/ }).click();
+      await page.getByRole('button', { name: /^Choose .conf or .vpn file/ }).click();
       await expect(heading('Add WireGuard tunnel')).toBeVisible();
 
       await util.ipc.app.showOpenDialog.handle({ canceled: false, filePaths: ['/home/a.conf'] });
-      await page.getByRole('button', { name: /^Choose .conf file/ }).click();
+      await page.getByRole('button', { name: /^Choose .conf or .vpn file/ }).click();
       await expect(page.getByRole('alert')).toHaveText(
-        'Couldn’t read the configuration file. Choose a .conf file and try again.',
+        'Couldn’t read the file. Choose a .conf or .vpn file.',
       );
       // Choosing no file this time changes nothing.
       await util.ipc.app.showOpenDialog.handle({ canceled: true, filePaths: [] });
@@ -297,7 +317,7 @@ test.describe('WireGuard', () => {
     test('Should go from a file straight to the review', async () => {
       await util.ipc.app.showOpenDialog.handle({ canceled: false, filePaths: ['/home/a.conf'] });
       await openWireGuard();
-      await page.getByRole('button', { name: /^Choose .conf file/ }).click();
+      await page.getByRole('button', { name: /^Choose .conf or .vpn file/ }).click();
       await expect(heading('Import WireGuard')).toBeVisible();
 
       // Nothing was changed, so there is nothing to ask.
@@ -307,8 +327,8 @@ test.describe('WireGuard', () => {
 
     test('Should set up split DNS with the tunnel', async () => {
       await openWireGuard();
-      await button('Paste configuration').click();
-      await field('WireGuard configuration').fill(configuration);
+      await button('Paste configuration or link').click();
+      await field('Configuration or Amnezia link').fill(configuration);
       await button('Review configuration').click();
       await page.getByRole('switch', { name: 'Use for Split DNS' }).click();
       await expect(button('Save')).toBeDisabled();
@@ -320,8 +340,8 @@ test.describe('WireGuard', () => {
 
     test('Should not take changes while it saves', async () => {
       await openWireGuard();
-      await button('Paste configuration').click();
-      await field('WireGuard configuration').fill(configuration);
+      await button('Paste configuration or link').click();
+      await field('Configuration or Amnezia link').fill(configuration);
       await button('Review configuration').click();
       await page.getByRole('switch', { name: 'Use for Split DNS' }).click();
       await field('Domain').fill('home.arpa');
@@ -338,8 +358,8 @@ test.describe('WireGuard', () => {
 
     test('Should say when a review has expired', async () => {
       await openWireGuard();
-      await button('Paste configuration').click();
-      await field('WireGuard configuration').fill(configuration);
+      await button('Paste configuration or link').click();
+      await field('Configuration or Amnezia link').fill(configuration);
       await button('Review configuration').click();
       await util.ipc.privateNetworks.confirmImport.handle({
         type: 'error',
@@ -362,7 +382,7 @@ test.describe('WireGuard', () => {
       });
       await openWireGuard();
       await expect(page.getByText('This is not available in this version yet.')).toHaveCount(1);
-      await expect(button('Paste configuration')).toBeDisabled();
+      await expect(button('Paste configuration or link')).toBeDisabled();
       await page.keyboard.press('Escape');
       await routes.main.waitForRoute();
     });
@@ -440,6 +460,19 @@ test.describe('WireGuard', () => {
       expect((settings.localNetworkAccess as LocalNetworkAccess).tunnels).toMatchObject([
         { enabled: true, routeThroughMullvad: true },
       ]);
+    });
+
+    test('Should not turn on a tunnel that has lost its keys', async () => {
+      await openDetails({ enabled: false });
+      const expected = await positions();
+      await setStatus({ type: 'keys-unavailable' });
+      const enable = page.getByTestId('tunnel-enabled');
+      await expect(enable).toContainText('Import the configuration again.');
+      await expect(enable).toBeDisabled();
+      await expect(page.getByTestId('route-through-mullvad')).toBeEnabled();
+      expect(await positions()).toEqual(expected);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('wireguard-switch')).toBeDisabled();
     });
 
     test('Should open split DNS and come back', async () => {
@@ -677,9 +710,9 @@ test.describe('WireGuard', () => {
 
     await press('Tab', page.getByTestId('wireguard-row'));
     await page.keyboard.press('Enter');
-    await press('Tab', button('Paste configuration'));
+    await press('Tab', button('Paste configuration or link'));
     await page.keyboard.press('Enter');
-    await expect(field('WireGuard configuration')).toBeFocused();
+    await expect(field('Configuration or Amnezia link')).toBeFocused();
     await page.keyboard.insertText(configuration);
     await press('Tab', button('Review configuration'));
     await page.keyboard.press('Enter');
