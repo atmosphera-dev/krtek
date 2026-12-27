@@ -154,6 +154,14 @@ export function policyConditionText(condition: PolicyCondition): string | undefi
 }
 
 export function importErrorText(error: ImportError): string {
+  if (typeof error === 'object') {
+    return sprintf(
+      // TRANSLATORS: Available placeholders:
+      // TRANSLATORS: %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+      messages.pgettext('wireguard-tunnel-feature', 'Check %(setting)s in your configuration.'),
+      { setting: error.name },
+    );
+  }
   switch (error) {
     case 'invalid-input':
       return messages.pgettext(
@@ -164,6 +172,41 @@ export function importErrorText(error: ImportError): string {
       return messages.pgettext(
         'wireguard-tunnel-feature',
         'This WireGuard configuration is too large.',
+      );
+    case 'link-damaged':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link is damaged or incomplete. Try again.',
+      );
+    case 'link-too-new':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link was made by a newer Amnezia version.',
+      );
+    case 'subscription-link':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'Amnezia Premium and Free keys aren’t supported.',
+      );
+    case 'admin-link':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link gives full access to a server. Share a connection instead.',
+      );
+    case 'unsupported-protocol':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link uses a protocol Krtek doesn’t support.',
+      );
+    case 'several-connections':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link has several connections. Share just one.',
+      );
+    case 'no-client-configuration':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'This link has no connection to import.',
       );
     case 'file-unreadable':
       return messages.pgettext(

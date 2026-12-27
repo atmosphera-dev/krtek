@@ -21,9 +21,10 @@ const LARGEST_CONFIGURATION: u64 = 64 * 1024;
 
 #[derive(Subcommand, Debug)]
 pub enum Wireguard {
-    /// Import a WireGuard configuration. It replaces the current one, and is off at first
+    /// Import a WireGuard or AmneziaWG configuration. It replaces the current one, and is off at
+    /// first
     Import {
-        /// File to read from. If this is "-", read from standard input
+        /// File with a configuration or an Amnezia link. If this is "-", read from standard input
         file: String,
 
         /// Replace the current tunnel without asking
@@ -170,7 +171,8 @@ impl Importer for MullvadProxyClient {
         use types::home_import_result::Result::{Draft, Refusal};
         match self.preview_home_import(configuration).await?.result {
             Some(Draft(preview)) => Ok(preview),
-            Some(Refusal(_)) | None => bail!("The configuration can't be imported"),
+            Some(Refusal(refusal)) => bail!(describe_refusal(&refusal)),
+            None => bail!("This version can't read the daemon's answer"),
         }
     }
 
@@ -234,6 +236,26 @@ fn read_limited(source: impl Read) -> io::Result<Vec<u8>> {
     Ok(content)
 }
 
+/// The words of the apps. A setting is named, its value never.
+fn describe_refusal(refusal: &types::HomeImportRefusal) -> String {
+    use types::home_import_refusal::Reason;
+    let text = match refusal.reason() {
+        Reason::Unrecognized => "Check your WireGuard configuration and try again",
+        Reason::TooLarge => "This configuration is too large",
+        Reason::Damaged => "This link is damaged or incomplete. Try again",
+        Reason::NewerFormat => "This link was made by a newer Amnezia version",
+        Reason::Subscription => "Amnezia Premium and Free keys aren't supported",
+        Reason::AdminLink => "This link gives full access to a server. Share a connection instead",
+        Reason::OtherProtocol => "This link uses a protocol Krtek doesn't support",
+        Reason::Ambiguous => "This link has several connections. Share just one",
+        Reason::Incomplete => "This link has no connection to import",
+        Reason::InvalidField => {
+            return format!("Check {} in your configuration", refusal.field);
+        }
+    };
+    text.to_owned()
+}
+
 fn describe_import(preview: &types::HomeImportPreview) -> String {
     let mut text = line(
         "Server",
@@ -283,7 +305,8 @@ fn describe_tunnel(tunnel: &HomeTunnel, state: &HomeTunnelState, now: i64) -> St
 
 fn describe_state(enabled: bool, state: &HomeTunnelState, now: i64) -> String {
     let blocked = |reason: &str| format!("{reason}. Its ranges are blocked");
-    if !enabled {
+    // What only another import can put right is said for a tunnel that is off, too.
+    if !enabled && *state != HomeTunnelState::CredentialsUnavailable {
         return blocked("Off");
     }
     match state {
@@ -818,6 +841,8 @@ mod tests {
             describe_state(enabled, &state, 107).ends_with(". Its ranges are blocked")
         };
         assert!(is_blocked(false, HomeTunnelState::Inactive));
+        let damaged = describe_state(false, &HomeTunnelState::CredentialsUnavailable, 107);
+        assert!(damaged.contains("Import the tunnel again"), "{damaged}");
         assert!(!is_blocked(true, connected));
         for state in [
             HomeTunnelState::WaitingForMullvad,
@@ -827,6 +852,27 @@ mod tests {
         ] {
             assert!(is_blocked(true, state));
         }
+    }
+
+    #[test]
+    fn a_refusal_says_why_and_names_the_setting() {
+        use types::home_import_refusal::Reason;
+        let describe = |reason, field: &str| {
+            describe_refusal(&types::HomeImportRefusal {
+                reason,
+                field: field.into(),
+            })
+        };
+        let mut texts: Vec<_> = (0..10).map(|reason| describe(reason, "MTU")).collect();
+        assert_eq!(
+            texts[Reason::InvalidField as usize],
+            "Check MTU in your configuration"
+        );
+        // A reason that this version does not know.
+        assert_eq!(describe(99, ""), texts[Reason::Unrecognized as usize]);
+        texts.sort();
+        texts.dedup();
+        assert_eq!(texts.len(), 10, "two reasons have the same words");
     }
 
     #[test]

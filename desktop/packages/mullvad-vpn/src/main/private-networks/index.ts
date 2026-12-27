@@ -2,6 +2,7 @@ import {
   DnsCheckResult,
   ImportConfirmation,
   ImportConfirmResult,
+  ImportError,
   ImportPreviewResult,
   ImportSource,
   LocalNetworkStatus,
@@ -9,6 +10,7 @@ import {
   PrivateNetworkState,
   PrivateNetworkSupport,
   Support,
+  ToolError,
   ToolRouteResult,
   unknownSupport,
   WireGuardStatus,
@@ -156,10 +158,9 @@ export default class PrivateNetworks {
   }
 
   /** A real answer beats what was found out when connecting, but only for the same connection. */
-  private async learn<R extends { type: 'success' } | { type: 'error'; error: string }>(
-    feature: keyof PrivateNetworkSupport,
-    call: () => Promise<R>,
-  ): Promise<R> {
+  private async learn<
+    R extends { type: 'success' } | { type: 'error'; error: ImportError | ToolError },
+  >(feature: keyof PrivateNetworkSupport, call: () => Promise<R>): Promise<R> {
     const connection = this.connection;
     const result = await call();
     const support: Support | undefined =
