@@ -190,9 +190,9 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   asks a DNS server of the user's own on this machine: its questions to other servers are left
   alone, or they would come back to it.
 - **On the way through WireGuard, queries for listed names stay in the tunnel by their
-  mark.** Only this mark has a route to their server through the tunnel, and the firewall
-  lets nothing with it go anywhere else. The server's address is not private: other programs
-  reach it as usual, unless it is in a private range. Over a Local rule they go into its
+  mark.** It has a route of its own to their server through the tunnel, and the firewall lets
+  nothing with it go anywhere else. The server's address is not private: other programs reach
+  it as usual, unless it is in a private range. Over a Local rule they go into its
   network like everything else for the rule's range, and end with its permission.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
   that ask it get the forwarder.

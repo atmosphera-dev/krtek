@@ -99,8 +99,9 @@ The same switch decides whether excluded apps use local rules, the WireGuard tun
 split DNS while Mullvad is disconnected. While Mullvad is on, or tries to connect, they
 never do. Names that an excluded app asks a system service for, or Krtek's own DNS server,
 are looked up as for every other app, listed ones at home. What it asks any other DNS server
-by itself skips split DNS. That can also be the server in `/etc/resolv.conf`: when another
-program has port 53, Krtek leaves that file alone.
+by itself skips split DNS while Mullvad is on or tries to connect, and also while Mullvad is
+disconnected if the switch is on. That can also be the server in `/etc/resolv.conf`: when
+another program has port 53, Krtek leaves that file alone.
 
 ## Other limitations
 
