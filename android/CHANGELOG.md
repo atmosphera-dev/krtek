@@ -34,6 +34,7 @@ Line wrap the file at 100 chars.                                              Th
 - Show where a ping goes also after the VPN interface was replaced. Before, it often said "Route
   unknown" until the network changed.
 - Show that a ping to other addresses goes out directly while Mullvad is off.
+- Stop Mullvad from hanging in "Disconnecting" when another VPN app takes over while it reconnects.
 
 
 ## [android/0.1.1] - 2026-12-26
