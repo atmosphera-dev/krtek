@@ -26,11 +26,15 @@ use krtek_private_paths::{
     },
 };
 use mullvad_management_interface::types::{
-    DnsCheckAnswer, DnsCheckResponse, ToolRouteInfo, dns_check_answer::Outcome,
-    tool_route_info::Kind,
+    DnsCheckAnswer, DnsCheckResponse, ToolRouteInfo,
+    dns_check_answer::Outcome,
+    tool_route_info::{BlockReason as RouteBlockReason, Kind},
 };
 use mullvad_types::{
-    settings::{Settings, local_network_access::home_tunnel::HomeTunnelState},
+    settings::{
+        Settings,
+        local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnelState},
+    },
     states::{TargetState, TunnelState},
 };
 use std::{net::IpAddr, sync::Arc, time::Duration};
@@ -66,10 +70,10 @@ impl LocalNetworkRuntime {
             ordinary,
             || interface.is_some() && !destination.is_loopback(),
         );
-        let mut route = classify_ping_route(verdict.lane);
+        let mut route = describe_lane(verdict.lane, policy, destination);
         route.capture_epoch = ways.connection_number();
         let carrier = match verdict.lane {
-            PingLane::Direct => interface,
+            PingLane::Direct | PingLane::Local => interface,
             _ => ways.networks.selected,
         };
         add_network(&mut route, &ways, carrier);
@@ -106,6 +110,30 @@ impl LocalNetworkRuntime {
             shared,
         }
     }
+}
+
+/// As on Android, but a ping gets into a local network here. And when nothing but a Local rule has the
+/// address, WireGuard is not to blame that it is blocked.
+fn describe_lane(
+    lane: PingLane,
+    policy: &LocalNetworkAccess,
+    destination: IpAddr,
+) -> ToolRouteInfo {
+    let mut route = classify_ping_route(lane);
+    let is_private = wireguard_range(policy, destination).is_none()
+        && policy.matching_rules(destination).next().is_some();
+    match lane {
+        PingLane::Local => {
+            route.kind = Kind::LocalWifiDirect as i32;
+            route.block_reason = RouteBlockReason::Unspecified as i32;
+        }
+        PingLane::Blocked(_) if is_private => {
+            route.block_reason = RouteBlockReason::Unspecified as i32;
+            route.rule = only_rule_name(policy, destination);
+        }
+        _ => (),
+    }
+    route
 }
 
 fn lane_of_other_traffic(
@@ -300,7 +328,7 @@ async fn ask_in_order<'a, S, T, F: Future<Output = Result<T, ExchangeError>>>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native_paths::fixtures::{connection, network, networks};
+    use crate::native_paths::fixtures::{connection, home_policy, local_rule, network, networks};
     use ipnetwork::IpNetwork;
     use krtek_native_paths::SystemPlan;
 
@@ -387,6 +415,32 @@ mod tests {
         let blocked = PingLane::Blocked(BlockReason::KillSwitch);
         assert_eq!(lane(&ways, PRINTER, Some(LAN), [false, true]), blocked);
         assert_eq!(lane(&ways, WEB, None, [false, true]), PingLane::Unknown);
+    }
+
+    #[test]
+    fn a_ping_gets_into_a_local_network_and_only_its_rule_blocks_it_elsewhere() {
+        let mut policy = home_policy(&["192.168.50.0/24"]);
+        policy.enabled = true;
+        policy.rules = vec![local_rule("Printer", "192.168.7.0/24")];
+        let unavailable = PingLane::Blocked(BlockReason::WireGuardUnavailable);
+        let of = |lane, to: &str| {
+            let route = describe_lane(lane, &policy, to.parse().unwrap());
+            (route.kind, route.block_reason, route.rule)
+        };
+        let nobody = RouteBlockReason::Unspecified as i32;
+        let wireguard = RouteBlockReason::WireguardUnavailable as i32;
+        assert_eq!(
+            of(PingLane::Local, "192.168.7.20"),
+            (Kind::LocalWifiDirect as i32, nobody, None)
+        );
+        assert_eq!(
+            of(unavailable, "192.168.7.20"),
+            (Kind::Blocked as i32, nobody, Some("Printer".to_owned()))
+        );
+        assert_eq!(
+            of(unavailable, "192.168.50.20"),
+            (Kind::Blocked as i32, wireguard, None)
+        );
     }
 
     /// The core says what happens to it, from Mullvad's state.

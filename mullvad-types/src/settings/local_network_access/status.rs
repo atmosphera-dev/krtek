@@ -59,6 +59,21 @@ pub enum SplitDnsState {
     Failed,
 }
 
+/// What closes the local networks when this machine moves to another one.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum LocalGuard {
+    #[default]
+    NotReported,
+    /// None is open.
+    Closed,
+    /// The system itself, before a packet can get into the next network.
+    System,
+    /// Only Krtek, once it has noticed. This system can't do it.
+    BestEffort,
+    /// The same, for a connection over several cables. When one of them is moved, nobody notices.
+    SeveralCables,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WifiUnknownReason {
     PermissionMissing,
@@ -83,6 +98,7 @@ pub struct LocalNetworkStatus {
     pub current_wifi: ConnectedWifi,
     pub rules: Vec<LocalRuleStatus>,
     pub split_dns: SplitDnsState,
+    pub local_guard: LocalGuard,
 }
 
 pub fn rule_statuses(
@@ -189,6 +205,7 @@ impl LocalNetworkStatus {
             current_wifi: current_wifi(observation),
             rules: rule_statuses(policy, observation),
             split_dns: SplitDnsState::default(),
+            local_guard: LocalGuard::default(),
         }
     }
 }

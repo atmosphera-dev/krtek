@@ -4,7 +4,8 @@
 use krtek_native_paths::{
     DnsPlan, DnsRedirect, InterfaceIndex, Networks, Path, SystemPlan, Upstream, Way,
 };
-use krtek_private_paths::{OtherDns, Plan};
+use krtek_private_paths::{Dns, ListedPath, OtherDns, Plan, listed_path};
+use mullvad_types::settings::local_network_access::split_dns::SplitDnsPathMode;
 use std::net::IpAddr;
 use talpid_core::private_paths::MullvadConnection;
 
@@ -19,10 +20,7 @@ pub fn dns_plan(
 ) -> DnsPlan {
     DnsPlan {
         listed: plan.dns.matcher.clone().unwrap_or_default(),
-        listed_server: plan.dns.tunnel_server.and_then(|server| {
-            let way = Way::WireGuard(system.tunnel.as_ref()?.interface.clone());
-            Some(Upstream { server, way })
-        }),
+        listed_server: listed_server(&plan.dns, system),
         other_servers: match plan.dns.other {
             OtherDns::Nowhere => vec![],
             OtherDns::System => networks_servers(networks),
@@ -30,6 +28,50 @@ pub fn dns_plan(
                 .map(|connection| mullvads_servers(system, connection, networks))
                 .unwrap_or_default(),
         },
+    }
+}
+
+/// Why there is no way to the server over the local network.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NoLocalWay {
+    /// This is not the network of the rule.
+    NotPermitted,
+    /// It is, but nothing is open there yet, or no longer.
+    Closed,
+}
+
+/// The one server for listed names, on the way that the user wants. Without that they fail.
+fn listed_server(dns: &Dns, system: &SystemPlan) -> Option<Upstream> {
+    let through_tunnel = || {
+        let way = Way::WireGuard(system.tunnel.as_ref()?.interface.clone());
+        let server = dns.tunnel_server?;
+        Some(Upstream { server, way })
+    };
+    match dns.mode? {
+        SplitDnsPathMode::Local => on_local_network(dns, system).ok(),
+        mode => {
+            let is_elsewhere = |error: &NoLocalWay| *error == NoLocalWay::NotPermitted;
+            match listed_path(mode, || on_local_network(dns, system), is_elsewhere) {
+                ListedPath::Local(upstream) => Some(upstream),
+                ListedPath::WireGuard => through_tunnel(),
+                ListedPath::Failed(_) => None,
+            }
+        }
+    }
+}
+
+/// Only with the rule that split DNS names, and only where the system has the same way.
+fn on_local_network(dns: &Dns, system: &SystemPlan) -> Result<Upstream, NoLocalWay> {
+    let local = dns.local_server.ok_or(NoLocalWay::NotPermitted)?;
+    let server = local.address;
+    match path_to(system, server) {
+        Some(Path::Local(path))
+            if i32::try_from(path.connection.interface.0) == Ok(local.interface_index) =>
+        {
+            let way = Way::Local(path.connection.interface);
+            Ok(Upstream { server, way })
+        }
+        _ => Err(NoLocalWay::Closed),
     }
 }
 
@@ -70,7 +112,11 @@ pub fn dns_redirect(
                 .copied(),
         ),
         direct: each_once(direct.map(|upstream| upstream.server)),
-        tunnel_server: asks.listed_server.as_ref().map(|listed| listed.server),
+        tunnel_server: asks
+            .listed_server
+            .as_ref()
+            .filter(|listed| matches!(listed.way, Way::WireGuard(_)))
+            .map(|listed| listed.server),
         networks: networks.list.iter().map(|one| one.interface).collect(),
     }
 }
@@ -171,12 +217,19 @@ fn each_once(servers: impl Iterator<Item = IpAddr>) -> Vec<IpAddr> {
 mod tests {
     use super::*;
     use crate::native_paths::{
-        fixtures::{self, home_link, home_policy, network, networks, split_dns_through_wireguard},
+        fixtures::{
+            self, home_link, home_policy, local_rule, network, networks,
+            split_dns_through_wireguard,
+        },
+        observation::observed,
+        policy::Policy,
         system_plan::{Mullvad, system_plan},
     };
     use krtek_native_paths::{LocalPath, Network, Route, Transport};
     use krtek_private_paths::{PathInputs, WireGuardIntent};
-    use mullvad_types::settings::local_network_access::{LocalNetworkAccess, split_dns::DnsLane};
+    use mullvad_types::settings::local_network_access::{
+        LocalBypassRule, LocalNetworkAccess, SsidIdentity, split_dns::DnsLane,
+    };
 
     const MULLVAD: &str = "wg0-mullvad";
     const HOME_DNS: &str = "192.168.50.53";
@@ -249,7 +302,7 @@ mod tests {
             let plan = plan(&self.policy, other);
             let link = home_link(false);
             let link = self.has_link.then_some(&link);
-            let system = system_plan(1, &plan, link, &Mullvad::default(), None);
+            let system = system_plan(1, &plan, link, None, &Mullvad::default(), None);
             dns_plan(&plan, &system, self.mullvad.as_ref(), &self.networks)
         }
     }
@@ -283,14 +336,14 @@ mod tests {
             let policy = split_dns_through_wireguard(&["192.168.50.0/24"], server);
             let plan = plan(&policy, OtherDns::System);
             let mullvad = Mullvad::default();
-            let system = system_plan(1, &plan, Some(&home_link(false)), &mullvad, None);
+            let system = system_plan(1, &plan, Some(&home_link(false)), None, &mullvad, None);
             assert_eq!(path_to(&system, ip(server)), path);
             let asks = dns_plan(&plan, &system, None, &two_networks());
             let redirect = dns_redirect(&asks, None, &two_networks());
             assert_eq!(redirect.tunnel_server, Some(ip(server)));
             assert!(!redirect.advertised.contains(&ip(server)));
 
-            let system = system_plan(1, &plan, None, &mullvad, None);
+            let system = system_plan(1, &plan, None, None, &mullvad, None);
             assert_eq!(path_to(&system, ip(server)), path.map(|_| Path::Blocked));
             let asks = dns_plan(&plan, &system, None, &two_networks());
             assert_eq!(
@@ -316,6 +369,63 @@ mod tests {
         assert!(case.asks(OtherDns::System).other_servers == [other]);
     }
 
+    /// The rule is for the Wi-Fi network "home".
+    #[test]
+    fn listed_names_are_asked_on_the_network_of_their_rule_or_through_wireguard() {
+        const SERVER: &str = "192.168.7.53";
+        let seen = |name: &[u8]| {
+            let mut wifi = network(3, Transport::Wifi, "192.168.7.5/24", Some(name));
+            wifi.dns_servers = vec![ip("192.168.7.1")];
+            networks(&[wifi])
+        };
+        let asked = |mode: SplitDnsPathMode, name: &[u8], change: fn(&mut LocalNetworkAccess)| {
+            let mut policy = split_dns_through_wireguard(&["192.168.50.0/24"], SERVER);
+            policy.enabled = true;
+            policy.rules = vec![local_rule("Home", "192.168.7.0/24")];
+            policy.rules[0].ssid_ids = vec![SsidIdentity::from_bytes(b"home".to_vec()).unwrap()];
+            policy.split_dns.path_mode = Some(mode);
+            policy.split_dns.local_rule_id = Some(policy.rules[0].id);
+            policy
+                .split_dns
+                .home_tunnel
+                .take_if(|_| mode == SplitDnsPathMode::Local);
+            change(&mut policy);
+            assert!(policy.validate().is_ok());
+            let (networks, owner) = (seen(name), Policy::new(&policy));
+            let _ = owner.observe_networks(observed(Some(&networks)), |_| ());
+            let (plan, link) = (owner.plan(), home_link(false));
+            let mullvad = Mullvad::default();
+            let system = system_plan(1, &plan, Some(&link), Some(&networks), &mullvad, None);
+            let asks = dns_plan(&plan, &system, None, &networks);
+            let redirect = dns_redirect(&asks, None, &networks);
+            let way = asks.listed_server.map(|upstream| upstream.way);
+            // Only for the tunnel, which would not be asked otherwise.
+            let in_tunnel = matches!(way, Some(Way::WireGuard(_)));
+            assert_eq!(redirect.tunnel_server.is_some(), in_tunnel);
+            way
+        };
+        use SplitDnsPathMode::{Automatic, Local};
+        let unchanged = |_: &mut LocalNetworkAccess| ();
+        let local = Some(Way::Local(InterfaceIndex(3)));
+        let tunnel = Some(Way::WireGuard("krtek-wg".into()));
+        assert_eq!(asked(Local, b"home", unchanged), local);
+        assert_eq!(asked(Local, b"cafe", unchanged), None);
+        assert_eq!(asked(Automatic, b"home", unchanged), local);
+        assert_eq!(asked(Automatic, b"cafe", unchanged), tunnel);
+        // Another rule that would permit it there does not count.
+        let with_another = |policy: &mut LocalNetworkAccess| {
+            policy.rules.push(LocalBypassRule {
+                id: uuid::Uuid::from_u128(4),
+                ..local_rule("Everywhere", "192.168.7.0/24")
+            });
+        };
+        assert_eq!(asked(Local, b"cafe", with_another), None);
+        assert_eq!(asked(Automatic, b"cafe", with_another), tunnel);
+        let turned_off = |policy: &mut LocalNetworkAccess| policy.enabled = false;
+        assert_eq!(asked(Local, b"home", turned_off), None);
+        assert_eq!(asked(Automatic, b"home", turned_off), tunnel);
+    }
+
     /// The network that this machine is on has a range that is also at home.
     #[test]
     fn a_dns_server_in_a_range_that_leads_elsewhere_is_hidden() {
@@ -324,7 +434,7 @@ mod tests {
             let plan = plan(&home_policy(ranges), OtherDns::System);
             let link = home_link(false);
             let link = has_link.then_some(&link);
-            system_plan(1, &plan, link, &Mullvad::default(), None)
+            system_plan(1, &plan, link, None, &Mullvad::default(), None)
         };
         let mut networks = two_networks();
         for has_link in [true, false] {

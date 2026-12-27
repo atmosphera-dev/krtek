@@ -4024,6 +4024,8 @@ export class LocalNetworkStatus extends jspb.Message {
     setObservationSequence(value: number): LocalNetworkStatus;
     getSplitDns(): LocalNetworkStatus.SplitDnsState;
     setSplitDns(value: LocalNetworkStatus.SplitDnsState): LocalNetworkStatus;
+    getLocalGuard(): LocalNetworkStatus.LocalGuard;
+    setLocalGuard(value: LocalNetworkStatus.LocalGuard): LocalNetworkStatus;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
@@ -4044,6 +4046,7 @@ export namespace LocalNetworkStatus {
         rulesList: Array<LocalRuleStatus.AsObject>,
         observationSequence: number,
         splitDns: LocalNetworkStatus.SplitDnsState,
+        localGuard: LocalNetworkStatus.LocalGuard,
     }
 
     export enum ForwardingAvailability {
@@ -4061,6 +4064,14 @@ export namespace LocalNetworkStatus {
     SPLIT_DNS_ACTIVE = 3,
     SPLIT_DNS_PORT_IN_USE = 4,
     SPLIT_DNS_FAILED = 5,
+    }
+
+    export enum LocalGuard {
+    LOCAL_GUARD_NOT_REPORTED = 0,
+    LOCAL_GUARD_CLOSED = 1,
+    LOCAL_GUARD_SYSTEM = 2,
+    LOCAL_GUARD_BEST_EFFORT = 3,
+    LOCAL_GUARD_SEVERAL_CABLES = 4,
     }
 
 }

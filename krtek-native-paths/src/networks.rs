@@ -16,6 +16,10 @@ pub struct Networks {
     pub list: Vec<Network>,
     /// The one the system sends its own internet traffic over, never a tunnel.
     pub selected: Option<InterfaceIndex>,
+    /// The guard was needed when they were read. Then a network without a count is one that the
+    /// kernel can't guard. Without this, nobody has asked, and none should be opened yet: it would
+    /// stay unguarded for as long as it is open.
+    pub with_counts: bool,
     /// DNS servers on this machine that the user has set up and the system asks, such as one that
     /// encrypts every question. Never Krtek's own.
     pub own_dns_servers: Vec<IpAddr>,

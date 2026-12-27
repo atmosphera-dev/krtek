@@ -1119,6 +1119,19 @@ message LocalNetworkStatus {
     SPLIT_DNS_FAILED = 5;
   }
   SplitDnsState split_dns = 7;
+  // What closes the local networks when this machine moves to another one.
+  enum LocalGuard {
+    LOCAL_GUARD_NOT_REPORTED = 0;
+    // None is open.
+    LOCAL_GUARD_CLOSED = 1;
+    // The system itself, before a packet can get into the next network.
+    LOCAL_GUARD_SYSTEM = 2;
+    // Only Krtek, once it has noticed. This system can't do it.
+    LOCAL_GUARD_BEST_EFFORT = 3;
+    // The same, for a connection over several cables.
+    LOCAL_GUARD_SEVERAL_CABLES = 4;
+  }
+  LocalGuard local_guard = 8;
 }
 
 message ConnectedWifi {

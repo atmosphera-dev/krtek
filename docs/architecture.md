@@ -139,7 +139,8 @@ carrier, and the kernel's own count of such changes.
   since the last change, and lets packets through to those.
 - **"Best effort"** is what `LocalGuard` says when the kernel can't count: before
   Linux 6.6 (no gate either), without type information, with other names in its
-  Wi-Fi code, or for a bond. Krtek then closes when it notices a change. Cards that
+  Wi-Fi code, or for a bond or a bridge with several cables. The status and
+  `krtek local-network list` say it with the reason. Krtek then closes when it notices a change. Cards that
   change access points in their firmware tell the kernel afterwards, which nobody
   can guard.
 - **A crash closes them.** The permission is a mark that a table of its own
@@ -147,6 +148,14 @@ carrier, and the kernel's own count of such changes.
   before it removes the guard (see `Socket` in `local_table.rs`).
 - **DNS stays Mullvad's.** Its firewall opens a local range for everything but
   port 53. Only the DNS forwarder's mark may ask a server there.
+- **Decision and connection come from one look.** The daemon hands on each new plan
+  together with the networks that it was made from, under the lock of the policy. So a
+  range is only opened for the connection whose name and routes were looked at, and only
+  from a look that asked the kernel for its counts (`Networks::with_counts`).
+- **The state of a rule** follows from the decision for its own addresses
+  (`Ranges::local_rules`), since a computer is often on several networks. It is in use
+  only while something is open.
+- **Excluded apps** that skip private paths pass the gate, too.
 
 A network can also have a range that is private and not permitted there. Its
 devices stay blocked, but it still carries the internet: `reverse_path.rs` lets
@@ -186,6 +195,10 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
 - **After a crash** the kernel removes the forwarder's link, and the service runs
   `krtek-daemon --restore-dns`, which removes the redirection and gives the system
   its own DNS servers back.
+
+Listed names over Local need the rule that split DNS names, and the same way in the system.
+With "local at home, WireGuard when away", only a rule that does not permit it here moves on
+to WireGuard. While the local network is still being opened, the names fail.
 
 In the daemon, `native_paths::split_dns` decides whom the forwarder asks, and
 `native_paths::system::forwarder` turns split DNS on and off: first the forwarder and the

@@ -2,7 +2,7 @@ use krtek_native_paths::{
     InterfaceIndex, MacAddress, Network, Networks, Route, Transport, WifiConnection,
 };
 use mullvad_types::settings::local_network_access::{
-    LocalNetworkAccess,
+    LocalBypassRule, LocalNetworkAccess,
     home_tunnel::HomeTunnel,
     split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
@@ -37,6 +37,17 @@ pub fn home_policy(ranges: &[&str]) -> LocalNetworkAccess {
             secret_ref: Uuid::from_u128(2),
         }],
         ..Default::default()
+    }
+}
+
+/// A Local rule that is on, for every network.
+pub fn local_rule(name: &str, range: &str) -> LocalBypassRule {
+    LocalBypassRule {
+        id: Uuid::from_u128(3),
+        name: name.into(),
+        enabled: true,
+        cidrs: vec![range.parse().unwrap()],
+        ssid_ids: vec![],
     }
 }
 
@@ -143,6 +154,7 @@ pub fn networks(list: &[Network]) -> Networks {
     Networks {
         list: list.to_vec(),
         selected: list.first().map(|network| network.interface),
+        with_counts: true,
         ..Networks::default()
     }
 }

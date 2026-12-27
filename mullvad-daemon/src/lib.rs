@@ -3096,12 +3096,6 @@ impl Daemon {
         policy: LocalNetworkAccess,
         expected: Option<LocalNetworkAccess>,
     ) {
-        #[cfg(target_os = "linux")]
-        if native_paths::asks_for_unavailable(&self.settings.local_network_access, &policy) {
-            let refusal = Err(settings::Error::NotAvailable);
-            Self::oneshot_send(tx, refusal, "set_local_network_access response");
-            return;
-        }
         let result = self
             .settings
             .set_local_network_access(policy, expected)

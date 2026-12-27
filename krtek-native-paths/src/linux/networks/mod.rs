@@ -221,7 +221,8 @@ impl Reader {
     fn look_once(&mut self) -> io::Result<Networks> {
         self.family = self.wifi.family()?;
         let wifi = self.wifi_interfaces()?;
-        let candidates = match self.guard.is_needed() {
+        let with_counts = self.guard.is_needed();
+        let candidates = match with_counts {
             true => candidates(&self.links()?, &wifi),
             false => vec![],
         };
@@ -235,6 +236,7 @@ impl Reader {
             return Err(io::ErrorKind::Interrupted.into());
         }
         let mut networks = listed.networks(&wifi);
+        networks.with_counts = with_counts;
         for network in &mut networks.list {
             network.count = counts.get(&network.interface).copied();
         }

@@ -74,6 +74,7 @@ impl Listed {
             selected,
             // Read elsewhere.
             own_dns_servers: vec![],
+            with_counts: false,
         }
     }
 

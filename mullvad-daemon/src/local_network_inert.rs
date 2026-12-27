@@ -2,13 +2,11 @@
 
 use crate::local_network_common::publish_status;
 pub use crate::local_network_common::{ConnectContinuation, TunnelPhase};
-use mullvad_types::{
-    settings::local_network_access::{
-        LocalNetworkAccess,
-        status::{LocalNetworkStatus, SplitDnsState},
-    },
-    states::TargetState,
+use mullvad_types::settings::local_network_access::{
+    LocalNetworkAccess, status::LocalNetworkStatus,
 };
+#[cfg(any(not(target_os = "linux"), test))]
+use mullvad_types::states::TargetState;
 use std::{
     future::{Pending, Ready, pending, ready},
     io,
@@ -17,7 +15,6 @@ use talpid_core::tunnel_state_machine::TunnelCommand;
 
 pub struct LocalNetworkRuntime {
     status: LocalNetworkStatus,
-    split_dns: SplitDnsState,
     shutting_down: bool,
 }
 
@@ -27,15 +24,14 @@ impl LocalNetworkRuntime {
         status.revision = 1;
         Self {
             status,
-            split_dns: SplitDnsState::default(),
             shutting_down: false,
         }
     }
 
-    /// For the next status.
+    /// Returns the sample, with its revision, if it is a new one.
     #[cfg(target_os = "linux")]
-    pub fn set_split_dns(&mut self, state: SplitDnsState) {
-        self.split_dns = state;
+    pub fn publish_sample(&mut self, sample: LocalNetworkStatus) -> Option<LocalNetworkStatus> {
+        publish_status(&mut self.status, sample)
     }
 
     pub fn notifications(&mut self) -> (Pending<()>, Pending<()>, Pending<()>) {
@@ -51,6 +47,7 @@ impl LocalNetworkRuntime {
         &self.status
     }
 
+    #[cfg(any(not(target_os = "linux"), test))]
     pub fn update(
         &mut self,
         policy: &LocalNetworkAccess,
@@ -60,6 +57,7 @@ impl LocalNetworkRuntime {
         ready(self.publish(policy))
     }
 
+    #[cfg(any(not(target_os = "linux"), test))]
     pub fn internal_update(
         &mut self,
         policy: &LocalNetworkAccess,
@@ -69,6 +67,7 @@ impl LocalNetworkRuntime {
         ready(self.publish(policy))
     }
 
+    #[cfg(any(not(target_os = "linux"), test))]
     pub fn owner_changed(
         &mut self,
         policy: &LocalNetworkAccess,
@@ -78,9 +77,9 @@ impl LocalNetworkRuntime {
         self.publish(policy)
     }
 
+    #[cfg(any(not(target_os = "linux"), test))]
     fn publish(&mut self, policy: &LocalNetworkAccess) -> Option<LocalNetworkStatus> {
-        let mut sample = LocalNetworkStatus::from_observation(policy, None);
-        sample.split_dns = self.split_dns;
+        let sample = LocalNetworkStatus::from_observation(policy, None);
         publish_status(&mut self.status, sample)
     }
 
@@ -170,6 +169,7 @@ mod tests {
                 state: RuleState::Inactive(InactiveReason::ObserverUnavailable),
             }],
             split_dns: Default::default(),
+            local_guard: Default::default(),
         };
         assert_eq!(runtime.status(), &expected);
 

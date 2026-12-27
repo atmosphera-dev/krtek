@@ -38,6 +38,7 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
                 })
                 .collect(),
             split_dns: proto::local_network_status::SplitDnsState::from(status.split_dns) as i32,
+            local_guard: proto::local_network_status::LocalGuard::from(status.local_guard) as i32,
         }
     }
 }
@@ -94,6 +95,9 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
         let split_dns = proto::local_network_status::SplitDnsState::try_from(status.split_dns)
             .map_err(|_| invalid())?
             .into();
+        let local_guard = proto::local_network_status::LocalGuard::try_from(status.local_guard)
+            .map_err(|_| invalid())?
+            .into();
         Ok(Self {
             revision: status.revision,
             observation_sequence: status.observation_sequence,
@@ -102,6 +106,7 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
             current_wifi,
             rules,
             split_dns,
+            local_guard,
         })
     }
 }
@@ -125,6 +130,29 @@ enum_conversion!(
     PausedWhileConnected,
     Failed
 );
+impl From<LocalGuard> for proto::local_network_status::LocalGuard {
+    fn from(guard: LocalGuard) -> Self {
+        match guard {
+            LocalGuard::NotReported => Self::NotReported,
+            LocalGuard::Closed => Self::Closed,
+            LocalGuard::System => Self::System,
+            LocalGuard::BestEffort => Self::BestEffort,
+            LocalGuard::SeveralCables => Self::SeveralCables,
+        }
+    }
+}
+impl From<proto::local_network_status::LocalGuard> for LocalGuard {
+    fn from(guard: proto::local_network_status::LocalGuard) -> Self {
+        use proto::local_network_status::LocalGuard as Wire;
+        match guard {
+            Wire::NotReported => Self::NotReported,
+            Wire::Closed => Self::Closed,
+            Wire::System => Self::System,
+            Wire::BestEffort => Self::BestEffort,
+            Wire::SeveralCables => Self::SeveralCables,
+        }
+    }
+}
 impl From<SplitDnsState> for proto::local_network_status::SplitDnsState {
     fn from(state: SplitDnsState) -> Self {
         match state {
@@ -225,6 +253,7 @@ mod tests {
                 }))
                 .collect(),
                 split_dns: SplitDnsState::NotReported,
+                local_guard: LocalGuard::NotReported,
             })
             .collect()
     }
@@ -287,6 +316,28 @@ mod tests {
             };
             assert_eq!(decode(encoded.as_slice()), sample);
             assert_eq!(decode(rest).split_dns, SplitDnsState::NotReported);
+        }
+    }
+
+    #[test]
+    fn the_guard_is_an_additional_field_that_older_ones_leave_out() {
+        let mut sample = samples().remove(0);
+        for guard in [
+            LocalGuard::Closed,
+            LocalGuard::System,
+            LocalGuard::BestEffort,
+            LocalGuard::SeveralCables,
+        ] {
+            sample.local_guard = guard;
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let (rest, field) = encoded.split_at(encoded.len() - 2);
+            assert_eq!(field[0], 0x40); // Field 8.
+            let decode = |bytes| {
+                let wire = proto::LocalNetworkStatus::decode(bytes).unwrap();
+                LocalNetworkStatus::try_from(wire).unwrap()
+            };
+            assert_eq!(decode(encoded.as_slice()), sample);
+            assert_eq!(decode(rest).local_guard, LocalGuard::NotReported);
         }
     }
 

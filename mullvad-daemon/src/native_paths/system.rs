@@ -7,8 +7,8 @@ use super::{
 };
 use crate::settings::home_tunnel::into_runtime;
 use krtek_native_paths::{
-    AppGroup, DnsPlan, Error, Guard, HookError, InterfaceIndex, NativePaths, Networks, Status,
-    SystemPlan,
+    self as native_paths, AppGroup, DnsPlan, Error, Guard, HookError, InterfaceIndex, NativePaths,
+    Network, Networks, Path, Status, SystemPlan, Transport,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
@@ -16,7 +16,8 @@ use krtek_private_paths::{
     WireGuardSpec,
 };
 use mullvad_types::settings::local_network_access::{
-    home_tunnel::HomeTunnelState, status::SplitDnsState,
+    home_tunnel::HomeTunnelState,
+    status::{LocalGuard, SplitDnsState},
 };
 use std::{
     io,
@@ -99,6 +100,8 @@ struct State {
     /// What the system was last told, or is being told.
     system: SystemPlan,
     mullvad: Mullvad,
+    /// Those that `plan` was made from. A local range is only opened for the connection that the
+    /// policy has looked at.
     networks: Networks,
     dns: forwarder::State,
     /// How to tell the apps that are excluded from Mullvad. `None`: there can be none.
@@ -154,7 +157,9 @@ impl State {
         }
         let revision = self.system.revision + 1;
         let (link, apps) = (self.link.as_ref(), self.excluded_apps);
-        let mut next = system_plan(revision, &self.plan, link, &self.mullvad, apps);
+        let may_open = !self.stopped && self.networks.with_counts;
+        let networks = may_open.then_some(&self.networks);
+        let mut next = system_plan(revision, &self.plan, link, networks, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
         let asks = dns_plan(&self.plan, &next, connection, &self.networks);
         let is_hidden = !self.stopped && hides_dns_of_network(&next, &self.networks);
@@ -306,6 +311,7 @@ impl LinuxPaths {
         }
         self.shared.settle_and_report().await;
         self.shared.lock().closed = true;
+        self.shared.guard().set_needed(false);
     }
 }
 
@@ -351,31 +357,43 @@ impl Drop for LinuxPaths {
 impl Shared {
     /// Take away what `plan` does not allow, before this returns.
     pub fn restrict(&self, plan: &Arc<Plan>) {
+        self.restrict_with(plan, None);
+    }
+
+    /// The same for a plan that was made because of these networks.
+    pub fn restrict_on(&self, plan: &Arc<Plan>, networks: &Networks) {
+        self.restrict_with(plan, Some(networks));
+    }
+
+    fn restrict_with(&self, plan: &Arc<Plan>, networks: Option<&Networks>) {
         let mut state = self.lock();
         if plan.revision < state.plan.revision {
             return;
         }
         state.plan = plan.clone();
+        if let Some(networks) = networks {
+            state.networks = networks.clone();
+        }
         if let Some(running) = state.engine.generation()
             && !state.is_wanted(running)
         {
             self.retire_engine(&mut state);
         }
         self.restrict_to_state(&mut state);
-        self.dns_wanted.notify_one();
-    }
-
-    /// Other networks, with other DNS servers. Returns whether that has to be applied.
-    pub fn observe_networks(&self, networks: &Networks) -> bool {
-        let mut state = self.lock();
-        state.networks = networks.clone();
-        self.restrict_to_state(&mut state)
+        if networks.is_none() {
+            // The user changed something, which is a reason to try at once what has failed.
+            self.dns_wanted.notify_one();
+        }
+        self.guard()
+            .set_needed(plan.has_local_rules && !state.stopped);
     }
 
     pub fn current_status(&self) -> ImplementationStatus {
         let state = self.lock();
-        let ranges = applied(&self.system.status().borrow(), state.system.revision);
+        let system = self.system.status().borrow().clone();
+        let ranges = applied(&system, state.system.revision);
         ImplementationStatus {
+            local: guard_of(&system, &state.system, &state.networks),
             applied: (ranges == Applied::Active || ranges == Applied::Idle)
                 .then_some(state.plan.revision),
             ranges,
@@ -695,6 +713,32 @@ fn tunnel_state(status: HomeCarrierStatus) -> HomeTunnelState {
     }
 }
 
+/// What closes the local networks that are open, and if that is only Krtek, why.
+fn guard_of(status: &Status, plan: &SystemPlan, networks: &Networks) -> LocalGuard {
+    let Status::Applied { local, .. } = status else {
+        return LocalGuard::Closed;
+    };
+    match local {
+        native_paths::LocalGuard::Closed | native_paths::LocalGuard::Ended => LocalGuard::Closed,
+        native_paths::LocalGuard::Kernel => LocalGuard::System,
+        native_paths::LocalGuard::BestEffort => {
+            let mut open = plan.paths.iter().filter_map(|(_, path)| match path {
+                Path::Local(local) => networks.get(local.connection.interface),
+                Path::Blocked | Path::WireGuard => None,
+            });
+            match open.any(has_several_cables) {
+                true => LocalGuard::SeveralCables,
+                false => LocalGuard::BestEffort,
+            }
+        }
+    }
+}
+
+/// Such as a bond, or a bridge with two cables. The kernel counts each cable for itself.
+fn has_several_cables(network: &Network) -> bool {
+    network.transport == Transport::Cable && network.carrier_losses.is_none()
+}
+
 /// Revisions have to grow, also over a restart of the daemon. Microseconds since boot do: no
 /// daemon makes a plan every microsecond.
 fn first_revision() -> u64 {
@@ -710,7 +754,7 @@ mod tests {
     use crate::{
         native_paths::{
             LocalNetworkRuntime,
-            fixtures::{connection, home_policy, parameters},
+            fixtures::{connection, home_policy, network, networks, parameters},
             policy::Policy,
         },
         settings::file_vault::FileVault,
@@ -719,6 +763,42 @@ mod tests {
         settings::local_network_access::home_tunnel::{HomeConditionMode, HomeConditions},
         states::TargetState,
     };
+
+    #[test]
+    fn the_status_says_why_only_krtek_guards_a_local_network() {
+        use native_paths::LocalGuard::{BestEffort, Closed, Ended, Kernel};
+        let mut cable = network(3, Transport::Cable, "192.168.7.5/24", None);
+        let mut guard = |local, losses| {
+            cable.carrier_losses = losses;
+            let path = Path::Local(native_paths::LocalPath {
+                connection: cable.confirmed().unwrap(),
+                gateway: None,
+            });
+            let plan = SystemPlan {
+                paths: vec![("192.168.7.0/24".parse().unwrap(), path)],
+                ..SystemPlan::off(1)
+            };
+            let status = Status::Applied {
+                revision: 1,
+                tunnel_ready: false,
+                local,
+            };
+            guard_of(&status, &plan, &networks(&[cable.clone()]))
+        };
+        assert_eq!(guard(Kernel, Some(0)), LocalGuard::System);
+        assert_eq!(guard(BestEffort, Some(0)), LocalGuard::BestEffort);
+        assert_eq!(guard(BestEffort, None), LocalGuard::SeveralCables);
+        for local in [Closed, Ended] {
+            assert_eq!(guard(local, Some(0)), LocalGuard::Closed);
+        }
+        let changing = Status::NotApplied {
+            revision: 1,
+            reason: None,
+        };
+        let nothing = (SystemPlan::off(1), Networks::default());
+        let closed = guard_of(&changing, &nothing.0, &nothing.1);
+        assert_eq!(closed, LocalGuard::Closed);
+    }
 
     #[test]
     fn only_the_wanted_revision_is_active() {
@@ -837,13 +917,15 @@ mod tests {
             assert_eq!(state(&runtime), HomeTunnelState::WaitingForNetwork);
 
             plug_in("192.168.8.2");
-            // As the daemon does it: it updates when it is told to. Without keys the tunnel gets as
-            // far as looking for them.
+            // As the daemon does it: it updates whenever it is told to. Without keys the tunnel gets
+            // as far as looking for them.
             let started = async {
-                runtime.notifications().0.await;
-                runtime.internal_update(&saved, target, phase).await;
                 while state(&runtime) != HomeTunnelState::CredentialsUnavailable {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    let pause = Duration::from_millis(20);
+                    let told = tokio::time::timeout(pause, runtime.notifications().0).await;
+                    if told.is_ok() {
+                        runtime.internal_update(&saved, target, phase).await;
+                    }
                 }
             };
             let started = tokio::time::timeout(Duration::from_secs(5), started).await;

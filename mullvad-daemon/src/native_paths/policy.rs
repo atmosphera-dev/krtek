@@ -6,7 +6,9 @@ use krtek_private_paths::{
     WireGuardIntent, other_dns,
 };
 use mullvad_types::{
-    settings::local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnelStatus},
+    settings::local_network_access::{
+        LocalNetworkAccess, home_tunnel::HomeTunnelStatus, status::LocalNetworkStatus,
+    },
     states::TargetState,
 };
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -20,6 +22,8 @@ struct State {
     intent: WireGuardIntent,
     other_dns: OtherDns,
     plan: Arc<Plan>,
+    /// How often the networks were looked at.
+    samples: i64,
 }
 
 impl State {
@@ -50,6 +54,7 @@ impl Policy {
             intent,
             other_dns,
             plan,
+            samples: 0,
         }))
     }
 
@@ -83,25 +88,42 @@ impl Policy {
         }
     }
 
-    /// Other networks, or something new about them. A tunnel that has to pause is stopped before
-    /// this returns. After a `restart` the plan has to be applied.
+    /// Other networks, or something new about them. A tunnel that has to pause is stopped, and a
+    /// local network that is no longer permitted is closed, before this returns. After that the plan
+    /// has to be applied.
+    ///
+    /// `restrict` gets every new plan, so that whoever carries it out can keep the networks that it
+    /// was made from.
     pub fn observe_networks(
         &self,
         Observed {
-            observation,
+            mut observation,
+            is_known,
             is_complete,
         }: Observed,
         restrict: impl FnOnce(&Arc<Plan>),
     ) -> IntentChange {
         let mut state = self.lock();
+        state.samples += 1;
+        observation.sequence = state.samples;
+        let known = is_known.then(|| observation.clone());
+        state.inputs.observe(known, is_complete);
         let change = state.intent.observe_both(observation, is_complete);
-        let next = state.next_plan();
-        // Also when only the reason for the pause is another one.
-        if next.wireguard != state.plan.wireguard {
-            state.plan = Arc::new(next);
-            restrict(&state.plan);
-        }
+        state.new_plan();
+        restrict(&state.plan);
         change
+    }
+
+    /// What is known about the Local rules and their networks. Not whether anything is open.
+    pub fn local_status(&self) -> LocalNetworkStatus {
+        let state = self.lock();
+        let inputs = &state.inputs;
+        let status =
+            LocalNetworkStatus::from_observation(&inputs.policy, inputs.observation.as_ref());
+        LocalNetworkStatus {
+            rules: state.plan.ranges.local_rules(),
+            ..status
+        }
     }
 
     /// No tunnel may run any more. Its ranges stay private.

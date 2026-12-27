@@ -31,8 +31,9 @@ pub use dns::{
 pub use intent::{IntentChange, WireGuardIntent, WireGuardTarget};
 pub use phase::TunnelPhase;
 pub use plan::{
-    Applied, Cause, Dns, ImplementationStatus, Plan, PrivatePaths, WireGuard, WireGuardSpec,
+    Applied, Cause, Dns, ImplementationStatus, LocalServer, Plan, PrivatePaths, WireGuard,
+    WireGuardSpec,
 };
 pub use ranges::{needs_policy_observation, private_capture_routes};
 pub use status::{OwnerState, availability, publish_status};
-pub use table::{Live, Ranges};
+pub use table::{Delivery, Live, LocalWay, Ranges};
