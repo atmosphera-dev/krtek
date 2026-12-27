@@ -2417,6 +2417,10 @@ msgid "Please click here to update now"
 msgstr ""
 
 msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
+msgstr ""
+
+msgctxt "notifications"
 msgid "Reconnecting"
 msgstr ""
 

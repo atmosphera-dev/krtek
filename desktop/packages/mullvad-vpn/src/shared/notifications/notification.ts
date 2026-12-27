@@ -69,6 +69,7 @@ export enum SystemNotificationCategory {
   expiry,
   newVersion,
   inconsistentVersion,
+  rangesUnprotected,
 }
 
 interface NotificationProvider {
