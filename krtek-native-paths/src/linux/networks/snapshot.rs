@@ -71,14 +71,14 @@ impl Listed {
         };
         let hidden: Vec<_> = hidden.filter(|hidden| !is_listed(hidden)).collect();
         let selected = selected(&list, &hidden, &routes);
-        let other_outlets = self
-            .links
-            .iter()
-            .flat_map(|link| match is_listed(&InterfaceIndex(link.header.index)) {
-                true => vec![],
-                false => self.other_outlets(link, wifi),
-            })
-            .collect();
+        let others = self.links.iter().filter(|link| {
+            !is_listed(&InterfaceIndex(link.header.index)) && self.is_other_outlet(link, wifi)
+        });
+        let other_outlets = others.map(|link| Outlet {
+            interface: InterfaceIndex(link.header.index),
+            source: None,
+        });
+        let other_outlets = other_outlets.collect();
         Networks {
             other_outlets,
             list,
@@ -90,24 +90,15 @@ impl Listed {
         }
     }
 
-    /// Those of a link that leads into no network now.
-    fn other_outlets(&self, link: &LinkMessage, wifi: &WifiInterfaces) -> Vec<Outlet> {
-        let interface = InterfaceIndex(link.header.index);
+    /// Whether a link can only lead to tunnels, containers and virtual machines. Not for a bridge
+    /// with a cable that is no network, for the lack of a default route: there may be DNS servers
+    /// at its other end, and nobody reads which ones.
+    fn is_other_outlet(&self, link: &LinkMessage, wifi: &WifiInterfaces) -> bool {
         let mut ports = self.links.iter();
-        let mut leads_into_a_network =
-            |port: &LinkMessage| is_port_of(port, interface.0) && can_be_network(port, wifi);
-        if link.header.flags.contains(LinkFlags::Loopback) || can_be_network(link, wifi) {
-            return vec![];
-        }
-        // As soon as this one has a default route, it is one. It has a new address then.
-        if kind(link) == Some(&InfoKind::Bridge) && ports.any(&mut leads_into_a_network) {
-            let addresses = self.addresses.iter();
-            let of_link = addresses.filter(|address| address.header.index == interface.0);
-            let sources = of_link.filter_map(usable_address).map(|own| Some(own.ip()));
-            return sources.map(|source| Outlet { interface, source }).collect();
-        }
-        let source = None;
-        vec![Outlet { interface, source }]
+        let has_cable =
+            ports.any(|port| is_port_of(port, link.header.index) && can_be_network(port, wifi));
+        let is_loopback = link.header.flags.contains(LinkFlags::Loopback);
+        !is_loopback && !has_cable && !can_be_network(link, wifi)
     }
 
     /// Whether this machine is on its network through a bridge, as is usual with virtual machines.
@@ -938,12 +929,11 @@ mod tests {
             routes: vec![],
         };
         let mut networks = listed.networks(&WifiInterfaces::new());
-        let outlet = |interface, source: Option<&str>| Outlet {
+        // Neither the cables nor the bridge with one, which is no network.
+        let others = [5, 6, 7].map(|interface| Outlet {
             interface: InterfaceIndex(interface),
-            source: source.map(|source| source.parse().unwrap()),
-        };
-        let bridge = outlet(8, Some("192.168.2.5"));
-        let others = [outlet(5, None), outlet(6, None), outlet(7, None), bridge];
+            source: None,
+        });
         assert_eq!(networks.other_outlets, others);
         networks.unsettled = vec![InterfaceIndex(3)];
         assert_eq!(networks.settled_outlets(), others);
@@ -951,9 +941,11 @@ mod tests {
         // With a default route the bridge is a network, and comes with those.
         let routes = vec![route(8, "0.0.0.0/0", Some("192.168.2.1"), 100)];
         let networks = Listed { routes, ..listed }.networks(&WifiInterfaces::new());
-        assert_eq!(networks.other_outlets, others[..3]);
-        assert_eq!(networks.settled_outlets().last(), Some(&others[2]));
-        assert!(networks.settled_outlets().contains(&bridge));
+        assert_eq!(networks.other_outlets, others);
+        assert!(networks.settled_outlets().contains(&Outlet {
+            interface: InterfaceIndex(8),
+            source: Some("192.168.2.5".parse().unwrap()),
+        }));
     }
 
     #[test]
