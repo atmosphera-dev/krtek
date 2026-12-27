@@ -167,6 +167,7 @@ private fun BlockDetail(route: ToolRoute) {
             ToolBlockReason.WAITING_FOR_MULLVAD -> R.string.tools_block_waiting
             ToolBlockReason.WIREGUARD_OFF -> R.string.tools_block_wireguard_off
             ToolBlockReason.WIREGUARD_UNAVAILABLE -> R.string.tools_block_wireguard_unavailable
+            ToolBlockReason.NOT_IN_ALLOWED_IPS -> R.string.tools_block_not_in_allowed_ips
             ToolBlockReason.LOCAL_ICMP_UNSUPPORTED -> R.string.tools_block_local_icmp
             ToolBlockReason.MULLVAD_CONNECTING -> R.string.tools_block_mullvad_connecting
             ToolBlockReason.MULLVAD_BLOCKED -> R.string.tools_block_mullvad_blocked

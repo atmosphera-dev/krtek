@@ -112,6 +112,11 @@ function blockReasonText({ blockReason, suffix }: ToolRoute): string | undefined
       return messages.pgettext('tools-feature', 'Nothing sent. WireGuard is off.');
     case 'wireguard-unavailable':
       return messages.pgettext('tools-feature', 'Nothing sent. WireGuard is unavailable.');
+    case 'not-in-allowed-ips':
+      return messages.pgettext(
+        'tools-feature',
+        'Nothing sent. Not in the Allowed IPs of the tunnel.',
+      );
     case 'local-icmp-unsupported':
       return messages.pgettext(
         'tools-feature',

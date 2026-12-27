@@ -33,6 +33,7 @@ fn block_reason(reason: Reason) -> BlockReason {
         Reason::WireGuardOff => BlockReason::WireguardOff,
         Reason::WaitingForMullvad => BlockReason::WaitingForMullvad,
         Reason::WireGuardUnavailable => BlockReason::WireguardUnavailable,
+        Reason::NotInAllowedIps => BlockReason::NotInAllowedIps,
         Reason::SplitDnsUnavailable => BlockReason::SplitDnsUnavailable,
         Reason::PrivateDns => BlockReason::PrivateDns,
     }
@@ -155,6 +156,11 @@ mod tests {
                 PingLane::Blocked(Reason::SplitDnsUnavailable),
                 Kind::Blocked,
                 BlockReason::SplitDnsUnavailable,
+            ),
+            (
+                PingLane::Blocked(Reason::NotInAllowedIps),
+                Kind::Blocked,
+                BlockReason::NotInAllowedIps,
             ),
             (
                 PingLane::Blocked(Reason::PrivateDns),

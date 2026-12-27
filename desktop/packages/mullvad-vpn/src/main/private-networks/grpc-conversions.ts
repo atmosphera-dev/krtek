@@ -564,6 +564,7 @@ const toolBlockReasons: Array<ToolBlockReason | undefined> = [
   'mullvad-blocked',
   'split-dns-unavailable',
   'private-dns',
+  'not-in-allowed-ips',
 ];
 const dnsCheckOutcomes: Array<DnsCheckAnswer['outcome'] | undefined> = [
   'unavailable',

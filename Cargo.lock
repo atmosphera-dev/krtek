@@ -6407,6 +6407,7 @@ dependencies = [
  "talpid-net",
  "talpid-netstack",
  "talpid-routing",
+ "talpid-time",
  "talpid-tunnel",
  "talpid-tunnel-config-client",
  "talpid-types",
