@@ -123,7 +123,12 @@ function is_enabled {
 }
 
 function is_running {
-    systemctl is-active --quiet krtek-daemon && krtek status
+    # One that hangs is active, too.
+    systemctl is-active --quiet krtek-daemon && timeout 5 krtek status
+}
+
+function daemon_pid {
+    systemctl show --property MainPID --value krtek-daemon
 }
 
 function is_not_enabled {
@@ -207,7 +212,7 @@ END
 }
 
 function alone {
-    local packets
+    local packets pid
     start_home
     snapshot before
     expect "can be installed" install_krtek
@@ -236,9 +241,11 @@ function alone {
     expect "home answers" within 10 reaches_home
 
     cp /etc/krtek/settings.json "$state/settings.json"
+    pid=$(daemon_pid)
     packets=$(packets_outside install_krtek)
     [[ $packets == 0 ]] || fail "nothing gets out during an update, but $packets packets did"
     pass "nothing gets out during an update"
+    expect_not "the daemon was restarted" test "$(daemon_pid)" == "$pid"
     expect "the daemon runs after an update" within 30 is_running
     expect "the services are still enabled" is_enabled
     expect "the settings are the same" cmp /etc/krtek/settings.json "$state/settings.json"
