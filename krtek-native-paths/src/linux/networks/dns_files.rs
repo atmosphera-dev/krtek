@@ -4,9 +4,10 @@
 use inotify::{Inotify, WatchDescriptor, WatchMask};
 use std::{
     collections::HashMap,
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     future::pending,
     io::{self, ErrorKind},
+    path::Path,
 };
 use tokio::io::{Interest, unix::AsyncFd};
 
@@ -25,13 +26,18 @@ pub struct DnsFiles {
     inotify: AsyncFd<Inotify>,
     /// Whether only some names count there.
     folders: HashMap<WatchDescriptor, bool>,
+    /// The name of the file that `/etc/resolv.conf` is a link to.
+    target: Option<OsString>,
 }
 
 impl DnsFiles {
     pub fn new() -> io::Result<Self> {
         let inotify = AsyncFd::with_interest(Inotify::init()?, Interest::READABLE)?;
-        let folders = HashMap::new();
-        let mut files = DnsFiles { inotify, folders };
+        let mut files = DnsFiles {
+            inotify,
+            folders: HashMap::new(),
+            target: None,
+        };
         files.follow();
         Ok(files)
     }
@@ -46,6 +52,14 @@ impl DnsFiles {
                 self.folders.insert(watch, is_named);
             }
         }
+        // It can be anywhere.
+        let target = Path::new("/etc").join(RESOLV_CONF).canonicalize().ok();
+        if let Some(folder) = target.as_deref().and_then(Path::parent)
+            && let Ok(watch) = watches.add(folder, written)
+        {
+            self.folders.entry(watch).or_insert(true);
+        }
+        self.target = target.and_then(|target| Some(target.file_name()?.to_owned()));
     }
 
     /// Ends when one of the files was written. Can be dropped and called again.
@@ -67,7 +81,9 @@ impl DnsFiles {
             let counts = |watch: &WatchDescriptor, name: Option<&OsStr>| {
                 // Without a folder, some events were lost.
                 let folder = self.folders.get(watch);
-                folder.is_none_or(|is_named| !is_named || name.is_some_and(is_resolv_conf))
+                let is_meant =
+                    |name: &OsStr| is_resolv_conf(name) || self.target.as_deref() == Some(name);
+                folder.is_none_or(|is_named| !is_named || name.is_some_and(is_meant))
             };
             // All of them, or the rest would be lost.
             if events.filter(|event| counts(&event.wd, event.name)).count() > 0 {

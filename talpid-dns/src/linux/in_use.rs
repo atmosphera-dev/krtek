@@ -67,9 +67,9 @@ pub struct DnsServersInUse {
 ///
 /// It can take a few seconds if that program does not answer.
 pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswer> {
-    // Without it nobody can look up a name, and there is no way to tell who manages DNS.
-    if !Path::new(static_resolv_conf::RESOLV_CONF_PATH).exists() {
-        return Ok(DnsServersInUse::default());
+    // Without it there is no way to tell who manages DNS. It may only be missing for a moment.
+    if let Err(error) = fs::metadata(static_resolv_conf::RESOLV_CONF_PATH) {
+        return Err(NoAnswer::because(&error));
     }
     let module = env::var("TALPID_DNS_MODULE").unwrap_or_default();
     let is_chosen = MODULES.contains(&module.as_str());
@@ -136,6 +136,10 @@ fn of_network_manager(interfaces: &[(u32, String)]) -> Result<Option<DnsServersI
     };
     match manager.ensure_can_be_used_to_manage_dns() {
         Ok(()) => (),
+        // It has answered another question just before.
+        Err(error @ network_manager::Error::NetworkManagerNotDetected) => {
+            return Err(NoAnswer::because(&error));
+        }
         Err(error) if is_silent(&error) => return Err(NoAnswer::because(&error)),
         Err(_) => return Ok(None),
     }
