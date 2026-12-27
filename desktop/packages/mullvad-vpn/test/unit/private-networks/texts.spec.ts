@@ -20,6 +20,7 @@ import {
   ruleLabel,
   ruleStateText,
   splitDnsRowText,
+  splitDnsStateText,
   splitDnsUsedOnText,
   tunnelScopeText,
   unprotectedText,
@@ -272,6 +273,17 @@ describe('Split DNS texts', () => {
     expect(domainHelp('')).toBe('Includes subdomains, like nas.home.arpa.');
     expect(splitDnsRowText('split-dns-invalid', true)).toBe('Needs attention');
     expect(splitDnsRowText('ready', true)).toBe('On');
+  });
+
+  it('should say what keeps it from being used', () => {
+    expect(splitDnsStateText('port-in-use')).toMatch(/uses port 53, so system DNS is unchanged$/);
+    expect(splitDnsStateText('failed')).toMatch(/^Failed, trying again/);
+    expect(splitDnsStateText('changing')).toBe('Changing');
+    for (const state of ['off', 'active', undefined] as const) {
+      expect(splitDnsStateText(state)).toBeUndefined();
+    }
+    expect(splitDnsRowText('ready', true, 'failed')).toBe('Needs attention');
+    expect(splitDnsRowText('ready', true, 'active')).toBe('On');
   });
 });
 

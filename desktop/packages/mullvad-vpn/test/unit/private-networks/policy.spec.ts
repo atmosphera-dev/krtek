@@ -4,6 +4,7 @@ import {
   canSwitchTunnel,
   policyCondition,
   policyProblem,
+  splitDnsNeedsAttention,
   withoutRule,
   withRule,
   withTunnel,
@@ -56,6 +57,16 @@ describe('Local network settings', () => {
     expect(policyCondition(localNetworkAccess({ tunnels, splitDns }))).toBe('invalid');
     expect(policyCondition(localNetworkAccess({ splitDns }))).toBe('split-dns-invalid');
     expect(policyCondition(localNetworkAccess({ splitDns, rules: [rule, rule] }))).toBe('invalid');
+  });
+
+  it('should ask for attention when split DNS is not what was set up', () => {
+    for (const state of ['off', 'changing', 'active', undefined] as const) {
+      expect(splitDnsNeedsAttention('ready', state)).toBe(false);
+      expect(splitDnsNeedsAttention('split-dns-invalid', state)).toBe(true);
+      expect(splitDnsNeedsAttention('unreadable', state)).toBe(true);
+    }
+    expect(splitDnsNeedsAttention('ready', 'port-in-use')).toBe(true);
+    expect(splitDnsNeedsAttention('ready', 'failed')).toBe(true);
   });
 
   it('should not turn on a tunnel that has lost its keys', () => {

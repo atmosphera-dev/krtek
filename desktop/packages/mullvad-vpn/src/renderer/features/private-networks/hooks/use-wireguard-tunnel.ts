@@ -25,6 +25,7 @@ export function useWireGuardTunnel() {
   const { privateNetworks } = useAppContext();
   const { condition, conditionText, policy } = useLocalNetworkAccess();
   const status = useSelector((state) => state.privateNetworks.wireGuardStatus);
+  const splitDnsState = useSelector((state) => state.privateNetworks.localNetworkStatus?.splitDns);
   const observesNetworks = useObservesNetworks();
   const isUnprotected = useRangesUnprotected();
   const support = useSelector((state) => state.privateNetworks.support);
@@ -83,7 +84,7 @@ export function useWireGuardTunnel() {
     /** Some of the ranges are only blocked, whatever the tunnel does. */
     blockedRangesText: tunnel && blockedRangesText(tunnel.routedPrefixes, tunnel.peerAllowedIps),
     conditionsRow: tunnel && conditionsRow(tunnel, status),
-    splitDnsText: splitDnsRowText(condition, policy?.splitDns.enabled ?? false),
+    splitDnsText: splitDnsRowText(condition, policy?.splitDns.enabled ?? false, splitDnsState),
     canChange,
     /** Whether `setEnabled` can do something. */
     canSwitch: canChange && canSwitchTunnel(tunnel, status?.state),

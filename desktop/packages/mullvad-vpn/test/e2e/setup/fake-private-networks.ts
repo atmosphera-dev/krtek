@@ -50,6 +50,7 @@ export class FakePrivateNetworks {
         forwarding: this.policy.enabled ? 'active' : 'off',
         connectedWifi: { type: 'known', wifiName },
         rules: this.policy.rules.map((rule) => ({ id: rule.id, state: this.ruleState(rule) })),
+        splitDns: this.policy.splitDns.enabled ? 'active' : 'off',
       },
       support: {
         importTunnel: 'supported',

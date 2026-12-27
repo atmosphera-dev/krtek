@@ -2830,6 +2830,10 @@ msgid "Automatic"
 msgstr ""
 
 msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr ""
+
+msgctxt "split-dns-feature"
 msgid "Check the domains, DNS server IP and network."
 msgstr ""
 
@@ -2898,6 +2902,10 @@ msgid "Enter the IP address of your router or DNS server."
 msgstr ""
 
 msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr ""
+
+msgctxt "split-dns-feature"
 msgid "From your WireGuard profile."
 msgstr ""
 
@@ -2937,6 +2945,10 @@ msgstr ""
 
 msgctxt "split-dns-feature"
 msgid "On"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
 msgstr ""
 
 #. Available placeholders:

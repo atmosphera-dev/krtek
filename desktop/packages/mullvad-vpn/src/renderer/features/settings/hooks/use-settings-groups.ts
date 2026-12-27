@@ -5,11 +5,12 @@ import {
   useUserInterfaceConnectedToDaemon,
   useUserInterfaceIsMacOs13OrNewer,
 } from '../../../redux/hooks';
+import { useSelector } from '../../../redux/store';
 import { useAllowLan } from '../../lan-sharing/hooks';
 import { useMultihop } from '../../multihop/hooks';
 import { useLocalNetworkAccess } from '../../private-networks/hooks';
-import { tunnelOf } from '../../private-networks/utils/policy';
-import { getSettingsGroups, SettingsGroup, SettingsState } from '../utils';
+import { splitDnsNeedsAttention, tunnelOf } from '../../private-networks/utils/policy';
+import { getSettingsGroups, SettingsGroup } from '../utils';
 
 export function useSettingsGroups(): SettingsGroup[] {
   const { status } = useAccountStatus();
@@ -20,6 +21,7 @@ export function useSettingsGroups(): SettingsGroup[] {
   const { multihop } = useMultihop();
   const { allowLan } = useAllowLan();
   const { condition, policy } = useLocalNetworkAccess();
+  const splitDnsState = useSelector((state) => state.privateNetworks.localNetworkStatus?.splitDns);
 
   return getSettingsGroups({
     hasAccount: status.type === 'ok' && connectedToDaemon,
@@ -27,17 +29,10 @@ export function useSettingsGroups(): SettingsGroup[] {
     daita: daitaEnabled && 'normal' in relaySettings,
     multihop,
     wireGuard: policy && tunnelOf(policy)?.enabled,
-    splitDns: getSplitDnsState(condition, policy?.splitDns.enabled),
+    splitDns: splitDnsNeedsAttention(condition, splitDnsState)
+      ? 'needs-attention'
+      : policy?.splitDns.enabled,
     localNetworkSharing: allowLan,
     development: window.env.development,
   });
-}
-
-function getSplitDnsState(
-  condition: ReturnType<typeof useLocalNetworkAccess>['condition'],
-  enabled: boolean | undefined,
-): SettingsState['splitDns'] {
-  return condition === 'unreadable' || condition === 'split-dns-invalid'
-    ? 'needs-attention'
-    : enabled;
 }

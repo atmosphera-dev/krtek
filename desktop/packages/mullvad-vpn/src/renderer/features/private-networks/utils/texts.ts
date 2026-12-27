@@ -12,6 +12,7 @@ import {
   LocalRuleState,
   PauseReason,
   SplitDnsPath,
+  SplitDnsState,
   WifiUnknownReason,
   WireGuardState,
   WireGuardStatus,
@@ -19,7 +20,7 @@ import {
 } from '../../../../shared/private-networks/types';
 import { wifiNameText } from '../../../../shared/private-networks/wifi-name';
 import { ConditionEntryProblem, ConditionsPreview, ConditionsProblem } from './conditions';
-import { PolicyCondition } from './policy';
+import { PolicyCondition, splitDnsNeedsAttention } from './policy';
 import { RangeProblem, rangesOutside } from './ranges';
 import { SplitDnsProblem } from './split-dns-draft';
 import { domainText, normalizeDomain } from './split-dns-policy';
@@ -768,6 +769,26 @@ export function splitDnsUsedOnText(rule: LocalRule): string {
       );
 }
 
+/** What keeps split DNS from being used, or undefined if nothing does. */
+export function splitDnsStateText(state?: SplitDnsState): string | undefined {
+  // New wording, the same as on the command line.
+  switch (state) {
+    case 'changing':
+      return messages.pgettext('split-dns-feature', 'Changing');
+    case 'port-in-use':
+      return messages.pgettext(
+        'split-dns-feature',
+        'On, but another DNS server on this computer uses port 53, so system DNS is unchanged',
+      );
+    case 'failed':
+      return messages.pgettext('split-dns-feature', 'Failed, trying again. The log says why');
+    case 'off':
+    case 'active':
+    case undefined:
+      return undefined;
+  }
+}
+
 /** On the split DNS page, where the settings can be repaired. Other pages can't be edited. */
 export function splitDnsRepairText(): string {
   return messages.pgettext(
@@ -777,8 +798,12 @@ export function splitDnsRepairText(): string {
 }
 
 /** The value of the "Split DNS" rows in the WireGuard page and in Settings. */
-export function splitDnsRowText(condition: PolicyCondition, enabled: boolean): string {
-  if (condition === 'unreadable' || condition === 'split-dns-invalid') {
+export function splitDnsRowText(
+  condition: PolicyCondition,
+  enabled: boolean,
+  state?: SplitDnsState,
+): string {
+  if (splitDnsNeedsAttention(condition, state)) {
     return messages.pgettext('split-dns-feature', 'Needs attention');
   }
   return enabled
