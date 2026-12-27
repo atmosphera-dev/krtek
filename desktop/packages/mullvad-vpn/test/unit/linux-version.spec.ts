@@ -40,7 +40,8 @@ describe('Version of the Linux packages', () => {
 
   it.runIf(fs.existsSync(dpkg))('should make a later build the newer one for dpkg', () => {
     const newer = linuxVersion('2026.5-dev-000000', () => later);
-    expect(isNewer(newer, linuxVersion('2026.5-dev-ffffff', () => earlier))).toBe(true);
+    const older = linuxVersion('2026.5-dev-ffffff', () => earlier);
+    expect(isNewer(newer, older)).toBe(true);
     // Builds from before the time was part of the version.
     for (const old of ['74855d', 'ee348b', '9f2b5b', '999999', 'ffffff']) {
       expect(isNewer(newer, `2026.5-dev-${old}`)).toBe(true);
