@@ -6,6 +6,7 @@ use futures::StreamExt;
 use hickory_net::{runtime::iocompat::AsyncIoTokioAsStd, tcp, xfer::DnsStreamHandle};
 use hickory_proto::op::SerialMessage;
 use krtek_dns::transport::{MAX_MESSAGE_BYTES, Protocol};
+use socket2::{Domain, Socket, Type};
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{
     net::{TcpListener, TcpStream, UdpSocket},
@@ -18,11 +19,13 @@ use tokio::{
 const MAX_QUESTIONS: usize = 256;
 /// Open connections. Each one waits for one answer at a time.
 const MAX_CONNECTIONS: usize = 64;
+/// Connections that nobody has accepted yet.
+const BACKLOG: i32 = 1024;
 /// How long a connection may stay open without a question.
 const IDLE: Duration = Duration::from_secs(30);
 /// After an error that has nothing to do with one client, such as too many open files.
 const PAUSE: Duration = Duration::from_millis(100);
-/// How often to try an address that the kernel does not have ready yet.
+/// How often to try an address that is still taken.
 const BIND_ATTEMPTS: u32 = 50;
 const BIND_PAUSE: Duration = Duration::from_millis(20);
 
@@ -30,7 +33,7 @@ const BIND_PAUSE: Duration = Duration::from_millis(20);
 pub struct Server(#[expect(dead_code, reason = "owns the tasks")] JoinSet<()>);
 
 impl Server {
-    /// Returns once every address answers.
+    /// Returns once every address answers. The system may get the addresses after that.
     pub async fn start(
         addresses: &[SocketAddr],
         plan: &watch::Sender<DnsPlan>,
@@ -39,8 +42,8 @@ impl Server {
         let questions = Arc::new(Semaphore::new(MAX_QUESTIONS));
         let connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
         for address in addresses.iter().copied() {
-            let udp = bind(|| UdpSocket::bind(address)).await?;
-            let tcp = bind(|| TcpListener::bind(address)).await?;
+            let udp = bind(|| bind_udp(address)).await?;
+            let tcp = bind(|| bind_tcp(address)).await?;
             tasks.spawn(serve_udp(udp, plan.subscribe(), questions.clone()));
             tasks.spawn(serve_tcp(tcp, plan.subscribe(), connections.clone()));
         }
@@ -48,12 +51,36 @@ impl Server {
     }
 }
 
-/// An IPv6 address can be used a moment after it was added, and an address of a forwarder that was
-/// dropped a moment after that.
-async fn bind<T, F: Future<Output = io::Result<T>>>(bind: impl Fn() -> F) -> io::Result<T> {
+fn bind_udp(address: SocketAddr) -> io::Result<UdpSocket> {
+    UdpSocket::from_std(bound(address, Type::DGRAM)?.into())
+}
+
+fn bind_tcp(address: SocketAddr) -> io::Result<TcpListener> {
+    let socket = bound(address, Type::STREAM)?;
+    socket.listen(BACKLOG)?;
+    TcpListener::from_std(socket.into())
+}
+
+/// Also to an address that the system does not have yet.
+fn bound(address: SocketAddr, kind: Type) -> io::Result<Socket> {
+    let socket = Socket::new(Domain::for_address(address), kind.nonblocking(), None)?;
+    match address {
+        SocketAddr::V4(_) => socket.set_freebind_v4(true)?,
+        SocketAddr::V6(_) => socket.set_freebind_v6(true)?,
+    }
+    if kind == Type::STREAM {
+        // Or connections that have just ended would keep the address.
+        socket.set_reuse_address(true)?;
+    }
+    socket.bind(&address.into())?;
+    Ok(socket)
+}
+
+/// An address of a forwarder that was dropped can be used a moment after that.
+async fn bind<T>(bind: impl Fn() -> io::Result<T>) -> io::Result<T> {
     let mut attempts = 1;
     loop {
-        match bind().await {
+        match bind() {
             Err(error) if may_pass(&error) && attempts < BIND_ATTEMPTS => {
                 attempts += 1;
                 sleep(BIND_PAUSE).await;
@@ -64,8 +91,7 @@ async fn bind<T, F: Future<Output = io::Result<T>>>(bind: impl Fn() -> F) -> io:
 }
 
 fn may_pass(error: &io::Error) -> bool {
-    use io::ErrorKind::{AddrInUse, AddrNotAvailable};
-    matches!(error.kind(), AddrInUse | AddrNotAvailable)
+    error.kind() == io::ErrorKind::AddrInUse
 }
 
 fn connect(upstream: &Upstream) -> (Sockets, SocketAddr) {

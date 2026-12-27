@@ -5,7 +5,7 @@
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    Carrier, DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, NativePaths, Path,
+    Carrier, DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, NativePaths, Outlet, Path,
     SystemPlan, Tunnel, Upstream, Way,
     names::{
         DNS_ADDRESS, DNS_FIREWALL_TABLE, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4,
@@ -229,6 +229,7 @@ fn redirecting(revision: u64, networks: &[&str], range: &str) -> SystemPlan {
             direct: servers,
             tunnel_server: None,
             networks: networks.iter().map(|name| index_of(name)).collect(),
+            only_over: None,
         }),
         ..SystemPlan::off(revision)
     }
@@ -390,6 +391,102 @@ fn beside_another_dns_server_only_redirected_questions_are_answered() {
         drop(other);
         forwarder.serve_system().await.unwrap();
         assert_eq!(ask_over_udp(SYSTEM).await, SERVFAIL);
+    });
+}
+
+/// Its server is another one than before. An app knows that sooner than Krtek does.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn beside_another_dns_server_nothing_is_asked_in_a_network_that_has_just_come() {
+    in_namespace(async || {
+        join_network();
+        let _other = UdpSocket::bind("0.0.0.0:53").await.unwrap();
+        let _forwarder = DnsForwarder::start().await.unwrap();
+        let paths = native_paths();
+        let mut plan = redirecting(1, &["lan"], LAN);
+        let own = ["192.168.1.100", "2001:db8:1::2"].map(|own| Outlet {
+            interface: index_of("lan"),
+            source: Some(own.parse().unwrap()),
+        });
+        plan.dns.as_mut().unwrap().only_over = Some(own.to_vec());
+        paths.apply(plan).await.unwrap();
+        sh("nft add table inet counting");
+        sh("nft 'add chain inet counting out { type filter hook postrouting priority 300; }'");
+        sh("nft add rule inet counting out oifname lan th dport 53 counter");
+        let left = || {
+            let rules = sh("nft list table inet counting");
+            sh("nft reset rules table inet counting");
+            !rules.contains("packets 0 ")
+        };
+        let servers = ["192.0.2.53:53", "[2001:db8:80::53]:53"];
+        let servers = servers.map(|server| server.parse::<SocketAddr>().unwrap());
+        for server in servers {
+            let any = if server.is_ipv4() {
+                "0.0.0.0:0"
+            } else {
+                "[::]:0"
+            };
+            let socket = UdpSocket::bind(any).await.unwrap();
+            socket.send_to(QUESTION, server).await.unwrap();
+            assert!(left(), "{server} in the known network");
+        }
+        // Nobody has told Krtek about the change.
+        sh("ip addr flush dev lan; ip addr add 192.168.1.101/24 dev lan");
+        sh("ip addr add 2001:db8:1::3/64 dev lan nodad");
+        sh("ip route replace default via 192.168.1.1 dev lan");
+        sh("ip -6 route replace default via 2001:db8:1::1 dev lan");
+        for server in servers {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+            assert_eq!(ask_over_tcp(server).await, [SERVFAIL; 2], "{server}");
+            assert!(!left(), "{server} in the new network");
+        }
+    });
+}
+
+/// Any program can take the port of the forwarder first. It would get what apps ask, and could answer.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn nobody_else_on_the_port_gets_what_is_redirected() {
+    in_namespace(async || {
+        join_network();
+        let port = format!("0.0.0.0:{DNS_REDIRECT_PORT}");
+        let port6 = format!("[::]:{DNS_REDIRECT_PORT}");
+        let other = std::net::UdpSocket::bind(&port).unwrap();
+        other.set_nonblocking(true).unwrap();
+        let listener = std::net::TcpListener::bind(&port6).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        let asking = async {
+            loop {
+                for server in routers() {
+                    let any = if server.is_ipv4() {
+                        "0.0.0.0:0"
+                    } else {
+                        "[::]:0"
+                    };
+                    let socket = UdpSocket::bind(any).await.unwrap();
+                    // There may be no way, which is as good.
+                    let _ = socket.send_to(QUESTION, server).await;
+                    let open = TcpStream::connect(server);
+                    let _ = tokio::time::timeout(Duration::from_millis(20), open).await;
+                }
+            }
+        };
+        tokio::select! {
+            started = DnsForwarder::start() => {
+                assert!(matches!(started, Err(Error::DnsServer(_))));
+            }
+            () = asking => (),
+        }
+        assert!(other.recv(&mut [0; 512]).is_err(), "it got a question");
+        assert!(listener.accept().is_err(), "it got a connection");
+        drop((other, listener));
+        let _forwarder = start_forwarder().await;
+        paths.apply(redirecting(2, &["lan"], LAN)).await.unwrap();
+        for server in routers() {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+        }
     });
 }
 

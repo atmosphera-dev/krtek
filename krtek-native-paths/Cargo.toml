@@ -14,6 +14,7 @@ talpid-types = { path = "../talpid-types" }
 futures = { workspace = true }
 hickory-net = { workspace = true }
 hickory-proto = { workspace = true }
+inotify = "0.10"
 krtek-dns = { path = "../krtek-dns" }
 krtek-private-paths = { path = "../krtek-private-paths" }
 libc = "0.2"
@@ -37,7 +38,7 @@ serde_json = { workspace = true }
 talpid-core = { path = "../talpid-core" }
 talpid-routing = { path = "../talpid-routing" }
 talpid-tunnel = { path = "../talpid-tunnel" }
-tokio = { workspace = true, features = ["io-std", "io-util"] }
+tokio = { workspace = true, features = ["io-std", "io-util", "test-util"] }
 
 [lints]
 workspace = true

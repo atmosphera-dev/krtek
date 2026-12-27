@@ -1,5 +1,5 @@
 use krtek_native_paths::{
-    InterfaceIndex, MacAddress, Network, Networks, Route, Transport, WifiConnection,
+    InterfaceIndex, MacAddress, Network, Networks, Route, RouteKind, Transport, WifiConnection,
 };
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess,
@@ -137,6 +137,7 @@ pub fn network(number: u32, transport: Transport, address: &str, wifi: Option<&[
         routes: vec![Route {
             destination: "0.0.0.0/0".parse().unwrap(),
             gateway: Some("192.168.7.1".parse().unwrap()),
+            kind: RouteKind::Unicast,
         }],
         wifi: wifi.map(|name| WifiConnection {
             ssid: name.to_vec(),

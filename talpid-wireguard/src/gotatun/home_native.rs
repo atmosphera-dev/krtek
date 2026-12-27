@@ -29,7 +29,6 @@ use tunnel_obfuscation::amnezia::Codec;
 
 use self::{
     interface::{Interface, InterfaceError, InterfaceReceive, InterfaceSend},
-    requests::{NotesRequests, Requests, Server},
     socket::{InsideMullvad, OneSocket, OuterSocket, Permission},
     underlay::{Underlay, Underlays},
 };
@@ -37,12 +36,13 @@ use super::{
     SourceFilter,
     home_carrier::{
         HandshakeClock, HomeCarrierStatus, HomeDeviceConfig, HomeRoamingConfig, WireUdp, home_peer,
-        prepare, resolve_endpoint,
+        prepare,
+        requests::{NotesRequests, Requests, is_silent},
+        resolve_endpoint,
     },
 };
 
 mod interface;
-mod requests;
 mod socket;
 mod underlay;
 
@@ -52,6 +52,8 @@ mod underlay;
 const STALE_HANDSHAKE: Duration = Duration::from_secs(135);
 const LOOKUP_INTERVAL: Duration = Duration::from_secs(60);
 const LONGEST_RETRY: Duration = Duration::from_secs(30);
+/// The engine stops asking after 90 seconds, and only starts again with a packet to send.
+const GIVEN_UP_AFTER: Duration = Duration::from_secs(90);
 /// Without a persistent keepalive the engine sends nothing by itself, not even the request for
 /// the first handshake. It gets this one, in seconds, until the server has answered.
 const KEEPALIVE_UNTIL_ANSWERED: u16 = 25;
@@ -254,6 +256,26 @@ enum End {
     /// An input changed, or the engine has to stop.
     Changed,
     Failed,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Server {
+    /// Nothing says that it is gone. It may not have been asked for a long time.
+    Answers,
+    IsSilent,
+    /// It is silent, and the engine no longer asks.
+    IsGivenUp,
+}
+
+impl Server {
+    /// `waiting` tells how long a request has been without an answer.
+    fn after(waiting: Option<Duration>) -> Self {
+        match waiting {
+            Some(waiting) if waiting >= GIVEN_UP_AFTER => Self::IsGivenUp,
+            waiting if is_silent(waiting) => Self::IsSilent,
+            _ => Self::Answers,
+        }
+    }
 }
 
 /// Everything that ends a connection from the outside.
@@ -609,7 +631,8 @@ impl<S: HomeSystem> Worker<S> {
                 return (End::Changed, handshake.is_some());
             }
             let offline = now.is_none();
-            let server = connection.requests.server(Instant::now());
+            let requests = &connection.requests;
+            let server = Server::after(requests.waiting(requests.now()));
             if server == Server::IsGivenUp && !offline {
                 log::info!("The WireGuard server does not answer, starting again");
                 return (End::Changed, handshake.is_some());
@@ -646,7 +669,7 @@ async fn start_device<S: IpSend, R: IpRecv>(
     send: S,
     receive: R,
 ) -> Result<(DeviceOver<S, R>, Requests), gotatun::device::Error> {
-    let requests = Requests::default();
+    let requests = Requests::new();
     let device = DeviceBuilder::new()
         .with_private_key(StaticSecret::from(config.private_key.to_bytes()))
         .with_peer(home_peer(

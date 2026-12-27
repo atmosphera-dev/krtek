@@ -10,12 +10,17 @@ use std::{fmt, net::IpAddr, time::Duration};
 pub struct InterfaceIndex(pub u32);
 
 /// Every network there is, complete each time.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Networks {
     /// In the order of their numbers. Tunnels, bridges and links of containers are no networks.
     pub list: Vec<Network>,
     /// The one the system sends its own internet traffic over, never a tunnel.
     pub selected: Option<InterfaceIndex>,
+    /// Those that have just changed. They may hand out other DNS servers than what is known here,
+    /// because the system tells nobody when it has set them.
+    pub unsettled: Vec<InterfaceIndex>,
+    /// Ways into something else than a network: tunnels, containers and virtual machines.
+    pub other_outlets: Vec<Outlet>,
     /// The guard was needed when they were read. Then a network without a count is one that the
     /// kernel can't guard. Without this, nobody has asked, and none should be opened yet: it would
     /// stay unguarded for as long as it is open.
@@ -23,6 +28,36 @@ pub struct Networks {
     /// DNS servers on this machine that the user has set up and the system asks, such as one that
     /// encrypts every question. Never Krtek's own.
     pub own_dns_servers: Vec<IpAddr>,
+}
+
+impl fmt::Debug for Networks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Networks")
+            .field("list", &self.list)
+            .field("selected", &self.selected)
+            .field("unsettled", &self.unsettled)
+            .field("other_outlets", &self.other_outlets)
+            .field("with_counts", &self.with_counts)
+            .field("own_dns_server_count", &self.own_dns_servers.len())
+            .finish()
+    }
+}
+
+/// Where packets of this machine leave.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Outlet {
+    pub interface: InterfaceIndex,
+    /// Only those from this address. `None`: from any.
+    pub source: Option<IpAddr>,
+}
+
+impl fmt::Debug for Outlet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Outlet")
+            .field("interface", &self.interface)
+            .field("from_any", &self.source.is_none())
+            .finish()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -79,6 +114,18 @@ pub struct Route {
     pub destination: IpNetwork,
     /// `None`: the destination is directly on the network.
     pub gateway: Option<IpAddr>,
+    pub kind: RouteKind,
+}
+
+/// Whether anything is delivered over a route. One that refuses a part of a wider range has no
+/// interface, and counts for every network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteKind {
+    Unicast,
+    /// Refused or dropped, or it is this machine itself.
+    Unreachable,
+    /// As if this table had no route there.
+    Throw,
 }
 
 /// One connection to one access point. Present only after the access point has proved that it
@@ -111,9 +158,25 @@ impl Networks {
     pub fn selected(&self) -> Option<&Network> {
         self.get(self.selected?)
     }
+
+    /// Every way except into a network whose DNS servers are not known for certain. A network that
+    /// nobody has looked at yet is not among them, and neither is a new address in a known one.
+    pub fn settled_outlets(&self) -> Vec<Outlet> {
+        let is_settled = |network: &&Network| !self.unsettled.contains(&network.interface);
+        let networks = self.list.iter().filter(is_settled);
+        let outlets = networks.flat_map(Network::outlets);
+        outlets.chain(self.other_outlets.iter().copied()).collect()
+    }
 }
 
 impl Network {
+    fn outlets(&self) -> impl Iterator<Item = Outlet> + '_ {
+        self.addresses.iter().map(|address| Outlet {
+            interface: self.interface,
+            source: Some(address.ip()),
+        })
+    }
+
     /// The connection to this network, for a permission. `None` while it is not known which network
     /// it is, and for links that are not a local network, such as a mobile modem.
     pub fn confirmed(&self) -> Option<Confirmed> {
@@ -180,6 +243,7 @@ mod tests {
             routes: vec![Route {
                 destination: "0.0.0.0/0".parse().unwrap(),
                 gateway: Some("192.168.7.1".parse().unwrap()),
+                kind: RouteKind::Unicast,
             }],
             wifi: Some(WifiConnection {
                 ssid: b"HomeNet".to_vec(),
@@ -234,17 +298,46 @@ mod tests {
     }
 
     #[test]
+    fn a_network_is_an_outlet_with_its_own_addresses_once_it_has_settled() {
+        let tunnel = Outlet {
+            interface: InterfaceIndex(7),
+            source: None,
+        };
+        let mut networks = Networks {
+            list: vec![wifi()],
+            other_outlets: vec![tunnel],
+            ..Networks::default()
+        };
+        let own = wifi().addresses.into_iter().map(|address| Outlet {
+            interface: InterfaceIndex(3),
+            source: Some(address.ip()),
+        });
+        let expected: Vec<_> = own.chain([tunnel]).collect();
+        assert!(expected.len() > 1);
+        assert_eq!(networks.settled_outlets(), expected);
+        networks.unsettled = vec![InterfaceIndex(3)];
+        assert_eq!(networks.settled_outlets(), [tunnel]);
+    }
+
+    #[test]
     fn debug_output_tells_no_names_and_no_addresses() {
         let network = wifi();
         let connection = network.wifi.clone().unwrap();
+        let networks = Networks {
+            list: vec![network.clone()],
+            other_outlets: network.outlets().collect(),
+            own_dns_servers: vec!["127.0.0.77".parse().unwrap()],
+            ..Networks::default()
+        };
         let text = format!(
-            "{network:?} {connection:?} {:?} {:?} {:?}",
+            "{networks:?} {network:?} {connection:?} {:?} {:?} {:?} {:?}",
+            network.outlets().collect::<Vec<_>>(),
             connection.access_point,
             network.routes,
             network.confirmed()
         );
         // The name as text and as a list of bytes.
-        for secret in ["HomeNet", "72, 111", "192.168", "170", "aa"] {
+        for secret in ["HomeNet", "72, 111", "192.168", "127.0", "170", "aa"] {
             assert!(!text.to_lowercase().contains(&secret.to_lowercase()));
         }
     }

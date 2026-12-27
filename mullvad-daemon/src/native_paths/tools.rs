@@ -15,7 +15,7 @@ use crate::{
 use hickory_proto::rr::Name;
 use krtek_dns::{attempts::retryable, transport::ExchangeError};
 use krtek_native_paths::{
-    Asker, InterfaceIndex, Path, Transport, Upstream, Way, ask, interface_for,
+    Asker, InterfaceIndex, Networks, Path, Transport, Upstream, Way, ask, interface_for,
     names::TUNNEL_INTERFACE,
 };
 use krtek_private_paths::{
@@ -52,7 +52,11 @@ impl LocalNetworkRuntime {
         let ways = self.paths.shared().ways();
         let policy = &settings.local_network_access;
         let interface = interface_for(destination).ok().flatten();
-        let ordinary = || lane_of_other_traffic(settings, target, state);
+        let ordinary = || {
+            lane_without_a_range(destination, || {
+                lane_of_other_traffic(settings, target, state)
+            })
+        };
         let around_mullvad = AroundMullvad {
             is_allowed: settings.allow_lan && is_local_address(destination),
             is_needed: ordinary() != QuestionLane::Direct,
@@ -134,6 +138,17 @@ fn describe_lane(
         _ => (),
     }
     route
+}
+
+/// What this machine sends to itself is let through whatever Mullvad does.
+fn lane_without_a_range(
+    destination: IpAddr,
+    of_others: impl FnOnce() -> QuestionLane,
+) -> QuestionLane {
+    match destination.is_loopback() {
+        true => QuestionLane::Direct,
+        false => of_others(),
+    }
 }
 
 fn lane_of_other_traffic(
@@ -255,6 +270,7 @@ impl DnsCheck {
             let ways = self.shared.ways();
             ways.asks.listed.matching_suffix(&self.domain) == self.suffix
                 && self.upstreams(&ways) == upstreams
+                && are_same_connections(&self.ways.networks, &ways.networks)
         };
         let exchange = |upstream| {
             let question = dns_question(self.domain.clone(), ipv6);
@@ -306,6 +322,22 @@ impl DnsCheck {
     }
 }
 
+/// Another network can have the same DNS server on the same interface.
+fn are_same_connections(before: &Networks, now: &Networks) -> bool {
+    let connections = |networks: &Networks| -> Vec<_> {
+        let list = networks.list.iter();
+        // Without the kernel's count, which also grows with changes that make no difference here.
+        list.map(|network| {
+            (
+                network.interface,
+                network.confirmed().map(|one| one.connection),
+            )
+        })
+        .collect()
+    };
+    before.selected == now.selected && connections(before) == connections(now)
+}
+
 /// As apps are answered: the next server is asked when one can't be reached. What the last one said
 /// counts, with the time that it took.
 async fn ask_in_order<'a, S, T, F: Future<Output = Result<T, ExchangeError>>>(
@@ -330,10 +362,44 @@ mod tests {
     use super::*;
     use crate::native_paths::fixtures::{connection, home_policy, local_rule, network, networks};
     use ipnetwork::IpNetwork;
-    use krtek_native_paths::SystemPlan;
+    use krtek_native_paths::{MacAddress, SystemPlan};
 
     const LAN: InterfaceIndex = InterfaceIndex(3);
     const MULLVAD: InterfaceIndex = InterfaceIndex(9);
+
+    #[test]
+    fn the_kill_switch_does_not_stop_a_ping_to_this_machine() {
+        let locked = || QuestionLane::Blocked(BlockReason::KillSwitch);
+        for (address, lane) in [
+            ("127.0.0.1", QuestionLane::Direct),
+            ("::1", QuestionLane::Direct),
+            ("192.0.2.1", locked()),
+        ] {
+            assert_eq!(lane_without_a_range(address.parse().unwrap(), locked), lane);
+        }
+    }
+
+    #[test]
+    fn a_dns_check_ends_with_the_connection_that_it_began_on() {
+        let on = |name: &[u8], access_point| {
+            let mut wifi = network(3, Transport::Wifi, "192.168.1.5/24", Some(name));
+            let connection = wifi.wifi.as_mut().unwrap();
+            connection.access_point = MacAddress([access_point; 6]);
+            networks(&[wifi])
+        };
+        let home = on(b"home", 2);
+        assert!(are_same_connections(&home, &home));
+        assert!(!are_same_connections(&home, &on(b"cafe", 4)));
+        assert!(!are_same_connections(&home, &Networks::default()));
+        // The kernel counts more than what matters here.
+        let mut counted = home.clone();
+        counted.list[0].count = Some(7);
+        counted.with_counts = !home.with_counts;
+        assert!(are_same_connections(&home, &counted));
+        let mut other = home.clone();
+        other.selected = None;
+        assert!(!are_same_connections(&home, &other));
+    }
 
     fn ways(path: Path, is_connected: bool) -> Ways {
         let range: IpNetwork = "192.168.50.0/24".parse().unwrap();

@@ -36,6 +36,7 @@
     <string name="tools_block_waiting">Nothing sent. Waiting for Mullvad.</string>
     <string name="tools_block_wireguard_off">Nothing sent. WireGuard is off.</string>
     <string name="tools_block_wireguard_unavailable">Nothing sent. WireGuard is unavailable.</string>
+    <string name="tools_block_not_in_allowed_ips">Nothing sent. Not in the Allowed IPs of the tunnel.</string>
     <string name="tools_block_local_icmp">Local network sharing forwards TCP and UDP only (ICMP ping is not supported over local rules).</string>
     <string name="tools_block_mullvad_connecting">Nothing sent. Mullvad is connecting.</string>
     <string name="tools_block_mullvad_blocked">Nothing sent. Mullvad is blocked.</string>

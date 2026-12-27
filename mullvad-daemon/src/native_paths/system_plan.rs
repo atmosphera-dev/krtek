@@ -175,7 +175,7 @@ mod tests {
         policy::Policy,
         split_dns::path_to as path_of,
     };
-    use krtek_native_paths::{Route, Transport};
+    use krtek_native_paths::{Route, RouteKind, Transport};
     use krtek_private_paths::{OtherDns, PathInputs, WireGuardIntent};
     use mullvad_types::settings::local_network_access::{LocalNetworkAccess, SsidIdentity};
 
@@ -250,8 +250,42 @@ mod tests {
         wifi.routes.push(Route {
             destination: "192.168.7.0/24".parse().unwrap(),
             gateway: None,
+            kind: RouteKind::Unicast,
         });
         wifi
+    }
+
+    /// The system's own table would refuse it, but the private paths' comes before that.
+    #[test]
+    fn a_part_that_the_system_refuses_is_not_opened_with_the_rest() {
+        let mut saved = LocalNetworkAccess {
+            enabled: true,
+            ..Default::default()
+        };
+        saved.rules = vec![local_rule("Printer", "192.168.7.0/24")];
+        for kind in [RouteKind::Unreachable, RouteKind::Throw] {
+            let mut network = wifi(b"home");
+            network.routes.push(Route {
+                destination: "192.168.7.64/26".parse().unwrap(),
+                gateway: None,
+                kind,
+            });
+            let seen = networks(&[network]);
+            let policy = Policy::new(&saved);
+            let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+            let mullvad = Mullvad::default();
+            let system = system_plan(1, &policy.plan(), None, Some(&seen), &mullvad, None);
+            for (address, is_open) in [
+                ("192.168.7.63", true),
+                ("192.168.7.64", false),
+                ("192.168.7.127", false),
+                ("192.168.7.128", true),
+            ] {
+                let path = path_to(&system, address).unwrap();
+                assert_eq!(matches!(path, Path::Local(_)), is_open, "{address}");
+                assert!(is_open || path == Path::Blocked);
+            }
+        }
     }
 
     #[test]
