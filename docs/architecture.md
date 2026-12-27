@@ -98,10 +98,17 @@ The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
 private range with its path, the WireGuard tunnel, and Mullvad's state. It knows
 no settings and starts no tunnel. Names and numbers are in its `names.rs`.
 
-- **Two blocks, each enough alone.** Its own nftables table (`krtek-private`)
+- **The firewall table holds the ranges.** Its own nftables table (`krtek-private`)
   refuses private ranges in the output and forward hooks, and again in
-  postrouting, where a packet's real interface and source are known. Its own
-  routing table has an unreachable route under every range.
+  postrouting, where a packet's real interface and source are known.
+- **Unreachable routes are a second line, not a second block.** The crate's own routing
+  table has one under every range. While the firewall table is missing they stop ordinary
+  programs, but not one that has bound its socket to an interface. For such a socket, IPv4
+  takes a destination without a usable route as being directly on the link
+  (`ip_route_output_key_hash_rcu`). IPv6 only accepts routes of that interface, so it skips
+  the unreachable one, which belongs to `lo`, and goes on to the main table
+  (`rt6_score_route`). Seen in the source of Linux 6.12 and 6.18, and in the test
+  `routes_do_not_stop_a_socket_that_is_bound_to_an_interface`.
 - **Permissions are exact.** Into the tunnel go only private ranges, only from
   the addresses the server gave out. Outer packets carry a mark of their own and
   go only to the server, directly or through Mullvad, as the plan says.
@@ -123,11 +130,18 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   Mullvad is off the crate gives them the same ones. Their packets take the main routing
   table, get the source address that belongs to it, and never enter the tunnel.
 - **A crash leaves the blocks.** Only `clear` removes them.
+- **When another program removes or changes the table**, for example with
+  `nft flush ruleset`, the kernel's message about it wakes the worker (`Watcher` in
+  `nft.rs`). It writes the whole table again at once, or 100 ms after its last repair if two
+  programs keep undoing each other. If the kernel had to drop messages, the worker is told
+  that too, and writes the table as well. Until it is back, only the routes stand in the way.
+  Meanwhile `Status` is `NotApplied` without a reason, and the log has a warning. The app and
+  the command line don't call this "not protected": they do so once writing it has failed.
+  Then it is tried again every second.
 - **"Not protected"** is what the status says when the system refuses the firewall table, so that
   ranges are not blocked (`ranges_held` in `Status`, `unprotected` in `LocalNetworkStatus`). The
-  routes alone don't count, because they don't stop a socket that is bound to an interface. A
-  change that fails leaves the old table in place. So the ranges in it count as held, until
-  somebody else has changed it.
+  routes don't count. A change that fails leaves the old table in place. So the ranges in it
+  count as held, until somebody else has changed it.
 
 #### Local rules on Linux
 

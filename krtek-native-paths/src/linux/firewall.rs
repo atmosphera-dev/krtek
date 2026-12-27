@@ -255,7 +255,7 @@ impl Firewall {
         if permissions.connections().is_empty() {
             state.local_guard = LocalGuard::Closed;
         }
-        // All, whatever happens to the first: each one blocks by itself.
+        // All, whatever happens to the first: each one takes something away by itself.
         let tables = state.write_less(permissions);
         let waiting = state.drop_waiting_packets();
         let result = tables.and(waiting);
@@ -509,8 +509,8 @@ impl State {
         permissions.map_or(&[], Permissions::private_ranges)
     }
 
-    /// The routes that block as well are not enough here: they don't stop a program that has bound
-    /// its socket to an interface.
+    /// The unreachable routes are not enough: they don't stop a program that has bound its socket to
+    /// an interface.
     fn holds_ranges(&self) -> bool {
         covers(&self.held, self.private_ranges())
     }

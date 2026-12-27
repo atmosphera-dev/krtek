@@ -938,16 +938,21 @@ fn routes_do_not_stop_a_socket_that_is_bound_to_an_interface() {
         let (paths, _) = native_paths();
         paths.apply(plan(1).blocked()).await.unwrap();
         sh(&format!("nft delete {TABLE}"));
-        let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
         // The runtime has only this thread, so nobody puts the table back meanwhile.
-        assert!(socket.send_to(b"x", "192.168.60.20:9").is_err());
-        nix::sys::socket::setsockopt(
-            &socket,
-            nix::sys::socket::sockopt::BindToDevice,
-            &"lan".into(),
-        )
-        .unwrap();
-        socket.send_to(b"x", "192.168.60.20:9").unwrap();
+        for (any, private) in [
+            ("0.0.0.0:0", "192.168.60.20:9"),
+            ("[::]:0", "[fd50:0:50::20]:9"),
+        ] {
+            let socket = std::net::UdpSocket::bind(any).unwrap();
+            assert!(socket.send_to(b"x", private).is_err(), "{private}");
+            nix::sys::socket::setsockopt(
+                &socket,
+                nix::sys::socket::sockopt::BindToDevice,
+                &"lan".into(),
+            )
+            .unwrap();
+            socket.send_to(b"x", private).expect(private);
+        }
     });
 }
 
