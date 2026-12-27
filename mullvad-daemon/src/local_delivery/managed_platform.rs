@@ -6,6 +6,10 @@ use talpid_tunnel::android_frontend::{
     FrontendOwner, FrontendPlatform, FrontendState, LocalReceiver,
 };
 
+/// What Local traffic leaves free for name lookups, which share its storage. Enough for six of the
+/// largest at once, however many devices the apps talk to.
+const DNS_SHARE: usize = 2 * 1024 * 1024;
+
 pub struct PlatformFactory(
     pub Arc<dyn FrontendPlatform>,
     #[cfg(target_os = "android")] pub(crate) Arc<crate::local_network::home::HomePolicy>,
@@ -70,6 +74,7 @@ impl FrontendFactory for PlatformFactory {
         let forwarder = LocalReceiver::new(move |mtu| {
             log::debug!("local-receiver-start capture_mtu={mtu}");
             Forwarder::with_mtu(receiver_authority.clone(), buffers.clone(), mtu)
+                .map(|forwarder| forwarder.leaving_free(DNS_SHARE))
         })
         .with_dns(dns);
         let owner = FrontendOwner::start(

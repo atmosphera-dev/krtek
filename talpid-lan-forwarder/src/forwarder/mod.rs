@@ -62,9 +62,16 @@ pub fn validate_mtu(mtu: usize) -> Result<(), Refused> {
     }
 }
 const HELD_DATAGRAMS: usize = 4;
+/// What every flow can hold without asking for storage again. Larger packets are rare, and all
+/// flows share the room for them.
+const USUAL_PACKET: usize = 1500;
 const STREAM_BUFFER: usize = 4096;
 const CONNECT_LIMIT: Duration = Duration::from_secs(2);
 const IDLE_LIMIT: Duration = Duration::from_secs(60);
+/// Every DNS question has its answer, so nothing more will come.
+const ANSWERED_DNS_LIMIT: Duration = Duration::from_secs(2);
+/// A conversation that was over this soon was a question or an announcement, not a session.
+const SHORT_CONVERSATION: Duration = Duration::from_secs(5);
 const RETIRED_TCP_LIMIT: Duration = Duration::from_secs(60);
 // Withheld region metadata plus fixed ring/task storage. Count limits remain
 // ceilings; the injected byte budget may refuse admission before a count fills.
@@ -72,8 +79,48 @@ const REGION_METADATA: usize = 512;
 const TASK_METADATA: usize = 16 * 1024;
 
 struct FlowStorage {
+    /// For waiting packets, as long as the flow lives.
     held: Arc<dyn RelayBufferAllocator>,
+    /// For the preparation, and for a TCP flow's buffers.
     fixed: Arc<dyn RelayBufferReservation>,
+}
+
+/// Room for packets that have to wait, beside what each flow has of its own.
+struct Waiting {
+    /// Set aside for the few larger packets of all flows together.
+    large: Arc<dyn RelayBufferAllocator>,
+    shared: Arc<dyn RelayBufferAllocator>,
+    /// What must stay free of the shared storage.
+    left_free: usize,
+}
+
+impl Waiting {
+    fn hold(&self, packet: &[u8], own: &dyn RelayBufferAllocator) -> Result<RelayBuffer, Refused> {
+        RelayBuffer::copy_from(packet, own)
+            .or_else(|_| RelayBuffer::copy_from(packet, &*self.large))
+            .or_else(|_| {
+                let _left_free = self.shared.try_reserve(self.left_free)?;
+                RelayBuffer::copy_from(packet, &*self.shared)
+            })
+            .map_err(|_| Refused::Full)
+    }
+}
+
+/// What a flow keeps for packets that wait: a UDP flow's datagrams, a TCP flow's first segment.
+const fn held_bytes(transport: Transport) -> usize {
+    let slots = match transport {
+        Transport::Tcp => 1,
+        Transport::Udp => HELD_DATAGRAMS,
+    };
+    slots * (USUAL_PACKET + BUFFER_OVERHEAD)
+}
+
+const fn fixed_bytes(transport: Transport) -> usize {
+    TASK_METADATA
+        + match transport {
+            Transport::Tcp => 2 * STREAM_BUFFER,
+            Transport::Udp => 0,
+        }
 }
 
 fn region(
@@ -104,6 +151,8 @@ pub struct Stats {
     pub revoked: u64,
     pub expired: u64,
     pub stale_reply: u64,
+    /// Short UDP conversations that ended early to make room.
+    pub taken_back: u64,
 }
 
 struct Task<T> {
@@ -172,8 +221,30 @@ struct Udp<G> {
     grant: G,
     physical: UdpSocket,
     held: VecDeque<RelayBuffer>,
-    storage: FlowStorage,
+    storage: Arc<dyn RelayBufferAllocator>,
+    opened: Instant,
     last_activity: Instant,
+    sent: u64,
+    received: u64,
+}
+impl<G> Udp<G> {
+    fn ends_at(&self, flow: &Flow) -> Instant {
+        let answered = flow.destination.port() == 53 && self.received >= self.sent;
+        self.last_activity
+            + if answered && self.sent > 0 {
+                ANSWERED_DNS_LIMIT
+            } else {
+                IDLE_LIMIT
+            }
+    }
+
+    /// Whether it may end early for a new flow. A game, a call or a device that keeps in touch
+    /// has lasted longer, and is never ended early.
+    fn may_end_early(&self, now: Instant) -> bool {
+        self.held.is_empty()
+            && self.last_activity < self.opened + SHORT_CONVERSATION
+            && now >= self.last_activity + SHORT_CONVERSATION
+    }
 }
 struct Output<G> {
     bytes: OutputBytes,
@@ -323,6 +394,7 @@ pub struct Forwarder<A: LocalAuthority> {
     notify: Arc<Notify>,
     mtu: usize,
     buffers: Arc<dyn RelayBufferAllocator>,
+    waiting: Waiting,
     input: Arc<dyn RelayBufferAllocator>,
     complete: Arc<dyn RelayBufferAllocator>,
     native: Option<Engine>,
@@ -338,6 +410,11 @@ impl<A: LocalAuthority> Forwarder<A> {
     /// an internal protocol service instead of preparing a physical connection.
     pub fn with_tcp_service(mut self, service: Arc<dyn crate::tcp_service::TcpService>) -> Self {
         self.tcp_service = Some(service);
+        self
+    }
+    /// Never take the last `bytes` of the storage. Someone else depends on them.
+    pub fn leaving_free(mut self, bytes: usize) -> Self {
+        self.waiting.left_free = bytes;
         self
     }
     /// Sibling capture consumers share this arena and its TCP output headroom.
@@ -359,6 +436,10 @@ impl<A: LocalAuthority> Forwarder<A> {
         // before startup. They cannot compete with newly admitted input bytes.
         let replies = region(&*buffers, REPLY_STORAGE_BYTES)?;
         let input = region(&*buffers, MAX_PACKET_SIZE + BUFFER_OVERHEAD)?;
+        let large = region(
+            &*buffers,
+            HELD_DATAGRAMS * (MAX_PACKET_SIZE + BUFFER_OVERHEAD),
+        )?;
         // Native transport capture and minimal TCP normalization overlap, while
         // smoltcp simultaneously needs its separately prepaid ingress copy.
         let complete = region(&*buffers, 2 * (MAX_PACKET_SIZE + BUFFER_OVERHEAD))?;
@@ -396,6 +477,11 @@ impl<A: LocalAuthority> Forwarder<A> {
             revision: 0,
             notify: Arc::new(Notify::new()),
             mtu,
+            waiting: Waiting {
+                large,
+                shared: buffers.clone(),
+                left_free: 0,
+            },
             buffers,
             input,
             complete,
@@ -425,26 +511,64 @@ impl<A: LocalAuthority> Forwarder<A> {
     }
 
     fn flow_storage(&self, transport: Transport) -> Result<FlowStorage, Refused> {
-        let fixed_bytes = TASK_METADATA
-            + if transport == Transport::Tcp {
-                2 * STREAM_BUFFER
-            } else {
-                0
-            };
-        let slots = if transport == Transport::Tcp {
-            1
-        } else {
-            HELD_DATAGRAMS
-        };
         // Fixed bounded ingress rings are owned from admission through retirement,
         // including blocked preparation. Existing flows do not need fresh root
         // credit merely to accept their next datagram or retransmitted segment.
-        let held = region(
-            &*self.buffers,
-            fixed_bytes + slots * (MAX_PACKET_SIZE + BUFFER_OVERHEAD),
-        )?;
-        let fixed = held.try_reserve(fixed_bytes).map_err(|_| Refused::Full)?;
+        let _left_free = self
+            .buffers
+            .try_reserve(self.waiting.left_free)
+            .map_err(|_| Refused::Full)?;
+        let held = region(&*self.buffers, held_bytes(transport))?;
+        let fixed = self
+            .buffers
+            .try_reserve(fixed_bytes(transport))
+            .map_err(|_| Refused::Full)?;
         Ok(FlowStorage { held, fixed })
+    }
+
+    /// The short UDP conversations that may end early, the longest silent first.
+    fn over(&self) -> Vec<Flow> {
+        let now = Instant::now();
+        let mut over: Vec<_> = self
+            .udp
+            .iter()
+            .filter(|(flow, entry)| {
+                entry.may_end_early(now)
+                    && !self
+                        .output
+                        .iter()
+                        .any(|output| output.udp.as_ref().is_some_and(|udp| udp.flow == **flow))
+            })
+            .map(|(flow, entry)| (entry.last_activity, *flow))
+            .collect();
+        over.sort_by_key(|(last_activity, _)| *last_activity);
+        over.into_iter().map(|(_, flow)| flow).collect()
+    }
+
+    fn take_back(&mut self, flow: &Flow) {
+        self.udp.remove(flow);
+        self.stats.taken_back += 1;
+    }
+
+    /// Storage for a new flow, if need be instead of old ones. None of them ends in vain.
+    fn admit_storage(&mut self, transport: Transport) -> Result<FlowStorage, Refused> {
+        let full = match self.flow_storage(transport) {
+            Ok(storage) => return Ok(storage),
+            Err(full) => full,
+        };
+        let needed = held_bytes(transport) + REGION_METADATA + fixed_bytes(transport);
+        let each = held_bytes(Transport::Udp) + REGION_METADATA;
+        let over = self.over();
+        if over.len() * each < needed {
+            return Err(full);
+        }
+        for flow in &over {
+            self.take_back(flow);
+            if let Ok(storage) = self.flow_storage(transport) {
+                return Ok(storage);
+            }
+        }
+        Err(full)
     }
 
     pub fn revalidation_signal(&self) -> Arc<Notify> {
@@ -834,7 +958,7 @@ impl<A: LocalAuthority> Forwarder<A> {
             }
             if flow.transport == Transport::Udp && !pending.expired {
                 if pending.held.len() < HELD_DATAGRAMS {
-                    match RelayBuffer::copy_from(packet.payload, &*pending.storage.held) {
+                    match self.waiting.hold(packet.payload, &*pending.storage.held) {
                         Ok(bytes) => pending.held.push_back(bytes),
                         Err(_) => self.refused(Refused::Full),
                     }
@@ -846,7 +970,7 @@ impl<A: LocalAuthority> Forwarder<A> {
         }
         if let Some(entry) = self.udp.get_mut(&flow) {
             if entry.held.len() < HELD_DATAGRAMS {
-                match RelayBuffer::copy_from(packet.payload, &*entry.storage.held) {
+                match self.waiting.hold(packet.payload, &*entry.storage) {
                     Ok(bytes) => entry.held.push_back(bytes),
                     Err(_) => self.refused(Refused::Full),
                 }
@@ -900,6 +1024,12 @@ impl<A: LocalAuthority> Forwarder<A> {
             Transport::Tcp => TCP_FLOWS,
             Transport::Udp => UDP_FLOWS,
         };
+        if flow.transport == Transport::Udp
+            && self.flow_count(Transport::Udp) >= limit
+            && let Some(oldest) = self.over().first()
+        {
+            self.take_back(oldest);
+        }
         let count = self.flow_count(flow.transport);
         // A pending/live owner reserves its eventual TIME-WAIT record. Reuse
         // removed the previous record before arriving here; no tuple has both.
@@ -936,7 +1066,7 @@ impl<A: LocalAuthority> Forwarder<A> {
                 return;
             }
         };
-        let storage = match self.flow_storage(flow.transport) {
+        let storage = match self.admit_storage(flow.transport) {
             Ok(storage) => storage,
             Err(reason) => {
                 self.refused(reason);
@@ -948,10 +1078,10 @@ impl<A: LocalAuthority> Forwarder<A> {
         } else {
             packet.payload
         };
-        let held_bytes = match RelayBuffer::copy_from(held_bytes, &*storage.held) {
+        let held_bytes = match self.waiting.hold(held_bytes, &*storage.held) {
             Ok(bytes) => bytes,
-            Err(_) => {
-                self.refused(Refused::Full);
+            Err(reason) => {
+                self.refused(reason);
                 return;
             }
         };
@@ -1059,11 +1189,11 @@ impl<A: LocalAuthority> Forwarder<A> {
             }
             self.remove_tcp(flow, true);
         }
-        self.udp.retain(|_, entry| {
+        self.udp.retain(|flow, entry| {
             if !self.authority.current(&entry.grant) || !entry.scope.current() {
                 self.stats.revoked += 1;
                 false
-            } else if now >= entry.last_activity + IDLE_LIMIT {
+            } else if now >= entry.ends_at(flow) {
                 self.stats.expired += 1;
                 false
             } else {
@@ -1291,8 +1421,11 @@ impl<A: LocalAuthority> Forwarder<A> {
                                         grant: pending.grant,
                                         physical,
                                         held: pending.held,
-                                        storage: pending.storage,
+                                        storage: pending.storage.held,
+                                        opened: Instant::now(),
                                         last_activity: Instant::now(),
+                                        sent: 0,
+                                        received: 0,
                                     },
                                 );
                             }
@@ -1480,6 +1613,7 @@ impl<A: LocalAuthority> Forwarder<A> {
                     Ok(n) if n == payload.len() => {
                         entry.held.pop_front();
                         entry.last_activity = Instant::now();
+                        entry.sent += 1;
                     }
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
                     _ => {
@@ -1514,6 +1648,7 @@ impl<A: LocalAuthority> Forwarder<A> {
                         self.udp_receive_after = Some(*flow);
                         slots -= 1;
                         entry.last_activity = Instant::now();
+                        entry.received += 1;
                         let scope = &entry.scope;
                         let tuple = ReplyTuple::from_flow(ReceiveScopeId(scope.id()), *flow)
                             .expect("same-family UDP");
@@ -1696,7 +1831,7 @@ impl<A: LocalAuthority> Forwarder<A> {
             .filter(|p| !p.expired)
             .map(|p| p.deadline)
             .chain(self.tcp.values().map(|e| e.last_activity + IDLE_LIMIT))
-            .chain(self.udp.values().map(|e| e.last_activity + IDLE_LIMIT))
+            .chain(self.udp.iter().map(|(flow, entry)| entry.ends_at(flow)))
             .chain(self.retired_tcp.iter().map(|entry| entry.deadline))
             .min();
         if let Some(delay) = self

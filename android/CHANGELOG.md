@@ -34,6 +34,8 @@ Line wrap the file at 100 chars.                                              Th
 - Show where a ping goes also after the VPN interface was replaced. Before, it often said "Route
   unknown" until the network changed.
 - Show that a ping to other addresses goes out directly while Mullvad is off.
+- Keep names and local devices reachable when apps talk to many local devices over UDP. About 20
+  new conversations within a minute were enough to stop both for up to a minute.
 
 
 ## [android/0.1.1] - 2026-12-26

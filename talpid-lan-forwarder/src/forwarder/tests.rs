@@ -3470,6 +3470,173 @@ async fn stale_tcp_prepare_is_silent_and_retransmitted_syn_reauthorizes() {
     forwarder.close_all().await;
 }
 
+/// One datagram from its own port to `peer`, sent on.
+async fn converse(forwarder: &mut Forwarder<Authority>, peer: &UdpSocket, port: u16) -> Flow {
+    let mut flow = target(peer.local_addr().unwrap(), Transport::Udp);
+    flow.source.set_port(port);
+    forwarder.ingest(&udp_packet(flow, b"hello"));
+    until(forwarder, settled).await;
+    flow
+}
+
+/// Move a conversation into the past: how long it lasted, and how long it has been silent.
+fn age(forwarder: &mut Forwarder<Authority>, flow: Flow, lasted: u64, silent: u64) {
+    let entry = forwarder.udp.get_mut(&flow).unwrap();
+    entry.last_activity = Instant::now() - Duration::from_secs(silent);
+    entry.opened = entry.last_activity - Duration::from_secs(lasted);
+}
+
+#[tokio::test]
+async fn every_flow_fits_beside_the_share_for_dns() {
+    if isolated_native_budget("every_flow_fits_beside_the_share_for_dns") {
+        return;
+    }
+    use talpid_netstack::buffer_budget::BufferBudget;
+    // As in the daemon: the DNS service over TCP is a second forwarder on the same storage.
+    let local = BufferBudget::new(30 * 1024 * 1024);
+    let share = 2 * 1024 * 1024;
+    let shared: Arc<dyn RelayBufferAllocator> = Arc::new(local.clone());
+    let _dns = Forwarder::new(Arc::new(Authority::default()), shared.clone()).unwrap();
+    let mut forwarder = Forwarder::new(Arc::new(Authority::default()), shared)
+        .unwrap()
+        .leaving_free(share);
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    for port in 1..=UDP_FLOWS as u16 {
+        converse(&mut forwarder, &peer, port).await;
+    }
+    let listener = TcpListener::bind(loopback(false)).await.unwrap();
+    for port in 1..=TCP_FLOWS as u16 {
+        let mut flow = target(listener.local_addr().unwrap(), Transport::Tcp);
+        flow.source.set_port(port);
+        forwarder.ingest(&syn(flow));
+        until(&mut forwarder, settled).await;
+    }
+    let stats = forwarder.stats();
+    assert_eq!((stats.tcp_flows, stats.udp_flows), (TCP_FLOWS, UDP_FLOWS));
+    assert_eq!((stats.full, stats.taken_back), (0, 0));
+    assert!(local.limit() - local.used() >= share);
+    forwarder.close_all().await;
+}
+
+#[tokio::test]
+async fn a_full_store_gives_up_the_oldest_short_conversation_but_never_a_long_one() {
+    if isolated_native_budget(
+        "a_full_store_gives_up_the_oldest_short_conversation_but_never_a_long_one",
+    ) {
+        return;
+    }
+    use talpid_netstack::buffer_budget::BufferBudget;
+    let local = BufferBudget::new(30 * 1024 * 1024);
+    let share = 2 * 1024 * 1024;
+    let mut forwarder = Forwarder::new(Arc::new(Authority::default()), Arc::new(local.clone()))
+        .unwrap()
+        .leaving_free(share);
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    let call = converse(&mut forwarder, &peer, 1).await;
+    let just_now = converse(&mut forwarder, &peer, 2).await;
+    age(&mut forwarder, call, 600, 50);
+    let mut over = vec![];
+    for port in 3..=6 {
+        let flow = converse(&mut forwarder, &peer, port).await;
+        age(&mut forwarder, flow, 0, 50 - u64::from(port));
+        over.push(flow);
+    }
+    // Others take all that Local may use. Only the share for DNS is left.
+    let _pressure = local.reserve(local.limit() - local.used() - share).unwrap();
+
+    let next = converse(&mut forwarder, &peer, 10).await;
+    assert!(forwarder.udp.contains_key(&next));
+    assert_eq!(forwarder.stats().taken_back, 3, "room for one preparation");
+    let left: Vec<_> = over
+        .iter()
+        .map(|flow| forwarder.udp.contains_key(flow))
+        .collect();
+    assert_eq!(left, [false, false, false, true], "the oldest go first");
+    assert!(forwarder.udp.contains_key(&call));
+    assert!(forwarder.udp.contains_key(&just_now));
+    assert!(local.limit() - local.used() >= share, "DNS keeps its share");
+
+    // The preparation is over, so its room is free again. Take that too.
+    let _more = local.reserve(local.limit() - local.used() - share).unwrap();
+    // One short conversation is not enough room, so it does not end in vain.
+    let refused = converse(&mut forwarder, &peer, 11).await;
+    assert!(!forwarder.udp.contains_key(&refused));
+    assert_eq!(
+        (forwarder.stats().full, forwarder.stats().taken_back),
+        (1, 3)
+    );
+    assert!(forwarder.udp.contains_key(&call));
+    assert!(forwarder.udp.contains_key(&over[3]));
+    forwarder.close_all().await;
+}
+
+#[tokio::test]
+async fn too_many_udp_conversations_replace_an_old_short_one() {
+    let mut forwarder = test_forwarder(Arc::new(Authority::default()));
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    let oldest = converse(&mut forwarder, &peer, 1).await;
+    for port in 2..=UDP_FLOWS as u16 {
+        converse(&mut forwarder, &peer, port).await;
+    }
+    age(&mut forwarder, oldest, 0, 20);
+    let next = converse(&mut forwarder, &peer, 1000).await;
+    assert!(forwarder.udp.contains_key(&next));
+    assert!(!forwarder.udp.contains_key(&oldest));
+    let refused = converse(&mut forwarder, &peer, 1001).await;
+    assert!(
+        !forwarder.udp.contains_key(&refused),
+        "all others are fresh"
+    );
+    assert_eq!(forwarder.stats().udp_flows, UDP_FLOWS);
+    forwarder.close_all().await;
+}
+
+#[tokio::test]
+async fn only_an_answered_dns_question_ends_before_the_idle_limit() {
+    let mut forwarder = test_forwarder(Arc::new(Authority::default()));
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    let flow = converse(&mut forwarder, &peer, 1).await;
+    let mut dns = flow;
+    dns.destination.set_port(53);
+    let limit = |forwarder: &Forwarder<Authority>, flow: &Flow, key: &Flow| {
+        let entry = &forwarder.udp[key];
+        entry.ends_at(flow) - entry.last_activity
+    };
+    assert_eq!(limit(&forwarder, &dns, &flow), IDLE_LIMIT, "no answer yet");
+    let mut bytes = [0; 64];
+    let (_, app) = peer.recv_from(&mut bytes).await.unwrap();
+    peer.send_to(b"answer", app).await.unwrap();
+    until(&mut forwarder, Forwarder::has_output).await;
+    assert_eq!(limit(&forwarder, &dns, &flow), ANSWERED_DNS_LIMIT);
+    assert_eq!(limit(&forwarder, &flow, &flow), IDLE_LIMIT, "not DNS");
+    forwarder.ingest(&udp_packet(flow, b"another question"));
+    until(&mut forwarder, settled).await;
+    assert_eq!(limit(&forwarder, &dns, &flow), IDLE_LIMIT, "asked again");
+    forwarder.close_all().await;
+}
+
+#[test]
+fn a_large_waiting_packet_never_uses_the_share_for_dns() {
+    use talpid_netstack::buffer_budget::BufferBudget;
+    let one = |bytes| BufferBudget::new(bytes + BUFFER_OVERHEAD);
+    let (own, large, shared) = (one(USUAL_PACKET), one(60_000), BufferBudget::new(100_000));
+    let mut waiting = Waiting {
+        large: Arc::new(large.clone()),
+        shared: Arc::new(shared.clone()),
+        left_free: 30_000,
+    };
+    let _usual = waiting.hold(&[1; USUAL_PACKET], &own).unwrap();
+    assert_eq!((large.used(), shared.used()), (0, 0));
+    let _first = waiting.hold(&[2; 60_000], &own).unwrap();
+    assert_eq!((large.used(), shared.used()), (large.limit(), 0));
+    let second = waiting.hold(&[2; 60_000], &own).unwrap();
+    assert_eq!(shared.used(), 60_000 + BUFFER_OVERHEAD);
+    drop(second);
+    waiting.left_free = 50_000;
+    assert!(waiting.hold(&[2; 60_000], &own).is_err());
+    assert_eq!(shared.used(), 0);
+}
+
 #[tokio::test]
 async fn pending_udp_holds_four_datagrams_in_order_and_drops_fifth() {
     let peer = UdpSocket::bind(loopback(false)).await.unwrap();
