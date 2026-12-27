@@ -10,7 +10,7 @@ use std::{fmt, net::IpAddr, time::Duration};
 pub struct InterfaceIndex(pub u32);
 
 /// Every network there is, complete each time.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Networks {
     /// In the order of their numbers. Tunnels, bridges and links of containers are no networks.
     pub list: Vec<Network>,
@@ -28,6 +28,19 @@ pub struct Networks {
     /// DNS servers on this machine that the user has set up and the system asks, such as one that
     /// encrypts every question. Never Krtek's own.
     pub own_dns_servers: Vec<IpAddr>,
+}
+
+impl fmt::Debug for Networks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Networks")
+            .field("list", &self.list)
+            .field("selected", &self.selected)
+            .field("unsettled", &self.unsettled)
+            .field("other_outlets", &self.other_outlets)
+            .field("with_counts", &self.with_counts)
+            .field("own_dns_server_count", &self.own_dns_servers.len())
+            .finish()
+    }
 }
 
 /// Where packets of this machine leave.
@@ -310,15 +323,21 @@ mod tests {
     fn debug_output_tells_no_names_and_no_addresses() {
         let network = wifi();
         let connection = network.wifi.clone().unwrap();
+        let networks = Networks {
+            list: vec![network.clone()],
+            other_outlets: network.outlets().collect(),
+            own_dns_servers: vec!["127.0.0.77".parse().unwrap()],
+            ..Networks::default()
+        };
         let text = format!(
-            "{network:?} {connection:?} {:?} {:?} {:?} {:?}",
+            "{networks:?} {network:?} {connection:?} {:?} {:?} {:?} {:?}",
             network.outlets().collect::<Vec<_>>(),
             connection.access_point,
             network.routes,
             network.confirmed()
         );
         // The name as text and as a list of bytes.
-        for secret in ["HomeNet", "72, 111", "192.168", "170", "aa"] {
+        for secret in ["HomeNet", "72, 111", "192.168", "127.0", "170", "aa"] {
             assert!(!text.to_lowercase().contains(&secret.to_lowercase()));
         }
     }
