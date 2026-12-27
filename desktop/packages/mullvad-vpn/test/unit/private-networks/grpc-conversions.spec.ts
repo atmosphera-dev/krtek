@@ -503,6 +503,15 @@ describe('Tools', () => {
     expect(convertFromToolRoute(undefined).kind).toBe('unknown');
   });
 
+  it('should keep the name of every reason to block', () => {
+    for (const [name, reason] of Object.entries(grpcTypes.ToolRouteInfo.BlockReason)) {
+      const route = new grpcTypes.ToolRouteInfo();
+      route.setBlockReason(reason as grpcTypes.ToolRouteInfo.BlockReason);
+      const expected = name.replace('BLOCK_REASON_', '').toLowerCase().replaceAll('_', '-');
+      expect(convertFromToolRoute(route).blockReason).toBe(expected);
+    }
+  });
+
   it('should never name a server for a question that was not sent', () => {
     const route = new grpcTypes.ToolRouteInfo();
     route.setKind(grpcTypes.ToolRouteInfo.Kind.BLOCKED);

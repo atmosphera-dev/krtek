@@ -208,6 +208,7 @@ fn describe_reason(route: &ToolRouteInfo) -> String {
                 "Split DNS matched {domain}. Neither the local network nor WireGuard is active."
             );
         }
+        BlockReason::NotInAllowedIps => "Nothing sent. Not in the Allowed IPs of the tunnel.",
         BlockReason::PrivateDns => "The system requires encrypted DNS.",
     };
     text.to_owned()
@@ -360,6 +361,16 @@ mod tests {
         );
         let found = first_address(&response).unwrap();
         assert_eq!(found, "192.168.50.20".parse::<IpAddr>().unwrap());
+    }
+
+    #[test]
+    fn a_ping_outside_of_the_allowed_ips_says_so() {
+        let mut blocked = route(Kind::Blocked);
+        blocked.block_reason = BlockReason::NotInAllowedIps as i32;
+        assert_eq!(
+            describe_reason(&blocked),
+            "Nothing sent. Not in the Allowed IPs of the tunnel."
+        );
     }
 
     #[test]

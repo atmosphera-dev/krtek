@@ -326,6 +326,97 @@ async fn home_dns_local_policy_edit_preserves_partial_and_error_capture() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn switching_wireguard_keeps_the_interface() {
+    for (lockdown, connected) in [(false, false), (true, false), (false, true)] {
+        let mut policy = home_only_policy();
+        policy.home_tunnels[0].enabled = false;
+        let mut h = Handover::new(policy);
+        h.platform.managed_home_dns.store(true, SeqCst);
+        h.platform.feed.publish_lockdown(43, lockdown);
+        if connected {
+            h.advance().await.unwrap();
+            h.connect_endpoint().await;
+        } else {
+            h.target = TargetState::Unsecured;
+            h.advance().await.unwrap();
+            h.settle_capture().await;
+        }
+        let broker = h.runtime.broker();
+        let generation = broker.snapshot().capture_generation;
+        let starts = h.platform.starts.load(SeqCst);
+        let selected = packet_to("10.0.2.9:443".parse().unwrap(), 48020, b"switched");
+        for enabled in [true, false, true] {
+            h.policy.home_tunnels[0].enabled = enabled;
+            h.advance().await.unwrap();
+            if !connected {
+                h.settle_capture().await;
+            }
+            assert_eq!(broker.snapshot().capture_generation, generation);
+            assert_eq!(h.platform.starts.load(SeqCst), starts);
+            if enabled {
+                let mut home = attach_home(&h);
+                peer(&h).send(&selected).unwrap();
+                delivered(&mut home, &selected).await;
+                home.control.detach();
+            }
+        }
+        h.close().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ranges_that_leave_no_dns_address_are_still_held_while_wireguard_is_off() {
+    let mut policy = home_only_policy();
+    policy.home_tunnels[0].enabled = false;
+    policy.home_tunnels[0].routed_prefixes = vec!["198.18.0.0/15".parse().unwrap()];
+    let mut h = Handover::new(policy);
+    h.platform.managed_home_dns.store(true, SeqCst);
+    h.target = TargetState::Unsecured;
+    h.advance().await.unwrap();
+    h.settle_capture().await;
+    let held = h.platform.partial.lock().unwrap().clone().unwrap();
+    assert_eq!(held.routes, ["198.18.0.0/15"]);
+    assert!(held.dns_servers.is_empty());
+    h.close().await;
+}
+
+#[test]
+fn the_dns_address_is_missing_when_ranges_and_resolvers_take_all() {
+    use talpid_tunnel::tun_provider::{PartialConfig, managed_home_dns::MANAGED_HOME_DNS};
+    // Everything that Krtek could use, except its preferred address.
+    let all: ipnetwork::IpNetwork = "198.18.0.0/15".parse().unwrap();
+    let but_one: Vec<_> = (16..=32)
+        .map(|prefix| {
+            let std::net::IpAddr::V4(address) = MANAGED_HOME_DNS else {
+                unreachable!()
+            };
+            let sibling = address.to_bits() ^ (1 << (32 - prefix));
+            ipnetwork::IpNetwork::new(std::net::Ipv4Addr::from_bits(sibling).into(), prefix)
+                .map(|range| ipnetwork::IpNetwork::new(range.network(), prefix).unwrap())
+                .unwrap()
+        })
+        .collect();
+    let lacks = |reserved: &[ipnetwork::IpNetwork], dns_servers: Vec<std::net::IpAddr>| {
+        DeliveryConfig::ManagedHome {
+            base: Box::new(DeliveryConfig::Partial(PartialConfig {
+                routes: vec!["10.77.30.0/24".into()],
+                dns_servers,
+                excluded_packages: vec![],
+            })),
+            reserved: reserved.to_vec(),
+        }
+        .lacks_dns_address()
+    };
+    assert!(!lacks(&[], vec![]));
+    assert!(lacks(&[all], vec![]));
+    assert!(!lacks(&but_one, vec![]));
+    assert!(
+        lacks(&but_one, vec![MANAGED_HOME_DNS]),
+        "the network's resolver has it"
+    );
+}
+
 #[tokio::test]
 async fn home_dns_api28_mullvad_off_pauses_direct_local_and_routes_home() {
     let mut policy = home_policy();

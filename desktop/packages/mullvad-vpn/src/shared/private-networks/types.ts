@@ -260,7 +260,8 @@ export type ToolBlockReason =
   | 'mullvad-connecting'
   | 'mullvad-blocked'
   | 'split-dns-unavailable'
-  | 'private-dns';
+  | 'private-dns'
+  | 'not-in-allowed-ips';
 
 export interface ToolRoute {
   kind: ToolRouteKind;

@@ -50,6 +50,10 @@ smoltcp = { version = "0.13", default-features = false, features = [
   "socket-tcp",
   "std"
 ] }
+talpid-time = { path = "../talpid-time" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+talpid-time = { path = "../talpid-time" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 netlink-packet-core = { workspace = true }
@@ -57,6 +61,7 @@ netlink-packet-route = { workspace = true }
 netlink-proto = { workspace = true }
 rtnetlink = { workspace = true }
 talpid-dbus = { workspace = true }
+talpid-time = { path = "../talpid-time" }
 
 [target."cfg(unix)".dependencies]
 libc = "0.2.150"

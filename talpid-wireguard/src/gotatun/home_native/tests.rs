@@ -1,5 +1,5 @@
 use super::*;
-use crate::gotatun::home_carrier::{Amnezia, DirectUdp, SendPermission};
+use crate::gotatun::home_carrier::{Amnezia, DirectUdp, SendPermission, requests::is_request};
 use gotatun::{
     packet::{Ip, Packet, PacketBufPool},
     tun::MtuWatcher,
@@ -260,6 +260,16 @@ async fn first_datagrams(amnezia: Option<AmneziaConfig>, count: usize) -> Vec<Ve
     datagrams
 }
 
+#[test]
+fn a_server_is_given_up_when_the_engine_stops_asking() {
+    let after = |seconds| Server::after(Some(Duration::from_secs(seconds)));
+    assert_eq!(Server::after(None), Server::Answers);
+    assert_eq!(after(11), Server::Answers);
+    assert_eq!(after(12), Server::IsSilent);
+    assert_eq!(after(89), Server::IsSilent);
+    assert_eq!(after(90), Server::IsGivenUp);
+}
+
 #[tokio::test]
 async fn an_amneziawg_tunnel_never_sends_a_plain_handshake() {
     let headers = Headers {
@@ -287,14 +297,14 @@ async fn an_amneziawg_tunnel_never_sends_a_plain_handshake() {
     };
     for (config, junk, padding) in [(only_headers, 0, 0), (everything, 3, 15)] {
         let datagrams = first_datagrams(Some(config), junk + 1).await;
-        assert!(!datagrams.iter().any(|sent| requests::is_request(sent)));
+        assert!(!datagrams.iter().any(|sent| is_request(sent)));
         let handshake = &datagrams[junk];
         assert_eq!(handshake.len(), padding + 148);
         assert_eq!(handshake[padding..][..4], 1_000_001_u32.to_le_bytes());
     }
     // Without the settings, the same engine does send one.
     let datagrams = first_datagrams(None, 1).await;
-    assert!(requests::is_request(&datagrams[0]));
+    assert!(is_request(&datagrams[0]));
 }
 
 #[tokio::test]

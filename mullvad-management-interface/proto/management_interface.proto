@@ -43,6 +43,8 @@ message ToolRouteInfo {
     MULLVAD_BLOCKED = 7;
     SPLIT_DNS_UNAVAILABLE = 8;
     PRIVATE_DNS = 9;
+    // In a routed range, but not in the AllowedIPs of the tunnel.
+    NOT_IN_ALLOWED_IPS = 10;
   }
 
   Kind kind = 1;
