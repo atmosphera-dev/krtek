@@ -8,6 +8,8 @@ distribution=$1
 package=(/package/*)
 state=/var/tmp/state
 mkdir -p "$state"
+# AppArmor on the computer around the container may forbid `wg` to read its keys, by its path.
+cp "$(command -v wg)" /usr/local/bin/wg-for-tests
 
 function fail {
     echo "FAIL $*" >&2
@@ -124,6 +126,11 @@ function is_running {
     systemctl is-active --quiet krtek-daemon && krtek status
 }
 
+function is_not_enabled {
+    ! systemctl is-enabled --quiet krtek-daemon \
+        && ! systemctl is-enabled --quiet krtek-early-boot-blocking
+}
+
 function leaves_nothing {
     ! nft list tables | grep krtek \
         && ! ip rule | grep -vE 'lookup (local|main|default)' \
@@ -133,7 +140,7 @@ function leaves_nothing {
 }
 
 function is_connected {
-    krtek wireguard status | grep -q '^WireGuard: *Connected'
+    [[ "$(krtek wireguard status)" =~ ^WireGuard:\ *Connected ]]
 }
 
 function reaches_home {
@@ -145,13 +152,13 @@ function start_home {
     mkdir -p /home-server
     cd /home-server
     if [[ ! -e server.key ]]; then
-        (umask 077; wg genkey > server.key; wg genkey > client.key)
+        (umask 077; wg-for-tests genkey > server.key; wg-for-tests genkey > client.key)
         cat > client.conf <<END
 [Interface]
 PrivateKey = $(cat client.key)
 Address = 10.9.0.2/32
 [Peer]
-PublicKey = $(wg pubkey < server.key)
+PublicKey = $(wg-for-tests pubkey < server.key)
 AllowedIPs = 192.168.50.0/24
 Endpoint = 198.51.100.22:51820
 END
@@ -164,8 +171,8 @@ END
     ip -n home link set far up
     ip -n home link set lo up
     ip -n home link add server type wireguard
-    ip netns exec home wg set server listen-port 51820 private-key server.key \
-        peer "$(wg pubkey < client.key)" allowed-ips 10.9.0.2/32
+    ip netns exec home wg-for-tests set server listen-port 51820 private-key server.key \
+        peer "$(wg-for-tests pubkey < client.key)" allowed-ips 10.9.0.2/32
     ip -n home address add 10.9.0.1/24 dev server
     ip -n home link set server up
     ip -n home address add 192.168.50.20/32 dev lo
@@ -173,8 +180,10 @@ END
 }
 
 # Counts what is for home and arrives at the other end of the cable without the tunnel, while a command
-# runs and two programs keep sending. One of them has bound its socket to the cable.
+# runs and two programs keep sending. One of them has bound its socket to the cable. Fails if the
+# command does.
 function packets_outside {
+    local result=0
     ip netns exec home nft --file - <<END
 table netdev outside
 delete table netdev outside
@@ -190,10 +199,11 @@ END
     ping -i 0.1 192.168.50.20 > /dev/null 2>&1 &
     ping -i 0.1 -I cable 192.168.50.20 > /dev/null 2>&1 &
     sleep 1
-    "$@" >&2
+    "$@" >&2 || result=$?
     sleep 2
     pkill ping || true
     ip netns exec home nft list counter netdev outside to-home | sed -n 's/.*packets \([0-9]*\) bytes.*/\1/p'
+    return "$result"
 }
 
 function alone {
@@ -234,10 +244,16 @@ function alone {
     expect "the settings are the same" cmp /etc/krtek/settings.json "$state/settings.json"
     expect "it connects again" within 20 is_connected
 
+    systemctl kill --signal=SIGSTOP krtek-daemon
+    packets=$(packets_outside install_krtek)
+    [[ $packets == 0 ]] || fail "nothing gets out when the daemon hangs, but $packets packets did"
+    pass "nothing gets out when the daemon hangs during an update"
+    expect "the daemon runs again" within 30 is_running
+
     systemctl disable krtek-daemon > /dev/null 2>&1
     install_krtek > /dev/null 2>&1
     expect "a daemon that was started by hand runs after an update" within 30 is_running
-    expect_not "and is not enabled by it" is_enabled
+    expect "and is not enabled by it" is_not_enabled
     systemctl enable krtek-daemon > /dev/null 2>&1
 }
 
