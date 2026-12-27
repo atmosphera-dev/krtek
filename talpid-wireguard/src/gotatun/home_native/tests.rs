@@ -247,7 +247,7 @@ async fn first_datagrams(amnezia: Option<AmneziaConfig>, count: usize) -> Vec<Ve
     let (_networks, DirectUdp { socket, attempt }) = permitted(None).await;
     let socket = OneSocket::new(Arc::into_inner(socket).unwrap(), attempt);
     let config = config.resolved(server.local_addr().unwrap(), config.assigned, 1420);
-    let (device, _) = start_device(config, codec, socket, Unused, Unused)
+    let (device, ..) = start_device(config, codec, socket, Unused, Unused)
         .await
         .unwrap();
     let mut datagrams = vec![];
@@ -258,16 +258,6 @@ async fn first_datagrams(amnezia: Option<AmneziaConfig>, count: usize) -> Vec<Ve
     }
     device.stop().await;
     datagrams
-}
-
-#[test]
-fn a_server_is_given_up_when_the_engine_stops_asking() {
-    let after = |seconds| Server::after(Some(Duration::from_secs(seconds)));
-    assert_eq!(Server::after(None), Server::Answers);
-    assert_eq!(after(11), Server::Answers);
-    assert_eq!(after(12), Server::IsSilent);
-    assert_eq!(after(89), Server::IsSilent);
-    assert_eq!(after(90), Server::IsGivenUp);
 }
 
 #[tokio::test]
@@ -412,16 +402,6 @@ fn an_endpoint_has_moved_only_if_its_address_is_no_longer_listed() {
         !endpoint_moved(ip(1), &[]),
         "a failed lookup changes nothing"
     );
-}
-
-#[test]
-fn every_tunnel_asks_the_server_by_itself_until_it_answers() {
-    for none in [None, Some(0)] {
-        assert_eq!(keepalive_until_answered(none), Some(25));
-        assert!(!has_keepalive(none));
-    }
-    assert_eq!(keepalive_until_answered(Some(7)), Some(7));
-    assert!(has_keepalive(Some(7)));
 }
 
 #[test]

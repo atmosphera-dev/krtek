@@ -17,7 +17,7 @@ use std::{
 use gotatun::{
     device::{Device, DeviceBuilder},
     tun::{IpRecv, IpSend},
-    x25519::{PublicKey, StaticSecret},
+    x25519::StaticSecret,
 };
 use talpid_types::{
     home_network::{HomeNetwork, HomeNetworkFeed, HomeNetworkObservation},
@@ -29,20 +29,23 @@ use tunnel_obfuscation::amnezia::Codec;
 
 use self::{
     interface::{Interface, InterfaceError, InterfaceReceive, InterfaceSend},
+    search::{Next, Search, Seen, SleepWatch},
     socket::{InsideMullvad, OneSocket, OuterSocket, Permission},
     underlay::{Underlay, Underlays},
 };
 use super::{
     SourceFilter,
     home_carrier::{
-        HandshakeClock, HomeCarrierStatus, HomeDeviceConfig, HomeRoamingConfig, WireUdp, home_peer,
+        HandshakeClock, HomeCarrierStatus, HomeDeviceConfig, HomeRoamingConfig, Server, WireUdp,
+        patience::{keepalive_until_answered, own_keepalive},
         prepare,
-        requests::{NotesRequests, Requests, is_silent},
+        requests::{NotesRequests, Requests},
         resolve_endpoint,
     },
 };
 
 mod interface;
+mod search;
 mod socket;
 mod underlay;
 
@@ -52,11 +55,6 @@ mod underlay;
 const STALE_HANDSHAKE: Duration = Duration::from_secs(135);
 const LOOKUP_INTERVAL: Duration = Duration::from_secs(60);
 const LONGEST_RETRY: Duration = Duration::from_secs(30);
-/// The engine stops asking after 90 seconds, and only starts again with a packet to send.
-const GIVEN_UP_AFTER: Duration = Duration::from_secs(90);
-/// Without a persistent keepalive the engine sends nothing by itself, not even the request for
-/// the first handshake. It gets this one, in seconds, until the server has answered.
-const KEEPALIVE_UNTIL_ANSWERED: u16 = 25;
 
 /// How the system layer recognizes the tunnel.
 #[derive(Clone, Debug)]
@@ -218,6 +216,7 @@ type HomeDevice = DeviceOver<InterfaceSend, SourceFilter<InterfaceReceive>>;
 struct Connection {
     device: HomeDevice,
     requests: Requests,
+    server: Server,
     permission: Arc<Permission>,
     endpoint: IpAddr,
     /// The tunnel's own interface, and what carries the outer packets.
@@ -255,27 +254,9 @@ enum ConnectError {
 enum End {
     /// An input changed, or the engine has to stop.
     Changed,
+    /// The server is to be looked up and asked again, after this many searches in vain.
+    StartOver(u32),
     Failed,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Server {
-    /// Nothing says that it is gone. It may not have been asked for a long time.
-    Answers,
-    IsSilent,
-    /// It is silent, and the engine no longer asks.
-    IsGivenUp,
-}
-
-impl Server {
-    /// `waiting` tells how long a request has been without an answer.
-    fn after(waiting: Option<Duration>) -> Self {
-        match waiting {
-            Some(waiting) if waiting >= GIVEN_UP_AFTER => Self::IsGivenUp,
-            waiting if is_silent(waiting) => Self::IsSilent,
-            _ => Self::Answers,
-        }
-    }
 }
 
 /// Everything that ends a connection from the outside.
@@ -329,6 +310,7 @@ struct Worker<S> {
 impl<S: HomeSystem> Worker<S> {
     async fn run(mut self) {
         let mut failures = 0;
+        let mut unanswered = 0;
         while !*self.inputs.stopping.borrow() {
             let mullvad = match &mut self.inputs.mullvad {
                 None => None,
@@ -356,7 +338,9 @@ impl<S: HomeSystem> Worker<S> {
             let end = match self.connect(mullvad.as_ref(), permission.clone()).await {
                 Ok(mut connection) => {
                     self.publish(Observation::Connecting);
-                    let (end, connected) = self.observe(mullvad.as_ref(), &mut connection).await;
+                    let search = Search::after(unanswered);
+                    let watched = self.observe(mullvad.as_ref(), &mut connection, search);
+                    let (end, connected) = watched.await;
                     if connected {
                         failures = 0;
                     }
@@ -374,8 +358,13 @@ impl<S: HomeSystem> Worker<S> {
                 }
             };
             self.retire_network();
+            unanswered = 0;
             match end {
                 End::Changed => self.publish(Observation::Connecting),
+                End::StartOver(searches) => {
+                    unanswered = searches;
+                    self.publish(Observation::Connecting);
+                }
                 End::Failed => {
                     self.close_interface().await;
                     self.publish(Observation::Failed);
@@ -518,12 +507,14 @@ impl<S: HomeSystem> Worker<S> {
         let interface = self.interface.as_ref().expect("opened above");
         let receiver = SourceFilter::new(interface.receiver(), assigned.ipv4, assigned.ipv6);
         let socket = OneSocket::new(socket, permission.clone());
-        let (device, requests) = start_device(config, codec, socket, interface.sender(), receiver)
-            .await
-            .map_err(ConnectError::Device)?;
+        let (device, requests, server) =
+            start_device(config, codec, socket, interface.sender(), receiver)
+                .await
+                .map_err(ConnectError::Device)?;
         Ok(Connection {
             device,
             requests,
+            server,
             permission,
             endpoint: address,
             interface: underlays.interface(&self.names.interface).await,
@@ -556,34 +547,20 @@ impl<S: HomeSystem> Worker<S> {
         }
     }
 
-    /// The server has answered, so from now on only the profile decides about keepalives.
-    async fn use_own_keepalive(&self, device: &HomeDevice) {
-        let server = PublicKey::from(*self.config.public_key.as_bytes());
-        let keepalive = self.config.keepalive;
-        let changed = device
-            .write(async |device| {
-                device
-                    .modify_peer(&server, |server| server.set_keepalive(keepalive))
-                    .await
-            })
-            .await;
-        if !changed.unwrap_or(false) {
-            log::warn!("The WireGuard tunnel keeps sending keepalives");
-        }
-    }
-
     /// Watch a connection until it has to end. Also tells whether it ever had a handshake.
     async fn observe(
         &mut self,
         mullvad: Option<&MullvadTunnel>,
         connection: &mut Connection,
+        mut search: Search,
     ) -> (End, bool) {
+        let keepalive = self.config.keepalive;
+        let mut sleep = SleepWatch::start();
         let mut handshakes = HandshakeClock::start();
         let mut handshake = None;
         let mut last_handshake = Instant::now();
         let mut last_lookup = Instant::now();
         let mut lookup: Option<Lookup> = None;
-        let mut silent = false;
         let is_name = self.config.endpoint_host.parse::<IpAddr>().is_err();
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -608,14 +585,16 @@ impl<S: HomeSystem> Worker<S> {
 
             let new = handshakes.sample(&connection.device).await;
             if new.is_some() {
-                if handshake.is_none() && !has_keepalive(self.config.keepalive) {
-                    self.use_own_keepalive(&connection.device).await;
-                }
+                // From now on only the profile decides about keepalives.
+                let own = own_keepalive(keepalive);
+                connection
+                    .server
+                    .set_keepalive(&connection.device, own)
+                    .await;
                 handshake = new;
                 last_handshake = Instant::now();
-                connection.requests.answered();
+                connection.requests.clear();
             }
-            let was_silent = silent;
             // An idle device does not notice that its interface was deleted or changed.
             let own = connection.underlays.interface(&self.names.interface).await;
             if own.is_none() || own != connection.interface {
@@ -631,13 +610,30 @@ impl<S: HomeSystem> Worker<S> {
                 return (End::Changed, handshake.is_some());
             }
             let offline = now.is_none();
-            let requests = &connection.requests;
-            let server = Server::after(requests.waiting(requests.now()));
-            if server == Server::IsGivenUp && !offline {
-                log::info!("The WireGuard server does not answer, starting again");
-                return (End::Changed, handshake.is_some());
+            let now = connection.requests.now();
+            let was_silent = search.is_silent();
+            let next = search.next(Seen {
+                now,
+                waiting: connection.requests.waiting(now),
+                answered: new.is_some(),
+                online: !offline,
+                slept: sleep.has_slept(),
+            });
+            let ask = keepalive_until_answered(keepalive);
+            match next {
+                Next::Wait => {}
+                Next::Ask => connection.server.restart(&connection.device, ask).await,
+                Next::BeQuiet => {
+                    log::info!("The WireGuard server does not answer");
+                    connection.server.restart(&connection.device, None).await;
+                    connection.requests.clear();
+                }
+                Next::StartOver(searches) => {
+                    log::info!("Looking for the WireGuard server again");
+                    return (End::StartOver(searches), handshake.is_some());
+                }
             }
-            silent = offline || server != Server::Answers;
+            let silent = search.is_silent();
             if new.is_some() || silent != was_silent {
                 self.publish(match handshake {
                     Some(seconds) if !silent => {
@@ -647,7 +643,10 @@ impl<S: HomeSystem> Worker<S> {
                 });
             }
 
+            // In a pause only an app makes the engine ask, and then the address matters again.
+            let asking = !search.is_quiet() || connection.requests.waiting(now).is_some();
             if is_name
+                && asking
                 && !offline
                 && lookup.is_none()
                 && last_handshake.elapsed() >= STALE_HANDSHAKE
@@ -655,6 +654,10 @@ impl<S: HomeSystem> Worker<S> {
             {
                 last_lookup = Instant::now();
                 lookup = Some(self.lookup(mullvad, &connection.permission));
+                if search.is_quiet() {
+                    // Until the next request, which comes only while an app needs one.
+                    connection.requests.clear();
+                }
             }
         }
     }
@@ -668,15 +671,16 @@ async fn start_device<S: IpSend, R: IpRecv>(
     socket: OneSocket,
     send: S,
     receive: R,
-) -> Result<(DeviceOver<S, R>, Requests), gotatun::device::Error> {
+) -> Result<(DeviceOver<S, R>, Requests, Server), gotatun::device::Error> {
     let requests = Requests::new();
+    let server = Server {
+        peer: config.peer,
+        timer_params: config.timer_params,
+    };
+    let ask = keepalive_until_answered(config.keepalive);
     let device = DeviceBuilder::new()
         .with_private_key(StaticSecret::from(config.private_key.to_bytes()))
-        .with_peer(home_peer(
-            &config.peer,
-            keepalive_until_answered(config.keepalive),
-            config.timer_params,
-        ))
+        .with_peer(server.with_keepalive(ask))
         .with_udp(NotesRequests {
             inner: WireUdp::new(socket, codec),
             requests: requests.clone(),
@@ -684,7 +688,7 @@ async fn start_device<S: IpSend, R: IpRecv>(
         .with_ip_pair(send, receive)
         .build()
         .await?;
-    Ok((device, requests))
+    Ok((device, requests, server))
 }
 
 /// The result of a running lookup. Waits forever if there is none.
@@ -692,17 +696,6 @@ async fn finished(lookup: &mut Option<Lookup>) -> io::Result<Vec<IpAddr>> {
     match lookup {
         Some(lookup) => lookup.await,
         None => std::future::pending().await,
-    }
-}
-
-fn has_keepalive(configured: Option<u16>) -> bool {
-    configured.is_some_and(|seconds| seconds != 0)
-}
-
-fn keepalive_until_answered(configured: Option<u16>) -> Option<u16> {
-    match configured {
-        Some(seconds) if seconds != 0 => Some(seconds),
-        _ => Some(KEEPALIVE_UNTIL_ANSWERED),
     }
 }
 

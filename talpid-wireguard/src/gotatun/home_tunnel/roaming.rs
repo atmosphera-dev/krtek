@@ -446,7 +446,7 @@ impl<P: Platform> Worker<P> {
             if let Some(seconds) = handshakes.sample(&device.device).await
                 && device.control.0.current()
             {
-                requests.answered();
+                requests.clear();
                 patience.answered(requests.now());
                 silent = false;
                 device.set_keepalive(own_keepalive(keepalive)).await;
