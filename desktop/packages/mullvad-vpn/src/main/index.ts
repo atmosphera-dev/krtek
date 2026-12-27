@@ -119,6 +119,7 @@ class ApplicationMain
   private daemonAllowed?: boolean;
   private mullvadRunning?: boolean;
   private serviceTurnedOff?: boolean;
+  private lastServiceCheck = 0;
   private quitInitiated = false;
 
   private linuxSplitTunneling?: typeof import('./linux-split-tunneling');
@@ -1172,10 +1173,20 @@ class ApplicationMain
   // Krtek's daemon doesn't start while Mullvad VPN is running, or before somebody has turned it on.
   // The user needs to know why.
   private async checkServices(): Promise<void> {
-    this.mullvadRunning = await isMullvadRunning();
-    IpcMainEventChannel.daemon.notifyMullvadRunning?.(this.mullvadRunning);
-    this.serviceTurnedOff = await isKrtekTurnedOff();
-    IpcMainEventChannel.daemon.notifyServiceTurnedOff?.(this.serviceTurnedOff);
+    const check = ++this.lastServiceCheck;
+    const [mullvadRunning, serviceTurnedOff] = await Promise.all([
+      isMullvadRunning(),
+      isKrtekTurnedOff(),
+    ]);
+    // Another check has begun since, and knows better.
+    if (check !== this.lastServiceCheck) {
+      return;
+    }
+
+    this.mullvadRunning = mullvadRunning;
+    IpcMainEventChannel.daemon.notifyMullvadRunning?.(mullvadRunning);
+    this.serviceTurnedOff = serviceTurnedOff;
+    IpcMainEventChannel.daemon.notifyServiceTurnedOff?.(serviceTurnedOff);
   }
 
   private checkMacOsLaunchDaemon(): Promise<void> {
