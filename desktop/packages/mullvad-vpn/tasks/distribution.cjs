@@ -221,6 +221,9 @@ function newConfig() {
       ],
       afterInstall: distAssets('linux/after-install.sh'),
       afterRemove: distAssets('linux/after-remove.sh'),
+      // The window does not open without the sound library, which not every desktop has. The
+      // service and the command line don't need it.
+      recommends: ['libappindicator3-1', 'libasound2'],
     },
 
     rpm: {
