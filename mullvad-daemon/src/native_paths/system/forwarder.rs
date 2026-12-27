@@ -53,6 +53,11 @@ impl State {
         self.redirection.is_some()
     }
 
+    /// Whether there is a forwarder that follows every new plan.
+    fn has_forwarder(&self) -> bool {
+        matches!(self.redirection, Some(Some(_)))
+    }
+
     /// From the moment that the forwarder is wanted no question goes past it, also while there is
     /// none yet. Until then there is no answer.
     pub fn want(&mut self, is_wanted: bool) {
@@ -164,7 +169,7 @@ impl Shared {
             }
             if self.lock().stopped {
                 // It may have been turned on a moment ago, or not completely.
-                if self.lock().dns.is_redirecting()
+                if (forwarder.is_some() || self.lock().dns.is_redirecting())
                     && let Err(problem) = self.turn_dns_off(&mut forwarder).await
                 {
                     self.report_dns(Some(&problem));
@@ -179,7 +184,7 @@ impl Shared {
         let is_wanted = self.lock().wants_forwarder();
         if is_wanted {
             self.turn_dns_on(forwarder).await?;
-        } else if self.lock().dns.is_redirecting() {
+        } else if forwarder.is_some() || self.lock().dns.is_redirecting() {
             self.turn_dns_off(forwarder).await?;
         }
         let is_held_back = {
@@ -208,6 +213,11 @@ impl Shared {
                     return Err(Problem::Start(error));
                 }
             }
+        } else if let Some(left) = forwarder
+            && !self.lock().dns.has_forwarder()
+        {
+            // It could not be turned off.
+            self.redirect_dns(Some(Some(left.plans())));
         }
         let redirected = self.settle().await.map_err(Problem::Redirection);
         let system = self.become_system_dns(forwarder).await;
@@ -232,9 +242,10 @@ impl Shared {
         let system = self.hooks.set_forwarder(None).await;
         system.map_err(Problem::System)?;
         self.redirect_dns(None);
-        let redirected = self.settle().await;
+        // Until then, questions may still be redirected to it.
+        self.settle().await.map_err(Problem::Redirection)?;
         *forwarder = None;
-        redirected.map_err(Problem::Redirection)
+        Ok(())
     }
 
     /// Restricts at once. Has to be applied.
@@ -334,7 +345,7 @@ mod tests {
         state.want(false);
         assert!(!state.is_redirecting() && !state.has_news());
         state.want(true);
-        assert!(state.is_redirecting());
+        assert!(state.is_redirecting() && !state.has_forwarder());
         assert!(state.has_news() && !state.has_news(), "it is told once");
         assert_eq!(state.reported(true, false), SplitDnsState::Changing);
 
@@ -343,7 +354,7 @@ mod tests {
         state.redirection = Some(Some(plans));
         for is_wanted in [true, false] {
             state.want(is_wanted);
-            assert!(matches!(state.redirection, Some(Some(_))));
+            assert!(state.has_forwarder());
         }
     }
 
