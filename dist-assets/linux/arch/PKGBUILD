@@ -1,0 +1,28 @@
+# Krtek for Arch Linux, from the Debian package. Run build.sh, which fills in the @...@.
+pkgname=krtek-bin
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='VPN client for Mullvad and your own WireGuard tunnel'
+arch=('x86_64')
+url='https://github.com/atmosphera-dev/krtek'
+license=('GPL-3.0-or-later')
+depends=('alsa-lib' 'dbus' 'gtk3' 'iputils' 'libnotify' 'nss')
+optdepends=('libappindicator: tray icon')
+provides=('krtek')
+conflicts=('krtek')
+options=('!strip' '!debug')
+install=krtek.install
+source=('@DEB@')
+noextract=('@DEB@')
+sha256sums=('@SHA256@')
+
+package() {
+  bsdtar -xOf "$srcdir/@DEB@" 'data.tar.*' | bsdtar -xf - -C "$pkgdir"
+  # Arch has its zsh completions in /usr/share.
+  install -d "$pkgdir/usr/share/zsh/site-functions"
+  mv "$pkgdir/usr/local/share/zsh/site-functions/_krtek" "$pkgdir/usr/share/zsh/site-functions/"
+  rm -r "$pkgdir/usr/local"
+  ln -sf /opt/Krtek/resources/CHANGELOG.md "$pkgdir/usr/share/doc/krtek/CHANGELOG.md"
+  rm "$pkgdir/usr/share/doc/krtek/changelog.gz"
+  chmod u+s "$pkgdir/usr/bin/krtek-exclude"
+}

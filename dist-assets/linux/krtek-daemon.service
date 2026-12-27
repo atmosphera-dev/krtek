@@ -31,3 +31,5 @@ RestartKillSignal=SIGUSR1
 
 [Install]
 WantedBy=multi-user.target
+# Turned on and off together, so that the user needs one command.
+Also=krtek-early-boot-blocking.service

@@ -46,6 +46,11 @@ export interface ISetMullvadRunning {
   mullvadRunning: boolean;
 }
 
+export interface ISetServiceTurnedOff {
+  type: 'SET_SERVICE_TURNED_OFF';
+  serviceTurnedOff: boolean;
+}
+
 export interface ISetChangelog {
   type: 'SET_CHANGELOG';
   changelog: IChangelog;
@@ -76,6 +81,7 @@ export type UserInterfaceAction =
   | ISetDaemonStatus
   | ISetDaemonAllowed
   | ISetMullvadRunning
+  | ISetServiceTurnedOff
   | ISetChangelog
   | ISetIsPerformingPostUpgrade
   | ISetSelectLocationView
@@ -145,6 +151,13 @@ function setMullvadRunning(mullvadRunning: boolean): ISetMullvadRunning {
   };
 }
 
+function setServiceTurnedOff(serviceTurnedOff: boolean): ISetServiceTurnedOff {
+  return {
+    type: 'SET_SERVICE_TURNED_OFF',
+    serviceTurnedOff,
+  };
+}
+
 function setChangelog(changelog: IChangelog): ISetChangelog {
   return {
     type: 'SET_CHANGELOG',
@@ -183,6 +196,7 @@ export default {
   setDaemonStatus,
   setDaemonAllowed,
   setMullvadRunning,
+  setServiceTurnedOff,
   setChangelog,
   setIsPerformingPostUpgrade,
   setSelectLocationView,

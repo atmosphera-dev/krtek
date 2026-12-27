@@ -1,0 +1,56 @@
+# Installing starts and enables nothing, as usual on Arch, and touches no firewall, route, DNS or VPN.
+# An update restarts Krtek's service only if it was running, and keeps whether it is enabled.
+_marker=/run/krtek-daemon-was-running
+
+_has_systemd() { [ -d /run/systemd/system ]; }
+
+post_install() {
+  echo "Krtek's service is off. To turn it on:"
+  if [ -e /usr/lib/systemd/system/mullvad-daemon.service ]; then
+    echo "  mullvad lockdown-mode set off"
+    echo "  sudo systemctl disable --now mullvad-daemon"
+  fi
+  echo "  sudo systemctl enable --now krtek-daemon"
+  echo "Only one of Krtek and Mullvad VPN can run at a time."
+}
+
+pre_upgrade() {
+  if _has_systemd && systemctl is-active --quiet krtek-daemon.service; then
+    # So that what is blocked stays blocked during the update. A daemon that can't be asked is killed,
+    # because then it doesn't open anything either.
+    timeout 10 /opt/Krtek/resources/krtek-setup prepare-restart \
+      || systemctl kill --signal=SIGKILL krtek-daemon.service || true
+    touch "$_marker"
+    systemctl stop krtek-daemon.service
+    cp /var/log/krtek/daemon.log /var/log/krtek/old-install-daemon.log || true
+  fi
+  rm -f /var/cache/krtek/relays.json /var/cache/krtek/api-ip-address.txt
+}
+
+post_upgrade() {
+  if [ -e "$_marker" ]; then
+    rm -f "$_marker"
+    systemctl daemon-reload
+    systemctl start krtek-daemon.service || echo "Failed to start krtek-daemon.service"
+  fi
+}
+
+pre_remove() {
+  pkill -2 -x krtek-gui || true
+  if _has_systemd; then
+    systemctl disable --quiet --now krtek-daemon.service krtek-early-boot-blocking.service || true
+  fi
+  # The daemon creates these when it runs for the first time. Without any of them there is nothing to
+  # take back.
+  if [ -d /etc/krtek ] || [ -d /var/log/krtek ] || [ -d /var/cache/krtek ]; then
+    /opt/Krtek/resources/krtek-setup reset-firewall || echo "Failed to reset firewall"
+    /opt/Krtek/resources/krtek-setup remove-device || echo "Failed to remove device from account"
+  fi
+}
+
+post_remove() {
+  if [ -d /etc/krtek ]; then
+    echo "Settings, keys and logs are still in /etc/krtek, /var/cache/krtek, /var/log/krtek and"
+    echo "~/.config/Krtek. Delete them by hand if you don't need them any more."
+  fi
+}

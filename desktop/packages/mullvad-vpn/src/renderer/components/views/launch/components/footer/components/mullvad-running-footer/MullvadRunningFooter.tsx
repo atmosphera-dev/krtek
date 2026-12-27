@@ -6,7 +6,7 @@ import { FooterText } from '../footer-text';
 const COMMANDS = [
   'mullvad lockdown-mode set off',
   'sudo systemctl disable --now mullvad-daemon.service',
-  'sudo systemctl start krtek-daemon.service',
+  'sudo systemctl enable --now krtek-daemon.service',
 ];
 
 export function MullvadRunningFooter() {

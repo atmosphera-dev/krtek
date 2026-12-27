@@ -167,6 +167,10 @@ export default class AppRenderer {
       this.reduxActions.userInterface.setMullvadRunning(mullvadRunning);
     });
 
+    IpcRendererEventChannel.daemon.listenServiceTurnedOff((serviceTurnedOff) => {
+      this.reduxActions.userInterface.setServiceTurnedOff(serviceTurnedOff);
+    });
+
     IpcRendererEventChannel.account.listen((newAccountData?: IAccountData) => {
       this.setAccountExpiry(newAccountData?.expiry);
     });
@@ -343,6 +347,10 @@ export default class AppRenderer {
 
     if (initialState.mullvadRunning !== undefined) {
       this.reduxActions.userInterface.setMullvadRunning(initialState.mullvadRunning);
+    }
+
+    if (initialState.serviceTurnedOff !== undefined) {
+      this.reduxActions.userInterface.setServiceTurnedOff(initialState.serviceTurnedOff);
     }
 
     if (initialState.deviceState) {

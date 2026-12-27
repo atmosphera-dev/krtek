@@ -3,19 +3,27 @@ set -eu
 
 chmod u+s "/usr/bin/krtek-exclude"
 
-systemctl enable "/usr/lib/systemd/system/krtek-daemon.service"
-# Only one of Krtek and Mullvad VPN can run. If Mullvad VPN is installed, only start Krtek again if
-# it ran before the upgrade, and otherwise leave it to the user.
+# An upgrade keeps the services as they were. The first installation turns them on, but not beside
+# Mullvad VPN: only one of the two can run, so nothing changes there until the user turns Krtek on.
 MULLVAD_UNIT="/usr/lib/systemd/system/mullvad-daemon.service"
+UPGRADE_MARKER="/run/krtek-upgrade"
 WAS_RUNNING_MARKER="/run/krtek-daemon-was-running"
-if [[ ! -e "$MULLVAD_UNIT" || -e "$WAS_RUNNING_MARKER" ]]; then
+if [[ -e "$UPGRADE_MARKER" ]]; then
+    systemctl daemon-reload
+    if [[ -e "$WAS_RUNNING_MARKER" ]]; then
+        systemctl start krtek-daemon.service || echo "Failed to start krtek-daemon.service"
+    fi
+elif [[ ! -e "$MULLVAD_UNIT" ]]; then
     systemctl start krtek-daemon.service || echo "Failed to start krtek-daemon.service"
-else
-    echo "Mullvad VPN is installed, and only one of the two can run. To use Krtek, turn off Mullvad"
-    echo "VPN's Lockdown mode and mullvad-daemon.service, and start krtek-daemon.service."
+    # Later than the start, or the early boot unit, which is enabled as well, would run now.
+    systemctl enable "/usr/lib/systemd/system/krtek-daemon.service"
+elif ! systemctl is-enabled --quiet krtek-daemon.service; then
+    echo "Mullvad VPN is installed, and only one of the two can run, so Krtek is off. To use Krtek:"
+    echo "  mullvad lockdown-mode set off"
+    echo "  sudo systemctl disable --now mullvad-daemon"
+    echo "  sudo systemctl enable --now krtek-daemon"
 fi
-rm -f "$WAS_RUNNING_MARKER"
-systemctl enable "/usr/lib/systemd/system/krtek-early-boot-blocking.service"
+rm -f "$UPGRADE_MARKER" "$WAS_RUNNING_MARKER"
 
 # Check if the system supports a new-enough AppArmor version.
 function supported_apparmor() {
