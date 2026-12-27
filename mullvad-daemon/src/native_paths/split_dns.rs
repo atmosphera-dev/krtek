@@ -307,7 +307,7 @@ mod tests {
         }
     }
 
-    /// The DNS lines of the configuration are filled in as the app does it from the preview.
+    /// The app fills in the server from the preview. The user types the domain that it shows.
     #[tokio::test]
     async fn an_import_with_split_dns_sets_up_what_its_preview_shows() {
         use crate::settings::{SettingsPersister, file_vault::FileVault, home_import};
