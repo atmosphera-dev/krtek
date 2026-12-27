@@ -27,6 +27,11 @@ const StyledStatus = styled.div({
   minHeight: '80px',
 });
 
+// Two lines, for the same reason. Not there at all with a daemon that never has something to say.
+const StyledGuard = styled.div({
+  minHeight: '40px',
+});
+
 const StyledRules = styled.ul({
   listStyle: 'none',
 });
@@ -37,7 +42,7 @@ export function LocalRules() {
   const history = useHistory();
   const rules = useLocalRules();
   const { condition, saving, setEnabled, setSkipForExcludedApps, clearError } = rules;
-  const { errorText, conditionText, forwardingText, isUnprotected } = rules;
+  const { errorText, conditionText, forwardingText, guardText, isUnprotected } = rules;
   const [askingToEnable, setAskingToEnable] = React.useState(false);
   const addButtonRef = React.useRef<HTMLButtonElement>(null);
   // The button that had the focus is gone with its rule.
@@ -116,6 +121,11 @@ export function LocalRules() {
             {problem ?? forwardingText}
           </Note>
         </StyledStatus>
+        {guardText !== undefined && (
+          <StyledGuard role="status" data-testid="local-guard">
+            <Note $color="ink">{guardText}</Note>
+          </StyledGuard>
+        )}
       </Section>
       {rules.rules.length > 0 ? (
         <StyledRules>

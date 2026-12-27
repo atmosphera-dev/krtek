@@ -3,6 +3,7 @@ import { Page } from 'playwright';
 
 import {
   LocalForwarding,
+  LocalGuard,
   LocalRuleInactiveReason,
   LocalRuleState,
   UnprotectedReason,
@@ -359,6 +360,28 @@ test.describe('Local network sharing', () => {
     await expect(dialog()).toContainText('You can add rules now.');
     await button('Enable').click();
     await expect(toggle('Local network rules')).toBeChecked();
+  });
+
+  test('Should say when it is only best effort, and keep the buttons in place', async () => {
+    await openList();
+    const controls = page.getByTestId('page-column').locator('button');
+    const guards: Array<[LocalGuard, RegExp]> = [
+      ['best-effort', /^Best effort: this system can’t tell at once/],
+      ['several-cables', /^Best effort: with several cables/],
+      ['system', /^$/],
+      ['closed', /^$/],
+    ];
+    for (const size of [undefined, minWindowSize]) {
+      if (size) {
+        await helpers.setWindowSize(size);
+      }
+      const expected = await positions(controls);
+      for (const [localGuard, text] of guards) {
+        await helpers.changeStatus({ localGuard });
+        await expect(page.getByTestId('local-guard')).toHaveText(text);
+        expect(await positions(controls), localGuard).toEqual(expected);
+      }
+    }
   });
 
   test('Should say that ranges are not protected', async () => {

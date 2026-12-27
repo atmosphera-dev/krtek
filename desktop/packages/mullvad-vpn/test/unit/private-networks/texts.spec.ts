@@ -16,6 +16,7 @@ import {
   forwardingText,
   futureConditionsText,
   liveConditionsText,
+  localGuardText,
   pausedText,
   ruleLabel,
   ruleStateText,
@@ -207,6 +208,14 @@ describe('Local network texts', () => {
     expect(ruleStateText({ type: 'inactive', reason: 'different-wifi' })).toBe(
       'Connected to a different Wi-Fi',
     );
+  });
+
+  it('should say when leaving a network is only noticed afterwards', () => {
+    expect(localGuardText(undefined)).toBeUndefined();
+    expect(localGuardText('closed')).toBe('');
+    expect(localGuardText('system')).toBe('');
+    expect(localGuardText('best-effort')).toMatch(/^Best effort: this system/);
+    expect(localGuardText('several-cables')).toMatch(/^Best effort: with several cables/);
   });
 
   it('should say first that ranges are not protected', () => {

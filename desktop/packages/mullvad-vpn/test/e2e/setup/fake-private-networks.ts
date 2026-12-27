@@ -51,6 +51,7 @@ export class FakePrivateNetworks {
         connectedWifi: { type: 'known', wifiName },
         rules: this.policy.rules.map((rule) => ({ id: rule.id, state: this.ruleState(rule) })),
         splitDns: this.policy.splitDns.enabled ? 'active' : 'off',
+        localGuard: this.policy.enabled ? 'system' : 'closed',
       },
       support: {
         importTunnel: 'supported',

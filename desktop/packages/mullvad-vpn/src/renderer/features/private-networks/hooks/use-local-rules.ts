@@ -6,6 +6,7 @@ import { prepareRuleDeletion, prepareSwitch } from '../utils/prepared-change';
 import {
   enableRulesText,
   forwardingText,
+  localGuardText,
   problemText,
   ruleName,
   ruleNetworkText,
@@ -51,6 +52,8 @@ export function useLocalRules() {
     saving,
     errorText: problem && problemText(problem),
     forwardingText: policy && forwardingText(policy, status),
+    /** Empty when there is nothing to say. Keep its lines reserved unless it is undefined. */
+    guardText: localGuardText(status?.localGuard),
     isUnprotected: status?.unprotected !== undefined,
     enableText: enableRulesText(status),
     rules: (policy?.rules ?? []).map((rule) => ({

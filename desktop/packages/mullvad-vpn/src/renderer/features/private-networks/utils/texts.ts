@@ -5,6 +5,7 @@ import {
   CurrentNetwork,
   DeleteTunnelError,
   ImportError,
+  LocalGuard,
   LocalNetworkAccess,
   LocalNetworkStatus,
   LocalRule,
@@ -565,6 +566,31 @@ export function forwardingText(
       return messages.pgettext(
         'local-network-rules-feature',
         'Local delivery is unavailable. Change a rule or reconnect Mullvad to try again.',
+      );
+  }
+}
+
+/**
+ * What the user has to know about leaving a local network. Empty if there is nothing, and undefined
+ * if this daemon never says.
+ */
+export function localGuardText(guard?: LocalGuard): string | undefined {
+  // New wording, the same as on the command line.
+  switch (guard) {
+    case undefined:
+      return undefined;
+    case 'closed':
+    case 'system':
+      return '';
+    case 'best-effort':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Best effort: this system can’t tell at once when it is on another network',
+      );
+    case 'several-cables':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Best effort: with several cables, one that is moved is not noticed',
       );
   }
 }

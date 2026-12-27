@@ -1878,6 +1878,14 @@ msgid "Any Wi-Fi or wired network"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Bypass while connected"
 msgstr ""
 
