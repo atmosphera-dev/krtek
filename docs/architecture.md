@@ -183,15 +183,18 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   go while the blocks stay. It leads to a port of its own too, so it also works while
   another program has port 53 on every address. System DNS is then left alone, and what
   that program asks is redirected.
-- **Queries for listed names stay in the WireGuard tunnel by their mark.** Only this mark
-  has a route to their server through the tunnel, and the firewall lets nothing with it go
-  anywhere else. The server's address is not private: other programs reach it as usual,
-  unless it is in a private range.
+- **On the way through WireGuard, queries for listed names stay in the tunnel by their
+  mark.** Only this mark has a route to their server through the tunnel, and the firewall
+  lets nothing with it go anywhere else. The server's address is not private: other programs
+  reach it as usual, unless it is in a private range. Over a Local rule they go into its
+  network like everything else for the rule's range, and end with its permission.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
   that ask it get the forwarder.
 - **On a network whose DNS server is in a private range** the forwarder also runs without
-  split DNS. Home and a cafe can have the same range. Apps can't reach the cafe's router
-  then, and get no opening for it. The forwarder asks it for them, with no listed names.
+  split DNS. That needs one of the user's own ranges, blocked or sent through WireGuard:
+  home and a cafe can have the same range. Apps can't reach the cafe's router then, and get
+  no opening for it. The forwarder asks it for them, with no listed names. A server with any
+  other private address is asked as always.
 - **After a crash** the kernel removes the forwarder's link, and the service runs
   `krtek-daemon --restore-dns`, which removes the redirection and gives the system
   its own DNS servers back.
