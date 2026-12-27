@@ -19,9 +19,9 @@ systemctl disable krtek-daemon.service || true
 systemctl stop krtek-early-boot-blocking.service || true
 systemctl disable krtek-early-boot-blocking.service || true
 
-# The daemon creates its settings when it runs for the first time. Without them there is nothing to
+# The daemon creates these when it runs for the first time. Without any of them there is nothing to
 # take back.
-if [[ -d /etc/krtek ]]; then
+if [[ -d /etc/krtek || -d /var/log/krtek || -d /var/cache/krtek ]]; then
     /opt/Krtek/resources/krtek-setup reset-firewall || echo "Failed to reset firewall"
     /opt/Krtek/resources/krtek-setup remove-device || echo "Failed to remove device from account"
 fi

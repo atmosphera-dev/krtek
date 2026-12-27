@@ -250,8 +250,6 @@ function newConfig() {
         distAssets('linux/before-install.sh'),
         '--before-remove',
         distAssets('linux/before-remove.sh'),
-        '--rpm-posttrans',
-        distAssets('linux/post-transaction.sh'),
         distAssets('linux/krtek-daemon.service') + '=/usr/lib/systemd/system/krtek-daemon.service',
         distAssets('linux/krtek-early-boot-blocking.service') +
           '=/usr/lib/systemd/system/krtek-early-boot-blocking.service',

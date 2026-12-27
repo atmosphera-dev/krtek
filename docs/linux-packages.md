@@ -13,15 +13,17 @@ package:
 | Arch | They stay off, as usual there | They stay off |
 
 While they are off, nothing is changed: no firewall rule, route, DNS server or other service. Krtek and
-Mullvad VPN can't run at the same time, and only the user decides which one does. This turns Krtek on,
-and both the package and the app say so:
+Mullvad VPN can't run at the same time, and only the user decides which one does. The first two
+commands are for the case that Mullvad VPN is installed. The package and the app show them, too:
 
+    mullvad lockdown-mode set off
+    sudo systemctl disable --now mullvad-daemon
     sudo systemctl enable --now krtek-daemon
 
-It also enables `krtek-early-boot-blocking.service`.
+The last one also enables `krtek-early-boot-blocking.service`.
 
-An update restarts the daemon if it was running, and keeps whether the services are enabled. Private
-ranges stay blocked meanwhile. Only Debian and Fedora without Mullvad VPN start a daemon that was off.
+An update restarts the daemon if it was running, and otherwise leaves the services as they are. Private
+ranges stay blocked meanwhile, also when the daemon doesn't answer.
 
 Removing the package takes back Krtek's own firewall rules, routes and DNS settings, and removes the
 device from the Mullvad account, but only if the daemon has ever run. Settings and keys stay, except on
