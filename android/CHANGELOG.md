@@ -28,8 +28,12 @@ Line wrap the file at 100 chars.                                              Th
 - Import `vpn://` links that Amnezia makes for AmneziaWG and WireGuard connections.
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
+- Say when a saved AmneziaWG setup is damaged and has to be imported again, also while it is off.
 
 ### Fixed
+- Show where a ping goes also after the VPN interface was replaced. Before, it often said "Route
+  unknown" until the network changed.
+- Show that a ping to other addresses goes out directly while Mullvad is off.
 - Stop Mullvad from hanging in "Disconnecting" when another VPN app takes over while it reconnects.
 
 
