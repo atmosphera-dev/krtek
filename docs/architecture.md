@@ -182,7 +182,12 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
 - **The redirection has a table of its own** (`krtek-private-dns`), so that it can
   go while the blocks stay. It leads to a port of its own too, so it also works while
   another program has port 53 on every address. System DNS is then left alone, and what
-  that program asks is redirected.
+  that program asks is redirected. That depends on knowing the servers of every network, and
+  those of a new one are known a moment later. So plain DNS leaves only from addresses in
+  networks whose servers have been read, and through tunnels. All else goes to the forwarder,
+  for about a second after a change, and the status says "Changing" then. None of this applies
+  while the system asks a DNS server of the user's own on this machine: its questions to other
+  servers are left alone, or they would come back to it.
 - **On the way through WireGuard, queries for listed names stay in the tunnel by their
   mark.** Only this mark has a route to their server through the tunnel, and the firewall
   lets nothing with it go anywhere else. The server's address is not private: other programs

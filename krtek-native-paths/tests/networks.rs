@@ -104,6 +104,39 @@ fn a_cable_is_noticed_with_its_address_and_routes() {
     });
 }
 
+/// Until then its DNS servers may be others than those that are known.
+#[test]
+#[ignore = "needs root"]
+fn a_network_settles_a_moment_after_its_last_change() {
+    in_namespace(async |mut networks| {
+        let lan = plug_in("lan", "192.168.1.100", "192.168.1.1", 100);
+        let has = |networks: &Networks, address: &str| {
+            let outlets = networks.settled_outlets();
+            outlets.iter().any(|outlet| {
+                outlet.interface == lan && outlet.source == Some(address.parse().unwrap())
+            })
+        };
+        let is_unsettled = |networks: &Networks| networks.unsettled == [lan];
+        let is_settled = |networks: &Networks| networks.unsettled.is_empty();
+        let found = until(&mut networks, "the cable", is_unsettled).await;
+        assert!(!has(&found, "192.168.1.100"));
+        let found = until(&mut networks, "settled", is_settled).await;
+        assert!(has(&found, "192.168.1.100"));
+
+        sh("ip addr add 192.168.1.101/24 dev lan");
+        until(&mut networks, "another address", is_unsettled).await;
+        let found = until(&mut networks, "settled again", is_settled).await;
+        assert!(has(&found, "192.168.1.101"));
+
+        // As a DNS manager does it. The kernel has nothing to tell.
+        let file = "/etc/resolv.conf.krtek-test";
+        sh(&format!("touch {file}"));
+        until(&mut networks, "a file", is_unsettled).await;
+        sh(&format!("rm {file}"));
+        until(&mut networks, "settled at last", is_settled).await;
+    });
+}
+
 #[test]
 #[ignore = "needs root"]
 fn the_better_cable_is_selected_and_a_tunnel_never() {
@@ -232,12 +265,26 @@ fn what_changes_nothing_is_not_reported() {
         {
             change.unwrap();
         }
-        sh(
-            "ip link add br0 type bridge; ip link set br0 up; ip addr add 172.17.0.1/16 dev br0
-            ip link add c1 type veth peer name c2; ip link set c1 master br0; ip link set c1 up
-            ip link set lan alias something",
-        );
+        let before = networks.borrow().clone().unwrap();
+        sh("ip link set lan alias something");
         let change = tokio::time::timeout(Duration::from_secs(1), networks.changed());
         assert!(change.await.is_err(), "{:?}", networks.borrow());
+
+        // Containers are no networks, only somewhere else to go.
+        sh(
+            "ip link add br0 type bridge; ip link set br0 up; ip addr add 172.17.0.1/16 dev br0
+            ip link add c1 type veth peer name c2; ip link set c1 master br0; ip link set c1 up",
+        );
+        let bridge = number_of("br0");
+        let has_bridge = |networks: &Networks| {
+            let mut others = networks.other_outlets.iter();
+            others.any(|outlet| outlet.interface == bridge)
+        };
+        let found = until(&mut networks, "the bridge", has_bridge).await;
+        let found = Networks {
+            other_outlets: before.other_outlets.clone(),
+            ..found
+        };
+        assert_eq!(found, before);
     });
 }

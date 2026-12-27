@@ -86,11 +86,13 @@ pub fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
     })
 }
 
-/// Which servers no app reaches any more, while the forwarder asks those of `asks`.
+/// Which servers no app reaches any more, while the forwarder asks those of `asks`. While Krtek is not
+/// the system's DNS server, that depends on knowing them all, so there are none where they are not.
 pub fn dns_redirect(
     asks: &DnsPlan,
     mullvad: Option<&MullvadConnection>,
     networks: &Networks,
+    is_system_dns: bool,
 ) -> DnsRedirect {
     let of_networks = networks
         .list
@@ -118,6 +120,10 @@ pub fn dns_redirect(
             .filter(|listed| matches!(listed.way, Way::WireGuard(_)))
             .map(|listed| listed.server),
         networks: networks.list.iter().map(|one| one.interface).collect(),
+        only_over: match is_system_dns || asks_here {
+            true => None,
+            false => Some(networks.settled_outlets()),
+        },
     }
 }
 
@@ -341,7 +347,7 @@ mod tests {
             let system = system_plan(1, &plan, Some(&home_link(false)), None, &mullvad, None);
             assert_eq!(path_to(&system, ip(server)), path);
             let asks = dns_plan(&plan, &system, None, &two_networks());
-            let redirect = dns_redirect(&asks, None, &two_networks());
+            let redirect = dns_redirect(&asks, None, &two_networks(), true);
             assert_eq!(redirect.tunnel_server, Some(ip(server)));
             assert!(!redirect.advertised.contains(&ip(server)));
 
@@ -349,7 +355,7 @@ mod tests {
             assert_eq!(path_to(&system, ip(server)), path.map(|_| Path::Blocked));
             let asks = dns_plan(&plan, &system, None, &two_networks());
             assert_eq!(
-                dns_redirect(&asks, None, &two_networks()).tunnel_server,
+                dns_redirect(&asks, None, &two_networks(), true).tunnel_server,
                 None
             );
         }
@@ -399,7 +405,7 @@ mod tests {
             let mullvad = Mullvad::default();
             let system = system_plan(1, &plan, Some(&link), Some(&networks), &mullvad, None);
             let asks = dns_plan(&plan, &system, None, &networks);
-            let redirect = dns_redirect(&asks, None, &networks);
+            let redirect = dns_redirect(&asks, None, &networks, true);
             let way = asks.listed_server.map(|upstream| upstream.way);
             // Only for the tunnel, which would not be asked otherwise.
             let in_tunnel = matches!(way, Some(Way::WireGuard(_)));
@@ -426,6 +432,21 @@ mod tests {
         let turned_off = |policy: &mut LocalNetworkAccess| policy.enabled = false;
         assert_eq!(asked(Local, b"home", turned_off), None);
         assert_eq!(asked(Automatic, b"home", turned_off), tunnel);
+    }
+
+    #[test]
+    fn questions_are_limited_to_known_networks_only_while_krtek_is_not_the_systems_server() {
+        let mut case = Case::new();
+        let only_over = |case: &Case, is_system_dns| {
+            let asks = case.asks(OtherDns::System);
+            dns_redirect(&asks, None, &case.networks, is_system_dns).only_over
+        };
+        let settled = case.networks.settled_outlets();
+        assert_eq!(only_over(&case, false), Some(settled));
+        assert_eq!(only_over(&case, true), None);
+        // Its own questions would come back to it.
+        case.networks.own_dns_servers = vec![ip("127.0.0.1")];
+        assert_eq!(only_over(&case, false), None);
     }
 
     /// The network that this machine is on has a range that is also at home.
@@ -468,12 +489,12 @@ mod tests {
         case.networks.own_dns_servers = vec![ip("127.0.0.1")];
         let asks = case.asks(OtherDns::System);
         assert!(asks.other_servers == [via("127.0.0.1", tunnel("lo"))]);
-        let redirect = dns_redirect(&asks, None, &case.networks);
+        let redirect = dns_redirect(&asks, None, &case.networks, true);
         assert_eq!(redirect.advertised, [ip("127.0.0.1")]);
         assert!(redirect.direct.is_empty());
 
         let asks = case.asks(OtherDns::Nowhere);
-        let redirect = dns_redirect(&asks, None, &case.networks);
+        let redirect = dns_redirect(&asks, None, &case.networks, true);
         assert_eq!(redirect.advertised.len(), 3, "nobody is asked");
     }
 
@@ -505,7 +526,7 @@ mod tests {
         case.mullvad = Some(connection(&[GATEWAY], &[]));
         let redirect = |other| {
             let asks = case.asks(other);
-            dns_redirect(&asks, case.mullvad.as_ref(), &case.networks)
+            dns_redirect(&asks, case.mullvad.as_ref(), &case.networks, true)
         };
         let expected = [GATEWAY, "172.16.9.1", "192.168.7.1"].map(ip);
         let connected = redirect(OtherDns::Mullvad);

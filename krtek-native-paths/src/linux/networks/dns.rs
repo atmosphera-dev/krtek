@@ -1,27 +1,87 @@
 //! The DNS servers that each network advertises. Other programs are asked for them, which may take
 //! long, so nothing else waits for that.
 
-use crate::{names::DNS_ADDRESS, networks::Networks};
-use std::{future::pending, net::IpAddr};
+use crate::{
+    names::DNS_ADDRESS,
+    networks::{InterfaceIndex, Network, Networks},
+};
+use std::{collections::BTreeMap, future::pending, net::IpAddr, time::Duration};
 use talpid_dns::{DnsServersInUse, dns_servers_in_use};
-use tokio::task::JoinHandle;
+use tokio::{task::JoinHandle, time::Instant};
+
+/// The servers of a network are often set a moment after its addresses. What was read later than
+/// this after the last change counts.
+const SETTLING: Duration = Duration::from_secs(1);
+/// If the program that knows them does not answer, nobody waits longer.
+const LONGEST_SETTLING: Duration = Duration::from_secs(5);
+/// When to read them after a change, so that new ones are known soon. The last one settles it.
+const READINGS: [Duration; 4] = [
+    Duration::from_millis(100),
+    Duration::from_millis(250),
+    Duration::from_millis(500),
+    SETTLING,
+];
 
 #[derive(Default)]
 pub struct DnsServers {
     known: DnsServersInUse,
-    reading: Option<JoinHandle<DnsServersInUse>>,
+    reading: Option<Reading>,
     /// Asked for while another reading was going on.
-    again: Option<Vec<u32>>,
+    again: bool,
+    interfaces: Vec<u32>,
+    /// The networks that may have other servers by now, and when they changed last.
+    unsettled: BTreeMap<InterfaceIndex, Instant>,
+}
+
+struct Reading {
+    since: Instant,
+    servers: JoinHandle<DnsServersInUse>,
 }
 
 impl DnsServers {
-    pub fn start_reading(&mut self, networks: &Networks) {
-        let interfaces = networks.list.iter().map(|network| network.interface.0);
-        let interfaces = interfaces.collect();
-        match self.reading {
-            Some(_) => self.again = Some(interfaces),
-            None => self.reading = Some(start(interfaces)),
+    /// To be called with every new look at the networks. `before` is the last one.
+    pub fn follow(&mut self, before: Option<&Networks>, networks: &Networks, now: Instant) {
+        let is_same = |network: &Network| {
+            let before = before.and_then(|before| before.get(network.interface));
+            before.is_some_and(|before| is_same_connection(before, network))
+        };
+        self.interfaces = networks.list.iter().map(|one| one.interface.0).collect();
+        let is_there = |interface: &InterfaceIndex| networks.get(*interface).is_some();
+        self.unsettled.retain(|interface, _| is_there(interface));
+        for network in networks.list.iter().filter(|network| !is_same(network)) {
+            self.unsettled.insert(network.interface, now);
         }
+    }
+
+    /// Somebody has set other servers, and it is not known for which network.
+    pub fn were_set(&mut self, now: Instant) {
+        let interfaces = self.interfaces.iter().copied().map(InterfaceIndex);
+        self.unsettled = interfaces.map(|interface| (interface, now)).collect();
+    }
+
+    pub fn start_reading(&mut self) {
+        match self.reading {
+            Some(_) => self.again = true,
+            None => self.reading = Some(start(self.interfaces.clone())),
+        }
+    }
+
+    /// When to call [`Self::start_reading`] again, or [`Self::give_up_waiting`].
+    pub fn next_reading(&self, now: Instant) -> Option<Instant> {
+        let last = *self.unsettled.values().max()?;
+        let mut readings = READINGS.iter().map(|pause| last + *pause);
+        Some(match self.reading {
+            Some(_) => self.unsettled.values().min().copied()? + LONGEST_SETTLING,
+            None => readings.find(|at| *at > now).unwrap_or(now),
+        })
+    }
+
+    /// Returns whether a network counts as settled now, although nobody has answered.
+    pub fn give_up_waiting(&mut self, now: Instant) -> bool {
+        let before = self.unsettled.len();
+        self.unsettled
+            .retain(|_, changed| now < *changed + LONGEST_SETTLING);
+        self.unsettled.len() < before
     }
 
     /// Ends when a reading is done. Can be dropped and called again.
@@ -30,10 +90,16 @@ impl DnsServers {
             return pending().await;
         };
         // It only fails when the runtime is shutting down.
-        if let Ok(servers) = reading.await {
+        if let Ok(servers) = (&mut reading.servers).await {
             self.known = servers;
+            let since = reading.since;
+            self.unsettled
+                .retain(|_, changed| since < *changed + SETTLING);
         }
-        self.reading = self.again.take().map(start);
+        self.reading = None;
+        if std::mem::take(&mut self.again) {
+            self.start_reading();
+        }
     }
 
     /// Those of no known interface are the ones of the selected network, unless they are on this
@@ -42,6 +108,7 @@ impl DnsServers {
         let of_interfaces = self.known.of_interfaces.iter().map(|(_, server)| server);
         let all = of_interfaces.chain(&self.known.of_system);
         networks.own_dns_servers = each_once(all.filter(|server| is_own(**server)));
+        networks.unsettled = self.unsettled.keys().copied().collect();
         let selected = networks.selected;
         for network in &mut networks.list {
             let own = self.known.of_interfaces.iter();
@@ -64,8 +131,20 @@ fn each_once<'a>(servers: impl Iterator<Item = &'a IpAddr>) -> Vec<IpAddr> {
     })
 }
 
-fn start(interfaces: Vec<u32>) -> JoinHandle<DnsServersInUse> {
-    tokio::task::spawn_blocking(move || dns_servers_in_use(&interfaces))
+/// Whether nothing has changed that could bring other servers along.
+fn is_same_connection(before: &Network, now: &Network) -> bool {
+    before.addresses == now.addresses
+        && before.routes == now.routes
+        && before.wifi == now.wifi
+        && before.wifi_below == now.wifi_below
+        && before.carrier_losses == now.carrier_losses
+}
+
+fn start(interfaces: Vec<u32>) -> Reading {
+    Reading {
+        since: Instant::now(),
+        servers: tokio::task::spawn_blocking(move || dns_servers_in_use(&interfaces)),
+    }
 }
 
 /// Another server on this machine than Krtek's forwarder.
@@ -124,6 +203,67 @@ mod tests {
         let selected = Some(InterfaceIndex(3));
         assert_eq!(found(selected), [vec![one, system], vec![other], vec![]]);
         assert_eq!(found(None), [vec![one], vec![other], vec![]]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_changed_network_settles_with_a_reading_from_a_moment_later() {
+        let mut servers = DnsServers::default();
+        let one = |losses| {
+            let mut one = network(3);
+            one.carrier_losses = Some(losses);
+            Networks {
+                list: vec![one, network(4)],
+                ..Networks::default()
+            }
+        };
+        let unsettled = |servers: &DnsServers| {
+            let mut networks = one(1);
+            servers.add_to(&mut networks);
+            networks.unsettled
+        };
+        let read = async |servers: &mut DnsServers| {
+            let found = tokio::spawn(async { DnsServersInUse::default() });
+            let since = Instant::now();
+            servers.reading = Some(Reading {
+                since,
+                servers: found,
+            });
+            servers.read().await;
+        };
+        let [first, second] = [3, 4].map(InterfaceIndex);
+        let start = Instant::now();
+        servers.follow(None, &one(1), start);
+        assert_eq!(unsettled(&servers), [first, second]);
+        // Read again and again until then, and not after that.
+        for pause in READINGS {
+            read(&mut servers).await;
+            assert_eq!(unsettled(&servers), [first, second]);
+            let next = servers.next_reading(Instant::now()).unwrap();
+            assert_eq!(next, start + pause);
+            tokio::time::sleep_until(next).await;
+        }
+        read(&mut servers).await;
+        assert!(unsettled(&servers).is_empty());
+        assert_eq!(servers.next_reading(Instant::now()), None);
+
+        // Another cable in the same socket.
+        servers.follow(Some(&one(1)), &one(1), Instant::now());
+        assert!(unsettled(&servers).is_empty());
+        servers.follow(Some(&one(1)), &one(2), Instant::now());
+        assert_eq!(unsettled(&servers), [first]);
+        servers.were_set(Instant::now());
+        assert_eq!(unsettled(&servers), [first, second]);
+
+        // Nobody answers.
+        servers.reading = Some(Reading {
+            since: Instant::now(),
+            servers: tokio::spawn(pending()),
+        });
+        let end = servers.next_reading(Instant::now()).unwrap();
+        assert!(!servers.give_up_waiting(Instant::now()));
+        tokio::time::sleep_until(end).await;
+        assert!(servers.give_up_waiting(Instant::now()));
+        assert!(unsettled(&servers).is_empty());
     }
 
     #[test]

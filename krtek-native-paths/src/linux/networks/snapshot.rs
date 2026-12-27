@@ -6,7 +6,7 @@ use super::super::{
     wifi::{WifiInterfaces, WifiUse},
 };
 use crate::networks::{
-    InterfaceIndex, Network, Networks, Route, RouteKind, Transport, WifiConnection,
+    InterfaceIndex, Network, Networks, Outlet, Route, RouteKind, Transport, WifiConnection,
 };
 use ipnetwork::IpNetwork;
 use netlink_packet_route::{
@@ -71,13 +71,43 @@ impl Listed {
         };
         let hidden: Vec<_> = hidden.filter(|hidden| !is_listed(hidden)).collect();
         let selected = selected(&list, &hidden, &routes);
+        let other_outlets = self
+            .links
+            .iter()
+            .flat_map(|link| match is_listed(&InterfaceIndex(link.header.index)) {
+                true => vec![],
+                false => self.other_outlets(link, wifi),
+            })
+            .collect();
         Networks {
+            other_outlets,
             list,
             selected,
             // Read elsewhere.
             own_dns_servers: vec![],
+            unsettled: vec![],
             with_counts: false,
         }
+    }
+
+    /// Those of a link that leads into no network now.
+    fn other_outlets(&self, link: &LinkMessage, wifi: &WifiInterfaces) -> Vec<Outlet> {
+        let interface = InterfaceIndex(link.header.index);
+        let mut ports = self.links.iter();
+        let mut leads_into_a_network =
+            |port: &LinkMessage| is_port_of(port, interface.0) && can_be_network(port, wifi);
+        if link.header.flags.contains(LinkFlags::Loopback) || can_be_network(link, wifi) {
+            return vec![];
+        }
+        // As soon as this one has a default route, it is one. It has a new address then.
+        if kind(link) == Some(&InfoKind::Bridge) && ports.any(&mut leads_into_a_network) {
+            let addresses = self.addresses.iter();
+            let of_link = addresses.filter(|address| address.header.index == interface.0);
+            let sources = of_link.filter_map(usable_address).map(|own| Some(own.ip()));
+            return sources.map(|source| Outlet { interface, source }).collect();
+        }
+        let source = None;
+        vec![Outlet { interface, source }]
     }
 
     /// Whether this machine is on its network through a bridge, as is usual with virtual machines.
@@ -115,13 +145,34 @@ fn is_connected(link: &LinkMessage) -> bool {
     link.header.flags.contains(up)
 }
 
-/// Connected, and not made for a tunnel, a container or a virtual machine.
-fn is_cable(link: &LinkMessage) -> bool {
+/// Not made for a tunnel, a container or a virtual machine.
+fn is_socket(link: &LinkMessage) -> bool {
     let is_wire = matches!(
         kind(link),
         None | Some(InfoKind::Vlan | InfoKind::Bond | InfoKind::Team)
     );
-    is_connected(link) && link.header.link_layer_type == LinkLayerType::Ether && is_wire
+    link.header.link_layer_type == LinkLayerType::Ether && is_wire
+}
+
+fn is_cable(link: &LinkMessage) -> bool {
+    is_connected(link) && is_socket(link)
+}
+
+/// A tunnel always says of what kind it is.
+fn is_modem(link: &LinkMessage) -> bool {
+    matches!(
+        (link.header.link_layer_type, kind(link)),
+        (_, Some(InfoKind::Wwan)) | (LinkLayerType::Rawip | LinkLayerType::None, None)
+    )
+}
+
+/// Whether a link leads into a network as soon as it is connected.
+fn can_be_network(link: &LinkMessage, wifi: &WifiInterfaces) -> bool {
+    match wifi.get(&InterfaceIndex(link.header.index)) {
+        Some(WifiUse::Client(_)) => true,
+        Some(WifiUse::Other) => false,
+        None => is_socket(link) || is_modem(link),
+    }
 }
 
 fn is_port_of(link: &LinkMessage, bridge: u32) -> bool {
@@ -213,12 +264,9 @@ fn transport(
         Some(WifiUse::Other) => return None,
         None => (),
     }
-    match (link.header.link_layer_type, kind(link)) {
+    match link {
         _ if is_cable(link) => Some((Transport::Cable, None)),
-        // Mobile modems. A tunnel always says of what kind it is.
-        (_, Some(InfoKind::Wwan)) | (LinkLayerType::Rawip | LinkLayerType::None, None) => {
-            Some((Transport::Other, None))
-        }
+        _ if is_modem(link) => Some((Transport::Other, None)),
         // Bridges, tunnels, and links of containers and virtual machines.
         _ => None,
     }
@@ -862,6 +910,50 @@ mod tests {
         other.attributes.push(LinkAttribute::Controller(7));
         let bridge = link(8, Some(InfoKind::Bridge));
         nothing(networks(vec![bridge, other], default()));
+    }
+
+    #[test]
+    fn only_what_can_not_become_a_network_is_another_outlet() {
+        let mut unplugged = link(4, None);
+        unplugged.header.flags = LinkFlags::empty();
+        let port = |index, kind, bridge| {
+            let mut port = link(index, kind);
+            port.attributes.push(LinkAttribute::Controller(bridge));
+            port
+        };
+        let listed = Listed {
+            links: vec![
+                link(3, None),
+                unplugged,
+                link(5, Some(InfoKind::Wireguard)),
+                link(6, Some(InfoKind::Bridge)),
+                port(7, Some(InfoKind::Veth), 6),
+                link(8, Some(InfoKind::Bridge)),
+                port(9, None, 8),
+            ],
+            addresses: vec![
+                address(3, "192.168.1.5/24", AddressFlags::Permanent),
+                address(8, "192.168.2.5/24", AddressFlags::Permanent),
+            ],
+            routes: vec![],
+        };
+        let mut networks = listed.networks(&WifiInterfaces::new());
+        let outlet = |interface, source: Option<&str>| Outlet {
+            interface: InterfaceIndex(interface),
+            source: source.map(|source| source.parse().unwrap()),
+        };
+        let bridge = outlet(8, Some("192.168.2.5"));
+        let others = [outlet(5, None), outlet(6, None), outlet(7, None), bridge];
+        assert_eq!(networks.other_outlets, others);
+        networks.unsettled = vec![InterfaceIndex(3)];
+        assert_eq!(networks.settled_outlets(), others);
+
+        // With a default route the bridge is a network, and comes with those.
+        let routes = vec![route(8, "0.0.0.0/0", Some("192.168.2.1"), 100)];
+        let networks = Listed { routes, ..listed }.networks(&WifiInterfaces::new());
+        assert_eq!(networks.other_outlets, others[..3]);
+        assert_eq!(networks.settled_outlets().last(), Some(&others[2]));
+        assert!(networks.settled_outlets().contains(&bridge));
     }
 
     #[test]

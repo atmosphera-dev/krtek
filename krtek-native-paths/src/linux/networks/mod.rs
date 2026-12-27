@@ -1,6 +1,7 @@
 //! Which networks exist, read from the kernel whenever something changes.
 
 mod dns;
+mod dns_files;
 mod snapshot;
 
 use super::{
@@ -11,6 +12,7 @@ use super::{
 };
 use crate::networks::{Confirmed, Network, Networks, Transport};
 use dns::DnsServers;
+use dns_files::DnsFiles;
 use netlink_packet_core::NLM_F_DUMP;
 use netlink_packet_route::{
     RouteNetlinkMessage, address::AddressMessage, link::LinkMessage, route::RouteMessage,
@@ -35,8 +37,7 @@ const PAUSE: Duration = Duration::from_millis(50);
 const FIRST_WIFI_PAUSE: Duration = Duration::from_millis(100);
 /// After the networks could not be read.
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
-/// After a change. The DNS servers of a network are often set a moment after its addresses, and
-/// that is not reported.
+/// After a change, because its messages do not come all at once.
 const SETTLED: Duration = Duration::from_secs(1);
 /// How often to start over in one look, when something changes during it.
 const ATTEMPTS: u32 = 10;
@@ -55,6 +56,7 @@ pub fn watch_networks(guard: &Guard) -> Result<watch::Receiver<Option<Networks>>
         changes: Changes::new().map_err(Error::Watch)?,
         networks: watch::Sender::default(),
         dns: DnsServers::default(),
+        dns_files: DnsFiles::new().map_err(Error::Watch)?,
     };
     let networks = watcher.networks.subscribe();
     tokio::spawn(watcher.run());
@@ -77,6 +79,7 @@ struct Watcher {
     changes: Changes,
     networks: watch::Sender<Option<Networks>>,
     dns: DnsServers,
+    dns_files: DnsFiles,
 }
 
 impl Watcher {
@@ -86,6 +89,9 @@ impl Watcher {
         let mut has_changed = true;
         let mut is_failing = false;
         loop {
+            let next_reading = self.dns.next_reading(Instant::now());
+            // Until something changes.
+            let next_reading = next_reading.unwrap_or(next_look + CHECK_INTERVAL);
             tokio::select! {
                 () = self.networks.closed() => return,
                 () = self.changes.changed() => {
@@ -101,6 +107,20 @@ impl Watcher {
                 }
                 () = self.dns.read() => {
                     self.publish_dns();
+                    continue;
+                }
+                () = self.dns_files.changed() => {
+                    self.dns.were_set(Instant::now());
+                    self.dns.start_reading();
+                    self.publish_dns();
+                    continue;
+                }
+                () = sleep_until(next_reading) => {
+                    if self.dns.give_up_waiting(Instant::now()) {
+                        self.publish_dns();
+                    } else {
+                        self.dns.start_reading();
+                    }
                     continue;
                 }
                 () = sleep_until(next_look) => (),
@@ -128,9 +148,12 @@ impl Watcher {
             next_look = Instant::now() + pause;
             let mut networks = networks.ok();
             if let Some(networks) = &mut networks {
+                self.dns_files.follow();
+                let before = self.networks.borrow();
+                self.dns.follow(before.as_ref(), networks, Instant::now());
                 // Those from before, until the new ones are known.
                 self.dns.add_to(networks);
-                self.dns.start_reading(networks);
+                self.dns.start_reading();
             }
             self.publish(networks);
             match self.changes.follow_wifi(family) {

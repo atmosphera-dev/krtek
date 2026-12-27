@@ -44,6 +44,11 @@ pub struct State {
 }
 
 impl State {
+    /// Krtek is the system's DNS server.
+    pub fn is_active(&self) -> bool {
+        self.is_active
+    }
+
     pub fn is_redirecting(&self) -> bool {
         self.redirection.is_some()
     }
@@ -79,9 +84,14 @@ impl State {
 
     /// Of split DNS, which may be off while the forwarder is there for another reason. Then only
     /// what keeps names from being answered is of interest.
-    pub fn reported(&self, is_split: bool) -> SplitDnsState {
+    ///
+    /// `is_held_back`: a network has just changed, and its servers are still to be redirected.
+    pub fn reported(&self, is_split: bool, is_held_back: bool) -> SplitDnsState {
         match (&self.problem, is_split, self.is_active) {
             (Some((SplitDnsState::PortInUse, _)), false, _) => SplitDnsState::Off,
+            (Some((SplitDnsState::PortInUse, _)), true, _) if is_held_back => {
+                SplitDnsState::Changing
+            }
             (Some((state, _)), _, _) => *state,
             (None, false, _) if self.is_active == self.is_wanted => SplitDnsState::Off,
             (None, true, true) => SplitDnsState::Active,
@@ -164,7 +174,15 @@ impl Shared {
         } else if self.lock().dns.is_redirecting() {
             self.turn_dns_off(forwarder).await?;
         }
-        self.lock().dns.is_active = is_wanted;
+        let is_held_back = {
+            let mut state = self.lock();
+            state.dns.is_active = is_wanted;
+            // It does not depend on the networks' servers any more.
+            self.restrict_to_state(&mut state)
+        };
+        if is_held_back {
+            self.settle().await.map_err(Problem::Redirection)?;
+        }
         self.report_dns(None);
         Ok(())
     }
@@ -307,7 +325,7 @@ mod tests {
         state.want(true);
         assert!(state.is_redirecting());
         assert!(state.has_news() && !state.has_news(), "it is told once");
-        assert_eq!(state.reported(true), SplitDnsState::Changing);
+        assert_eq!(state.reported(true, false), SplitDnsState::Changing);
 
         // One that runs stays, and it is turned off in its own order.
         let plans = watch::Sender::default();
@@ -333,7 +351,10 @@ mod tests {
             (false, true, SplitDnsState::Changing, SplitDnsState::Active),
         ] {
             (state.is_wanted, state.is_active) = (is_wanted, is_active);
-            assert_eq!([state.reported(false), state.reported(true)], [off, on]);
+            assert_eq!(
+                [state.reported(false, false), state.reported(true, false)],
+                [off, on]
+            );
         }
         // Names are answered all the same. After any other problem they are not.
         for (problem, off) in [
@@ -342,8 +363,16 @@ mod tests {
         ] {
             state.problem = Some((problem, String::new()));
             assert_eq!(
-                [state.reported(false), state.reported(true)],
+                [state.reported(false, false), state.reported(true, false)],
                 [off, problem]
+            );
+            let held_back = match problem {
+                SplitDnsState::PortInUse => SplitDnsState::Changing,
+                problem => problem,
+            };
+            assert_eq!(
+                [state.reported(false, true), state.reported(true, true)],
+                [off, held_back]
             );
         }
     }

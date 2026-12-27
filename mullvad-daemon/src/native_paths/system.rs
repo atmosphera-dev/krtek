@@ -165,7 +165,13 @@ impl State {
         let is_hidden = !self.stopped && hides_dns_of_network(&next, &self.networks);
         self.dns.want(self.wants_split_dns() || is_hidden);
         if self.dns.is_redirecting() {
-            next.dns = Some(dns_redirect(&asks, connection, &self.networks));
+            let is_system_dns = self.dns.is_active();
+            next.dns = Some(dns_redirect(
+                &asks,
+                connection,
+                &self.networks,
+                is_system_dns,
+            ));
         }
         // It stops asking a server before the way there is closed, and may ask one too early.
         self.dns.set_plan(asks);
@@ -274,7 +280,10 @@ impl LinuxPaths {
 
     pub fn split_dns_state(&self) -> SplitDnsState {
         let state = self.shared.lock();
-        state.dns.reported(state.wants_split_dns())
+        let redirect = state.system.dns.as_ref();
+        let is_held_back = redirect.is_some_and(|dns| dns.only_over.is_some())
+            && !state.networks.unsettled.is_empty();
+        state.dns.reported(state.wants_split_dns(), is_held_back)
     }
 
     pub fn observe_phase(&self, phase: TunnelPhase) {
