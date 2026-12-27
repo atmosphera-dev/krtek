@@ -263,14 +263,17 @@ mod tests {
         }
     }
 
+    #[derive(Debug, thiserror::Error)]
+    #[error("Something else failed")]
+    struct Because(#[source] network_manager::Error);
+
     #[test]
     fn a_manager_that_does_not_answer_is_not_one_that_is_not_there() {
         let on_the_bus = |name| dbus::Error::new_custom(name, "from a test");
         let error = |name| network_manager::Error::Dbus(on_the_bus(name));
         for name in NO_ANSWER {
             assert!(is_silent(&error(name)), "{name}");
-            let resolved = systemd_resolved::Error::NoSystemdResolved(on_the_bus(name));
-            assert!(is_silent(&resolved), "{name}");
+            assert!(is_silent(&Because(error(name))), "{name}");
         }
         for name in [
             "org.freedesktop.DBus.Error.ServiceUnknown",
