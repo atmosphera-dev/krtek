@@ -496,7 +496,8 @@ async fn cancel_and_invalid_routes_do_not_write_confirm_does_and_keeps_allowed_i
 #[cfg(target_os = "linux")]
 mod amnezia_templates {
     use super::*;
-    use crate::settings::home_tunnel::runtime_parts;
+    use crate::settings::home_tunnel::{into_runtime, runtime_parts};
+    use mullvad_types::settings::local_network_access::home_tunnel::HomeAmnezia;
     use talpid_types::net::amnezia::{
         AmneziaConfig, HeaderProtectionKey, Headers, Junk, Padding, SignaturePacket, Timers,
     };
@@ -705,6 +706,37 @@ mod amnezia_templates {
             // Default routes are still chosen in the review, never imported.
             assert_eq!(tunnel.peer_allowed_ips.len(), 2);
             assert!(tunnel.routed_prefixes.is_empty());
+        }
+    }
+
+    /// Without its disguise, a tunnel must not start.
+    #[tokio::test]
+    async fn an_imported_tunnel_has_its_disguise_or_none_starts() {
+        for (version, wire, _, header_protection) in versions() {
+            let (tunnel, credentials) = imported_and_reloaded(&wire).await;
+            let keys = || Credentials::decode(credentials.as_bytes()).unwrap();
+            let config = into_runtime(keys(), tunnel.clone()).ok().unwrap();
+            assert!(config.amnezia.is_some(), "{version}");
+
+            let with = |amnezia| HomeTunnel {
+                amnezia,
+                ..tunnel.clone()
+            };
+            let settings = tunnel.amnezia.clone().unwrap();
+            let lost = with(None);
+            let damaged = with(Some(HomeAmnezia {
+                parameters: "Later = 1\n".into(),
+                ..settings.clone()
+            }));
+            let other_key = with(Some(HomeAmnezia {
+                header_protection: !header_protection,
+                ..settings
+            }));
+            for broken in [lost, damaged, other_key] {
+                assert!(into_runtime(keys(), broken).is_err(), "{version}");
+            }
+            let plain_keys = Credentials::new(&[1; 32], None);
+            assert!(into_runtime(plain_keys, tunnel).is_err(), "{version}");
         }
     }
 

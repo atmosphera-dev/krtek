@@ -759,10 +759,14 @@ mod tests {
         },
         settings::file_vault::FileVault,
     };
+    use krtek_private_paths::Credentials;
     use mullvad_types::{
-        settings::local_network_access::home_tunnel::{HomeConditionMode, HomeConditions},
+        settings::local_network_access::home_tunnel::{
+            HomeAmnezia, HomeConditionMode, HomeConditions,
+        },
         states::TargetState,
     };
+    use talpid_types::net::wireguard::PrivateKey;
 
     #[test]
     fn the_status_says_why_only_krtek_guards_a_local_network() {
@@ -973,6 +977,93 @@ mod tests {
                 paths.shutdown().await.unwrap();
                 changes.await.unwrap();
                 assert_eq!(left(), "");
+            }
+        });
+    }
+
+    /// The server of [`home_policy`], in a network of its own behind a cable.
+    fn server() -> tokio::net::UdpSocket {
+        let name = "krtek-test-server";
+        sh(&format!(
+            "ip netns add {name}
+             ip link add cable type veth peer name far netns {name}
+             ip addr add 198.51.100.1/24 dev cable; ip link set cable up
+             ip -n {name} addr add 198.51.100.22/24 dev far; ip -n {name} link set far up"
+        ));
+        let bind = move || {
+            let namespace = std::fs::File::open(format!("/run/netns/{name}")).unwrap();
+            nix::sched::setns(namespace, nix::sched::CloneFlags::CLONE_NEWNET).unwrap();
+            std::net::UdpSocket::bind("198.51.100.22:51820").unwrap()
+        };
+        let socket = std::thread::spawn(bind).join().unwrap();
+        // The socket keeps it.
+        sh(&format!("ip netns del {name}"));
+        socket.set_nonblocking(true).unwrap();
+        tokio::net::UdpSocket::from_std(socket).unwrap()
+    }
+
+    /// Everything from the saved tunnel and its keys to what the server receives.
+    #[test]
+    #[ignore = "needs root in a disposable machine"]
+    fn an_amneziawg_tunnel_reaches_the_server_in_disguise_or_not_at_all() {
+        let is_plain = |sent: &[u8]| sent.len() == 148 && sent.starts_with(&[1, 0, 0, 0]);
+        let text = "Jc = 3\nJmin = 40\nJmax = 70\nS1 = 15\nH1 = 1000001\n";
+        let settings = Some(HomeAmnezia {
+            parameters: text.into(),
+            header_protection: false,
+        });
+        let key = [7; 32];
+        let disguised = || Credentials::for_amnezia(&key, None, None);
+        let plain = || Credentials::new(&key, None);
+        let patience = Duration::from_secs(10);
+        in_namespace(async || {
+            let server = server();
+            for (amnezia, keys, datagrams) in [
+                (settings.clone(), disguised(), 4),
+                // It lost its settings, or its keys.
+                (None, disguised(), 0),
+                (settings, plain(), 0),
+                (None, plain(), 1),
+            ] {
+                let is_amnezia = amnezia.is_some();
+                let directory = std::env::temp_dir().join(format!("awg-{}", uuid::Uuid::new_v4()));
+                std::fs::create_dir(&directory).unwrap();
+                let vault = Arc::new(FileVault::new(&directory));
+                let mut saved = home_policy(&["10.0.0.0/8"]);
+                let tunnel = &mut saved.home_tunnels[0];
+                tunnel.amnezia = amnezia;
+                let server_key = PrivateKey::new_from_random().public_key();
+                tunnel.peer_public_key = *server_key.as_bytes();
+                vault.stage(CredentialRef::from(&*tunnel), &keys).unwrap();
+                assert!(saved.validate().is_ok());
+
+                let plan = Policy::new(&saved).plan();
+                let mut paths = LinuxPaths::new(plan.clone(), vault).unwrap();
+                paths.apply(plan, Cause::UserOrTunnel).await;
+                let mut frame = [0; 2048];
+                for index in 0..datagrams {
+                    let received = tokio::time::timeout(patience, server.recv(&mut frame)).await;
+                    let sent = &frame[..received.unwrap().unwrap()];
+                    assert_eq!(is_plain(sent), !is_amnezia, "datagram {index}");
+                    if is_amnezia && index == datagrams - 1 {
+                        assert_eq!(sent.len(), 15 + 148);
+                        assert_eq!(sent[15..19], 1_000_001_u32.to_le_bytes());
+                    }
+                }
+                if datagrams == 0 {
+                    let mut status = paths.status();
+                    let refused = status.wait_for(|status| {
+                        status.wireguard == Some(HomeTunnelState::CredentialsUnavailable)
+                    });
+                    let refused = tokio::time::timeout(patience, refused).await;
+                    assert!(refused.map(drop).is_ok(), "it was not refused");
+                }
+                paths.shutdown().await.unwrap();
+                if datagrams == 0 {
+                    assert!(server.try_recv(&mut frame).is_err(), "something was sent");
+                }
+                while server.try_recv(&mut frame).is_ok() {}
+                std::fs::remove_dir_all(&directory).unwrap();
             }
         });
     }

@@ -1,12 +1,16 @@
 use super::*;
 use crate::gotatun::home_carrier::{Amnezia, DirectUdp, SendPermission};
-use gotatun::{packet::Packet, udp::UdpSend};
+use gotatun::{
+    packet::{Ip, Packet, PacketBufPool},
+    tun::MtuWatcher,
+    udp::UdpSend,
+};
 use std::{
     net::Ipv4Addr,
     sync::atomic::{AtomicUsize, Ordering},
 };
 use talpid_types::net::{
-    amnezia::{AmneziaConfig, Padding},
+    amnezia::{AmneziaConfig, Headers, Junk, Padding},
     wireguard::PrivateKey,
 };
 use tokio::net::UdpSocket;
@@ -209,6 +213,88 @@ async fn permitted(
         attempt: Arc::new(Permission::new(network, mullvad)),
     };
     (networks, udp)
+}
+
+/// An interface that no program uses.
+struct Unused;
+
+impl IpSend for Unused {
+    async fn send(&mut self, _: Packet<Ip>) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl IpRecv for Unused {
+    async fn recv<'a>(
+        &'a mut self,
+        _: &mut PacketBufPool,
+    ) -> io::Result<impl Iterator<Item = Packet<Ip>> + Send + 'a> {
+        std::future::pending::<()>().await;
+        Ok(std::iter::empty())
+    }
+
+    fn mtu(&self) -> MtuWatcher {
+        MtuWatcher::new(1420)
+    }
+}
+
+/// The first datagrams that a server gets from the engine.
+async fn first_datagrams(amnezia: Option<AmneziaConfig>, count: usize) -> Vec<Vec<u8>> {
+    let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut config = config("127.0.0.1", false);
+    config.amnezia = amnezia.map(|amnezia| Amnezia::new(amnezia, None).ok().unwrap());
+    let codec = config.codec().unwrap();
+    let (_networks, DirectUdp { socket, attempt }) = permitted(None).await;
+    let socket = OneSocket::new(Arc::into_inner(socket).unwrap(), attempt);
+    let config = config.resolved(server.local_addr().unwrap(), config.assigned, 1420);
+    let (device, _) = start_device(config, codec, socket, Unused, Unused)
+        .await
+        .unwrap();
+    let mut datagrams = vec![];
+    for _ in 0..count {
+        let mut frame = [0; 2048];
+        let received = tokio::time::timeout(TIMEOUT, server.recv(&mut frame)).await;
+        datagrams.push(frame[..received.unwrap().unwrap()].to_vec());
+    }
+    device.stop().await;
+    datagrams
+}
+
+#[tokio::test]
+async fn an_amneziawg_tunnel_never_sends_a_plain_handshake() {
+    let headers = Headers {
+        init: 1_000_001..=1_000_001,
+        response: 1_000_002..=1_000_002,
+        cookie: 1_000_003..=1_000_003,
+        transport: 1_000_004..=1_000_004,
+    };
+    let only_headers = AmneziaConfig {
+        headers: headers.clone(),
+        ..Default::default()
+    };
+    let everything = AmneziaConfig {
+        junk: Junk {
+            count: 3,
+            min: 40,
+            max: 70,
+        },
+        padding: Padding {
+            init: 15,
+            ..Default::default()
+        },
+        headers,
+        ..Default::default()
+    };
+    for (config, junk, padding) in [(only_headers, 0, 0), (everything, 3, 15)] {
+        let datagrams = first_datagrams(Some(config), junk + 1).await;
+        assert!(!datagrams.iter().any(|sent| requests::is_request(sent)));
+        let handshake = &datagrams[junk];
+        assert_eq!(handshake.len(), padding + 148);
+        assert_eq!(handshake[padding..][..4], 1_000_001_u32.to_le_bytes());
+    }
+    // Without the settings, the same engine does send one.
+    let datagrams = first_datagrams(None, 1).await;
+    assert!(requests::is_request(&datagrams[0]));
 }
 
 #[tokio::test]

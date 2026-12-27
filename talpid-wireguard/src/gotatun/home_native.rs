@@ -16,6 +16,7 @@ use std::{
 
 use gotatun::{
     device::{Device, DeviceBuilder},
+    tun::{IpRecv, IpSend},
     x25519::{PublicKey, StaticSecret},
 };
 use talpid_types::{
@@ -24,6 +25,7 @@ use talpid_types::{
     relay_flow::RelaySources,
 };
 use tokio::sync::{Notify, watch};
+use tunnel_obfuscation::amnezia::Codec;
 
 use self::{
     interface::{Interface, InterfaceError, InterfaceReceive, InterfaceSend},
@@ -34,8 +36,8 @@ use self::{
 use super::{
     SourceFilter,
     home_carrier::{
-        HandshakeClock, HomeCarrierStatus, HomeRoamingConfig, WireUdp, home_peer, prepare,
-        resolve_endpoint,
+        HandshakeClock, HomeCarrierStatus, HomeDeviceConfig, HomeRoamingConfig, WireUdp, home_peer,
+        prepare, resolve_endpoint,
     },
 };
 
@@ -208,11 +210,8 @@ impl Drop for HomeNative {
     }
 }
 
-type HomeDevice = Device<(
-    NotesRequests<WireUdp<OneSocket>>,
-    InterfaceSend,
-    SourceFilter<InterfaceReceive>,
-)>;
+type DeviceOver<S, R> = Device<(NotesRequests<WireUdp<OneSocket>>, S, R)>;
+type HomeDevice = DeviceOver<InterfaceSend, SourceFilter<InterfaceReceive>>;
 
 struct Connection {
     device: HomeDevice,
@@ -495,23 +494,9 @@ impl<S: HomeSystem> Worker<S> {
 
         let config = self.config.resolved(outer.endpoint, assigned, mtu);
         let interface = self.interface.as_ref().expect("opened above");
-        let requests = Requests::default();
-        let device = DeviceBuilder::new()
-            .with_private_key(StaticSecret::from(config.private_key.to_bytes()))
-            .with_peer(home_peer(
-                &config.peer,
-                keepalive_until_answered(config.keepalive),
-                config.timer_params,
-            ))
-            .with_udp(NotesRequests {
-                inner: WireUdp::new(OneSocket::new(socket, permission.clone()), codec),
-                requests: requests.clone(),
-            })
-            .with_ip_pair(
-                interface.sender(),
-                SourceFilter::new(interface.receiver(), assigned.ipv4, assigned.ipv6),
-            )
-            .build()
+        let receiver = SourceFilter::new(interface.receiver(), assigned.ipv4, assigned.ipv6);
+        let socket = OneSocket::new(socket, permission.clone());
+        let (device, requests) = start_device(config, codec, socket, interface.sender(), receiver)
             .await
             .map_err(ConnectError::Device)?;
         Ok(Connection {
@@ -650,6 +635,33 @@ impl<S: HomeSystem> Worker<S> {
             }
         }
     }
+}
+
+/// Start WireGuard over `socket`. With a `codec`, everything it sends is AmneziaWG, from the first
+/// handshake on.
+async fn start_device<S: IpSend, R: IpRecv>(
+    config: HomeDeviceConfig,
+    codec: Option<Arc<Codec>>,
+    socket: OneSocket,
+    send: S,
+    receive: R,
+) -> Result<(DeviceOver<S, R>, Requests), gotatun::device::Error> {
+    let requests = Requests::default();
+    let device = DeviceBuilder::new()
+        .with_private_key(StaticSecret::from(config.private_key.to_bytes()))
+        .with_peer(home_peer(
+            &config.peer,
+            keepalive_until_answered(config.keepalive),
+            config.timer_params,
+        ))
+        .with_udp(NotesRequests {
+            inner: WireUdp::new(socket, codec),
+            requests: requests.clone(),
+        })
+        .with_ip_pair(send, receive)
+        .build()
+        .await?;
+    Ok((device, requests))
 }
 
 /// The result of a running lookup. Waits forever if there is none.
