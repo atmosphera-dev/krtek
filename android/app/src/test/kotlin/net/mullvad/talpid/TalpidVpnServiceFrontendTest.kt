@@ -33,10 +33,13 @@ import net.mullvad.mullvadvpn.lib.common.util.prepareVpnSafe
 import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.talpid.model.CreateTunResult
 import net.mullvad.talpid.model.LocalNetworkSnapshot
+import net.mullvad.talpid.model.NetworkState
+import net.mullvad.talpid.model.RouteInfo
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -227,23 +230,8 @@ class TalpidVpnServiceFrontendTest {
         enableCaptureObservation()
         val listener = ConnectivityListener(mockk(), mockk())
         every { service getProperty "connectivityListener" } returns listener
-        @Suppress("UNCHECKED_CAST")
-        val state =
-            ConnectivityListener::class
-                .java
-                .getDeclaredField("_mutableNetworkState")
-                .apply {
-                    isAccessible = true
-                }
-                .get(listener)
-                as kotlinx.coroutines.flow.MutableStateFlow<net.mullvad.talpid.model.NetworkState?>
         fun stale() {
-            state.value =
-                net.mullvad.talpid.model.NetworkState(
-                    123,
-                    arrayListOf<net.mullvad.talpid.model.RouteInfo>(),
-                    arrayListOf(InetAddress.getByName("10.0.2.53")),
-                )
+            listener.report(123, InetAddress.getByName("10.0.2.53"))
             assertEquals(1, listener.currentDnsServers.size)
         }
         stale()
@@ -264,6 +252,81 @@ class TalpidVpnServiceFrontendTest {
         stale()
         service.finishLocalFrontend(741)
         assertEquals(null, listener.currentDefaultNetworkState)
+    }
+
+    @Test
+    fun `should keep the reported network when a replaced or failed interface ends`() {
+        enableCaptureObservation()
+        val listener = ConnectivityListener(mockk(), mockk())
+        every { service getProperty "connectivityListener" } returns listener
+        val config =
+            TalpidVpnServiceFallbackDnsTest.baseTunConfig.copy(
+                dnsServers = arrayListOf(InetAddress.getByName("1.1.1.1"))
+            )
+        assertTrue(service.openSecuredFrontend(760, config).isOpen)
+        assertTrue(service.handoverSecuredFrontend(760, 761, config).result.isOpen)
+        val replaced = listener.report(761)
+        service.finishLocalFrontend(760)
+        assertSame(replaced, listener.currentDefaultNetworkState)
+
+        every { anyConstructed<VpnService.Builder>().establish() } returns null
+        assertFalse(service.handoverSecuredFrontend(761, 762, config).result.isOpen)
+        service.finishLocalFrontend(762)
+        assertSame(replaced, listener.currentDefaultNetworkState)
+
+        service.finishLocalFrontend(761)
+        assertEquals(null, listener.currentDefaultNetworkState)
+        val physical = listener.report(1)
+        assertFalse(service.openSecuredFrontend(763, config).isOpen)
+        assertSame(physical, listener.currentDefaultNetworkState)
+    }
+
+    @Test
+    fun `should keep what Android reports while it refuses an interface`() {
+        enableCaptureObservation()
+        val listener = ConnectivityListener(mockk(), mockk())
+        every { service getProperty "connectivityListener" } returns listener
+        val config =
+            TalpidVpnServiceFallbackDnsTest.baseTunConfig.copy(
+                dnsServers = arrayListOf(InetAddress.getByName("1.1.1.1"))
+            )
+        // Refuses an interface while Android reports another network, or none.
+        fun refused(reported: Long?, open: () -> CreateTunResult) {
+            listener.report(1)
+            var latest: NetworkState? = null
+            every { anyConstructed<VpnService.Builder>().establish() } answers
+                {
+                    latest = listener.report(reported)
+                    null
+                }
+            assertFalse(open().isOpen)
+            assertSame(latest, listener.currentDefaultNetworkState)
+        }
+        for ((generation, reported) in listOf(770L to 2L, 772L to null)) {
+            every { anyConstructed<VpnService.Builder>().establish() } returns
+                mockk<ParcelFileDescriptor>(relaxed = true)
+            assertTrue(service.openSecuredFrontend(generation, config).isOpen)
+            refused(reported) {
+                service.handoverSecuredFrontend(generation, generation + 1, config).result
+            }
+            service.finishLocalFrontend(generation + 1)
+            service.finishLocalFrontend(generation)
+        }
+        for ((generation, reported) in listOf(774L to 2L, 775L to null)) {
+            refused(reported) { service.openSecuredFrontend(generation, config) }
+        }
+    }
+
+    /** What Android's callback does. */
+    private fun ConnectivityListener.report(handle: Long?, vararg dns: InetAddress): NetworkState? {
+        val network = handle?.let { NetworkState(it, arrayListOf<RouteInfo>(), arrayListOf(*dns)) }
+        val reports =
+            ConnectivityListener::class.java.getDeclaredField("networkReports").run {
+                isAccessible = true
+                get(this@report) as NetworkReports
+            }
+        reports.report(network)
+        return network
     }
 
     @Test

@@ -788,7 +788,22 @@ either cannot be read, or they do not match, the tunnel does not start. It never
 back to plain WireGuard. Only another import can change these settings. A policy with
 parameters that cannot be read is saved only if they are the ones already saved and the
 tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or left,
-without blocking other changes.
+without blocking other changes. The parameters are checked whenever a policy is loaded or
+saved. If they cannot be used, the status asks for another import, whether the tunnel is
+on or off, and the app does not let the user turn it on. The sealed keys are only checked
+when the tunnel starts.
+
+The input can also be a `vpn://` link from Amnezia, for AmneziaWG or WireGuard. A link
+only gives the daemon the text of a client configuration, an MTU for a text that has
+none, and the DNS servers for Amnezia's two placeholders in a DNS line; the same parser
+reads it. Links are unpacked within fixed limits. A link that carries access to a server
+or a subscription is refused. Its secrets are skipped in the unpacked input, never copied
+out of it, and wiped with it. The preview answers with a draft or with a reason, which
+names a setting at most and never holds anything from the input.
+
+Amnezia shows a link as a series of QR codes. The Android app collects their parts in
+memory, in any order, and only gives the daemon the whole link. The parts are wiped when
+the link is complete and when the user leaves the page.
 
 Conditional Home compares the current selected non-VPN network's assigned IPv4
 addresses and the permission-scoped Wi-Fi identity for that exact handle. A

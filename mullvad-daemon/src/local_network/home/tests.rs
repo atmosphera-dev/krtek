@@ -9,7 +9,7 @@ use crate::{
 use futures::FutureExt;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, SsidIdentity,
-    home_tunnel::{HomeAmnezia, HomeConditions, HomePauseReason},
+    home_tunnel::{HomeAmnezia, HomeConditionMode, HomeConditions, HomePauseReason},
     split_dns::SplitDnsPolicy,
 };
 use std::{
@@ -261,12 +261,12 @@ impl Harness {
     }
 
     fn decision(&self) -> HomeConditionDecision {
-        self.policy.intent.lock().unwrap().decision.clone()
+        self.policy.intent.lock().unwrap().wanted.decision.clone()
     }
 
     fn effects_of(&self, act: impl FnOnce()) -> Effects {
         let woken = |notify: &Notify| notify.notified().now_or_never().is_some();
-        let revision = || self.policy.intent.lock().unwrap().revision;
+        let revision = || self.policy.intent.lock().unwrap().wanted.revision;
         woken(&self.policy.changed);
         woken(&self.policy.status_changed);
         self.world.take();
@@ -1018,6 +1018,51 @@ async fn home_worker_never_starts_a_tunnel_whose_keys_do_not_match_its_settings(
     bounded(worker).await.unwrap().unwrap();
 }
 
+#[tokio::test]
+async fn home_worker_unusable_settings_are_reported_at_load_and_start_nothing() {
+    for on in [true, false] {
+        let harness = Harness::new();
+        let broker = broker();
+        let state = || harness.policy.state(&broker);
+        let mut damaged = enabled(1);
+        damaged.home_tunnels[0].enabled = on;
+        damaged.home_tunnels[0].amnezia = Some(HomeAmnezia {
+            parameters: "Jc = x4\nJmin = 40\nJmax = 70\n".into(),
+            header_protection: false,
+        });
+
+        // The first commit of the loaded settings, before any worker runs.
+        assert_eq!(
+            harness.effects_of(|| harness.commit(&damaged)),
+            STATUS_ONLY,
+            "on: {on}"
+        );
+        assert_eq!(state(), HomeTunnelState::CredentialsUnavailable, "on: {on}");
+        harness.world.take();
+        let worker = harness.start();
+        settle().await;
+        assert_eq!(state(), HomeTunnelState::CredentialsUnavailable, "on: {on}");
+
+        // Deleted, then imported again: saved off, then turned on.
+        harness.commit(&LocalNetworkAccess::default());
+        assert_eq!(state(), HomeTunnelState::Inactive, "on: {on}");
+        harness.commit(&disabled(2));
+        assert_eq!(state(), HomeTunnelState::Inactive, "on: {on}");
+        harness.commit(&enabled(2));
+        harness.world.wait_for(Spawned(2, None)).await;
+        assert_eq!(state(), HomeTunnelState::Connecting, "on: {on}");
+        // The keys of the unusable tunnel were never read.
+        assert_eq!(
+            harness.world.take(),
+            [Published, Published, Published, Read(2), Spawned(2, None)],
+            "on: {on}"
+        );
+        harness.policy.revoke();
+        assert_eq!(state(), HomeTunnelState::Inactive, "on: {on}");
+        bounded(worker).await.unwrap().unwrap();
+    }
+}
+
 // --- Status ---
 
 #[tokio::test]
@@ -1051,33 +1096,33 @@ async fn home_status_order_and_revision() {
     carrier_says(connected.clone());
     {
         let mut intent = intent();
-        intent.stopped = true;
-        intent.has_profile = true;
-        intent.profile = Some(through_mullvad.clone());
-        intent.decision = HomeConditionDecision::Pause(HomePauseReason::NoMatch);
-        intent.credentials_unavailable = true;
+        intent.wanted.stopped = true;
+        intent.wanted.has_profile = true;
+        intent.wanted.profile = Some(through_mullvad.clone());
+        intent.wanted.decision = HomeConditionDecision::Pause(HomePauseReason::NoMatch);
+        intent.wanted.credentials_unavailable = true;
     }
     expect(Inactive, "stopped");
     {
         let mut intent = intent();
-        intent.stopped = false;
-        intent.profile = None;
+        intent.wanted.stopped = false;
+        intent.wanted.profile = None;
     }
     expect(Inactive, "no enabled profile");
-    intent().profile = Some(through_mullvad);
+    intent().wanted.profile = Some(through_mullvad);
     expect(
         PausedByCondition {
             reason: HomePauseReason::NoMatch,
         },
         "paused",
     );
-    intent().decision = HomeConditionDecision::WaitForNetwork;
+    intent().wanted.decision = HomeConditionDecision::WaitForNetwork;
     expect(WaitingForNetwork, "no network");
-    intent().decision = HomeConditionDecision::Allow;
+    intent().wanted.decision = HomeConditionDecision::Allow;
     expect(WaitingForMullvad, "Mullvad is not verified");
     let mullvad = verified_mullvad(&broker).await;
     expect(CredentialsUnavailable, "no key");
-    intent().credentials_unavailable = false;
+    intent().wanted.credentials_unavailable = false;
     expect(connected.clone(), "the carrier decides");
     expect(connected, "unchanged");
     for state in [CarrierFailed, WaitingForMullvad, Connecting] {
@@ -1090,7 +1135,12 @@ async fn home_status_order_and_revision() {
     expect(Connecting, "no carrier yet");
     drop(mullvad);
     expect(WaitingForMullvad, "Mullvad is gone");
-    intent().profile.as_mut().unwrap().route_through_mullvad = false;
+    intent()
+        .wanted
+        .profile
+        .as_mut()
+        .unwrap()
+        .route_through_mullvad = false;
     expect(Connecting, "a direct tunnel does not wait for Mullvad");
 }
 
@@ -1166,15 +1216,15 @@ fn home_dns_lease_needs_the_running_allowed_tunnel_and_its_resolver() {
     let refusals: [(&str, Change); 7] = [
         ("stopped", |h| h.policy.revoke()),
         ("paused", |h| {
-            h.policy.intent.lock().unwrap().decision =
+            h.policy.intent.lock().unwrap().wanted.decision =
                 HomeConditionDecision::Pause(HomePauseReason::NoMatch)
         }),
         ("no network", |h| {
-            h.policy.intent.lock().unwrap().decision = HomeConditionDecision::WaitForNetwork
+            h.policy.intent.lock().unwrap().wanted.decision = HomeConditionDecision::WaitForNetwork
         }),
         ("DNS no longer uses the tunnel", |h| h.commit(&enabled(1))),
         ("turned off, resolver still set", |h| {
-            h.policy.intent.lock().unwrap().profile = None
+            h.policy.intent.lock().unwrap().wanted.profile = None
         }),
         ("no carrier", |h| {
             h.policy.intent.lock().unwrap().carrier = None
