@@ -20,6 +20,8 @@ pub struct WireGuardIntent {
     pub has_profile: bool,
     /// The tunnel, if it is on and the policy is valid.
     pub profile: Option<HomeTunnel>,
+    /// The saved tunnel, on or off, has AmneziaWG settings that cannot be used.
+    pub settings_unusable: bool,
     pub observation: NetworkObservation,
     /// The last Local sample was incomplete.
     pub local_witness_pending: bool,
@@ -63,6 +65,14 @@ impl WireGuardIntent {
         let has_profile = !policy.home_tunnels.is_empty();
         if has_profile != self.has_profile {
             self.has_profile = has_profile;
+            change.status = true;
+        }
+        let settings_unusable = policy
+            .home_tunnels
+            .first()
+            .is_some_and(HomeTunnel::amnezia_unusable);
+        if settings_unusable != self.settings_unusable {
+            self.settings_unusable = settings_unusable;
             change.status = true;
         }
         let enabled = enabled_profile(policy);
@@ -209,7 +219,7 @@ mod tests {
     use mullvad_types::settings::local_network_access::{
         SsidIdentity,
         eligibility::{PermissionState, PhysicalNetwork, PhysicalTransport},
-        home_tunnel::{HomeConditions, HomePauseReason},
+        home_tunnel::{HomeAmnezia, HomeConditions, HomePauseReason, HomeTunnelState},
         split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
     };
     use uuid::Uuid;
@@ -328,6 +338,107 @@ mod tests {
             assert_eq!(target.profile.is_some(), runs, "{step}");
             assert_eq!(target.resolver.is_some(), resolver, "{step}");
         }
+    }
+
+    fn with_amnezia(enabled: bool, parameters: &str) -> LocalNetworkAccess {
+        let mut policy = policy(enabled);
+        policy.home_tunnels[0].amnezia = Some(HomeAmnezia {
+            parameters: parameters.into(),
+            header_protection: false,
+        });
+        policy
+    }
+
+    #[test]
+    fn unusable_amnezia_settings_are_reported_for_a_tunnel_that_is_on_or_off() {
+        use HomeTunnelState::*;
+        let (usable, damaged) = ("Jc = 4\nJmin = 40\nJmax = 70\n", "Jc = x4\n");
+        let removed = LocalNetworkAccess::default();
+        let mut intent = WireGuardIntent::default();
+        for (step, policy, change, runs, state) in [
+            (
+                "loaded, on",
+                &with_amnezia(true, damaged),
+                STATUS_ONLY,
+                false,
+                CredentialsUnavailable,
+            ),
+            (
+                "damaged, off",
+                &with_amnezia(false, damaged),
+                NOTHING,
+                false,
+                CredentialsUnavailable,
+            ),
+            ("removed", &removed, STATUS_ONLY, false, Inactive),
+            (
+                "loaded, off",
+                &with_amnezia(false, damaged),
+                STATUS_ONLY,
+                false,
+                CredentialsUnavailable,
+            ),
+            (
+                "usable, off",
+                &with_amnezia(false, usable),
+                STATUS_ONLY,
+                false,
+                Inactive,
+            ),
+            (
+                "damaged while off",
+                &with_amnezia(false, damaged),
+                STATUS_ONLY,
+                false,
+                CredentialsUnavailable,
+            ),
+            (
+                "usable, on",
+                &with_amnezia(true, usable),
+                RESTART,
+                true,
+                Connecting,
+            ),
+            (
+                "damaged while on",
+                &with_amnezia(true, damaged),
+                RESTART,
+                false,
+                CredentialsUnavailable,
+            ),
+            ("plain, on", &policy(true), RESTART, true, Connecting),
+        ] {
+            assert_eq!(intent.commit(policy), change, "{step}");
+            assert_eq!(intent.target().profile.is_some(), runs, "{step}");
+            assert_eq!(
+                intent.sample_status(|| true, || None).0.state,
+                state,
+                "{step}"
+            );
+        }
+    }
+
+    #[test]
+    fn network_changes_do_not_hide_unusable_amnezia_settings() {
+        let mut damaged = pause_at_home();
+        damaged.home_tunnels[0].amnezia = with_amnezia(true, "Jc = x4\n").home_tunnels[0]
+            .amnezia
+            .clone();
+        let mut intent = WireGuardIntent::default();
+        let inputs: [fn(&mut WireGuardIntent) -> IntentChange; 3] = [
+            |intent| intent.observe_selected(wifi()),
+            |intent| intent.observe_networks(sample("home"), true),
+            |intent| intent.observe_networks(sample("cafe"), true),
+        ];
+        let _ = intent.commit(&damaged);
+        for input in inputs {
+            assert_eq!(input(&mut intent), STATUS_ONLY);
+            assert_eq!(
+                intent.sample_status(|| true, || None).0.state,
+                HomeTunnelState::CredentialsUnavailable
+            );
+        }
+        assert!(intent.target().profile.is_none());
     }
 
     #[test]

@@ -39,13 +39,20 @@ impl WireGuardIntent {
         (status, true)
     }
 
-    /// The first reason that applies.
-    fn state(
+    /// The first reason that applies. Unlike [`Self::sample_status`], this leaves a change for
+    /// the one who reports it.
+    pub fn state(
         &self,
         mullvad_verified: impl FnOnce() -> bool,
         carrier: impl FnOnce() -> Option<HomeTunnelState>,
     ) -> HomeTunnelState {
-        let Some(profile) = self.profile.as_ref().filter(|_| !self.stopped) else {
+        if self.stopped {
+            return HomeTunnelState::Inactive;
+        }
+        if self.settings_unusable {
+            return HomeTunnelState::CredentialsUnavailable;
+        }
+        let Some(profile) = &self.profile else {
             return HomeTunnelState::Inactive;
         };
         match &self.decision {
@@ -88,6 +95,7 @@ mod tests {
         // Every reason at once, then remove the strongest one each time.
         let mut intent = WireGuardIntent {
             stopped: true,
+            settings_unusable: true,
             profile: Some(HomeTunnel {
                 route_through_mullvad: true,
                 ..home_profile(true)
@@ -98,6 +106,8 @@ mod tests {
         };
         assert_eq!(intent.state(unasked, unasked), Inactive);
         intent.stopped = false;
+        assert_eq!(intent.state(unasked, unasked), CredentialsUnavailable);
+        intent.settings_unusable = false;
         assert_eq!(
             intent.state(unasked, unasked),
             PausedByCondition {
@@ -119,6 +129,9 @@ mod tests {
         );
         intent.profile = None;
         assert_eq!(intent.state(unasked, unasked), Inactive);
+        // A tunnel that is off is not in the intent, but its settings are still checked.
+        intent.settings_unusable = true;
+        assert_eq!(intent.state(unasked, unasked), CredentialsUnavailable);
     }
 
     #[test]
@@ -152,5 +165,21 @@ mod tests {
         intent.has_profile = true;
         assert_eq!(sample(&mut intent, failed()), (3, true, true));
         assert_eq!(sample(&mut intent, failed()), (3, false, true));
+    }
+
+    #[test]
+    fn reading_the_state_leaves_a_change_for_the_one_who_reports_it() {
+        let mut intent = WireGuardIntent {
+            settings_unusable: true,
+            ..Default::default()
+        };
+        assert!(intent.sample_status(unasked, unasked).1);
+        intent.settings_unusable = false;
+        assert_eq!(intent.state(unasked, unasked), HomeTunnelState::Inactive);
+        let (status, changed) = intent.sample_status(unasked, unasked);
+        assert_eq!(
+            (status.state, status.revision, changed),
+            (HomeTunnelState::Inactive, 2, true)
+        );
     }
 }

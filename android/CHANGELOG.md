@@ -28,12 +28,18 @@ Line wrap the file at 100 chars.                                              Th
 - Import `vpn://` links that Amnezia makes for AmneziaWG and WireGuard connections.
 - Scan the series of QR codes that Amnezia shows for a connection.
 - Say why a WireGuard setup cannot be imported.
+- Say when a saved AmneziaWG setup is damaged and has to be imported again, also while it is off.
 
 ### Changed
+- Say that unprotected ranges stay blocked if Android blocks connections without VPN.
 - Ask your WireGuard server for a first handshake as soon as you turn the tunnel on, and every
   15 minutes when nothing else uses it. That is about 12 small packets per hour.
 
 ### Fixed
+- Show where a ping goes also after the VPN interface was replaced. Before, it often said "Route
+  unknown" until the network changed.
+- Show that a ping to other addresses goes out directly while Mullvad is off.
+- Stop Mullvad from hanging in "Disconnecting" when another VPN app takes over while it reconnects.
 - Stop saying that WireGuard is connected when its server no longer answers, and connect again by
   itself when the server is back.
 
