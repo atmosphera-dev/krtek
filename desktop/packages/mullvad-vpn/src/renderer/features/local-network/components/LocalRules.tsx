@@ -37,7 +37,7 @@ export function LocalRules() {
   const history = useHistory();
   const rules = useLocalRules();
   const { condition, saving, setEnabled, setSkipForExcludedApps, clearError } = rules;
-  const { errorText, conditionText, forwardingText } = rules;
+  const { errorText, conditionText, forwardingText, isUnprotected } = rules;
   const [askingToEnable, setAskingToEnable] = React.useState(false);
   const addButtonRef = React.useRef<HTMLButtonElement>(null);
   // The button that had the focus is gone with its rule.
@@ -112,7 +112,9 @@ export function LocalRules() {
           )}
         </Note>
         <StyledStatus role="status" data-testid="local-rules-status">
-          <Note $color={problem ? 'nosePink' : 'ink'}>{problem ?? forwardingText}</Note>
+          <Note $color={problem || isUnprotected ? 'nosePink' : 'ink'}>
+            {problem ?? forwardingText}
+          </Note>
         </StyledStatus>
       </Section>
       {rules.rules.length > 0 ? (

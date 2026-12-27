@@ -21,6 +21,8 @@ import {
   ruleStateText,
   splitDnsRowText,
   splitDnsUsedOnText,
+  tunnelScopeText,
+  unprotectedText,
   wireGuardStatusText,
 } from '../../../src/renderer/features/private-networks/utils/texts';
 import {
@@ -103,6 +105,15 @@ describe('WireGuard texts', () => {
     expect(wireGuardStatusText(tunnel, waiting, 0, false)).toBe(
       'Waiting. Conditions are not available yet.',
     );
+  });
+
+  it('should not call a tunnel connected or blocked while its ranges are not protected', () => {
+    const connected = status({ type: 'connected', lastHandshake: 1 });
+    expect(wireGuardStatusText(tunnel, connected, 0, true, true)).toBe('Not protected');
+    const off = { ...tunnel, enabled: false };
+    expect(wireGuardStatusText(off, connected, 0, true, true)).toBe('Off');
+    expect(tunnelScopeText(false)).toMatch(/its traffic is blocked/);
+    expect(tunnelScopeText(true)).toMatch(/^Not protected/);
   });
 
   it('should name the ranges that are only blocked', () => {
@@ -195,6 +206,14 @@ describe('Local network texts', () => {
     expect(ruleStateText({ type: 'inactive', reason: 'different-wifi' })).toBe(
       'Connected to a different Wi-Fi',
     );
+  });
+
+  it('should say first that ranges are not protected', () => {
+    for (const forwarding of ['not-available', 'off', 'active', 'paused', 'failed'] as const) {
+      const unprotected = { ...status(forwarding), unprotected: 'interrupted' } as const;
+      expect(forwardingText(policy, unprotected)).toBe(unprotectedText());
+      expect(forwardingText({ ...policy, enabled: false }, unprotected)).toBe(unprotectedText());
+    }
   });
 
   it('should label a rule by its name and network', () => {

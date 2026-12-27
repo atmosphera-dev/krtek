@@ -51,6 +51,7 @@ export function useLocalRules() {
     saving,
     errorText: problem && problemText(problem),
     forwardingText: policy && forwardingText(policy, status),
+    isUnprotected: status?.unprotected !== undefined,
     enableText: enableRulesText(status),
     rules: (policy?.rules ?? []).map((rule) => ({
       rule,

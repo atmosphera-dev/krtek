@@ -2,6 +2,7 @@ import { MullvadAccess } from '../../mullvad-access';
 import { ConnectionStatus, TrafficNote } from './connection-status';
 
 export type Notice =
+  | { type: 'ranges-unprotected' }
   | { type: 'wireguard-problem'; text: string }
   | { type: 'device-removed'; unblocks: boolean }
   | { type: 'out-of-time' }
@@ -16,6 +17,8 @@ interface NoticeInput {
   mullvad: ConnectionStatus;
   access: MullvadAccess;
   trafficNote?: TrafficNote;
+  // Whether traffic to WireGuard and local ranges can go out directly.
+  unprotected?: boolean;
   // Why the last change to WireGuard was not saved.
   wireGuardProblem?: string;
   // Whether one of the app's own notifications wants to be shown.
@@ -30,6 +33,7 @@ export function getNotice({
   mullvad,
   access,
   trafficNote,
+  unprotected = false,
   wireGuardProblem,
   hasNotification,
 }: NoticeInput): Notice | undefined {
@@ -37,6 +41,8 @@ export function getNotice({
     return undefined;
   } else if (mullvad === 'error' && hasNotification) {
     return { type: 'notification' };
+  } else if (unprotected) {
+    return { type: 'ranges-unprotected' };
   } else if (wireGuardProblem) {
     return { type: 'wireguard-problem', text: wireGuardProblem };
   } else if (access === 'device-removed') {

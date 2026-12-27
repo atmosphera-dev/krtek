@@ -17,6 +17,7 @@ import { colors, krtekType } from '../../../lib/foundations';
 import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
 import { MaterialIcon, TextButton } from '../../../lib/krtek';
 import { addTimeRoutes, useLeaveRemovedDevice } from '../../mullvad-access';
+import { unprotectedText } from '../../private-networks/utils/texts';
 import { useOpenFromShell } from '../../shell/hooks';
 import { useWireGuard } from '../../wireguard';
 import { NoticeAction, useHomeState, useUnblock } from '../hooks';
@@ -79,7 +80,7 @@ export function NoticeSlot() {
 }
 
 function Notice() {
-  const { known, mullvad, access, trafficNote } = useHomeState();
+  const { known, mullvad, access, unprotected, trafficNote } = useHomeState();
   const { problemText: wireGuardProblem } = useWireGuard();
   const [isDialogOpen, setIsDialogOpen] = React.useState(false);
   const closeDialog = React.useCallback(() => setIsDialogOpen(false), []);
@@ -91,6 +92,7 @@ function Notice() {
     mullvad,
     access,
     trafficNote,
+    unprotected,
     wireGuardProblem,
     hasNotification: notification !== undefined,
   });
@@ -104,6 +106,18 @@ function Notice() {
   );
 
   switch (notice?.type) {
+    case 'ranges-unprotected':
+      return (
+        <NoticeBox
+          icon={blockIcon}
+          // TRANSLATORS: Title of the notice about private addresses that should be blocked.
+          title={messages.pgettext('home-view', 'Private ranges are not protected')}
+          titleTestId="notificationTitle"
+          maxLines={5}
+          action={unblock}>
+          {unprotectedText()}
+        </NoticeBox>
+      );
     case 'wireguard-problem':
       return (
         <NoticeBox icon={blockIcon} title={wireGuardName} titleTestId="title" action={unblock}>

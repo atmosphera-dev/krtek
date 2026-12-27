@@ -1521,6 +1521,11 @@ msgctxt "home-view"
 msgid "Location"
 msgstr ""
 
+#. Status while traffic to private addresses is not blocked, but should be.
+msgctxt "home-view"
+msgid "Not protected"
+msgstr ""
+
 #. Shown while WireGuard is connected and Mullvad is off.
 msgctxt "home-view"
 msgid "Other traffic goes out directly."
@@ -1534,6 +1539,11 @@ msgstr ""
 #. Status of WireGuard while it is paused on purpose.
 msgctxt "home-view"
 msgid "Paused"
+msgstr ""
+
+#. Title of the notice about private addresses that should be blocked.
+msgctxt "home-view"
+msgid "Private ranges are not protected"
 msgstr ""
 
 msgctxt "home-view"
@@ -2067,6 +2077,10 @@ msgstr ""
 
 msgctxt "local-network-rules-feature"
 msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -4238,6 +4252,14 @@ msgstr ""
 #. %(ranges)s - one or more address ranges, such as "192.168.1.0/24"
 msgctxt "wireguard-tunnel-feature"
 msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"

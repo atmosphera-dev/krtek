@@ -293,12 +293,15 @@ export function wireGuardStatusText(
   status: WireGuardStatus | undefined,
   now: number,
   observesNetworks = true,
+  isUnprotected = false,
 ): string {
   if (!tunnel.enabled) {
     // A tunnel that has to be imported again says so while it is off, too.
     return status?.state.type === 'keys-unavailable'
       ? stateText(status.state)
       : messages.pgettext('wireguard-tunnel-feature', 'Off');
+  } else if (isUnprotected) {
+    return messages.pgettext('wireguard-tunnel-feature', 'Not protected');
   }
   switch (status?.state.type) {
     case 'connected':
@@ -316,6 +319,29 @@ export function wireGuardStatusText(
     default:
       return stateText(status?.state);
   }
+}
+
+/** What the switch does to the ranges of the tunnel. They are only blocked while that works. */
+export function tunnelScopeText(isUnprotected: boolean): string {
+  return isUnprotected
+    ? // New wording: Android has its longer text here, which would move the buttons below.
+      messages.pgettext(
+        'wireguard-tunnel-feature',
+        'Not protected: traffic to these ranges can go out directly.',
+      )
+    : messages.pgettext(
+        'wireguard-tunnel-feature',
+        'If the WireGuard tunnel is off or unavailable, its traffic is blocked.',
+      );
+}
+
+/** Why WireGuard and local ranges are not blocked. On computers there is only one reason. */
+export function unprotectedText(): string {
+  // New wording: Android's reasons are about its VPN interface.
+  return messages.pgettext(
+    'local-network-rules-feature',
+    'The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly.',
+  );
 }
 
 const MAX_BLOCKED_RANGES = 4;
@@ -511,6 +537,9 @@ export function forwardingText(
   policy: LocalNetworkAccess,
   status?: LocalNetworkStatus,
 ): string | undefined {
+  if (status?.unprotected !== undefined) {
+    return unprotectedText();
+  }
   switch (status?.forwarding) {
     case undefined:
       return undefined;

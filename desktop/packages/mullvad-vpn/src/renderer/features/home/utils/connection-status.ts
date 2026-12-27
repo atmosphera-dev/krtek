@@ -13,7 +13,8 @@ export type ConnectionStatus =
   | 'error'
   | 'waiting-for-mullvad'
   | 'waiting-for-network'
-  | 'paused';
+  | 'paused'
+  | 'unprotected';
 
 export type WireGuardCarrierState =
   | 'inactive'
@@ -55,10 +56,13 @@ export function getMullvadStatus(tunnelState: TunnelState): ConnectionStatus {
 export function getWireGuardStatus(
   enabled: boolean,
   carrier: WireGuardCarrierState | undefined,
+  unprotected = false,
 ): ConnectionStatus {
   // A tunnel that was just switched off can still report its last carrier state.
   if (!enabled) {
     return 'disconnected';
+  } else if (unprotected) {
+    return 'unprotected';
   }
 
   switch (carrier) {
@@ -77,11 +81,15 @@ export function getWireGuardStatus(
   }
 }
 
+// `unprotected` also counts while WireGuard is off, but not while Mullvad holds the ranges.
 export function getHeadline(
   mullvad: ConnectionStatus,
   wireGuard: ConnectionStatus,
+  unprotected = false,
 ): ConnectionStatus {
-  if (mullvad === 'blocked') {
+  if (unprotected && mullvad === 'disconnected') {
+    return 'unprotected';
+  } else if (mullvad === 'blocked') {
     return mullvad;
   } else if (mullvad === 'connecting' || wireGuard === 'connecting') {
     return 'connecting';
