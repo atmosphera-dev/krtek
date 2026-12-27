@@ -1,6 +1,6 @@
 use crate::settings::home_import::{self, ConfirmError, Draft, ImportError, Manual, Preview};
 use mullvad_management_interface::{Code, Status, types};
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -30,7 +30,7 @@ pub(super) fn parse(request: types::HomeImportRequest) -> Result<Draft, Status> 
     .map_err(|error| ImportError::from(error).into())
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 pub(super) fn draft_id(draft: Option<types::HomeImportDraft>) -> Result<Uuid, Status> {
     draft
         .and_then(|draft| Uuid::parse_str(&draft.id).ok())
@@ -56,6 +56,7 @@ impl From<ConfirmError> for Status {
                 Code::InvalidArgument => {
                     Self::invalid_argument("Home policy is invalid or collides with Local policy")
                 }
+                Code::Unimplemented => Self::unimplemented("Not available on this system yet"),
                 _ => Self::internal("Unable to save Home tunnel"),
             },
         }

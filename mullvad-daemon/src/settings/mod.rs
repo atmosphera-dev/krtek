@@ -21,7 +21,7 @@ use tokio::{
 
 #[cfg(target_os = "linux")]
 pub mod file_vault;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 pub(crate) mod home_import;
 pub mod home_tunnel;
 pub mod patch;
@@ -53,6 +53,10 @@ pub enum Error {
 
     #[error("Failed to parse IP network from string: {0}")]
     ParseIp(String),
+
+    #[cfg(target_os = "linux")]
+    #[error("This is not available on Linux yet")]
+    NotAvailable,
 }
 
 /// Converts an [Error] to a management interface status
@@ -84,6 +88,8 @@ impl From<Error> for mullvad_management_interface::Status {
                 };
                 Status::new(code, error.to_string())
             }
+            #[cfg(target_os = "linux")]
+            Error::NotAvailable => Status::unimplemented(error.to_string()),
             Error::SerializeError(..)
             | Error::ParseError(..)
             | Error::UpdateFailed(..)
@@ -163,14 +169,14 @@ impl SettingsPersister {
     pub async fn load(settings_dir: &Path) -> Self {
         Self::load_impl(
             settings_dir,
-            #[cfg(any(target_os = "android", test))]
+            #[cfg(any(target_os = "android", target_os = "linux", test))]
             None,
         )
         .await
     }
 
     /// Resume durable credential retirement before any startup settings rewrite.
-    #[cfg(any(target_os = "android", test))]
+    #[cfg(any(target_os = "android", target_os = "linux", test))]
     pub(crate) async fn load_with_home_retirement(
         settings_dir: &Path,
         vault: &dyn home_tunnel::Vault,
@@ -180,7 +186,9 @@ impl SettingsPersister {
 
     async fn load_impl(
         settings_dir: &Path,
-        #[cfg(any(target_os = "android", test))] vault: Option<&dyn home_tunnel::Vault>,
+        #[cfg(any(target_os = "android", target_os = "linux", test))] vault: Option<
+            &dyn home_tunnel::Vault,
+        >,
     ) -> Self {
         let path = settings_dir.join(SETTINGS_FILE);
         let LoadSettingsResult {
@@ -194,7 +202,7 @@ impl SettingsPersister {
             on_change_listeners: vec![],
         };
 
-        #[cfg(any(target_os = "android", test))]
+        #[cfg(any(target_os = "android", target_os = "linux", test))]
         if let Some(vault) = vault
             && let Err(error) = persister.finish_home_retirement(vault).await
         {
@@ -409,13 +417,20 @@ impl SettingsPersister {
         if self.settings.local_network_access.home_tunnels.is_empty()
             && let Some(settings_dir) = self.path.parent()
         {
-            let vault = file_vault::FileVault::new(settings_dir);
-            vault
-                .clear()
-                .map_err(|error| Error::DeleteError(vault.root().display().to_string(), error))?;
+            self.delete_unused_keys(&file_vault::FileVault::new(settings_dir))
+                .await?;
         }
 
         Ok(())
+    }
+
+    /// Only once the settings that no longer name a profile would survive a power failure.
+    #[cfg(target_os = "linux")]
+    async fn delete_unused_keys(&self, vault: &file_vault::FileVault) -> Result<(), Error> {
+        self.sync_home_settings_directory().await?;
+        vault
+            .clear()
+            .map_err(|error| Error::DeleteError(vault.root().display().to_string(), error))
     }
 
     pub const fn settings(&self) -> &Settings {

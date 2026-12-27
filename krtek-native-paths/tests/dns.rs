@@ -1,0 +1,669 @@
+//! The DNS forwarder and the redirection to it on a real kernel, in network namespaces of their own.
+//! Needs root and the tools `ip`, `nft`, `sysctl` and `dig`.
+//!
+//!     cargo test -p krtek-native-paths --test dns -- --ignored --test-threads 1
+#![cfg(target_os = "linux")]
+
+use krtek_native_paths::{
+    Carrier, DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, NativePaths, Outlet, Path,
+    SystemPlan, Tunnel, Upstream, Way,
+    names::{
+        DNS_ADDRESS, DNS_FIREWALL_TABLE, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4,
+        DNS_REDIRECT_ADDRESS6, DNS_REDIRECT_PORT, FIREWALL_TABLE,
+    },
+    restore_dns,
+};
+use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
+use std::{
+    net::{IpAddr, SocketAddr},
+    process::Command,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpStream, UdpSocket},
+};
+
+/// Asks for the address of `a.test`.
+const QUESTION: &[u8] = b"\x12\x34\x01\x00\0\x01\0\0\0\0\0\0\x01a\x04test\0\0\x01\0\x01";
+/// The same with the answer "server failure".
+const SERVFAIL: &[u8] = b"\x12\x34\x81\x02\0\x01\0\0\0\0\0\0\x01a\x04test\0\0\x01\0\x01";
+
+fn sh(command: &str) -> String {
+    let done = Command::new("sh").args(["-c", command]).output().unwrap();
+    let error = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{command}: {error}");
+    String::from_utf8_lossy(&done.stdout).trim().to_owned()
+}
+
+/// Without an answer, `dig` ends with an error, which is no reason to stop.
+fn dig(arguments: &str) -> String {
+    sh(&format!("dig {arguments} a.test || true"))
+}
+
+fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce() -> F) {
+    // The namespace belongs to the thread, and a runtime on one thread stays in it.
+    let flags = nix::sched::CloneFlags::CLONE_NEWNET;
+    nix::sched::unshare(flags).expect("these tests need root");
+    sh("ip link set lo up");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(test());
+}
+
+const SYSTEM: SocketAddr = SocketAddr::new(IpAddr::V4(DNS_ADDRESS), 53);
+
+fn addresses() -> [SocketAddr; 3] {
+    [
+        SYSTEM,
+        (DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_PORT).into(),
+        (DNS_REDIRECT_ADDRESS6, DNS_REDIRECT_PORT).into(),
+    ]
+}
+
+/// One that the system can use.
+async fn start_forwarder() -> DnsForwarder {
+    let mut forwarder = DnsForwarder::start().await.unwrap();
+    forwarder.serve_system().await.unwrap();
+    forwarder
+}
+
+async fn ask_over_udp(server: SocketAddr) -> Vec<u8> {
+    let any = if server.is_ipv4() {
+        "0.0.0.0:0"
+    } else {
+        "[::]:0"
+    };
+    let socket = UdpSocket::bind(any).await.unwrap();
+    socket.connect(server).await.unwrap();
+    socket.send(QUESTION).await.unwrap();
+    let mut answer = vec![0; 512];
+    let received = tokio::time::timeout(Duration::from_secs(10), socket.recv(&mut answer));
+    let length = received.await.expect("an answer").unwrap();
+    answer.truncate(length);
+    answer
+}
+
+/// Two questions on one connection.
+async fn ask_over_tcp(server: SocketAddr) -> [Vec<u8>; 2] {
+    let mut stream = TcpStream::connect(server).await.unwrap();
+    let mut answers = [vec![], vec![]];
+    for answer in &mut answers {
+        stream.write_u16(QUESTION.len() as u16).await.unwrap();
+        stream.write_all(QUESTION).await.unwrap();
+        answer.resize(stream.read_u16().await.unwrap().into(), 0);
+        stream.read_exact(answer).await.unwrap();
+    }
+    answers
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn it_answers_on_every_address_and_leaves_nothing() {
+    in_namespace(async || {
+        let before = sh("ip link; ip addr; ip -6 route show table all");
+        let forwarder = start_forwarder().await;
+        for address in addresses() {
+            assert_eq!(ask_over_udp(address).await, SERVFAIL, "{address}");
+            assert_eq!(ask_over_tcp(address).await, [SERVFAIL; 2], "{address}");
+        }
+        let link = sh(&format!("ip link show {DNS_INTERFACE}"));
+        assert!(link.contains("UP") && !link.contains("MULTICAST"), "{link}");
+
+        let second = DnsForwarder::start().await;
+        assert!(matches!(second, Err(Error::DnsLink(_))));
+
+        // At once: its tasks still have to let go of their sockets.
+        drop(forwarder);
+        let another = start_forwarder().await;
+        assert_eq!(ask_over_udp(SYSTEM).await, SERVFAIL);
+        drop(another);
+        assert_eq!(sh("ip link; ip addr; ip -6 route show table all"), before);
+    });
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn without_ipv6_it_answers_over_ipv4() {
+    in_namespace(async || {
+        sh("sysctl -w net.ipv6.conf.lo.disable_ipv6=1");
+        let _forwarder = start_forwarder().await;
+        for address in &addresses()[..2] {
+            assert_eq!(ask_over_udp(*address).await, SERVFAIL);
+        }
+    });
+}
+
+/// The server could be reached over the loopback link.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_server_is_not_asked_on_another_way() {
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        let server = UdpSocket::bind("192.0.2.1:53").await.unwrap();
+        let forwarder = start_forwarder().await;
+        let upstream = |interface: &str| Upstream {
+            server: "192.0.2.1".parse().unwrap(),
+            way: Way::Tunnel(interface.to_owned()),
+        };
+        let plan = |interface| DnsPlan {
+            other_servers: vec![upstream(interface)],
+            ..DnsPlan::default()
+        };
+        // Missing, and there without a route.
+        sh("ip link add other type dummy && ip link set other up");
+        for interface in ["missing", "other"] {
+            forwarder.set_plan(plan(interface));
+            assert_eq!(ask_over_udp(SYSTEM).await, SERVFAIL);
+        }
+        let mut buffer = [0; 512];
+        assert!(server.try_recv(&mut buffer).is_err());
+
+        // The right one, so the server does hear questions.
+        forwarder.set_plan(plan("lo"));
+        let answer = tokio::spawn(ask_over_udp(SYSTEM));
+        let (length, client) = server.recv_from(&mut buffer).await.unwrap();
+        assert_eq!(&buffer[..length], QUESTION);
+        server.send_to(SERVFAIL, client).await.unwrap();
+        assert_eq!(answer.await.unwrap(), SERVFAIL);
+    });
+}
+
+/// More questions than are handled at the same time, all for a server that never answers.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn many_open_questions_do_not_stop_it() {
+    in_namespace(async || {
+        sh("ip addr add 192.0.2.1/32 dev lo");
+        let _silent = UdpSocket::bind("192.0.2.1:53").await.unwrap();
+        let forwarder = start_forwarder().await;
+        forwarder.set_plan(DnsPlan {
+            other_servers: vec![Upstream {
+                server: "192.0.2.1".parse().unwrap(),
+                way: Way::Tunnel("lo".to_owned()),
+            }],
+            ..DnsPlan::default()
+        });
+        let app = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        for _ in 0..400 {
+            app.send_to(QUESTION, (DNS_ADDRESS, 53)).await.unwrap();
+            tokio::task::yield_now().await;
+        }
+        // A new plan ends them all.
+        let started = Instant::now();
+        forwarder.set_plan(DnsPlan::default());
+        assert_eq!(ask_over_udp(SYSTEM).await, SERVFAIL);
+        println!("answered after {:?}", started.elapsed());
+    });
+}
+
+const ROUTER: &str = "192.168.1.1";
+const ROUTER6: &str = "2001:db8:1::1";
+const LAN: &str = "192.168.1.0/24";
+
+fn routers() -> [SocketAddr; 2] {
+    [ROUTER, ROUTER6].map(|server| SocketAddr::new(server.parse().unwrap(), 53))
+}
+
+/// On a network whose range is private, with a router that also is the DNS server.
+fn join_network() {
+    sh("ip link add lan type dummy && ip link set lan up");
+    sh("ip addr add 192.168.1.100/24 dev lan && ip route add default via 192.168.1.1 dev lan");
+    sh("ip -6 addr add 2001:db8:1::2/64 dev lan nodad");
+    sh("ip -6 route add default via 2001:db8:1::1 dev lan");
+}
+
+fn index_of(interface: &str) -> InterfaceIndex {
+    InterfaceIndex(nix::net::if_::if_nametoindex(interface).unwrap())
+}
+
+fn redirecting(revision: u64, networks: &[&str], range: &str) -> SystemPlan {
+    let servers: Vec<IpAddr> = vec![ROUTER.parse().unwrap(), ROUTER6.parse().unwrap()];
+    SystemPlan {
+        paths: vec![(range.parse().unwrap(), Path::Blocked)],
+        dns: Some(DnsRedirect {
+            advertised: servers.clone(),
+            direct: servers,
+            tunnel_server: None,
+            networks: networks.iter().map(|name| index_of(name)).collect(),
+            only_over: None,
+        }),
+        ..SystemPlan::off(revision)
+    }
+}
+
+fn native_paths() -> NativePaths {
+    NativePaths::new(|_| Ok(()), |_| async { Ok(()) }).unwrap()
+}
+
+fn tables() -> [bool; 2] {
+    let tables = sh("nft list tables");
+    let mut names = tables
+        .lines()
+        .map(|line| line.trim_start_matches("table inet "));
+    let names: Vec<_> = names.by_ref().collect();
+    [FIREWALL_TABLE, DNS_FIREWALL_TABLE].map(|table| names.contains(&table))
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_question_for_the_networks_server_is_answered_here() {
+    in_namespace(async || {
+        join_network();
+        let _forwarder = start_forwarder().await;
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        assert_eq!(tables(), [true, true]);
+        for server in routers() {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+            assert_eq!(ask_over_tcp(server).await, [SERVFAIL; 2], "{server}");
+        }
+        // Only DNS. The rest of the range is blocked as before.
+        let web = TcpStream::connect((ROUTER, 80)).await;
+        assert!(web.is_err());
+
+        // Listed names are gone from the plan.
+        let without = SystemPlan {
+            dns: None,
+            ..redirecting(2, &[], LAN)
+        };
+        paths.apply(without).await.unwrap();
+        assert_eq!(tables(), [true, false]);
+        paths.clear().await.unwrap();
+        assert_eq!(tables(), [false, false]);
+    });
+}
+
+/// Counts the packets to `server` that leave on each of the two links.
+struct Leaving(&'static str);
+
+impl Leaving {
+    fn count(server: &'static str) -> Self {
+        let family = if server.contains(':') { "ip6" } else { "ip" };
+        sh("nft add table inet leaving");
+        sh("nft 'add chain inet leaving out { type filter hook postrouting priority 300; }'");
+        for link in ["krtek-wg", "lan"] {
+            sh(&format!(
+                "nft add rule inet leaving out oifname {link} {family} daddr {server} counter"
+            ));
+        }
+        Leaving(server)
+    }
+
+    /// Into the tunnel, and into the network, since the last time.
+    fn since(&self) -> [bool; 2] {
+        let rules = sh("nft list table inet leaving");
+        sh("nft reset rules table inet leaving");
+        ["krtek-wg", "lan"].map(|link| {
+            let rule = rules.lines().find(|line| line.contains(link)).unwrap();
+            !rule.contains("packets 0 ")
+        })
+    }
+
+    async fn ask_as_an_app(&self) {
+        let any = if self.0.contains(':') {
+            "[::]:0"
+        } else {
+            "0.0.0.0:0"
+        };
+        let socket = UdpSocket::bind(any).await.unwrap();
+        // The firewall may refuse it.
+        let server: IpAddr = self.0.parse().unwrap();
+        let _ = socket.send_to(QUESTION, (server, 53)).await;
+        let _ = socket.send_to(b"hello", (server, 7)).await;
+    }
+}
+
+/// The server for listed names is a public one, in no private range.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn only_the_forwarder_goes_to_its_server_through_the_tunnel_and_never_elsewhere() {
+    for server in ["192.0.2.53", "2001:db8:80::53"] {
+        in_namespace(async || {
+            join_network();
+            sh("ip link add krtek-wg type dummy && ip link set krtek-wg up");
+            sh("ip addr add 10.50.0.2/32 dev krtek-wg");
+            sh("ip addr add fd50:0:1::2/128 dev krtek-wg nodad");
+            let leaving = Leaving::count(server);
+            let address: IpAddr = server.parse().unwrap();
+            let forwarder = start_forwarder().await;
+            forwarder.set_plan(DnsPlan {
+                listed: Arc::new(SuffixMatcher::compile(["test"]).unwrap()),
+                listed_server: Some(Upstream {
+                    server: address,
+                    way: Way::WireGuard("krtek-wg".to_owned()),
+                }),
+                ..DnsPlan::default()
+            });
+            let paths = native_paths();
+            let mut plan = redirecting(1, &["lan"], "10.99.0.0/16");
+            plan.dns.as_mut().unwrap().tunnel_server = Some(address);
+            plan.tunnel = Some(Tunnel {
+                interface: "krtek-wg".to_owned(),
+                addresses: vec!["10.50.0.2".parse().unwrap(), "fd50:0:1::2".parse().unwrap()],
+                mtu: 1420,
+                carrier: Carrier::Direct {
+                    endpoint: "198.51.100.22:51820".parse().unwrap(),
+                },
+            });
+            for is_up in [true, false] {
+                if !is_up {
+                    // Its interface is still there, and so is the forwarder's old plan.
+                    plan = SystemPlan {
+                        revision: 2,
+                        tunnel: None,
+                        ..plan
+                    };
+                }
+                paths.apply(plan.clone()).await.unwrap();
+                leaving.since();
+                // Nobody answers.
+                assert_eq!(ask_over_udp(SYSTEM).await, SERVFAIL);
+                assert_eq!(leaving.since(), [is_up, false], "{server}, listed name");
+                leaving.ask_as_an_app().await;
+                assert_eq!(leaving.since(), [false, true], "{server}, another program");
+            }
+        });
+    }
+}
+
+/// As dnsmasq has it, unless it is told otherwise.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn beside_another_dns_server_only_redirected_questions_are_answered() {
+    in_namespace(async || {
+        join_network();
+        let other = UdpSocket::bind("0.0.0.0:53").await.unwrap();
+        let mut forwarder = DnsForwarder::start().await.unwrap();
+        for _ in 0..2 {
+            let refused = forwarder.serve_system().await;
+            assert!(matches!(refused, Err(Error::DnsServer(_))));
+        }
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        for server in routers() {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+            assert_eq!(ask_over_tcp(server).await, [SERVFAIL; 2], "{server}");
+        }
+        drop(other);
+        forwarder.serve_system().await.unwrap();
+        assert_eq!(ask_over_udp(SYSTEM).await, SERVFAIL);
+    });
+}
+
+/// Its server is another one than before. An app knows that sooner than Krtek does.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn beside_another_dns_server_nothing_is_asked_in_a_network_that_has_just_come() {
+    in_namespace(async || {
+        join_network();
+        let _other = UdpSocket::bind("0.0.0.0:53").await.unwrap();
+        let _forwarder = DnsForwarder::start().await.unwrap();
+        let paths = native_paths();
+        let mut plan = redirecting(1, &["lan"], LAN);
+        let own = ["192.168.1.100", "2001:db8:1::2"].map(|own| Outlet {
+            interface: index_of("lan"),
+            source: Some(own.parse().unwrap()),
+        });
+        plan.dns.as_mut().unwrap().only_over = Some(own.to_vec());
+        paths.apply(plan).await.unwrap();
+        sh("nft add table inet counting");
+        sh("nft 'add chain inet counting out { type filter hook postrouting priority 300; }'");
+        sh("nft add rule inet counting out oifname lan th dport 53 counter");
+        let left = || {
+            let rules = sh("nft list table inet counting");
+            sh("nft reset rules table inet counting");
+            !rules.contains("packets 0 ")
+        };
+        let servers = ["192.0.2.53:53", "[2001:db8:80::53]:53"];
+        let servers = servers.map(|server| server.parse::<SocketAddr>().unwrap());
+        for server in servers {
+            let any = if server.is_ipv4() {
+                "0.0.0.0:0"
+            } else {
+                "[::]:0"
+            };
+            let socket = UdpSocket::bind(any).await.unwrap();
+            socket.send_to(QUESTION, server).await.unwrap();
+            assert!(left(), "{server} in the known network");
+        }
+        // Nobody has told Krtek about the change.
+        sh("ip addr flush dev lan; ip addr add 192.168.1.101/24 dev lan");
+        sh("ip addr add 2001:db8:1::3/64 dev lan nodad");
+        sh("ip route replace default via 192.168.1.1 dev lan");
+        sh("ip -6 route replace default via 2001:db8:1::1 dev lan");
+        for server in servers {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+            assert_eq!(ask_over_tcp(server).await, [SERVFAIL; 2], "{server}");
+            assert!(!left(), "{server} in the new network");
+        }
+    });
+}
+
+/// Any program can take the port of the forwarder first. It would get what apps ask, and could answer.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn nobody_else_on_the_port_gets_what_is_redirected() {
+    in_namespace(async || {
+        join_network();
+        let port = format!("0.0.0.0:{DNS_REDIRECT_PORT}");
+        let port6 = format!("[::]:{DNS_REDIRECT_PORT}");
+        let other = std::net::UdpSocket::bind(&port).unwrap();
+        other.set_nonblocking(true).unwrap();
+        let listener = std::net::TcpListener::bind(&port6).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        let asking = async {
+            loop {
+                for server in routers() {
+                    let any = if server.is_ipv4() {
+                        "0.0.0.0:0"
+                    } else {
+                        "[::]:0"
+                    };
+                    let socket = UdpSocket::bind(any).await.unwrap();
+                    // There may be no way, which is as good.
+                    let _ = socket.send_to(QUESTION, server).await;
+                    let open = TcpStream::connect(server);
+                    let _ = tokio::time::timeout(Duration::from_millis(20), open).await;
+                }
+            }
+        };
+        tokio::select! {
+            started = DnsForwarder::start() => {
+                assert!(matches!(started, Err(Error::DnsServer(_))));
+            }
+            () = asking => (),
+        }
+        assert!(other.recv(&mut [0; 512]).is_err(), "it got a question");
+        assert!(listener.accept().is_err(), "it got a connection");
+        drop((other, listener));
+        let _forwarder = start_forwarder().await;
+        paths.apply(redirecting(2, &["lan"], LAN)).await.unwrap();
+        for server in routers() {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+        }
+    });
+}
+
+/// The user's own server. Apps get the forwarder instead, and only that one asks it.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn questions_to_a_server_on_this_machine_are_redirected_too() {
+    in_namespace(async || {
+        let forwarder = start_forwarder().await;
+        let paths = native_paths();
+        for (revision, server) in [(1, "127.0.0.1:53"), (2, "[::1]:53")] {
+            let server: SocketAddr = server.parse().unwrap();
+            let own = UdpSocket::bind(server).await.unwrap();
+            forwarder.set_plan(DnsPlan::default());
+            let mut plan = redirecting(revision, &[], LAN);
+            plan.dns.as_mut().unwrap().advertised = vec![server.ip()];
+            paths.apply(plan).await.unwrap();
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+            assert_eq!(ask_over_tcp(server).await, [SERVFAIL; 2], "{server}");
+            let mut buffer = [0; 512];
+            assert!(own.try_recv(&mut buffer).is_err(), "{server} was asked");
+
+            forwarder.set_plan(DnsPlan {
+                other_servers: vec![Upstream {
+                    server: server.ip(),
+                    way: Way::Tunnel("lo".to_owned()),
+                }],
+                ..DnsPlan::default()
+            });
+            let answer = tokio::spawn(ask_over_udp(server));
+            let (length, client) = own.recv_from(&mut buffer).await.unwrap();
+            assert_eq!(&buffer[..length], QUESTION);
+            own.send_to(SERVFAIL, client).await.unwrap();
+            assert_eq!(answer.await.unwrap(), SERVFAIL);
+        }
+    });
+}
+
+/// The switch is there on some machines, and must not keep the plan from being applied.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn servers_with_an_ipv6_address_are_no_problem_without_ipv6_here() {
+    in_namespace(async || {
+        join_network();
+        sh("sysctl -w net.ipv6.conf.lo.disable_ipv6=1");
+        let _forwarder = start_forwarder().await;
+        let paths = native_paths();
+        let mut plan = redirecting(1, &["lan"], LAN);
+        let range6 = "2001:db8:1::/64".parse().unwrap();
+        plan.paths.push((range6, Path::Blocked));
+        paths.apply(plan).await.unwrap();
+        assert_eq!(ask_over_udp(routers()[0]).await, SERVFAIL);
+        let over_ipv6 = TcpStream::connect((ROUTER6, 53)).await;
+        assert!(over_ipv6.is_err());
+    });
+}
+
+/// The forwarder was killed. Its link is gone, and `restore_dns` runs as soon as it can.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
+    in_namespace(async || {
+        join_network();
+        let forwarder = start_forwarder().await;
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        drop((forwarder, paths));
+        // Nobody would have removed these.
+        sh("ip addr add 192.0.0.53/32 dev lo scope host");
+        sh("ip addr add fd6b:7274:656b::53/128 dev lo nodad");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(tables(), [true, true]);
+        let sent = || sh("ip -s link show lan | tail -1");
+        let before = sent();
+        for server in [ROUTER, ROUTER6] {
+            dig(&format!("+time=1 +tries=2 @{server}"));
+            dig(&format!("+tcp +time=1 +tries=1 @{server}"));
+        }
+        assert_eq!(sent(), before);
+
+        assert!(sh("ip addr show lo").contains("192.0.0.53"));
+        restore_dns().unwrap();
+        assert_eq!(tables(), [true, false]);
+        assert!(!sh("ip addr show lo").contains("192.0.0.53"));
+        assert!(!sh("ip addr show lo").contains("7274"));
+        dig(&format!("+time=1 +tries=2 @{ROUTER6}"));
+        assert_ne!(sent(), before);
+        restore_dns().unwrap();
+    });
+}
+
+/// NetworkManager does this when it sets DNS on the link.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn redirected_queries_do_not_need_the_addresses_of_the_link() {
+    in_namespace(async || {
+        join_network();
+        let _forwarder = start_forwarder().await;
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        sh(&format!("ip addr flush dev {DNS_INTERFACE}"));
+        // The way to a server in a blocked range is gone with them, and is put back.
+        for _ in 0..50 {
+            if sh(&format!("ip route show table all dev {DNS_INTERFACE}")).contains(ROUTER) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        for server in routers() {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+        }
+    });
+}
+
+/// Namespaces on two links: a container, and somebody on the same network.
+struct Neighbors;
+
+impl Neighbors {
+    fn new() -> Self {
+        sh("sysctl -w net.ipv4.ip_forward=1");
+        for (name, range) in [("container", "172.30.0"), ("stranger", "192.168.1")] {
+            for command in [
+                format!("ip netns add dns-{name}"),
+                format!("ip link add {name} type veth peer name eth0 netns dns-{name}"),
+                format!("ip addr add {range}.200/24 dev {name} && ip link set {name} up"),
+                format!("ip -n dns-{name} addr add {range}.2/24 dev eth0"),
+                format!("ip -n dns-{name} link set eth0 up"),
+                format!("ip -n dns-{name} route add default via {range}.200"),
+            ] {
+                sh(&command);
+            }
+        }
+        // Asked directly, the forwarder's own address has a way here too.
+        sh("ip -n dns-stranger route add 192.0.0.53 via 192.168.1.200");
+        Neighbors
+    }
+
+    /// Whether the forwarder has answered. It needs this thread, so somebody else waits.
+    async fn is_answered(&self, name: &str, server: &str) -> bool {
+        let dig = format!("ip netns exec dns-{name} dig +time=1 +tries=2 @{server} a.test");
+        let asking = std::thread::spawn(move || sh(&format!("{dig} || true")));
+        while !asking.is_finished() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        asking.join().unwrap().contains("SERVFAIL")
+    }
+}
+
+impl Drop for Neighbors {
+    fn drop(&mut self) {
+        sh("ip netns del dns-container; ip netns del dns-stranger");
+    }
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn containers_may_use_the_forwarder_and_others_on_the_network_may_not() {
+    in_namespace(async || {
+        let neighbors = Neighbors::new();
+        let _forwarder = start_forwarder().await;
+        let paths = native_paths();
+        let plan = redirecting(1, &["stranger"], "10.99.0.0/16");
+        paths.apply(plan).await.unwrap();
+        let forwarder = format!("{DNS_REDIRECT_ADDRESS4} -p {DNS_REDIRECT_PORT}");
+        assert!(neighbors.is_answered("container", ROUTER).await);
+        assert!(!neighbors.is_answered("stranger", ROUTER).await);
+        assert!(!neighbors.is_answered("stranger", &forwarder).await);
+
+        // It is the rules that stop them. Nobody repairs the table any more.
+        drop(paths);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        sh(&format!("nft flush chain inet {FIREWALL_TABLE} arriving"));
+        assert!(neighbors.is_answered("stranger", &forwarder).await);
+        sh(&format!("nft delete table inet {FIREWALL_TABLE}"));
+        sh(&format!(
+            "nft flush chain inet {DNS_FIREWALL_TABLE} forwarded-queries"
+        ));
+        assert!(!neighbors.is_answered("container", ROUTER).await);
+    });
+}

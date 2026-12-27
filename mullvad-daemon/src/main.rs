@@ -52,7 +52,7 @@ fn main() {
     std::process::exit(exit_code);
 }
 
-/// Both commands put up firewall rules, which would block a running Mullvad VPN.
+/// These commands put up firewall rules, which would block a running Mullvad VPN.
 #[cfg(target_os = "linux")]
 fn mullvad_is_in_the_way(command: &cli::Command) -> bool {
     match command {
@@ -62,6 +62,8 @@ fn mullvad_is_in_the_way(command: &cli::Command) -> bool {
         cli::Command::InitializeEarlyBootFirewall => {
             mullvad_service::is_running() || mullvad_service::starts_at_boot()
         }
+        // Only touches what Krtek has set.
+        cli::Command::RestoreDns => false,
     }
 }
 
@@ -102,6 +104,13 @@ async fn run() -> Result<(), String> {
             crate::early_boot_firewall::initialize_firewall()
                 .await
                 .map_err(|err| format!("{err}"))
+        }
+
+        #[cfg(target_os = "linux")]
+        cli::Command::RestoreDns => {
+            init_logger(config, None)?;
+            krtek_native_paths::restore_dns()
+                .map_err(|error| error.display_chain_with_msg("Failed to restore system DNS"))
         }
 
         #[cfg(target_os = "windows")]

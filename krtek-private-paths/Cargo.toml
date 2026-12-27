@@ -8,9 +8,11 @@ license.workspace = true
 
 [dependencies]
 base64 = "0.22.0"
+hickory-proto = { workspace = true }
 ipnetwork = { workspace = true }
 mullvad-types = { path = "../mullvad-types" }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
 uuid = { version = "1.4.1", features = ["v4"] }
 zeroize = { workspace = true }
 

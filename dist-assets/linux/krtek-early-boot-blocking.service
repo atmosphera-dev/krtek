@@ -10,7 +10,8 @@ DefaultDependencies=no
 Before=network-pre.target krtek-daemon.service
 # Mount local filesystems (/var) before starting the early-boot service,
 # else persisting logs will fail.
-After=local-fs.target
+# nftables.service starts by removing every firewall table, so it has to be done by then.
+After=local-fs.target nftables.service
 
 [Service]
 Type=oneshot

@@ -2,12 +2,18 @@
 //! same transaction. Rules that are added from outside disappear with the next policy.
 
 use super::*;
+use crate::private_paths::Forwarder;
+use nftnl::nftnl_sys as sys;
 use std::{
     ffi::CString,
     net::SocketAddr,
+    ptr::NonNull,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
-use talpid_types::net::openings::{CarrierOpening, Openings};
+use talpid_types::net::openings::{CarrierOpening, LocalOpening, LocalOpenings, Openings};
+
+/// What leaves for the ranges of the networks that this machine is on.
+const LOCAL_CHAIN_NAME: &CStr = c"private-local";
 
 /// The openings, shared between their owner and the firewall.
 ///
@@ -18,6 +24,7 @@ pub struct SharedOpenings(Arc<Mutex<State>>);
 #[derive(Default)]
 struct State {
     openings: Openings,
+    forwarder: Option<Forwarder>,
     /// The policy in the kernel, and the firewall that made it. `None` while there is no table.
     in_force: Option<(Firewall, FirewallPolicy)>,
 }
@@ -32,16 +39,20 @@ impl SharedOpenings {
     pub fn set(&self, openings: Openings) -> Result<()> {
         let mut state = self.lock();
         state.openings = openings;
-        match &state.in_force {
-            Some((firewall, policy)) => send_policy(firewall, policy, &state.openings),
-            None => Ok(()),
-        }
+        state.send_again()
+    }
+
+    /// The same for the DNS forwarder. While there is one, it alone may ask Mullvad's DNS servers.
+    pub(crate) fn set_forwarder(&self, forwarder: Option<Forwarder>) -> Result<()> {
+        let mut state = self.lock();
+        state.forwarder = forwarder;
+        state.send_again()
     }
 
     /// Send `policy` to the kernel, with the openings.
     pub(super) fn apply(&self, firewall: &Firewall, policy: &FirewallPolicy) -> Result<()> {
         let mut state = self.lock();
-        send_policy(firewall, policy, &state.openings)?;
+        state.send(firewall, policy)?;
         state.in_force = Some((firewall.detached(), policy.clone()));
         Ok(())
     }
@@ -80,9 +91,20 @@ impl Firewall {
     }
 }
 
-fn send_policy(firewall: &Firewall, policy: &FirewallPolicy, openings: &Openings) -> Result<()> {
-    let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
-    Firewall::send_and_process(&generate(&table, firewall, policy, openings)?)
+impl State {
+    fn send_again(&self) -> Result<()> {
+        match &self.in_force {
+            Some((firewall, policy)) => self.send(firewall, policy),
+            None => Ok(()),
+        }
+    }
+
+    fn send(&self, firewall: &Firewall, policy: &FirewallPolicy) -> Result<()> {
+        let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
+        let forwarder = self.forwarder.as_ref();
+        let batch = generate(&table, firewall, policy, &self.openings, forwarder)?;
+        Firewall::send_and_process(&batch)
+    }
 }
 
 /// The complete transaction: Mullvad's policy, with the openings ahead of its rules.
@@ -91,10 +113,39 @@ pub(super) fn generate(
     firewall: &Firewall,
     policy: &FirewallPolicy,
     openings: &Openings,
+    forwarder: Option<&Forwarder>,
 ) -> Result<FinalizedBatch> {
     let mut batch = PolicyBatch::new(table);
     batch.add_openings(openings);
+    if let Some(forwarder) = forwarder {
+        batch.open_redirected_dns(forwarder.connection_mark);
+        batch.dns_marks = Some(forwarder.marks.clone());
+    }
     batch.finalize(policy, firewall)
+}
+
+/// Each place for a DNS rule, once for every mark that may ask. Without a forwarder that is once,
+/// for any packet. Answers need no mark.
+pub(super) fn with_senders<'a, const N: usize>(
+    places: [(&'a Chain<'a>, Direction); N],
+    marks: &Option<Vec<u32>>,
+) -> Vec<(&'a Chain<'a>, Direction, Option<u32>)> {
+    let senders = |direction| match (marks, direction) {
+        (Some(marks), Direction::Out) => marks.iter().copied().map(Some).collect(),
+        (None, _) | (_, Direction::In) => vec![None],
+    };
+    let with_senders = |(chain, direction)| {
+        let senders = senders(direction).into_iter();
+        senders.map(move |sender| (chain, direction, sender))
+    };
+    places.into_iter().flat_map(with_senders).collect()
+}
+
+pub(super) fn check_sender(rule: &mut Rule<'_>, mark: Option<u32>) {
+    if let Some(mark) = mark {
+        rule.add_expr(&nft_expr!(meta mark));
+        rule.add_expr(&nft_expr!(cmp == mark));
+    }
 }
 
 impl PolicyBatch<'_> {
@@ -113,6 +164,9 @@ impl PolicyBatch<'_> {
             }
             Some(carrier) => self.open_carrier(carrier),
             None => (),
+        }
+        if !openings.local.ranges.is_empty() {
+            self.open_local(&openings.local);
         }
     }
 
@@ -135,6 +189,19 @@ impl PolicyBatch<'_> {
         }
     }
 
+    /// Queries that the private paths' table has redirected to the forwarder on this machine, and
+    /// its answers. In this table they still seem to be on their way to the interface that they
+    /// were for.
+    fn open_redirected_dns(&mut self, connection_mark: u32) {
+        for chain in [&self.out_chain, &self.in_chain] {
+            let mut rule = Rule::new(chain);
+            rule.add_expr(&nft_expr!(ct mark));
+            rule.add_expr(&nft_expr!(cmp == connection_mark));
+            add_verdict(&mut rule, &Verdict::Accept);
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+    }
+
     fn open_carrier(&mut self, carrier: &CarrierOpening) {
         let server = server_endpoint(carrier.endpoint);
 
@@ -150,6 +217,58 @@ impl PolicyBatch<'_> {
         check_ct_established(&mut in_rule);
         add_verdict(&mut in_rule, &Verdict::Accept);
         self.batch.add(&in_rule, nftnl::MsgType::Add);
+    }
+
+    /// In a chain of its own, which is left again before a DNS query could be accepted.
+    fn open_local(&mut self, local: &LocalOpenings) {
+        let chain = Chain::new(LOCAL_CHAIN_NAME, self.out_chain.get_table());
+        self.batch.add(&chain, nftnl::MsgType::Add);
+        for protocol in [TransportProtocol::Udp, TransportProtocol::Tcp] {
+            let mut rule = Rule::new(&chain);
+            if local.dns_fwmark != 0 {
+                rule.add_expr(&nft_expr!(meta mark));
+                rule.add_expr(&nft_expr!(cmp != local.dns_fwmark));
+            }
+            check_port(&mut rule, protocol, End::Dst, 53);
+            add_verdict(&mut rule, &Verdict::Return);
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+        for LocalOpening { interface, range } in &local.ranges {
+            let mut rule = Rule::new(&chain);
+            rule.add_expr(&nft_expr!(meta oif));
+            rule.add_expr(&nft_expr!(cmp == *interface));
+            check_net(&mut rule, End::Dst, *range);
+            add_verdict(&mut rule, &Verdict::Accept);
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+        for base in [&self.out_chain, &self.forward_chain] {
+            let mut rule = Rule::new(base);
+            let chain = LOCAL_CHAIN_NAME.to_owned();
+            add_verdict(&mut rule, &Verdict::Jump { chain });
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+
+        for LocalOpening { interface, range } in &local.ranges {
+            for base in [&self.in_chain, &self.forward_chain] {
+                let mut rule = Rule::new(base);
+                rule.add_expr(&nft_expr!(meta iif));
+                rule.add_expr(&nft_expr!(cmp == *interface));
+                check_net(&mut rule, End::Src, *range);
+                check_ct_answer(&mut rule);
+                add_verdict(&mut rule, &Verdict::Accept);
+                self.batch.add(&rule, nftnl::MsgType::Add);
+
+                // A router on the way can have any address when it says that a packet was too big.
+                // Only about connections to the range: all others are Mullvad's business.
+                let mut rule = Rule::new(base);
+                rule.add_expr(&nft_expr!(meta iif));
+                rule.add_expr(&nft_expr!(cmp == *interface));
+                check_ct_error(&mut rule);
+                check_original_destination(&mut rule, *range);
+                add_verdict(&mut rule, &Verdict::Accept);
+                self.batch.add(&rule, nftnl::MsgType::Add);
+            }
+        }
     }
 }
 
@@ -174,9 +293,66 @@ fn check_ct_answer(rule: &mut Rule<'_>) {
     rule.add_expr(&nft_expr!(cmp != 0u32));
 }
 
+/// Add `ct state related` to `rule`.
+fn check_ct_error(rule: &mut Rule<'_>) {
+    let related = expr::ct::States::RELATED.bits();
+    rule.add_expr(&nft_expr!(ct state));
+    rule.add_expr(&nft_expr!(bitwise mask related, xor 0u32));
+    rule.add_expr(&nft_expr!(cmp != 0u32));
+}
+
+/// The packet belongs to a connection that was opened to an address in `range`.
+fn check_original_destination(rule: &mut Rule<'_>, range: IpNetwork) {
+    rule.add_expr(&OriginalDestination {
+        is_ipv4: range.is_ipv4(),
+    });
+    match range {
+        IpNetwork::V4(_) => rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor 0u32)),
+        IpNetwork::V6(_) => {
+            rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor &[0u16; 8][..]));
+        }
+    }
+    rule.add_expr(&nft_expr!(cmp == range.ip()));
+}
+
+/// `ct original ip daddr` and `ct original ip6 daddr`, which nftnl has no expression for. A
+/// connection of the other family does not match.
+struct OriginalDestination {
+    is_ipv4: bool,
+}
+
+impl expr::Expression for OriginalDestination {
+    fn to_expr(&self, _rule: &Rule<'_>) -> NonNull<sys::nftnl_expr> {
+        /// Of `linux/netfilter/nf_tables.h`.
+        const DESTINATION_IPV4: u32 = 20;
+        const DESTINATION_IPV6: u32 = 22;
+        const ORIGINAL: u8 = 0;
+        let key = match self.is_ipv4 {
+            true => DESTINATION_IPV4,
+            false => DESTINATION_IPV6,
+        };
+        // SAFETY: The name ends with a zero. The expression is a new one, and these are attributes
+        // of its kind, with their types.
+        unsafe {
+            let expression = sys::nftnl_expr_alloc(c"ct".as_ptr());
+            let expression = NonNull::new(expression).expect("memory for a firewall rule");
+            let to = expression.as_ptr();
+            sys::nftnl_expr_set_u32(
+                to,
+                sys::NFTNL_EXPR_CT_DREG as u16,
+                sys::libc::NFT_REG_1 as u32,
+            );
+            sys::nftnl_expr_set_u32(to, sys::NFTNL_EXPR_CT_KEY as u16, key);
+            sys::nftnl_expr_set_u8(to, sys::NFTNL_EXPR_CT_DIR as u16, ORIGINAL);
+            expression
+        }
+    }
+}
+
 #[cfg(test)]
 mod test {
     use super::{super::policy_test::describe, *};
+    use talpid_dns::DnsConfig;
 
     const HOME: &str = "krtek-wg";
     const SERVER: ([u8; 4], u16) = ([198, 51, 100, 22], 51820);
@@ -189,6 +365,7 @@ mod test {
                 endpoint: SERVER.into(),
                 fwmark: FWMARK,
             }),
+            local: LocalOpenings::default(),
         }
     }
 
@@ -197,9 +374,45 @@ mod test {
     }
 
     fn lines(policy: &FirewallPolicy, openings: &Openings) -> Vec<String> {
+        lines_with(policy, openings, None)
+    }
+
+    fn lines_with(
+        policy: &FirewallPolicy,
+        openings: &Openings,
+        forwarder: Option<&Forwarder>,
+    ) -> Vec<String> {
         let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
-        let batch = generate(&table, &firewall(), policy, openings).unwrap();
+        let batch = generate(&table, &firewall(), policy, openings, forwarder).unwrap();
         describe(&batch).lines().map(str::to_owned).collect()
+    }
+
+    fn forwarder() -> Forwarder {
+        Forwarder {
+            interface: "krtek-dns".to_owned(),
+            address: [127, 0, 10, 53].into(),
+            marks: vec![0x6b74, 0x6b73],
+            connection_mark: 0x6b75,
+        }
+    }
+
+    /// With one DNS server in the tunnel and one on the network.
+    fn connected() -> FirewallPolicy {
+        let gateway = Ipv4Addr::new(10, 64, 0, 1);
+        let dns = [[192, 168, 1, 1].into()];
+        FirewallPolicy::Connected {
+            peer_endpoints: vec![],
+            tunnel: TunnelMetadata {
+                // Exists wherever this test runs.
+                interface: "lo".to_owned(),
+                dummy_dns: None,
+                ips: vec![[10, 64, 0, 2].into()],
+                ipv4_gateway: gateway,
+                ipv6_gateway: None,
+            },
+            allow_lan: false,
+            dns_config: DnsConfig::from_addresses(&[gateway.into()], &dns).resolve(&[]),
+        }
     }
 
     /// The states that need no tunnel interface: lockdown and errors, early boot, disconnecting.
@@ -256,7 +469,7 @@ mod test {
             assert_eq!(exact_interface(name), None);
             let openings = Openings {
                 tunnel_interface: Some(name.to_owned()),
-                carrier: None,
+                ..Openings::default()
             };
             let [policy, _] = policies();
             assert_eq!(
@@ -270,17 +483,93 @@ mod test {
     #[test]
     fn a_carrier_needs_a_mark() {
         let unmarked = Openings {
-            tunnel_interface: None,
             carrier: direct().carrier.map(|carrier| CarrierOpening {
                 fwmark: 0,
                 ..carrier
             }),
+            ..Openings::default()
         };
         let [policy, _] = policies();
         assert_eq!(
             lines(&policy, &unmarked),
             lines(&policy, &Openings::default())
         );
+    }
+
+    fn local() -> Openings {
+        let range = |range: &str| LocalOpening {
+            interface: 3,
+            range: range.parse().unwrap(),
+        };
+        Openings {
+            local: LocalOpenings {
+                ranges: vec![range("192.168.1.0/24"), range("fd01:0:1::/64")],
+                dns_fwmark: 0x6b74,
+            },
+            ..Openings::default()
+        }
+    }
+
+    #[test]
+    fn local_ranges_are_open_but_for_dns() {
+        for policy in policies() {
+            let without = lines(&policy, &Openings::default());
+            let mut with = lines(&policy, &local());
+            // The chain, before every rule. Then what is in it, and the ways into it and back.
+            let at = without.iter().position(|line| line.starts_with("add rule"));
+            let added: Vec<_> = with.drain(at.unwrap()..at.unwrap() + 15).collect();
+            assert_eq!(with, without);
+            insta::assert_snapshot!("local_rules", added.join("\n"));
+        }
+    }
+
+    #[test]
+    fn debug_output_does_not_tell_local_ranges() {
+        let text = format!("{:?}", local());
+        assert!(!text.contains("192.168") && !text.contains("fd01"));
+    }
+
+    /// Port 53, in the lines of the rules for TCP and UDP.
+    const TO_DNS: &str = "3=00000002 4=00000002) cmp(1=00000001 2=00000000 3=[1=0035])";
+    const ACCEPT: &str = "immediate(1=00000000 2=[2=[1=00000001]])";
+
+    #[test]
+    fn a_forwarder_alone_may_ask_mullvads_dns_servers() {
+        let is_way_out = |line: &&String| line.contains(TO_DNS) && line.ends_with(ACCEPT);
+        let without = lines(&connected(), &Openings::default());
+        let with = lines_with(&connected(), &Openings::default(), Some(&forwarder()));
+        // Two servers, two protocols, own and forwarded packets.
+        assert_eq!(without.iter().filter(is_way_out).count(), 8);
+        let is_marked = |line: &&String| {
+            let marks = ["3=[1=746b0000]", "3=[1=736b0000]"];
+            line.contains("meta(2=00000003") && marks.iter().any(|mark| line.contains(mark))
+        };
+        assert_eq!(with.iter().filter(is_way_out).count(), 16);
+        assert!(with.iter().filter(is_way_out).all(|line| is_marked(&line)));
+        // Nothing else is different, but for the two rules for redirected connections.
+        let rest = |lines: &[String]| -> Vec<String> {
+            let others = lines.iter().filter(|line| !is_way_out(line));
+            others.cloned().collect()
+        };
+        let (with, without) = (rest(&with), rest(&without));
+        let at = without.iter().position(|line| line.starts_with("add rule"));
+        let (before, after) = without.split_at(at.unwrap());
+        assert_eq!(&with[..before.len()], before);
+        assert_eq!(&with[with.len() - after.len()..], after);
+        assert_eq!(with.len() - without.len(), 2);
+    }
+
+    /// Mullvad blocks DNS in the other states, for the forwarder too.
+    #[test]
+    fn while_mullvad_blocks_only_redirected_queries_pass() {
+        for policy in policies() {
+            let without = lines(&policy, &Openings::default());
+            let mut with = lines_with(&policy, &Openings::default(), Some(&forwarder()));
+            let at = without.iter().position(|line| line.starts_with("add rule"));
+            let added: Vec<_> = with.drain(at.unwrap()..at.unwrap() + 2).collect();
+            assert_eq!(with, without);
+            insta::assert_snapshot!("redirected_dns_rules", added.join("\n"));
+        }
     }
 
     #[test]

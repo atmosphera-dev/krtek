@@ -1,10 +1,10 @@
 //! Daemon-owned delivery decisions and joined frontend reconciliation.
 use crate::local_network::observation::network_observation;
 pub use krtek_private_paths::{OwnerState, availability};
+use krtek_private_paths::{PathInputs, is_reserved};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
-    eligibility::{NetworkLease, NetworkObservation, evaluate, evaluate_associated},
-    split_dns::SuffixMatcher,
+    eligibility::{NetworkLease, NetworkObservation},
 };
 #[cfg(test)]
 use mullvad_types::{
@@ -75,17 +75,12 @@ pub fn frontend_wanted(
 pub type SocketPreparer =
     dyn Fn(&socket2::Socket, &NetworkLease) -> Result<(), Refused> + Send + Sync;
 
+/// What decides, next to what was admitted based on it. One lock covers both.
 struct Inputs {
-    policy: LocalNetworkAccess,
-    observation: Option<NetworkObservation>,
-    observation_confirmed: bool,
+    paths: PathInputs,
     capture: Option<CaptureAuthority>,
     endpoint: bool,
     receive: BTreeMap<ReceiveKey, ReceiveRecord>,
-    dns_revision: u64,
-    dns_mullvad: bool,
-    dns_system: bool,
-    dns_matcher: Option<Arc<SuffixMatcher>>,
     dns_inputs: BTreeMap<DnsInputKey, DnsInputScope>,
     retired_dns_inputs: Arc<Mutex<Vec<RetiredDnsInput>>>,
 }
@@ -190,33 +185,26 @@ struct ReceiveRecord {
 type RetiredReceive = (ReceiveKey, u64, Arc<dyn RelayBufferReservation>);
 
 impl Inputs {
-    fn reserved(&self, destination: IpAddr) -> bool {
-        self.capture.as_ref().is_some_and(|capture| {
-            capture
-                .reserved
-                .iter()
-                .any(|prefix| prefix.contains(destination))
-        })
+    fn reserved(&self) -> &[ipnetwork::IpNetwork] {
+        self.capture
+            .as_ref()
+            .map_or(&[], |capture| capture.reserved.as_slice())
     }
 
-    fn selects_local(&self, destination: IpAddr) -> bool {
-        self.policy.enabled
-            && self.policy.validate_local_rules().is_ok()
-            && !self.reserved(destination)
-            && !destination.is_unspecified()
-            && !destination.is_loopback()
-            && !destination.is_multicast()
-            && !matches!(destination, IpAddr::V4(ip) if ip.is_broadcast())
-            && self.policy.matching_rules(destination).next().is_some()
-    }
-
-    fn compile_dns(policy: &LocalNetworkAccess) -> Option<Arc<SuffixMatcher>> {
-        if !policy.split_dns.enabled || policy.split_dns.suffixes.is_empty() {
-            return None;
+    /// The capture that may take this packet, and its generation.
+    fn capture_for(
+        &self,
+        source: IpAddr,
+        destination: IpAddr,
+    ) -> Result<(&CaptureAuthority, Option<u64>), Refused> {
+        let capture = self.capture.as_ref().ok_or(Refused::Denied)?;
+        if !self.endpoint
+            || !capture.sources.contains(&source)
+            || is_reserved(&capture.reserved, destination)
+        {
+            return Err(Refused::Denied);
         }
-        SuffixMatcher::compile(policy.split_dns.suffixes.iter().map(String::as_str))
-            .ok()
-            .map(Arc::new)
+        Ok((capture, capture.generation()?))
     }
 
     fn dns_capture(
@@ -225,12 +213,12 @@ impl Inputs {
     ) -> Result<(&CaptureAuthority, DnsInputIdentity), Refused> {
         let capture = self.capture.as_ref().ok_or(Refused::Denied)?;
         let managed_without_split =
-            !self.policy.split_dns.enabled && capture.managed_home_alias == Some(resolver);
-        if !self.endpoint || (self.dns_matcher.is_none() && !managed_without_split) {
+            !self.paths.policy.split_dns.enabled && capture.managed_home_alias == Some(resolver);
+        if !self.endpoint || (self.paths.dns_matcher.is_none() && !managed_without_split) {
             return Err(Refused::Denied);
         }
         let identity = DnsInputIdentity {
-            revision: self.dns_revision,
+            revision: self.paths.dns_revision,
             capture: capture.identity,
             generation: capture.generation()?,
         };
@@ -258,38 +246,13 @@ impl Inputs {
         destination: IpAddr,
         purpose: ReceivePurpose,
     ) -> Result<DeliveryGrant, Refused> {
-        let capture = self.capture.as_ref().ok_or(Refused::Denied)?;
-        if !self.endpoint
-            || !capture.sources.contains(&source)
-            || capture
-                .reserved
-                .iter()
-                .any(|prefix| prefix.contains(destination))
-        {
-            return Err(Refused::Denied);
-        }
-        let generation = capture.generation()?;
-        let observation = self.observation.as_ref().ok_or(Refused::Denied)?;
+        let (capture, generation) = self.capture_for(source, destination)?;
         let physical = if purpose.is_home() {
-            let dns = &self.policy.split_dns;
-            if !dns.enabled
-                || dns.home_resolver != Some(destination)
-                || dns
-                    .validate(&self.policy.rules, &self.policy.home_tunnels)
-                    .is_err()
-            {
-                return Err(Refused::Denied);
-            }
-            evaluate_associated(
-                &self.policy,
-                observation,
-                destination,
-                dns.local_association().ok_or(Refused::Denied)?,
-            )
+            self.paths.dns_lease(destination)
         } else {
-            evaluate(&self.policy, observation, destination)
+            self.paths.local_lease(destination)
         }
-        .map_err(|_| Refused::Denied)?;
+        .ok_or(Refused::Denied)?;
         Ok(DeliveryGrant {
             physical,
             capture: capture.identity,
@@ -297,7 +260,7 @@ impl Inputs {
             source,
             purpose,
             dns_revision: if purpose.is_home() {
-                self.dns_revision
+                self.paths.dns_revision
             } else {
                 0
             },
@@ -346,9 +309,9 @@ impl Inputs {
             if !record.identity.purpose.is_home()
                 && (previous_policy.is_some() || previous_observation.is_some())
                 && !grant.physical.is_current(
-                    previous_policy.unwrap_or(&self.policy),
+                    previous_policy.unwrap_or(&self.paths.policy),
                     previous_observation
-                        .or(self.observation.as_ref())
+                        .or(self.paths.observation.as_ref())
                         .expect("live observation"),
                 )
             {
@@ -461,60 +424,37 @@ impl DeliveryAuthority {
         source: IpAddr,
         destination: IpAddr,
     ) -> talpid_tunnel::android_frontend::CaptureDisposition {
+        use krtek_private_paths::Destination;
         use talpid_tunnel::android_frontend::{CaptureDisposition, CaptureDropReason};
         use talpid_types::relay_flow::RelayTargetId;
 
         let inputs = self.inputs.read().unwrap();
-        if !inputs.reserved(destination)
-            && inputs
-                .policy
-                .selected_home_routes()
-                .any(|route| route.contains(destination))
-        {
-            if inputs.observation_confirmed
-                && inputs
-                    .grant_for(source, destination, ReceivePurpose::Local)
-                    .is_ok()
-            {
-                return CaptureDisposition::Local;
-            }
-            // Selected ranges stay private even while disabled or between carriers.
-            return if inputs
-                .policy
-                .home_tunnels
-                .first()
-                .is_some_and(|home| home.enabled)
-                && inputs
+        match inputs.paths.decide(
+            destination,
+            inputs.reserved(),
+            || inputs.capture_for(source, destination).is_ok(),
+            || {
+                inputs
                     .capture
                     .as_ref()
                     .and_then(|capture| capture.broker.as_ref())
                     .is_some_and(AttachmentBroker::home_ready)
-            {
-                CaptureDisposition::Tunnel(RelayTargetId::HOME)
-            } else {
-                CaptureDisposition::Drop(CaptureDropReason::NoTarget)
-            };
-        }
-        if inputs.selects_local(destination) {
-            CaptureDisposition::Local
-        } else {
-            CaptureDisposition::Tunnel(RelayTargetId::MULLVAD)
+            },
+        ) {
+            Destination::Local => CaptureDisposition::Local,
+            Destination::WireGuard => CaptureDisposition::Tunnel(RelayTargetId::HOME),
+            Destination::Mullvad => CaptureDisposition::Tunnel(RelayTargetId::MULLVAD),
+            Destination::Blocked => CaptureDisposition::Drop(CaptureDropReason::NoTarget),
         }
     }
 
     pub fn new(policy: &LocalNetworkAccess, preparer: Arc<SocketPreparer>) -> Self {
         Self {
             inputs: RwLock::new(Inputs {
-                policy: policy.clone(),
-                observation: None,
-                observation_confirmed: false,
+                paths: PathInputs::new(policy),
                 capture: Some(CaptureAuthority::partial()),
                 endpoint: true,
                 receive: BTreeMap::new(),
-                dns_revision: 1,
-                dns_mullvad: false,
-                dns_system: false,
-                dns_matcher: Inputs::compile_dns(policy),
                 dns_inputs: BTreeMap::new(),
                 retired_dns_inputs: Arc::default(),
             }),
@@ -529,17 +469,9 @@ impl DeliveryAuthority {
     #[cfg(test)]
     pub fn update(&self, policy: &LocalNetworkAccess, observation: Option<NetworkObservation>) {
         let mut inputs = self.inputs.write().unwrap();
-        if inputs.policy != *policy {
-            inputs.dns_matcher = Inputs::compile_dns(policy);
-            inputs.dns_revision = inputs
-                .dns_revision
-                .checked_add(1)
-                .expect("DNS policy revision exhausted");
-        }
-        let previous_policy = std::mem::replace(&mut inputs.policy, policy.clone());
-        let previous_observation = std::mem::replace(&mut inputs.observation, observation);
-        inputs.observation_confirmed = true;
-        inputs.revalidate_receive(Some(&previous_policy), previous_observation.as_ref());
+        let previous_policy = inputs.paths.set_policy(policy);
+        let previous_observation = inputs.paths.observe(observation, true);
+        inputs.revalidate_receive(previous_policy.as_ref(), previous_observation.as_ref());
         self.reclaim_receive(&mut inputs);
         drop(inputs);
         self.wake();
@@ -549,13 +481,7 @@ impl DeliveryAuthority {
     /// generic settings notifications can be handled against a later value.
     pub fn update_policy(&self, policy: &LocalNetworkAccess) {
         let mut inputs = self.inputs.write().unwrap();
-        if inputs.policy != *policy {
-            inputs.dns_matcher = Inputs::compile_dns(policy);
-            inputs.dns_revision = inputs
-                .dns_revision
-                .checked_add(1)
-                .expect("DNS policy revision exhausted");
-            let previous = std::mem::replace(&mut inputs.policy, policy.clone());
+        if let Some(previous) = inputs.paths.set_policy(policy) {
             inputs.revalidate_receive(Some(&previous), None);
             self.reclaim_receive(&mut inputs);
             drop(inputs);
@@ -567,15 +493,9 @@ impl DeliveryAuthority {
     /// descriptor and Home data route are retained.
     pub(crate) fn set_dns_phase(&self, system: bool, mullvad: bool) {
         let mut inputs = self.inputs.write().unwrap();
-        if (inputs.dns_system, inputs.dns_mullvad) == (system, mullvad) {
+        if !inputs.paths.set_dns_phase(system, mullvad) {
             return;
         }
-        inputs.dns_system = system;
-        inputs.dns_mullvad = mullvad;
-        inputs.dns_revision = inputs
-            .dns_revision
-            .checked_add(1)
-            .expect("DNS phase revision");
         inputs.revalidate_receive(None, None);
         self.reclaim_receive(&mut inputs);
         drop(inputs);
@@ -595,8 +515,7 @@ impl DeliveryAuthority {
             .filter(|s| s.observer_running)
             .map(network_observation);
         let mut inputs = self.inputs.write().unwrap();
-        let previous = std::mem::replace(&mut inputs.observation, observation);
-        inputs.observation_confirmed = confirmed;
+        let previous = inputs.paths.observe(observation, confirmed);
         inputs.revalidate_receive(None, previous.as_ref());
         self.reclaim_receive(&mut inputs);
         drop(inputs);
@@ -700,7 +619,7 @@ impl DeliveryAuthority {
     #[cfg(test)]
     fn authorize(&self, flow: Flow) -> Result<DeliveryGrant, Refused> {
         let inputs = self.inputs.read().unwrap();
-        if !inputs.observation_confirmed {
+        if !inputs.paths.observation_confirmed {
             return Err(Refused::Denied);
         }
         inputs.grant_for(
@@ -758,7 +677,7 @@ impl DeliveryAuthority {
         inputs.receive.remove(&key);
         // A benign witness retains existing receive/fragment/flow continuity,
         // but cannot mint a new scope or transport before complete confirmation.
-        if !inputs.observation_confirmed {
+        if !inputs.paths.observation_confirmed {
             return Err(Refused::Stale);
         }
         if !purpose.is_home() && inputs.receive.len() >= MAX_RECEIVE_SCOPES {
@@ -835,7 +754,7 @@ impl DeliveryAuthority {
             scope.revoke();
             return Err(Refused::Stale);
         }
-        if !inputs.observation_confirmed {
+        if !inputs.paths.observation_confirmed {
             return Err(if purpose.is_home() {
                 Refused::Stale
             } else {
@@ -866,7 +785,7 @@ impl LocalAuthority for DeliveryAuthority {
 
     fn disposition(&self, destination: IpAddr) -> Disposition {
         let inputs = self.inputs.read().unwrap();
-        if inputs.selects_local(destination) {
+        if inputs.paths.selects_local(destination, inputs.reserved()) {
             Disposition::Local
         } else {
             Disposition::Drop
@@ -939,31 +858,14 @@ impl LocalAuthority for DeliveryAuthority {
                 capture.identity == grant.capture
                     && capture.sources.contains(&grant.source)
                     && capture.generation() == Ok(grant.generation)
-                    && !capture
-                        .reserved
-                        .iter()
-                        .any(|prefix| prefix.contains(grant.physical.destination))
+                    && !is_reserved(&capture.reserved, grant.physical.destination)
             })
-            && inputs.observation.as_ref().is_some_and(|observation| {
-                if grant.purpose.is_home() {
-                    inputs.dns_revision == grant.dns_revision
-                        && inputs.policy.split_dns.enabled
-                        && inputs.policy.split_dns.home_resolver == Some(grant.physical.destination)
-                        && inputs
-                            .policy
-                            .split_dns
-                            .local_association()
-                            .is_some_and(|id| {
-                                grant.physical.is_current_associated(
-                                    &inputs.policy,
-                                    observation,
-                                    id,
-                                )
-                            })
-                } else {
-                    grant.physical.is_current(&inputs.policy, observation)
-                }
-            })
+            && if grant.purpose.is_home() {
+                inputs.paths.dns_revision == grant.dns_revision
+                    && inputs.paths.permits_dns(&grant.physical)
+            } else {
+                inputs.paths.permits_local(&grant.physical)
+            }
     }
 
     fn physical_destination(&self, grant: &DeliveryGrant, flow: Flow) -> SocketAddr {

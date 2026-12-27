@@ -3,8 +3,10 @@
 use super::{
     Error, HookError, Result, Status, clear_system,
     firewall::{Decision, Firewall},
+    neighbours::told_address,
     nft::Watcher,
-    routing::{self, Interface, Routing},
+    reverse_path,
+    routing::{self, Interface, LocalInterface, Routing},
 };
 use crate::SystemPlan;
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver as MessageReceiver, future::BoxFuture};
@@ -17,8 +19,9 @@ use tokio::{
     time::{Instant, sleep_until},
 };
 
-const GROUPS: [MulticastGroup; 7] = [
+const GROUPS: [MulticastGroup; 8] = [
     MulticastGroup::Link,
+    MulticastGroup::Neigh,
     MulticastGroup::Ipv4Ifaddr,
     MulticastGroup::Ipv6Ifaddr,
     MulticastGroup::Ipv4Route,
@@ -45,7 +48,7 @@ pub type SetFirstRules = Box<
 >;
 
 pub enum Command {
-    Apply(SystemPlan, Decision, oneshot::Sender<Result<()>>),
+    Apply(Box<SystemPlan>, Decision, oneshot::Sender<Result<()>>),
     Clear(Decision, oneshot::Sender<Result<()>>),
 }
 
@@ -73,6 +76,8 @@ pub struct Worker {
     rejected: Option<String>,
     /// The tunnel's interface as it was when the routes were last looked at.
     interface: Option<Interface>,
+    /// The same for the interfaces of the local networks.
+    local: Vec<LocalInterface>,
     next_check: Instant,
     last_repair: Option<Instant>,
 }
@@ -98,6 +103,7 @@ impl Worker {
             complete: true,
             rejected: None,
             interface: None,
+            local: vec![],
             next_check: Instant::now() + CHECK_INTERVAL,
             last_repair: None,
         })
@@ -108,7 +114,7 @@ impl Worker {
             tokio::select! {
                 command = self.commands.recv() => match command {
                     Some(Command::Apply(plan, decision, done)) => {
-                        let result = self.apply(plan, decision).await;
+                        let result = self.apply(*plan, decision).await;
                         let _ = done.send(result);
                     }
                     Some(Command::Clear(decision, done)) => {
@@ -129,8 +135,18 @@ impl Worker {
         let Target::Plan(plan) = &self.target else {
             return;
         };
+        if let NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewNeighbour(neighbour)) =
+            &change.payload
+        {
+            if let Some((interface, address)) = told_address(neighbour)
+                && let Err(error) = self.firewall.learn(interface, address)
+            {
+                log::warn!("A device stays blocked: {}", describe(&error));
+            }
+            return;
+        }
         if let NetlinkPayload::InnerMessage(change) = &change.payload
-            && routing::concerns_us(change, plan.tunnel.as_ref())
+            && routing::concerns_us(change, plan)
         {
             let pause = match change {
                 RouteNetlinkMessage::NewRule(_) | RouteNetlinkMessage::DelRule(_) => HOOK_PAUSE,
@@ -216,13 +232,11 @@ impl Worker {
     async fn take_steps(&mut self, plan: &SystemPlan) -> Result<bool> {
         let firewall = self.firewall.restrict(plan);
         let routes = self.routing.restrict(plan).await;
-        let rules = self.put_rules_first().await;
+        let rules = self.put_rules_first(plan).await;
         firewall?;
         routes?;
         rules?;
-        if plan.tunnel.is_some() {
-            routing::respect_marks_in_reverse_path().map_err(Error::Setting)?;
-        }
+        reverse_path::respect_marks().map_err(Error::Setting)?;
         self.firewall.permit(plan)?;
         self.route(plan, Reason::NewPlan).await
     }
@@ -230,9 +244,10 @@ impl Worker {
     /// The hook in Mullvad's code does it, and does it again whenever Mullvad connects. Asking it
     /// first also waits until it is done with that. Two writers at the same time would add the
     /// rules twice. What it can't do is done here, such as the right order after `ip rule flush`.
-    async fn put_rules_first(&self) -> Result<()> {
-        let kept = self.keep_first(routing::routing_rules()).await;
-        self.routing.ensure_rules().await?;
+    async fn put_rules_first(&self, plan: &SystemPlan) -> Result<()> {
+        let skipping = plan.excluded_apps.is_some();
+        let kept = self.keep_first(routing::routing_rules(skipping)).await;
+        self.routing.ensure_rules(skipping).await?;
         kept
     }
 
@@ -249,6 +264,9 @@ impl Worker {
                 self.finish_restriction();
                 return;
             }
+            // A newer plan has been restricted to already. Until it is applied, what this one opened
+            // must not come back.
+            Target::Plan(plan) if self.firewall.has_newer_than(plan.revision) => plan.blocked(),
             Target::Plan(plan) => plan,
             Target::Removal(decision) => {
                 // It has reported an error itself.
@@ -256,7 +274,13 @@ impl Worker {
                 return;
             }
         };
-        let result = if self.complete && !self.firewall.is_outdated() {
+        // What is not certain is closed too. Then everything starts over, which opens it again when it
+        // is.
+        let closed = self.firewall.close_ended(&plan);
+        if let Err(error) = &closed {
+            log::warn!("A local network can't be checked: {}", describe(error));
+        }
+        let result = if closed.is_ok() && self.complete && !self.firewall.is_outdated() {
             match self.repair_routing(&plan).await {
                 // From the start, which also blocks when that fails too.
                 Err(error) => {
@@ -291,10 +315,11 @@ impl Worker {
     }
 
     async fn repair_routing(&mut self, plan: &SystemPlan) -> Result<bool> {
-        if !self.routing.has_rules().await? {
+        let skipping = plan.excluded_apps.is_some();
+        if !self.routing.has_rules(skipping).await? {
             log::info!("The private paths' routing rules are missing or not the first");
             self.somebody_else_changed(plan);
-            self.put_rules_first().await?;
+            self.put_rules_first(plan).await?;
         }
         self.route(plan, Reason::Check).await
     }
@@ -305,10 +330,13 @@ impl Worker {
             Some(tunnel) => self.routing.ready_interface(tunnel).await?,
             None => None,
         };
-        let differences = self.routing.differences(plan, interface.as_ref()).await?;
+        let local = self.routing.local_interfaces(plan).await?;
+        let differences = self.routing.differences(plan, interface.as_ref(), &local);
+        let differences = differences.await?;
         if !differences.is_empty() {
             // Following an interface that comes, goes or gets its addresses is no repair.
-            if matches!(reason, Reason::Check) && interface == self.interface {
+            let is_same = interface == self.interface && local == self.local;
+            if matches!(reason, Reason::Check) && is_same {
                 log::info!("The private paths' routes were changed by another program");
                 self.somebody_else_changed(plan);
             }
@@ -317,6 +345,7 @@ impl Worker {
         let ready = plan.tunnel.as_ref().zip(interface.as_ref());
         let ready = ready.is_some_and(|(tunnel, interface)| interface.has_all_addresses(tunnel));
         self.interface = interface;
+        self.local = local;
         Ok(ready)
     }
 
@@ -337,6 +366,7 @@ impl Worker {
                 let status = Status::Applied {
                     revision: plan.revision,
                     tunnel_ready: *tunnel_ready,
+                    local: self.firewall.local_guard(),
                 };
                 self.firewall.report(plan.revision, status);
             }

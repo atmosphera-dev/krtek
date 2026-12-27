@@ -10,6 +10,7 @@ pub mod custom_list;
 pub mod debug;
 pub mod dns;
 pub mod lan;
+pub mod local_network;
 pub mod lockdown;
 pub mod log;
 pub mod patch;
@@ -17,11 +18,14 @@ pub mod proxies;
 pub mod relay;
 pub mod relay_constraints;
 pub mod reset;
+pub mod split_dns;
 pub mod split_tunnel;
 pub mod status;
+pub mod tools;
 pub mod tunnel;
 pub mod tunnel_state;
 pub mod version;
+pub mod wireguard;
 
 /// A value parser that parses "on" or "off" into a boolean
 #[derive(Debug, Clone, Copy)]

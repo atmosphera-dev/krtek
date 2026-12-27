@@ -356,6 +356,27 @@ mod tests {
         assert!(!vault.root().exists());
     }
 
+    /// After a power failure the old settings may be back, and still name the tunnel.
+    #[tokio::test]
+    async fn keys_stay_until_the_settings_without_them_are_safe_on_disk() {
+        let dir = TestDir::new();
+        let vault = dir.vault();
+        vault
+            .stage(reference(1, 1), &Credentials::new(&[1; 32], None))
+            .unwrap();
+        let mut settings = crate::settings::SettingsPersister {
+            settings: Default::default(),
+            path: dir.0.join("missing").join("settings.json"),
+            on_change_listeners: vec![],
+        };
+        assert!(settings.delete_unused_keys(&vault).await.is_err());
+        assert!(vault.read(reference(1, 1)).is_ok());
+
+        settings.path = dir.0.join("settings.json");
+        settings.delete_unused_keys(&vault).await.unwrap();
+        assert!(!vault.root().exists());
+    }
+
     #[test]
     fn clearing_leaves_no_key_and_only_the_settings() {
         let dir = TestDir::new();

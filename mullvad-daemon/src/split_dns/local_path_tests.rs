@@ -7,7 +7,7 @@ use hickory_proto::{
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
     home_tunnel::HomeTunnel,
-    split_dns::{SplitDnsPolicy, SuffixMatcher},
+    split_dns::{SplitDnsPathMode, SplitDnsPolicy, SuffixMatcher},
 };
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::time::Duration;
@@ -346,6 +346,70 @@ async fn automatic_split_dns_prefers_current_local_then_pins_only_the_associated
         .current()
     );
     assert!(!at_home.current());
+    path.close().await.unwrap();
+}
+
+/// Of all refusals only "not permitted" moves Automatic on to the tunnel.
+#[tokio::test]
+async fn automatic_split_dns_other_local_refusals_fail_without_the_tunnel() {
+    use talpid_types::local_network::AuthorityObservation;
+
+    let mut on = configured();
+    let tunnel = HomeTunnel {
+        id: uuid::Uuid::from_u128(20),
+        enabled: true,
+        route_through_mullvad: false,
+        conditions: Default::default(),
+        routed_prefixes: vec![],
+        peer_allowed_ips: vec!["10.0.2.0/24".parse().unwrap()],
+        addresses: vec!["10.0.2.3/32".parse().unwrap()],
+        endpoint_host: "home.example".into(),
+        endpoint_port: 51820,
+        peer_public_key: [2; 32],
+        persistent_keepalive: None,
+        mtu: None,
+        dns_servers: vec![],
+        secret_ref: uuid::Uuid::from_u128(21),
+    };
+    on.split_dns.path_mode = Some(SplitDnsPathMode::Automatic);
+    on.split_dns.home_tunnel = Some(TunnelDnsAssociation {
+        profile_id: Some(tunnel.id),
+    });
+    on.home_tunnels.push(tunnel);
+    on.validate().unwrap();
+    let authority = authority(&on);
+    let budget = Arc::new(BufferBudget::new(256 * 1024));
+    let path = LocalHomeDnsPath::new(authority.clone(), budget);
+    let pin = |path: &LocalHomeDnsPath, input: &DnsInput| {
+        let asked = AtomicUsize::new(0);
+        let result = path
+            .pin_configured(input, client(), Protocol::Udp, |_, _| {
+                asked.fetch_add(1, SeqCst);
+                Ok(Box::new(MemoryQuery))
+            })
+            .unwrap();
+        (result.is_ok(), asked.load(SeqCst))
+    };
+
+    let original = input(&authority);
+    let full = LocalHomeDnsPath::new(authority.clone(), Arc::new(BufferBudget::new(0)));
+    assert_eq!(pin(&full, &original), (false, 0), "no room for the query");
+    full.close().await.unwrap();
+
+    // The question was read under a policy that is gone.
+    let mut edited = on.clone();
+    edited.split_dns.suffixes.push("lan.".into());
+    authority.update_policy(&edited);
+    assert_eq!(pin(&path, &original), (false, 0), "stale question");
+
+    // Permitted a moment ago, waiting for a complete sample.
+    authority.observe(AuthorityObservation::Revalidate(Arc::new(
+        crate::local_delivery::tests::publication::snapshot(10),
+    )));
+    assert_eq!(pin(&path, &input(&authority)), (false, 0), "unconfirmed");
+
+    authority.update(&edited, None);
+    assert_eq!(pin(&path, &input(&authority)), (true, 1), "not permitted");
     path.close().await.unwrap();
 }
 
