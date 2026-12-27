@@ -30,6 +30,8 @@ pub struct MullvadConnection {
     /// The DNS servers that Mullvad's settings ask for. They can change within a connection. The
     /// new ones are listed once they are in place.
     pub dns_servers: Vec<IpAddr>,
+    /// Those of them that are on the network, and are asked there instead of through the tunnel.
+    pub network_dns_servers: Vec<IpAddr>,
 }
 
 impl Hooks {
@@ -70,6 +72,7 @@ impl ConnectionReporter {
         self.connection.send_replace(Some(MullvadConnection {
             generation: self.generation,
             tunnel: tunnel.clone(),
+            network_dns_servers: dns.non_tunnel_config().to_vec(),
             dns_servers: dns.addresses().collect(),
         }));
     }
@@ -134,6 +137,19 @@ mod test {
         let second = seen.borrow_and_update().clone().unwrap();
         assert_eq!(second.generation, first.generation);
         assert_eq!(second.dns_servers, [IpAddr::from(CUSTOM)]);
+    }
+
+    #[test]
+    fn dns_servers_on_the_network_are_told_apart() {
+        let hooks = Hooks::default();
+        let mut reporter = hooks.connection_reporter();
+        let local: IpAddr = [192, 168, 1, 53].into();
+        let dns = DnsConfig::from_addresses(&[CUSTOM.into()], &[local]);
+        reporter.connected(&tunnel(), dns.resolve(&[]));
+        let connection = hooks.mullvad_connection().borrow().clone().unwrap();
+        assert_eq!(connection.network_dns_servers, [local]);
+        assert!(connection.dns_servers.contains(&local));
+        assert!(connection.dns_servers.contains(&CUSTOM.into()));
     }
 
     /// Someone who looks too late to see the gap still learns about it.

@@ -174,6 +174,7 @@ fn plan(revision: u64, connection: Option<Confirmed>) -> SystemPlan {
         tunnel: None,
         mullvad: MullvadState::Off,
         dns: None,
+        excluded_apps: None,
     }
 }
 
@@ -339,6 +340,28 @@ fn without_the_guard_a_quick_change_is_a_leak() {
         let next = confirmed(&mut networks, Some(connection)).await;
         paths.restrict(&plan(2, Some(next))).unwrap();
         assert_eq!(arriving(&lan), [0, 0]);
+    });
+}
+
+/// Whoever opens a network from a look without counts would leave it unguarded.
+#[test]
+#[ignore = "needs root"]
+fn a_look_says_whether_the_kernel_was_asked_for_its_counts() {
+    in_namespace(async |_lan, paths| {
+        paths.guard().set_needed(false);
+        let mut networks = watch_networks(&paths.guard()).unwrap();
+        let _ = confirmed(&mut networks, None).await;
+        assert!(!networks.borrow().as_ref().unwrap().with_counts);
+        paths.guard().set_needed(true);
+        let is_counted = |networks: &Option<Networks>| {
+            let networks = networks.as_ref();
+            networks.is_some_and(|networks| networks.with_counts)
+        };
+        let found = networks.wait_for(is_counted);
+        let found = tokio::time::timeout(Duration::from_secs(5), found).await;
+        let found = found.expect("another look").unwrap();
+        let network = &found.as_ref().unwrap().list[0];
+        assert!(network.count.is_some(), "together with the count");
     });
 }
 

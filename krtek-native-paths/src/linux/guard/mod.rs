@@ -12,7 +12,7 @@ mod program;
 
 use crate::{
     Confirmed, InterfaceIndex,
-    names::{DIRECT_CARRIER_MARK, DNS_DIRECT_MARK},
+    names::{DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, EXCLUDED_MARK},
 };
 use bpf::{Map, MapKind, ModuleTypes, Place};
 use btf::{Function, Kernel, Types};
@@ -273,7 +273,8 @@ impl Programs {
             dropped: dropped.descriptor(),
         };
         // What the firewall permits them does not depend on the network.
-        let gate = gate(tables, [DIRECT_CARRIER_MARK, DNS_DIRECT_MARK]);
+        let free = [DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, EXCLUDED_MARK];
+        let gate = gate(tables, free);
         let gate = bpf::load(Place::Leaving, &gate, "krtek_gate", LICENSE)?;
 
         // The gate needs nothing of this. Without it, Krtek has to tell when it closes.

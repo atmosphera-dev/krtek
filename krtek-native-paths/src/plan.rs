@@ -1,5 +1,5 @@
 use crate::{
-    CarrierOpening, Confirmed, InterfaceIndex, LocalOpening, LocalOpenings, Openings,
+    CarrierOpening, Confirmed, InterfaceIndex, LocalOpening, LocalOpenings, Openings, Outlet,
     names::{DIRECT_CARRIER_MARK, DNS_TUNNEL_MARK, NESTED_CARRIER_MARK},
 };
 use ipnetwork::IpNetwork;
@@ -17,6 +17,25 @@ pub struct SystemPlan {
     pub mullvad: MullvadState,
     /// Only while the DNS forwarder answers.
     pub dns: Option<DnsRedirect>,
+    /// `None`: the apps that are excluded from Mullvad use the private paths like all others.
+    pub excluded_apps: Option<ExcludedApps>,
+}
+
+/// For the apps that are excluded from Mullvad everything is as if there were no private paths. They
+/// use the plain network, also for addresses in private ranges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExcludedApps {
+    /// How to know their packets while Mullvad is off and does not mark them itself.
+    pub to_mark: Option<AppGroup>,
+}
+
+/// How the kernel tells excluded apps from others. It depends on how Krtek was built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppGroup {
+    /// Class of the `net_cls` controller.
+    NetClass(u32),
+    /// Number of the directory of a second-version control group, directly below the root.
+    Cgroup(u64),
 }
 
 /// Apps that ask one of these servers are answered by the DNS forwarder. What still reaches for
@@ -28,9 +47,15 @@ pub struct DnsRedirect {
     /// Those of them that the forwarder asks over the plain network. It may do so also when
     /// they are in a private range.
     pub direct: Vec<IpAddr>,
+    /// The one that the forwarder asks for listed names, only inside the tunnel of the plan. For
+    /// everybody else its address is like any other, private only if it is in a private range.
+    pub tunnel_server: Option<IpAddr>,
     /// Every network. Containers and virtual machines may use the forwarder, but nobody who comes
     /// from there.
     pub networks: Vec<InterfaceIndex>,
+    /// Only for a system that asks other servers than Krtek's. Then a question may be for a server
+    /// that nobody knows of yet, and those that leave any other way go to the forwarder, too.
+    pub only_over: Option<Vec<Outlet>>,
 }
 
 /// Where a private range goes. It never goes anywhere else.
@@ -139,6 +164,7 @@ impl SystemPlan {
             tunnel: None,
             mullvad: MullvadState::Off,
             dns: None,
+            excluded_apps: None,
         }
     }
 
@@ -244,6 +270,7 @@ impl SystemPlan {
             mullvad: self.mullvad.clone(),
             // Without it, listed names would leave.
             dns: self.dns.clone(),
+            excluded_apps: self.excluded_apps,
         }
     }
 
@@ -289,7 +316,9 @@ impl std::fmt::Debug for DnsRedirect {
         f.debug_struct("DnsRedirect")
             .field("advertised_count", &self.advertised.len())
             .field("direct_count", &self.direct.len())
+            .field("has_tunnel_server", &self.tunnel_server.is_some())
             .field("networks", &self.networks)
+            .field("only_over", &self.only_over)
             .finish()
     }
 }
@@ -337,6 +366,7 @@ mod tests {
             tunnel,
             mullvad: MullvadState::Off,
             dns: None,
+            excluded_apps: None,
         }
     }
 
@@ -562,7 +592,9 @@ mod tests {
         let redirect = DnsRedirect {
             advertised: vec!["192.168.7.1".parse().unwrap()],
             direct: vec!["192.168.7.1".parse().unwrap()],
+            tunnel_server: Some("192.168.7.1".parse().unwrap()),
             networks: vec![InterfaceIndex(3)],
+            only_over: None,
         };
         assert!(!format!("{redirect:?}").contains("192"));
     }

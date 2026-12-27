@@ -5,7 +5,7 @@ mod resolvconf;
 mod static_resolv_conf;
 mod systemd_resolved;
 
-pub use in_use::{DnsServersInUse, dns_servers_in_use};
+pub use in_use::{DnsServersInUse, NoAnswer, dns_servers_in_use};
 
 use std::env;
 use std::fmt;

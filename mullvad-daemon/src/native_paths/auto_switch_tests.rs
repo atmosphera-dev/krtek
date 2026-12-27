@@ -59,19 +59,17 @@ fn conditional(mode: HomeConditionMode, by_name: bool, by_range: bool) -> LocalN
     policy
 }
 
-/// Hands on what the kernel reported. The first network is the selected one. There is a new plan,
-/// and it is restricted to, exactly when something about the tunnel is new.
+/// Hands on what the kernel reported. The first network is the selected one. There is a new plan
+/// each time, and it is restricted to at once.
 fn see(policy: &Policy, list: &[Network]) -> IntentChange {
     let before = policy.plan();
     let mut restricted: Option<Arc<Plan>> = None;
     let observed = observed(Some(&networks(list)));
     let change = policy.observe_networks(observed, |plan| restricted = Some(plan.clone()));
     let after = policy.plan();
-    let is_new = before.wireguard != after.wireguard;
-    assert_eq!(after.revision, before.revision + u64::from(is_new));
-    let restricted = restricted.map(|plan| plan.revision);
-    assert_eq!(restricted, is_new.then_some(after.revision));
-    assert!(is_new || !change.restart);
+    assert_eq!(after.revision, before.revision + 1);
+    assert_eq!(restricted.unwrap().revision, after.revision);
+    assert!(before.wireguard != after.wireguard || !change.restart);
     change
 }
 
@@ -156,7 +154,10 @@ fn a_tunnel_without_conditions_runs_on_every_network() {
         assert_eq!(see(&policy, &list), STATUS_ONLY);
         assert!(is_running(&policy));
     }
-    let change = policy.observe_networks(observed(None), |_| panic!("nothing to restrict"));
+    let running = policy.plan().wireguard.clone();
+    let change = policy.observe_networks(observed(None), |plan| {
+        assert_eq!(plan.wireguard, running, "it is not replaced");
+    });
     assert_eq!(change, STATUS_ONLY);
     assert!(is_running(&policy));
 }

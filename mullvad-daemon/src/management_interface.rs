@@ -140,12 +140,12 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         _request: Request<types::PingRouteRequest>,
     ) -> ServiceResult<types::ToolRouteInfo> {
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
         return Err(Status::unimplemented(
-            "Ping route inspection is Android only",
+            "Ping route inspection is not available on this system",
         ));
 
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
             let destination = _request
                 .into_inner()
@@ -162,12 +162,14 @@ impl ManagementService for ManagementServiceImpl {
         &self,
         _request: Request<types::DnsCheckRequest>,
     ) -> ServiceResult<types::DnsCheckResponse> {
-        #[cfg(not(target_os = "android"))]
-        return Err(Status::unimplemented("DNS check is Android only"));
+        #[cfg(not(any(target_os = "android", target_os = "linux")))]
+        return Err(Status::unimplemented(
+            "DNS check is not available on this system",
+        ));
 
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "linux"))]
         {
-            let domain = crate::local_network::tools::dns_probe_name(&_request.into_inner().domain)
+            let domain = crate::tools::dns_probe_name(&_request.into_inner().domain)
                 .map_err(|_| Status::invalid_argument("Expected a DNS domain name"))?;
             let (tx, rx) = tokio::sync::oneshot::channel();
             self.send_command_to_daemon(DaemonCommand::RunDnsCheck(tx, domain))?;

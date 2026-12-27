@@ -6,7 +6,7 @@
 //! Wi-Fi needs simulated radios. That is tested with `examples/networks.rs`.
 #![cfg(target_os = "linux")]
 
-use krtek_native_paths::{Guard, InterfaceIndex, Networks, Transport, watch_networks};
+use krtek_native_paths::{Guard, InterfaceIndex, Networks, RouteKind, Transport, watch_networks};
 use std::{process::Command, time::Duration};
 use tokio::sync::watch::Receiver;
 
@@ -104,6 +104,39 @@ fn a_cable_is_noticed_with_its_address_and_routes() {
     });
 }
 
+/// Until then its DNS servers may be others than those that are known.
+#[test]
+#[ignore = "needs root"]
+fn a_network_settles_a_moment_after_its_last_change() {
+    in_namespace(async |mut networks| {
+        let lan = plug_in("lan", "192.168.1.100", "192.168.1.1", 100);
+        let has = |networks: &Networks, address: &str| {
+            let outlets = networks.settled_outlets();
+            outlets.iter().any(|outlet| {
+                outlet.interface == lan && outlet.source == Some(address.parse().unwrap())
+            })
+        };
+        let is_unsettled = |networks: &Networks| networks.unsettled == [lan];
+        let is_settled = |networks: &Networks| networks.unsettled.is_empty();
+        let found = until(&mut networks, "the cable", is_unsettled).await;
+        assert!(!has(&found, "192.168.1.100"));
+        let found = until(&mut networks, "settled", is_settled).await;
+        assert!(has(&found, "192.168.1.100"));
+
+        sh("ip addr add 192.168.1.101/24 dev lan");
+        until(&mut networks, "another address", is_unsettled).await;
+        let found = until(&mut networks, "settled again", is_settled).await;
+        assert!(has(&found, "192.168.1.101"));
+
+        // As a DNS manager does it. The kernel has nothing to tell.
+        let file = "/etc/resolv.conf.krtek-test";
+        sh(&format!("touch {file}"));
+        until(&mut networks, "a file", is_unsettled).await;
+        sh(&format!("rm {file}"));
+        until(&mut networks, "settled at last", is_settled).await;
+    });
+}
+
 #[test]
 #[ignore = "needs root"]
 fn the_better_cable_is_selected_and_a_tunnel_never() {
@@ -133,6 +166,79 @@ fn the_better_cable_is_selected_and_a_tunnel_never() {
     });
 }
 
+/// The system refuses a part of the network's range. IPv6 names an interface for such a route.
+#[test]
+#[ignore = "needs root"]
+fn a_route_that_refuses_a_part_belongs_to_every_network() {
+    in_namespace(async |mut networks| {
+        let lan = plug_in("lan", "192.168.1.100", "192.168.1.1", 100);
+        sh("ip -6 addr add fd01::100/64 dev lan nodad
+            ip route add unreachable 192.168.1.64/26
+            ip route add blackhole 192.168.1.128/26
+            ip route add prohibit 192.168.1.192/26
+            ip route add throw 192.168.1.32/27
+            ip -6 route add unreachable fd01::8000:0:0:0/65");
+        let kind_of = |networks: &Networks, range: &str| {
+            let range = range.parse().unwrap();
+            let mut routes = networks.get(lan)?.routes.iter();
+            routes
+                .find(|route| route.destination == range)
+                .map(|route| route.kind)
+        };
+        let last = "fd01::8000:0:0:0/65";
+        let is_read = |networks: &Networks| kind_of(networks, last).is_some();
+        let found = until(&mut networks, "the routes", is_read).await;
+        for (range, kind) in [
+            ("192.168.1.0/24", RouteKind::Unicast),
+            ("192.168.1.64/26", RouteKind::Unreachable),
+            ("192.168.1.128/26", RouteKind::Unreachable),
+            ("192.168.1.192/26", RouteKind::Unreachable),
+            ("192.168.1.32/27", RouteKind::Throw),
+            (last, RouteKind::Unreachable),
+        ] {
+            assert_eq!(kind_of(&found, range), Some(kind), "{range}");
+        }
+        assert_eq!(found.selected, Some(lan));
+    });
+}
+
+/// As on a computer with virtual machines: the addresses are on the bridge, and the cable is one of
+/// its ports.
+#[test]
+#[ignore = "needs root"]
+fn a_bridge_is_a_network_while_a_cable_is_plugged_into_it() {
+    in_namespace(async |mut networks| {
+        sh("ip link add br0 type bridge; ip link set br0 up
+            ip link add vm-a type veth peer name vm-b; ip link set vm-a master br0 up
+            ip link set vm-b up; ip addr add 192.168.1.100/24 dev br0
+            ip route add default via 192.168.1.1 dev br0
+            ip link add lan-a type veth peer name lan-b; ip link set lan-a up; ip link set lan-b up
+            ip link add link lan-a name lan type vlan id 5");
+        let bridge = number_of("br0");
+        // Another one shows that it was looked at.
+        let other = plug_in("other", "192.168.2.100", "192.168.2.1", 600);
+        let has_other = |networks: &Networks| networks.get(other).is_some();
+        let found = until(&mut networks, "the other cable", has_other).await;
+        assert_eq!(found.get(bridge), None, "only a virtual machine is on it");
+        assert_eq!(found.selected, None);
+
+        sh("ip link set lan master br0 up");
+        let found = until(&mut networks, "a cable in the bridge", selects(bridge)).await;
+        let network = found.get(bridge).unwrap();
+        assert_eq!(network.transport, Transport::Cable);
+        assert_eq!(network.addresses[0], "192.168.1.100/24".parse().unwrap());
+        assert_eq!(found.list.len(), 2, "the port is only a part of it");
+
+        // The virtual machine keeps the bridge itself up.
+        sh("ip link set lan-b down");
+        let is_gone = |networks: &Networks| networks.get(bridge).is_none();
+        let found = until(&mut networks, "unplugged", is_gone).await;
+        assert_eq!(found.selected, None);
+        sh("ip link set lan-b up");
+        until(&mut networks, "plugged in again", selects(bridge)).await;
+    });
+}
+
 #[test]
 #[ignore = "needs root"]
 fn an_interface_made_again_under_the_same_name_is_another_network() {
@@ -159,12 +265,26 @@ fn what_changes_nothing_is_not_reported() {
         {
             change.unwrap();
         }
-        sh(
-            "ip link add br0 type bridge; ip link set br0 up; ip addr add 172.17.0.1/16 dev br0
-            ip link add c1 type veth peer name c2; ip link set c1 master br0; ip link set c1 up
-            ip link set lan alias something",
-        );
+        let before = networks.borrow().clone().unwrap();
+        sh("ip link set lan alias something");
         let change = tokio::time::timeout(Duration::from_secs(1), networks.changed());
         assert!(change.await.is_err(), "{:?}", networks.borrow());
+
+        // Containers are no networks, only somewhere else to go.
+        sh(
+            "ip link add br0 type bridge; ip link set br0 up; ip addr add 172.17.0.1/16 dev br0
+            ip link add c1 type veth peer name c2; ip link set c1 master br0; ip link set c1 up",
+        );
+        let bridge = number_of("br0");
+        let has_bridge = |networks: &Networks| {
+            let mut others = networks.other_outlets.iter();
+            others.any(|outlet| outlet.interface == bridge)
+        };
+        let found = until(&mut networks, "the bridge", has_bridge).await;
+        let found = Networks {
+            other_outlets: before.other_outlets.clone(),
+            ..found
+        };
+        assert_eq!(found, before);
     });
 }

@@ -4,6 +4,7 @@ mod dns;
 mod firewall;
 mod guard;
 mod local_table;
+mod lookup;
 mod neighbours;
 mod netlink;
 mod networks;
@@ -15,11 +16,12 @@ mod wifi;
 mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
-pub use dns::{DnsForwarder, restore_dns};
+pub use dns::{DnsForwarder, ask, restore_dns};
 use firewall::Firewall;
 use futures::FutureExt;
 pub use guard::Guard;
 use ipnetwork::IpNetwork;
+pub use lookup::interface_for;
 use netlink_packet_route::rule::RuleMessage;
 pub use networks::watch_networks;
 use permissions::Permissions;
@@ -175,7 +177,8 @@ impl NativePaths {
         let (done, result) = oneshot::channel();
         self.firewall
             .decide_to_apply(plan.revision, |decision| {
-                self.commands.send(Command::Apply(plan, decision, done))
+                self.commands
+                    .send(Command::Apply(Box::new(plan), decision, done))
             })
             .map_err(|_| Error::Stopped)?;
         result.await.map_err(|_| Error::Stopped)?

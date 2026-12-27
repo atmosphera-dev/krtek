@@ -61,7 +61,8 @@ not an excluded process.
 
 For the sake of simplicity and consistency, requests to public custom DNS resolvers are also sent
 inside the tunnel when using a plain old static `resolv.conf`, even though it is technically
-possible to exclude public custom DNS in that case.
+possible to exclude public custom DNS in that case. For excluded apps that ask a DNS server by
+themselves, see [Krtek on Linux](#krtek-on-linux).
 
 ### Android
 
@@ -92,6 +93,16 @@ Android close existing sockets. The preference alone neither creates capture
 without enabled Local routes nor forces a reconnect for an unchanged full
 profile. It adds no DNS resolver or name-routing behavior; the connected DNS
 table above is unchanged.
+
+### Krtek on Linux
+
+The same switch decides whether excluded apps use local rules, the WireGuard tunnel and
+split DNS while Mullvad is disconnected. While Mullvad is on, or tries to connect, they
+never do. Names that an excluded app asks a system service for, or Krtek's own DNS server,
+are looked up as for every other app, listed ones at home. What it asks any other DNS server
+by itself skips split DNS while Mullvad is on or tries to connect, and also while Mullvad is
+disconnected if the switch is on. That can also be the server in `/etc/resolv.conf`: when
+another program has port 53, Krtek leaves that file alone.
 
 ## Other limitations
 

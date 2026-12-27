@@ -31,6 +31,7 @@ pub struct Link {
 }
 
 impl Link {
+    /// Without the forwarder's addresses, also those that a process has left which was killed.
     pub fn create() -> io::Result<Self> {
         let device = open_device()?;
         let mut addresses = vec![DNS_REDIRECT_ADDRESS4.into()];
@@ -42,17 +43,24 @@ impl Link {
             _device: device,
             addresses,
         };
+        remove_addresses()?;
         let mut kernel = Connection::new(NETLINK_ROUTE)?;
         bring_up(&mut kernel, if_nametoindex(DNS_INTERFACE)?)?;
-        let loopback = if_nametoindex(LOOPBACK)?;
-        for address in &link.addresses {
-            let address = for_this_machine_only(address_message(loopback, *address));
-            add_address(&mut kernel, address)?;
-        }
         Ok(link)
     }
 
-    /// Where redirected queries arrive.
+    /// Only after the forwarder has its port there. Whoever else has that would get the queries.
+    pub fn add_addresses(&self) -> io::Result<()> {
+        let mut kernel = Connection::new(NETLINK_ROUTE)?;
+        let loopback = if_nametoindex(LOOPBACK)?;
+        for address in &self.addresses {
+            let address = for_this_machine_only(address_message(loopback, *address));
+            add_address(&mut kernel, address)?;
+        }
+        Ok(())
+    }
+
+    /// Where redirected queries are to arrive.
     pub fn addresses(&self) -> &[IpAddr] {
         &self.addresses
     }

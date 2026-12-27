@@ -12,6 +12,8 @@ use mullvad_types::settings::local_network_access::{
 
 pub struct Observed {
     pub observation: NetworkObservation,
+    /// The networks could be read.
+    pub is_known: bool,
     /// If not, it can pause the tunnel and not resume it.
     pub is_complete: bool,
 }
@@ -22,12 +24,13 @@ pub fn observed(networks: Option<&Networks>) -> Observed {
     let list = networks.map_or(&[][..], |networks| &networks.list);
     Observed {
         observation: NetworkObservation {
-            // Only Local rules compare it.
+            // The policy counts its samples.
             sequence: 0,
             permissions: Some(PERMISSIONS),
             networks: list.iter().map(physical_network).collect(),
             selected_home: selected.map(selected_network),
         },
+        is_known: networks.is_some(),
         is_complete: networks.is_some() && !selected.is_some_and(waits_for_its_name),
     }
 }
@@ -78,7 +81,11 @@ fn physical_network(network: &Network) -> PhysicalNetwork {
                 destination: Some(route.destination),
                 gateway: route.gateway,
                 interface_index,
-                kind: RouteKind::Unicast,
+                kind: match route.kind {
+                    krtek_native_paths::RouteKind::Unicast => RouteKind::Unicast,
+                    krtek_native_paths::RouteKind::Unreachable => RouteKind::Unreachable,
+                    krtek_native_paths::RouteKind::Throw => RouteKind::Throw,
+                },
             })
             .collect(),
         ssid: ssid.and_then(SsidIdentity::from_bytes),

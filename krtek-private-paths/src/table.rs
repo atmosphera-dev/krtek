@@ -1,5 +1,10 @@
 use crate::{Destination, PathInputs, private_capture_routes};
 use ipnetwork::IpNetwork;
+use mullvad_types::settings::local_network_access::{
+    LocalBypassRule,
+    eligibility::{DeliveryRefusal, RouteDelivery, evaluate},
+    status::{InactiveReason, LocalRuleStatus, RuleState, rule_statuses},
+};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// Addresses that decisions treat differently on every system: unspecified, loopback, link-local,
@@ -25,6 +30,22 @@ pub struct Live<'a> {
     pub local_ready: bool,
     /// The WireGuard tunnel can take packets.
     pub wireguard_ready: bool,
+}
+
+/// Where a private range goes, with what a system has to know to send it there.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Delivery {
+    Blocked,
+    WireGuard,
+    Local(LocalWay),
+}
+
+/// The way into a local network.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LocalWay {
+    pub interface_index: i32,
+    /// The device that passes packets on. `None`: the range is directly on the network.
+    pub gateway: Option<IpAddr>,
 }
 
 /// Where private addresses go, as of one policy and one observation. It never changes.
@@ -72,14 +93,107 @@ impl Ranges {
     /// The decision for every private address, as disjoint ranges. What is not listed is not
     /// private.
     pub fn table(&self, live: Live<'_>) -> Vec<(IpNetwork, Destination)> {
+        let answers = self.split(live, &|address| self.decide(address, live));
+        let is_private = |(_, decision): &(_, Destination)| *decision != Destination::Mullvad;
+        answers.into_iter().filter(is_private).collect()
+    }
+
+    /// The same, and each range has one way.
+    pub fn deliveries(&self, live: Live<'_>) -> Vec<(IpNetwork, Delivery)> {
+        let answers = self
+            .split(live, &|address| self.deliver(address, live))
+            .into_iter();
+        let private = answers.filter_map(|(range, delivery)| Some((range, delivery?)));
+        private.collect()
+    }
+
+    fn deliver(&self, destination: IpAddr, live: Live<'_>) -> Option<Delivery> {
+        Some(match self.decide(destination, live) {
+            Destination::Mullvad => return None,
+            Destination::Blocked => Delivery::Blocked,
+            Destination::WireGuard => Delivery::WireGuard,
+            Destination::Local => {
+                let way = self.local_way(destination);
+                way.map_or(Delivery::Blocked, Delivery::Local)
+            }
+        })
+    }
+
+    fn local_way(&self, destination: IpAddr) -> Option<LocalWay> {
+        let lease = self.0.local_lease(destination)?;
+        let mut networks = self.0.observation.iter().flat_map(|seen| &seen.networks);
+        let network = networks.find(|network| network.handle == lease.network_handle)?;
+        Some(LocalWay {
+            interface_index: lease.interface_index,
+            gateway: match network.delivery_to(destination)? {
+                RouteDelivery::OnLink => None,
+                RouteDelivery::Gateway(gateway) => Some(gateway),
+                RouteDelivery::Unreachable | RouteDelivery::Throw | RouteDelivery::Unknown => {
+                    return None;
+                }
+            },
+        })
+    }
+
+    /// The state of each Local rule by the decision for its own addresses, for computers, which are
+    /// often on several networks at once. A rule is fine when some of its addresses are delivered
+    /// because of it. Whether anything is open is not known here.
+    pub fn local_rules(&self) -> Vec<LocalRuleStatus> {
+        let mut rules = rule_statuses(&self.0.policy, self.0.observation.as_ref());
+        let configured = self.0.policy.rules.iter();
+        for (status, rule) in rules.iter_mut().zip(configured) {
+            let depends_on_addresses = matches!(
+                status.state,
+                RuleState::ConditionsMet | RuleState::Inactive(InactiveReason::MultipleNetworks)
+            );
+            if depends_on_addresses {
+                status.state = self.state_by_addresses(rule);
+            }
+        }
+        rules
+    }
+
+    fn state_by_addresses(&self, rule: &LocalBypassRule) -> RuleState {
+        let Some(observation) = &self.0.observation else {
+            return RuleState::Inactive(InactiveReason::ObserverUnavailable);
+        };
+        let answer = |address| {
+            let lease = evaluate(&self.0.policy, observation, address)?;
+            let is_granted = lease.rule_ids.contains(&rule.id);
+            is_granted
+                .then_some(())
+                .ok_or(DeliveryRefusal::NoEligibleNetwork)
+        };
+        let coverage: Vec<_> = rule.cidrs.iter().map(|cidr| cidr.network()).collect();
+        // Another rule can cover a part of it, and be for another network.
+        let boundaries = self.boundaries(&self.coverage(), &[]);
+        let answers: Vec<_> = coverage
+            .iter()
+            .flat_map(|range| pieces(*range, &boundaries, &answer))
+            .map(|(_, answer)| answer)
+            .collect();
+        if answers.contains(&Ok(())) {
+            RuleState::ConditionsMet
+        } else if answers.contains(&Err(DeliveryRefusal::MultipleNetworks)) {
+            RuleState::Inactive(InactiveReason::MultipleNetworks)
+        } else {
+            RuleState::Inactive(InactiveReason::NoEligibleNetwork)
+        }
+    }
+
+    /// Every private range in pieces that each have one answer.
+    fn split<T: Copy + PartialEq>(
+        &self,
+        live: Live<'_>,
+        answer: &impl Fn(IpAddr) -> T,
+    ) -> Vec<(IpNetwork, T)> {
         let coverage = self.coverage();
         let boundaries = self.boundaries(&coverage, live.reserved);
         let is_widest = |range: &&IpNetwork| !coverage.iter().any(|other| inside(**range, *other));
         coverage
             .iter()
             .filter(is_widest)
-            .flat_map(|range| pieces(*range, &boundaries, &|address| self.decide(address, live)))
-            .filter(|(_, decision)| *decision != Destination::Mullvad)
+            .flat_map(|range| pieces(*range, &boundaries, answer))
             .collect()
     }
 
@@ -152,7 +266,7 @@ mod tests {
     use super::*;
     use crate::fixtures::home_profile;
     use mullvad_types::settings::local_network_access::{
-        LocalBypassRule, LocalNetworkAccess,
+        LocalBypassRule, LocalNetworkAccess, SsidIdentity,
         eligibility::{
             NetworkObservation, PermissionState, PhysicalAddress, PhysicalNetwork, PhysicalRoute,
             PhysicalTransport, RouteKind,
@@ -304,10 +418,174 @@ mod tests {
                         };
                         let found = look_up(&table, address);
                         assert_eq!(found, expected, "policy {index}, {live:?}, {address}");
+                        let mut with_ways = private.deliveries(live).into_iter();
+                        let way = with_ways.find(|(range, _)| range.contains(address));
+                        let same = match way.map(|(_, delivery)| delivery) {
+                            None => Destination::Mullvad,
+                            Some(Delivery::Blocked) => Destination::Blocked,
+                            Some(Delivery::WireGuard) => Destination::WireGuard,
+                            Some(Delivery::Local(_)) => Destination::Local,
+                        };
+                        assert_eq!(same, expected, "policy {index}, {live:?}, {address}");
                     }
                 }
             }
         }
+    }
+
+    /// `10.0.2.0/24` is on the network itself, and the rest of `10.0.0.0/16` behind its gateway.
+    #[test]
+    fn parts_of_a_local_range_with_different_ways_are_told_apart() {
+        let inputs = inputs(&policy(&[], &["10.0.0.0/8"]), Some(true));
+        let live = Live {
+            local_ready: true,
+            ..Default::default()
+        };
+        let ways = Ranges::new(&inputs).deliveries(live);
+        let way = |address: &str| {
+            let address: IpAddr = address.parse().unwrap();
+            let mut found = ways.iter().filter(|(range, _)| range.contains(address));
+            let way = found.next().unwrap().1;
+            assert!(found.next().is_none(), "{address} is in two ranges");
+            way
+        };
+        let through = |gateway: Option<&str>| {
+            Delivery::Local(LocalWay {
+                interface_index: 7,
+                gateway: gateway.map(|gateway| gateway.parse().unwrap()),
+            })
+        };
+        assert_eq!(way("10.0.2.20"), through(None));
+        assert_eq!(way("10.0.3.20"), through(Some("10.0.2.1")));
+        for nowhere in ["10.0.9.20", "10.0.2.255", "10.7.0.1"] {
+            assert_eq!(way(nowhere), Delivery::Blocked, "{nowhere}");
+        }
+    }
+
+    /// On a phone, the state of a rule only tells whether there is one possible network.
+    #[test]
+    fn a_rule_is_judged_by_the_networks_that_have_its_addresses() {
+        let state = |range: &str, networks: Vec<PhysicalNetwork>| {
+            let mut inputs = PathInputs::new(&policy(&[], &[range]));
+            let observation = NetworkObservation {
+                networks,
+                ..network()
+            };
+            inputs.observe(Some(observation), true);
+            Ranges::new(&inputs).local_rules()[0].state.clone()
+        };
+        let here = || network().networks.remove(0);
+        let with_address = |prefix: &str| {
+            let mut other = here();
+            (other.handle, other.interface_index) = (2, 8);
+            let prefix: IpNetwork = prefix.parse().unwrap();
+            other.addresses[0].prefix = prefix;
+            other.routes.truncate(1);
+            other.routes[0].destination = Some(canonical(prefix));
+            other.routes[0].interface_index = 8;
+            other
+        };
+        let elsewhere = || with_address("172.16.4.5/24");
+        let same = || with_address("10.0.2.16/24");
+        let inactive = RuleState::Inactive;
+        for (range, networks, expected) in [
+            ("10.0.2.0/24", vec![here()], RuleState::ConditionsMet),
+            (
+                "10.0.2.0/24",
+                vec![here(), elsewhere()],
+                RuleState::ConditionsMet,
+            ),
+            (
+                "10.0.2.0/24",
+                vec![here(), same()],
+                inactive(InactiveReason::MultipleNetworks),
+            ),
+            (
+                "192.168.1.0/24",
+                vec![here()],
+                inactive(InactiveReason::NoEligibleNetwork),
+            ),
+            (
+                "10.0.2.0/24",
+                vec![],
+                inactive(InactiveReason::NoEligibleNetwork),
+            ),
+        ] {
+            let count = networks.len();
+            assert_eq!(state(range, networks), expected, "{range}, {count}");
+        }
+        let mut off = policy(&[], &["10.0.2.0/24"]);
+        off.enabled = false;
+        let off = Ranges::new(&PathInputs::new(&off)).local_rules();
+        assert_eq!(off[0].state, inactive(InactiveReason::PolicyOff));
+    }
+
+    /// The wide one is for the network where the narrow one is not.
+    #[test]
+    fn a_rule_is_in_use_beside_the_part_that_another_rule_makes_ambiguous() {
+        let mut policy = policy(&[], &["10.0.0.0/8"]);
+        let name = |name: &str| SsidIdentity::from_bytes(name.into()).unwrap();
+        policy.rules[0].ssid_ids = vec![name("one")];
+        policy.rules.push(LocalBypassRule {
+            id: Uuid::from_u128(6),
+            name: "narrow".into(),
+            enabled: true,
+            cidrs: vec!["10.0.0.0/16".parse().unwrap()],
+            ssid_ids: vec![name("two")],
+        });
+        // Both only have a default route, so no route tells the parts apart.
+        let wifi = |number: i32, ssid: &str| {
+            let mut wifi = network().networks.remove(0);
+            (wifi.handle, wifi.interface_index) = (number.into(), number);
+            wifi.transport = PhysicalTransport::Wifi;
+            wifi.ssid = Some(name(ssid));
+            let address = format!("172.16.{number}.5/24");
+            wifi.addresses.truncate(1);
+            wifi.addresses[0].prefix = address.parse().unwrap();
+            wifi.routes.truncate(1);
+            wifi.routes[0].destination = Some("0.0.0.0/0".parse().unwrap());
+            wifi.routes[0].gateway = Some(format!("172.16.{number}.1").parse().unwrap());
+            wifi.routes[0].interface_index = number;
+            wifi
+        };
+        let permissions = PermissionState {
+            local_network: true,
+            precise_location: true,
+            background_location: true,
+            location_enabled: true,
+            location_allowed: true,
+        };
+        let mut inputs = PathInputs::new(&policy);
+        let observation = NetworkObservation {
+            networks: vec![wifi(3, "one"), wifi(4, "two")],
+            permissions: Some(permissions),
+            ..network()
+        };
+        inputs.observe(Some(observation), true);
+        let ranges = Ranges::new(&inputs);
+        let live = Live {
+            local_ready: true,
+            ..Default::default()
+        };
+        let deliveries = ranges.deliveries(live);
+        let way = |address: &str| {
+            let address: IpAddr = address.parse().unwrap();
+            let mut found = deliveries.iter();
+            found.find(|(range, _)| range.contains(address)).unwrap().1
+        };
+        assert_eq!(way("10.0.0.9"), Delivery::Blocked);
+        assert!(matches!(way("10.1.0.9"), Delivery::Local(_)));
+        let states: Vec<_> = ranges
+            .local_rules()
+            .into_iter()
+            .map(|rule| rule.state)
+            .collect();
+        let ambiguous = RuleState::Inactive(InactiveReason::MultipleNetworks);
+        assert_eq!(states, [RuleState::ConditionsMet, ambiguous]);
+    }
+
+    fn canonical(range: IpNetwork) -> IpNetwork {
+        IpNetwork::new(range.network(), range.prefix()).unwrap()
     }
 
     #[test]

@@ -48,6 +48,8 @@ pub mod shutdown;
 #[cfg(any(target_os = "android", target_os = "linux"))]
 mod split_dns;
 mod target_state;
+#[cfg(any(target_os = "android", target_os = "linux"))]
+mod tools;
 mod tunnel;
 pub mod version;
 
@@ -333,12 +335,12 @@ pub enum DaemonCommand {
     GetLocalNetworkStatus(
         oneshot::Sender<mullvad_types::settings::local_network_access::status::LocalNetworkStatus>,
     ),
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     InspectPingRoute(
         oneshot::Sender<mullvad_management_interface::types::ToolRouteInfo>,
         std::net::IpAddr,
     ),
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     RunDnsCheck(
         tokio::sync::oneshot::Sender<mullvad_management_interface::types::DnsCheckResponse>,
         hickory_proto::rr::Name,
@@ -1093,6 +1095,8 @@ impl Daemon {
 
         #[cfg(target_os = "linux")]
         let split_tunneling_pid_manager = split_tunnel::PidManager::default();
+        #[cfg(target_os = "linux")]
+        local_network.set_excluded_apps(&split_tunneling_pid_manager);
 
         let parameters_generator = tunnel::ParametersGenerator::new(
             account_manager.clone(),
@@ -1956,6 +1960,33 @@ impl Daemon {
                     &self.weather_resolver,
                 );
                 Self::oneshot_send(tx, route, "ping route response");
+            }
+            #[cfg(target_os = "linux")]
+            InspectPingRoute(tx, destination) => {
+                let home = self.home_tunnel_status().state;
+                let route = self.local_network.inspect_ping_route(
+                    destination,
+                    &home,
+                    &self.settings,
+                    *self.target_state,
+                    &self.tunnel_state,
+                );
+                Self::oneshot_send(tx, route, "ping route response");
+            }
+            #[cfg(target_os = "linux")]
+            RunDnsCheck(mut tx, domain) => {
+                let check = self.local_network.dns_check(
+                    domain,
+                    &self.settings,
+                    *self.target_state,
+                    &self.tunnel_state,
+                );
+                tokio::spawn(async move {
+                    tokio::select! {
+                        _ = tx.closed() => {}
+                        response = check.run() => { let _ = tx.send(response); }
+                    }
+                });
             }
             #[cfg(target_os = "android")]
             RunDnsCheck(mut tx, domain) => {
@@ -3065,12 +3096,6 @@ impl Daemon {
         policy: LocalNetworkAccess,
         expected: Option<LocalNetworkAccess>,
     ) {
-        #[cfg(target_os = "linux")]
-        if native_paths::asks_for_unavailable(&self.settings.local_network_access, &policy) {
-            let refusal = Err(settings::Error::NotAvailable);
-            Self::oneshot_send(tx, refusal, "set_local_network_access response");
-            return;
-        }
         let result = self
             .settings
             .set_local_network_access(policy, expected)

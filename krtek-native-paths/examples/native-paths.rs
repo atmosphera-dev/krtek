@@ -131,6 +131,7 @@ mod linux {
             tunnel,
             mullvad,
             dns: None,
+            excluded_apps: None,
         })
     }
 

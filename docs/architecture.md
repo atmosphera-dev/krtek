@@ -113,6 +113,10 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   hands them to the route manager (`set_first_rules`), which keeps them there
   when Mullvad connects. The crate also notices when its rules, routes or table
   are changed by others, says so in its status, and puts them back.
+- **Excluded apps skip all of it**, if the user wants that and always while Mullvad is
+  on, as on Android. They are known by the marks that Mullvad gives them, and while
+  Mullvad is off the crate gives them the same ones. Their packets take the main routing
+  table, get the source address that belongs to it, and never enter the tunnel.
 - **A crash leaves the blocks.** Only `clear` removes them.
 
 #### Local rules on Linux
@@ -135,7 +139,8 @@ carrier, and the kernel's own count of such changes.
   since the last change, and lets packets through to those.
 - **"Best effort"** is what `LocalGuard` says when the kernel can't count: before
   Linux 6.6 (no gate either), without type information, with other names in its
-  Wi-Fi code, or for a bond. Krtek then closes when it notices a change. Cards that
+  Wi-Fi code, or for a bond or a bridge with several cables. The status and
+  `krtek local-network list` say it with the reason. Krtek then closes when it notices a change. Cards that
   change access points in their firmware tell the kernel afterwards, which nobody
   can guard.
 - **A crash closes them.** The permission is a mark that a table of its own
@@ -143,6 +148,14 @@ carrier, and the kernel's own count of such changes.
   before it removes the guard (see `Socket` in `local_table.rs`).
 - **DNS stays Mullvad's.** Its firewall opens a local range for everything but
   port 53. Only the DNS forwarder's mark may ask a server there.
+- **Decision and connection come from one look.** The daemon hands on each new plan
+  together with the networks that it was made from, under the lock of the policy. So a
+  range is only opened for the connection whose name and routes were looked at, and only
+  from a look that asked the kernel for its counts (`Networks::with_counts`).
+- **The state of a rule** follows from the decision for its own addresses
+  (`Ranges::local_rules`), since a computer is often on several networks. It is in use
+  only while something is open.
+- **Excluded apps** that skip private paths pass the gate, too.
 
 A network can also have a range that is private and not permitted there. Its
 devices stay blocked, but it still carries the internet: `reverse_path.rs` lets
@@ -167,10 +180,41 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   points at it from before is refused. Containers are redirected too, others on
   the network are not. A public server is left alone while Mullvad is off.
 - **The redirection has a table of its own** (`krtek-private-dns`), so that it can
-  go while the blocks stay.
+  go while the blocks stay. It leads to a port of its own too, so it also works while
+  another program has port 53 on every address. System DNS is then left alone, and what
+  that program asks a server of Mullvad or of a network is redirected. That depends on
+  knowing the servers of every network, and those of a new one are known a moment later. So
+  plain DNS leaves only from addresses in networks whose servers have been read, and into
+  tunnels, containers and virtual machines. All else goes to the forwarder, for about a
+  second after a change, or longer if the system's DNS manager does not answer. With split
+  DNS on, the status says "Changing" then. None of this applies while the system asks a DNS
+  server of the user's own on this machine: its questions to other servers are left alone, or
+  they would come back to it. Then an app that asks a network's server by itself is not
+  redirected either.
+- **On the way through WireGuard, queries for listed names stay in the tunnel by their
+  mark.** It has a route of its own to their server through the tunnel, and the firewall lets
+  nothing with it go anywhere else. The server's address is not private: other programs reach
+  it as usual, unless it is in a private range. Over a Local rule they go into its
+  network like everything else for the rule's range, and end with its permission.
+- **A DNS server that the user runs on this machine** goes on answering other names. Apps
+  that ask it get the forwarder, except for excluded ones that ask it by themselves.
+- **On a network whose DNS server is in a private range** the forwarder also runs without
+  split DNS. That needs one of the user's own ranges, blocked or sent through WireGuard:
+  home and a cafe can have the same range. Apps can't reach the cafe's router then, and get
+  no opening for it. The forwarder asks it for them, with no listed names. A server with any
+  other private address is asked as always.
 - **After a crash** the kernel removes the forwarder's link, and the service runs
   `krtek-daemon --restore-dns`, which removes the redirection and gives the system
   its own DNS servers back.
+
+Listed names over Local need the rule that split DNS names, and the same way in the system.
+With "local at home, WireGuard when away", only a rule that does not permit it here moves on
+to WireGuard. While the local network is still being opened, the names fail.
+
+In the daemon, `native_paths::split_dns` decides whom the forwarder asks, and
+`native_paths::system::forwarder` turns split DNS on and off: first the forwarder and the
+redirection, then system DNS, and in the opposite order. The name of the WireGuard server is
+looked up past split DNS, because a listed one would need the tunnel that is still to come.
 
 ### Problem reports
 

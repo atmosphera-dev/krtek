@@ -351,7 +351,7 @@ unsafe impl Plain for RangeKey {}
 /// For every packet that leaves over an interface. To one of its `ranges` it only gets while the
 /// count is the approved one, and only to a device that is known since that count. Packets with
 /// one of the `free_marks` have other permissions.
-pub fn gate(tables: Tables, free_marks: [u32; 2]) -> Vec<Instruction> {
+pub fn gate(tables: Tables, free_marks: [u32; 3]) -> Vec<Instruction> {
     // Of the kernel's `struct __sk_buff`.
     const MARK: i16 = 8;
     const PROTOCOL: i16 = 16;
@@ -467,7 +467,7 @@ mod tests {
         [
             counter(1, OFFSETS, own, 3),
             learner(0, 1, OFFSETS, own, COUNTS, 6),
-            gate(TABLES, [0x6b76, 0x6b75]),
+            gate(TABLES, [0x6b76, 0x6b75, 0x6d6f_6c65]),
         ]
     }
 

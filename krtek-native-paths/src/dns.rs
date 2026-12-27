@@ -3,7 +3,7 @@
 
 use crate::InterfaceIndex;
 use hickory_net::runtime::RuntimeProvider;
-use hickory_proto::op::{Message, ResponseCode};
+use hickory_proto::op::{DnsResponse, Message, ResponseCode};
 use krtek_dns::{
     attempts::{HomeDeadline, ordered_exchange},
     response::{failure, fit},
@@ -19,6 +19,8 @@ use std::{
 };
 use tokio::sync::watch;
 
+pub(crate) const DNS_PORT: u16 = 53;
+
 /// Whom the forwarder asks, complete each time. The default is nobody.
 #[derive(Clone, Debug, Default)]
 pub struct DnsPlan {
@@ -28,6 +30,15 @@ pub struct DnsPlan {
     pub listed_server: Option<Upstream>,
     /// For all other names, in this order. None: they fail.
     pub other_servers: Vec<Upstream>,
+}
+
+/// Whose question the firewall sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asker {
+    /// The one that alone may ask while split DNS is on.
+    Forwarder,
+    /// Any program.
+    App,
 }
 
 /// A DNS server, and the only way on which it may be asked.
@@ -44,6 +55,9 @@ pub enum Way {
     Network(InterfaceIndex),
     /// This network, for as long as a Local rule is permitted on it.
     Local(InterfaceIndex),
+    /// The WireGuard tunnel, for listed names. Only the server that the `SystemPlan` has for them
+    /// is asked there, wherever its address is.
+    WireGuard(String),
     /// This tunnel, Mullvad's or the WireGuard one. By name, since it may come later.
     Tunnel(String),
 }
@@ -51,8 +65,7 @@ pub enum Way {
 impl Upstream {
     /// An address that is only valid on one link needs the number of that link.
     pub(crate) fn endpoint(&self) -> SocketAddr {
-        const DNS: u16 = 53;
-        let mut endpoint = SocketAddr::new(self.server, DNS);
+        let mut endpoint = SocketAddr::new(self.server, DNS_PORT);
         if let SocketAddr::V6(address) = &mut endpoint
             && address.ip().is_unicast_link_local()
             && let Way::Network(interface) | Way::Local(interface) = &self.way
@@ -164,22 +177,37 @@ fn no_answer(request: &Message) -> Result<Vec<u8>, ExchangeError> {
 }
 
 /// As on Android: an answer that is too long for UDP is fetched over TCP on the same way.
+pub(crate) async fn exchange_whole<P: RuntimeProvider>(
+    sockets: P,
+    server: SocketAddr,
+    request: Message,
+) -> Result<DnsResponse, ExchangeError> {
+    let reply = exchange(sockets.clone(), server, Protocol::Udp, request.clone()).await?;
+    if !reply.metadata.truncation {
+        return Ok(reply);
+    }
+    let reply = exchange(sockets, server, Protocol::Tcp, request).await?;
+    if reply.metadata.truncation {
+        return Err(ExchangeError::Malformed);
+    }
+    Ok(reply)
+}
+
 async fn ask_listed<P: RuntimeProvider>(
     request: &Message,
     protocol: Protocol,
     (sockets, server): (P, SocketAddr),
 ) -> Result<Vec<u8>, ExchangeError> {
-    let mut reply = exchange(sockets.clone(), server, protocol, request.clone()).await?;
-    if protocol == Protocol::Tcp {
-        return Ok(reply.as_buffer().to_vec());
-    }
-    if reply.metadata.truncation {
-        reply = exchange(sockets, server, Protocol::Tcp, request.clone()).await?;
-        if reply.metadata.truncation {
-            return Err(ExchangeError::Malformed);
+    match protocol {
+        Protocol::Tcp => {
+            let reply = exchange(sockets, server, protocol, request.clone()).await?;
+            Ok(reply.as_buffer().to_vec())
+        }
+        Protocol::Udp => {
+            let reply = exchange_whole(sockets, server, request.clone()).await?;
+            fit(reply, request.max_payload())
         }
     }
-    fit(reply, request.max_payload())
 }
 
 /// Question and answer are passed on as they are. The next server is asked only when one can't be

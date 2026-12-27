@@ -1,7 +1,13 @@
 //! The private paths' own nftables table: writing it, and noticing when others change it.
 
 use super::permissions::{Action, Chain, Match, Protocol, Rule};
-use crate::names::{DNS_FIREWALL_TABLE, DNS_REDIRECTED_MARK, FIREWALL_TABLE};
+use crate::{
+    AppGroup,
+    names::{
+        DNS_FIREWALL_TABLE, DNS_REDIRECT_PORT, DNS_REDIRECTED_MARK, EXCLUDED_CONNECTION_MARK,
+        EXCLUDED_MARK, FIREWALL_TABLE,
+    },
+};
 use ipnetwork::IpNetwork;
 use netlink_sys::{
     AsyncSocket, AsyncSocketExt, SocketAddr, TokioSocket, protocols::NETLINK_NETFILTER,
@@ -9,8 +15,8 @@ use netlink_sys::{
 use nftnl::{
     Batch, FinalizedBatch, MsgType, ProtoFamily, Table,
     expr::{
-        Expression, IcmpCode, Icmpv6HeaderField, InterfaceName, Nat, NatType, Payload, Register,
-        RejectionType, TransportHeaderField, Verdict, ct::States,
+        Expression, IcmpCode, Icmpv6HeaderField, Immediate, InterfaceName, Nat, NatType, Payload,
+        Register, RejectionType, TransportHeaderField, Verdict, ct::States,
     },
     nft_expr, nftnl_sys as sys,
 };
@@ -30,11 +36,13 @@ const AFTER_SOURCE_NAT: i32 = libc::NF_IP_PRI_NAT_SRC + 10;
 /// [`super::local_table`] adds to a mark, one step earlier.
 pub const BEFORE_OTHERS: i32 = 1;
 
-const CHAINS: [Chain; 4] = [
+const CHAINS: [Chain; 6] = [
     Chain::Output,
     Chain::Forward,
     Chain::Leaving,
     Chain::Arriving,
+    Chain::Excluding,
+    Chain::ExcludedSource,
 ];
 const DNS_CHAINS: [Chain; 5] = [
     Chain::OwnQueries,
@@ -53,6 +61,8 @@ impl Chain {
             Chain::Arriving => c"arriving",
             Chain::OwnQueries => c"own-queries",
             Chain::ForwardedQueries => c"forwarded-queries",
+            Chain::Excluding => c"excluding",
+            Chain::ExcludedSource => c"excluded-source",
         }
     }
 
@@ -64,12 +74,17 @@ impl Chain {
             Chain::Arriving => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_MANGLE),
             Chain::OwnQueries => (nftnl::Hook::Out, libc::NF_IP_PRI_NAT_DST),
             Chain::ForwardedQueries => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_NAT_DST),
+            Chain::Excluding => (nftnl::Hook::Out, libc::NF_IP_PRI_MANGLE),
+            Chain::ExcludedSource => (nftnl::Hook::PostRouting, libc::NF_IP_PRI_NAT_SRC),
         }
     }
 
     fn kind(self) -> nftnl::ChainType {
         match self {
-            Chain::OwnQueries | Chain::ForwardedQueries => nftnl::ChainType::Nat,
+            Chain::OwnQueries | Chain::ForwardedQueries | Chain::ExcludedSource => {
+                nftnl::ChainType::Nat
+            }
+            Chain::Excluding => nftnl::ChainType::Route,
             _ => nftnl::ChainType::Filter,
         }
     }
@@ -81,9 +96,7 @@ impl Chain {
             Chain::Output | Chain::Forward => {
                 Verdict::Reject(RejectionType::Icmp(IcmpCode::PortUnreach))
             }
-            Chain::Leaving | Chain::Arriving | Chain::OwnQueries | Chain::ForwardedQueries => {
-                Verdict::Drop
-            }
+            _ => Verdict::Drop,
         }
     }
 }
@@ -176,6 +189,13 @@ fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::R
             nft_rule.add_expr(&nft_expr!(immediate data mark));
             nft_rule.add_expr(&nft_expr!(meta mark set));
         }
+        Action::Exclude => {
+            nft_rule.add_expr(&nft_expr!(immediate data EXCLUDED_CONNECTION_MARK));
+            nft_rule.add_expr(&nft_expr!(ct mark set));
+            nft_rule.add_expr(&nft_expr!(immediate data EXCLUDED_MARK));
+            nft_rule.add_expr(&nft_expr!(meta mark set));
+        }
+        Action::Masquerade => nft_rule.add_expr(&nft_expr!(masquerade)),
         Action::AddMark(bit) => {
             nft_rule.add_expr(&nft_expr!(meta mark));
             nft_rule.add_expr(&nft_expr!(bitwise mask !bit, xor bit));
@@ -195,11 +215,12 @@ fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::R
                     ProtoFamily::Ipv6
                 }
             };
+            nft_rule.add_expr(&Immediate::new(DNS_REDIRECT_PORT.to_be(), Register::Reg2));
             nft_rule.add_expr(&Nat {
                 nat_type: NatType::DNat,
                 family,
                 ip_register: Register::Reg1,
-                port_register: None,
+                port_register: Some(Register::Reg2),
             });
         }
     }
@@ -333,6 +354,14 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
                 cmp == InterfaceName::Exact(CString::new(name.as_str())?)
             ));
         }
+        Match::SentBy(AppGroup::NetClass(class)) => {
+            rule.add_expr(&nft_expr!(meta cgroup));
+            rule.add_expr(&nft_expr!(cmp == *class));
+        }
+        Match::SentBy(AppGroup::Cgroup(number)) => {
+            rule.add_expr(&nft_expr!(socket cgroupv2 level 1));
+            rule.add_expr(&nft_expr!(cmp == *number));
+        }
         Match::NotArrivingFrom(name) => {
             rule.add_expr(&nft_expr!(meta iifname));
             rule.add_expr(&nft_expr!(
@@ -457,9 +486,22 @@ fn make_room(socket: &mnl::Socket, transaction: usize, messages: usize) -> io::R
 }
 
 /// Hears about every change to the firewall of this system.
-pub struct Watcher(TokioSocket);
+///
+/// The kernel also tells about each rule that this process writes, all at once. When that is more
+/// than fits, a change by somebody else could be missing, and the table is written again. If that
+/// did not fit either, this would go on for ever. So each time there is more room than before.
+pub struct Watcher {
+    socket: TokioSocket,
+    /// Bytes that can wait here. The kernel only uses them while something does.
+    room: usize,
+}
 
 impl Watcher {
+    /// For some thousand rules.
+    const FIRST_ROOM: usize = 8 << 20;
+    /// The kernel takes no larger number. It doubles it.
+    const MOST_ROOM: usize = (i32::MAX / 2) as usize;
+
     pub fn new() -> io::Result<Self> {
         /// `NFNLGRP_NFTABLES`, as a bit.
         const NFTABLES_GROUP: u32 = 1 << (7 - 1);
@@ -467,18 +509,39 @@ impl Watcher {
         socket
             .socket_mut()
             .bind(&SocketAddr::new(0, NFTABLES_GROUP))?;
-        Ok(Watcher(socket))
+        let mut watcher = Watcher { socket, room: 0 };
+        watcher.make_more_room()?;
+        Ok(watcher)
+    }
+
+    fn make_more_room(&mut self) -> io::Result<()> {
+        let room = more_room(self.room);
+        // SAFETY: The descriptor belongs to `socket`, which outlives this function.
+        let descriptor = unsafe { BorrowedFd::borrow_raw(self.socket.as_raw_fd()) };
+        setsockopt(&descriptor, sockopt::RcvBufForce, &room)?;
+        self.room = room;
+        Ok(())
     }
 
     /// The ports from which one of the private paths' tables was changed.
     ///
     /// An error means that changes may have been missed.
-    pub async fn changed_from(&self) -> io::Result<Vec<u32>> {
-        let (datagram, _) = self.0.recv_from_full().await?;
+    pub async fn changed_from(&mut self) -> io::Result<Vec<u32>> {
+        let received = self.socket.recv_from_full().await;
+        if let Err(error) = &received
+            && error.raw_os_error() == Some(libc::ENOBUFS)
+        {
+            self.make_more_room()?;
+        }
+        let (datagram, _) = received?;
         let tables = [FIREWALL_TABLE, DNS_FIREWALL_TABLE];
         let changes = tables.map(|table| changes_to_table(&datagram, table));
         Ok(changes.concat())
     }
+}
+
+fn more_room(room: usize) -> usize {
+    (2 * room).clamp(Watcher::FIRST_ROOM, Watcher::MOST_ROOM)
 }
 
 /// Finds the messages in a netlink datagram that are about `table`, and who caused them.
@@ -548,6 +611,19 @@ mod tests {
         bytes.extend([0; 4]);
         bytes.extend(attributes);
         bytes
+    }
+
+    #[test]
+    fn there_is_more_room_each_time_until_there_can_not_be_more() {
+        let mut room = more_room(0);
+        assert_eq!(room, Watcher::FIRST_ROOM);
+        while room < Watcher::MOST_ROOM {
+            let more = more_room(room);
+            assert!(more > room);
+            room = more;
+        }
+        assert_eq!(more_room(room), room);
+        assert!(i32::try_from(2 * room).is_ok(), "the kernel doubles it");
     }
 
     #[test]

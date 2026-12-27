@@ -2,8 +2,8 @@
 //! is no other way out even if routes and firewall are wrong.
 
 use crate::{
-    dns::Way,
-    names::{DNS_DIRECT_MARK, DNS_TUNNEL_MARK},
+    dns::{Asker, Way},
+    names::{DNS_DIRECT_MARK, DNS_LISTED_MARK, DNS_TUNNEL_MARK},
 };
 use hickory_net::runtime::{RuntimeProvider, TokioHandle, TokioTime, iocompat::AsyncIoTokioAsStd};
 use socket2::{Domain, SockRef, Socket, Type};
@@ -20,13 +20,17 @@ use tokio::net::{TcpSocket, TcpStream, UdpSocket};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
-pub struct Sockets(pub Way);
+pub struct Sockets {
+    pub way: Way,
+    pub asker: Asker,
+}
 
 impl Way {
     /// Tells the firewall whose query it is, and the routing rules which way it goes.
     fn mark(&self) -> u32 {
         match self {
             Way::Network(_) => DNS_DIRECT_MARK,
+            Way::WireGuard(_) => DNS_LISTED_MARK,
             Way::Local(_) | Way::Tunnel(_) => DNS_TUNNEL_MARK,
         }
     }
@@ -35,10 +39,12 @@ impl Way {
 impl Sockets {
     fn prepare(&self, socket: &impl AsFd) -> io::Result<()> {
         let socket = SockRef::from(socket);
-        socket.set_mark(self.0.mark())?;
-        match &self.0 {
+        if self.asker == Asker::Forwarder {
+            socket.set_mark(self.way.mark())?;
+        }
+        match &self.way {
             Way::Network(interface) | Way::Local(interface) => bind_to(&socket, interface.0),
-            Way::Tunnel(name) => socket.bind_device(Some(name.as_bytes())),
+            Way::WireGuard(name) | Way::Tunnel(name) => socket.bind_device(Some(name.as_bytes())),
         }
     }
 

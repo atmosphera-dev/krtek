@@ -3095,6 +3095,7 @@ dependencies = [
  "futures",
  "hickory-net",
  "hickory-proto",
+ "inotify 0.10.2",
  "ipnetwork",
  "krtek-dns",
  "krtek-private-paths",
@@ -3536,6 +3537,7 @@ dependencies = [
  "talpid-types",
  "thiserror 2.0.19",
  "tokio",
+ "uuid",
  "windows-sys 0.61.2",
  "winresource",
 ]

@@ -152,6 +152,7 @@ fn plan(revision: u64) -> SystemPlan {
         }),
         mullvad: MullvadState::Off,
         dns: None,
+        excluded_apps: None,
     }
 }
 
@@ -216,6 +217,7 @@ fn own_rules_are_first(family: &str) -> bool {
         "fwmark 0x6b76 lookup main",
         "fwmark 0x6b73 lookup 1836018789",
         "fwmark 0x6b75 lookup main",
+        "fwmark 0x6b78 lookup 27512",
         "from all lookup 27506",
     ];
     let place = |rule: &str| {
@@ -226,7 +228,7 @@ fn own_rules_are_first(family: &str) -> bool {
         let first = places.next().map(|(place, _)| place);
         first.filter(|_| places.next().is_none())
     };
-    own.map(place) == [Some(1), Some(2), Some(3), Some(4)]
+    own.map(place) == [1, 2, 3, 4, 5].map(Some)
 }
 
 #[test]
@@ -400,8 +402,8 @@ fn rules_stay_where_they_are_however_often_they_are_put_back() {
         sh("ip -4 rule del priority 5210");
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(*paths.status().borrow(), applied(1, false));
-        // Four own rules, and the three of every system.
-        assert_eq!(sh("ip -4 rule").lines().count(), 7);
+        // Five own rules, and the three of every system.
+        assert_eq!(sh("ip -4 rule").lines().count(), 8);
     });
 }
 
@@ -534,6 +536,42 @@ fn a_packet_that_waits_for_a_hardware_address_does_not_leave_later() {
         on_the_lan.paths = vec![("192.168.1.64/26".parse().unwrap(), Path::Blocked)];
         let restricted = async || paths.restrict(&on_the_lan).unwrap();
         assert_eq!(sent_after_the_address_is_known(restricted).await, "0");
+    });
+}
+
+/// The kernel tells about each rule that is written. When that is more than fits, somebody else's
+/// change could be missing, and the table is written again. That must not go on for ever.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_large_change_of_its_own_is_not_put_right_again_and_again() {
+    // The number of the table is another one whenever it is written.
+    let table = || sh(&format!("nft -a list {TABLE} | head -1"));
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        // As with Local rules and split DNS, and then with far more.
+        for (revision, ranges) in [(1, 60_u16), (2, 400), (3, 3000)] {
+            let range = |number: u16| {
+                let [high, low] = number.to_be_bytes();
+                let range = format!("10.{high}.{low}.0/24").parse().unwrap();
+                (range, Path::Blocked)
+            };
+            let plan = SystemPlan {
+                paths: (0..ranges).map(range).collect(),
+                tunnel: None,
+                ..plan(revision)
+            };
+            paths.apply(plan).await.unwrap();
+            // Enough for some attempts to make room.
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let written = table();
+            let mut status = paths.status();
+            status.borrow_and_update();
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert_eq!(table(), written, "{ranges} ranges are written again");
+            assert!(!status.has_changed().unwrap(), "{ranges} ranges");
+            assert_eq!(*status.borrow(), applied(revision, false));
+        }
+        paths.clear().await.unwrap();
     });
 }
 
@@ -914,7 +952,7 @@ fn a_plan_after_a_flush_opens_mullvads_firewall_again() {
 
 fn has_own_rules() -> bool {
     let rules = sh("ip -4 rule; ip -6 rule");
-    ["0x6b76", "0x6b73", "0x6b75", "27506"]
+    ["0x6b76", "0x6b73", "0x6b75", "0x6b78", "27506"]
         .iter()
         .any(|own| rules.contains(own))
 }

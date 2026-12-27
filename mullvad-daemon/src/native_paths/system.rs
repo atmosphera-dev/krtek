@@ -1,19 +1,27 @@
 //! Brings Linux to a plan: ranges and firewall through `krtek-native-paths`, the tunnel through
-//! the WireGuard engine.
+//! the WireGuard engine. System DNS is in [`forwarder`].
 
-use super::system_plan::{Mullvad, system_plan};
+use super::{
+    split_dns::{dns_plan, dns_redirect, hides_dns_of_network},
+    system_plan::{Mullvad, or_off, system_plan},
+};
 use crate::settings::home_tunnel::into_runtime;
 use krtek_native_paths::{
-    Error, Guard, HookError, NativePaths, Status, SystemPlan,
+    self as native_paths, AppGroup, DnsPlan, Error, Guard, HookError, InterfaceIndex, NativePaths,
+    Network, Networks, Path, Status, SystemPlan, Transport,
     names::{DIRECT_CARRIER_MARK, NESTED_CARRIER_MARK, TUNNEL_INTERFACE},
 };
 use krtek_private_paths::{
     Applied, Cause, CredentialRef, ImplementationStatus, Plan, PrivatePaths, TunnelPhase, Vault,
     WireGuardSpec,
 };
-use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnelState;
+use mullvad_types::settings::local_network_access::{
+    home_tunnel::HomeTunnelState,
+    status::{LocalGuard, SplitDnsState},
+};
 use std::{
     io,
+    net::IpAddr,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::Duration,
 };
@@ -30,6 +38,8 @@ use tokio::{
     task::JoinHandle,
 };
 
+mod forwarder;
+
 /// Mullvad waits this long for its addresses to be free before it connects anyway.
 const LONGEST_PREPARATION: Duration = Duration::from_secs(2);
 
@@ -37,6 +47,7 @@ const LONGEST_PREPARATION: Duration = Duration::from_secs(2);
 pub struct LinuxPaths {
     shared: Arc<Shared>,
     worker: Option<JoinHandle<()>>,
+    dns_worker: Option<JoinHandle<()>>,
     observers: Vec<JoinHandle<()>>,
 }
 
@@ -50,11 +61,37 @@ pub struct Shared {
     mullvad: watch::Sender<Option<MullvadTunnel>>,
     /// Another tunnel is wanted, or none.
     wanted: Notify,
+    /// Split DNS may have to be turned on or off.
+    dns_wanted: Notify,
+    /// Something about the engine or the DNS forwarder is new in the status.
     engine_changed: Arc<Notify>,
     /// Held by the one that brings the system to the state. Two at a time would replace each
     /// other's work without end.
     settling: tokio::sync::Mutex<()>,
     status: watch::Sender<ImplementationStatus>,
+}
+
+/// Which way everything takes at one moment, for the tools.
+pub struct Ways {
+    pub system: SystemPlan,
+    /// Whether the system is as `system` says.
+    pub ranges: Applied,
+    pub connection: Option<MullvadConnection>,
+    pub mullvad_interface: Option<InterfaceIndex>,
+    pub networks: Networks,
+    /// Whom the DNS forwarder asks, or would ask.
+    pub asks: DnsPlan,
+    /// Apps' questions go to the forwarder.
+    pub is_redirecting: bool,
+}
+
+impl Ways {
+    /// Another one means that Mullvad was not connected in between.
+    pub fn connection_number(&self) -> u64 {
+        self.connection
+            .as_ref()
+            .map_or(0, |mullvad| mullvad.generation)
+    }
 }
 
 /// One lock, so that an engine that was replaced can't open anything any more.
@@ -63,6 +100,12 @@ struct State {
     /// What the system was last told, or is being told.
     system: SystemPlan,
     mullvad: Mullvad,
+    /// Those that `plan` was made from. A local range is only opened for the connection that the
+    /// policy has looked at.
+    networks: Networks,
+    dns: forwarder::State,
+    /// How to tell the apps that are excluded from Mullvad. `None`: there can be none.
+    excluded_apps: Option<AppGroup>,
     /// Of the engine that runs. Its packets may leave.
     link: Option<HomeLink>,
     engine: Engine,
@@ -107,13 +150,42 @@ impl State {
             .is_some_and(|spec| spec.generation == generation)
     }
 
+    /// Whether apps can't reach the network's DNS server, with every range open that is permitted. A
+    /// range that is about to open is blocked for a moment, and the forwarder is not for that: apps
+    /// would lose questions each time it comes and goes.
+    fn hides_dns_of_network(&self) -> bool {
+        let (link, apps) = (self.link.as_ref(), self.excluded_apps);
+        let networks = Some(&self.networks);
+        let opened = system_plan(0, &self.plan, link, networks, &self.mullvad, apps);
+        !self.stopped && hides_dns_of_network(&opened, &self.networks)
+    }
+
     /// Returns whether the system has to do anything else than before.
     fn decide(&mut self) -> bool {
         if self.closed {
             return false;
         }
         let revision = self.system.revision + 1;
-        let next = system_plan(revision, &self.plan, self.link.as_ref(), &self.mullvad);
+        let (link, apps) = (self.link.as_ref(), self.excluded_apps);
+        let may_open = !self.stopped && self.networks.with_counts;
+        let networks = may_open.then_some(&self.networks);
+        let mut next = system_plan(revision, &self.plan, link, networks, &self.mullvad, apps);
+        let connection = self.mullvad.connection.as_ref();
+        let asks = dns_plan(&self.plan, &next, connection, &self.networks);
+        self.dns
+            .want(self.wants_split_dns() || self.hides_dns_of_network());
+        if self.dns.is_redirecting() {
+            let is_system_dns = self.dns.is_active();
+            next.dns = Some(dns_redirect(
+                &asks,
+                connection,
+                &self.networks,
+                is_system_dns,
+            ));
+        }
+        // It stops asking a server before the way there is closed, and may ask one too early.
+        self.dns.set_plan(asks);
+        let next = or_off(next);
         let same = SystemPlan {
             revision: self.system.revision,
             ..next.clone()
@@ -152,6 +224,9 @@ impl LinuxPaths {
                 plan,
                 system: SystemPlan::off(first_revision()),
                 mullvad: Mullvad::default(),
+                networks: Networks::default(),
+                dns: forwarder::State::default(),
+                excluded_apps: None,
                 link: None,
                 engine: Engine::None,
                 stopped: false,
@@ -162,12 +237,14 @@ impl LinuxPaths {
             router,
             mullvad: watch::Sender::default(),
             wanted: Notify::new(),
+            dns_wanted: Notify::new(),
             engine_changed: Arc::default(),
             settling: tokio::sync::Mutex::default(),
             status: watch::Sender::default(),
         });
         Ok(Self {
             worker: Some(tokio::spawn(shared.clone().replace_engines())),
+            dns_worker: Some(tokio::spawn(shared.clone().manage_dns())),
             observers: vec![
                 tokio::spawn(shared.clone().follow_mullvad()),
                 tokio::spawn(shared.clone().publish_changes()),
@@ -201,6 +278,22 @@ impl LinuxPaths {
     /// Put the blocks in place, and start no tunnel yet.
     pub async fn block(&self) {
         self.shared.settle_and_report().await;
+        self.shared.dns_wanted.notify_one();
+    }
+
+    /// Has to be applied.
+    pub fn set_excluded_apps(&self, apps: Option<AppGroup>) {
+        let mut state = self.shared.lock();
+        state.excluded_apps = apps;
+        self.shared.restrict_to_state(&mut state);
+    }
+
+    pub fn split_dns_state(&self) -> SplitDnsState {
+        let state = self.shared.lock();
+        let redirect = state.system.dns.as_ref();
+        let is_held_back = redirect.is_some_and(|dns| dns.only_over.is_some())
+            && !state.networks.unsettled.is_empty();
+        state.dns.reported(state.wants_split_dns(), is_held_back)
     }
 
     pub fn observe_phase(&self, phase: TunnelPhase) {
@@ -209,8 +302,8 @@ impl LinuxPaths {
         self.shared.restrict_to_state(&mut state);
     }
 
-    /// Stop the tunnel and wait until it is gone. Its ranges stay blocked, and nothing changes
-    /// that any more.
+    /// Stop the tunnel and split DNS, and wait until they are gone. The private ranges stay
+    /// blocked, and nothing changes that any more.
     pub async fn close(&mut self) {
         {
             let mut state = self.shared.lock();
@@ -219,10 +312,16 @@ impl LinuxPaths {
             self.shared.restrict_to_state(&mut state);
         }
         self.shared.wanted.notify_one();
+        self.shared.dns_wanted.notify_one();
         if let Some(worker) = self.worker.take()
             && let Err(error) = worker.await
         {
             log::error!("The owner of the WireGuard tunnel failed: {error}");
+        }
+        if let Some(worker) = self.dns_worker.take()
+            && let Err(error) = worker.await
+        {
+            log::error!("The owner of the DNS forwarder failed: {error}");
         }
         // They end only when they are told to: they hold what they wait for themselves.
         for observer in self.observers.drain(..) {
@@ -231,6 +330,7 @@ impl LinuxPaths {
         }
         self.shared.settle_and_report().await;
         self.shared.lock().closed = true;
+        self.shared.guard().set_needed(false);
     }
 }
 
@@ -269,34 +369,77 @@ impl Drop for LinuxPaths {
         state.stopped = true;
         self.shared.retire_engine(&mut state);
         self.shared.wanted.notify_one();
+        self.shared.dns_wanted.notify_one();
     }
 }
 
 impl Shared {
     /// Take away what `plan` does not allow, before this returns.
     pub fn restrict(&self, plan: &Arc<Plan>) {
+        self.restrict_with(plan, None);
+    }
+
+    /// The same for a plan that was made because of these networks.
+    pub fn restrict_on(&self, plan: &Arc<Plan>, networks: &Networks) {
+        self.restrict_with(plan, Some(networks));
+    }
+
+    fn restrict_with(&self, plan: &Arc<Plan>, networks: Option<&Networks>) {
         let mut state = self.lock();
         if plan.revision < state.plan.revision {
             return;
         }
         state.plan = plan.clone();
+        if let Some(networks) = networks {
+            state.networks = networks.clone();
+        }
         if let Some(running) = state.engine.generation()
             && !state.is_wanted(running)
         {
             self.retire_engine(&mut state);
         }
         self.restrict_to_state(&mut state);
+        if networks.is_none() {
+            // The user changed something, which is a reason to try at once what has failed.
+            self.dns_wanted.notify_one();
+        }
+        self.guard()
+            .set_needed(plan.has_local_rules && !state.stopped);
     }
 
     pub fn current_status(&self) -> ImplementationStatus {
         let state = self.lock();
-        let ranges = applied(&self.system.status().borrow(), state.system.revision);
+        let system = self.system.status().borrow().clone();
+        let ranges = applied(&system, state.system.revision);
         ImplementationStatus {
+            local: guard_of(&system, &state.system, &state.networks),
             applied: (ranges == Applied::Active || ranges == Applied::Idle)
                 .then_some(state.plan.revision),
             ranges,
-            dns: Applied::Unsupported,
+            dns: state.dns.applied(),
             wireguard: state.engine.state(),
+        }
+    }
+
+    pub fn ways(&self) -> Ways {
+        let state = self.lock();
+        let connection = state.mullvad.connection.clone();
+        let index = |mullvad: &MullvadConnection| {
+            nix::net::if_::if_nametoindex(mullvad.tunnel.interface.as_str()).ok()
+        };
+        Ways {
+            ranges: applied(&self.system.status().borrow(), state.system.revision),
+            mullvad_interface: connection.as_ref().and_then(index).map(InterfaceIndex),
+            asks: dns_plan(
+                &state.plan,
+                &state.system,
+                connection.as_ref(),
+                &state.networks,
+            ),
+            is_redirecting: state.dns.is_redirecting(),
+            system: state.system.clone(),
+            networks: state.networks.clone(),
+            connection,
         }
     }
 
@@ -333,9 +476,18 @@ impl Shared {
         state.link = None;
     }
 
+    /// Whether the system has to change. The DNS forwarder's owner is told if that has to.
+    fn decide(&self, state: &mut State) -> bool {
+        let has_changed = state.decide();
+        if state.dns.has_news() {
+            self.dns_wanted.notify_one();
+        }
+        has_changed
+    }
+
     /// Returns whether anything changed.
     fn restrict_to_state(&self, state: &mut State) -> bool {
-        if !state.decide() {
+        if !self.decide(state) {
             return false;
         }
         if let Err(error) = self.system.restrict(&state.system) {
@@ -452,7 +604,7 @@ impl Shared {
                 return Err(replaced());
             }
             state.link = Some(link.clone());
-            state.decide();
+            self.decide(&mut state);
         }
         self.settle().await.map_err(io::Error::other)?;
         let state = self.lock();
@@ -525,6 +677,10 @@ struct System {
 }
 
 impl HomeSystem for System {
+    fn resolve(&self, host: &str) -> io::Result<Vec<IpAddr>> {
+        self.shared.resolve(host)
+    }
+
     async fn open(&self, link: HomeLink) -> io::Result<()> {
         self.shared.open(self.generation, link).await
     }
@@ -576,6 +732,32 @@ fn tunnel_state(status: HomeCarrierStatus) -> HomeTunnelState {
     }
 }
 
+/// What closes the local networks that are open, and if that is only Krtek, why.
+fn guard_of(status: &Status, plan: &SystemPlan, networks: &Networks) -> LocalGuard {
+    let Status::Applied { local, .. } = status else {
+        return LocalGuard::Closed;
+    };
+    match local {
+        native_paths::LocalGuard::Closed | native_paths::LocalGuard::Ended => LocalGuard::Closed,
+        native_paths::LocalGuard::Kernel => LocalGuard::System,
+        native_paths::LocalGuard::BestEffort => {
+            let mut open = plan.paths.iter().filter_map(|(_, path)| match path {
+                Path::Local(local) => networks.get(local.connection.interface),
+                Path::Blocked | Path::WireGuard => None,
+            });
+            match open.any(has_several_cables) {
+                true => LocalGuard::SeveralCables,
+                false => LocalGuard::BestEffort,
+            }
+        }
+    }
+}
+
+/// Such as a bond, or a bridge with two cables. The kernel counts each cable for itself.
+fn has_several_cables(network: &Network) -> bool {
+    network.transport == Transport::Cable && network.carrier_losses.is_none()
+}
+
 /// Revisions have to grow, also over a restart of the daemon. Microseconds since boot do: no
 /// daemon makes a plan every microsecond.
 fn first_revision() -> u64 {
@@ -591,15 +773,96 @@ mod tests {
     use crate::{
         native_paths::{
             LocalNetworkRuntime,
-            fixtures::{home_policy, parameters},
+            fixtures::{connection, home_policy, local_rule, network, networks, parameters},
+            observation::observed,
             policy::Policy,
         },
         settings::file_vault::FileVault,
     };
     use mullvad_types::{
-        settings::local_network_access::home_tunnel::{HomeConditionMode, HomeConditions},
+        settings::local_network_access::{
+            LocalNetworkAccess,
+            home_tunnel::{HomeConditionMode, HomeConditions},
+        },
         states::TargetState,
     };
+
+    #[test]
+    fn the_status_says_why_only_krtek_guards_a_local_network() {
+        use native_paths::LocalGuard::{BestEffort, Closed, Ended, Kernel};
+        let mut cable = network(3, Transport::Cable, "192.168.7.5/24", None);
+        let mut guard = |local, losses| {
+            cable.carrier_losses = losses;
+            let path = Path::Local(native_paths::LocalPath {
+                connection: cable.confirmed().unwrap(),
+                gateway: None,
+            });
+            let plan = SystemPlan {
+                paths: vec![("192.168.7.0/24".parse().unwrap(), path)],
+                ..SystemPlan::off(1)
+            };
+            let status = Status::Applied {
+                revision: 1,
+                tunnel_ready: false,
+                local,
+            };
+            guard_of(&status, &plan, &networks(&[cable.clone()]))
+        };
+        assert_eq!(guard(Kernel, Some(0)), LocalGuard::System);
+        assert_eq!(guard(BestEffort, Some(0)), LocalGuard::BestEffort);
+        assert_eq!(guard(BestEffort, None), LocalGuard::SeveralCables);
+        for local in [Closed, Ended] {
+            assert_eq!(guard(local, Some(0)), LocalGuard::Closed);
+        }
+        let changing = Status::NotApplied {
+            revision: 1,
+            reason: None,
+        };
+        let nothing = (SystemPlan::off(1), Networks::default());
+        let closed = guard_of(&changing, &nothing.0, &nothing.1);
+        assert_eq!(closed, LocalGuard::Closed);
+    }
+
+    /// The router is also the network's DNS server, as in most homes.
+    #[test]
+    fn the_forwarder_does_not_come_for_the_moment_before_a_range_is_open() {
+        let saved = LocalNetworkAccess {
+            enabled: true,
+            rules: vec![local_rule("Home", "192.168.7.0/24")],
+            ..Default::default()
+        };
+        let mut cable = network(3, Transport::Cable, "192.168.7.5/24", None);
+        cable.dns_servers = vec!["192.168.7.1".parse().unwrap()];
+        let seen = networks(&[cable]);
+        let policy = Policy::new(&saved);
+        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+        let mut state = State {
+            plan: policy.plan(),
+            system: SystemPlan::off(1),
+            mullvad: Mullvad::default(),
+            networks: Networks {
+                with_counts: false,
+                ..seen
+            },
+            dns: forwarder::State::default(),
+            excluded_apps: None,
+            link: None,
+            engine: Engine::None,
+            stopped: false,
+            closed: false,
+        };
+        for (with_counts, is_open) in [(false, false), (true, true)] {
+            state.networks.with_counts = with_counts;
+            assert!(state.decide());
+            let path = state.system.paths[0].1;
+            assert_eq!(matches!(path, Path::Local(_)), is_open);
+            assert!(!state.dns.is_redirecting());
+        }
+        // The rule is for another network, so its range stays blocked here.
+        state.networks.list[0].interface = InterfaceIndex(4);
+        assert!(state.decide());
+        assert!(state.dns.is_redirecting());
+    }
 
     #[test]
     fn only_the_wanted_revision_is_active() {
@@ -634,20 +897,6 @@ mod tests {
         paths.block().await;
         assert!(left().contains("krtek-private"), "{}", left());
         paths
-    }
-
-    fn connection(generation: u64) -> MullvadConnection {
-        MullvadConnection {
-            generation,
-            tunnel: talpid_tunnel::TunnelMetadata {
-                interface: "wg0-mullvad".into(),
-                dummy_dns: None,
-                ips: vec!["10.64.0.2".parse().unwrap()],
-                ipv4_gateway: "10.64.0.1".parse().unwrap(),
-                ipv6_gateway: None,
-            },
-            dns_servers: vec![],
-        }
     }
 
     fn sh(command: &str) -> String {
@@ -732,13 +981,15 @@ mod tests {
             assert_eq!(state(&runtime), HomeTunnelState::WaitingForNetwork);
 
             plug_in("192.168.8.2");
-            // As the daemon does it: it updates when it is told to. Without keys the tunnel gets as
-            // far as looking for them.
+            // As the daemon does it: it updates whenever it is told to. Without keys the tunnel gets
+            // as far as looking for them.
             let started = async {
-                runtime.notifications().0.await;
-                runtime.internal_update(&saved, target, phase).await;
                 while state(&runtime) != HomeTunnelState::CredentialsUnavailable {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    let pause = Duration::from_millis(20);
+                    let told = tokio::time::timeout(pause, runtime.notifications().0).await;
+                    if told.is_ok() {
+                        runtime.internal_update(&saved, target, phase).await;
+                    }
                 }
             };
             let started = tokio::time::timeout(Duration::from_secs(5), started).await;
