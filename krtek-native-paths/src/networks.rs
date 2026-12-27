@@ -79,6 +79,18 @@ pub struct Route {
     pub destination: IpNetwork,
     /// `None`: the destination is directly on the network.
     pub gateway: Option<IpAddr>,
+    pub kind: RouteKind,
+}
+
+/// Whether anything is delivered over a route. One that refuses a part of a wider range has no
+/// interface, and counts for every network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteKind {
+    Unicast,
+    /// Refused or dropped, or it is this machine itself.
+    Unreachable,
+    /// As if this table had no route there.
+    Throw,
 }
 
 /// One connection to one access point. Present only after the access point has proved that it
@@ -180,6 +192,7 @@ mod tests {
             routes: vec![Route {
                 destination: "0.0.0.0/0".parse().unwrap(),
                 gateway: Some("192.168.7.1".parse().unwrap()),
+                kind: RouteKind::Unicast,
             }],
             wifi: Some(WifiConnection {
                 ssid: b"HomeNet".to_vec(),

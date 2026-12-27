@@ -21,7 +21,7 @@ pub use linux::{
 };
 pub use networks::{
     BootTime, Confirmed, Connection, InterfaceIndex, MacAddress, Network, Networks, Route,
-    Transport, WifiConnection,
+    RouteKind, Transport, WifiConnection,
 };
 pub use plan::{
     AppGroup, Carrier, DnsRedirect, ExcludedApps, LocalPath, MullvadState, Path, PlanError,

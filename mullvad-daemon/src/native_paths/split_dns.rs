@@ -2,7 +2,7 @@
 //! needed for split DNS, and on networks whose own DNS server is out of reach for apps.
 
 use krtek_native_paths::{
-    DnsPlan, DnsRedirect, InterfaceIndex, Networks, Path, SystemPlan, Upstream, Way,
+    DnsPlan, DnsRedirect, InterfaceIndex, Networks, Path, RouteKind, SystemPlan, Upstream, Way,
 };
 use krtek_private_paths::{Dns, ListedPath, OtherDns, Plan, listed_path};
 use mullvad_types::settings::local_network_access::split_dns::SplitDnsPathMode;
@@ -196,6 +196,7 @@ pub fn path_to(system: &SystemPlan, address: IpAddr) -> Option<Path> {
 fn network_with(networks: &Networks, server: IpAddr) -> Option<InterfaceIndex> {
     let routes = networks.list.iter().flat_map(|network| {
         let routes = network.routes.iter();
+        let routes = routes.filter(|route| route.kind == RouteKind::Unicast);
         routes.map(|route| (network.interface, route.destination))
     });
     let closest = routes
@@ -264,6 +265,7 @@ mod tests {
         other.routes = vec![Route {
             destination: "172.16.9.0/24".parse().unwrap(),
             gateway: None,
+            kind: RouteKind::Unicast,
         }];
         networks(&[with_dns(3, "192.168.7.5/24", "192.168.7.1"), other])
     }

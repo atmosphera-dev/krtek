@@ -81,7 +81,11 @@ fn physical_network(network: &Network) -> PhysicalNetwork {
                 destination: Some(route.destination),
                 gateway: route.gateway,
                 interface_index,
-                kind: RouteKind::Unicast,
+                kind: match route.kind {
+                    krtek_native_paths::RouteKind::Unicast => RouteKind::Unicast,
+                    krtek_native_paths::RouteKind::Unreachable => RouteKind::Unreachable,
+                    krtek_native_paths::RouteKind::Throw => RouteKind::Throw,
+                },
             })
             .collect(),
         ssid: ssid.and_then(SsidIdentity::from_bytes),

@@ -6,7 +6,7 @@
 //! Wi-Fi needs simulated radios. That is tested with `examples/networks.rs`.
 #![cfg(target_os = "linux")]
 
-use krtek_native_paths::{Guard, InterfaceIndex, Networks, Transport, watch_networks};
+use krtek_native_paths::{Guard, InterfaceIndex, Networks, RouteKind, Transport, watch_networks};
 use std::{process::Command, time::Duration};
 use tokio::sync::watch::Receiver;
 
@@ -130,6 +130,42 @@ fn the_better_cable_is_selected_and_a_tunnel_never() {
 
         sh("ip link set fast-b down");
         until(&mut networks, "the better one unplugged", selects(slow)).await;
+    });
+}
+
+/// The system refuses a part of the network's range. IPv6 names an interface for such a route.
+#[test]
+#[ignore = "needs root"]
+fn a_route_that_refuses_a_part_belongs_to_every_network() {
+    in_namespace(async |mut networks| {
+        let lan = plug_in("lan", "192.168.1.100", "192.168.1.1", 100);
+        sh("ip -6 addr add fd01::100/64 dev lan nodad
+            ip route add unreachable 192.168.1.64/26
+            ip route add blackhole 192.168.1.128/26
+            ip route add prohibit 192.168.1.192/26
+            ip route add throw 192.168.1.32/27
+            ip -6 route add unreachable fd01::8000:0:0:0/65");
+        let kind_of = |networks: &Networks, range: &str| {
+            let range = range.parse().unwrap();
+            let mut routes = networks.get(lan)?.routes.iter();
+            routes
+                .find(|route| route.destination == range)
+                .map(|route| route.kind)
+        };
+        let last = "fd01::8000:0:0:0/65";
+        let is_read = |networks: &Networks| kind_of(networks, last).is_some();
+        let found = until(&mut networks, "the routes", is_read).await;
+        for (range, kind) in [
+            ("192.168.1.0/24", RouteKind::Unicast),
+            ("192.168.1.64/26", RouteKind::Unreachable),
+            ("192.168.1.128/26", RouteKind::Unreachable),
+            ("192.168.1.192/26", RouteKind::Unreachable),
+            ("192.168.1.32/27", RouteKind::Throw),
+            (last, RouteKind::Unreachable),
+        ] {
+            assert_eq!(kind_of(&found, range), Some(kind), "{range}");
+        }
+        assert_eq!(found.selected, Some(lan));
     });
 }
 
