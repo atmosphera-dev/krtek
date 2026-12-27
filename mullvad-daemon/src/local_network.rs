@@ -926,10 +926,7 @@ fn home_reservations(
 /// Whether the interface has Krtek's own DNS address. Also for a tunnel that is off: switching it
 /// must not change the interface, because Android lets packets out while it replaces one. But a
 /// tunnel that is off does without it if its ranges leave no address: holding them comes first.
-fn wants_managed_home_dns(
-    policy: &LocalNetworkAccess,
-    reserved: &[ipnetwork::IpNetwork],
-) -> bool {
+fn wants_managed_home_dns(policy: &LocalNetworkAccess, reserved: &[ipnetwork::IpNetwork]) -> bool {
     policy.home_tunnels.iter().any(|home| home.enabled)
         || !policy.home_tunnels.is_empty()
             && talpid_tunnel::tun_provider::managed_home_dns::managed_home_dns_available(reserved)
