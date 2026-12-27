@@ -325,7 +325,7 @@ mod tests {
                 ..blocked
             }
         );
-        // Other paths don't depend on the tunnel, and neither does an address outside of its ranges.
+        // Neither another path nor an address outside of the ranges depends on the tunnel.
         assert_eq!(
             ping(&policy, PingLane::Local, "10.1.0.1", true).lane,
             PingLane::Local

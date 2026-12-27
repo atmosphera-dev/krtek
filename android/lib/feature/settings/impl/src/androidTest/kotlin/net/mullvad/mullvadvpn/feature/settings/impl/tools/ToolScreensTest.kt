@@ -52,7 +52,13 @@ class ToolScreensTest {
                 range = "10.9.0.0/16",
             )
         setContentWithTheme {
-            PingScreen(PingState("10.9.0.1", destination = "10.9.0.1", route = route), {}, {}, {}, {})
+            PingScreen(
+                PingState("10.9.0.1", destination = "10.9.0.1", route = route),
+                {},
+                {},
+                {},
+                {},
+            )
         }
         onNodeWithText("Blocked").performScrollTo().assertIsDisplayed()
         onNodeWithText("Nothing sent. Not in the Allowed IPs of the tunnel.")
