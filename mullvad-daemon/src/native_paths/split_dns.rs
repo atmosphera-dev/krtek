@@ -76,13 +76,19 @@ fn on_local_network(dns: &Dns, system: &SystemPlan) -> Result<Upstream, NoLocalW
 }
 
 /// Whether apps can't reach a DNS server of the network that the system uses, because a private range
-/// has its address and goes somewhere else. Then only the forwarder can ask it.
+/// has its address and goes somewhere else, perhaps into another network. Then only the forwarder can
+/// ask it.
 pub fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
     let mut servers = networks_servers(networks).into_iter();
     servers.any(|upstream| {
-        let path = path_to(system, upstream.server);
-        let is_hidden = matches!(path, Some(Path::Blocked | Path::WireGuard));
-        is_hidden && matches!(upstream.way, Way::Network(_))
+        let Way::Network(own) = upstream.way else {
+            return false;
+        };
+        match path_to(system, upstream.server) {
+            Some(Path::Blocked | Path::WireGuard) => true,
+            Some(Path::Local(path)) => path.connection.interface != own,
+            None => false,
+        }
     })
 }
 
@@ -477,6 +483,11 @@ mod tests {
             gateway: None,
         });
         assert!(!hides_dns_of_network(&local, &networks));
+        // Permitted on another network, which has the same range.
+        if let Path::Local(path) = &mut local.paths[0].1 {
+            path.connection.interface = InterfaceIndex(77);
+        }
+        assert!(hides_dns_of_network(&local, &networks));
         // The user's own server is asked, not the network's.
         networks.own_dns_servers = vec![ip("127.0.0.1")];
         assert!(!hides_dns_of_network(&system(&[LAN], false), &networks));
