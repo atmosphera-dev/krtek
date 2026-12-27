@@ -17,7 +17,7 @@ import {
   ValueRow,
 } from '../../../lib/krtek';
 import { useWireGuardTunnel } from '../../private-networks/hooks';
-import { valuesText } from '../utils';
+import { protocolName, valuesText } from '../utils';
 import { useWireGuard } from '../WireGuardContext';
 import { DeleteTunnelDialog } from './DeleteTunnelDialog';
 import { InsetNote } from './InsetNote';
@@ -91,6 +91,11 @@ export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
       </Group>
       <Section>
         <Group>
+          <ValueRow
+            title={messages.pgettext('wireguard-tunnel-feature', 'Protocol')}
+            value={protocolName(tunnel)}
+            data-testid="protocol"
+          />
           <ValueRow
             title={messages.pgettext('wireguard-tunnel-feature', 'Routed ranges')}
             value={valuesText(tunnel.routedPrefixes)}

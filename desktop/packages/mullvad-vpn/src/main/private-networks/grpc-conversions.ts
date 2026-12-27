@@ -165,6 +165,7 @@ function convertFromTunnel(tunnel: grpcTypes.HomeTunnel): WireGuardTunnel {
       ? tunnel.getPersistentKeepalive()
       : undefined,
     mtu: tunnel.hasMtu() ? tunnel.getMtu() : undefined,
+    amneziaWg: tunnel.hasAmnezia(),
   };
   check(
     [converted.endpointPort, converted.persistentKeepalive, converted.mtu].every(
@@ -566,6 +567,7 @@ export function convertFromImportPreview(preview: grpcTypes.HomeImportPreview): 
     mtu: preview.hasMtu() ? preview.getMtu() : undefined,
     dnsServers: preview.getDnsServersList(),
     dnsSearch: preview.getDnsSearchList(),
+    amneziaWg: preview.getAmneziaWg(),
     ignored: preview.getIgnoredList().map((ignored) => ({
       section: ignored.getSection(),
       key: ignored.getKey(),

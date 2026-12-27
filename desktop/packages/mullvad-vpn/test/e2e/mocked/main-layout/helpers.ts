@@ -94,6 +94,7 @@ const savedTunnel: WireGuardTunnel = {
   endpointHost: 'vpn.example.net',
   endpointPort: 51820,
   dnsServers: [],
+  amneziaWg: false,
 };
 
 // The ten states of mock 1s, in the same order.

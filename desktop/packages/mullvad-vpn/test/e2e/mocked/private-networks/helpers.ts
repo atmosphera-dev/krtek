@@ -49,6 +49,7 @@ export const tunnel: WireGuardTunnel = {
   endpointHost: 'vpn.example.net',
   endpointPort: 51820,
   dnsServers: [],
+  amneziaWg: false,
 };
 
 export const createHelpers = (app: ElectronApplication, page: Page, util: MockedTestUtils) => {

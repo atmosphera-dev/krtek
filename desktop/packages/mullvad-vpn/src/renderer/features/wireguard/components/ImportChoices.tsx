@@ -26,7 +26,7 @@ export function ImportChoices({
       <Note>
         {messages.pgettext(
           'wireguard-tunnel-feature',
-          'No WireGuard tunnel yet. Add one from a configuration file, a QR code, or by hand.',
+          'No WireGuard tunnel yet. Add one from a configuration file, an Amnezia link, a QR code, or by hand.',
         )}
       </Note>
       <Section>
@@ -42,14 +42,14 @@ export function ImportChoices({
         <Group>
           <ActionRow
             icon="content-paste"
-            title={messages.pgettext('wireguard-tunnel-feature', 'Paste configuration')}
+            title={messages.pgettext('wireguard-tunnel-feature', 'Paste configuration or link')}
             opensPage
             disabled={disabled}
             onClick={onPaste}
           />
           <ActionRow
             icon="description"
-            title={messages.pgettext('wireguard-tunnel-feature', 'Choose .conf file')}
+            title={messages.pgettext('wireguard-tunnel-feature', 'Choose .conf or .vpn file')}
             // New wording.
             subtitle={messages.pgettext('wireguard-tunnel-feature', 'Or a picture of a QR code')}
             opensPage

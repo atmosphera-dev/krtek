@@ -42,12 +42,12 @@ export function PasteImport({ reading, errorText, onReview, onClose }: ImportFor
       onSave={review}
       onClose={onClose}>
       <PlainHeading>
-        {messages.pgettext('wireguard-tunnel-feature', 'Paste configuration')}
+        {messages.pgettext('wireguard-tunnel-feature', 'Paste configuration or link')}
       </PlainHeading>
       <form ref={formRef} onInput={onInput}>
         <ConfigTextArea
           name={FIELD}
-          label={messages.pgettext('wireguard-tunnel-feature', 'WireGuard configuration')}
+          label={messages.pgettext('wireguard-tunnel-feature', 'Configuration or Amnezia link')}
           autoFocus
           readOnly={reading}
         />

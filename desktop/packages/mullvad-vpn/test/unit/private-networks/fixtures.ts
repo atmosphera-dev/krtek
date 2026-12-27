@@ -40,6 +40,7 @@ export function wireGuardTunnel(change: Partial<WireGuardTunnel> = {}): WireGuar
     endpointHost: 'vpn.example.net',
     endpointPort: 51820,
     dnsServers: [],
+    amneziaWg: false,
     ...change,
   };
 }
@@ -67,6 +68,7 @@ export function importPreview(change: Partial<ImportPreview> = {}): ImportPrevie
     endpointPort: 51820,
     dnsServers: ['10.8.0.1'],
     dnsSearch: [],
+    amneziaWg: false,
     ignored: [],
     ...change,
   };
