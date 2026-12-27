@@ -195,7 +195,7 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   it as usual, unless it is in a private range. Over a Local rule they go into its
   network like everything else for the rule's range, and end with its permission.
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
-  that ask it get the forwarder.
+  that ask it get the forwarder, except for excluded ones that ask it by themselves.
 - **On a network whose DNS server is in a private range** the forwarder also runs without
   split DNS. That needs one of the user's own ranges, blocked or sent through WireGuard:
   home and a cafe can have the same range. Apps can't reach the cafe's router then, and get
