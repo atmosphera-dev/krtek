@@ -307,6 +307,7 @@ open class TalpidVpnService : LifecycleVpnService() {
                 EstablishError,
                 localFrontendOwnership.predecessorCurrent(predecessor),
             )
+        val networkBefore = connectivityListener.networkStateSnapshot()
         var enteredEstablish = false
         val result =
             try {
@@ -319,8 +320,10 @@ open class TalpidVpnService : LifecycleVpnService() {
             }
         // Both obligations remain native-owned, including failure/acknowledgement
         // loss. Only an exact finish after joined fd closure may release either.
-        if (enteredEstablish && !result.isOpen)
+        if (enteredEstablish && !result.isOpen) {
             localFrontendOwnership.establishmentFailed(generation)
+            connectivityListener.restoreNetworkStateCache(networkBefore)
+        }
         return CaptureHandoverResult(result, !enteredEstablish)
     }
 
@@ -328,6 +331,7 @@ open class TalpidVpnService : LifecycleVpnService() {
 
     private fun openFrontend(generation: Long, create: () -> CreateTunResult): CreateTunResult {
         if (!localFrontendOwnership.tryFrontend(generation)) return EstablishError
+        val networkBefore = connectivityListener.networkStateSnapshot()
         val result =
             try {
                 create()
@@ -337,6 +341,7 @@ open class TalpidVpnService : LifecycleVpnService() {
         if (!result.isOpen) {
             // No detached fd exists. Keep ownership if callback release fails.
             finishLocalFrontend(generation)
+            connectivityListener.restoreNetworkStateCache(networkBefore)
         }
         return result
     }
@@ -464,7 +469,11 @@ open class TalpidVpnService : LifecycleVpnService() {
     fun finishLocalFrontend(generation: Long): Unit =
         synchronized(this) {
             if (!localFrontendOwnership.owns(generation)) return
-            connectivityListener.invalidateNetworkStateCache()
+            // A replaced interface ends after its successor is up. Android may have reported that
+            // already, and then reports nothing more.
+            if (localFrontendOwnership.isLast(generation)) {
+                connectivityListener.invalidateNetworkStateCache()
+            }
             captureObservers[generation]?.invalidate()
             pendingCaptureDescriptors[generation]?.close()
             pendingCaptureDescriptors.remove(generation)

@@ -101,6 +101,18 @@ pub fn ping_verdict(
     }
 }
 
+/// Does a packet that no private path takes leave past the VPN?
+///
+/// Android gives an app its VPN as the active network even for what the VPN has
+/// no route for. Another app's VPN says nothing about the way.
+pub fn passes_vpn(
+    physical_is_active: bool,
+    own_vpn_is_active: impl FnOnce() -> bool,
+    captured: bool,
+) -> bool {
+    !captured && (physical_is_active || own_vpn_is_active())
+}
+
 /// Private DNS hides every question, and a listed name never takes the
 /// ordinary way.
 pub fn question_lane(
@@ -190,6 +202,20 @@ mod tests {
 
     fn ip(address: &str) -> IpAddr {
         address.parse().unwrap()
+    }
+
+    #[test]
+    fn only_a_known_network_without_a_route_into_the_vpn_is_direct() {
+        for (physical, own_vpn, captured, expected) in [
+            (true, None, false, true),
+            (false, Some(true), false, true),
+            (false, Some(false), false, false),
+            (true, None, true, false),
+            (false, None, true, false),
+        ] {
+            let own_vpn = || own_vpn.unwrap_or_else(unasked);
+            assert_eq!(passes_vpn(physical, own_vpn, captured), expected);
+        }
     }
 
     fn policy() -> LocalNetworkAccess {

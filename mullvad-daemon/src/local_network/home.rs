@@ -86,19 +86,32 @@ impl<C> Default for HomePolicyOwner<C> {
     }
 }
 
+/// Whether the present Mullvad connection can carry the tunnel.
+fn mullvad_verified(broker: &AttachmentBroker) -> bool {
+    broker
+        .mullvad_carrier_changes()
+        .borrow()
+        .as_ref()
+        .is_some_and(MullvadCarrierAdmission::current)
+}
+
 impl<C: HomeCarrier> HomePolicyOwner<C> {
     pub(super) fn sample_status(&self, broker: &AttachmentBroker) -> (HomeTunnelStatus, bool) {
         let mut intent = self.intent.lock().unwrap();
         let Intent { wanted, carrier } = &mut *intent;
         wanted.sample_status(
-            || {
-                broker
-                    .mullvad_carrier_changes()
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(MullvadCarrierAdmission::current)
-            },
+            || mullvad_verified(broker),
             || carrier.as_ref().map(C::state),
+        )
+    }
+
+    /// The current state for a caller that does not report it to the app. A change stays new
+    /// for [`Self::sample_status`].
+    pub(super) fn state(&self, broker: &AttachmentBroker) -> HomeTunnelState {
+        let intent = self.intent.lock().unwrap();
+        intent.wanted.state(
+            || mullvad_verified(broker),
+            || intent.carrier.as_ref().map(C::state),
         )
     }
 

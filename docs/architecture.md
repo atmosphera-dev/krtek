@@ -788,7 +788,10 @@ either cannot be read, or they do not match, the tunnel does not start. It never
 back to plain WireGuard. Only another import can change these settings. A policy with
 parameters that cannot be read is saved only if they are the ones already saved and the
 tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or left,
-without blocking other changes.
+without blocking other changes. The parameters are checked whenever a policy is loaded or
+saved. If they cannot be used, the status asks for another import, whether the tunnel is
+on or off, and the app does not let the user turn it on. The sealed keys are only checked
+when the tunnel starts.
 
 The input can also be a `vpn://` link from Amnezia, for AmneziaWG or WireGuard. A link
 only gives the daemon the text of a client configuration, an MTU for a text that has
