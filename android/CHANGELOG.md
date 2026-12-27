@@ -42,6 +42,8 @@ Line wrap the file at 100 chars.                                              Th
 - Show that a ping is blocked when its address is in a routed range but not in the Allowed IPs of
   the WireGuard tunnel. Before, Ping named the tunnel and then timed out.
 - Stop Mullvad from hanging in "Disconnecting" when another VPN app takes over while it reconnects.
+- Keep names and local devices reachable when apps talk to many local devices over UDP. About 20
+  new conversations within a minute were enough to stop both for up to a minute.
 - Stop saying that WireGuard is connected when its server no longer answers, and connect again by
   itself when the server is back.
 
