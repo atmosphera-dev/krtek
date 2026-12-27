@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { DeleteTunnelError } from '../../../../shared/private-networks/types';
 import { useAppContext } from '../../../context';
 import { useSelector } from '../../../redux/store';
-import { TunnelChange, tunnelOf } from '../utils/policy';
+import { canSwitchTunnel, TunnelChange, tunnelOf } from '../utils/policy';
 import { prepareTunnelSwitch } from '../utils/prepared-change';
 import {
   blockedRangesText,
@@ -32,6 +32,7 @@ export function useWireGuardTunnel() {
 
   const tunnel = policy && tunnelOf(policy);
   const busy = saving || deleting;
+  const canChange = condition === 'ready' && tunnel !== undefined && !busy;
 
   const change = useCallback(
     async (tunnelChange: TunnelChange) => {
@@ -78,7 +79,9 @@ export function useWireGuardTunnel() {
     blockedRangesText: tunnel && blockedRangesText(tunnel.routedPrefixes, tunnel.peerAllowedIps),
     conditionsRow: tunnel && conditionsRow(tunnel, status),
     splitDnsText: splitDnsRowText(condition, policy?.splitDns.enabled ?? false),
-    canChange: condition === 'ready' && tunnel !== undefined && !busy,
+    canChange,
+    /** Whether `setEnabled` can do something. */
+    canSwitch: canChange && canSwitchTunnel(tunnel, status?.state),
     busy,
     errorText: deleteError ? deleteTunnelErrorText(deleteError) : problem && problemText(problem),
     /** `unsupported` is normal for now: dim the button and show `unsupportedText`. */

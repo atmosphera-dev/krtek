@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canSwitchTunnel,
   policyCondition,
   policyProblem,
   withoutRule,
@@ -55,6 +56,14 @@ describe('Local network settings', () => {
     expect(policyCondition(localNetworkAccess({ tunnels, splitDns }))).toBe('invalid');
     expect(policyCondition(localNetworkAccess({ splitDns }))).toBe('split-dns-invalid');
     expect(policyCondition(localNetworkAccess({ splitDns, rules: [rule, rule] }))).toBe('invalid');
+  });
+
+  it('should not turn on a tunnel that has lost its keys', () => {
+    expect(canSwitchTunnel({ enabled: false }, { type: 'keys-unavailable' })).toBe(false);
+    expect(canSwitchTunnel({ enabled: true }, { type: 'keys-unavailable' })).toBe(true);
+    for (const state of [{ type: 'inactive' }, { type: 'failed' }, undefined] as const) {
+      expect(canSwitchTunnel({ enabled: false }, state)).toBe(true);
+    }
   });
 
   it('should change only what was asked of the tunnel', () => {

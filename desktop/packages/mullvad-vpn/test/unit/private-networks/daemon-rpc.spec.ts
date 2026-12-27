@@ -210,7 +210,7 @@ describe('Daemon calls', () => {
       type: 'success',
       value: { draftId: 'draft', endpointHost: 'vpn.example.net' },
     });
-    expect(await ask()).toEqual({ type: 'error', error: 'invalid-input' });
+    expect(await ask()).toEqual({ type: 'error', error: 'link-damaged' });
     expect(await ask()).toEqual({ type: 'error', error: 'unexpected' });
   });
 

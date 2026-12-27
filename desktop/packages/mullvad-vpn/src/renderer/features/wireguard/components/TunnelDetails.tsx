@@ -35,7 +35,7 @@ interface TunnelDetailsProps {
 /** 3g, 3h, 3i and 3l. The same rows in every state; only their texts change. */
 export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
   const history = useHistory();
-  const { canChange, setEnabled, setRouteThroughMullvad } = useWireGuard();
+  const { canChange, canSwitch, setEnabled, setRouteThroughMullvad } = useWireGuard();
   const { status, statusText = '', conditionsRow, deleteSupport } = details;
   const [deleting, setDeleting] = React.useState(false);
 
@@ -60,7 +60,7 @@ export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
           subtitle={statusText}
           subtitleColor={paused ? colors.grassGreen : colors.value}
           checked={tunnel.enabled}
-          disabled={!canChange}
+          disabled={!canSwitch}
           onToggle={toggle}
           data-testid="tunnel-enabled"
         />

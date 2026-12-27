@@ -209,6 +209,15 @@ export interface ImportConfirmation {
 export type ImportError =
   | 'invalid-input'
   | 'input-too-large'
+  | 'link-damaged'
+  | 'link-too-new'
+  | 'subscription-link'
+  | 'admin-link'
+  | 'unsupported-protocol'
+  | 'several-connections'
+  | 'no-client-configuration'
+  /** `name` is a fixed name of the daemon, never something from the configuration. */
+  | { type: 'invalid-setting'; name: string }
   | 'file-unreadable'
   | 'preview-expired'
   | 'policy-changed'

@@ -8,6 +8,8 @@ interface WireGuardContextValue {
   wireGuard: WireGuardSummary;
   /** False while there is nothing to switch, or while a change is being saved. */
   canChange: boolean;
+  /** The same for turning it on or off. A tunnel without its keys can't be turned on. */
+  canSwitch: boolean;
   /** Why the last change was not saved. The left column shows it for a while, on every page. */
   problemText?: string;
   setEnabled: (enabled: boolean) => void;
@@ -26,7 +28,7 @@ export function useWireGuard(): WireGuardContextValue {
 
 // The one place that switches WireGuard, for the main screen and the WireGuard page.
 export function WireGuardProvider({ children }: React.PropsWithChildren) {
-  const { tunnel, status, canChange, errorText, setEnabled, setRouteThroughMullvad } =
+  const { tunnel, status, canChange, canSwitch, errorText, setEnabled, setRouteThroughMullvad } =
     useWireGuardTunnel();
 
   const problemText = useTemporaryText(errorText);
@@ -36,11 +38,12 @@ export function WireGuardProvider({ children }: React.PropsWithChildren) {
     () => ({
       wireGuard,
       canChange,
+      canSwitch,
       problemText,
       setEnabled: (enabled: boolean) => void setEnabled(enabled),
       setRouteThroughMullvad: (enabled: boolean) => void setRouteThroughMullvad(enabled),
     }),
-    [wireGuard, canChange, problemText, setEnabled, setRouteThroughMullvad],
+    [wireGuard, canChange, canSwitch, problemText, setEnabled, setRouteThroughMullvad],
   );
 
   return <WireGuardContext.Provider value={value}>{children}</WireGuardContext.Provider>;

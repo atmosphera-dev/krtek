@@ -442,6 +442,19 @@ test.describe('WireGuard', () => {
       ]);
     });
 
+    test('Should not turn on a tunnel that has lost its keys', async () => {
+      await openDetails({ enabled: false });
+      const expected = await positions();
+      await setStatus({ type: 'keys-unavailable' });
+      const enable = page.getByTestId('tunnel-enabled');
+      await expect(enable).toContainText('Import the configuration again.');
+      await expect(enable).toBeDisabled();
+      await expect(page.getByTestId('route-through-mullvad')).toBeEnabled();
+      expect(await positions()).toEqual(expected);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('wireguard-switch')).toBeDisabled();
+    });
+
     test('Should open split DNS and come back', async () => {
       await openDetails();
       await page.getByTestId('split-dns-row').click();

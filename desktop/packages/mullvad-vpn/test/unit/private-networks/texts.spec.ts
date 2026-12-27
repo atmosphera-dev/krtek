@@ -86,6 +86,12 @@ describe('WireGuard texts', () => {
     expect(text(paused)).toBe('Paused on Burrow');
     expect(text({ type: 'waiting-for-mullvad' })).toBe('Waiting for Mullvad');
     expect(wireGuardStatusText({ ...tunnel, enabled: false }, status(paused), 0)).toBe('Off');
+    const damaged = status({ type: 'keys-unavailable' });
+    for (const enabled of [false, true]) {
+      expect(wireGuardStatusText({ ...tunnel, enabled }, damaged, 0)).toBe(
+        'Tunnel keys are unavailable. Import the configuration again.',
+      );
+    }
     expect(wireGuardStatusText(tunnel, undefined, 0)).toBe(
       'WireGuard tunnel status is unavailable.',
     );

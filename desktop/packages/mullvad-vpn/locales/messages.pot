@@ -4046,6 +4046,10 @@ msgid "Already added"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Amnezia Premium and Free keys aren’t supported."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Any one match is enough."
 msgstr ""
 
@@ -4059,6 +4063,12 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "cellular"
+msgstr ""
+
+#. Available placeholders:
+#. %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+msgctxt "wireguard-tunnel-feature"
+msgid "Check %(setting)s in your configuration."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4352,6 +4362,30 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "This is not available in this version yet."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link gives full access to a server. Share a connection instead."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has no connection to import."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link has several connections. Share just one."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link is damaged or incomplete. Try again."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link uses a protocol Krtek doesn’t support."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This link was made by a newer Amnezia version."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
