@@ -150,6 +150,16 @@ impl State {
             .is_some_and(|spec| spec.generation == generation)
     }
 
+    /// Whether apps can't reach the network's DNS server, with every range open that is permitted. A
+    /// range that is about to open is blocked for a moment, and the forwarder is not for that: apps
+    /// would lose questions each time it comes and goes.
+    fn hides_dns_of_network(&self) -> bool {
+        let (link, apps) = (self.link.as_ref(), self.excluded_apps);
+        let networks = Some(&self.networks);
+        let opened = system_plan(0, &self.plan, link, networks, &self.mullvad, apps);
+        !self.stopped && hides_dns_of_network(&opened, &self.networks)
+    }
+
     /// Returns whether the system has to do anything else than before.
     fn decide(&mut self) -> bool {
         if self.closed {
@@ -162,10 +172,16 @@ impl State {
         let mut next = system_plan(revision, &self.plan, link, networks, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
         let asks = dns_plan(&self.plan, &next, connection, &self.networks);
-        let is_hidden = !self.stopped && hides_dns_of_network(&next, &self.networks);
-        self.dns.want(self.wants_split_dns() || is_hidden);
+        self.dns
+            .want(self.wants_split_dns() || self.hides_dns_of_network());
         if self.dns.is_redirecting() {
-            next.dns = Some(dns_redirect(&asks, connection, &self.networks));
+            let is_system_dns = self.dns.is_active();
+            next.dns = Some(dns_redirect(
+                &asks,
+                connection,
+                &self.networks,
+                is_system_dns,
+            ));
         }
         // It stops asking a server before the way there is closed, and may ask one too early.
         self.dns.set_plan(asks);
@@ -274,7 +290,10 @@ impl LinuxPaths {
 
     pub fn split_dns_state(&self) -> SplitDnsState {
         let state = self.shared.lock();
-        state.dns.reported(state.wants_split_dns())
+        let redirect = state.system.dns.as_ref();
+        let is_held_back = redirect.is_some_and(|dns| dns.only_over.is_some())
+            && !state.networks.unsettled.is_empty();
+        state.dns.reported(state.wants_split_dns(), is_held_back)
     }
 
     pub fn observe_phase(&self, phase: TunnelPhase) {
@@ -765,15 +784,17 @@ mod tests {
     use crate::{
         native_paths::{
             LocalNetworkRuntime,
-            fixtures::{connection, home_policy, network, networks, parameters},
+            fixtures::{connection, home_policy, local_rule, network, networks, parameters},
+            observation::observed,
             policy::Policy,
         },
         settings::file_vault::FileVault,
     };
     use krtek_private_paths::Credentials;
     use mullvad_types::{
-        settings::local_network_access::home_tunnel::{
-            HomeAmnezia, HomeConditionMode, HomeConditions,
+        settings::local_network_access::{
+            LocalNetworkAccess,
+            home_tunnel::{HomeAmnezia, HomeConditionMode, HomeConditions},
         },
         states::TargetState,
     };
@@ -814,6 +835,47 @@ mod tests {
         let nothing = (SystemPlan::off(1), Networks::default());
         let closed = guard_of(&changing, &nothing.0, &nothing.1);
         assert_eq!(closed, LocalGuard::Closed);
+    }
+
+    /// The router is also the network's DNS server, as in most homes.
+    #[test]
+    fn the_forwarder_does_not_come_for_the_moment_before_a_range_is_open() {
+        let saved = LocalNetworkAccess {
+            enabled: true,
+            rules: vec![local_rule("Home", "192.168.7.0/24")],
+            ..Default::default()
+        };
+        let mut cable = network(3, Transport::Cable, "192.168.7.5/24", None);
+        cable.dns_servers = vec!["192.168.7.1".parse().unwrap()];
+        let seen = networks(&[cable]);
+        let policy = Policy::new(&saved);
+        let _ = policy.observe_networks(observed(Some(&seen)), |_| ());
+        let mut state = State {
+            plan: policy.plan(),
+            system: SystemPlan::off(1),
+            mullvad: Mullvad::default(),
+            networks: Networks {
+                with_counts: false,
+                ..seen
+            },
+            dns: forwarder::State::default(),
+            excluded_apps: None,
+            link: None,
+            engine: Engine::None,
+            stopped: false,
+            closed: false,
+        };
+        for (with_counts, is_open) in [(false, false), (true, true)] {
+            state.networks.with_counts = with_counts;
+            assert!(state.decide());
+            let path = state.system.paths[0].1;
+            assert_eq!(matches!(path, Path::Local(_)), is_open);
+            assert!(!state.dns.is_redirecting());
+        }
+        // The rule is for another network, so its range stays blocked here.
+        state.networks.list[0].interface = InterfaceIndex(4);
+        assert!(state.decide());
+        assert!(state.dns.is_redirecting());
     }
 
     #[test]

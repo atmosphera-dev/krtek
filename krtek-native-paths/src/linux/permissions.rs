@@ -3,7 +3,7 @@
 
 use crate::{
     AppGroup, Carrier, CarrierOpening, Confirmed, DnsRedirect, ExcludedApps, InterfaceIndex,
-    LocalOpening, MullvadState, Openings, Path, SystemPlan, Tunnel,
+    LocalOpening, MullvadState, Openings, Outlet, Path, SystemPlan, Tunnel,
     names::{
         DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, DNS_LISTED_MARK, DNS_MARKS, DNS_REDIRECT_ADDRESS4,
         DNS_REDIRECT_ADDRESS6, DNS_REDIRECTED_MARK, EXCLUDED_CONNECTION_MARK, EXCLUDED_MARK,
@@ -12,7 +12,7 @@ use crate::{
     plan::{local_openings, overlap},
 };
 use ipnetwork::IpNetwork;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 const DNS: u16 = 53;
 
@@ -214,7 +214,6 @@ impl Permissions {
         let tunnels = tunnels.map(|name| Match::ArrivingFrom(name.clone()));
         let strangers = networks.chain(tunnels);
         rules.extend(strangers.map(|from| Rule::accept(Chain::ForwardedQueries, [from])));
-
         for server in &dns.advertised {
             let to: IpAddr = match server {
                 IpAddr::V4(_) => DNS_REDIRECT_ADDRESS4.into(),
@@ -226,6 +225,9 @@ impl Permissions {
             for chain in [Chain::Output, Chain::Forward, Chain::Leaving] {
                 rules.extend(to_dns(chain, *server, &[], Action::Block));
             }
+        }
+        if let Some(outlets) = &dns.only_over {
+            rules.extend(outlet_rules(outlets));
         }
         rules
     }
@@ -610,6 +612,12 @@ fn restricted_dns(now: &Option<DnsRedirect>, next: &Option<DnsRedirect>) -> Opti
         direct: direct.copied().collect(),
         tunnel_server: common_value(&now.tunnel_server, &next.tunnel_server),
         networks: either(&now.networks, &next.networks),
+        only_over: match (now.only_over, next.only_over) {
+            (Some(now), Some(next)) => {
+                Some(now.into_iter().filter(|one| next.contains(one)).collect())
+            }
+            (now, next) => now.or(next),
+        },
     })
 }
 
@@ -618,6 +626,57 @@ fn redirect_ranges() -> [IpNetwork; 2] {
         IpAddr::from(DNS_REDIRECT_ADDRESS4).into(),
         IpAddr::from(DNS_REDIRECT_ADDRESS6).into(),
     ]
+}
+
+/// Whatever server a question is for, it leaves only over `outlets`. All others go to the forwarder,
+/// and there is no answer where that is not possible.
+fn outlet_rules(outlets: &[Outlet]) -> Vec<Rule> {
+    let mut rules = vec![];
+    for chain in [Chain::OwnQueries, Chain::Output] {
+        rules.push(Rule::accept(chain, [Match::Into("lo".to_owned())]));
+        // The server of a tunnel may have the port for DNS.
+        let carrier = |mark| Rule::accept(chain, [Match::Mark(mark)]);
+        rules.extend([DIRECT_CARRIER_MARK, EXCLUDED_MARK].map(carrier));
+    }
+    // It seems to be on its way to the old interface there.
+    let redirected = Match::ConnectionMark(DNS_REDIRECTED_MARK);
+    rules.push(Rule::accept(Chain::Output, [redirected]));
+    for Outlet { interface, source } in outlets {
+        let into = Match::IntoInterface(*interface);
+        let matches: Vec<_> = [into.clone()]
+            .into_iter()
+            .chain(source.map(Match::From))
+            .collect();
+        for chain in [Chain::OwnQueries, Chain::Output] {
+            rules.push(Rule {
+                chain,
+                matches: matches.clone(),
+                action: Action::Accept,
+            });
+        }
+        // Containers and virtual machines have addresses of their own.
+        rules.push(Rule::accept(Chain::Forward, [into]));
+    }
+    let everywhere: [(IpAddr, IpAddr); 2] = [
+        (Ipv4Addr::UNSPECIFIED.into(), DNS_REDIRECT_ADDRESS4.into()),
+        (Ipv6Addr::UNSPECIFIED.into(), DNS_REDIRECT_ADDRESS6.into()),
+    ];
+    for (family, forwarder) in everywhere {
+        // The length is valid for both families.
+        let all = IpNetwork::new(family, 0).expect("a range with every address");
+        for (chain, action) in [
+            (Chain::OwnQueries, Action::Redirect(forwarder)),
+            (Chain::Output, Action::Block),
+            (Chain::Forward, Action::Block),
+        ] {
+            rules.extend([Protocol::Udp, Protocol::Tcp].map(|protocol| Rule {
+                chain,
+                matches: vec![Match::To(all), Match::ToPort(protocol, DNS)],
+                action,
+            }));
+        }
+    }
+    rules
 }
 
 /// For questions to `server`, over both protocols.
@@ -1357,6 +1416,7 @@ mod tests {
             direct: vec![ROUTER.parse().unwrap()],
             tunnel_server: Some(PUBLIC_DNS.parse().unwrap()),
             networks: vec![LAN_INDEX],
+            only_over: None,
         });
         Permissions::of(&plan)
     }
@@ -1542,6 +1602,71 @@ mod tests {
             assert!(!passes(&skipping.restricted_to(&next), excluded));
             assert!(!passes(&next.restricted_to(&skipping), excluded));
         }
+    }
+
+    /// `OTHER` is a server that nobody has told about yet.
+    #[test]
+    fn no_question_leaves_into_a_network_that_nobody_has_looked_at() {
+        const OTHER: &str = "192.0.2.77";
+        let to_other = question(OTHER, 0);
+        let only_over = |sources: &[&str]| {
+            let outlets = sources.iter().map(|source| Outlet {
+                interface: LAN_INDEX,
+                source: Some(source.parse().unwrap()),
+            });
+            let mut permissions = with_dns(MullvadState::Off);
+            permissions.dns.as_mut().unwrap().only_over = Some(outlets.collect());
+            permissions
+        };
+        let asks = |permissions: &Permissions, chain, packet| {
+            decision(&permissions.dns_rules(), chain, &packet)
+        };
+        let settled = only_over(&[to_other.from]);
+        // The network has just come, or has given out another address.
+        let mut held = vec![only_over(&[]), only_over(&["192.168.50.101"])];
+        held.push(settled.restricted_to(&held[1]));
+        held.push(held[0].restricted_to(&settled));
+        held.push(held[0].restricted_to(&with_dns(MullvadState::Off)));
+        let redirect = Action::Redirect(DNS_REDIRECT_ADDRESS4.into());
+        for permissions in &held {
+            let asks = |chain, packet| asks(permissions, chain, packet);
+            assert_eq!(asks(Chain::OwnQueries, to_other), Some(redirect));
+            assert_eq!(asks(Chain::Output, to_other), Some(Action::Block));
+            // The forwarder itself, tunnels, and what is no question.
+            for mark in [DNS_DIRECT_MARK, DIRECT_CARRIER_MARK, EXCLUDED_MARK] {
+                for chain in [Chain::OwnQueries, Chain::Output] {
+                    let own = asks(chain, question(OTHER, mark));
+                    assert_eq!(own, Some(Action::Accept), "{mark:x}");
+                }
+            }
+            let redirected = Packet {
+                to: "10.99.99.1",
+                connection_mark: DNS_REDIRECTED_MARK,
+                ..to_other
+            };
+            assert_eq!(asks(Chain::Output, redirected), Some(Action::Accept));
+            let web = Packet {
+                port: 443,
+                ..to_other
+            };
+            assert_eq!(asks(Chain::OwnQueries, web), None);
+            assert_eq!(asks(Chain::Output, web), None);
+        }
+        assert_eq!(
+            asks(&held[0], Chain::Forward, to_other),
+            Some(Action::Block)
+        );
+
+        for chain in [Chain::OwnQueries, Chain::Output, Chain::Forward] {
+            assert_eq!(asks(&settled, chain, to_other), Some(Action::Accept));
+        }
+        // What is known to be a network's server is still the forwarder's.
+        let to_router = question(ROUTER, 0);
+        assert_eq!(asks(&settled, Chain::OwnQueries, to_router), Some(redirect));
+        assert_eq!(
+            asks(&settled, Chain::Forward, to_router),
+            Some(Action::Block)
+        );
     }
 
     #[test]

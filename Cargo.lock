@@ -3095,6 +3095,7 @@ dependencies = [
  "futures",
  "hickory-net",
  "hickory-proto",
+ "inotify 0.10.2",
  "ipnetwork",
  "krtek-dns",
  "krtek-private-paths",

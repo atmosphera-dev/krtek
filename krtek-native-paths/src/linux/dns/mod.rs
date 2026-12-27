@@ -65,9 +65,11 @@ impl DnsForwarder {
             .map(|address| SocketAddr::new(address, DNS_REDIRECT_PORT))
             .collect();
         let redirected = Server::start(&addresses, &plan).await;
+        let redirected = redirected.map_err(Error::DnsServer)?;
+        link.add_addresses().map_err(Error::DnsLink)?;
         Ok(DnsForwarder {
             plan,
-            _redirected: redirected.map_err(Error::DnsServer)?,
+            _redirected: redirected,
             system: None,
             _link: link,
         })

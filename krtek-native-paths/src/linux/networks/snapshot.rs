@@ -5,7 +5,9 @@ use super::super::{
     routing::{MAIN_TABLE, ip, table_of_route},
     wifi::{WifiInterfaces, WifiUse},
 };
-use crate::networks::{InterfaceIndex, Network, Networks, Route, Transport, WifiConnection};
+use crate::networks::{
+    InterfaceIndex, Network, Networks, Outlet, Route, RouteKind, Transport, WifiConnection,
+};
 use ipnetwork::IpNetwork;
 use netlink_packet_route::{
     AddressFamily,
@@ -25,12 +27,12 @@ impl Listed {
     /// Whether a default route leads into a link that is not listed. It has come meanwhile, or it
     /// can't be read. In both cases it is not clear which network is selected.
     pub fn has_default_into_unknown_link(&self) -> bool {
-        let is_listed = |way: &Way| {
+        let is_unknown = |interface: InterfaceIndex| {
             let mut links = self.links.iter();
-            links.any(|link| link.header.index == way.interface.0)
+            links.all(|link| link.header.index != interface.0)
         };
         let mut ways = self.routes.iter().flat_map(ways);
-        ways.any(|way| way.is_default() && !is_listed(&way))
+        ways.any(|way| way.is_default() && way.interface.is_some_and(is_unknown))
     }
 
     pub fn networks(&self, wifi: &WifiInterfaces) -> Networks {
@@ -69,13 +71,34 @@ impl Listed {
         };
         let hidden: Vec<_> = hidden.filter(|hidden| !is_listed(hidden)).collect();
         let selected = selected(&list, &hidden, &routes);
+        let others = self.links.iter().filter(|link| {
+            !is_listed(&InterfaceIndex(link.header.index)) && self.is_other_outlet(link, wifi)
+        });
+        let other_outlets = others.map(|link| Outlet {
+            interface: InterfaceIndex(link.header.index),
+            source: None,
+        });
+        let other_outlets = other_outlets.collect();
         Networks {
+            other_outlets,
             list,
             selected,
             // Read elsewhere.
             own_dns_servers: vec![],
+            unsettled: vec![],
             with_counts: false,
         }
+    }
+
+    /// Whether a link can only lead to tunnels, containers and virtual machines. Not for a bridge
+    /// with a cable that is no network, for the lack of a default route: there may be DNS servers
+    /// at its other end, and nobody reads which ones.
+    fn is_other_outlet(&self, link: &LinkMessage, wifi: &WifiInterfaces) -> bool {
+        let mut ports = self.links.iter();
+        let has_cable =
+            ports.any(|port| is_port_of(port, link.header.index) && can_be_network(port, wifi));
+        let is_loopback = link.header.flags.contains(LinkFlags::Loopback);
+        !is_loopback && !has_cable && !can_be_network(link, wifi)
     }
 
     /// Whether this machine is on its network through a bridge, as is usual with virtual machines.
@@ -85,7 +108,7 @@ impl Listed {
         let bridge = link.header.index;
         let has_default = || {
             let mut ways = ways.iter();
-            ways.any(|way| way.interface.0 == bridge && way.is_default())
+            ways.any(|way| way.is_into(InterfaceIndex(bridge)) && way.is_default())
         };
         has_default() && is_bridge_with_cable(link, &self.links, wifi)
     }
@@ -113,13 +136,34 @@ fn is_connected(link: &LinkMessage) -> bool {
     link.header.flags.contains(up)
 }
 
-/// Connected, and not made for a tunnel, a container or a virtual machine.
-fn is_cable(link: &LinkMessage) -> bool {
+/// Not made for a tunnel, a container or a virtual machine.
+fn is_socket(link: &LinkMessage) -> bool {
     let is_wire = matches!(
         kind(link),
         None | Some(InfoKind::Vlan | InfoKind::Bond | InfoKind::Team)
     );
-    is_connected(link) && link.header.link_layer_type == LinkLayerType::Ether && is_wire
+    link.header.link_layer_type == LinkLayerType::Ether && is_wire
+}
+
+fn is_cable(link: &LinkMessage) -> bool {
+    is_connected(link) && is_socket(link)
+}
+
+/// A tunnel always says of what kind it is.
+fn is_modem(link: &LinkMessage) -> bool {
+    matches!(
+        (link.header.link_layer_type, kind(link)),
+        (_, Some(InfoKind::Wwan)) | (LinkLayerType::Rawip | LinkLayerType::None, None)
+    )
+}
+
+/// Whether a link leads into a network as soon as it is connected.
+fn can_be_network(link: &LinkMessage, wifi: &WifiInterfaces) -> bool {
+    match wifi.get(&InterfaceIndex(link.header.index)) {
+        Some(WifiUse::Client(_)) => true,
+        Some(WifiUse::Other) => false,
+        None => is_socket(link) || is_modem(link),
+    }
 }
 
 fn is_port_of(link: &LinkMessage, bridge: u32) -> bool {
@@ -211,12 +255,9 @@ fn transport(
         Some(WifiUse::Other) => return None,
         None => (),
     }
-    match (link.header.link_layer_type, kind(link)) {
+    match link {
         _ if is_cable(link) => Some((Transport::Cable, None)),
-        // Mobile modems. A tunnel always says of what kind it is.
-        (_, Some(InfoKind::Wwan)) | (LinkLayerType::Rawip | LinkLayerType::None, None) => {
-            Some((Transport::Other, None))
-        }
+        _ if is_modem(link) => Some((Transport::Other, None)),
         // Bridges, tunnels, and links of containers and virtual machines.
         _ => None,
     }
@@ -267,7 +308,8 @@ fn usable_address(message: &AddressMessage) -> Option<IpNetwork> {
 
 /// One route of the main table over one interface.
 struct Way {
-    interface: InterfaceIndex,
+    /// `None` for a route that delivers nothing. It is one for every network.
+    interface: Option<InterfaceIndex>,
     /// The smaller number wins.
     metric: u32,
     route: Route,
@@ -277,13 +319,22 @@ impl Way {
     fn is_default(&self) -> bool {
         self.route.destination.prefix() == 0
     }
+
+    fn is_into(&self, interface: InterfaceIndex) -> bool {
+        self.interface == Some(interface)
+    }
 }
 
 /// A route can lead over several interfaces at once.
 fn ways(message: &RouteMessage) -> Vec<Way> {
-    if table_of_route(message) != MAIN_TABLE || message.header.kind != RouteType::Unicast {
+    if table_of_route(message) != MAIN_TABLE {
         return vec![];
     }
+    let kind = match message.header.kind {
+        RouteType::Unicast => RouteKind::Unicast,
+        RouteType::Throw => RouteKind::Throw,
+        _ => RouteKind::Unreachable,
+    };
     let Some(destination) = destination(message) else {
         return vec![];
     };
@@ -294,21 +345,26 @@ fn ways(message: &RouteMessage) -> Vec<Way> {
             RouteAttribute::Priority(metric) => Some(*metric),
             _ => None,
         });
-    let way = |interface: u32, attributes: &[RouteAttribute]| Way {
-        interface: InterfaceIndex(interface),
+    let way = |interface: Option<u32>, attributes: &[RouteAttribute]| Way {
+        interface: interface.map(InterfaceIndex),
         metric: metric.unwrap_or(0),
         route: Route {
             destination,
             gateway: attributes.iter().find_map(gateway),
+            kind,
         },
     };
+    if kind != RouteKind::Unicast {
+        // For IPv6 the kernel names the loopback interface.
+        return vec![way(None, &[])];
+    }
     let mut ways = vec![];
     for attribute in &message.attributes {
         match attribute {
-            RouteAttribute::Oif(interface) => ways.push(way(*interface, &message.attributes)),
+            RouteAttribute::Oif(interface) => ways.push(way(Some(*interface), &message.attributes)),
             RouteAttribute::MultiPath(hops) => ways.extend(
                 hops.iter()
-                    .map(|hop| way(hop.interface_index, &hop.attributes)),
+                    .map(|hop| way(Some(hop.interface_index), &hop.attributes)),
             ),
             _ => (),
         }
@@ -342,9 +398,13 @@ fn gateway(attribute: &RouteAttribute) -> Option<IpAddr> {
     }
 }
 
-/// Without those that never count, because there is a better one to the same destination.
+/// Without those that never count, because there is a better one to the same destination. With those
+/// that refuse a destination.
 fn routes_into(interface: InterfaceIndex, ways: &[Way]) -> Vec<Route> {
-    let own = || ways.iter().filter(|way| way.interface == interface);
+    let own = || {
+        let ways = ways.iter();
+        ways.filter(|way| way.interface.is_none_or(|own| own == interface))
+    };
     let mut routes: Vec<Route> = vec![];
     for way in own() {
         let mut same = own().filter(|other| other.route.destination == way.route.destination);
@@ -360,19 +420,25 @@ fn routes_into(interface: InterfaceIndex, ways: &[Way]) -> Vec<Route> {
 /// VPN takes the traffic, this is the network that carries the VPN. `None` if one of the `hidden`
 /// links has the best route.
 fn selected(list: &[Network], hidden: &[InterfaceIndex], ways: &[Way]) -> Option<InterfaceIndex> {
-    let is_network = |interface| list.iter().any(|network| network.interface == interface);
+    let is_network = |interface| {
+        let mut list = list.iter();
+        list.any(|network| Some(network.interface) == interface)
+    };
+    let is_hidden = |interface: Option<InterfaceIndex>| {
+        interface.is_some_and(|interface| hidden.contains(&interface))
+    };
     let best = |is_ipv4: bool| {
         let defaults = ways.iter().filter(|way| {
             way.is_default()
                 && way.route.destination.is_ipv4() == is_ipv4
-                && (is_network(way.interface) || hidden.contains(&way.interface))
+                && (is_network(way.interface) || is_hidden(way.interface))
         });
         // Of equal ones a hidden link, because then it is not clear which network is used.
         // Otherwise the first one, as the kernel does.
         defaults.min_by_key(|way| (way.metric, is_network(way.interface)))
     };
     let best = best(true).or_else(|| best(false))?.interface;
-    is_network(best).then_some(best)
+    best.filter(|_| is_network(best))
 }
 
 #[cfg(test)]
@@ -666,15 +732,63 @@ mod tests {
             Route {
                 destination: "0.0.0.0/0".parse().unwrap(),
                 gateway: Some("192.168.1.1".parse().unwrap()),
+                kind: RouteKind::Unicast,
             },
             Route {
                 destination: "192.168.1.0/24".parse().unwrap(),
                 gateway: None,
+                kind: RouteKind::Unicast,
             },
         ];
         assert!(first.routes == expected);
         assert_eq!(networks.list[1].routes.len(), 1);
         assert_eq!(networks.selected, Some(InterfaceIndex(3)));
+    }
+
+    #[test]
+    fn a_route_that_refuses_a_part_counts_for_every_network() {
+        let refusing = |kind, destination: &str, metric| {
+            let mut route = route(1, destination, None, metric);
+            route.header.kind = kind;
+            route
+        };
+        let kinds = |routes: Vec<RouteMessage>| -> Vec<Vec<(String, RouteKind)>> {
+            let networks = networks(vec![link(3, None), link(4, None)], routes);
+            assert_eq!(networks.selected, None);
+            let of = |network: &Network| {
+                let routes = network.routes.iter();
+                routes
+                    .map(|route| (route.destination.to_string(), route.kind))
+                    .collect()
+            };
+            networks.list.iter().map(of).collect()
+        };
+        let part = "10.0.9.0/24";
+        for (kind, expected) in [
+            (RouteType::Unreachable, RouteKind::Unreachable),
+            (RouteType::BlackHole, RouteKind::Unreachable),
+            (RouteType::Prohibit, RouteKind::Unreachable),
+            (RouteType::Throw, RouteKind::Throw),
+        ] {
+            let found = kinds(vec![refusing(kind, part, 0)]);
+            assert_eq!(found, vec![vec![(part.to_owned(), expected)]; 2]);
+        }
+        // Of two to the same destination the better one counts, on each network by itself.
+        for (metric, first) in [(200, RouteKind::Unicast), (50, RouteKind::Unreachable)] {
+            let routes = vec![
+                route(3, part, None, 100),
+                refusing(RouteType::Unreachable, part, metric),
+            ];
+            let found = kinds(routes);
+            assert_eq!(found[0], [(part.to_owned(), first)]);
+            assert_eq!(found[1], [(part.to_owned(), RouteKind::Unreachable)]);
+        }
+        // As a last resort, which is no network.
+        let default = refusing(RouteType::Unreachable, "0.0.0.0/0", 4_000_000_000);
+        let behind = route(3, "0.0.0.0/0", Some("192.168.1.1"), 100);
+        let networks = networks(vec![link(3, None)], vec![default, behind]);
+        assert_eq!(networks.selected, Some(InterfaceIndex(3)));
+        assert_eq!(networks.list[0].routes[0].kind, RouteKind::Unicast);
     }
 
     #[test]
@@ -703,7 +817,10 @@ mod tests {
         let mut block = route(3, "0.0.0.0/0", None, 0);
         block.header.kind = RouteType::Unreachable;
         let networks = networks(vec![link(3, None)], vec![other_table, block]);
-        assert!(networks.list[0].routes.is_empty());
+        let [route] = &networks.list[0].routes[..] else {
+            panic!("only the block is there: {networks:?}");
+        };
+        assert_eq!(route.kind, RouteKind::Unreachable);
         assert_eq!(networks.selected, None);
     }
 
@@ -784,6 +901,51 @@ mod tests {
         other.attributes.push(LinkAttribute::Controller(7));
         let bridge = link(8, Some(InfoKind::Bridge));
         nothing(networks(vec![bridge, other], default()));
+    }
+
+    #[test]
+    fn only_what_can_not_become_a_network_is_another_outlet() {
+        let mut unplugged = link(4, None);
+        unplugged.header.flags = LinkFlags::empty();
+        let port = |index, kind, bridge| {
+            let mut port = link(index, kind);
+            port.attributes.push(LinkAttribute::Controller(bridge));
+            port
+        };
+        let listed = Listed {
+            links: vec![
+                link(3, None),
+                unplugged,
+                link(5, Some(InfoKind::Wireguard)),
+                link(6, Some(InfoKind::Bridge)),
+                port(7, Some(InfoKind::Veth), 6),
+                link(8, Some(InfoKind::Bridge)),
+                port(9, None, 8),
+            ],
+            addresses: vec![
+                address(3, "192.168.1.5/24", AddressFlags::Permanent),
+                address(8, "192.168.2.5/24", AddressFlags::Permanent),
+            ],
+            routes: vec![],
+        };
+        let mut networks = listed.networks(&WifiInterfaces::new());
+        // Neither the cables nor the bridge with one, which is no network.
+        let others = [5, 6, 7].map(|interface| Outlet {
+            interface: InterfaceIndex(interface),
+            source: None,
+        });
+        assert_eq!(networks.other_outlets, others);
+        networks.unsettled = vec![InterfaceIndex(3)];
+        assert_eq!(networks.settled_outlets(), others);
+
+        // With a default route the bridge is a network, and comes with those.
+        let routes = vec![route(8, "0.0.0.0/0", Some("192.168.2.1"), 100)];
+        let networks = Listed { routes, ..listed }.networks(&WifiInterfaces::new());
+        assert_eq!(networks.other_outlets, others);
+        assert!(networks.settled_outlets().contains(&Outlet {
+            interface: InterfaceIndex(8),
+            source: Some("192.168.2.5".parse().unwrap()),
+        }));
     }
 
     #[test]

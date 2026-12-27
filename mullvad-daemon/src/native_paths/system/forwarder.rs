@@ -44,8 +44,18 @@ pub struct State {
 }
 
 impl State {
+    /// Krtek is the system's DNS server.
+    pub fn is_active(&self) -> bool {
+        self.is_active
+    }
+
     pub fn is_redirecting(&self) -> bool {
         self.redirection.is_some()
+    }
+
+    /// Whether there is a forwarder that follows every new plan.
+    fn has_forwarder(&self) -> bool {
+        matches!(self.redirection, Some(Some(_)))
     }
 
     /// From the moment that the forwarder is wanted no question goes past it, also while there is
@@ -79,9 +89,14 @@ impl State {
 
     /// Of split DNS, which may be off while the forwarder is there for another reason. Then only
     /// what keeps names from being answered is of interest.
-    pub fn reported(&self, is_split: bool) -> SplitDnsState {
+    ///
+    /// `is_held_back`: a network has just changed, and its servers are still to be redirected.
+    pub fn reported(&self, is_split: bool, is_held_back: bool) -> SplitDnsState {
         match (&self.problem, is_split, self.is_active) {
             (Some((SplitDnsState::PortInUse, _)), false, _) => SplitDnsState::Off,
+            (Some((SplitDnsState::PortInUse, _)), true, _) if is_held_back => {
+                SplitDnsState::Changing
+            }
             (Some((state, _)), _, _) => *state,
             (None, false, _) if self.is_active == self.is_wanted => SplitDnsState::Off,
             (None, true, true) => SplitDnsState::Active,
@@ -102,6 +117,9 @@ enum Problem {
     Address(#[source] krtek_native_paths::Error),
     #[error("The system's DNS server was not changed")]
     System(#[source] ForwarderError),
+    /// Mullvad's state machine changes it, as soon as it runs.
+    #[error("The system's DNS server is not changed yet")]
+    TooEarly,
 }
 
 impl Problem {
@@ -111,6 +129,7 @@ impl Problem {
             Problem::Start(_) | Problem::Redirection(_) | Problem::System(_) => {
                 SplitDnsState::Failed
             }
+            Problem::TooEarly => SplitDnsState::Changing,
         }
     }
 }
@@ -134,7 +153,8 @@ impl Shared {
             self.dns_wanted.notified().await;
             let mut pause = FIRST_RETRY_PAUSE;
             while let Err(problem) = self.settle_dns(&mut forwarder).await {
-                self.report_dns(Some(&problem));
+                let is_too_early = matches!(problem, Problem::TooEarly);
+                self.report_dns((!is_too_early).then_some(&problem));
                 if self.lock().stopped {
                     break;
                 }
@@ -142,11 +162,14 @@ impl Shared {
                     () = self.dns_wanted.notified() => (),
                     () = tokio::time::sleep(pause) => (),
                 }
-                pause = (2 * pause).min(LONGEST_RETRY_PAUSE);
+                pause = match is_too_early {
+                    true => FIRST_RETRY_PAUSE,
+                    false => (2 * pause).min(LONGEST_RETRY_PAUSE),
+                };
             }
             if self.lock().stopped {
                 // It may have been turned on a moment ago, or not completely.
-                if self.lock().dns.is_redirecting()
+                if (forwarder.is_some() || self.lock().dns.is_redirecting())
                     && let Err(problem) = self.turn_dns_off(&mut forwarder).await
                 {
                     self.report_dns(Some(&problem));
@@ -161,10 +184,18 @@ impl Shared {
         let is_wanted = self.lock().wants_forwarder();
         if is_wanted {
             self.turn_dns_on(forwarder).await?;
-        } else if self.lock().dns.is_redirecting() {
+        } else if forwarder.is_some() || self.lock().dns.is_redirecting() {
             self.turn_dns_off(forwarder).await?;
         }
-        self.lock().dns.is_active = is_wanted;
+        let is_held_back = {
+            let mut state = self.lock();
+            state.dns.is_active = is_wanted;
+            // It does not depend on the networks' servers any more.
+            self.restrict_to_state(&mut state)
+        };
+        if is_held_back {
+            self.settle().await.map_err(Problem::Redirection)?;
+        }
         self.report_dns(None);
         Ok(())
     }
@@ -182,6 +213,11 @@ impl Shared {
                     return Err(Problem::Start(error));
                 }
             }
+        } else if let Some(left) = forwarder
+            && !self.lock().dns.has_forwarder()
+        {
+            // It could not be turned off.
+            self.redirect_dns(Some(Some(left.plans())));
         }
         let redirected = self.settle().await.map_err(Problem::Redirection);
         let system = self.become_system_dns(forwarder).await;
@@ -194,8 +230,11 @@ impl Shared {
             forwarder.serve_system().await.map_err(Problem::Address)?;
         }
         let system = Some(system_forwarder());
-        let system = self.hooks.set_forwarder(system).await;
-        system.map_err(Problem::System)
+        match self.hooks.set_forwarder(system).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Problem::TooEarly),
+            Err(error) => Err(Problem::System(error)),
+        }
     }
 
     /// In the opposite order, so that names have an answer until the end.
@@ -203,9 +242,10 @@ impl Shared {
         let system = self.hooks.set_forwarder(None).await;
         system.map_err(Problem::System)?;
         self.redirect_dns(None);
-        let redirected = self.settle().await;
+        // Until then, questions may still be redirected to it.
+        self.settle().await.map_err(Problem::Redirection)?;
         *forwarder = None;
-        redirected.map_err(Problem::Redirection)
+        Ok(())
     }
 
     /// Restricts at once. Has to be applied.
@@ -305,16 +345,16 @@ mod tests {
         state.want(false);
         assert!(!state.is_redirecting() && !state.has_news());
         state.want(true);
-        assert!(state.is_redirecting());
+        assert!(state.is_redirecting() && !state.has_forwarder());
         assert!(state.has_news() && !state.has_news(), "it is told once");
-        assert_eq!(state.reported(true), SplitDnsState::Changing);
+        assert_eq!(state.reported(true, false), SplitDnsState::Changing);
 
         // One that runs stays, and it is turned off in its own order.
         let plans = watch::Sender::default();
         state.redirection = Some(Some(plans));
         for is_wanted in [true, false] {
             state.want(is_wanted);
-            assert!(matches!(state.redirection, Some(Some(_))));
+            assert!(state.has_forwarder());
         }
     }
 
@@ -333,7 +373,10 @@ mod tests {
             (false, true, SplitDnsState::Changing, SplitDnsState::Active),
         ] {
             (state.is_wanted, state.is_active) = (is_wanted, is_active);
-            assert_eq!([state.reported(false), state.reported(true)], [off, on]);
+            assert_eq!(
+                [state.reported(false, false), state.reported(true, false)],
+                [off, on]
+            );
         }
         // Names are answered all the same. After any other problem they are not.
         for (problem, off) in [
@@ -342,8 +385,16 @@ mod tests {
         ] {
             state.problem = Some((problem, String::new()));
             assert_eq!(
-                [state.reported(false), state.reported(true)],
+                [state.reported(false, false), state.reported(true, false)],
                 [off, problem]
+            );
+            let held_back = match problem {
+                SplitDnsState::PortInUse => SplitDnsState::Changing,
+                problem => problem,
+            };
+            assert_eq!(
+                [state.reported(false, true), state.reported(true, true)],
+                [off, held_back]
             );
         }
     }

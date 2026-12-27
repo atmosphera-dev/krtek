@@ -1,5 +1,5 @@
 use crate::{
-    CarrierOpening, Confirmed, InterfaceIndex, LocalOpening, LocalOpenings, Openings,
+    CarrierOpening, Confirmed, InterfaceIndex, LocalOpening, LocalOpenings, Openings, Outlet,
     names::{DIRECT_CARRIER_MARK, DNS_TUNNEL_MARK, NESTED_CARRIER_MARK},
 };
 use ipnetwork::IpNetwork;
@@ -53,6 +53,9 @@ pub struct DnsRedirect {
     /// Every network. Containers and virtual machines may use the forwarder, but nobody who comes
     /// from there.
     pub networks: Vec<InterfaceIndex>,
+    /// Only for a system that asks other servers than Krtek's. Then a question may be for a server
+    /// that nobody knows of yet, and those that leave any other way go to the forwarder, too.
+    pub only_over: Option<Vec<Outlet>>,
 }
 
 /// Where a private range goes. It never goes anywhere else.
@@ -315,6 +318,7 @@ impl std::fmt::Debug for DnsRedirect {
             .field("direct_count", &self.direct.len())
             .field("has_tunnel_server", &self.tunnel_server.is_some())
             .field("networks", &self.networks)
+            .field("only_over", &self.only_over)
             .finish()
     }
 }
@@ -590,6 +594,7 @@ mod tests {
             direct: vec!["192.168.7.1".parse().unwrap()],
             tunnel_server: Some("192.168.7.1".parse().unwrap()),
             networks: vec![InterfaceIndex(3)],
+            only_over: None,
         };
         assert!(!format!("{redirect:?}").contains("192"));
     }

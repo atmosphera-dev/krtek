@@ -271,7 +271,9 @@ fn check(policy: &LocalNetworkAccess) -> Result<()> {
             anyhow!("The server has to be in the local rule and in the tunnel's AllowedIPs")
         }
         UnusableTunnelResolver => anyhow!("The tunnel can't reach a server with that address"),
-        InvalidDomain => anyhow!("One of the domains is not valid"),
+        InvalidDomain => anyhow!(
+            "One of the saved domains is not valid. Replace them first, with \"split-dns domains set\""
+        ),
     })
 }
 
@@ -360,6 +362,19 @@ mod tests {
         assert!(missing(&policy).unwrap_err().contains("AllowedIPs"));
         policy.split_dns.home_resolver = Some("192.168.50.53".parse().unwrap());
         assert_eq!(missing(&policy), Ok(()));
+    }
+
+    /// Somebody has edited the settings file. The daemon refuses such a policy too, also turned off.
+    #[test]
+    fn invalid_saved_domains_can_be_replaced_and_then_turned_off() {
+        let mut policy = policy();
+        policy.split_dns.enabled = true;
+        policy.split_dns.suffixes = vec!["not a domain".into()];
+        policy.split_dns.enabled = false;
+        let refusal = check(&policy).unwrap_err().to_string();
+        assert!(refusal.contains("\"split-dns domains set\""), "{refusal}");
+        set_domains(&mut policy, &["corp.home".into()]).unwrap();
+        assert!(check(&policy).is_ok());
     }
 
     #[test]

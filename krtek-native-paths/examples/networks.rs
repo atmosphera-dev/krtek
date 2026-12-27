@@ -4,7 +4,7 @@
 #[cfg(target_os = "linux")]
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    use krtek_native_paths::{Guard, Network, Networks, watch_networks};
+    use krtek_native_paths::{Guard, Network, Networks, RouteKind, watch_networks};
     use serde_json::{Value, json};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -14,9 +14,10 @@ async fn main() {
             "interface": network.interface.0,
             "transport": format!("{:?}", network.transport),
             "addresses": text(&mut network.addresses.iter().map(|address| address.to_string())),
-            "routes": text(&mut network.routes.iter().map(|route| match route.gateway {
-                Some(gateway) => format!("{} via {gateway}", route.destination),
-                None => route.destination.to_string(),
+            "routes": text(&mut network.routes.iter().map(|route| match (route.kind, route.gateway) {
+                (RouteKind::Unicast, Some(gateway)) => format!("{} via {gateway}", route.destination),
+                (RouteKind::Unicast, None) => route.destination.to_string(),
+                (kind, _) => format!("{} {kind:?}", route.destination),
             })),
             "dns_servers": text(&mut network.dns_servers.iter().map(|server| server.to_string())),
             "ssid": network.wifi.as_ref().map(|wifi| String::from_utf8_lossy(&wifi.ssid)),
