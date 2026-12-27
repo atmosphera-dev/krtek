@@ -5,6 +5,10 @@ if which systemctl &> /dev/null && systemctl is-system-running | grep -vq offlin
     if systemctl status krtek-daemon &> /dev/null; then
         /opt/Krtek/resources/krtek-setup prepare-restart || true
         touch /run/krtek-daemon-was-running
+        # The units are enabled again only if they were. Some people start Krtek by hand.
+        if ! systemctl is-enabled --quiet krtek-daemon.service; then
+            touch /run/krtek-daemon-was-not-enabled
+        fi
         systemctl stop krtek-daemon.service
         systemctl disable krtek-daemon.service
         systemctl disable krtek-early-boot-blocking.service || true
