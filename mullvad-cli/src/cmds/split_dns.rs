@@ -9,7 +9,7 @@ use mullvad_types::settings::local_network_access::{
         SplitDnsPathMode, SplitDnsPolicyError, SuffixMatcher, TunnelDnsAssociation,
         resolve_effective_split_dns_mode,
     },
-    status::SplitDnsState,
+    status::{LocalNetworkStatus, RuleState, SplitDnsState},
 };
 use std::net::IpAddr;
 
@@ -97,27 +97,45 @@ impl SplitDns {
 async fn status() -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;
     let policy = current_policy(&mut rpc).await?;
-    let state = rpc.get_local_network_status().await?.split_dns;
+    let status = rpc.get_local_network_status().await?;
     let tunnel = rpc.get_home_tunnel_status().await?.state;
-    print!("{}", describe(&policy, state, &tunnel));
+    print!("{}", describe(&policy, &status, &tunnel));
     Ok(())
 }
 
-fn describe(policy: &LocalNetworkAccess, state: SplitDnsState, tunnel: &HomeTunnelState) -> String {
+fn describe(
+    policy: &LocalNetworkAccess,
+    status: &LocalNetworkStatus,
+    tunnel: &HomeTunnelState,
+) -> String {
     let dns = &policy.split_dns;
     let mode = resolve_effective_split_dns_mode(dns).ok();
     let server = dns.home_resolver.map(|server| server.to_string());
-    let only_wireguard = mode == Some(SplitDnsPathMode::Tunnel);
+    let uses = |uses: fn(SplitDnsPathMode) -> bool| mode.is_some_and(uses);
     let is_connected = matches!(tunnel, HomeTunnelState::Connected { .. });
+    let mut rules = status.rules.iter();
+    let is_local =
+        rules.any(|rule| Some(rule.id) == dns.local_rule_id && rule.state == RuleState::Forwarding);
     let mut text = [
-        line("Split DNS", describe_state(state)),
+        line("Split DNS", describe_state(status.split_dns)),
         line("Domains", &list_or_none(&domains(policy))),
         line("Server", server.as_deref().unwrap_or("none")),
         line("Through", &describe_way(policy, mode)),
     ]
     .concat();
-    if dns.enabled && only_wireguard && !is_connected {
-        text += "WireGuard is not connected, so the domains are not found\n";
+    let missing = match (
+        uses(SplitDnsPathMode::uses_local),
+        uses(SplitDnsPathMode::uses_tunnel),
+    ) {
+        (false, true) if !is_connected => "WireGuard is not connected",
+        (true, false) if !is_local => "The local rule is not in use",
+        (true, true) if !is_local && !is_connected => {
+            "The local rule is not in use and WireGuard is not connected"
+        }
+        _ => return text,
+    };
+    if dns.enabled {
+        text += &format!("{missing}, so the domains are not found\n");
     }
     text
 }
@@ -262,6 +280,7 @@ mod tests {
     use super::*;
     use crate::{Cli, cmds::wireguard::test_tunnel};
     use clap::Parser;
+    use mullvad_types::settings::local_network_access::status::InactiveReason;
 
     fn parse(arguments: &str) -> Result<SplitDns, clap::Error> {
         let arguments = ["krtek", "split-dns"]
@@ -383,14 +402,45 @@ mod tests {
         let connected = HomeTunnelState::Connected {
             last_handshake_unix_seconds: 1,
         };
+        let status = |policy: &LocalNetworkAccess, state: RuleState| {
+            let mut status = LocalNetworkStatus::from_observation(policy, None);
+            status.split_dns = SplitDnsState::Active;
+            for rule in &mut status.rules {
+                rule.state = state.clone();
+            }
+            status
+        };
+        let away = RuleState::Inactive(InactiveReason::DifferentWifi);
         assert_eq!(
-            describe(&policy, SplitDnsState::Active, &connected),
+            describe(&policy, &status(&policy, away.clone()), &connected),
             "Split DNS:       On\n\
              Domains:         corp.home\n\
              Server:          192.168.50.53\n\
              Through:         WireGuard\n"
         );
-        let waiting = describe(&policy, SplitDnsState::Active, &HomeTunnelState::Connecting);
-        assert!(waiting.ends_with("so the domains are not found\n"));
+        // One way is enough, if it is one that split DNS may use.
+        policy.rules = vec![rule(1, "Home")];
+        for (way, in_use, through_tunnel, is_found) in [
+            (Way::Wireguard, true, false, false),
+            (Way::Local, true, false, true),
+            (Way::Local, false, true, false),
+            (Way::Automatic, true, false, true),
+            (Way::Automatic, false, true, true),
+            (Way::Automatic, false, false, false),
+        ] {
+            let name = (way != Way::Wireguard).then_some("Home");
+            set_way(&mut policy, way, name).unwrap();
+            let state = match in_use {
+                true => RuleState::Forwarding,
+                false => away.clone(),
+            };
+            let tunnel = match through_tunnel {
+                true => &connected,
+                false => &HomeTunnelState::Connecting,
+            };
+            let text = describe(&policy, &status(&policy, state), tunnel);
+            let is_missing = text.ends_with("so the domains are not found\n");
+            assert_eq!(!is_missing, is_found, "{way:?}, {in_use}, {through_tunnel}");
+        }
     }
 }

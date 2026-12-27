@@ -10,7 +10,7 @@ use clap::Subcommand;
 use mullvad_management_interface::MullvadProxyClient;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalCidr, LocalNetworkAccess, PolicyError,
-    status::{ForwardingAvailability, InactiveReason, LocalNetworkStatus, RuleState},
+    status::{ForwardingAvailability, InactiveReason, LocalGuard, LocalNetworkStatus, RuleState},
 };
 
 #[derive(Subcommand, Debug)]
@@ -185,6 +185,7 @@ fn describe(policy: &LocalNetworkAccess, status: &LocalNetworkStatus) -> String 
         (true, _) => "On",
     };
     let mut text = line("Local rules", state);
+    text += describe_guard(status.local_guard);
     text += &format!("Excluded apps skip local rules: {skip}\n");
     for rule in &policy.rules {
         let state = status.rules.iter().find(|state| state.id == rule.id);
@@ -201,6 +202,19 @@ fn describe(policy: &LocalNetworkAccess, status: &LocalNetworkStatus) -> String 
         text += &line("  ID", &rule.id.to_string());
     }
     text
+}
+
+/// Only what the user has to know. Where the system does it, nothing is missing.
+fn describe_guard(guard: LocalGuard) -> &'static str {
+    match guard {
+        LocalGuard::NotReported | LocalGuard::Closed | LocalGuard::System => "",
+        LocalGuard::BestEffort => {
+            "Best effort: this system can't tell at once when it is on another network\n"
+        }
+        LocalGuard::SeveralCables => {
+            "Best effort: with several cables, one that is moved is not noticed\n"
+        }
+    }
 }
 
 fn describe_rule(state: Option<&RuleState>) -> &'static str {
@@ -324,5 +338,15 @@ mod tests {
                  \u{20} ID:            {id}\n"
             )
         );
+        let mut status = status;
+        for (guard, is_said) in [
+            (LocalGuard::System, false),
+            (LocalGuard::BestEffort, true),
+            (LocalGuard::SeveralCables, true),
+        ] {
+            status.local_guard = guard;
+            let text = describe(&policy, &status);
+            assert_eq!(text.contains("\nBest effort: "), is_said, "{guard:?}");
+        }
     }
 }
