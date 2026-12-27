@@ -55,17 +55,22 @@ pub enum ForwarderError {
 impl Hooks {
     /// Use this forwarder, or none. Can be called at any time, and again after an error.
     ///
-    /// The forwarder has to answer already, and has to go on until it was replaced. Before the
-    /// state machine has started, system DNS is not changed yet. When the state machine ends, it
-    /// restores system DNS.
-    pub async fn set_forwarder(&self, forwarder: Option<Forwarder>) -> Result<(), ForwarderError> {
+    /// The forwarder has to answer already, and has to go on until it was replaced. When the state
+    /// machine ends, it restores system DNS.
+    ///
+    /// Returns whether system DNS is as wanted. Before the state machine has started, it is not
+    /// changed yet.
+    pub async fn set_forwarder(
+        &self,
+        forwarder: Option<Forwarder>,
+    ) -> Result<bool, ForwarderError> {
         let hooks = self.clone();
         // Setting DNS blocks, and waits for other programs.
         let change = tokio::task::spawn_blocking(move || hooks.change_forwarder(forwarder));
         change.await.map_err(|_| ForwarderError::Interrupted)?
     }
 
-    fn change_forwarder(&self, forwarder: Option<Forwarder>) -> Result<(), ForwarderError> {
+    fn change_forwarder(&self, forwarder: Option<Forwarder>) -> Result<bool, ForwarderError> {
         if forwarder.as_ref().is_some_and(|new| !new.is_marked()) {
             return Err(ForwarderError::Unmarked);
         }
@@ -75,7 +80,8 @@ impl Hooks {
         let firewall = self.openings.set_forwarder(forwarder.clone());
         let system = dns.set_forwarder(forwarder);
         firewall.map_err(ForwarderError::Firewall)?;
-        system.map_err(ForwarderError::Dns)
+        system.map_err(ForwarderError::Dns)?;
+        Ok(dns.in_place)
     }
 }
 
@@ -404,8 +410,10 @@ mod test {
     #[test]
     fn a_forwarder_that_was_there_first_is_used_from_the_start() {
         let hooks = Hooks::default();
-        hooks.change_forwarder(Some(forwarder())).unwrap();
+        let is_in_place = || hooks.change_forwarder(Some(forwarder())).unwrap();
+        assert!(!is_in_place() && !is_in_place());
         let (_dns, recorder) = system_dns(&hooks);
+        assert!(is_in_place());
         assert_eq!(recorder.take(), [forwarders()]);
     }
 

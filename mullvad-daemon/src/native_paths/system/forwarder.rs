@@ -112,6 +112,9 @@ enum Problem {
     Address(#[source] krtek_native_paths::Error),
     #[error("The system's DNS server was not changed")]
     System(#[source] ForwarderError),
+    /// Mullvad's state machine changes it, as soon as it runs.
+    #[error("The system's DNS server is not changed yet")]
+    TooEarly,
 }
 
 impl Problem {
@@ -121,6 +124,7 @@ impl Problem {
             Problem::Start(_) | Problem::Redirection(_) | Problem::System(_) => {
                 SplitDnsState::Failed
             }
+            Problem::TooEarly => SplitDnsState::Changing,
         }
     }
 }
@@ -144,7 +148,8 @@ impl Shared {
             self.dns_wanted.notified().await;
             let mut pause = FIRST_RETRY_PAUSE;
             while let Err(problem) = self.settle_dns(&mut forwarder).await {
-                self.report_dns(Some(&problem));
+                let is_too_early = matches!(problem, Problem::TooEarly);
+                self.report_dns((!is_too_early).then_some(&problem));
                 if self.lock().stopped {
                     break;
                 }
@@ -152,7 +157,10 @@ impl Shared {
                     () = self.dns_wanted.notified() => (),
                     () = tokio::time::sleep(pause) => (),
                 }
-                pause = (2 * pause).min(LONGEST_RETRY_PAUSE);
+                pause = match is_too_early {
+                    true => FIRST_RETRY_PAUSE,
+                    false => (2 * pause).min(LONGEST_RETRY_PAUSE),
+                };
             }
             if self.lock().stopped {
                 // It may have been turned on a moment ago, or not completely.
@@ -212,8 +220,11 @@ impl Shared {
             forwarder.serve_system().await.map_err(Problem::Address)?;
         }
         let system = Some(system_forwarder());
-        let system = self.hooks.set_forwarder(system).await;
-        system.map_err(Problem::System)
+        match self.hooks.set_forwarder(system).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Problem::TooEarly),
+            Err(error) => Err(Problem::System(error)),
+        }
     }
 
     /// In the opposite order, so that names have an answer until the end.
