@@ -53,18 +53,20 @@ impl Server {
              $server addr add 10.50.0.1/24 dev wg0; $server link set wg0 up
              ip netns exec {NAMESPACE} nft 'add table inet door
                  add counter inet door asked
-                 add chain inet door in {{ type filter hook input priority 0; }}'"
+                 add chain inet door in {{ type filter hook input priority 0; }}
+                 add chain inet door out {{ type filter hook output priority 0; }}'"
         ));
         server.set_away(false);
         server
     }
 
-    /// It gets no more packets then, but they are still counted.
+    /// It gets and sends nothing then, but what the client sends is still counted.
     /// What comes out of the tunnel gets no reply, so that only the client begins anything.
     fn set_away(&self, away: bool) {
         let drop = if away { "drop" } else { "accept" };
         must(&format!(
-            "ip netns exec {NAMESPACE} nft 'flush chain inet door in
+            "ip netns exec {NAMESPACE} nft 'flush chain inet door in; flush chain inet door out
+                 add rule inet door out udp sport 51820 {drop}
                  add rule inet door in udp dport 51820 counter name asked {drop}
                  add rule inet door in iifname wg0 drop'"
         ));
