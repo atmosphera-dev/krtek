@@ -44,6 +44,15 @@ pub enum ForwardingAvailability {
     Failed,
 }
 
+/// Why ranges that should be held are not. Traffic for them can go out directly.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnprotectedReason {
+    /// The interface was lost or could not be set up. It is tried again.
+    Interrupted,
+    OtherVpn,
+    VpnPermissionMissing,
+}
+
 /// Whether split DNS is in place. It says nothing about the path to its server.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum SplitDnsState {
@@ -97,6 +106,8 @@ pub struct LocalNetworkStatus {
     pub forwarding: ForwardingAvailability,
     pub current_wifi: ConnectedWifi,
     pub rules: Vec<LocalRuleStatus>,
+    /// Concerns the WireGuard ranges as well, also while WireGuard is off.
+    pub unprotected: Option<UnprotectedReason>,
     pub split_dns: SplitDnsState,
     pub local_guard: LocalGuard,
 }
@@ -191,6 +202,15 @@ impl LocalNetworkStatus {
         self
     }
 
+    /// Nothing is delivered through an interface that is not there.
+    pub fn with_unprotected(mut self, reason: Option<UnprotectedReason>) -> Self {
+        if reason.is_some() {
+            self = self.with_forwarding(ForwardingAvailability::Failed);
+        }
+        self.unprotected = reason;
+        self
+    }
+
     /// Revision is assigned only by the daemon's single publication owner.
     pub fn from_observation(
         policy: &LocalNetworkAccess,
@@ -204,6 +224,7 @@ impl LocalNetworkStatus {
             forwarding: ForwardingAvailability::NotAvailable,
             current_wifi: current_wifi(observation),
             rules: rule_statuses(policy, observation),
+            unprotected: None,
             split_dns: SplitDnsState::default(),
             local_guard: LocalGuard::default(),
         }
@@ -347,6 +368,18 @@ mod tests {
                 .with_forwarding(ForwardingAvailability::NotAvailable),
             original
         );
+    }
+
+    #[test]
+    fn unprotected_ranges_are_never_reported_as_delivered() {
+        let active = LocalNetworkStatus::from_observation(&policy(false), Some(&observation()))
+            .with_forwarding(ForwardingAvailability::Active);
+        assert_eq!(active.rules[0].state, RuleState::Forwarding);
+        assert_eq!(active.clone().with_unprotected(None), active);
+        let status = active.with_unprotected(Some(UnprotectedReason::OtherVpn));
+        assert_eq!(status.unprotected, Some(UnprotectedReason::OtherVpn));
+        assert_eq!(status.forwarding, ForwardingAvailability::Failed);
+        assert_eq!(status.rules[0].state, RuleState::ConditionsMet);
     }
 
     #[test]

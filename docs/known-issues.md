@@ -48,9 +48,15 @@ Each issue in this document should provide, at least, the following:
 * When connecting, disconnecting, or entering or leaving an error state changes
   the VPN interface configuration, Android rebuilds the interface. If the
   configuration stays the same, the interface is reused. During a rebuild there
-  is briefly no route, typically 10-30 ms in testing. Open local TCP connections
-  continue, but a UDP packet can be lost or fail to send in that moment. The same
-  UDP socket can send again afterward.
+  is briefly no route, 10-411 ms in tests on a busy machine. In that moment,
+  traffic to WireGuard and Local ranges can leave over the ordinary network, and
+  an IPv6 UDP socket that is already open can stay there for longer. Krtek can't
+  prevent this. Android's "Block connections without VPN" should, but was not
+  tested during a rebuild. Open local TCP connections continue.
+* If the app is stopped, nothing holds WireGuard and Local ranges until it runs
+  again, unless "Block connections without VPN" is on.
+* With Mullvad off, 0.1.0 did not set the interface up again after Android took it
+  away. Fixed in 0.1.1, which also says when these ranges are not protected.
 * Static inventory found 0 demonstrated avoidable replacements. Equal normalized
   full/Partial profiles already reuse; this is not a measured runtime reduction.
   Necessary profile/UID changes and forced or actual-loss recovery remain, along

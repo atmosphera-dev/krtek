@@ -37,6 +37,9 @@ impl From<&LocalNetworkStatus> for proto::LocalNetworkStatus {
                     },
                 })
                 .collect(),
+            unprotected: status
+                .unprotected
+                .map(|reason| proto::local_network_status::UnprotectedReason::from(reason) as i32),
             split_dns: proto::local_network_status::SplitDnsState::from(status.split_dns) as i32,
             local_guard: proto::local_network_status::LocalGuard::from(status.local_guard) as i32,
         }
@@ -92,6 +95,14 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
                 })
             })
             .collect::<Result<_, FromProtobufTypeError>>()?;
+        let unprotected = status
+            .unprotected
+            .map(|reason| {
+                proto::local_network_status::UnprotectedReason::try_from(reason)
+                    .map(UnprotectedReason::from)
+                    .map_err(|_| invalid())
+            })
+            .transpose()?;
         let split_dns = proto::local_network_status::SplitDnsState::try_from(status.split_dns)
             .map_err(|_| invalid())?
             .into();
@@ -105,6 +116,7 @@ impl TryFrom<proto::LocalNetworkStatus> for LocalNetworkStatus {
             forwarding,
             current_wifi,
             rules,
+            unprotected,
             split_dns,
             local_guard,
         })
@@ -179,6 +191,13 @@ impl From<proto::local_network_status::SplitDnsState> for SplitDnsState {
     }
 }
 enum_conversion!(
+    UnprotectedReason,
+    proto::local_network_status::UnprotectedReason,
+    Interrupted,
+    OtherVpn,
+    VpnPermissionMissing
+);
+enum_conversion!(
     InactiveReason,
     proto::LocalRuleInactiveReason,
     PolicyOff,
@@ -252,10 +271,31 @@ mod tests {
                     }
                 }))
                 .collect(),
+                unprotected: None,
                 split_dns: SplitDnsState::NotReported,
                 local_guard: LocalGuard::NotReported,
             })
             .collect()
+    }
+
+    #[test]
+    fn unprotected_reasons_round_trip_and_unknown_ones_are_refused() {
+        for reason in [
+            UnprotectedReason::Interrupted,
+            UnprotectedReason::OtherVpn,
+            UnprotectedReason::VpnPermissionMissing,
+        ] {
+            let sample = LocalNetworkStatus {
+                unprotected: Some(reason),
+                ..samples().remove(0)
+            };
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            let wire = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            assert_eq!(LocalNetworkStatus::try_from(wire).unwrap(), sample);
+        }
+        let mut wire = proto::LocalNetworkStatus::from(&samples()[0]);
+        wire.unprotected = Some(99);
+        assert!(LocalNetworkStatus::try_from(wire).is_err());
     }
 
     #[test]
@@ -296,6 +336,23 @@ mod tests {
         );
     }
 
+    /// Android 0.1.1 already reads it.
+    #[test]
+    fn unprotected_keeps_its_published_field_and_numbers() {
+        let mut sample = samples().remove(0);
+        for (number, reason) in [
+            (0, UnprotectedReason::Interrupted),
+            (1, UnprotectedReason::OtherVpn),
+            (2, UnprotectedReason::VpnPermissionMissing),
+        ] {
+            sample.unprotected = Some(reason);
+            let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
+            assert!(encoded.ends_with(&[0x38, number])); // Field 7.
+            let wire = proto::LocalNetworkStatus::decode(encoded.as_slice()).unwrap();
+            assert_eq!(LocalNetworkStatus::try_from(wire).unwrap(), sample);
+        }
+    }
+
     #[test]
     fn split_dns_is_an_additional_field_that_older_ones_leave_out() {
         let mut sample = samples().remove(0);
@@ -309,7 +366,7 @@ mod tests {
             sample.split_dns = state;
             let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
             let (rest, field) = encoded.split_at(encoded.len() - 2);
-            assert_eq!(field[0], 0x38); // Field 7.
+            assert_eq!(field[0], 0x40); // Field 8.
             let decode = |bytes| {
                 let wire = proto::LocalNetworkStatus::decode(bytes).unwrap();
                 LocalNetworkStatus::try_from(wire).unwrap()
@@ -331,7 +388,7 @@ mod tests {
             sample.local_guard = guard;
             let encoded = proto::LocalNetworkStatus::from(&sample).encode_to_vec();
             let (rest, field) = encoded.split_at(encoded.len() - 2);
-            assert_eq!(field[0], 0x40); // Field 8.
+            assert_eq!(field[0], 0x48); // Field 9.
             let decode = |bytes| {
                 let wire = proto::LocalNetworkStatus::decode(bytes).unwrap();
                 LocalNetworkStatus::try_from(wire).unwrap()

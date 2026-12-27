@@ -1,11 +1,14 @@
 package net.mullvad.talpid
 
+import java.io.File
+import java.util.Base64
 import javax.crypto.AEADBadTagException
 import javax.crypto.spec.SecretKeySpec
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class HomeTunnelVaultTest {
     private val key = SecretKeySpec(ByteArray(32) { 1 }, "AES")
@@ -36,5 +39,46 @@ class HomeTunnelVaultTest {
         assertThrows(AEADBadTagException::class.java) {
             HomeTunnelEnvelope.open(key, reference, sealed)
         }
+    }
+
+    @Test
+    fun `ensure a file sealed before AmneziaWG support still opens`(@TempDir directory: File) {
+        // Written by the version before it, with this key and a preshared key of twos.
+        val file = File(directory, "old.sealed")
+        file.writeBytes(Base64.getDecoder().decode(SEALED_BEFORE_AMNEZIA))
+        val expected = byteArrayOf(1) + ByteArray(32) { 1 } + ByteArray(32) { 2 }
+        val sealed = HomeTunnelEnvelope.read(file)
+        assertArrayEquals(expected, HomeTunnelEnvelope.open(key, "profile-a/secret-a", sealed))
+    }
+
+    @Test
+    fun `ensure both credential sizes survive a file and all others are refused`(
+        @TempDir directory: File
+    ) {
+        val reference = "profile-a/secret-a"
+        val file = File(directory, "entry.sealed")
+        for (size in listOf(65, 97)) {
+            val credentials = ByteArray(size) { it.toByte() }
+            file.writeBytes(HomeTunnelEnvelope.seal(key, reference, credentials))
+            val opened = HomeTunnelEnvelope.open(key, reference, HomeTunnelEnvelope.read(file))
+            assertArrayEquals(credentials, opened)
+        }
+        for (size in listOf(0, 64, 66, 96, 98)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                HomeTunnelEnvelope.seal(key, reference, ByteArray(size))
+            }
+            val sealed = ByteArray(size + 28)
+            assertThrows(IllegalArgumentException::class.java) {
+                HomeTunnelEnvelope.open(key, reference, sealed)
+            }
+            file.writeBytes(sealed)
+            assertThrows(IllegalArgumentException::class.java) { HomeTunnelEnvelope.read(file) }
+        }
+    }
+
+    private companion object {
+        const val SEALED_BEFORE_AMNEZIA =
+            "MKUU07DjZzgcu5TVM5wWjG30Ico8cHpuYGLmb08xUyuZ6Wdo40ZnzVZ3e8IccLaH" +
+                "szV5SUNETZK9s+i8/rswO7mCUGBU4UI3KztKAoGiAdgHyNvgZT/GrWIQ5OCL"
     }
 }

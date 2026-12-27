@@ -1,6 +1,6 @@
 //! Reconcile committed Home policy with one joined carrier at a time.
 use super::observation::{network_observation, selected_network};
-use crate::settings::home_tunnel::{Credentials, Vault};
+use crate::settings::home_tunnel::{Credentials, Unavailable, Vault};
 use krtek_private_paths::{IntentChange, WireGuardIntent};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
@@ -37,7 +37,10 @@ pub(crate) trait HomeCarrier: Send + Sized + 'static {
     /// Permission to send DNS through exactly this carrier.
     type DnsLease;
 
-    fn configure(credentials: Credentials, profile: HomeTunnel) -> Self::Config;
+    fn configure(
+        credentials: Credentials,
+        profile: HomeTunnel,
+    ) -> Result<Self::Config, Unavailable>;
     fn spawn(
         runtime: &Self::Runtime,
         config: Self::Config,
@@ -83,19 +86,32 @@ impl<C> Default for HomePolicyOwner<C> {
     }
 }
 
+/// Whether the present Mullvad connection can carry the tunnel.
+fn mullvad_verified(broker: &AttachmentBroker) -> bool {
+    broker
+        .mullvad_carrier_changes()
+        .borrow()
+        .as_ref()
+        .is_some_and(MullvadCarrierAdmission::current)
+}
+
 impl<C: HomeCarrier> HomePolicyOwner<C> {
     pub(super) fn sample_status(&self, broker: &AttachmentBroker) -> (HomeTunnelStatus, bool) {
         let mut intent = self.intent.lock().unwrap();
         let Intent { wanted, carrier } = &mut *intent;
         wanted.sample_status(
-            || {
-                broker
-                    .mullvad_carrier_changes()
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(MullvadCarrierAdmission::current)
-            },
+            || mullvad_verified(broker),
             || carrier.as_ref().map(C::state),
+        )
+    }
+
+    /// The current state for a caller that does not report it to the app. A change stays new
+    /// for [`Self::sample_status`].
+    pub(super) fn state(&self, broker: &AttachmentBroker) -> HomeTunnelState {
+        let intent = self.intent.lock().unwrap();
+        intent.wanted.state(
+            || mullvad_verified(broker),
+            || intent.carrier.as_ref().map(C::state),
         )
     }
 
@@ -206,7 +222,7 @@ impl<C: HomeCarrier> HomePolicyOwner<C> {
                 let config = tokio::task::spawn_blocking(move || {
                     vault
                         .read((&profile).into())
-                        .map(|credentials| C::configure(credentials, profile))
+                        .and_then(|credentials| C::configure(credentials, profile))
                 })
                 .await
                 .map_err(io::Error::other)?;

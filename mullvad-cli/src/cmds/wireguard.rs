@@ -167,7 +167,11 @@ trait Importer {
 
 impl Importer for MullvadProxyClient {
     async fn preview(&mut self, configuration: Vec<u8>) -> Result<types::HomeImportPreview> {
-        Ok(self.preview_home_import(configuration).await?)
+        use types::home_import_result::Result::{Draft, Refusal};
+        match self.preview_home_import(configuration).await?.result {
+            Some(Draft(preview)) => Ok(preview),
+            Some(Refusal(_)) | None => bail!("The configuration can't be imported"),
+        }
     }
 
     async fn policy(&mut self) -> Result<LocalNetworkAccess> {
@@ -588,6 +592,7 @@ mod tests {
             mtu: None,
             dns_servers: vec![],
             secret_ref: Default::default(),
+            amnezia: None,
         }
     }
 

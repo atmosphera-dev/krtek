@@ -96,6 +96,30 @@ class MainConnectionStatusTest {
     }
 
     @Test
+    fun `should never call unprotected ranges connected, connecting or disconnected`() {
+        val carriers =
+            listOf(
+                HomeTunnelState.Connected(Instant.EPOCH),
+                HomeTunnelState.Connecting,
+                HomeTunnelState.Inactive,
+                null,
+            )
+        for (carrier in carriers) {
+            val status = wireGuardStatus(true, carrier, unprotected = true)
+            assertEquals(MainConnectionStatus.Unprotected, status)
+            assertEquals(R.string.ranges_unprotected_status, statusText(Disconnected, status, true))
+            assertNull(connectionNames(Disconnected, status))
+            assertNull(wireGuardTrafficNote(Disconnected, status, false))
+            assertEquals(MascotImage.Disconnected, mascotFor(Disconnected, status).destination)
+            val off = wireGuardStatus(false, carrier, unprotected = true)
+            assertEquals(Disconnected, off)
+            assertEquals(R.string.ranges_unprotected_status, statusText(Disconnected, off, true))
+        }
+        assertEquals(R.string.connecting, statusText(Connecting, Disconnected, true))
+        assertEquals(R.string.connected, statusText(Connected, Disconnected, true))
+    }
+
+    @Test
     fun `should show a neutral conditional pause with or without Mullvad`() {
         val carrier =
             HomeTunnelState.PausedByCondition(HomePauseReason.MatchingCidr("10.4.200.0/24"))

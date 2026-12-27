@@ -1,0 +1,248 @@
+//! What the user can still change while the AmneziaWG settings of the saved tunnel cannot be
+//! read. Every change is made twice: at the persister, and through the gRPC service.
+
+use super::*;
+use crate::{InternalDaemonEvent, settings::SettingsPersister};
+use mullvad_types::settings::local_network_access::{
+    LocalBypassRule, LocalNetworkAccess,
+    home_tunnel::{HomeAmnezia, HomeTunnel, PolicyError},
+    split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
+};
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Debug)]
+enum Route {
+    Persister,
+    Grpc,
+}
+
+struct Saved {
+    dir: PathBuf,
+    settings: SettingsPersister,
+}
+
+impl Drop for Saved {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Saved {
+    async fn load(policy: LocalNetworkAccess) -> Self {
+        let root = std::env::var_os("TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::current_dir().unwrap());
+        let dir = root.join(format!("damaged-tunnel-{}", Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let stored = Settings {
+            local_network_access: policy.clone(),
+            ..Settings::default()
+        };
+        let bytes = serde_json::to_vec(&stored).unwrap();
+        std::fs::write(dir.join("settings.json"), bytes).unwrap();
+        let settings = SettingsPersister::load(&dir).await;
+        assert_eq!(settings.local_network_access, policy);
+        Self { dir, settings }
+    }
+
+    async fn on_disk(&self) -> LocalNetworkAccess {
+        SettingsPersister::read_only(&self.dir)
+            .await
+            .local_network_access
+    }
+
+    async fn replace(&mut self, route: Route, next: &LocalNetworkAccess) -> Result<(), Status> {
+        let expected = self.settings.local_network_access.clone();
+        match route {
+            Route::Persister => {
+                self.settings
+                    .set_local_network_access(next.clone(), Some(expected))
+                    .await?;
+                Ok(())
+            }
+            Route::Grpc => {
+                let update = types::LocalNetworkPolicyUpdate {
+                    policy: Some(next.into()),
+                    expected: Some((&expected).into()),
+                };
+                set_through_grpc(&mut self.settings, update).await
+            }
+        }
+    }
+}
+
+/// Call the service, and answer its command as the daemon does. A refused request sends none.
+async fn set_through_grpc(
+    settings: &mut SettingsPersister,
+    update: types::LocalNetworkPolicyUpdate,
+) -> Result<(), Status> {
+    let (daemon_tx, mut commands) = mpsc::unbounded();
+    let service = ManagementServiceImpl {
+        daemon_tx: DaemonCommandSender(Arc::new(daemon_tx)),
+        subscriptions: Arc::default(),
+        app_upgrade_broadcast: tokio::sync::broadcast::channel(1).0,
+        log_reload_handle: crate::logging::LogHandle::detached(),
+    };
+    let call = async move {
+        service
+            .set_local_network_access(Request::new(update))
+            .await
+            .map(Response::into_inner)
+    };
+    let daemon = async {
+        while let Some(event) = commands.next().await {
+            let InternalDaemonEvent::Command(DaemonCommand::SetLocalNetworkAccess(
+                tx,
+                policy,
+                expected,
+            )) = event
+            else {
+                panic!("unexpected daemon event");
+            };
+            let result = settings.set_local_network_access(policy, expected).await;
+            let _ = tx.send(result.map(|_| ()));
+        }
+    };
+    futures::join!(call, daemon).0
+}
+
+/// A damaged tunnel that split DNS uses, and a Local rule that covers the same resolver.
+fn damaged(enabled: bool) -> LocalNetworkAccess {
+    let id = Uuid::from_u128(1);
+    LocalNetworkAccess {
+        enabled: true,
+        rules: vec![LocalBypassRule {
+            id: Uuid::from_u128(3),
+            name: "Local".into(),
+            enabled: true,
+            cidrs: vec!["10.0.0.0/28".parse().unwrap()],
+            ssid_ids: vec![],
+        }],
+        split_dns: SplitDnsPolicy {
+            enabled: true,
+            suffixes: vec!["home.example.".into()],
+            home_resolver: Some("10.0.0.1".parse().unwrap()),
+            home_tunnel: Some(TunnelDnsAssociation {
+                profile_id: Some(id),
+            }),
+            ..Default::default()
+        },
+        home_tunnels: vec![HomeTunnel {
+            id,
+            enabled,
+            route_through_mullvad: false,
+            conditions: Default::default(),
+            routed_prefixes: vec!["192.168.100.0/24".parse().unwrap()],
+            peer_allowed_ips: vec!["0.0.0.0/0".parse().unwrap()],
+            addresses: vec!["10.0.0.2/24".parse().unwrap()],
+            endpoint_host: "home.example".into(),
+            endpoint_port: 51820,
+            peer_public_key: [10; 32],
+            persistent_keepalive: None,
+            mtu: None,
+            dns_servers: vec![],
+            secret_ref: Uuid::from_u128(2),
+            amnezia: Some(HomeAmnezia {
+                parameters: "Later = 4711\n".into(),
+                header_protection: true,
+            }),
+        }],
+        ..Default::default()
+    }
+}
+
+type Edit = fn(&mut LocalNetworkAccess);
+
+#[tokio::test]
+async fn a_damaged_tunnel_can_be_turned_off_and_does_not_block_other_changes() {
+    let turn_off: Edit = |policy| policy.home_tunnels[0].enabled = false;
+    let changes: [(&str, bool, Edit); 5] = [
+        ("turn the tunnel off", true, turn_off),
+        ("turn split DNS off", false, |policy| {
+            policy.split_dns.enabled = false;
+        }),
+        ("move split DNS to a Local rule", false, |policy| {
+            policy.split_dns.home_tunnel = None;
+            policy.split_dns.local_rule_id = Some(policy.rules[0].id);
+        }),
+        ("change a Local rule", false, |policy| {
+            policy.rules[0].cidrs = vec!["10.0.0.0/24".parse().unwrap()];
+        }),
+        ("turn off the tunnel and split DNS", true, |policy| {
+            policy.home_tunnels[0].enabled = false;
+            policy.split_dns.enabled = false;
+        }),
+    ];
+    let mut refused = vec![];
+    for route in [Route::Persister, Route::Grpc] {
+        for (name, enabled, edit) in changes {
+            let mut saved = Saved::load(damaged(enabled)).await;
+            let mut next = damaged(enabled);
+            edit(&mut next);
+            if let Err(status) = saved.replace(route, &next).await {
+                refused.push(format!("{route:?}: {name}: {}", status.message()));
+                continue;
+            }
+            assert_eq!(saved.settings.local_network_access, next, "{name}");
+            assert_eq!(saved.on_disk().await, next, "{route:?}: {name}");
+        }
+    }
+    assert!(refused.is_empty(), "{refused:#?}");
+}
+
+#[tokio::test]
+async fn a_damaged_tunnel_is_never_turned_on_or_edited_and_hides_no_other_fault() {
+    let refusals: [(&str, Edit); 9] = [
+        ("turn it on", |policy| policy.home_tunnels[0].enabled = true),
+        ("other unreadable text", |policy| {
+            amnezia(policy).parameters = "Later = 4712\n".into();
+        }),
+        ("readable text", |policy| {
+            *amnezia(policy) = HomeAmnezia {
+                parameters: "S1 = 12\n".into(),
+                header_protection: false,
+            };
+        }),
+        ("another header key flag", |policy| {
+            amnezia(policy).header_protection = false;
+        }),
+        ("plain WireGuard", |policy| {
+            policy.home_tunnels[0].amnezia = None;
+        }),
+        ("a second fault in the conditions", |policy| {
+            policy.home_tunnels[0].conditions.enabled = true;
+        }),
+        ("a second fault in the routes", |policy| {
+            policy.home_tunnels[0].routed_prefixes = vec!["0.0.0.0/0".parse().unwrap()];
+        }),
+        ("a second fault in a Local rule", |policy| {
+            policy.rules[0].cidrs.clear();
+        }),
+        ("a second fault in split DNS", |policy| {
+            policy.split_dns.home_resolver = None;
+        }),
+    ];
+    for route in [Route::Persister, Route::Grpc] {
+        for (name, edit) in refusals {
+            let mut saved = Saved::load(damaged(false)).await;
+            let mut next = damaged(false);
+            edit(&mut next);
+            let status = saved.replace(route, &next).await.unwrap_err();
+            assert_eq!(status.code(), Code::InvalidArgument, "{route:?}: {name}");
+            assert!(!status.message().contains("471"), "{route:?}: {name}");
+            assert_eq!(saved.settings.local_network_access, damaged(false));
+            assert_eq!(saved.on_disk().await, damaged(false), "{route:?}: {name}");
+        }
+        // Changing something else does not keep a damaged tunnel on.
+        let mut saved = Saved::load(damaged(true)).await;
+        let mut next = damaged(true);
+        next.split_dns.enabled = false;
+        let status = saved.replace(route, &next).await.unwrap_err();
+        assert_eq!(status.message(), PolicyError::InvalidAmnezia.to_string());
+        assert_eq!(saved.on_disk().await, damaged(true), "{route:?}");
+    }
+}
+
+fn amnezia(policy: &mut LocalNetworkAccess) -> &mut HomeAmnezia {
+    policy.home_tunnels[0].amnezia.as_mut().unwrap()
+}

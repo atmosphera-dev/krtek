@@ -491,3 +491,300 @@ async fn cancel_and_invalid_routes_do_not_write_confirm_does_and_keeps_allowed_i
         Err(ConfirmError::Import(ImportError::NoDraft))
     ));
 }
+
+/// Amnezia's own client templates, `client/server_scripts/{awg_legacy,awg}/template.conf`.
+#[cfg(target_os = "linux")]
+mod amnezia_templates {
+    use super::*;
+    use crate::settings::home_tunnel::runtime_parts;
+    use talpid_types::net::amnezia::{
+        AmneziaConfig, HeaderProtectionKey, Headers, Junk, Padding, SignaturePacket, Timers,
+    };
+
+    const LEGACY: &str = include_str!("amnezia_legacy_template.conf");
+    const CURRENT: &str = include_str!("amnezia_template.conf");
+    const I1: &str = "<r 2><b 0x858000010001000000000669636c6f756403636f6d0000010001c00c000100010000105a00044d583737>";
+    const HEADER_KEY: &str = "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=";
+    const CONNECTION: [(&str, &str); 6] = [
+        ("WIREGUARD_CLIENT_IP", "10.8.1.2"),
+        (
+            "WIREGUARD_CLIENT_PRIVATE_KEY",
+            "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        ),
+        (
+            "WIREGUARD_SERVER_PUBLIC_KEY",
+            "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+        ),
+        (
+            "WIREGUARD_PSK",
+            "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+        ),
+        ("SERVER_IP_ADDRESS", "192.0.2.10"),
+        ("AWG_SERVER_PORT", "55424"),
+    ];
+
+    /// Fill in a template. Variables without a value become empty, except the DNS ones, which
+    /// stay as they are in connections that Amnezia shares.
+    fn filled(template: &str, values: &[(&str, &str)]) -> String {
+        let mut parts = template.split('$');
+        let mut text = parts.next().unwrap().to_owned();
+        for part in parts {
+            let end = part
+                .find(|c: char| !c.is_ascii_uppercase() && !c.is_ascii_digit() && c != '_')
+                .unwrap_or(part.len());
+            let (name, rest) = part.split_at(end);
+            if ["PRIMARY_DNS", "SECONDARY_DNS"].contains(&name) {
+                text += &format!("${name}");
+            } else {
+                let mut all = CONNECTION.iter().chain(values);
+                text += all
+                    .find(|(key, _)| *key == name)
+                    .map_or("", |(_, value)| value);
+            }
+            text += rest;
+        }
+        text
+    }
+
+    fn signature(text: &str) -> Option<SignaturePacket> {
+        SignaturePacket::parse(text).unwrap()
+    }
+
+    fn versions() -> [(&'static str, String, AmneziaConfig, bool); 4] {
+        let obfuscation = [
+            ("JUNK_PACKET_COUNT", "4"),
+            ("JUNK_PACKET_MIN_SIZE", "10"),
+            ("JUNK_PACKET_MAX_SIZE", "50"),
+            ("INIT_PACKET_JUNK_SIZE", "86"),
+            ("RESPONSE_PACKET_JUNK_SIZE", "118"),
+        ];
+        let fixed_headers = [
+            ("INIT_PACKET_MAGIC_HEADER", "1148596731"),
+            ("RESPONSE_PACKET_MAGIC_HEADER", "4001234567"),
+            ("UNDERLOAD_PACKET_MAGIC_HEADER", "91234567"),
+            ("TRANSPORT_PACKET_MAGIC_HEADER", "2987654321"),
+        ];
+        let first = AmneziaConfig {
+            junk: Junk {
+                count: 4,
+                min: 10,
+                max: 50,
+            },
+            padding: Padding {
+                init: 86,
+                response: 118,
+                ..Default::default()
+            },
+            headers: Headers {
+                init: 1_148_596_731..=1_148_596_731,
+                response: 4_001_234_567..=4_001_234_567,
+                cookie: 91_234_567..=91_234_567,
+                transport: 2_987_654_321..=2_987_654_321,
+            },
+            ..Default::default()
+        };
+        let mut with_signatures = first.clone();
+        with_signatures.signatures[0] = signature(I1);
+        with_signatures.signatures[1] = signature("<t><rc 8><rd 4>");
+        let second = AmneziaConfig {
+            padding: Padding {
+                init: 86,
+                response: 118,
+                cookie: 32,
+                transport: 16,
+            },
+            headers: Headers {
+                init: 100_000..=199_999,
+                response: 200_000..=299_999,
+                cookie: 300_000..=399_999,
+                transport: 400_000..=499_999,
+            },
+            signatures: [signature(I1), None, None, None, None],
+            ..first.clone()
+        };
+        let third = AmneziaConfig {
+            junk: Junk {
+                count: 5,
+                min: 10,
+                max: 50,
+            },
+            padding: Padding {
+                init: 12,
+                response: 12,
+                cookie: 12,
+                transport: 12,
+            },
+            headers: Headers::default(),
+            signatures: [signature(I1), None, None, None, None],
+            random_trailers: true,
+            timers: Timers {
+                rekey_after: Some(100..=120),
+                rekey_timeout: Some(3..=7),
+                reject_after: Some(150..=180),
+                keepalive_timeout: Some(5..=15),
+                handshake_attempts: Some(15..=20),
+            },
+        };
+        let version_1_0 = [&obfuscation[..], &fixed_headers].concat();
+        let version_1_5 = [
+            &version_1_0[..],
+            &[
+                ("SPECIAL_JUNK_1", I1),
+                ("SPECIAL_JUNK_2", "<t><rc 8><rd 4>"),
+            ],
+        ]
+        .concat();
+        let version_2_0 = [
+            &obfuscation[..],
+            &[
+                ("COOKIE_REPLY_PACKET_JUNK_SIZE", "32"),
+                ("TRANSPORT_PACKET_JUNK_SIZE", "16"),
+                ("INIT_PACKET_MAGIC_HEADER", "100000-199999"),
+                ("RESPONSE_PACKET_MAGIC_HEADER", "200000-299999"),
+                ("UNDERLOAD_PACKET_MAGIC_HEADER", "300000-399999"),
+                ("TRANSPORT_PACKET_MAGIC_HEADER", "400000-499999"),
+                ("SPECIAL_JUNK_1", I1),
+                ("PERSISTENT_KEEPALIVE", "25"),
+            ],
+        ]
+        .concat();
+        // The defaults of Amnezia's installer.
+        let version_3_1 = [
+            ("JUNK_PACKET_COUNT", "5"),
+            ("JUNK_PACKET_MIN_SIZE", "10"),
+            ("JUNK_PACKET_MAX_SIZE", "50"),
+            ("INIT_PACKET_JUNK_SIZE", "12"),
+            ("RESPONSE_PACKET_JUNK_SIZE", "12"),
+            ("COOKIE_REPLY_PACKET_JUNK_SIZE", "12"),
+            ("TRANSPORT_PACKET_JUNK_SIZE", "12"),
+            ("INIT_PACKET_MAGIC_HEADER", "1"),
+            ("RESPONSE_PACKET_MAGIC_HEADER", "2"),
+            ("UNDERLOAD_PACKET_MAGIC_HEADER", "3"),
+            ("TRANSPORT_PACKET_MAGIC_HEADER", "4"),
+            ("SPECIAL_JUNK_1", I1),
+            ("HEADER_PROTECTION_KEY", HEADER_KEY),
+            ("CONTENT_PADDING_ADDITION", "10-100"),
+            ("REKEY_AFTER_TIME", "100-120"),
+            ("REKEY_TIMEOUT", "3-7"),
+            ("REJECT_AFTER_TIME", "150-180"),
+            ("KEEPALIVE_TIMEOUT", "5-15"),
+            ("MAX_HANDSHAKE_ATTEMPTS", "15-20"),
+            ("RANDOM_TRAILERS", "on"),
+            ("DISABLE_COOKIES", "on"),
+            ("PERSISTENT_KEEPALIVE", "25-35"),
+        ];
+        [
+            ("1.0", filled(LEGACY, &version_1_0), first, false),
+            ("1.5", filled(LEGACY, &version_1_5), with_signatures, false),
+            ("2.0", filled(CURRENT, &version_2_0), second, false),
+            ("3.1", filled(CURRENT, &version_3_1), third, true),
+        ]
+    }
+
+    #[tokio::test]
+    async fn every_version_reaches_the_engine_exactly_after_a_save_and_reload() {
+        for (version, wire, expected, header_protection) in versions() {
+            let (tunnel, credentials) = imported_and_reloaded(&wire).await;
+            let parts =
+                runtime_parts(&credentials, &tunnel.addresses, tunnel.amnezia.as_ref()).unwrap();
+            let (config, header_key) = parts.amnezia.unwrap();
+            assert!(config == expected, "{version}: {}", config.to_text());
+            assert_eq!(
+                header_key.as_ref().map(HeaderProtectionKey::as_bytes),
+                header_protection.then_some(&[4; 32]),
+                "{version}"
+            );
+            assert_eq!(parts.private_key.to_bytes(), [1; 32]);
+            assert_eq!(parts.psk.unwrap().as_bytes(), &[3; 32]);
+            assert_eq!(parts.assigned.ipv4, Some("10.8.1.2".parse().unwrap()));
+            assert_eq!(tunnel.peer_public_key, [2; 32]);
+            assert_eq!(tunnel.endpoint_host, "192.0.2.10");
+            assert_eq!(tunnel.endpoint_port, 55424);
+            assert_eq!(tunnel.persistent_keepalive, Some(25), "{version}");
+            assert!(tunnel.dns_servers.is_empty());
+            // Default routes are still chosen in the review, never imported.
+            assert_eq!(tunnel.peer_allowed_ips.len(), 2);
+            assert!(tunnel.routed_prefixes.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn neither_the_settings_file_nor_debug_text_has_the_header_key() {
+        let [.., (_, wire, _, _)] = versions();
+        let dir = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&dir.0).await;
+        let policy = settings.local_network_access.clone();
+        let mut imports = Imports::default();
+        let preview = imports
+            .preview(text(wire.as_bytes()).unwrap(), &policy)
+            .unwrap();
+        assert!(preview.ignored.is_empty(), "every setting is supported");
+        imports
+            .confirm(preview.id, None, None, &mut settings, &TestVault::default())
+            .await
+            .unwrap();
+        let disk = std::fs::read_to_string(dir.0.join("settings.json")).unwrap();
+        assert!(disk.contains("RekeyAfterTime = 100-120"));
+        let shown = format!("{:?}", settings.settings);
+        let compact = disk.split_whitespace().collect::<Vec<_>>().join(" ");
+        for secret in [HEADER_KEY, "HeaderProtectionKey", "4, 4, 4, 4"] {
+            assert!(!compact.contains(secret) && !shown.contains(secret));
+        }
+        assert!(!shown.contains("RekeyAfterTime") && !shown.contains("100-120"));
+    }
+}
+
+/// Import the configuration of `test/scripts/amneziawg_peer.sh` and write what a client gets back
+/// after saving it. The engine's reference test connects with exactly these values.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "requires a configuration from test/scripts/amneziawg_peer.sh"]
+async fn import_amneziawg_reference_config() {
+    use crate::settings::home_tunnel::runtime_parts;
+    use talpid_types::net::wireguard::PrivateKey;
+
+    let base64 = |key: &[u8; 32]| PrivateKey::from(*key).to_base64();
+    let path = |name| std::env::var_os(name).expect("run this test through amneziawg_peer.sh");
+    let wire = std::fs::read_to_string(path("KRTEK_AWG_CONFIG")).unwrap();
+    let (tunnel, credentials) = imported_and_reloaded(&wire).await;
+    let parts = runtime_parts(&credentials, &tunnel.addresses, tunnel.amnezia.as_ref()).unwrap();
+    let (config, header_key) = parts.amnezia.unwrap();
+    let mut lines = vec![
+        format!("endpoint={}:{}", tunnel.endpoint_host, tunnel.endpoint_port),
+        format!("private_key={}", parts.private_key.to_base64()),
+        format!("public_key={}", base64(&tunnel.peer_public_key)),
+        format!("preshared_key={}", base64(parts.psk.unwrap().as_bytes())),
+        format!("ipv4={}", parts.assigned.ipv4.unwrap()),
+        format!("ipv6={}", parts.assigned.ipv6.unwrap()),
+    ];
+    if let Some(header_key) = header_key {
+        lines.push(format!("header_key={}", base64(header_key.as_bytes())));
+    }
+    if let Some(seconds) = tunnel.persistent_keepalive {
+        lines.push(format!("keepalive={seconds}"));
+    }
+    assert_eq!(tunnel.mtu, None);
+    lines.push(format!("parameters\n{}", config.to_text()));
+    std::fs::write(path("KRTEK_AWG_IMPORTED"), lines.join("\n")).unwrap();
+}
+
+/// Import a configuration, save it, and read it back from the disk and the key store.
+#[cfg(target_os = "linux")]
+async fn imported_and_reloaded(wire: &str) -> (HomeTunnel, Credentials) {
+    let dir = TestSettingsDir::new();
+    let mut settings = SettingsPersister::load(&dir.0).await;
+    let vault = TestVault::default();
+    let mut imports = Imports::default();
+    let policy = settings.local_network_access.clone();
+    let preview = imports
+        .preview(text(wire.as_bytes()).unwrap(), &policy)
+        .unwrap();
+    imports
+        .confirm(preview.id, None, None, &mut settings, &vault)
+        .await
+        .unwrap();
+    let reloaded = SettingsPersister::load(&dir.0).await;
+    let tunnel = reloaded.local_network_access.home_tunnels[0].clone();
+    let credentials = reloaded.read_home_credentials(&vault, tunnel.id).unwrap();
+    (tunnel, credentials)
+}

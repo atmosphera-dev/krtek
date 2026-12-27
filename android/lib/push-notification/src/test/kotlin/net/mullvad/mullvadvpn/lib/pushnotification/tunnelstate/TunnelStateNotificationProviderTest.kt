@@ -2,8 +2,6 @@ package net.mullvad.mullvadvpn.lib.pushnotification.tunnelstate
 
 import android.content.Context
 import app.cash.turbine.test
-import arrow.core.left
-import arrow.core.right
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -15,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import net.mullvad.mullvadvpn.lib.common.util.hasVpnPermission
 import net.mullvad.mullvadvpn.lib.common.util.prepareVpnSafe
 import net.mullvad.mullvadvpn.lib.model.AccountNumber
 import net.mullvad.mullvadvpn.lib.model.Device
@@ -27,7 +26,6 @@ import net.mullvad.mullvadvpn.lib.model.NotificationId
 import net.mullvad.mullvadvpn.lib.model.NotificationTunnelState
 import net.mullvad.mullvadvpn.lib.model.NotificationUpdate
 import net.mullvad.mullvadvpn.lib.model.PrepareError
-import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.mullvadvpn.lib.model.TunnelState
 import net.mullvad.mullvadvpn.lib.repository.ConnectionProxy
 import net.mullvad.mullvadvpn.lib.repository.DeviceRepository
@@ -85,8 +83,9 @@ class TunnelStateNotificationProviderTest {
         every { deviceRepository.deviceState } returns deviceStateFlow
         every { userPreferencesRepository.preferencesFlow() } returns preferencesFlow
 
-        // Default behavior for prepareSafe()
-        every { mockContext.prepareVpnSafe() } returns Prepared.right()
+        every { mockContext.hasVpnPermission() } returns true
+        // Claiming the VPN for a status text would end that of another app.
+        every { mockContext.prepareVpnSafe() } throws AssertionError("VPN claimed")
 
         // Initialize the class under test
         provider =
@@ -136,8 +135,7 @@ class TunnelStateNotificationProviderTest {
     @Test
     fun `should emit disconnected with prepare error when VPN is not prepared`() = runTest {
         // Given VPN is not prepared
-        val prepareError = PrepareError.OtherAlwaysOnApp("OtherVPN")
-        every { mockContext.prepareVpnSafe() } returns prepareError.left()
+        every { mockContext.hasVpnPermission() } returns false
 
         provider =
             TunnelStateNotificationProvider(
@@ -154,8 +152,8 @@ class TunnelStateNotificationProviderTest {
 
             // Then a Disconnected notification update is emitted with the prepare error
             assertEquals(testNotificationId, item.notificationId)
-            val expectedState = NotificationTunnelState.Disconnected(prepareError)
-            assertEquals(expectedState, item.value.state)
+            val state = item.value.state as NotificationTunnelState.Disconnected
+            assertTrue(state.prepareError is PrepareError.NotPrepared)
         }
     }
 

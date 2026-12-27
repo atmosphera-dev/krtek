@@ -548,7 +548,7 @@ impl Shared {
         let profile = spec.profile.clone();
         let config = tokio::task::spawn_blocking(move || {
             let credentials = vault.read(CredentialRef::from(&profile))?;
-            Ok::<_, krtek_private_paths::Unavailable>(into_runtime(credentials, profile))
+            into_runtime(credentials, profile)
         });
         let config = config.await;
         let mut state = self.lock();

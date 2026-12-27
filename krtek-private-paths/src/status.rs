@@ -10,8 +10,11 @@ pub enum OwnerState {
     Failed,
 }
 
+/// `ranges_to_hold` counts WireGuard ranges too: a failure concerns them even
+/// when there is no Local rule.
 pub fn availability(
     platform_supported: bool,
+    ranges_to_hold: bool,
     rules_on: bool,
     has_routes: bool,
     endpoint: bool,
@@ -21,10 +24,10 @@ pub fn availability(
     use ForwardingAvailability::*;
     if !platform_supported {
         NotAvailable
+    } else if ranges_to_hold && (last_start_failed || owner == Some(OwnerState::Failed)) {
+        Failed
     } else if !rules_on || !has_routes {
         Off
-    } else if last_start_failed || owner == Some(OwnerState::Failed) {
-        Failed
     } else if endpoint && owner == Some(OwnerState::Running) {
         Active
     } else {
@@ -61,25 +64,49 @@ mod tests {
         let running = Some(OwnerState::Running);
         let failed = Some(OwnerState::Failed);
         for (facts, expected) in [
-            ((false, true, true, true, running, true), NotAvailable),
-            ((true, false, true, true, failed, true), Off),
-            ((true, true, false, true, failed, true), Off),
-            ((true, true, true, true, running, true), Failed),
-            ((true, true, true, true, failed, false), Failed),
-            ((true, true, true, true, running, false), Active),
+            ((false, true, true, true, true, running, true), NotAvailable),
+            // Nothing to hold: an old failure concerns no range.
+            ((true, false, false, true, true, failed, true), Off),
+            ((true, false, true, false, true, failed, true), Off),
+            // WireGuard ranges only.
+            ((true, true, false, false, true, running, false), Off),
+            ((true, true, false, false, true, running, true), Failed),
+            ((true, true, true, false, true, failed, false), Failed),
+            ((true, true, true, true, true, running, true), Failed),
+            ((true, true, true, true, true, failed, false), Failed),
+            ((true, true, true, true, true, running, false), Active),
             (
-                (true, true, true, false, running, false),
+                (true, true, true, true, false, running, false),
                 PausedWhileConnected,
             ),
             (
-                (true, true, true, true, Some(OwnerState::Stopped), false),
+                (
+                    true,
+                    true,
+                    true,
+                    true,
+                    true,
+                    Some(OwnerState::Stopped),
+                    false,
+                ),
                 PausedWhileConnected,
             ),
-            ((true, true, true, true, None, false), PausedWhileConnected),
+            (
+                (true, true, true, true, true, None, false),
+                PausedWhileConnected,
+            ),
         ] {
-            let (supported, rules, routes, endpoint, owner, start_failed) = facts;
+            let (supported, ranges, rules, routes, endpoint, owner, start_failed) = facts;
             assert_eq!(
-                availability(supported, rules, routes, endpoint, owner, start_failed),
+                availability(
+                    supported,
+                    ranges,
+                    rules,
+                    routes,
+                    endpoint,
+                    owner,
+                    start_failed
+                ),
                 expected,
                 "{facts:?}"
             );

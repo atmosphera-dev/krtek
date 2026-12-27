@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Controls for the capture checks of the AmneziaWG reference cases; sends no packets."""
+import base64
 from dataclasses import replace
+import json
 import struct
 import unittest
+import zlib
 
 import amneziawg_peer as peer
 from amneziawg_peer import CASES, CheckError, Datagram, client_settings
@@ -57,15 +60,36 @@ class AmneziaWgPeerTest(unittest.TestCase):
         self.assertEqual(peer.chacha20_block(bytes(32), 0, bytes(12))[:8].hex(), "76b8e0ada0f13d90")
 
     def test_frame_ends_with_the_peer_and_a_blank_line(self):
-        frame = peer.server_frame("4", b"\1" * 32, b"\2" * 32, b"\3" * 32)
+        frame = peer.server_frame("4", b"\1" * 32, b"\2" * 32, b"\3" * 32, b"\4" * 32)
         self.assertTrue(frame.startswith("set=1\nprivate_key=0101"))
         self.assertIn("\ns4=12\nh1=1\n", frame)
         self.assertIn("\nheader_protection_key=0303", frame)
         self.assertLess(frame.index("random_trailers=1"), frame.index("public_key=0202"))
         self.assertTrue(frame.endswith("allowed_ip=fd00:1234::56/128\n\n"))
-        frame = peer.server_frame("3", b"\1" * 32, b"\2" * 32, b"\3" * 32)
+        frame = peer.server_frame("3", b"\1" * 32, b"\2" * 32, b"\3" * 32, b"\4" * 32)
         self.assertIn("\nh1=100000-199999\n", frame)
         self.assertNotIn("header_protection_key", frame)
+
+    def test_only_imported_cases_use_a_preshared_key_and_a_client_file(self):
+        keys = {name: name.upper() for name in
+                ("client_key", "server_public_key", "header_key", "preshared_key")}
+        for case in CASES:
+            frame = peer.server_frame(case, b"\1" * 32, b"\2" * 32, b"\3" * 32, b"\4" * 32)
+            self.assertEqual("\npreshared_key=0404" in frame, case in peer.IMPORTS)
+        for case in peer.IMPORTS:
+            text = peer.client_config(case, "10.77.20.2:51820", **keys)
+            self.assertEqual(text.startswith("vpn://"), case == "14")
+            if case == "14":
+                payload = base64.urlsafe_b64decode(text[len("vpn://"):] + "==")
+                link = zlib.decompress(payload[4:])
+                self.assertEqual(int.from_bytes(payload[:4], "big"), len(link))
+                container = json.loads(link)["containers"][0]
+                text = json.loads(container["awg"]["last_config"])["config"]
+            self.assertIn("\nEndpoint = 10.77.20.2:51820\n", text)
+            self.assertIn("\nPrivateKey = CLIENT_KEY\n", text)
+            self.assertIn("\nPresharedKey = PRESHARED_KEY\n", text)
+            self.assertEqual("= HEADER_KEY\n" in text, CASES[case].protected)
+            self.assertNotRegex(text, "[{}]")
 
     def test_echo_can_be_late_or_silent(self):
         filler = bytes(peer.FILLER)
@@ -98,7 +122,7 @@ class AmneziaWgPeerTest(unittest.TestCase):
                 peer.parse_capture(capture(flags))
 
     def test_tunnel_needs_prelude_order_and_all_echoes(self):
-        for case in ("1", "2", "4"):
+        for case in ("1", "2", "4", "11", "12", "13", "14"):
             peer.check(case, tunnel(case), KEY)
             self.refuses(case, tunnel(case)[1:], "missing")
             self.refuses(case, tunnel(case)[:-2], "1000 data packets")
@@ -162,12 +186,77 @@ class AmneziaWgPeerTest(unittest.TestCase):
 
     def test_nested_tunnel_sends_only_between_the_markers(self):
         settings = CASES["10"]
-        up, down = (client(text, FLOOD, marker=True) for text in (b"carrier connected", b"carrier dropped"))
+        port, up, down = (client(text, FLOOD, marker=True) for text in
+                          (b"carrier port 5", b"carrier connected", b"carrier dropped"))
         wire = prelude(settings) + [server(packet("response", settings)), server(packet("data", settings))]
-        peer.check("10", [up, *wire, down], KEY)
-        self.refuses("10", [*wire, up, down], "before the carrier")
-        self.refuses("10", [up, *wire, down, client(packet("data", settings))], "after the carrier")
-        self.refuses("10", [up, *wire], "markers")
+        peer.check("10", [port, up, *wire, down], KEY)
+        self.refuses("10", [port, *wire, up, down], "before the carrier")
+        self.refuses("10", [port, up, *wire, down, client(packet("data", settings))], "after the carrier")
+        self.refuses("10", [port, up, *wire], "markers")
+        self.refuses("10", [up, *wire, down], "port of the Mullvad carrier")
+        self.refuses("10", [port, up, *wire, client(packet("data", settings), 6), down],
+                     "1 packets left outside")
+
+    def test_imported_nested_tunnel_needs_all_echoes_inside_the_carrier(self):
+        port, up, down = (client(text, FLOOD, marker=True) for text in
+                          (b"carrier port 5", b"carrier connected", b"carrier dropped"))
+        wire = tunnel("17", 1380)
+        peer.check("17", [port, up, *wire, down], KEY)
+        self.refuses("17", [port, up, *tunnel("17", 1379), down], "largest IP packet")
+        self.refuses("17", [port, up, *wire[:-6], *wire[-2:], down], "1000 data packets")
+        self.refuses("17", [port, up, *wire, down, client(wire[-2].payload)], "after the carrier")
+        self.refuses("17", [port, up, *wire, replace(wire[-2], port=6), down], "outside")
+
+    def test_counts_what_leaves_after_each_stop(self):
+        def mark(text):
+            return client(text, FLOOD, marker=True)
+
+        data = client(b"data")
+        on, off, stopped, end = map(mark, (b"tunnel on", b"tunnel off", b"tunnel stopped",
+                                           b"end of the stops"))
+        start = [mark(b"carrier port 5")]
+        stop = [on, *[data] * 64, server(b"data"), off, server(b"data"), stopped]
+        for case in peer.STOP_CASES:
+            good = peer.check(case, start + stop * 200 + [end], KEY)
+            self.assertEqual(good, "stops=200 sent=12800 late=0")
+            late = [on, *[data] * 64, off, data, data, stopped, data]
+            self.refuses(case, start + stop * 198 + late * 2 + [end],
+                         "6 packets left after the tunnel was off, in 2 of 200 stops, at most 3; 2 of")
+            self.refuses(case, start + stop * 199 + [end], "expected 200 stops, not 199")
+            self.refuses(case, start + stop * 200, "expected 200 stops")
+            self.refuses(case, start + stop * 199 + [on, data, off, stopped, end], "idle")
+            self.refuses(case, start + [data] + stop * 200 + [end], "state was carrier port 5")
+            self.refuses(case, start + stop * 200 + [client(b"data", 6), end], "outside")
+
+    def test_bursts_have_numbered_packets_and_are_sent_once(self):
+        text = b"BURST" + struct.pack(">IHHH", 70000, 4, 5, 1200)
+        packets = peer.burst(text)
+        self.assertEqual([len(p) for p in packets], [4, 5, 1200])
+        self.assertEqual([int.from_bytes(p[:4], "big") for p in packets], [70000, 70001, 70002])
+        answered = set()
+        self.assertEqual(peer.special_replies(text, answered), packets)
+        self.assertEqual(peer.special_replies(text, answered), [])
+        self.assertIsNone(peer.special_replies(b"echo 1", answered))
+
+    def test_finds_the_client_in_the_state_of_the_server(self):
+        state = "listen_port=51820\npublic_key=02\nendpoint=10.77.20.1:40123\nerrno=0\n\n"
+        self.assertEqual(peer.client_endpoint(state), ("10.77.20.1", 40123))
+
+    def test_lookalikes_need_enough_ambiguous_packets_and_damaged_handshakes(self):
+        for case in peer.LOOK_ALIKE_CASES:
+            settings = CASES[case]
+            plain = server(packet("data", settings))
+            similar = server(packet("response", settings))
+            damaged = bytearray(packet("response", settings))
+            start = settings.s[1] + peer.DAMAGE_OFFSET
+            damaged[start:start + len(peer.DAMAGE)] = peer.DAMAGE
+            damaged = server(bytes(damaged))
+            wire = [plain] * 8000 + [similar] * 2000
+            peer.check(case, [*wire, damaged, plain], KEY)
+            self.refuses(case, [*wire, plain], "no damaged handshake")
+            self.refuses(case, [*wire, damaged], "nothing after")
+            self.refuses(case, [*wire[1:], damaged, plain], "10000 data packets")
+            self.refuses(case, [plain] * 10000 + [damaged, plain], "look like another kind")
 
 
 if __name__ == "__main__":

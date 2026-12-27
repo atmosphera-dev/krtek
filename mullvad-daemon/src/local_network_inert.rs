@@ -168,6 +168,7 @@ mod tests {
                 id,
                 state: RuleState::Inactive(InactiveReason::ObserverUnavailable),
             }],
+            unprotected: None,
             split_dns: Default::default(),
             local_guard: Default::default(),
         };

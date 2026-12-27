@@ -50,6 +50,8 @@ import net.mullvad.mullvadvpn.lib.model.HomeImportDraft
 import net.mullvad.mullvadvpn.lib.model.HomeImportError
 import net.mullvad.mullvadvpn.lib.model.HomeImportPreview
 import net.mullvad.mullvadvpn.lib.model.HomeTunnel
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
+import net.mullvad.mullvadvpn.lib.model.HomeTunnelStatus
 import net.mullvad.mullvadvpn.lib.model.LocalBypassRule
 import net.mullvad.mullvadvpn.lib.model.LocalCidr
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
@@ -160,6 +162,7 @@ class LocalNetworkSharingScreenTest {
                                 emptyList(),
                                 emptyList(),
                             ),
+                        amneziaWg = true,
                         ignored =
                             listOf(HomeImportPreview.IgnoredDirective("Interface", "PostUp", 1)),
                     ),
@@ -278,6 +281,52 @@ class LocalNetworkSharingScreenTest {
                 ),
                 actions,
             )
+        }
+    }
+
+    @Test
+    fun unusableHomeAsksForAnotherImportAndCannotBeTurnedOn() = composeExtension.use {
+        val profile =
+            HomeTunnel(
+                id = UUID.randomUUID(),
+                enabled = true,
+                routedPrefixes = listOf("10.14.0.0/24"),
+                peer = HomeTunnel.Peer(emptyList(), "home.example", 51820, emptyList(), null),
+                network = HomeTunnel.Network(emptyList(), null, emptyList()),
+                secretRef = UUID.randomUUID(),
+            )
+        val unusable = HomeTunnelState.CredentialsUnavailable
+        fun shown(on: Boolean, state: HomeTunnelState) =
+            createDefaultUiState()
+                .copy(
+                    policy = LocalNetworkAccess(homeTunnels = listOf(profile.copy(enabled = on))),
+                    homeTunnelStatus = HomeTunnelStatus(1u, state),
+                )
+                .toLc<Boolean, LocalNetworkSharingUiState>()
+        val state = mutableStateOf(shown(on = true, unusable))
+        setContentWithTheme {
+            LocalNetworkSharingScreen(
+                state = state.value,
+                onBackClick = {},
+                onLocalNetworkSharingEnable = {},
+                page = PolicySettingsPage.WireGuard,
+            )
+        }
+        val importAgain = copy(R.string.home_tunnel_keys_missing)
+        val switch = onNodeWithTag("home_tunnel_enabled")
+        val status = onNodeWithTag("home_tunnel_status", useUnmergedTree = true)
+        for ((on, carrier, text) in
+            listOf(
+                Triple(true, unusable, importAgain),
+                Triple(false, unusable, importAgain),
+                Triple(true, HomeTunnelState.Connecting, copy(R.string.home_tunnel_connecting)),
+                Triple(false, HomeTunnelState.Inactive, copy(R.string.home_tunnel_off)),
+            )) {
+            state.value = shown(on, carrier)
+            waitForIdle()
+            status.assertTextEquals(text)
+            if (!on && carrier == unusable) switch.assertIsNotEnabled()
+            else switch.assertIsEnabled()
         }
     }
 
@@ -811,7 +860,8 @@ class LocalNetworkSharingScreenTest {
                     listOf("192.168.1.1"),
                     emptyList(),
                 ),
-                emptyList(),
+                amneziaWg = false,
+                ignored = emptyList(),
             )
         val policy = LocalNetworkAccess(supportsSplitDnsPathModes = true)
         initScreen(

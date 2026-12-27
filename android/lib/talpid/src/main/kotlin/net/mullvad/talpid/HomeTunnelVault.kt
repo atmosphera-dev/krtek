@@ -50,12 +50,7 @@ class HomeTunnelVault(noBackupFilesDir: File) {
     @Synchronized
     fun read(reference: String): ByteArray {
         val key = loadKey() ?: throw IOException("Home credential key unavailable")
-        val ciphertext = ByteArray(HomeTunnelEnvelope.SEALED_SIZE)
-        DataInputStream(entry(reference).inputStream()).use {
-            it.readFully(ciphertext)
-            require(it.read() == -1)
-        }
-        return HomeTunnelEnvelope.open(key, reference, ciphertext)
+        return HomeTunnelEnvelope.open(key, reference, HomeTunnelEnvelope.read(entry(reference)))
     }
 
     @Synchronized
@@ -121,11 +116,25 @@ internal object HomeTunnelEnvelope {
     private const val ALGORITHM = "AES/GCM/NoPadding"
     private const val TAG_BITS = 128
     private const val NONCE_SIZE = 12
-    private const val CREDENTIAL_SIZE = 65
-    const val SEALED_SIZE = NONCE_SIZE + CREDENTIAL_SIZE + TAG_BITS / Byte.SIZE_BITS
+    private const val PLAIN_SIZE = 65
+    private const val AMNEZIA_SIZE = 97
+    private const val OVERHEAD = NONCE_SIZE + TAG_BITS / Byte.SIZE_BITS
+    private val CREDENTIAL_SIZES = listOf(PLAIN_SIZE, AMNEZIA_SIZE)
+
+    /** Read a sealed file, but only if it has the exact size of one of both forms. */
+    fun read(file: File): ByteArray {
+        val length = file.length()
+        val size = CREDENTIAL_SIZES.map { it + OVERHEAD }.firstOrNull { it.toLong() == length }
+        val ciphertext = ByteArray(requireNotNull(size) { "Invalid Home credential size" })
+        DataInputStream(file.inputStream()).use {
+            it.readFully(ciphertext)
+            require(it.read() == -1)
+        }
+        return ciphertext
+    }
 
     fun seal(key: SecretKey, reference: String, plaintext: ByteArray): ByteArray {
-        require(plaintext.size == CREDENTIAL_SIZE)
+        require(plaintext.size in CREDENTIAL_SIZES)
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val nonce = cipher.iv
@@ -135,11 +144,11 @@ internal object HomeTunnelEnvelope {
     }
 
     fun open(key: SecretKey, reference: String, ciphertext: ByteArray): ByteArray {
-        require(ciphertext.size == SEALED_SIZE)
+        require(ciphertext.size - OVERHEAD in CREDENTIAL_SIZES)
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, ciphertext, 0, NONCE_SIZE))
         cipher.updateAAD(aad(reference))
-        return cipher.doFinal(ciphertext, NONCE_SIZE, SEALED_SIZE - NONCE_SIZE)
+        return cipher.doFinal(ciphertext, NONCE_SIZE, ciphertext.size - NONCE_SIZE)
     }
 
     private fun aad(reference: String): ByteArray =

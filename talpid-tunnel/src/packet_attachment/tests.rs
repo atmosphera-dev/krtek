@@ -320,7 +320,14 @@ async fn home_nested_udp_keeps_both_ports_and_revokes_queued_ingress() {
     let guard = candidate.connected(vec![]).unwrap();
     let context = pair.control.capability().socket_context().unwrap();
     let peer = "192.0.2.90:51820".parse().unwrap();
-    let mut socket = f.broker.open_managed_udp(&context, peer).unwrap();
+    let home = f
+        .broker
+        .acquire_home(f.broker.home_admission().unwrap(), sources(), 1280)
+        .unwrap();
+    let mut socket = f
+        .broker
+        .open_managed_udp(&context, &home.control, peer)
+        .unwrap();
     let send = socket.sender();
     let local = send.local_addr();
 
@@ -401,6 +408,176 @@ async fn home_nested_udp_keeps_both_ports_and_revokes_queued_ingress() {
         socket.recv_from(&mut buffer).await.unwrap_err().kind(),
         io::ErrorKind::BrokenPipe
     );
+}
+
+/// One Home attempt whose outer UDP goes through a connected Mullvad attempt.
+struct NestedHome {
+    home: TransportPair,
+    socket: ManagedUdpSocket,
+}
+
+const NESTED_PEER: &str = "192.0.2.90:51820";
+
+impl NestedHome {
+    fn open(f: &Fixture) -> Self {
+        let admission = f.broker.mullvad_carrier_changes().borrow().clone().unwrap();
+        let home = f
+            .broker
+            .acquire_home(f.broker.home_admission().unwrap(), sources(), 1280)
+            .unwrap();
+        let socket = f
+            .broker
+            .open_managed_udp(
+                &admission.context,
+                &home.control,
+                NESTED_PEER.parse().unwrap(),
+            )
+            .unwrap();
+        assert!(admission.bind_home(&home.control));
+        home.control.activate().unwrap();
+        Self { home, socket }
+    }
+}
+
+/// Hand every queued packet to the simulated Mullvad device and return the ones that left.
+fn departures(receive: &mut TransportReceive) -> Vec<Vec<u8>> {
+    use futures::FutureExt;
+
+    std::iter::from_fn(|| receive.recv().now_or_never())
+        .filter_map(|packet| packet.unwrap().handoff(<[u8]>::to_vec).ok())
+        .collect()
+}
+
+#[tokio::test]
+async fn home_nested_retirement_stops_queued_datagrams_and_spares_mullvad() {
+    let f = Fixture::new();
+    let (_request, capture, mut pair) = f.active().await;
+    let _connected = pair.control.mullvad_candidate().connected(vec![]).unwrap();
+    let NestedHome { home, socket } = NestedHome::open(&f);
+    let send = socket.sender();
+
+    capture.try_send(b"app before").unwrap();
+    send.send_to(&[0x5a; 4096]).await.unwrap();
+    send.send_to(b"queued").await.unwrap();
+    capture.try_send(b"app behind").unwrap();
+    let app = pair.receive.recv().await.unwrap();
+    assert_eq!(app.handoff(<[u8]>::to_vec).unwrap(), b"app before");
+    let first_fragment = pair.receive.recv().await.unwrap();
+    first_fragment.handoff(|_| ()).unwrap();
+    let dequeued_fragment = pair.receive.recv().await.unwrap();
+
+    home.control.detach();
+    assert_eq!(
+        dequeued_fragment.handoff(|_| ()),
+        Err(RelayFlowError::Stale),
+        "a dequeued fragment left after Home retired"
+    );
+    assert_eq!(departures(&mut pair.receive), [b"app behind"]);
+    assert!(send.send_to(b"late").await.is_err());
+    assert!(departures(&mut pair.receive).is_empty());
+
+    // The same Mullvad connection carries the app and the next attempt.
+    capture.try_send(b"app after").unwrap();
+    assert_eq!(departures(&mut pair.receive), [b"app after"]);
+    let next = NestedHome::open(&f);
+    next.socket.sender().send_to(b"next").await.unwrap();
+    drop((home, socket));
+    let sent = departures(&mut pair.receive);
+    assert_eq!(sent.len(), 1, "the old attempt retired its successor");
+    let sent = talpid_lan_forwarder::packet::parse(&sent[0]).unwrap();
+    assert_eq!(sent.payload, b"next");
+}
+
+#[tokio::test]
+async fn home_nested_retirement_stops_a_send_waiting_for_capacity() {
+    let f = Fixture::new();
+    let (_request, capture, mut pair) = f.active().await;
+    let _connected = pair.control.mullvad_candidate().connected(vec![]).unwrap();
+    let NestedHome { home, socket } = NestedHome::open(&f);
+    let send = socket.sender();
+    for _ in 0..PACKET_CAPACITY {
+        capture.try_send(b"app").unwrap();
+    }
+
+    // Home retires and room appears after this very poll found the queue full.
+    let bridge = pair.control.attempt.bridge.clone();
+    *bridge.wait_hook.lock().unwrap() = Some(Box::new({
+        let bridge = bridge.clone();
+        move || {
+            std::thread::scope(|scope| scope.spawn(|| home.control.detach()).join()).unwrap();
+            bridge.queues.lock().unwrap().outbound.pop_front().unwrap();
+            bridge.wake();
+        }
+    }));
+    let _ = send.send_to(b"in progress").await;
+    let left = departures(&mut pair.receive);
+    let nested = left.iter().filter(|bytes| *bytes != b"app").count();
+    assert_eq!((left.len(), nested), (PACKET_CAPACITY - 1, 0));
+}
+
+#[tokio::test]
+async fn home_nested_retirement_ends_a_blocked_send() {
+    for retire_home in [true, false] {
+        let f = Fixture::new();
+        let (_request, capture, pair) = f.active().await;
+        let connected = pair.control.mullvad_candidate().connected(vec![]).unwrap();
+        let NestedHome { home, socket } = NestedHome::open(&f);
+        let send = socket.sender();
+        for _ in 0..PACKET_CAPACITY {
+            capture.try_send(b"app").unwrap();
+        }
+        let (full, waiting) = tokio::sync::oneshot::channel();
+        *pair.control.attempt.bridge.wait_hook.lock().unwrap() =
+            Some(Box::new(move || full.send(()).unwrap()));
+        let blocked = tokio::spawn(async move { send.send_to(b"blocked").await });
+        waiting.await.unwrap();
+        if retire_home {
+            home.control.detach();
+        } else {
+            drop(connected);
+        }
+        tokio::time::timeout(Duration::from_secs(5), blocked)
+            .await
+            .expect("a retired send kept waiting for capacity")
+            .unwrap()
+            .unwrap_err();
+    }
+}
+
+#[tokio::test]
+async fn home_nested_socket_belongs_to_one_live_home_attempt() {
+    let f = Fixture::new();
+    let (_request, _capture, mut pair) = f.active().await;
+    let _connected = pair.control.mullvad_candidate().connected(vec![]).unwrap();
+    let context = pair.control.capability().socket_context().unwrap();
+    let peer = NESTED_PEER.parse().unwrap();
+    let refused = |control: &AttemptControl| {
+        let socket = f.broker.open_managed_udp(&context, control, peer);
+        assert_eq!(socket.err().unwrap().kind(), io::ErrorKind::BrokenPipe);
+    };
+    refused(&pair.control);
+
+    let NestedHome { home, socket } = NestedHome::open(&f);
+    refused(&home.control);
+    socket.sender().send_to(b"first socket").await.unwrap();
+    assert_eq!(departures(&mut pair.receive).len(), 1);
+
+    let foreign = Fixture::new();
+    let (_foreign_request, _foreign_capture, _foreign_pair) = foreign.active().await;
+    let foreign = foreign
+        .broker
+        .acquire_home(foreign.broker.home_admission().unwrap(), sources(), 1280)
+        .unwrap();
+    refused(&foreign.control);
+
+    home.control.detach();
+    refused(&home.control);
+    let retired = f
+        .broker
+        .acquire_home(f.broker.home_admission().unwrap(), sources(), 1280)
+        .unwrap();
+    retired.control.detach();
+    refused(&retired.control);
 }
 
 #[tokio::test]

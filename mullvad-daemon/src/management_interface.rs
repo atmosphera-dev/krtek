@@ -38,6 +38,8 @@ use talpid_error::ErrorExt;
 use tokio::time::timeout;
 use tokio_stream::wrappers::UnboundedReceiverStream;
 
+#[cfg(test)]
+mod damaged_tunnel_tests;
 #[cfg(any(target_os = "android", target_os = "linux", test))]
 mod home_import;
 
@@ -323,10 +325,13 @@ impl ManagementService for ManagementServiceImpl {
     async fn preview_home_import(
         &self,
         request: Request<types::HomeImportRequest>,
-    ) -> ServiceResult<types::HomeImportPreview> {
+    ) -> ServiceResult<types::HomeImportResult> {
         #[cfg(any(target_os = "android", target_os = "linux"))]
         {
-            let draft = home_import::parse(request.into_inner())?;
+            let draft = match home_import::parse(request.into_inner())? {
+                Ok(draft) => draft,
+                Err(refusal) => return Ok(Response::new(home_import::refused(refusal))),
+            };
             let (tx, rx) = oneshot::channel();
             self.send_command_to_daemon(DaemonCommand::PreviewHomeImport(tx, draft))?;
             let preview = self.wait_for_result(rx).await??;
@@ -469,12 +474,12 @@ impl ManagementService for ManagementServiceImpl {
         let update = request.into_inner();
         let policy = update
             .policy
-            .ok_or_else(|| Status::invalid_argument("missing local network policy"))?
-            .try_into()?;
+            .ok_or_else(|| Status::invalid_argument("missing local network policy"))?;
         let expected = update
             .expected
             .map(types::local_policy_for_compare_set)
             .transpose()?;
+        let policy = types::local_policy_replacement(policy, expected.as_ref())?;
         log::debug!("set_local_network_access");
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(DaemonCommand::SetLocalNetworkAccess(tx, policy, expected))?;

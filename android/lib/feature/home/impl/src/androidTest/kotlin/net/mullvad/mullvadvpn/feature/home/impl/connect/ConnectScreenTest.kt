@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -242,11 +244,11 @@ class ConnectScreenTest {
         }
     }
 
-    private fun wireGuardOn(carrier: HomeTunnelState): ConnectUiState {
+    private fun wireGuard(on: Boolean, carrier: HomeTunnelState): ConnectUiState {
         val tunnel =
             HomeTunnel(
                 id = UUID(0, 1),
-                enabled = true,
+                enabled = on,
                 routedPrefixes = listOf("192.168.80.0/24"),
                 peer = HomeTunnel.Peer(emptyList(), "home.test", 51820, emptyList(), null),
                 network = HomeTunnel.Network(emptyList(), null, emptyList()),
@@ -257,6 +259,8 @@ class ConnectScreenTest {
                 MainWireGuardState(LocalNetworkAccess(homeTunnels = listOf(tunnel)), carrier)
         )
     }
+
+    private fun wireGuardOn(carrier: HomeTunnelState) = wireGuard(on = true, carrier)
 
     private fun ComposeContext.assertHeadline(text: String, color: Color) {
         val headline = onNodeWithTag(MAIN_STATUS_TEST_TAG)
@@ -288,6 +292,26 @@ class ConnectScreenTest {
             assertHeadline("Connected", AppAccent.Default.color)
         }
     }
+
+    private fun assertWireGuardSwitch(on: Boolean, carrier: HomeTunnelState, enabled: Boolean) {
+        composeExtension.use {
+            initScreen(state = wireGuard(on, carrier))
+            val switch = onNodeWithTag("home_tunnel_enabled")
+            if (enabled) switch.assertIsEnabled() else switch.assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun wireGuardThatNeedsAnotherImportCannotBeTurnedOn() =
+        assertWireGuardSwitch(false, HomeTunnelState.CredentialsUnavailable, enabled = false)
+
+    @Test
+    fun wireGuardThatNeedsAnotherImportCanBeTurnedOff() =
+        assertWireGuardSwitch(true, HomeTunnelState.CredentialsUnavailable, enabled = true)
+
+    @Test
+    fun wireGuardThatIsOffCanBeTurnedOn() =
+        assertWireGuardSwitch(false, HomeTunnelState.Inactive, enabled = true)
 
     @Test
     fun waitingForNetworkStaysGrey() {

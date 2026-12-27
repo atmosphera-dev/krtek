@@ -2426,6 +2426,66 @@ async fn actual_capture_loss_retries_with_a_fresh_router_not_a_cancelled_target_
     h.close().await;
 }
 
+/// Another VPN app takes over: Android removes the interface, Mullvad begins to reconnect, and the
+/// app disconnects. The aborted attempt is an error, so the state machine asks for a blocking
+/// interface and publishes its next state only once that request is answered.
+#[tokio::test]
+async fn disconnect_while_reconnecting_after_capture_loss_answers_the_state_machine() {
+    use talpid_tunnel::tun_provider::{ConfigurationPurpose, transport::TransportMode};
+    // Whether the daemon hears of "disconnecting" before or after that request.
+    for told_first in [true, false] {
+        let mut h = Handover::new(policy());
+        h.connect_endpoint().await;
+        let broker = h.runtime.broker();
+        let lost = h.platform.generation.load(SeqCst);
+        h.platform.feed.invalidate(lost);
+        bounded(async {
+            while !h.runtime.failed() {
+                h.runtime.notifications().1.await;
+                h.runtime.owner_changed(&h.policy, h.target, h.phase);
+            }
+        })
+        .await;
+        h.observe(TunnelPhase::Disconnecting);
+        h.transport.take();
+        h.request.take().unwrap().transport_joined();
+        h.observe(TunnelPhase::Connecting);
+        let projected = talpid_tunnel::tun_provider::transport::router_config(
+            &assigned_config(),
+            broker.local_routes(),
+        );
+        let mut aborted = broker
+            .request_target_capture(assigned_config(), projected)
+            .unwrap();
+        h.user_disconnect();
+        assert!(bounded(aborted.configured()).await.is_err());
+        drop(aborted);
+        if told_first {
+            h.observe(TunnelPhase::Disconnecting);
+        }
+        let mut blocking = TransportMode::selected(Some(&broker))
+            .reconfigure::<talpid_tunnel::packet_attachment::AttachmentError>(
+                talpid_tunnel::tun_provider::blocking_config(),
+                ConfigurationPurpose::Blocking,
+                false,
+                |_| panic!("Native blocking"),
+            )
+            .unwrap()
+            .unwrap();
+        if !told_first {
+            h.observe(TunnelPhase::Disconnecting);
+        }
+        h.runtime
+            .internal_update(&h.policy, h.target, h.phase)
+            .await;
+        h.wait_for_capture_configuration(&mut blocking).await;
+        assert!(h.platform.descriptor_closed(lost));
+        h.request = Some(blocking);
+        h.observe(TunnelPhase::Error);
+        h.close().await;
+    }
+}
+
 impl Handover {
     async fn enter_blocking_error(&mut self) {
         self.enter_blocking_error_with(vec![]).await;

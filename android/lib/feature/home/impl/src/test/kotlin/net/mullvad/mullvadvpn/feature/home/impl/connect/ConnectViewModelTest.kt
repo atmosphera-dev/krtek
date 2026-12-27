@@ -179,6 +179,7 @@ class ConnectViewModelTest {
         every { mockSettingsRepository.settingsUpdates } returns settings
         every { mockSettingsRepository.homeTunnelStatus } returns MutableStateFlow(null)
         every { mockSettingsRepository.vpnLockdown } returns MutableStateFlow(null)
+        every { mockSettingsRepository.localNetworkStatus } returns MutableStateFlow(null)
         viewModel =
             ConnectViewModel(
                 accountRepository = mockAccountRepository,
