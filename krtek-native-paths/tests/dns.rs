@@ -443,6 +443,53 @@ fn beside_another_dns_server_nothing_is_asked_in_a_network_that_has_just_come() 
     });
 }
 
+/// Any program can take the port of the forwarder first. It would get what apps ask, and could answer.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn nobody_else_on_the_port_gets_what_is_redirected() {
+    in_namespace(async || {
+        join_network();
+        let port = format!("0.0.0.0:{DNS_REDIRECT_PORT}");
+        let port6 = format!("[::]:{DNS_REDIRECT_PORT}");
+        let other = std::net::UdpSocket::bind(&port).unwrap();
+        other.set_nonblocking(true).unwrap();
+        let listener = std::net::TcpListener::bind(&port6).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let paths = native_paths();
+        paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
+        let asking = async {
+            loop {
+                for server in routers() {
+                    let any = if server.is_ipv4() {
+                        "0.0.0.0:0"
+                    } else {
+                        "[::]:0"
+                    };
+                    let socket = UdpSocket::bind(any).await.unwrap();
+                    // There may be no way, which is as good.
+                    let _ = socket.send_to(QUESTION, server).await;
+                    let open = TcpStream::connect(server);
+                    let _ = tokio::time::timeout(Duration::from_millis(20), open).await;
+                }
+            }
+        };
+        tokio::select! {
+            started = DnsForwarder::start() => {
+                assert!(matches!(started, Err(Error::DnsServer(_))));
+            }
+            () = asking => (),
+        }
+        assert!(other.recv(&mut [0; 512]).is_err(), "it got a question");
+        assert!(listener.accept().is_err(), "it got a connection");
+        drop((other, listener));
+        let _forwarder = start_forwarder().await;
+        paths.apply(redirecting(2, &["lan"], LAN)).await.unwrap();
+        for server in routers() {
+            assert_eq!(ask_over_udp(server).await, SERVFAIL, "{server}");
+        }
+    });
+}
+
 /// The user's own server. Apps get the forwarder instead, and only that one asks it.
 #[test]
 #[ignore = "needs root in a disposable machine"]

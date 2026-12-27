@@ -656,9 +656,12 @@ impl Routing {
         interface: Option<&Interface>,
         local: &[LocalInterface],
     ) -> Result<Differences, Error> {
-        let forwarder = match plan.dns {
-            Some(_) => self.find_link(DNS_INTERFACE).await?,
-            None => None,
+        // Its link is there before its address, which such a route needs.
+        let has_forwarder =
+            plan.dns.is_some() && self.has_address(DNS_REDIRECT_ADDRESS4.into()).await?;
+        let forwarder = match has_forwarder {
+            true => self.find_link(DNS_INTERFACE).await?,
+            false => None,
         };
         let forwarder = forwarder.map(|link| link.header.index);
         let mut wanted = wanted_routes(plan, interface, has_ipv6());
