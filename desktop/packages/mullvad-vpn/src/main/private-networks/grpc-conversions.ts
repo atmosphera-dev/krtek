@@ -17,6 +17,7 @@ import {
   ImportError,
   ImportPreview,
   LocalForwarding,
+  LocalGuard,
   LocalNetworkAccess,
   LocalNetworkAccessReading,
   LocalNetworkStatus,
@@ -28,11 +29,13 @@ import {
   PolicyChangeError,
   SplitDnsPath,
   SplitDnsPolicy,
+  SplitDnsState,
   Support,
   ToolBlockReason,
   ToolError,
   ToolRoute,
   ToolRouteKind,
+  UnprotectedReason,
   WifiUnknownReason,
   WireGuardConditions,
   WireGuardState,
@@ -387,6 +390,12 @@ export function convertFromLocalNetworkStatus(
         id: checkedId(rule.getId()),
         state: convertFromLocalRuleState(rule),
       })),
+      unprotected: status.hasUnprotected()
+        ? // Another reason is no less serious.
+          (unprotectedReasons[status.getUnprotected()!] ?? 'interrupted')
+        : undefined,
+      splitDns: splitDnsStates[status.getSplitDns()],
+      localGuard: localGuards[status.getLocalGuard()],
     };
   } catch {
     // The revision still counts, so that an older status can't replace this one.
@@ -411,6 +420,26 @@ const localForwarding: Array<LocalForwarding | undefined> = [
   'active',
   'paused',
   'failed',
+];
+const unprotectedReasons: Array<UnprotectedReason | undefined> = [
+  'interrupted',
+  'other-vpn',
+  'vpn-permission-missing',
+];
+const splitDnsStates: Array<SplitDnsState | undefined> = [
+  undefined,
+  'off',
+  'changing',
+  'active',
+  'port-in-use',
+  'failed',
+];
+const localGuards: Array<LocalGuard | undefined> = [
+  undefined,
+  'closed',
+  'system',
+  'best-effort',
+  'several-cables',
 ];
 const wifiUnknownReasons: Array<WifiUnknownReason | undefined> = [
   'permission-missing',

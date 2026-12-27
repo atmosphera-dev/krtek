@@ -366,6 +366,30 @@ describe('Local network status', () => {
     }
   });
 
+  it('should read what holds the ranges, split DNS and the local networks', () => {
+    const { UnprotectedReason, SplitDnsState, LocalGuard } = grpcTypes.LocalNetworkStatus;
+    const wifi = new grpcTypes.ConnectedWifi();
+    wifi.setUnknown(grpcTypes.ConnectedWifi.UnknownReason.NOT_ON_WIFI);
+    const status = new grpcTypes.LocalNetworkStatus();
+    status.setCurrentWifi(wifi);
+    const read = () => {
+      const sent = grpcTypes.LocalNetworkStatus.deserializeBinary(status.serializeBinary());
+      const { unprotected, splitDns, localGuard } = convertFromLocalNetworkStatus(sent);
+      return [unprotected, splitDns, localGuard];
+    };
+    expect(read()).toEqual([undefined, undefined, undefined]);
+    status.setUnprotected(UnprotectedReason.INTERRUPTED);
+    status.setSplitDns(SplitDnsState.SPLIT_DNS_PORT_IN_USE);
+    status.setLocalGuard(LocalGuard.LOCAL_GUARD_SEVERAL_CABLES);
+    expect(read()).toEqual(['interrupted', 'port-in-use', 'several-cables']);
+    status.setUnprotected(UnprotectedReason.VPN_PERMISSION_MISSING);
+    status.setSplitDns(SplitDnsState.SPLIT_DNS_FAILED);
+    status.setLocalGuard(LocalGuard.LOCAL_GUARD_CLOSED);
+    expect(read()).toEqual(['vpn-permission-missing', 'failed', 'closed']);
+    status.setUnprotected(99 as grpcTypes.LocalNetworkStatus.UnprotectedReason);
+    expect(read()[0]).toBe('interrupted');
+  });
+
   it('should keep the revision of a status that it does not understand', () => {
     const status = new grpcTypes.LocalNetworkStatus();
     status.setRevision(7);
