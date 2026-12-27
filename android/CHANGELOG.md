@@ -38,6 +38,7 @@ Line wrap the file at 100 chars.                                              Th
   unknown" until the network changed.
 - Show that a ping to other addresses goes out directly while Mullvad is off.
 - Stop Mullvad from hanging in "Disconnecting" when another VPN app takes over while it reconnects.
+- Keep the remembered account number when deleting the account fails.
 
 
 ## [android/0.1.1] - 2026-12-26
@@ -60,9 +61,6 @@ Line wrap the file at 100 chars.                                              Th
 - Make Previous and Next change the quote from the first day in the Quote of the Day disguise.
 - Make "Try again" work in the Weather disguise when its settings could not be loaded.
 - Offer "Try again" instead of "Allow access" when a WireGuard file cannot be read.
-- Always keep an app icon in the launcher when the change to another icon is interrupted. If the
-  icon is already missing, it comes back as Krtek after this update.
-- Keep the remembered account number when deleting the account fails.
 
 ### Security
 - Set the VPN up again when Android takes it away while Mullvad is off. Before, traffic to
