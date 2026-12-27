@@ -539,6 +539,42 @@ fn a_packet_that_waits_for_a_hardware_address_does_not_leave_later() {
     });
 }
 
+/// The kernel tells about each rule that is written. When that is more than fits, somebody else's
+/// change could be missing, and the table is written again. That must not go on for ever.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_large_change_of_its_own_is_not_put_right_again_and_again() {
+    // The number of the table is another one whenever it is written.
+    let table = || sh(&format!("nft -a list {TABLE} | head -1"));
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        // As with Local rules and split DNS, and then with far more.
+        for (revision, ranges) in [(1, 60_u16), (2, 400), (3, 3000)] {
+            let range = |number: u16| {
+                let [high, low] = number.to_be_bytes();
+                let range = format!("10.{high}.{low}.0/24").parse().unwrap();
+                (range, Path::Blocked)
+            };
+            let plan = SystemPlan {
+                paths: (0..ranges).map(range).collect(),
+                tunnel: None,
+                ..plan(revision)
+            };
+            paths.apply(plan).await.unwrap();
+            // Enough for some attempts to make room.
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let written = table();
+            let mut status = paths.status();
+            status.borrow_and_update();
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert_eq!(table(), written, "{ranges} ranges are written again");
+            assert!(!status.has_changed().unwrap(), "{ranges} ranges");
+            assert_eq!(*status.borrow(), applied(revision, false));
+        }
+        paths.clear().await.unwrap();
+    });
+}
+
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn many_ranges_fit_into_one_change() {

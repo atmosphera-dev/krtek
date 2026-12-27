@@ -486,9 +486,22 @@ fn make_room(socket: &mnl::Socket, transaction: usize, messages: usize) -> io::R
 }
 
 /// Hears about every change to the firewall of this system.
-pub struct Watcher(TokioSocket);
+///
+/// The kernel also tells about each rule that this process writes, all at once. When that is more
+/// than fits, a change by somebody else could be missing, and the table is written again. If that
+/// did not fit either, this would go on for ever. So each time there is more room than before.
+pub struct Watcher {
+    socket: TokioSocket,
+    /// Bytes that can wait here. The kernel only uses them while something does.
+    room: usize,
+}
 
 impl Watcher {
+    /// For some thousand rules.
+    const FIRST_ROOM: usize = 8 << 20;
+    /// The kernel takes no larger number. It doubles it.
+    const MOST_ROOM: usize = (i32::MAX / 2) as usize;
+
     pub fn new() -> io::Result<Self> {
         /// `NFNLGRP_NFTABLES`, as a bit.
         const NFTABLES_GROUP: u32 = 1 << (7 - 1);
@@ -496,18 +509,39 @@ impl Watcher {
         socket
             .socket_mut()
             .bind(&SocketAddr::new(0, NFTABLES_GROUP))?;
-        Ok(Watcher(socket))
+        let mut watcher = Watcher { socket, room: 0 };
+        watcher.make_more_room()?;
+        Ok(watcher)
+    }
+
+    fn make_more_room(&mut self) -> io::Result<()> {
+        let room = more_room(self.room);
+        // SAFETY: The descriptor belongs to `socket`, which outlives this function.
+        let descriptor = unsafe { BorrowedFd::borrow_raw(self.socket.as_raw_fd()) };
+        setsockopt(&descriptor, sockopt::RcvBufForce, &room)?;
+        self.room = room;
+        Ok(())
     }
 
     /// The ports from which one of the private paths' tables was changed.
     ///
     /// An error means that changes may have been missed.
-    pub async fn changed_from(&self) -> io::Result<Vec<u32>> {
-        let (datagram, _) = self.0.recv_from_full().await?;
+    pub async fn changed_from(&mut self) -> io::Result<Vec<u32>> {
+        let received = self.socket.recv_from_full().await;
+        if let Err(error) = &received
+            && error.raw_os_error() == Some(libc::ENOBUFS)
+        {
+            self.make_more_room()?;
+        }
+        let (datagram, _) = received?;
         let tables = [FIREWALL_TABLE, DNS_FIREWALL_TABLE];
         let changes = tables.map(|table| changes_to_table(&datagram, table));
         Ok(changes.concat())
     }
+}
+
+fn more_room(room: usize) -> usize {
+    (2 * room).clamp(Watcher::FIRST_ROOM, Watcher::MOST_ROOM)
 }
 
 /// Finds the messages in a netlink datagram that are about `table`, and who caused them.
@@ -577,6 +611,19 @@ mod tests {
         bytes.extend([0; 4]);
         bytes.extend(attributes);
         bytes
+    }
+
+    #[test]
+    fn there_is_more_room_each_time_until_there_can_not_be_more() {
+        let mut room = more_room(0);
+        assert_eq!(room, Watcher::FIRST_ROOM);
+        while room < Watcher::MOST_ROOM {
+            let more = more_room(room);
+            assert!(more > room);
+            room = more;
+        }
+        assert_eq!(more_room(room), room);
+        assert!(i32::try_from(2 * room).is_ok(), "the kernel doubles it");
     }
 
     #[test]
