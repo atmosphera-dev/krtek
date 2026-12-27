@@ -27,6 +27,7 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.connectioninfo.text
 import net.mullvad.mullvadvpn.lib.model.FeatureIndicator
 import net.mullvad.mullvadvpn.lib.model.HomeTunnelState
 import net.mullvad.mullvadvpn.lib.model.LocalNetworkAccess
+import net.mullvad.mullvadvpn.lib.model.canBeSwitched
 import net.mullvad.mullvadvpn.lib.ui.component.homePauseStatus
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.ExpandableListItem
 import net.mullvad.mullvadvpn.lib.ui.component.listitem.IconListItem
@@ -183,7 +184,11 @@ internal fun MainWireGuardGroup(
             title = title,
             leadingIcon = Icons.Rounded.VpnKey,
             isToggled = tunnel?.enabled == true,
-            isEnabled = tunnel != null && policy.validationError() == null && !state.saving,
+            isEnabled =
+                tunnel != null &&
+                    tunnel.canBeSwitched(state.carrier) &&
+                    policy.validationError() == null &&
+                    !state.saving,
             testTag = "home_tunnel_enabled",
             onCellClicked = { enabled ->
                 if (policy != null && tunnel != null) onSettingChanged(policy, enabled)

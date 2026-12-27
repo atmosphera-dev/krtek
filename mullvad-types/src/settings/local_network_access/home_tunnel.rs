@@ -76,6 +76,15 @@ impl HomeAmnezia {
     }
 }
 
+impl HomeTunnel {
+    /// Whether the tunnel has AmneziaWG settings that cannot be used. Only another import helps.
+    pub fn amnezia_unusable(&self) -> bool {
+        self.amnezia
+            .as_ref()
+            .is_some_and(|amnezia| amnezia.config().is_err())
+    }
+}
+
 impl fmt::Debug for HomeTunnel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("HomeTunnel")
@@ -434,6 +443,7 @@ mod tests {
             profile
         );
         profile.amnezia = Some(amnezia());
+        assert!(!profile.amnezia_unusable());
         let stored = serde_json::to_value(&profile).unwrap();
         assert_eq!(
             serde_json::from_value::<HomeTunnel>(stored).unwrap(),
@@ -475,7 +485,9 @@ mod tests {
                 ..LocalNetworkAccess::default()
             };
             assert_eq!(policy.validate(), Ok(()));
+            assert!(!policy.home_tunnels[0].amnezia_unusable());
             policy.home_tunnels[0].amnezia = Some(refused);
+            assert!(policy.home_tunnels[0].amnezia_unusable());
             let error = policy.validate().unwrap_err();
             assert_eq!(error, PolicyError::InvalidAmnezia.into());
             assert_eq!(policy.validate_local_rules(), Ok(()));

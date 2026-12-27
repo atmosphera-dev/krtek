@@ -28,7 +28,10 @@ use talpid_netstack::buffer_budget::BufferBudget;
 #[cfg(test)]
 use talpid_tunnel::packet_attachment::AttachmentMode;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, PendingCaptureRequest};
-use talpid_tunnel::tun_provider::transport::{ROUTER_IPV4, ROUTER_IPV6};
+use talpid_tunnel::tun_provider::{
+    ConfigurationPurpose,
+    transport::{ROUTER_IPV4, ROUTER_IPV6},
+};
 use talpid_types::{
     capture_network::{SetUpBlock, SetUpChanges},
     relay_flow::{RelayBufferAllocator, RelayBufferReservation},
@@ -1196,6 +1199,19 @@ impl<F: FrontendFactory> Delivery<F> {
     pub fn transport_joined(&self) {
         for request in self.releases.iter().flatten() {
             request.handover_joined();
+        }
+    }
+
+    /// Mullvad's state machine itself asks for a blocking interface or a new one. It does so only
+    /// once its transport has ended, and publishes its next state only once it has an answer. So
+    /// the request must end the wait for that transport, for every configuration still held.
+    pub fn state_machine_request_joins_transport(&self) {
+        if self
+            .broker
+            .pending_request()
+            .is_some_and(|request| request.purpose() != ConfigurationPurpose::Target)
+        {
+            self.transport_joined();
         }
     }
 
