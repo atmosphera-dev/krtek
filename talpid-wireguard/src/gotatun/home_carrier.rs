@@ -35,6 +35,10 @@ use super::to_gotatun_peer;
 
 mod amnezia;
 mod nested;
+#[cfg(any(target_os = "android", test))]
+pub(super) mod patience;
+#[cfg(any(target_os = "android", test))]
+pub(super) mod requests;
 mod wire;
 
 /// Runtime Home settings and secret material, before selecting a network.
@@ -163,6 +167,26 @@ pub(super) fn home_peer(
     peer.keepalive = keepalive.filter(|seconds| *seconds != 0);
     peer.danger_timer_params = timer_params;
     peer
+}
+
+/// Begin anew with a server, at the address where it was last heard. With a keepalive the engine
+/// asks it for a handshake now, without one only when an app sends something.
+#[cfg(any(target_os = "android", test))]
+pub(super) async fn restart_peer(device: &Device<impl DeviceTransports>, mut peer: Peer) -> bool {
+    let restarted = device
+        .write(async |device| {
+            let known = device.peers().await;
+            if let Some(known) = known
+                .into_iter()
+                .find(|known| known.peer.public_key == peer.public_key)
+            {
+                peer.endpoint = known.peer.endpoint.or(peer.endpoint);
+            }
+            device.remove_peer(&peer.public_key).await;
+            device.add_peer(peer)
+        })
+        .await;
+    restarted.unwrap_or(false)
 }
 
 /// Time since the last authenticated handshake with the only peer, the Home peer.

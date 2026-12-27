@@ -387,25 +387,25 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         if target == TargetState::Unsecured && phase == TunnelPhase::Disconnected {
             self.blocking_config = None;
         }
-        let managed_home_dns = self.delivery.supports_managed_home_dns()
-            && policy.home_tunnels.iter().any(|home| home.enabled);
-        let partial = || {
-            let mut routes = routes.iter().map(ToString::to_string).collect::<Vec<_>>();
+        // Also for a tunnel that is off: switching it must not change the interface,
+        // because Android lets packets out while it replaces one.
+        let managed_home_dns =
+            self.delivery.supports_managed_home_dns() && !policy.home_tunnels.is_empty();
+        let partial = |managed_home_dns: bool| {
             let dns_servers = if policy.split_dns.enabled || managed_home_dns {
                 self.delivery.partial_dns()
             } else {
                 vec![]
             };
-            routes.extend(
-                dns_servers
-                    .iter()
-                    .map(|ip| ipnetwork::IpNetwork::from(*ip).to_string()),
-            );
             // Partial already exposes both fixed interface families. Route coverage
             // for Android's platform lookup is separate from Local permission.
-            if (!dns_servers.is_empty() || managed_home_dns) && self.delivery.partial_lockdown() {
-                routes = vec!["0.0.0.0/0".into(), "::/0".into()];
-            }
+            let routes = if (!dns_servers.is_empty() || managed_home_dns)
+                && self.delivery.partial_lockdown()
+            {
+                vec!["0.0.0.0/0".into(), "::/0".into()]
+            } else {
+                partial_routes(&routes, &dns_servers, policy.split_dns.enabled)
+            };
             (!routes.is_empty()).then_some(DeliveryConfig::Partial(
                 talpid_tunnel::tun_provider::PartialConfig {
                     routes,
@@ -421,7 +421,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
         let config = if self.shutting_down {
             None
         } else if target == TargetState::Unsecured && phase == TunnelPhase::Disconnected {
-            partial()
+            partial(managed_home_dns)
         } else if self.broker.snapshot().mode == AttachmentMode::ManagedRequired {
             if let Some(request) = self.broker.pending_request() {
                 let config = DeliveryConfig::Secured {
@@ -456,7 +456,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
             {
                 // No pre-Connect blocking capture. Keep Partial (or no capture)
                 // until target parameters create a managed configuration request.
-                partial()
+                partial(managed_home_dns)
             } else {
                 let mut config = match &self.target_config {
                     Some(target) => talpid_tunnel::tun_provider::transport::router_config(
@@ -504,7 +504,7 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 base = DeliveryConfig::Router(request.config().clone());
             }
             if managed_home_dns {
-                let mut reserved = routes;
+                let mut reserved = home_reservations(policy, &routes);
                 if let Some(router) = base.router_config() {
                     reserved.extend(
                         router
@@ -519,19 +519,6 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                         policy
                             .split_dns
                             .home_resolver
-                            .map(ipnetwork::IpNetwork::from),
-                    );
-                }
-                for home in &policy.home_tunnels {
-                    reserved.extend(
-                        home.addresses
-                            .iter()
-                            .map(|network| ipnetwork::IpNetwork::from(network.ip())),
-                    );
-                    reserved.extend(
-                        home.dns_servers
-                            .iter()
-                            .copied()
                             .map(ipnetwork::IpNetwork::from),
                     );
                 }
@@ -576,6 +563,18 @@ impl<F: FrontendFactory> LocalNetworkRuntime<F> {
                 base
             }
         });
+        // Its ranges and the network can leave no address for Krtek's DNS. A tunnel that is off
+        // does without it then: holding its ranges comes first.
+        let off = !policy.home_tunnels.iter().any(|home| home.enabled);
+        let config = match config {
+            Some(config) if off && config.lacks_dns_address() => {
+                match config.without_managed_home_dns() {
+                    DeliveryConfig::Partial(_) => partial(false),
+                    full => Some(full),
+                }
+            }
+            config => config,
+        };
         self.delivery.state_machine_request_joins_transport();
         let successor = self.broker.pending_request().is_some() && self.delivery.release_ready();
         // While Mullvad is off the interface is Krtek's own, so its loss is too.
@@ -900,6 +899,44 @@ async fn reached(instant: Option<Instant>) {
     }
 }
 
+/// Only Split DNS takes questions to the network's own resolvers. Otherwise they stay reachable:
+/// the resolver is often the router, with a page of its own.
+fn partial_routes(
+    ranges: &[ipnetwork::IpNetwork],
+    resolvers: &[std::net::IpAddr],
+    split_dns: bool,
+) -> Vec<String> {
+    let resolvers = resolvers.iter().filter(|_| split_dns);
+    ranges
+        .iter()
+        .copied()
+        .chain(resolvers.map(|ip| ipnetwork::IpNetwork::from(*ip)))
+        .map(|route| route.to_string())
+        .collect()
+}
+
+/// What the user's own settings keep from being Krtek's DNS address.
+fn home_reservations(
+    policy: &LocalNetworkAccess,
+    routes: &[ipnetwork::IpNetwork],
+) -> Vec<ipnetwork::IpNetwork> {
+    let mut reserved = routes.to_vec();
+    for home in &policy.home_tunnels {
+        reserved.extend(
+            home.addresses
+                .iter()
+                .map(|network| ipnetwork::IpNetwork::from(network.ip())),
+        );
+        reserved.extend(
+            home.dns_servers
+                .iter()
+                .copied()
+                .map(ipnetwork::IpNetwork::from),
+        );
+    }
+    reserved
+}
+
 async fn feed_changed<T: Send + Sync>(receiver: &mut Option<watch::Receiver<T>>) {
     match receiver {
         Some(active) => {
@@ -1120,6 +1157,17 @@ pub(crate) mod tests {
         }
         assert_eq!(target.addresses.len(), 1);
         assert_eq!(target.mtu, 1200);
+    }
+
+    #[test]
+    fn a_resolver_is_captured_only_for_split_dns() {
+        let ranges = ["10.77.30.0/24".parse().unwrap()];
+        let router = ["192.168.1.1".parse().unwrap()];
+        assert_eq!(partial_routes(&ranges, &router, false), ["10.77.30.0/24"]);
+        assert_eq!(
+            partial_routes(&ranges, &router, true),
+            ["10.77.30.0/24", "192.168.1.1/32"]
+        );
     }
 
     #[test]

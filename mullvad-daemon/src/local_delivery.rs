@@ -1027,25 +1027,20 @@ impl DeliveryConfig {
                 )
             }
             Self::ManagedHome { base, reserved } => {
-                use talpid_tunnel::tun_provider::managed_home_dns::ManagedHomeDnsProjection;
-
                 let mut authority = base.authority(broker);
-                let projection = match &**base {
-                    Self::Partial(partial) => {
-                        ManagedHomeDnsProjection::from_partial(partial, reserved)
-                    }
-                    full => ManagedHomeDnsProjection::from_full(
-                        full.router_config().expect("full capture profile"),
-                        reserved,
-                    ),
-                };
-                if let Ok(projection) = projection {
-                    authority.managed_home_alias = Some(projection.alias);
-                    authority.reserved.push(projection.alias.into());
+                if let Some(alias) = managed_home_dns(base, reserved) {
+                    authority.managed_home_alias = Some(alias);
+                    authority.reserved.push(alias.into());
                 }
                 authority
             }
         }
+    }
+
+    /// Whether it asks for Krtek's own DNS address, but nothing is left for one.
+    pub(super) fn lacks_dns_address(&self) -> bool {
+        matches!(self, Self::ManagedHome { base, reserved }
+            if managed_home_dns(base, reserved).is_none())
     }
 
     fn compatible(&self, other: &Self, broker: &AttachmentBroker) -> bool {
@@ -1108,6 +1103,21 @@ impl DeliveryConfig {
             Self::ManagedHome { .. } => unreachable!(),
         })
     }
+}
+
+/// Krtek's own DNS address in this interface, the same that its frontend chooses.
+fn managed_home_dns(base: &DeliveryConfig, reserved: &[ipnetwork::IpNetwork]) -> Option<IpAddr> {
+    use talpid_tunnel::tun_provider::managed_home_dns::ManagedHomeDnsProjection;
+    let projection = match base {
+        DeliveryConfig::Partial(partial) => {
+            ManagedHomeDnsProjection::from_partial(partial, reserved)
+        }
+        full => ManagedHomeDnsProjection::from_full(
+            full.router_config().expect("full capture profile"),
+            reserved,
+        ),
+    };
+    projection.ok().map(|projection| projection.alias)
 }
 
 pub struct Delivery<F: FrontendFactory> {
