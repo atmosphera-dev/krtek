@@ -36,6 +36,17 @@ pub enum Error {
     ResolvconfNotInUse,
 }
 
+/// Of a DNS server on this machine. Such a record comes before those of other interfaces, and
+/// resolvconf then uses no other server.
+pub const LOCAL_RECORD: &str = "lo.mullvad";
+
+fn record_name(interface: &str, servers: &[IpAddr]) -> String {
+    if !servers.is_empty() && servers.iter().all(IpAddr::is_loopback) {
+        return LOCAL_RECORD.to_owned();
+    }
+    format!("{interface}.mullvad")
+}
+
 pub struct Resolvconf {
     record_names: HashSet<String>,
     resolvconf: PathBuf,
@@ -78,7 +89,7 @@ impl Resolvconf {
     }
 
     pub fn set_dns(&mut self, interface: &str, servers: &[IpAddr]) -> Result<()> {
-        let record_name = format!("{interface}.mullvad");
+        let record_name = record_name(interface, servers);
         let mut record_contents = String::new();
 
         for address in servers {
@@ -110,6 +121,12 @@ impl Resolvconf {
         self.record_names.insert(record_name);
 
         Ok(())
+    }
+
+    /// Remove a record that an earlier process has left.
+    pub fn remove_left_record(&mut self, name: String) -> Result<()> {
+        self.record_names.insert(name);
+        self.reset()
     }
 
     pub fn reset(&mut self) -> Result<()> {
@@ -193,5 +210,23 @@ impl Resolvconf {
             }
             Ok(path) => path.starts_with("/var/run/resolvconf"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_server_on_this_machine_gets_the_local_record() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        for servers in [
+            vec![],
+            vec![ip("10.64.0.1")],
+            vec![ip("127.0.10.53"), ip("10.64.0.1")],
+        ] {
+            assert_eq!(record_name("wg0-mullvad", &servers), "wg0-mullvad.mullvad");
+        }
+        assert_eq!(record_name("krtek-dns", &[ip("127.0.10.53")]), LOCAL_RECORD);
     }
 }

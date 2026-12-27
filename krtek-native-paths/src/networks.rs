@@ -1,0 +1,251 @@
+//! The networks a machine is connected to. Names, addresses and hardware addresses stay out of
+//! `Debug`, so that they can't end up in a log.
+
+use ipnetwork::IpNetwork;
+use std::{fmt, net::IpAddr, time::Duration};
+
+/// The kernel's number of an interface. A name can be given to another interface, on another
+/// network. A number is not used again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct InterfaceIndex(pub u32);
+
+/// Every network there is, complete each time.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Networks {
+    /// In the order of their numbers. Tunnels, bridges and links of containers are no networks.
+    pub list: Vec<Network>,
+    /// The one the system sends its own internet traffic over, never a tunnel.
+    pub selected: Option<InterfaceIndex>,
+    /// The guard was needed when they were read. Then a network without a count is one that the
+    /// kernel can't guard. Without this, nobody has asked, and none should be opened yet: it would
+    /// stay unguarded for as long as it is open.
+    pub with_counts: bool,
+    /// DNS servers on this machine that the user has set up and the system asks, such as one that
+    /// encrypts every question. Never Krtek's own.
+    pub own_dns_servers: Vec<IpAddr>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Network {
+    pub interface: InterfaceIndex,
+    pub transport: Transport,
+    /// The machine's own addresses that are ready for use, each with the length of its range.
+    pub addresses: Vec<IpNetwork>,
+    /// Those of the main routing table that lead into this network.
+    pub routes: Vec<Route>,
+    /// `None` on Wi-Fi means that it is not known, or not proved yet, which network this is.
+    pub wifi: Option<WifiConnection>,
+    /// The DNS servers that this network advertises.
+    pub dns_servers: Vec<IpAddr>,
+    /// The Wi-Fi connection of the link below a virtual LAN. Its network is another one than that
+    /// one, but it changes with it.
+    pub wifi_below: Option<WifiConnection>,
+    /// How often the kernel has seen the link lose its carrier. A cable that was unplugged for a
+    /// moment may be in another network now.
+    pub carrier_losses: Option<u32>,
+    /// What the kernel had counted before any of this was read. See [`Confirmed`].
+    pub count: Option<u64>,
+}
+
+/// One connection to a network that was looked at. A permission for the network belongs to it, and
+/// ends with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Confirmed {
+    pub interface: InterfaceIndex,
+    /// The kernel's count of changes, read before anything else about the network. `None`: the
+    /// kernel does not count, so a change may be noticed too late.
+    pub count: Option<u64>,
+    pub connection: Connection,
+}
+
+/// What tells a connection from an earlier one of the same interface.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Connection {
+    pub access_point: Option<MacAddress>,
+    pub since: Option<BootTime>,
+    pub carrier_losses: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transport {
+    Wifi,
+    Cable,
+    /// Such as a mobile modem.
+    Other,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Route {
+    pub destination: IpNetwork,
+    /// `None`: the destination is directly on the network.
+    pub gateway: Option<IpAddr>,
+}
+
+/// One connection to one access point. Present only after the access point has proved that it
+/// knows the password. In a network without a password there is nothing to prove, so there it is
+/// present at once, and anybody can offer a network with that name.
+#[derive(Clone, PartialEq, Eq)]
+pub struct WifiConnection {
+    /// Bytes, not text.
+    pub ssid: Vec<u8>,
+    pub access_point: MacAddress,
+    /// Tells this connection from an earlier one to the same access point. `None` if the driver
+    /// does not say, and then they can't be told apart.
+    pub since: Option<BootTime>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MacAddress(pub [u8; 6]);
+
+/// Time since the machine started, including the time it was suspended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct BootTime(pub Duration);
+
+impl Networks {
+    pub fn get(&self, interface: InterfaceIndex) -> Option<&Network> {
+        self.list
+            .iter()
+            .find(|network| network.interface == interface)
+    }
+
+    pub fn selected(&self) -> Option<&Network> {
+        self.get(self.selected?)
+    }
+}
+
+impl Network {
+    /// The connection to this network, for a permission. `None` while it is not known which network
+    /// it is, and for links that are not a local network, such as a mobile modem.
+    pub fn confirmed(&self) -> Option<Confirmed> {
+        let wifi = self.wifi.as_ref().or(self.wifi_below.as_ref());
+        match self.transport {
+            Transport::Wifi if wifi.is_some() => (),
+            Transport::Cable => (),
+            Transport::Wifi | Transport::Other => return None,
+        }
+        Some(Confirmed {
+            interface: self.interface,
+            count: self.count,
+            connection: Connection {
+                access_point: wifi.map(|wifi| wifi.access_point),
+                since: wifi.and_then(|wifi| wifi.since),
+                carrier_losses: self.carrier_losses,
+            },
+        })
+    }
+}
+
+impl fmt::Debug for Network {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Network")
+            .field("interface", &self.interface)
+            .field("transport", &self.transport)
+            .field("address_count", &self.addresses.len())
+            .field("route_count", &self.routes.len())
+            .field("wifi", &self.wifi)
+            .field("dns_server_count", &self.dns_servers.len())
+            .field("carrier_losses", &self.carrier_losses)
+            .field("count", &self.count)
+            .finish()
+    }
+}
+
+impl fmt::Debug for Route {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Route(redacted)")
+    }
+}
+
+impl fmt::Debug for WifiConnection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WifiConnection(redacted)")
+    }
+}
+
+impl fmt::Debug for MacAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("MacAddress(redacted)")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wifi() -> Network {
+        Network {
+            interface: InterfaceIndex(3),
+            transport: Transport::Wifi,
+            addresses: vec!["192.168.7.100/24".parse().unwrap()],
+            routes: vec![Route {
+                destination: "0.0.0.0/0".parse().unwrap(),
+                gateway: Some("192.168.7.1".parse().unwrap()),
+            }],
+            wifi: Some(WifiConnection {
+                ssid: b"HomeNet".to_vec(),
+                access_point: MacAddress([0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xee]),
+                since: Some(BootTime(Duration::from_secs(60))),
+            }),
+            dns_servers: vec!["192.168.7.53".parse().unwrap()],
+            wifi_below: None,
+            carrier_losses: Some(2),
+            count: Some(9),
+        }
+    }
+
+    #[test]
+    fn only_a_network_that_is_known_can_be_confirmed() {
+        let mut network = wifi();
+        let first = network.confirmed().unwrap();
+        assert_eq!((first.interface, first.count), (InterfaceIndex(3), Some(9)));
+        // The same access point again, a minute later.
+        let since = Some(BootTime(Duration::from_secs(120)));
+        network.wifi.as_mut().unwrap().since = since;
+        assert_ne!(network.confirmed().unwrap(), first);
+
+        network.wifi = None;
+        assert_eq!(network.confirmed(), None);
+        network.transport = Transport::Other;
+        assert_eq!(network.confirmed(), None);
+        network.transport = Transport::Cable;
+        let first = network.confirmed().unwrap();
+        network.carrier_losses = Some(3);
+        assert_ne!(network.confirmed().unwrap(), first);
+
+        // A virtual LAN on top of Wi-Fi, which goes to another access point.
+        network.wifi_below = wifi().wifi;
+        let first = network.confirmed().unwrap();
+        let below = network.wifi_below.as_mut().unwrap();
+        below.access_point = MacAddress([0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xff]);
+        assert_ne!(network.confirmed().unwrap(), first);
+    }
+
+    #[test]
+    fn the_selected_network_is_the_one_with_that_number() {
+        let mut networks = Networks {
+            list: vec![wifi()],
+            ..Networks::default()
+        };
+        assert_eq!(networks.selected(), None);
+        networks.selected = Some(InterfaceIndex(3));
+        assert_eq!(networks.selected(), Some(&wifi()));
+        networks.selected = Some(InterfaceIndex(4));
+        assert_eq!(networks.selected(), None);
+    }
+
+    #[test]
+    fn debug_output_tells_no_names_and_no_addresses() {
+        let network = wifi();
+        let connection = network.wifi.clone().unwrap();
+        let text = format!(
+            "{network:?} {connection:?} {:?} {:?} {:?}",
+            connection.access_point,
+            network.routes,
+            network.confirmed()
+        );
+        // The name as text and as a list of bytes.
+        for secret in ["HomeNet", "72, 111", "192.168", "170", "aa"] {
+            assert!(!text.to_lowercase().contains(&secret.to_lowercase()));
+        }
+    }
+}

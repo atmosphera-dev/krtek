@@ -1,41 +1,55 @@
 //! Krtek's private paths on Linux: the home WireGuard tunnel, and its ranges that never go
-//! anywhere else. Local rules, split DNS and conditions are kept but not carried out yet.
+//! anywhere else, the local networks that Local rules permit, and split DNS over both. The tunnel
+//! pauses and resumes with the network.
 
 use crate::{local_network_common::ConnectContinuation, local_network_inert};
-use krtek_private_paths::{Plan, PrivatePaths, TunnelPhase, Vault};
+use krtek_native_paths::{AppGroup, Networks, watch_networks};
+use krtek_private_paths::{Applied, ImplementationStatus, Plan, PrivatePaths, TunnelPhase, Vault};
 use mullvad_types::{
     settings::local_network_access::{
-        LocalNetworkAccess, home_tunnel::HomeTunnelStatus, status::LocalNetworkStatus,
+        LocalNetworkAccess,
+        home_tunnel::HomeTunnelStatus,
+        status::{ForwardingAvailability, LocalGuard, LocalNetworkStatus, UnprotectedReason},
     },
     states::TargetState,
 };
+use observation::observed;
 use policy::{Policy, cause};
 use std::{future::Pending, io, sync::Arc, time::Duration};
 use system::{LinuxPaths, Shared};
-use talpid_core::{private_paths::Hooks, tunnel_state_machine::TunnelCommand};
+use talpid_core::{
+    private_paths::Hooks, split_tunnel::PidManager, tunnel_state_machine::TunnelCommand,
+};
 use talpid_error::ErrorExt;
 use talpid_routing::RouteManagerHandle;
 use talpid_types::net::wireguard::TunnelParameters;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 #[cfg(test)]
+mod auto_switch_tests;
+#[cfg(test)]
 mod fixtures;
+mod observation;
 mod policy;
+mod split_dns;
 mod system;
 mod system_plan;
-mod unavailable;
-
-pub use unavailable::asks_for_unavailable;
+mod tools;
 
 const REMOVAL_ATTEMPTS: u32 = 5;
 const REMOVAL_PAUSE: Duration = Duration::from_millis(500);
+/// Before the networks are watched again after that has failed.
+const WATCH_PAUSE: Duration = Duration::from_secs(10);
 
 pub struct LocalNetworkRuntime {
-    /// Status of the Local rules, and the bookkeeping of Mullvad's commands.
+    /// The last status of the Local rules, and the bookkeeping of Mullvad's commands.
     local: local_network_inert::LocalNetworkRuntime,
     policy: Arc<Policy>,
     paths: LinuxPaths,
     status_changed: Arc<Notify>,
+    /// Another plan was made because of the network, and has to be applied. Or split DNS or a local
+    /// network has another state, and somebody has to be told.
+    network_changed: Arc<Notify>,
     /// The daemon will be back soon, or the machine is about to stop.
     keeps_blocks: bool,
 }
@@ -60,11 +74,22 @@ impl LocalNetworkRuntime {
         let paths = LinuxPaths::new(policy.plan(), vault)?;
         let status_changed = Arc::<Notify>::default();
         let mut changes = paths.status();
-        let notify = status_changed.clone();
+        let network_changed = Arc::<Notify>::default();
+        let notify = (status_changed.clone(), network_changed.clone());
         // Ends with the paths.
         tokio::spawn(async move {
+            let of_local = |status: &ImplementationStatus| {
+                let ranges = (status.ranges.clone(), status.is_unprotected);
+                (status.dns.clone(), ranges, status.local)
+            };
+            let mut last = of_local(&changes.borrow());
             while changes.changed().await.is_ok() {
-                notify.notify_one();
+                notify.0.notify_one();
+                let latest = of_local(&changes.borrow_and_update());
+                if last != latest {
+                    last = latest;
+                    notify.1.notify_one();
+                }
             }
         });
         Ok(Self {
@@ -72,8 +97,21 @@ impl LocalNetworkRuntime {
             policy,
             paths,
             status_changed,
+            network_changed,
             keeps_blocks: false,
         })
+    }
+
+    /// Follow the networks of this machine from now on. Until then, and if they can't be read, a
+    /// tunnel with conditions waits.
+    pub fn observe_networks(&mut self) {
+        let observer = NetworkObserver {
+            policy: self.policy.clone(),
+            paths: self.paths.shared(),
+            status_changed: self.status_changed.clone(),
+            network_changed: self.network_changed.clone(),
+        };
+        self.paths.end_with_paths(tokio::spawn(observer.run()));
     }
 
     /// Block the private ranges, before anything else of the daemon starts.
@@ -94,6 +132,14 @@ impl LocalNetworkRuntime {
         self.paths.set_route_manager(router);
     }
 
+    /// To be called before the first update.
+    pub fn set_excluded_apps(&self, apps: &PidManager) {
+        let cgroup = apps.excluded_cgroup();
+        let cgroup = cgroup.map(|cgroup| AppGroup::Cgroup(cgroup.inode()));
+        let class = apps.net_cls_classid().map(AppGroup::NetClass);
+        self.paths.set_excluded_apps(cgroup.or(class));
+    }
+
     /// Restrict with every saved change, before any other listener hears of it.
     pub fn observe_settings(&self, settings: &mut crate::settings::SettingsPersister) {
         let policy = self.policy.clone();
@@ -107,8 +153,10 @@ impl LocalNetworkRuntime {
         });
     }
 
-    pub fn notifications(&mut self) -> (Pending<()>, Pending<()>, Pending<()>) {
-        self.local.notifications()
+    /// The first one asks for an `internal_update`.
+    pub fn notifications(&mut self) -> (impl Future<Output = ()>, Pending<()>, Pending<()>) {
+        let (_, owner, broker) = self.local.notifications();
+        (self.network_changed.notified(), owner, broker)
     }
 
     pub fn home_status_notifier(&self) -> Option<Arc<Notify>> {
@@ -134,7 +182,7 @@ impl LocalNetworkRuntime {
         phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
         self.apply(target, phase, true).await;
-        self.local.update(policy, target, phase).await
+        self.publish(policy)
     }
 
     pub async fn internal_update(
@@ -144,16 +192,23 @@ impl LocalNetworkRuntime {
         phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
         self.apply(target, phase, false).await;
-        self.local.internal_update(policy, target, phase).await
+        self.publish(policy)
     }
 
     pub fn owner_changed(
         &mut self,
         policy: &LocalNetworkAccess,
-        target: TargetState,
-        phase: TunnelPhase,
+        _target: TargetState,
+        _phase: TunnelPhase,
     ) -> Option<LocalNetworkStatus> {
-        self.local.owner_changed(policy, target, phase)
+        self.publish(policy)
+    }
+
+    fn publish(&mut self, policy: &LocalNetworkAccess) -> Option<LocalNetworkStatus> {
+        let system = self.paths.shared().current_status();
+        let mut sample = with_delivery(self.policy.local_status(), policy, &system);
+        sample.split_dns = self.paths.split_dns_state();
+        self.local.publish_sample(sample)
     }
 
     async fn apply(&mut self, target: TargetState, phase: TunnelPhase, external: bool) {
@@ -233,5 +288,169 @@ impl LocalNetworkRuntime {
     ) -> io::Result<()> {
         self.local.shutdown_with_transport(joined).await?;
         self.shutdown().await
+    }
+}
+
+/// Adds what the system does with the Local rules. A rule whose network is there is not in use before
+/// something is open.
+fn with_delivery(
+    status: LocalNetworkStatus,
+    policy: &LocalNetworkAccess,
+    system: &ImplementationStatus,
+) -> LocalNetworkStatus {
+    let availability = match &system.ranges {
+        _ if policy.announced_routes().is_empty() => ForwardingAvailability::Off,
+        Applied::Failed(_) => ForwardingAvailability::Failed,
+        _ => ForwardingAvailability::Active,
+    };
+    let is_open = system.local != LocalGuard::Closed;
+    let mut status = match is_open {
+        true => status.with_forwarding(availability),
+        false => status,
+    };
+    status.forwarding = availability;
+    status.local_guard = system.local;
+    let unprotected = system.is_unprotected;
+    status.with_unprotected(unprotected.then_some(UnprotectedReason::Interrupted))
+}
+
+/// Lets the policy decide on every change of the networks.
+struct NetworkObserver {
+    policy: Arc<Policy>,
+    paths: Arc<Shared>,
+    status_changed: Arc<Notify>,
+    network_changed: Arc<Notify>,
+}
+
+impl NetworkObserver {
+    async fn run(self) {
+        let mut is_failing = false;
+        loop {
+            match watch_networks(&self.paths.guard()) {
+                Ok(networks) => {
+                    is_failing = false;
+                    self.follow(networks).await;
+                    log::error!("The networks of this machine are no longer watched");
+                }
+                Err(error) if !is_failing => {
+                    is_failing = true;
+                    let message = "The networks of this machine can't be watched";
+                    log::error!("{}", error.display_chain_with_msg(message));
+                }
+                Err(_) => (),
+            }
+            self.observe(None);
+            tokio::time::sleep(WATCH_PAUSE).await;
+        }
+    }
+
+    /// Until they are no longer watched.
+    async fn follow(&self, mut networks: watch::Receiver<Option<Networks>>) {
+        loop {
+            // A copy, so that the next change can be reported meanwhile.
+            let current = networks.borrow_and_update().clone();
+            self.observe(current.as_ref());
+            if networks.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    fn observe(&self, networks: Option<&Networks>) {
+        let observed = observed(networks);
+        // Without the networks, their DNS servers are not known either.
+        let networks = networks.cloned().unwrap_or_default();
+        let restrict = |plan: &Arc<Plan>| self.paths.restrict_on(plan, &networks);
+        let change = self.policy.observe_networks(observed, restrict);
+        // The new plan has to be applied, and the status of the rules may be another one.
+        self.network_changed.notify_one();
+        if change.restart {
+            // Not which network: its name and addresses stay out of the log.
+            log::info!(
+                "WireGuard {} because of the network",
+                match self.policy.plan().wireguard.spec() {
+                    Some(_) => "starts",
+                    None => "stops",
+                }
+            );
+        }
+        if change.status {
+            self.status_changed.notify_one();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fixtures::{home_policy, local_rule, network, networks};
+    use krtek_native_paths::Transport;
+    use mullvad_types::settings::local_network_access::status::RuleState;
+
+    #[test]
+    fn a_rule_is_in_use_only_while_its_network_is_open() {
+        let mut saved = home_policy(&["192.168.50.0/24"]);
+        saved.rules = vec![local_rule("Printer", "192.168.7.0/24")];
+        let of = |saved: &LocalNetworkAccess, local, ranges| {
+            let policy = Policy::new(saved);
+            let mut cable = network(3, Transport::Cable, "192.168.7.5/24", None);
+            cable.routes[0].destination = "192.168.7.0/24".parse().unwrap();
+            let _ = policy.observe_networks(observed(Some(&networks(&[cable]))), |_| ());
+            let system = ImplementationStatus {
+                ranges,
+                local,
+                ..Default::default()
+            };
+            let status = with_delivery(policy.local_status(), saved, &system);
+            assert_eq!(status.local_guard, local);
+            assert!(status.observer_available && status.observation_sequence == 1);
+            (status.forwarding, status.rules[0].state.clone())
+        };
+        use ForwardingAvailability::{Active, Failed, Off};
+        let (forwarding, _) = of(&saved, LocalGuard::Closed, Applied::Active);
+        assert_eq!(forwarding, Off, "they are turned off");
+        saved.enabled = true;
+        for (local, ranges, forwarding, state) in [
+            (
+                LocalGuard::System,
+                Applied::Active,
+                Active,
+                RuleState::Forwarding,
+            ),
+            (
+                LocalGuard::Closed,
+                Applied::Working,
+                Active,
+                RuleState::ConditionsMet,
+            ),
+            (
+                LocalGuard::Closed,
+                Applied::Failed("on purpose".into()),
+                Failed,
+                RuleState::ConditionsMet,
+            ),
+        ] {
+            assert_eq!(of(&saved, local, ranges), (forwarding, state));
+        }
+    }
+
+    /// WireGuard's ranges need no Local rule to be unprotected, and no tunnel that is on.
+    #[test]
+    fn ranges_that_are_not_blocked_are_reported_whatever_is_on() {
+        let mut saved = home_policy(&["192.168.50.0/24"]);
+        saved.home_tunnels[0].enabled = false;
+        let policy = Policy::new(&saved);
+        let of = |is_unprotected| {
+            let system = ImplementationStatus {
+                ranges: Applied::Failed("on purpose".into()),
+                is_unprotected,
+                ..Default::default()
+            };
+            let status = with_delivery(policy.local_status(), &saved, &system);
+            (status.unprotected, status.forwarding)
+        };
+        assert_eq!(of(false), (None, ForwardingAvailability::Off));
+        let unprotected = Some(UnprotectedReason::Interrupted);
+        assert_eq!(of(true), (unprotected, ForwardingAvailability::Failed));
     }
 }

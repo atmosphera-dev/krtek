@@ -20,6 +20,8 @@ pub struct WireGuardIntent {
     pub has_profile: bool,
     /// The tunnel, if it is on and the policy is valid.
     pub profile: Option<HomeTunnel>,
+    /// The saved tunnel, on or off, has AmneziaWG settings that cannot be used.
+    pub settings_unusable: bool,
     pub observation: NetworkObservation,
     /// The last Local sample was incomplete.
     pub local_witness_pending: bool,
@@ -65,6 +67,14 @@ impl WireGuardIntent {
             self.has_profile = has_profile;
             change.status = true;
         }
+        let settings_unusable = policy
+            .home_tunnels
+            .first()
+            .is_some_and(HomeTunnel::amnezia_unusable);
+        if settings_unusable != self.settings_unusable {
+            self.settings_unusable = settings_unusable;
+            change.status = true;
+        }
         let enabled = enabled_profile(policy);
         let resolver = enabled.and_then(|profile| tunnel_resolver(policy, profile));
         if self.profile.as_ref() != enabled || self.resolver != resolver {
@@ -108,6 +118,26 @@ impl WireGuardIntent {
             self.update_decision(decision)
         } else {
             IntentChange::default()
+        }
+    }
+
+    /// A sample that also says which network is selected, for a system that reports both at once.
+    /// Nothing is decided on a selected network together with the sample before it.
+    pub fn observe_both(
+        &mut self,
+        observation: NetworkObservation,
+        complete: bool,
+    ) -> IntentChange {
+        self.observation.selected_home = observation.selected_home.clone();
+        let networks = self.observe_networks(observation, complete);
+        if complete {
+            return networks;
+        }
+        // Without the Wi-Fi name, the rest of the selected network still counts.
+        let selected = self.update_decision(self.evaluate(&self.observation));
+        IntentChange {
+            restart: networks.restart || selected.restart,
+            status: networks.status || selected.status,
         }
     }
 
@@ -192,7 +222,7 @@ fn enabled_profile(policy: &LocalNetworkAccess) -> Option<&HomeTunnel> {
 }
 
 /// The split DNS server, if listed names may go through this tunnel.
-fn tunnel_resolver(policy: &LocalNetworkAccess, profile: &HomeTunnel) -> Option<IpAddr> {
+pub(crate) fn tunnel_resolver(policy: &LocalNetworkAccess, profile: &HomeTunnel) -> Option<IpAddr> {
     let dns = &policy.split_dns;
     (dns.enabled
         && dns
@@ -209,7 +239,7 @@ mod tests {
     use mullvad_types::settings::local_network_access::{
         SsidIdentity,
         eligibility::{PermissionState, PhysicalNetwork, PhysicalTransport},
-        home_tunnel::{HomeConditions, HomePauseReason},
+        home_tunnel::{HomeAmnezia, HomeConditions, HomePauseReason, HomeTunnelState},
         split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
     };
     use uuid::Uuid;
@@ -330,6 +360,107 @@ mod tests {
         }
     }
 
+    fn with_amnezia(enabled: bool, parameters: &str) -> LocalNetworkAccess {
+        let mut policy = policy(enabled);
+        policy.home_tunnels[0].amnezia = Some(HomeAmnezia {
+            parameters: parameters.into(),
+            header_protection: false,
+        });
+        policy
+    }
+
+    #[test]
+    fn unusable_amnezia_settings_are_reported_for_a_tunnel_that_is_on_or_off() {
+        use HomeTunnelState::*;
+        let (usable, damaged) = ("Jc = 4\nJmin = 40\nJmax = 70\n", "Jc = x4\n");
+        let removed = LocalNetworkAccess::default();
+        let mut intent = WireGuardIntent::default();
+        for (step, policy, change, runs, state) in [
+            (
+                "loaded, on",
+                &with_amnezia(true, damaged),
+                STATUS_ONLY,
+                false,
+                CredentialsUnavailable,
+            ),
+            (
+                "damaged, off",
+                &with_amnezia(false, damaged),
+                NOTHING,
+                false,
+                CredentialsUnavailable,
+            ),
+            ("removed", &removed, STATUS_ONLY, false, Inactive),
+            (
+                "loaded, off",
+                &with_amnezia(false, damaged),
+                STATUS_ONLY,
+                false,
+                CredentialsUnavailable,
+            ),
+            (
+                "usable, off",
+                &with_amnezia(false, usable),
+                STATUS_ONLY,
+                false,
+                Inactive,
+            ),
+            (
+                "damaged while off",
+                &with_amnezia(false, damaged),
+                STATUS_ONLY,
+                false,
+                CredentialsUnavailable,
+            ),
+            (
+                "usable, on",
+                &with_amnezia(true, usable),
+                RESTART,
+                true,
+                Connecting,
+            ),
+            (
+                "damaged while on",
+                &with_amnezia(true, damaged),
+                RESTART,
+                false,
+                CredentialsUnavailable,
+            ),
+            ("plain, on", &policy(true), RESTART, true, Connecting),
+        ] {
+            assert_eq!(intent.commit(policy), change, "{step}");
+            assert_eq!(intent.target().profile.is_some(), runs, "{step}");
+            assert_eq!(
+                intent.sample_status(|| true, || None).0.state,
+                state,
+                "{step}"
+            );
+        }
+    }
+
+    #[test]
+    fn network_changes_do_not_hide_unusable_amnezia_settings() {
+        let mut damaged = pause_at_home();
+        damaged.home_tunnels[0].amnezia = with_amnezia(true, "Jc = x4\n").home_tunnels[0]
+            .amnezia
+            .clone();
+        let mut intent = WireGuardIntent::default();
+        let inputs: [fn(&mut WireGuardIntent) -> IntentChange; 3] = [
+            |intent| intent.observe_selected(wifi()),
+            |intent| intent.observe_networks(sample("home"), true),
+            |intent| intent.observe_networks(sample("cafe"), true),
+        ];
+        let _ = intent.commit(&damaged);
+        for input in inputs {
+            assert_eq!(input(&mut intent), STATUS_ONLY);
+            assert_eq!(
+                intent.sample_status(|| true, || None).0.state,
+                HomeTunnelState::CredentialsUnavailable
+            );
+        }
+        assert!(intent.target().profile.is_none());
+    }
+
     #[test]
     fn an_incomplete_sample_can_pause_the_tunnel_but_not_resume_it() {
         let mut intent = WireGuardIntent::default();
@@ -351,6 +482,75 @@ mod tests {
 
         assert_eq!(intent.observe_networks(sample("cafe"), true), RESTART);
         assert!(intent.target().profile.is_some());
+    }
+
+    /// The Wi-Fi network of [`sample`], selected, with this address.
+    fn both(name: &str, address: &str) -> NetworkObservation {
+        let selected = wifi().map(|network| SelectedNetwork {
+            addresses: vec![address.parse().unwrap()],
+            ..network
+        });
+        NetworkObservation {
+            selected_home: selected,
+            ..sample(name)
+        }
+    }
+
+    #[test]
+    fn a_sample_with_its_selected_network_is_decided_at_once() {
+        let mut intent = WireGuardIntent::default();
+        assert_eq!(intent.commit(&pause_at_home()), RESTART);
+        let elsewhere = "192.0.2.5/24";
+        assert_eq!(intent.observe_both(both("cafe", elsewhere), true), RESTART);
+        assert!(intent.target().profile.is_some());
+
+        // Another handle, as when a second interface takes over. The old one is not in the
+        // sample, and that alone is no reason to replace the carrier.
+        let mut other = both("bar", elsewhere);
+        other.networks[0].handle = 2;
+        other.selected_home.as_mut().unwrap().handle = 2;
+        assert_eq!(intent.observe_both(other, true), STATUS_ONLY);
+
+        assert_eq!(intent.observe_both(both("home", elsewhere), true), RESTART);
+        assert!(intent.target().profile.is_none());
+        assert_eq!(
+            intent.observe_both(NetworkObservation::default(), true),
+            STATUS_ONLY
+        );
+        assert_eq!(intent.decision, HomeConditionDecision::WaitForNetwork);
+    }
+
+    #[test]
+    fn without_the_name_a_pause_stays_and_a_range_still_counts() {
+        let elsewhere = "192.0.2.5/24";
+        let mut intent = WireGuardIntent::default();
+        let _ = intent.commit(&pause_at_home());
+        let _ = intent.observe_both(both("home", elsewhere), true);
+        let unnamed = |address| {
+            let mut sample = both("home", address);
+            sample.networks[0].ssid = None;
+            sample
+        };
+        assert_eq!(intent.observe_both(unnamed(elsewhere), false), STATUS_ONLY);
+        assert!(intent.target().profile.is_none(), "it may still be home");
+        assert_eq!(intent.observe_both(both("cafe", elsewhere), true), RESTART);
+        assert!(intent.target().profile.is_some());
+
+        let mut only_at_work = pause_at_home();
+        only_at_work.home_tunnels[0].conditions = HomeConditions {
+            enabled: true,
+            mode: HomeConditionMode::ConnectOnlyOnMatch,
+            ssids: vec![home_ssid()],
+            cidrs: vec!["10.4.0.0/16".parse().unwrap()],
+        };
+        let _ = intent.commit(&only_at_work);
+        let _ = intent.observe_both(unnamed(elsewhere), false);
+        assert_eq!(
+            intent.decision,
+            HomeConditionDecision::Pause(HomePauseReason::Unknown)
+        );
+        assert_eq!(intent.observe_both(unnamed("10.4.1.2/24"), false), RESTART);
+        assert_eq!(intent.decision, HomeConditionDecision::Allow);
     }
 
     #[test]

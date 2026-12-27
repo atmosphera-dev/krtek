@@ -10,9 +10,11 @@ use talpid_types::net::{
     wireguard::PublicKey,
 };
 
-use crate::wireguard::{self, MAC_LEN};
+use crate::wireguard::{
+    self, COOKIE_REPLY_SIZE, HANDSHAKE_INITIATION_SIZE, HANDSHAKE_RESPONSE_SIZE, MAC_LEN,
+};
 
-use super::framing::{Framing, Kind};
+use super::framing::{Framing, HeaderMask, Kind};
 
 const COOKIE_LIFETIME: Duration = Duration::from_secs(120);
 
@@ -94,32 +96,66 @@ impl Codec {
         self.decode_at(packet, Instant::now())
     }
 
+    /// Header ranges can be wide, so a data packet may look like a handshake or a cookie
+    /// reply. Those are only taken if they authenticate; until then the packet is unchanged.
     fn decode_at(&self, packet: &mut BytesMut, now: Instant) -> bool {
-        let Some(kind) = self.framing.unwrap(packet) else {
-            return false;
-        };
-        match kind {
-            Kind::Initiation | Kind::Response => {
-                if !wireguard::verify_mac1(packet, &self.own_mac1_key) {
-                    return false;
+        let mask = self.framing.header_mask(packet);
+        for kind in Kind::IN_RECEIVE_ORDER {
+            if !self.framing.fits(kind, packet, &mask) {
+                continue;
+            }
+            match kind {
+                Kind::Initiation => {
+                    if self.is_handshake::<HANDSHAKE_INITIATION_SIZE>(kind, packet) {
+                        self.take_handshake(kind, packet, mask);
+                        return true;
+                    }
                 }
-                kind.restore_header(packet);
-                wireguard::write_mac1(packet, &self.own_mac1_key);
-                wireguard::write_mac2(packet, None);
-                true
-            }
-            Kind::Cookie => {
-                self.handshake
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .consume_cookie(packet, &self.peer_cookie_key, now);
-                false
-            }
-            Kind::Data => {
-                kind.restore_header(packet);
-                true
+                Kind::Response => {
+                    if self.is_handshake::<HANDSHAKE_RESPONSE_SIZE>(kind, packet) {
+                        self.take_handshake(kind, packet, mask);
+                        return true;
+                    }
+                }
+                Kind::Cookie => {
+                    if self.take_cookie(packet, now) {
+                        return false;
+                    }
+                }
+                Kind::Data => {
+                    self.take_data(packet, mask);
+                    return true;
+                }
             }
         }
+        false
+    }
+
+    /// Whether a packet that fits `kind` has a `mac1` made with our key.
+    fn is_handshake<const SIZE: usize>(&self, kind: Kind, packet: &[u8]) -> bool {
+        let message: [u8; SIZE] = self.framing.copy_message(kind, packet);
+        wireguard::verify_mac1(&message, &self.own_mac1_key)
+    }
+
+    fn take_handshake(&self, kind: Kind, packet: &mut BytesMut, mask: HeaderMask) {
+        self.framing.unwrap(kind, packet, mask);
+        kind.restore_header(packet);
+        wireguard::write_mac1(packet, &self.own_mac1_key);
+        wireguard::write_mac2(packet, None);
+    }
+
+    /// Keep the cookie if the packet is an authentic reply to the last handshake we sent.
+    fn take_cookie(&self, packet: &[u8], now: Instant) -> bool {
+        let message: [u8; COOKIE_REPLY_SIZE] = self.framing.copy_message(Kind::Cookie, packet);
+        self.handshake
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .consume_cookie(&message, &self.peer_cookie_key, now)
+    }
+
+    fn take_data(&self, packet: &mut BytesMut, mask: HeaderMask) {
+        self.framing.unwrap(Kind::Data, packet, mask);
+        Kind::Data.restore_header(packet);
     }
 }
 
@@ -147,7 +183,9 @@ impl HandshakeState {
             .map(|cookie| &cookie.value)
     }
 
-    fn consume_cookie(&mut self, packet: &[u8], key: &[u8; 32], now: Instant) {
+    /// A handshake is answered by at most one cookie reply. Forgetting the handshake keeps a
+    /// repeated reply from extending the life of its cookie.
+    fn consume_cookie(&mut self, packet: &[u8], key: &[u8; 32], now: Instant) -> bool {
         if let Some(sent) = &self.last_sent
             && sent.index == wireguard::cookie_receiver_index(packet)
             && let Some(value) = wireguard::decrypt_cookie(packet, key, &sent.mac1)
@@ -156,7 +194,10 @@ impl HandshakeState {
                 received_at: now,
                 value,
             });
+            self.last_sent = None;
+            return true;
         }
+        false
     }
 }
 

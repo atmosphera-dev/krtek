@@ -1,9 +1,12 @@
 use crate::{
-    OtherDns, PathInputs, Ranges, WireGuardIntent, WireGuardTarget, needs_policy_observation,
+    OtherDns, PathInputs, Ranges, WireGuardIntent, WireGuardTarget, intent::tunnel_resolver,
+    needs_policy_observation,
 };
 use mullvad_types::settings::local_network_access::{
+    LocalNetworkAccess,
     home_tunnel::{HomeConditionDecision, HomePauseReason, HomeTunnel, HomeTunnelState},
-    split_dns::SuffixMatcher,
+    split_dns::{SplitDnsPathMode, SuffixMatcher, resolve_effective_split_dns_mode},
+    status::LocalGuard,
 };
 use std::{io, net::IpAddr, sync::Arc};
 use tokio::sync::watch;
@@ -21,6 +24,8 @@ pub struct Plan {
     pub excluded_apps_skip: bool,
     /// The policy depends on networks and Wi-Fi names, so somebody has to watch them.
     pub observe: bool,
+    /// There are Local rules that are on, wherever this machine is now.
+    pub has_local_rules: bool,
 }
 
 /// What the WireGuard tunnel should be doing. Its ranges are private in every case but `None`.
@@ -50,8 +55,21 @@ pub struct Dns {
     pub revision: u64,
     /// The names that go over a private path or fail. `None` if there are none.
     pub matcher: Option<Arc<SuffixMatcher>>,
+    /// The server for these names inside the WireGuard tunnel, also while the tunnel does not run.
+    /// It need not be in one of the tunnel's ranges, and is not private by itself.
+    pub tunnel_server: Option<IpAddr>,
+    /// The server for these names on the network that the rule of split DNS permits right now.
+    pub local_server: Option<LocalServer>,
+    /// Which of the two is asked.
+    pub mode: Option<SplitDnsPathMode>,
     /// Who answers all other names.
     pub other: OtherDns,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LocalServer {
+    pub address: IpAddr,
+    pub interface_index: i32,
 }
 
 impl Plan {
@@ -68,12 +86,33 @@ impl Plan {
             dns: Dns {
                 revision: inputs.dns_revision,
                 matcher: inputs.dns_matcher.clone(),
+                tunnel_server: tunnel_server(&inputs.policy),
+                local_server: local_server(inputs),
+                mode: resolve_effective_split_dns_mode(&inputs.policy.split_dns).ok(),
                 other,
             },
             excluded_apps_skip: inputs.policy.skip_local_rules_for_excluded_apps,
             observe: needs_policy_observation(&inputs.policy),
+            has_local_rules: !inputs.policy.announced_routes().is_empty(),
         }
     }
+}
+
+fn tunnel_server(policy: &LocalNetworkAccess) -> Option<IpAddr> {
+    let tunnels = &policy.home_tunnels;
+    policy.split_dns.validate(&policy.rules, tunnels).ok()?;
+    tunnel_resolver(policy, tunnels.first()?)
+}
+
+fn local_server(inputs: &PathInputs) -> Option<LocalServer> {
+    let address = inputs.policy.split_dns.home_resolver?;
+    let lease = inputs.dns_lease(address);
+    lease
+        .filter(|_| inputs.observation_confirmed)
+        .map(|lease| LocalServer {
+            address,
+            interface_index: lease.interface_index,
+        })
 }
 
 impl WireGuard {
@@ -139,9 +178,12 @@ pub struct ImplementationStatus {
     /// Revision of the plan that is in force.
     pub applied: Option<u64>,
     pub ranges: Applied,
+    /// Not even the block of the ranges is in place, so traffic for them can go out directly.
+    pub is_unprotected: bool,
     pub dns: Applied,
     /// `None`: no tunnel is running, or it is being prepared.
     pub wireguard: Option<HomeTunnelState>,
+    pub local: LocalGuard,
 }
 
 impl ImplementationStatus {
@@ -174,7 +216,10 @@ pub trait PrivatePaths: Send {
 mod tests {
     use super::*;
     use crate::fixtures::home_profile;
-    use mullvad_types::settings::local_network_access::{LocalNetworkAccess, home_tunnel};
+    use mullvad_types::settings::local_network_access::{
+        home_tunnel,
+        split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
+    };
 
     fn policy(enabled: bool) -> LocalNetworkAccess {
         LocalNetworkAccess {
@@ -214,7 +259,7 @@ mod tests {
         assert!(paused.spec().is_none() && stopped.spec().is_none());
     }
 
-    /// Nothing observes networks on Linux yet, so such a tunnel must not start.
+    /// Before a network was seen, such a tunnel must not start.
     #[test]
     fn conditions_wait_for_a_network_and_ask_for_observation() {
         let mut policy = policy(true);
@@ -231,6 +276,35 @@ mod tests {
             plan.ranges.coverage(),
             policy.home_tunnels[0].routed_prefixes
         );
+    }
+
+    #[test]
+    fn the_dns_server_in_the_tunnel_is_known_while_the_tunnel_is_off() {
+        for enabled in [true, false] {
+            let mut policy = policy(enabled);
+            let tunnel = &policy.home_tunnels[0];
+            let server: IpAddr = "fd00:1200::53".parse().unwrap();
+            assert!(
+                tunnel
+                    .peer_allowed_ips
+                    .iter()
+                    .any(|range| range.contains(server))
+            );
+            policy.split_dns = SplitDnsPolicy {
+                enabled: true,
+                suffixes: vec!["home.".into()],
+                home_resolver: Some(server),
+                home_tunnel: Some(TunnelDnsAssociation {
+                    profile_id: Some(tunnel.id),
+                }),
+                ..Default::default()
+            };
+            assert_eq!(plan(&policy, |_| ()).dns.tunnel_server, Some(server));
+            policy.split_dns.home_resolver = Some("::".parse().unwrap());
+            assert_eq!(plan(&policy, |_| ()).dns.tunnel_server, None, "not valid");
+            policy.split_dns.enabled = false;
+            assert_eq!(plan(&policy, |_| ()).dns.tunnel_server, None);
+        }
     }
 
     #[test]

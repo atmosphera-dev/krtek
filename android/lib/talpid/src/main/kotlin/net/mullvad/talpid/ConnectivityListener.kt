@@ -11,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -41,16 +40,16 @@ class ConnectivityListener(
     val isConnected
         get() = _isConnected.value
 
-    private val _mutableNetworkState = MutableStateFlow<NetworkState?>(null)
+    private val networkReports = NetworkReports()
     private val resetNetworkState: Channel<Unit> = Channel()
 
     // Used by JNI
     val currentDefaultNetworkState: NetworkState?
-        get() = _mutableNetworkState.value
+        get() = networkReports.current
 
     // Used by JNI
     val currentDnsServers: ArrayList<InetAddress>
-        get() = _mutableNetworkState.value?.dnsServers ?: ArrayList()
+        get() = networkReports.current?.dnsServers ?: ArrayList()
 
     // Used by JNI under the service's capture monitor.
     @Suppress("Unused")
@@ -96,7 +95,7 @@ class ConnectivityListener(
                 )
                 .map { it?.toNetworkState() }
                 .onEach { notifyDefaultNetworkChange(it) }
-                .collect(_mutableNetworkState)
+                .collect { networkReports.report(it) }
         }
 
         _isConnected =
@@ -122,7 +121,14 @@ class ConnectivityListener(
      * know the last known values not to be correct anymore.
      */
     fun invalidateNetworkStateCache() {
-        _mutableNetworkState.value = null
+        networkReports.invalidate()
+    }
+
+    fun networkStateSnapshot(): NetworkReports.Snapshot = networkReports.snapshot()
+
+    /** The VPN did not change after all, so Android may have nothing new to report. */
+    fun restoreNetworkStateCache(before: NetworkReports.Snapshot) {
+        networkReports.restore(before)
     }
 
     private fun LinkProperties.dnsServersWithoutFallback(): List<InetAddress> = dnsServers.filter {

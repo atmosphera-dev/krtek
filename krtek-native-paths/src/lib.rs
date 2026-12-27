@@ -5,11 +5,26 @@
 //! compiles its decisions into a plan. Only this layer differs between desktop systems.
 
 #[cfg(target_os = "linux")]
+mod dns;
+#[cfg(target_os = "linux")]
 mod linux;
 pub mod names;
+mod networks;
 mod plan;
 
 #[cfg(target_os = "linux")]
-pub use linux::{Error, HookError, NativePaths, Result, Status, boot_block, clear};
-pub use plan::{Carrier, MullvadState, Path, PlanError, SystemPlan, Tunnel};
-pub use talpid_types::net::openings::{CarrierOpening, Openings};
+pub use dns::{Asker, DnsPlan, Upstream, Way};
+#[cfg(target_os = "linux")]
+pub use linux::{
+    DnsForwarder, Error, Guard, HookError, LocalGuard, NativePaths, Result, Status, ask,
+    boot_block, clear, interface_for, restore_dns, watch_networks,
+};
+pub use networks::{
+    BootTime, Confirmed, Connection, InterfaceIndex, MacAddress, Network, Networks, Route,
+    Transport, WifiConnection,
+};
+pub use plan::{
+    AppGroup, Carrier, DnsRedirect, ExcludedApps, LocalPath, MullvadState, Path, PlanError,
+    SystemPlan, Tunnel,
+};
+pub use talpid_types::net::openings::{CarrierOpening, LocalOpening, LocalOpenings, Openings};

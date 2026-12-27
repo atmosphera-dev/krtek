@@ -56,8 +56,8 @@ class LocalCaptureNetworkObserverTest {
         LocalCaptureTestPlatform.setSdk(oldSdk)
     }
 
-    private fun newObserver(generation: Long) =
-        LocalCaptureNetworkObserver(connectivity, 9, generation) {
+    private fun newObserver(generation: Long, lossOnly: Boolean = false) =
+        LocalCaptureNetworkObserver(connectivity, 9, generation, lossOnly) {
             registration,
             current,
             observation ->
@@ -249,6 +249,42 @@ class LocalCaptureNetworkObserverTest {
         verify(exactly = 2) {
             connectivity.unregisterNetworkCallback(any<ConnectivityManager.NetworkCallback>())
         }
+    }
+
+    @Test
+    fun `should report a loss without attestation even before Android announced the network`() {
+        val seen = newObserver(12, lossOnly = true)
+        seen.start()
+        callback.captured.onAvailable(network(HANDLE))
+        callback.captured.onCapabilitiesChanged(network(HANDLE), capabilities())
+        callback.captured.onLinkPropertiesChanged(network(HANDLE), links())
+        assertTrue(seen.bind("tun7"))
+        callback.captured.onLost(network(HANDLE))
+        assertTrue(output.last().third.lost)
+        assertEquals(HANDLE, output.last().third.networkHandle)
+
+        output.clear()
+        val unseen = newObserver(13, lossOnly = true)
+        unseen.start()
+        unseen.invalidate()
+        unseen.invalidate()
+        assertEquals(13L, output.single().second)
+        assertTrue(output.single().third.lost)
+        assertEquals(0L, output.single().third.networkHandle)
+    }
+
+    @Test
+    fun `should not call an unusable observer a loss when nothing waits for it`() {
+        every {
+            connectivity.registerNetworkCallback(
+                any<NetworkRequest>(),
+                any<ConnectivityManager.NetworkCallback>(),
+            )
+        } throws SecurityException("denied")
+        val unusable = newObserver(12, lossOnly = true)
+        unusable.start()
+        unusable.invalidate()
+        assertTrue(output.isEmpty())
     }
 
     companion object {

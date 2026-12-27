@@ -33,6 +33,7 @@ fn home_policy() -> LocalNetworkAccess {
         mtu: None,
         dns_servers: vec![],
         secret_ref: uuid::Uuid::from_u128(3),
+        amnezia: None,
     });
     assert!(policy.validate().is_ok());
     policy

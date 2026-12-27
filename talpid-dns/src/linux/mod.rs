@@ -1,8 +1,11 @@
+mod in_use;
 mod interface;
 mod network_manager;
 mod resolvconf;
 mod static_resolv_conf;
 mod systemd_resolved;
+
+pub use in_use::{DnsServersInUse, dns_servers_in_use};
 
 use std::env;
 use std::fmt;
@@ -170,6 +173,17 @@ impl DnsMonitorHolder {
         }
         Ok(())
     }
+}
+
+/// Take `server` out of the system's DNS settings, for when the process that set it was killed.
+/// Changes nothing if it is not there.
+///
+/// systemd-resolved and NetworkManager attach it to a link, and forget it together with that.
+pub fn restore_after(server: IpAddr) -> Result<()> {
+    if in_use::is_in_record(resolvconf::LOCAL_RECORD, server) {
+        Resolvconf::new()?.remove_left_record(resolvconf::LOCAL_RECORD.to_owned())?;
+    }
+    Ok(static_resolv_conf::restore_after(server)?)
 }
 
 /// Returns true if DnsMonitor will use NetworkManager to manage DNS.

@@ -5,6 +5,7 @@
 package net.mullvad.mullvadvpn.lib.grpc
 
 import arrow.core.Either
+import arrow.core.flatMap
 import arrow.core.raise.either
 import arrow.core.raise.ensure
 import arrow.optics.Lens
@@ -965,18 +966,21 @@ class ManagementService(
     suspend fun previewHomeImport(
         source: HomeImportSource,
         recordDraft: (HomeImportDraft) -> Unit,
-    ): Either<HomeImportError, HomeImportPreview> = callHomeImport {
-        val caller = currentCoroutineContext()
-        // Wait cancellably before dispatch. Once sent, record any returned draft before
-        // handing control back to the caller so cancellation cannot lose its ownership.
-        withContext(NonCancellable) {
-            caller.ensureActive()
-            grpc
-                .PreviewHomeImport()
-                .execute(source.toHomeImportRequest())
-                .toHomeImportPreview()
-                .also { recordDraft(it.draft) }
+    ): Either<HomeImportError, HomeImportPreview> {
+        val answer = callHomeImport {
+            val caller = currentCoroutineContext()
+            // Wait cancellably before dispatch. Once sent, record any returned draft before
+            // handing control back to the caller so cancellation cannot lose its ownership.
+            withContext(NonCancellable) {
+                caller.ensureActive()
+                grpc
+                    .PreviewHomeImport()
+                    .execute(source.toHomeImportRequest())
+                    .toHomeImportResult()
+                    .onRight { recordDraft(it.draft) }
+            }
         }
+        return answer.flatMap { it }
     }
 
     suspend fun confirmHomeImport(

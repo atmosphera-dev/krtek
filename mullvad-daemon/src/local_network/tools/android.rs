@@ -1,6 +1,5 @@
-use super::{
-    Kind, ToolRouteInfo, bounded_dns_exchange, classify_ping_route, dns_question,
-    physical::{attach_physical_egress, interface_name, observe_local_network, tunnel_dns_route},
+use super::physical::{
+    attach_physical_egress, interface_name, observe_local_network, tunnel_dns_route,
 };
 use crate::{
     android_dns::AndroidDnsResolver,
@@ -10,17 +9,19 @@ use crate::{
         platform::home_path::{HomeDnsPath, HomeDnsQuery},
         transport::{ExchangeError, Protocol, validate_reply},
     },
+    tools::{
+        PROBE_TIMEOUT, answer, blocked, bounded_dns_exchange, classify_ping_route, dns_question,
+        relay_label, unanswered,
+    },
 };
-use hickory_proto::{
-    op::{DnsResponse, Message},
-    rr::{Name, RData},
-};
+use hickory_proto::{op::Message, rr::Name};
 use krtek_private_paths::tools::{
-    BlockReason, PingLane, QuestionLane, only_rule_name, ordinary_lane, ping_verdict,
+    BlockReason, PingLane, QuestionLane, only_rule_name, ordinary_lane, passes_vpn, ping_verdict,
     question_lane, through_mullvad, wireguard_block_reason, wireguard_range,
 };
 use mullvad_management_interface::types::{
-    DnsCheckAnswer, DnsCheckResponse, dns_check_answer::Outcome,
+    DnsCheckAnswer, DnsCheckResponse, ToolRouteInfo, dns_check_answer::Outcome,
+    tool_route_info::Kind,
 };
 use mullvad_types::{
     settings::local_network_access::{LocalNetworkAccess, eligibility::NetworkObservation},
@@ -28,18 +29,14 @@ use mullvad_types::{
 };
 use std::{
     future::Future,
-    io,
     net::{IpAddr, SocketAddr},
     sync::Arc,
-    time::Duration,
 };
 use talpid_tunnel::{
     android_frontend::{CaptureDisposition, SystemDnsSnapshot},
     packet_attachment::{AttachmentBroker, MullvadCarrierAdmission},
 };
 use talpid_types::relay_flow::{RelayCapture, RelayTargetId};
-
-const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 impl LocalNetworkRuntime {
     pub(crate) fn inspect_ping_route(
@@ -64,12 +61,15 @@ impl LocalNetworkRuntime {
             || {
                 !destination.is_loopback()
                     && physical.as_ref().is_some_and(|snapshot| {
-                        resolver.probe_default_interface(false)
-                            == Some((snapshot.network_handle, snapshot.interface_index as u32))
+                        passes_vpn(
+                            resolver.probe_default_interface(false)
+                                == Some((snapshot.network_handle, snapshot.interface_index as u32)),
+                            || self.active_capture(resolver).is_some(),
+                            applied
+                                .as_ref()
+                                .is_some_and(|config| captures_destination(config, destination)),
+                        )
                     })
-                    && applied
-                        .as_ref()
-                        .is_none_or(|config| !captures_destination(config, destination))
             },
         );
         let mut result = classify_ping_route(verdict.lane);
@@ -91,10 +91,17 @@ impl LocalNetworkRuntime {
     }
 
     fn wireguard_block_reason(&self, policy: &LocalNetworkAccess) -> BlockReason {
-        wireguard_block_reason(
-            policy,
-            &self.home_policy.sample_status(&self.broker).0.state,
-        )
+        wireguard_block_reason(policy, &self.home_policy.state(&self.broker))
+    }
+
+    /// The capture, if its interface is the VPN that Android uses for this app.
+    fn active_capture(&self, resolver: &AndroidDnsResolver) -> Option<RelayCapture> {
+        let capture = self.broker.diagnostic_capture()?;
+        let expected = capture.sink()?.identity().network_handle;
+        let (active, _) = resolver.probe_default_interface(true)?;
+        expected
+            .is_none_or(|expected| expected == active as u64)
+            .then_some(capture)
     }
 
     fn ping_capture_lane(
@@ -107,21 +114,12 @@ impl LocalNetworkRuntime {
         let Some(config) = config.filter(|config| captures_destination(config, destination)) else {
             return PingLane::Unknown;
         };
-        let Some(capture) = self.broker.diagnostic_capture() else {
+        let Some(capture) = self.active_capture(resolver) else {
             return PingLane::Unknown;
         };
         let Some(sink) = capture.sink() else {
             return PingLane::Unknown;
         };
-        let observed = resolver.probe_default_interface(true);
-        if observed.is_none()
-            || sink
-                .identity()
-                .network_handle
-                .is_some_and(|handle| observed.is_none_or(|(active, _)| active as u64 != handle))
-        {
-            return PingLane::Unknown;
-        }
         let sources = sink.identity().sources;
         let source = if destination.is_ipv4() {
             sources.ipv4.map(IpAddr::from)
@@ -359,15 +357,7 @@ impl DnsCheck {
     }
 
     fn blocked(&self, ipv6: bool, reason: BlockReason) -> DnsCheckAnswer {
-        let mut route = classify_ping_route(PingLane::Blocked(reason));
-        route.suffix = self.suffix.clone();
-        DnsCheckAnswer {
-            ipv6,
-            outcome: Outcome::Blocked as i32,
-            response_code: (reason == BlockReason::SplitDnsUnavailable).then_some(2),
-            route: Some(route),
-            ..Default::default()
-        }
+        blocked(ipv6, reason, self.suffix.clone())
     }
 }
 
@@ -395,14 +385,6 @@ fn current_ordinary_lane(
 ) -> QuestionLane {
     ordinary_lane(target, TunnelPhase::from(state), || {
         resolver.probe_platform().weather_lockdown().ok().flatten()
-    })
-}
-
-fn relay_label(state: &TunnelState) -> Option<String> {
-    let location = state.get_location()?;
-    Some(match &location.city {
-        Some(city) => format!("{city}, {}", location.country),
-        None => location.country.clone(),
     })
 }
 
@@ -447,53 +429,4 @@ fn prepare_mullvad(
         .ok_or(ExchangeError::Closed)?;
     let wire = request.to_vec().map_err(|_| ExchangeError::Malformed)?;
     Ok((SocketAddr::new(peer, 53), wire))
-}
-
-fn unanswered(ipv6: bool, outcome: Outcome) -> DnsCheckAnswer {
-    DnsCheckAnswer {
-        ipv6,
-        outcome: outcome as i32,
-        route: Some(ToolRouteInfo::default()),
-        ..Default::default()
-    }
-}
-
-fn answer(
-    ipv6: bool,
-    route: ToolRouteInfo,
-    peer: SocketAddr,
-    elapsed: Duration,
-    result: Result<DnsResponse, ExchangeError>,
-) -> DnsCheckAnswer {
-    let (outcome, response_code, addresses) = match result {
-        Ok(reply) => {
-            let addresses = reply
-                .answers
-                .iter()
-                .filter_map(|record| match &record.data {
-                    RData::A(ip) if !ipv6 => Some(ip.0.to_string()),
-                    RData::AAAA(ip) if ipv6 => Some(ip.0.to_string()),
-                    _ => None,
-                })
-                .collect();
-            (
-                Outcome::Response,
-                Some(u32::from(u16::from(reply.metadata.response_code))),
-                addresses,
-            )
-        }
-        Err(ExchangeError::Io(error)) if error.kind() == io::ErrorKind::TimedOut => {
-            (Outcome::Timeout, None, vec![])
-        }
-        Err(_) => return unanswered(ipv6, Outcome::Unavailable),
-    };
-    DnsCheckAnswer {
-        ipv6,
-        outcome: outcome as i32,
-        response_code,
-        addresses,
-        latency_ms: elapsed.as_millis().try_into().unwrap_or(u64::MAX),
-        server: Some(peer.ip().to_string()),
-        route: Some(route),
-    }
 }

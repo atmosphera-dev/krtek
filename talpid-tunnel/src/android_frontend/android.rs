@@ -5,7 +5,9 @@ use crate::tun_provider::{
     local_network::{FrontendHandoverConfig, LocalNetworkPlatform},
 };
 use std::{io, sync::Arc};
-use talpid_types::capture_network::{CaptureExpectation, CaptureNetworkFeed, CapturePrefix};
+use talpid_types::capture_network::{
+    CaptureExpectation, CaptureNetworkFeed, CapturePrefix, SetUpBlock,
+};
 
 impl FrontendPlatform for LocalNetworkPlatform {
     fn supports_managed_home_dns(&self) -> bool {
@@ -53,6 +55,19 @@ impl FrontendPlatform for LocalNetworkPlatform {
 
     fn capture_feed(&self) -> Arc<CaptureNetworkFeed> {
         self.capture_network()
+    }
+
+    fn set_ranges_waiting(&self, waiting: bool) {
+        if let Err(error) = self.report_ranges_waiting(waiting) {
+            log::warn!("Android may stop the app while ranges are waiting: {error}");
+        }
+    }
+
+    fn set_up_block(&self) -> Option<SetUpBlock> {
+        self.capture_set_up_block().unwrap_or_else(|error| {
+            log::warn!("Cannot tell what blocks the interface: {error}");
+            None
+        })
     }
 
     fn handover(
@@ -114,6 +129,12 @@ impl FrontendPlatform for LocalNetworkPlatform {
     fn bind(&self, generation: i64, interface: &str) -> io::Result<bool> {
         self.bind_frontend(generation, interface)
             .map_err(io::Error::other)
+    }
+
+    fn watch_loss(&self, generation: i64, interface: &str) {
+        if let Err(error) = self.bind_frontend(generation, interface) {
+            log::warn!("Loss of interface {interface} cannot be observed: {error}");
+        }
     }
 
     fn closed(&self, generation: i64) -> io::Result<()> {

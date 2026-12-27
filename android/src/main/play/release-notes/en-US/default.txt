@@ -1,6 +1,5 @@
-- New dark design: Control Mullvad and WireGuard separately, with the mole showing your status.
-- WireGuard: Connect directly or through Mullvad, import via QR, file or paste, and auto-switch by Wi-Fi or IP range.
-- Local network sharing: Share local networks per Wi-Fi and control excluded apps.
-- Split DNS: Resolve chosen domains via home Wi-Fi or WireGuard.
-- Icons and disguises: Pick helmet colors or Weather, Notes and Quote screens.
-- Network tools: Built-in Ping and DNS check.
+- Important fix: WireGuard and local ranges stay protected when Android turns the VPN off. If not, the app warns you.
+- App icons: Each icon and disguise has its own start screen, and the icon never goes missing.
+- Notes and quotes: Unsaved notes survive an icon change, and Previous and Next work from day one.
+- Wi-Fi names: The app asks for location when a feature needs it, and warns while it is missing.
+- WireGuard: See in green when it is paused, and why.

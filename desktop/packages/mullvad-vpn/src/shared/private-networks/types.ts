@@ -133,12 +133,25 @@ export type LocalRuleState =
   | { type: 'forwarding' }
   | { type: 'inactive'; reason: LocalRuleInactiveReason };
 
+/** Why ranges that should be held are not. Computers only have the first one. */
+export type UnprotectedReason = 'interrupted' | 'other-vpn' | 'vpn-permission-missing';
+
+export type SplitDnsState = 'off' | 'changing' | 'active' | 'port-in-use' | 'failed';
+
+/** What closes the local networks when this computer moves to another one. */
+export type LocalGuard = 'closed' | 'system' | 'best-effort' | 'several-cables';
+
 export interface LocalNetworkStatus {
   revision: number;
   observerAvailable: boolean;
   forwarding: LocalForwarding;
   connectedWifi: ConnectedWifi;
   rules: Array<{ id: string; state: LocalRuleState }>;
+  /** Concerns the ranges of the WireGuard tunnel too, also while it is off. */
+  unprotected?: UnprotectedReason;
+  /** Missing if the daemon does not report it, as the next one. */
+  splitDns?: SplitDnsState;
+  localGuard?: LocalGuard;
 }
 
 /** `unknown` until the daemon has answered. */
@@ -209,6 +222,15 @@ export interface ImportConfirmation {
 export type ImportError =
   | 'invalid-input'
   | 'input-too-large'
+  | 'link-damaged'
+  | 'link-too-new'
+  | 'subscription-link'
+  | 'admin-link'
+  | 'unsupported-protocol'
+  | 'several-connections'
+  | 'no-client-configuration'
+  /** `name` is a fixed name of the daemon, never something from the configuration. */
+  | { type: 'invalid-setting'; name: string }
   | 'file-unreadable'
   | 'preview-expired'
   | 'policy-changed'

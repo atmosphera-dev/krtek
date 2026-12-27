@@ -151,6 +151,23 @@ pub extern "system" fn Java_net_mullvad_talpid_LocalCaptureNetworkBridge_lockdow
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_net_mullvad_talpid_LocalCaptureNetworkBridge_setUpChanged(
+    _: JNIEnv<'_>,
+    _: JClass<'_>,
+    registration: jlong,
+    explained: jnix::jni::sys::jboolean,
+) {
+    if let Some(feed) = ACTIVE
+        .lock()
+        .expect("capture registration")
+        .as_ref()
+        .and_then(Weak::upgrade)
+    {
+        feed.publish_set_up_change(registration, explained != 0);
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_net_mullvad_talpid_LocalCaptureNetworkBridge_homeNetworkChanged(
     env: JNIEnv<'_>,
     _: JClass<'_>,

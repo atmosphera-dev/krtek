@@ -63,7 +63,7 @@ impl Requests {
 }
 
 /// `packet` as the engine makes it, before AmneziaWG changes how it looks.
-fn is_request(packet: &[u8]) -> bool {
+pub(super) fn is_request(packet: &[u8]) -> bool {
     packet.len() == REQUEST_SIZE && packet.starts_with(&REQUEST_TYPE)
 }
 

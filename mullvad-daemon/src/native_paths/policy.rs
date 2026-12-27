@@ -1,11 +1,14 @@
 //! Turns settings and Mullvad's state into plans. No system code.
 
+use super::observation::Observed;
 use krtek_private_paths::{
-    Cause, ImplementationStatus, OtherDns, PathInputs, Plan, TunnelPhase, WireGuardIntent,
-    other_dns,
+    Cause, ImplementationStatus, IntentChange, OtherDns, PathInputs, Plan, TunnelPhase,
+    WireGuardIntent, other_dns,
 };
 use mullvad_types::{
-    settings::local_network_access::{LocalNetworkAccess, home_tunnel::HomeTunnelStatus},
+    settings::local_network_access::{
+        LocalNetworkAccess, home_tunnel::HomeTunnelStatus, status::LocalNetworkStatus,
+    },
     states::TargetState,
 };
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,16 +22,22 @@ struct State {
     intent: WireGuardIntent,
     other_dns: OtherDns,
     plan: Arc<Plan>,
+    /// How often the networks were looked at.
+    samples: i64,
 }
 
 impl State {
     fn new_plan(&mut self) {
-        self.plan = Arc::new(Plan::new(
+        self.plan = Arc::new(self.next_plan());
+    }
+
+    fn next_plan(&self) -> Plan {
+        Plan::new(
             self.plan.revision + 1,
             &self.inputs,
             &self.intent,
             self.other_dns,
-        ));
+        )
     }
 }
 
@@ -45,6 +54,7 @@ impl Policy {
             intent,
             other_dns,
             plan,
+            samples: 0,
         }))
     }
 
@@ -75,6 +85,44 @@ impl Policy {
         if state.other_dns != other_dns {
             state.other_dns = other_dns;
             state.new_plan();
+        }
+    }
+
+    /// Other networks, or something new about them. A tunnel that has to pause is stopped, and a
+    /// local network that is no longer permitted is closed, before this returns. After that the plan
+    /// has to be applied.
+    ///
+    /// `restrict` gets every new plan, so that whoever carries it out can keep the networks that it
+    /// was made from.
+    pub fn observe_networks(
+        &self,
+        Observed {
+            mut observation,
+            is_known,
+            is_complete,
+        }: Observed,
+        restrict: impl FnOnce(&Arc<Plan>),
+    ) -> IntentChange {
+        let mut state = self.lock();
+        state.samples += 1;
+        observation.sequence = state.samples;
+        let known = is_known.then(|| observation.clone());
+        state.inputs.observe(known, is_complete);
+        let change = state.intent.observe_both(observation, is_complete);
+        state.new_plan();
+        restrict(&state.plan);
+        change
+    }
+
+    /// What is known about the Local rules and their networks. Not whether anything is open.
+    pub fn local_status(&self) -> LocalNetworkStatus {
+        let state = self.lock();
+        let inputs = &state.inputs;
+        let status =
+            LocalNetworkStatus::from_observation(&inputs.policy, inputs.observation.as_ref());
+        LocalNetworkStatus {
+            rules: state.plan.ranges.local_rules(),
+            ..status
         }
     }
 
@@ -207,7 +255,7 @@ mod tests {
         status.ranges = Applied::Failed("on purpose".into());
         assert_eq!(state(&policy, &status), HomeTunnelState::CarrierFailed);
 
-        // Nothing observes networks on Linux yet.
+        // No network was seen yet.
         saved.home_tunnels[0].conditions = HomeConditions {
             enabled: true,
             cidrs: vec!["192.168.8.0/24".parse().unwrap()],

@@ -1,17 +1,29 @@
 //! Linux: an own nftables table, an own routing table, and routing rules ahead of Mullvad's.
 
+mod dns;
 mod firewall;
+mod guard;
+mod local_table;
+mod lookup;
 mod neighbours;
+mod netlink;
+mod networks;
 mod nft;
 mod permissions;
+mod reverse_path;
 mod routing;
+mod wifi;
 mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
+pub use dns::{DnsForwarder, ask, restore_dns};
 use firewall::Firewall;
 use futures::FutureExt;
+pub use guard::Guard;
 use ipnetwork::IpNetwork;
+pub use lookup::interface_for;
 use netlink_packet_route::rule::RuleMessage;
+pub use networks::watch_networks;
 use permissions::Permissions;
 use routing::Routing;
 use std::{io, sync::Arc};
@@ -30,6 +42,10 @@ pub enum Error {
     Superseded,
     #[error("Failed to change the firewall table of the private paths")]
     Firewall(#[source] io::Error),
+    #[error("Failed to change the firewall table for local networks")]
+    LocalFirewall(#[source] io::Error),
+    #[error("Failed to change what the kernel guards")]
+    Guard(#[source] io::Error),
     #[error("Failed to drop the packets that wait for a hardware address")]
     WaitingPackets(#[source] io::Error),
     #[error("Failed to change what Mullvad's firewall lets through")]
@@ -42,6 +58,12 @@ pub enum Error {
     Setting(#[source] io::Error),
     #[error("Failed to watch the system's network")]
     Watch(#[source] io::Error),
+    #[error("Failed to create the link of the DNS forwarder")]
+    DnsLink(#[source] io::Error),
+    #[error("The DNS forwarder can't listen on its addresses")]
+    DnsServer(#[source] io::Error),
+    #[error("Failed to restore the system's DNS servers")]
+    SystemDns(#[source] talpid_dns::Error),
     #[error("The private paths have stopped")]
     Stopped,
 }
@@ -55,24 +77,48 @@ pub enum Status {
     Unknown,
     /// There are no private paths, and nothing of them is on the system.
     Off,
-    /// Everything is in place. `tunnel_ready`: the tunnel's interface is up with its addresses,
-    /// and the routes lead into it. It says nothing about whether the server answers.
-    Applied { revision: u64, tunnel_ready: bool },
+    /// Everything is in place.
+    Applied {
+        revision: u64,
+        /// The tunnel's interface is up with its addresses, and the routes lead into it. It says
+        /// nothing about whether the server answers.
+        tunnel_ready: bool,
+        local: LocalGuard,
+    },
     /// Not, or not completely. It is changing, somebody else changed it, or `reason` says what
     /// went wrong. It is tried again until it works. A plan that can't be carried out keeps this
     /// status, with its ranges blocked.
     NotApplied {
         revision: u64,
         reason: Option<String>,
+        /// Whether the firewall blocks every private range all the same. If not, traffic for them
+        /// can go out directly. Known only after an attempt: until then it is the last answer.
+        ranges_held: bool,
     },
+}
+
+/// What closes the local networks that are open when a connection ends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LocalGuard {
+    /// The plan has none.
+    #[default]
+    Closed,
+    /// The kernel does, before a packet can get into the next network.
+    Kernel,
+    /// Krtek does, once it has noticed. Packets can get into the next network before that.
+    BestEffort,
+    /// At least one connection of the plan has ended, and is closed. A plan with the new one opens
+    /// it again.
+    Ended,
 }
 
 /// The private paths of this system. There can be only one.
 ///
-/// Dropping it leaves everything in place, like a crash: the private ranges stay blocked. Only
-/// [`NativePaths::clear`] removes it.
+/// Dropping it closes the local networks and leaves everything else in place, like a crash: the
+/// private ranges stay blocked. Only [`NativePaths::clear`] removes it.
 pub struct NativePaths {
     firewall: Arc<Firewall>,
+    guard: Guard,
     commands: mpsc::UnboundedSender<Command>,
     status: watch::Receiver<Status>,
 }
@@ -97,12 +143,15 @@ impl NativePaths {
     {
         let set_first_rules = move |rules| set_first_rules(rules).boxed();
         let (status_tx, status) = watch::channel(Status::Unknown);
-        let firewall = Arc::new(Firewall::new(Box::new(set_openings), status_tx));
+        let guard = Guard::default();
+        let firewall = Firewall::new(Box::new(set_openings), guard.clone(), status_tx);
+        let firewall = Arc::new(firewall);
         let (commands, command_rx) = mpsc::unbounded_channel();
         let worker = Worker::new(firewall.clone(), Box::new(set_first_rules), command_rx)?;
         tokio::spawn(worker.run());
         Ok(NativePaths {
             firewall,
+            guard,
             commands,
             status,
         })
@@ -131,7 +180,8 @@ impl NativePaths {
         let (done, result) = oneshot::channel();
         self.firewall
             .decide_to_apply(plan.revision, |decision| {
-                self.commands.send(Command::Apply(plan, decision, done))
+                self.commands
+                    .send(Command::Apply(Box::new(plan), decision, done))
             })
             .map_err(|_| Error::Stopped)?;
         result.await.map_err(|_| Error::Stopped)?
@@ -145,6 +195,11 @@ impl NativePaths {
             .decide_to_remove(|decision| self.commands.send(Command::Clear(decision, done)))
             .map_err(|_| Error::Stopped)?;
         result.await.map_err(|_| Error::Stopped)?
+    }
+
+    /// For [`watch_networks`], which has to see the networks with the kernel's counts.
+    pub fn guard(&self) -> Guard {
+        self.guard.clone()
     }
 
     pub fn status(&self) -> watch::Receiver<Status> {
@@ -161,7 +216,7 @@ pub fn boot_block(ranges: &[IpNetwork]) -> Result<()> {
     }
     let ranges: Vec<_> = ranges.iter().copied().map(canonical).collect();
     let rules = Permissions::block(&ranges).rules();
-    nft::replace_table(&rules)
+    nft::replace_table(&rules, &[])
         .map(drop)
         .map_err(Error::Firewall)
 }
@@ -173,6 +228,9 @@ pub async fn clear() -> Result<()> {
     let (connection, handle, _) = rtnetlink::new_connection().map_err(Error::Watch)?;
     let connection = tokio::spawn(connection);
     let result = clear_system(&Routing::new(handle), || {
+        if let Err(error) = reverse_path::answer_arp(&[]) {
+            log::warn!("The firewall table for hardware addresses was not removed: {error}");
+        }
         nft::delete_table().map(drop).map_err(Error::Firewall)
     })
     .await;

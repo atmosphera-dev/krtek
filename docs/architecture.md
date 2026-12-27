@@ -87,16 +87,28 @@ old one is stopped and joined first.
 On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
 only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
 
+An AmneziaWG tunnel is imported, saved and checked on Linux as [on Android](#home-tunnel-settings),
+and the engine carries out its settings, directly and through Mullvad. `into_runtime` is the only
+way from a saved tunnel to an engine. It fails if the settings can't be read or don't belong to the
+keys, and then no engine starts.
+
 #### The system layer on Linux
 
 The `krtek-native-paths` crate brings the system to one `SystemPlan`: every
 private range with its path, the WireGuard tunnel, and Mullvad's state. It knows
 no settings and starts no tunnel. Names and numbers are in its `names.rs`.
 
-- **Two blocks, each enough alone.** Its own nftables table (`krtek-private`)
+- **The firewall table holds the ranges.** Its own nftables table (`krtek-private`)
   refuses private ranges in the output and forward hooks, and again in
-  postrouting, where a packet's real interface and source are known. Its own
-  routing table has an unreachable route under every range.
+  postrouting, where a packet's real interface and source are known.
+- **Unreachable routes are a second line, not a second block.** The crate's own routing
+  table has one under every range. While the firewall table is missing they stop ordinary
+  programs, but not one that has bound its socket to an interface. For such a socket, IPv4
+  takes a destination without a usable route as being directly on the link
+  (`ip_route_output_key_hash_rcu`). IPv6 only accepts routes of that interface, so it skips
+  the unreachable one, which belongs to `lo`, and goes on to the main table
+  (`rt6_score_route`). Seen in the source of Linux 6.12 and 6.18, and in the test
+  `routes_do_not_stop_a_socket_that_is_bound_to_an_interface`.
 - **Permissions are exact.** Into the tunnel go only private ranges, only from
   the addresses the server gave out. Outer packets carry a mark of their own and
   go only to the server, directly or through Mullvad, as the plan says.
@@ -113,7 +125,109 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   hands them to the route manager (`set_first_rules`), which keeps them there
   when Mullvad connects. The crate also notices when its rules, routes or table
   are changed by others, says so in its status, and puts them back.
+- **Excluded apps skip all of it**, if the user wants that and always while Mullvad is
+  on, as on Android. They are known by the marks that Mullvad gives them, and while
+  Mullvad is off the crate gives them the same ones. Their packets take the main routing
+  table, get the source address that belongs to it, and never enter the tunnel.
 - **A crash leaves the blocks.** Only `clear` removes them.
+- **When another program removes or changes the table**, for example with
+  `nft flush ruleset`, the kernel's message about it wakes the worker (`Watcher` in
+  `nft.rs`). It writes the whole table again at once, or 100 ms after its last repair if two
+  programs keep undoing each other. If the kernel had to drop messages, the worker is told
+  that too, and writes the table as well. Until it is back, only the routes stand in the way.
+  Meanwhile `Status` is `NotApplied` without a reason, and the log has a warning. The app and
+  the command line don't call this "not protected": they do so once writing it has failed.
+  Then it is tried again every second.
+- **"Not protected"** is what the status says when the system refuses the firewall table, so that
+  ranges are not blocked (`ranges_held` in `Status`, `unprotected` in `LocalNetworkStatus`). The
+  routes don't count. A change that fails leaves the old table in place. So the ranges in it
+  count as held, until somebody else has changed it.
+
+#### Local rules on Linux
+
+`Path::Local` sends a range directly into the network that the machine is on. It
+belongs to one connection (`Confirmed`), not to an interface or its name: the
+access point and time of association, or for a cable how often it lost its
+carrier, and the kernel's own count of such changes.
+
+- **The kernel closes it.** Small programs (`linux/guard`) count every step
+  towards another connection, on Wi-Fi before anything is sent to the new access
+  point. A gate on the interface stops packets for local ranges unless the count
+  is the approved one. The count is read first, then the network is looked at. So
+  a change that nobody has noticed is closed too.
+- **No compiler and no loader library.** The programs are written as instructions
+  in `program.rs`. `bpf.rs` loads them, and `btf.rs` finds functions and fields in
+  the running kernel. `aya` can't attach to a module, and `libbpf` needs a C
+  compiler for BPF. They are only loaded while `Guard::set_needed` says so.
+- **Only known devices.** The gate remembers which hardware addresses were told
+  since the last change, and lets packets through to those.
+- **"Best effort"** is what `LocalGuard` says when the kernel can't count: before
+  Linux 6.6 (no gate either), without type information, with other names in its
+  Wi-Fi code, or for a bond or a bridge with several cables. The status and
+  `krtek local-network list` say it with the reason. Krtek then closes when it notices a change. Cards that
+  change access points in their firmware tell the kernel afterwards, which nobody
+  can guard.
+- **A crash closes them.** The permission is a mark that a table of its own
+  (`krtek-private-local`) sets, and the kernel removes that table with the process,
+  before it removes the guard (see `Socket` in `local_table.rs`).
+- **DNS stays Mullvad's.** Its firewall opens a local range for everything but
+  port 53. Only the DNS forwarder's mark may ask a server there.
+- **Decision and connection come from one look.** The daemon hands on each new plan
+  together with the networks that it was made from, under the lock of the policy. So a
+  range is only opened for the connection whose name and routes were looked at, and only
+  from a look that asked the kernel for its counts (`Networks::with_counts`).
+- **The state of a rule** follows from the decision for its own addresses
+  (`Ranges::local_rules`), since a computer is often on several networks. It is in use
+  only while something is open.
+- **Excluded apps** that skip private paths pass the gate, too.
+
+A network can also have a range that is private and not permitted there. Its
+devices stay blocked, but it still carries the internet: `reverse_path.rs` lets
+the router's own messages in when the kernel checks the way back (`rp_filter`).
+
+#### Split DNS on Linux
+
+`DnsForwarder` in the same crate is a DNS server on this machine. Its `DnsPlan`
+says who answers listed names and who answers all others. What it does with a
+message is the code that Android uses (`krtek-dns`, and the verdicts in
+`krtek-private-paths`).
+
+- **A name has one way or fails.** Each query is sent from a socket that is bound
+  to the interface of its way: the WireGuard tunnel, a local network, Mullvad's
+  tunnel, or the plain network. Nothing is tried elsewhere.
+- **The tunnel state machine owns system DNS**, as in upstream. `set_forwarder` in
+  `talpid_core::private_paths` makes the forwarder the system's server in every
+  state, and Mullvad's firewall then lets only Krtek's marks ask Mullvad's DNS
+  servers. Without a forwarder, calls and rules are upstream's.
+- **Apps that ask a server directly** are redirected when that server is one that
+  a network or Mullvad hands out (`DnsRedirect` in the `SystemPlan`). What still
+  points at it from before is refused. Containers are redirected too, others on
+  the network are not. A public server is left alone while Mullvad is off.
+- **The redirection has a table of its own** (`krtek-private-dns`), so that it can
+  go while the blocks stay. It leads to a port of its own too, so it also works while
+  another program has port 53 on every address. System DNS is then left alone, and what
+  that program asks is redirected.
+- **Queries for listed names stay in the WireGuard tunnel by their mark.** Only this mark
+  has a route to their server through the tunnel, and the firewall lets nothing with it go
+  anywhere else. The server's address is not private: other programs reach it as usual,
+  unless it is in a private range.
+- **A DNS server that the user runs on this machine** goes on answering other names. Apps
+  that ask it get the forwarder.
+- **On a network whose DNS server is in a private range** the forwarder also runs without
+  split DNS. Home and a cafe can have the same range. Apps can't reach the cafe's router
+  then, and get no opening for it. The forwarder asks it for them, with no listed names.
+- **After a crash** the kernel removes the forwarder's link, and the service runs
+  `krtek-daemon --restore-dns`, which removes the redirection and gives the system
+  its own DNS servers back.
+
+Listed names over Local need the rule that split DNS names, and the same way in the system.
+With "local at home, WireGuard when away", only a rule that does not permit it here moves on
+to WireGuard. While the local network is still being opened, the names fail.
+
+In the daemon, `native_paths::split_dns` decides whom the forwarder asks, and
+`native_paths::system::forwarder` turns split DNS on and off: first the forwarder and the
+redirection, then system DNS, and in the opposite order. The name of the WireGuard server is
+looked up past split DNS, because a listed one would need the tunnel that is still to come.
 
 ### Problem reports
 
@@ -467,12 +581,28 @@ Home is a separate WireGuard target. Its default transport uses a protected,
 physical-network-bound UDP socket. "Route through Mullvad" instead sends outer
 UDP and endpoint DNS through the exact Mullvad attempt admitted by the Connected
 state. Without that admission, Home waits and never falls back to Direct.
+One permission covers each outer datagram up to its hand-over to Mullvad's device.
+Retiring either the Home or the Mullvad attempt revokes it under the broker lock,
+so sends in progress and queued datagrams or fragments stop with the attempt.
 Only selected non-default peer prefixes can be routed to Home; disabling it or
 losing its attempt does not send those ranges to Mullvad or the physical network.
 Eligible Local rules still take precedence.
 Import reviews public metadata and selected ranges before saving the tunnel off;
 imported DNS values do not change split DNS. Split DNS uses direct Local or the
 selected Home attempt, never both, and a failed Home lookup does not fall back.
+
+Android can take the interface away at any time. While Mullvad is off, the daemon
+owns that loss: revocation and the vanished VPN network are reports of the same
+one. It sets the interface up again after a pause that grows with every further
+loss or failure, and earlier when something changes that can help. The pause gives
+another VPN app that was just approved the time to connect. Another app's VPN is
+only ended when the user connects or switches something on. Before every other
+set-up the daemon reads whether another VPN is active and whether the permission
+exists, without `VpnService.prepare()`, which would claim the VPN. Until the ranges
+are held again, the Local status names the reason, also for WireGuard ranges.
+An interface that is missing for more than a few seconds counts as well, even if no
+error was reported, and also while Mullvad connects or is in its error state. Then
+Mullvad alone sets it up; the daemon only reports.
 
 Descriptor MTU and exposed-family configuration belong to the checked sink epoch,
 not the immutable logical session. Necessary sink handovers retain eligible Local
@@ -793,6 +923,29 @@ the exact displayed policy for compare-and-set; Android waits for persisted
 readback. Deletion refuses an enabled split DNS policy that selects the tunnel.
 The daemon revokes admission when it publishes the removal and retires the
 profile's sealed credentials through its restart-recoverable deletion journal.
+
+An import can also be AmneziaWG, versions 1.0 to 3.1. Its parameters are saved with
+the tunnel as text, and its header protection key is sealed with the other keys. If
+either cannot be read, or they do not match, the tunnel does not start. It never falls
+back to plain WireGuard. Only another import can change these settings. A policy with
+parameters that cannot be read is saved only if they are the ones already saved and the
+tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or left,
+without blocking other changes. The parameters are checked whenever a policy is loaded or
+saved. If they cannot be used, the status asks for another import, whether the tunnel is
+on or off, and the app does not let the user turn it on. The sealed keys are only checked
+when the tunnel starts.
+
+The input can also be a `vpn://` link from Amnezia, for AmneziaWG or WireGuard. A link
+only gives the daemon the text of a client configuration, an MTU for a text that has
+none, and the DNS servers for Amnezia's two placeholders in a DNS line; the same parser
+reads it. Links are unpacked within fixed limits. A link that carries access to a server
+or a subscription is refused. Its secrets are skipped in the unpacked input, never copied
+out of it, and wiped with it. The preview answers with a draft or with a reason, which
+names a setting at most and never holds anything from the input.
+
+Amnezia shows a link as a series of QR codes. The Android app collects their parts in
+memory, in any order, and only gives the daemon the whole link. The parts are wiped when
+the link is complete and when the user leaves the page.
 
 Conditional Home compares the current selected non-VPN network's assigned IPv4
 addresses and the permission-scoped Wi-Fi identity for that exact handle. A

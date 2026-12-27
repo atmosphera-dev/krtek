@@ -155,6 +155,20 @@ impl LogHandle {
     pub fn get_log_stream(&self) -> tokio::sync::broadcast::Receiver<String> {
         self.log_stream.tx.subscribe()
     }
+
+    /// A handle without a logger, for services that are only called by tests.
+    #[cfg(test)]
+    pub(crate) fn detached() -> Self {
+        let (_, env_filter) = tracing_subscriber::reload::Layer::new(EnvFilter::default());
+        Self {
+            env_filter,
+            log_stream: LogStreamer {
+                tx: tokio::sync::broadcast::channel(1).0,
+            },
+            #[cfg(target_os = "android")]
+            logfile_writer: LogFileWriter(None),
+        }
+    }
 }
 
 /// A location to put logs.

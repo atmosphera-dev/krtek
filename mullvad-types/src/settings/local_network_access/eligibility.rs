@@ -288,6 +288,13 @@ impl PhysicalNetwork {
         Ok(Some((prefix, route)))
     }
 
+    /// How this network's most specific route delivers to `destination`. `None` if there is none, or
+    /// if it is not clear which one that is.
+    pub fn delivery_to(&self, destination: IpAddr) -> Option<RouteDelivery> {
+        let (_, route) = self.destination_route(destination).ok()??;
+        Some(RouteDelivery::from(route))
+    }
+
     fn can_deliver(&self, destination: IpAddr) -> Result<bool, DeliveryRefusal> {
         if self.blocked || self.transport == PhysicalTransport::Other {
             return Ok(false);

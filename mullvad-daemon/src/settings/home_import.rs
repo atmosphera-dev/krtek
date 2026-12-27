@@ -5,7 +5,7 @@ use super::{
     home_tunnel::{Credentials, Vault},
 };
 use krtek_private_paths::import::{self, edited_routes};
-pub use krtek_private_paths::import::{Draft, IgnoredDirective};
+pub use krtek_private_paths::import::{Draft, IgnoredDirective, Refusal};
 pub(crate) use krtek_private_paths::import::{Manual, manual, text};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, PolicyError as LocalPolicyError, home_tunnel::HomeTunnel,

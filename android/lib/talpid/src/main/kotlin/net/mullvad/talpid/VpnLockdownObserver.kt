@@ -16,6 +16,7 @@ internal class VpnLockdownObserver(
     private val read: () -> Boolean?,
     private val publish: (Boolean) -> Unit,
     private val publishObserved: (Boolean?) -> Unit = {},
+    private val settingsChanged: () -> Unit = {},
 ) : ContentObserver(handler) {
     private var closed = false
     private var registered = false
@@ -42,7 +43,10 @@ internal class VpnLockdownObserver(
         refresh()
     }
 
-    override fun onChange(selfChange: Boolean) = refresh()
+    override fun onChange(selfChange: Boolean) {
+        refresh()
+        settingsChanged()
+    }
 
     /** Settings and successful capture establishment both change the usable OS view. */
     @Synchronized
@@ -76,6 +80,7 @@ internal fun startVpnLockdownObserver(
                 }
             },
             publishObserved,
+            { LocalCaptureNetworkBridge.setUpChanged(registration, explained = true) },
         )
         .also { it.start() }
 

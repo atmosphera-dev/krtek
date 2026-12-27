@@ -87,9 +87,9 @@ service ManagementService {
 
   // Android only; uses the current daemon-owned DNS and HTTPS route.
   rpc FetchWeather(WeatherRequest) returns (WeatherResponse) {}
-  // Android only; inspect the route to a literal destination.
+  // Android and Linux; inspect the route to a literal destination.
   rpc InspectPingRoute(PingRouteRequest) returns (ToolRouteInfo) {}
-  // Android only; query A and AAAA under the current DNS admission.
+  // Android and Linux; query A and AAAA under the current DNS admission.
   rpc RunDnsCheck(DnsCheckRequest) returns (DnsCheckResponse) {}
 
   // Control the daemon and receive events
@@ -116,7 +116,7 @@ service ManagementService {
 
   // Settings
   rpc GetSettings(google.protobuf.Empty) returns (Settings) {}
-  rpc PreviewHomeImport(HomeImportRequest) returns (HomeImportPreview) {}
+  rpc PreviewHomeImport(HomeImportRequest) returns (HomeImportResult) {}
   rpc ConfirmHomeImport(HomeImportConfirm) returns (google.protobuf.Empty) {}
   rpc CancelHomeImport(HomeImportDraft) returns (google.protobuf.Empty) {}
   // SettingsKeyList contains a list of settings to preserve during reset.
@@ -701,6 +701,14 @@ message HomeTunnel {
   string secret_ref = 12;
   bool route_through_mullvad = 13;
   HomeConditions conditions = 14 [ (redacted) = true ];
+  // Absent for a plain WireGuard tunnel. Clients return it unchanged.
+  HomeAmnezia amnezia = 15 [ (redacted) = true ];
+}
+
+// The header protection key itself never leaves the daemon.
+message HomeAmnezia {
+  string parameters = 1 [ (redacted) = true ];
+  bool header_protection = 2 [ (redacted) = true ];
 }
 
 message HomeConditions {
@@ -770,6 +778,36 @@ message HomeImportPreview {
   repeated string dns_servers = 9;
   repeated string dns_search = 10;
   repeated IgnoredDirective ignored = 11;
+  // Whether the tunnel uses AmneziaWG instead of plain WireGuard.
+  bool amnezia_wg = 12;
+}
+
+message HomeImportResult {
+  oneof result {
+    HomeImportPreview draft = 1;
+    HomeImportRefusal refusal = 2;
+  }
+}
+
+// Why a configuration cannot be imported. Never holds input text or values.
+message HomeImportRefusal {
+  enum Reason {
+    // Also stands for reasons that the client does not know.
+    UNRECOGNIZED = 0;
+    TOO_LARGE = 1;
+    DAMAGED = 2;
+    NEWER_FORMAT = 3;
+    SUBSCRIPTION = 4;
+    ADMIN_LINK = 5;
+    OTHER_PROTOCOL = 6;
+    AMBIGUOUS = 7;
+    INCOMPLETE = 8;
+    INVALID_FIELD = 9;
+  }
+
+  Reason reason = 1;
+  // The fixed name of a setting, only with INVALID_FIELD.
+  string field = 2;
 }
 
 message LocalNetworkPolicyUpdate {
@@ -1108,6 +1146,38 @@ message LocalNetworkStatus {
   repeated LocalRuleStatus rules = 5;
   // Ephemeral source identity, not a forwarding grant. Zero means unavailable.
   uint64 observation_sequence = 6;
+  enum UnprotectedReason {
+    INTERRUPTED = 0;
+    OTHER_VPN = 1;
+    VPN_PERMISSION_MISSING = 2;
+  }
+  // Present while Local or WireGuard ranges that should be held are not.
+  optional UnprotectedReason unprotected = 7;
+  // Whether split DNS is in place. It says nothing about the path to its server.
+  enum SplitDnsState {
+    SPLIT_DNS_NOT_REPORTED = 0;
+    SPLIT_DNS_OFF = 1;
+    SPLIT_DNS_CHANGING = 2;
+    SPLIT_DNS_ACTIVE = 3;
+    // Listed names are private, but another DNS server on this computer keeps
+    // Krtek from being the system's.
+    SPLIT_DNS_PORT_IN_USE = 4;
+    SPLIT_DNS_FAILED = 5;
+  }
+  SplitDnsState split_dns = 8;
+  // What closes the local networks when this machine moves to another one.
+  enum LocalGuard {
+    LOCAL_GUARD_NOT_REPORTED = 0;
+    // None is open.
+    LOCAL_GUARD_CLOSED = 1;
+    // The system itself, before a packet can get into the next network.
+    LOCAL_GUARD_SYSTEM = 2;
+    // Only Krtek, once it has noticed. This system can't do it.
+    LOCAL_GUARD_BEST_EFFORT = 3;
+    // The same, for a connection over several cables.
+    LOCAL_GUARD_SEVERAL_CABLES = 4;
+  }
+  LocalGuard local_guard = 9;
 }
 
 message ConnectedWifi {

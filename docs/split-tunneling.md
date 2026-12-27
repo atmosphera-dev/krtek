@@ -93,6 +93,14 @@ without enabled Local routes nor forces a reconnect for an unchanged full
 profile. It adds no DNS resolver or name-routing behavior; the connected DNS
 table above is unchanged.
 
+### Krtek on Linux
+
+The same switch decides whether excluded apps use local rules, the WireGuard tunnel and
+split DNS while Mullvad is disconnected. While Mullvad is on, or tries to connect, they
+never do. Names that an excluded app asks the system for (a system service, or the DNS
+server in `/etc/resolv.conf`) are looked up as for every other app, listed ones at home.
+Only what it asks another DNS server by itself skips split DNS.
+
 ## Other limitations
 
 Several limitations exist that relate to interprocess communication. An app is excluded if its path

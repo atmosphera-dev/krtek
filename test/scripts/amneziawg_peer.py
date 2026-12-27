@@ -9,11 +9,13 @@ home_amneziawg_reference.rs, so both sides must agree on their own.
 import argparse
 import base64
 from dataclasses import dataclass, replace
+import json
 from pathlib import Path
 import selectors
 import socket
 import struct
 import threading
+import zlib
 
 CLIENT, SERVER = "10.77.20.1", "10.77.20.2"
 PORT, MARKER_PORT = 51820, 9
@@ -54,6 +56,8 @@ class Settings:
 
 
 FIXED_H = tuple((1000000 + i, 1000000 + i) for i in range(1, 5))
+# Every value is the header of some packet, a quarter of them for each kind.
+QUARTER_H = tuple((i << 30, (i + 1 << 30) - 1) for i in range(4))
 RANGED_H = tuple((i * 100000, i * 100000 + 99999) for i in range(1, 5))
 V1 = Settings(s=(15, 33, 0, 0), h=FIXED_H, junk=(4, 40, 70))
 V3 = Settings(
@@ -64,6 +68,77 @@ V3 = Settings(
         "max_handshake_attempts=15-20",
     ),
 )
+# What the client imports in cases 11 to 14 and 17, in the form of Amnezia's templates.
+IMPORT_CONNECTION = """
+[Peer]
+PublicKey = {server_public_key}
+PresharedKey = {preshared_key}
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = {endpoint}
+"""
+IMPORT_INTERFACE = """[Interface]
+Address = 10.12.34.56/32, fd00:1234::56/128
+DNS = $PRIMARY_DNS, $SECONDARY_DNS
+PrivateKey = {client_key}
+"""
+IMPORT_I1 = (
+    "I1 = <r 2><b 0x858000010001000000000669636c6f756403636f6d"
+    "0000010001c00c000100010000105a00044d583737>\n"
+)
+IMPORTS = {
+    # AmneziaWG 1.0
+    "11": IMPORT_INTERFACE + """Jc = 4
+Jmin = 10
+Jmax = 50
+S1 = 15
+S2 = 33
+H1 = 1000001
+H2 = 1000002
+H3 = 1000003
+H4 = 1000004
+I1 =
+I2 =
+""" + IMPORT_CONNECTION + "PersistentKeepalive = 25\n",
+    # AmneziaWG 2.0
+    "12": IMPORT_INTERFACE + """Jc = 4
+Jmin = 10
+Jmax = 50
+S1 = 15
+S2 = 33
+S3 = 47
+S4 = 16
+H1 = 100000-199999
+H2 = 200000-299999
+H3 = 300000-399999
+H4 = 400000-499999
+""" + IMPORT_I1 + "HeaderProtectionKey =\nRekeyTimeout =\n" + IMPORT_CONNECTION + "PersistentKeepalive =\n",
+    # AmneziaWG 3.1
+    "13": IMPORT_INTERFACE + """Jc = 5
+Jmin = 10
+Jmax = 50
+S1 = 12
+S2 = 12
+S3 = 12
+S4 = 12
+H1 = 1
+H2 = 2
+H3 = 3
+H4 = 4
+""" + IMPORT_I1 + """HeaderProtectionKey = {header_key}
+ContentPaddingAddition = 10-100
+RekeyAfterTime = 100-120
+RekeyTimeout = 3-7
+RejectAfterTime = 150-180
+KeepaliveTimeout = 5-15
+MaxHandshakeAttempts = 15-20
+RandomTrailers = on
+DisableCookies = on
+""" + IMPORT_CONNECTION + "PersistentKeepalive = 25-35\n",
+}
+# Case 14 is case 13 shared as a link.
+IMPORTS["14"] = IMPORTS["13"]
+# Case 17 is case 13 through Mullvad.
+IMPORTS["17"] = IMPORTS["13"]
 CASES = {
     "1": V1,
     "2": replace(V1, i1=True),
@@ -80,7 +155,28 @@ CASES = {
         s=(12, 12, 12, 12), protected=True, trailers=True, server=("keepalive_timeout=1",)
     ),
     "10": V3,
+    "11": replace(V1, junk=(4, 10, 50)),
+    "12": Settings(s=(15, 33, 47, 16), h=RANGED_H, i1=True, junk=(4, 10, 50)),
+    "13": V3,
+    "14": V3,
+    # Most data packets have the length and header of a handshake or cookie as well.
+    "15a": Settings(s=(15, 33, 47, 60), h=QUARTER_H, trailers=True),
+    "15b": Settings(s=(15, 33, 47, 60), h=QUARTER_H, trailers=True, protected=True),
+    # The same without trailers: only data packets of exactly the right size do.
+    "16a": Settings(s=(48, 40, 84, 36), h=QUARTER_H),
+    "16b": Settings(s=(48, 40, 84, 36), h=QUARTER_H, protected=True),
+    "17": V3,
+    # The tunnel through Mullvad is stopped while it sends: turned off, or Mullvad drops.
+    "18a": V3,
+    "18b": V3,
 }
+STOP_CASES = ("18a", "18b")
+STOPS = 200
+LOOK_ALIKE_CASES = ("15a", "15b", "16a", "16b")
+LOOKALIKES = 10000
+# The client overwrites part of a handshake with this before it asks for its injection.
+DAMAGE = b"DAMAGED!"
+DAMAGE_OFFSET = 20
 
 
 def client_settings(case):
@@ -91,7 +187,7 @@ def client_settings(case):
     return settings
 
 
-def server_frame(case, private_key, client_public_key, header_key):
+def server_frame(case, private_key, client_public_key, header_key, preshared_key):
     settings = CASES[case]
     lines = ["set=1", f"private_key={private_key.hex()}", f"listen_port={PORT}",
              "replace_peers=true"]
@@ -103,9 +199,30 @@ def server_frame(case, private_key, client_public_key, header_key):
     if settings.trailers:
         lines.append("random_trailers=1")
     lines += settings.server
-    lines += [f"public_key={client_public_key.hex()}", "replace_allowed_ips=true"]
+    lines.append(f"public_key={client_public_key.hex()}")
+    if case in IMPORTS:
+        lines.append(f"preshared_key={preshared_key.hex()}")
+    lines.append("replace_allowed_ips=true")
     lines += [f"allowed_ip={address}" for address in ALLOWED_IPS]
     return "\n".join(lines) + "\n\n"
+
+
+def client_config(case, endpoint, **keys):
+    """What a user would import: a configuration in the form of Amnezia's templates, or a link."""
+    config = IMPORTS[case].format(endpoint=endpoint, **keys)
+    return amnezia_link(config) if case == "14" else config
+
+
+def amnezia_link(config):
+    """Share a configuration as Amnezia does: JSON, Qt's qCompress, and Base64url without padding."""
+    last_config = json.dumps({"config": config}, separators=(",", ":"))
+    text = json.dumps({
+        "containers": [{"awg": {"last_config": last_config}, "container": "amnezia-awg2"}],
+        "defaultContainer": "amnezia-awg2",
+        "format_version": 1,
+    }, indent=4).encode()
+    payload = struct.pack(">I", len(text)) + zlib.compress(text, 8)
+    return "vpn://" + base64.urlsafe_b64encode(payload).decode().rstrip("=")
 
 
 def read_key(path):
@@ -114,7 +231,7 @@ def read_key(path):
     return key
 
 
-def configure(frame):
+def uapi_request(frame):
     with socket.socket(socket.AF_UNIX) as uapi:
         uapi.settimeout(5)
         uapi.connect(UAPI_SOCKET)
@@ -124,7 +241,12 @@ def configure(frame):
             part = uapi.recv(4096)
             need(part, "the server closed its UAPI socket")
             reply += part
-    need(reply == b"errno=0\n\n", f"the server refused its settings: {reply.decode().strip()}")
+    return reply.decode()
+
+
+def configure(frame):
+    reply = uapi_request(frame)
+    need(reply == "errno=0\n\n", f"the server refused its settings: {reply.strip()}")
 
 
 def echo_delay(payload):
@@ -135,7 +257,44 @@ def echo_delay(payload):
     return 7 if text.startswith(b"LATER7") else 0
 
 
+def burst(text):
+    """The packets a request asks for: each has its number and the size named there."""
+    first, = struct.unpack_from(">I", text, len(b"BURST"))
+    sizes = struct.iter_unpack(">H", text[len(b"BURST") + 4:])
+    return [struct.pack(">I", first + i) + bytes(size - 4) for i, (size,) in enumerate(sizes)]
+
+
+def client_endpoint(state):
+    """Where the server sends its packets for the only peer, from its UAPI state."""
+    endpoint = next(line[len("endpoint="):] for line in state.splitlines() if line.startswith("endpoint="))
+    host, port = endpoint.rsplit(":", 1)
+    return host, int(port)
+
+
+def inject(datagram):
+    """Send a datagram to the client from the server's own address and port."""
+    host, port = client_endpoint(uapi_request("get=1\n\n"))
+    header = struct.pack(">HHHH", PORT, port, 8 + len(datagram), 0)
+    with socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_UDP) as raw:
+        raw.sendto(header + datagram, (host, 0))
+
+
+def special_replies(text, answered):
+    """What to send for a request of the look-alike cases, or None for any other text."""
+    if text.startswith(b"INJECT"):
+        inject(text[len(b"INJECT"):])
+        return [b"INJECTED"]
+    if text.startswith(b"BURST"):
+        # The client repeats its requests, and each burst may only be sent once.
+        if text in answered:
+            return []
+        answered.add(text)
+        return burst(text)
+    return None
+
+
 def echo(ready):
+    answered = set()
     selector = selectors.DefaultSelector()
     for address in ECHO_ADDRESSES:
         family = socket.AF_INET6 if ":" in address else socket.AF_INET
@@ -146,6 +305,11 @@ def echo(ready):
     while True:
         for key, _ in selector.select():
             payload, source = key.fileobj.recvfrom(65535)
+            replies = special_replies(payload[FILLER:], answered)
+            if replies is not None:
+                for reply in replies:
+                    key.fileobj.sendto(reply, source)
+                continue
             delay = echo_delay(payload)
             if delay == 0:
                 key.fileobj.sendto(payload, source)
@@ -266,10 +430,10 @@ def check_tunnel(sent, received, settings):
     need(received[0][0] == "response", "the server's first packet is not a response")
 
 
-def check_full_size(datagrams):
+def check_full_size(datagrams, size):
     for from_client in (True, False):
         largest = max(d.ip_size for d in datagrams if d.from_client == from_client)
-        need(largest == 1500, f"the largest IP packet has {largest} bytes, not 1500")
+        need(largest == size, f"the largest IP packet has {largest} bytes, not {size}")
 
 
 def check_no_wireguard_type(datagrams):
@@ -323,8 +487,39 @@ def check_idle(sent, received, settings):
     need(len(sent[3][1].payload) == empty, "the client's last packet is not a keepalive")
 
 
+def check_carrier_port(datagrams):
+    """Everything the client sends has to leave from the socket of the Mullvad carrier."""
+    mark = next((d.payload for d in datagrams if d.marker), b"")
+    need(mark.startswith(b"carrier port "), "the port of the Mullvad carrier is missing")
+    port = int(mark.rsplit(b" ", 1)[1])
+    outside = sum(d.from_client and not d.marker and d.port != port for d in datagrams)
+    need(not outside, f"{outside} packets left outside the Mullvad carrier")
+
+
+def check_stops(datagrams):
+    """Count what leaves through Mullvad after each stop, by the marks in the capture."""
+    check_carrier_port(datagrams)
+    stops, state = [], None
+    for d in datagrams:
+        if d.marker:
+            state = d.payload.decode()
+            if state == "tunnel on":
+                stops.append(dict.fromkeys(("tunnel on", "tunnel off", "tunnel stopped"), 0))
+        elif d.from_client:
+            need(stops and state in stops[-1], f"a packet left while the state was {state}")
+            stops[-1][state] += 1
+    need(state == "end of the stops" and len(stops) == STOPS, f"expected {STOPS} stops, not {len(stops)}")
+    need(all(stop["tunnel on"] >= 64 for stop in stops), "the tunnel was stopped while it was idle")
+    late = [stop["tunnel off"] + stop["tunnel stopped"] for stop in stops]
+    joined = sum(stop["tunnel stopped"] for stop in stops)
+    need(not any(late), f"{sum(late)} packets left after the tunnel was off, in {sum(map(bool, late))} of "
+         f"{len(stops)} stops, at most {max(late)}; {joined} of them after it had stopped")
+    return f"stops={len(stops)} sent={sum(stop['tunnel on'] for stop in stops)} late=0"
+
+
 def check_nested(datagrams, sent, received, settings):
-    markers = [(i, d.payload) for i, d in enumerate(datagrams) if d.marker and d.from_client]
+    check_carrier_port(datagrams)
+    markers = [(i, d.payload) for i, d in enumerate(datagrams) if d.marker and d.from_client][1:]
     need([text for _, text in markers] == [b"carrier connected", b"carrier dropped"],
          "the markers of the Mullvad carrier are missing")
     wire = [i for i, d in enumerate(datagrams) if d.from_client and not d.marker]
@@ -335,17 +530,39 @@ def check_nested(datagrams, sent, received, settings):
     need(any(kind == "data" for kind, _ in received), "the server sent no data")
 
 
+def is_damaged(payload, settings):
+    """Whether a datagram is a handshake packet the client damaged."""
+    return any(payload[padding + DAMAGE_OFFSET:].startswith(DAMAGE) for padding in settings.s[:2])
+
+
+def check_lookalikes(received, settings):
+    """A receiver that stops at the first kind that fits loses every look-alike."""
+    damaged = [i for i, (_, d) in enumerate(received) if is_damaged(d.payload, settings)]
+    need(damaged, "no damaged handshake was sent")
+    before, after = received[:damaged[0]], received[damaged[-1] + 1:]
+    lookalikes = sum(kind != "data" for kind, _ in before)
+    need(len(before) >= LOOKALIKES, f"expected {LOOKALIKES} data packets from the server")
+    need(lookalikes >= LOOKALIKES // 5, f"only {lookalikes} data packets look like another kind")
+    need(after, "the server sent nothing after the damaged handshakes")
+    return f"lookalikes={lookalikes} of {len(before)}, damaged={len(damaged)}, after={len(after)}"
+
+
 def check(case, datagrams, key):
+    if case in STOP_CASES:
+        return check_stops(datagrams)
     settings = client_settings(case)
     wire = [d for d in datagrams if not d.marker]
     kinds = [(classify(d.payload, settings, key), d) for d in wire]
     sent = [(kind, d) for kind, d in kinds if d.from_client]
     received = [(kind, d) for kind, d in kinds if not d.from_client]
-    if case in ("1", "2", "3", "4"):
+    if case in ("1", "2", "3", "4", *IMPORTS):
         check_tunnel(sent, received, settings)
     if case == "3":
-        check_full_size(wire)
-    if case in ("4", "10"):
+        check_full_size(wire, 1500)
+    if case == "17":
+        # Inside Mullvad the outer packet is 1380 bytes long, and the test's carrier adds none.
+        check_full_size(wire, 1380)
+    if case in ("4", "10", "13", "14", "17"):
         check_no_wireguard_type(wire)
     if case == "5":
         check_server_rekey(kinds)
@@ -355,8 +572,10 @@ def check(case, datagrams, key):
         check_refused(sent, received, settings)
     if case == "8":
         check_idle(sent, received, settings)
-    if case == "10":
+    if case in ("10", "17"):
         check_nested(datagrams, sent, received, settings)
+    if case in LOOK_ALIKE_CASES:
+        return check_lookalikes(received, settings)
     return " ".join([summary("client", sent), summary("server", received)])
 
 
@@ -377,16 +596,28 @@ def main():
         if name == "configure":
             command.add_argument("--private-key", required=True)
             command.add_argument("--client-public-key", required=True)
+            command.add_argument("--preshared-key", required=True)
         else:
             command.add_argument("capture")
+    client = commands.add_parser("client-config")
+    client.add_argument("case", choices=IMPORTS)
+    for name in ("client-key", "server-public-key", "header-key", "preshared-key", "endpoint"):
+        client.add_argument(f"--{name}", required=True)
     commands.add_parser("echo").add_argument("ready")
     options = parser.parse_args()
     if options.command == "echo":
         echo(options.ready)
+    if options.command == "client-config":
+        print(client_config(options.case, options.endpoint, **{
+            name: base64.b64encode(read_key(getattr(options, name))).decode()
+            for name in ("client_key", "server_public_key", "header_key", "preshared_key")
+        }), end="")
+        return
     header_key = read_key(options.header_key)
     if options.command == "configure":
         configure(server_frame(options.case, read_key(options.private_key),
-                               read_key(options.client_public_key), header_key))
+                               read_key(options.client_public_key), header_key,
+                               read_key(options.preshared_key)))
     else:
         try:
             datagrams = complete(parse_capture(Path(options.capture).read_bytes()))

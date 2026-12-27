@@ -298,12 +298,28 @@ impl MullvadProxyClient {
             .map_err(Error::InvalidResponse)
     }
 
-    /// Have the daemon read a WireGuard configuration. It is saved by
-    /// [`Self::confirm_home_import`].
+    /// Which way a ping to `destination` takes now.
+    pub async fn inspect_ping_route(
+        &mut self,
+        destination: IpAddr,
+    ) -> Result<types::ToolRouteInfo> {
+        let destination = destination.to_string();
+        let request = types::PingRouteRequest { destination };
+        Ok(self.0.inspect_ping_route(request).await?.into_inner())
+    }
+
+    /// Look up the addresses of `domain` the way an app would.
+    pub async fn run_dns_check(&mut self, domain: String) -> Result<types::DnsCheckResponse> {
+        let request = types::DnsCheckRequest { domain };
+        Ok(self.0.run_dns_check(request).await?.into_inner())
+    }
+
+    /// Have the daemon read a WireGuard configuration. It answers with a draft, which is saved by
+    /// [`Self::confirm_home_import`], or with the reason why it can't be imported.
     pub async fn preview_home_import(
         &mut self,
         configuration: Vec<u8>,
-    ) -> Result<types::HomeImportPreview> {
+    ) -> Result<types::HomeImportResult> {
         use types::home_import_request::Source;
         let configuration = types::HomeImportConfiguration {
             utf8: configuration,

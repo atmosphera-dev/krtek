@@ -11,7 +11,9 @@ import net.mullvad.mullvadvpn.lib.model.LocalNetworkStatus
 import net.mullvad.mullvadvpn.lib.model.LocalRuleInactiveReason
 import net.mullvad.mullvadvpn.lib.model.LocalRuleState
 import net.mullvad.mullvadvpn.lib.model.LocalRuleStatus
+import net.mullvad.mullvadvpn.lib.model.UnprotectedReason
 import net.mullvad.mullvadvpn.lib.model.WifiUnknownReason
+import net.mullvad.mullvadvpn.lib.ui.resource.R as CommonR
 import org.junit.jupiter.api.Test
 
 class LocalForwardingStatusTest {
@@ -107,6 +109,28 @@ class LocalForwardingStatusTest {
         val state = state(ForwardingAvailability.Active)
         assertEquals(R.string.local_access_forwarding_active, state.forwardingMessage())
         assertEquals(R.string.local_access_delivery_confirmation, state.confirmationMessage())
+    }
+
+    @Test
+    fun `should say why ranges are not protected instead of any other state`() {
+        val messages =
+            mapOf(
+                UnprotectedReason.Interrupted to CommonR.string.ranges_unprotected_interrupted,
+                UnprotectedReason.OtherVpn to CommonR.string.ranges_unprotected_other_vpn,
+                UnprotectedReason.VpnPermissionMissing to
+                    CommonR.string.ranges_unprotected_permission,
+            )
+        for (reason in UnprotectedReason.entries) {
+            for (availability in ForwardingAvailability.entries) {
+                val state =
+                    state(availability).let {
+                        it.copy(status = it.status!!.copy(unprotected = reason))
+                    }
+                assertEquals(messages[reason], state.forwardingMessage())
+            }
+            assertEquals(messages[reason], tunnelScope(reason))
+        }
+        assertEquals(R.string.home_tunnel_scope, tunnelScope(null))
     }
 
     @Test

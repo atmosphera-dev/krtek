@@ -42,7 +42,8 @@ class HomeImportOwnershipTest {
             listOf("10.0.0.0/24"),
             HomeImportPreview.Peer(listOf("10.0.0.0/24"), "home.example", 51820, null),
             HomeImportPreview.Network(listOf("10.0.0.2/24"), null, emptyList(), emptyList()),
-            emptyList(),
+            amneziaWg = false,
+            ignored = emptyList(),
         )
     private val manual =
         HomeImportSource.Manual(

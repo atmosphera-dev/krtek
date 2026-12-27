@@ -14,7 +14,7 @@ pub fn replace_policy(
     if expected.is_some_and(|expected| expected != current) {
         return Err(PolicyError::Conflict);
     }
-    next.normalize()?;
+    next.normalize_replacement(current)?;
     if !allows_policy_update(
         &current.home_tunnels,
         &next.home_tunnels,
@@ -23,6 +23,28 @@ pub fn replace_policy(
         return Err(home_tunnel::PolicyError::CredentialOwnerRequired.into());
     }
     Ok(next)
+}
+
+/// Did the user switch something on? Unlike other edits, that is a request to
+/// have the ranges, even if another app is the VPN.
+pub fn switched_on(current: &LocalNetworkAccess, next: &LocalNetworkAccess) -> bool {
+    let rule = |id| {
+        next.rules
+            .iter()
+            .any(|rule| rule.id == id && rule.enabled && next.enabled)
+    };
+    let tunnel = |id| {
+        next.home_tunnels
+            .iter()
+            .any(|tunnel| tunnel.id == id && tunnel.enabled)
+    };
+    (next.enabled && !current.enabled)
+        || (next.split_dns.enabled && !current.split_dns.enabled)
+        || current.rules.iter().any(|r| !r.enabled && rule(r.id))
+        || current
+            .home_tunnels
+            .iter()
+            .any(|t| !t.enabled && tunnel(t.id))
 }
 
 /// A current CAS holder can edit the switch, routes and conditions, not replace an import.
@@ -103,6 +125,7 @@ pub fn deletable_profile(
 mod tests {
     use super::*;
     use crate::fixtures::home_profile;
+    use mullvad_types::settings::local_network_access::home_tunnel::HomeAmnezia;
 
     fn with_tunnel() -> LocalNetworkAccess {
         LocalNetworkAccess {
@@ -137,6 +160,86 @@ mod tests {
         ));
         changed.secret_ref = Uuid::new_v4();
         assert!(!allows_policy_update(&[current], &[changed], true));
+    }
+
+    #[test]
+    fn policy_edits_cannot_add_change_or_remove_amnezia_settings() {
+        let with = |parameters: &str, header_protection| {
+            let mut policy = with_tunnel();
+            policy.home_tunnels[0].amnezia = Some(HomeAmnezia {
+                parameters: parameters.into(),
+                header_protection,
+            });
+            policy
+        };
+        let plain = with_tunnel();
+        let saved = with("S1 = 12\nS2 = 12\nS3 = 12\nS4 = 12\n", false);
+        let other = with("S1 = 13\nS2 = 12\nS3 = 12\nS4 = 12\n", false);
+        let with_key = with("S1 = 12\nS2 = 12\nS3 = 12\nS4 = 12\n", true);
+        for (current, next) in [
+            (&plain, &saved),
+            (&saved, &plain),
+            (&saved, &other),
+            (&saved, &with_key),
+        ] {
+            assert_eq!(
+                replace_policy(current, next.clone(), Some(current)),
+                Err(home_tunnel::PolicyError::CredentialOwnerRequired.into())
+            );
+        }
+
+        let mut on = saved.clone();
+        on.home_tunnels[0].enabled = true;
+        let next = replace_policy(&saved, on.clone(), Some(&saved)).unwrap();
+        assert_eq!(next, on);
+        let imported = plain.home_tunnels[0].clone();
+        let next = import_candidate(&saved, &saved, imported, None).unwrap();
+        assert_eq!(next.home_tunnels[0].amnezia, None);
+    }
+
+    #[test]
+    fn a_tunnel_with_unreadable_settings_can_only_be_left_off() {
+        let mut saved = with_tunnel();
+        saved.home_tunnels[0].enabled = true;
+        saved.home_tunnels[0].amnezia = Some(HomeAmnezia {
+            parameters: "Later = 1".into(),
+            header_protection: false,
+        });
+        let mut off = saved.clone();
+        off.home_tunnels[0].enabled = false;
+        assert_eq!(
+            replace_policy(&saved, off.clone(), Some(&saved)),
+            Ok(off.clone())
+        );
+        let mut rules_changed = off.clone();
+        rules_changed.enabled = true;
+        for expected in [Some(&off), None] {
+            assert_eq!(
+                replace_policy(&off, rules_changed.clone(), expected),
+                Ok(rules_changed.clone())
+            );
+        }
+
+        for current in [&saved, &off] {
+            let mut on = saved.clone();
+            on.enabled = true;
+            assert_eq!(
+                replace_policy(current, on, Some(current)),
+                Err(home_tunnel::PolicyError::InvalidAmnezia.into())
+            );
+        }
+        let mut other = off.clone();
+        other.home_tunnels[0].amnezia.as_mut().unwrap().parameters = "Later = 2".into();
+        assert_eq!(
+            replace_policy(&off, other, Some(&off)),
+            Err(home_tunnel::PolicyError::InvalidAmnezia.into())
+        );
+        let mut second_fault = off.clone();
+        second_fault.home_tunnels[0].routed_prefixes = vec!["::/0".parse().unwrap()];
+        assert_eq!(
+            replace_policy(&off, second_fault, Some(&off)),
+            Err(home_tunnel::PolicyError::InvalidRoute.into())
+        );
     }
 
     #[test]
@@ -225,5 +328,50 @@ mod tests {
         );
         using_dns.split_dns.enabled = false;
         assert!(deletable_profile(&using_dns, &using_dns).is_ok());
+    }
+
+    #[test]
+    fn only_switching_something_on_is_a_request() {
+        use mullvad_types::settings::local_network_access::LocalBypassRule;
+        let off = LocalNetworkAccess {
+            enabled: true,
+            rules: vec![LocalBypassRule {
+                id: uuid::Uuid::from_u128(7),
+                name: String::new(),
+                enabled: false,
+                cidrs: vec!["10.0.0.0/8".parse().unwrap()],
+                ssid_ids: vec![],
+            }],
+            home_tunnels: vec![home_profile(false)],
+            ..Default::default()
+        };
+        let mut on = off.clone();
+        on.rules[0].enabled = true;
+        on.home_tunnels[0].enabled = true;
+        on.split_dns.enabled = true;
+        assert!(!switched_on(&off, &off));
+        assert!(!switched_on(&on, &on));
+        assert!(!switched_on(&on, &off), "switching off");
+        type Change = fn(&mut LocalNetworkAccess);
+        for (change, request) in [
+            ((|p| p.rules[0].enabled = true) as Change, true),
+            (|p| p.home_tunnels[0].enabled = true, true),
+            (|p| p.split_dns.enabled = true, true),
+            (|p| p.rules[0].cidrs.clear(), false),
+            (|p| p.home_tunnels[0].routed_prefixes.clear(), false),
+            (|p| p.rules.push(p.rules[0].clone()), false),
+        ] {
+            let mut next = off.clone();
+            change(&mut next);
+            assert_eq!(switched_on(&off, &next), request);
+        }
+        let all_off = LocalNetworkAccess {
+            enabled: false,
+            ..off.clone()
+        };
+        assert!(switched_on(&all_off, &off));
+        let mut rule_only = all_off.clone();
+        rule_only.rules[0].enabled = true;
+        assert!(!switched_on(&all_off, &rule_only), "Local rules stay off");
     }
 }

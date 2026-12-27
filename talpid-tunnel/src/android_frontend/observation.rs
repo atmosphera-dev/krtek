@@ -8,12 +8,12 @@ use std::{
     time::Duration,
 };
 use talpid_types::{
-    capture_network::{CaptureNetworkFeed, CaptureNetworkState, CaptureRoute},
+    capture_network::{CaptureNetworkFeed, CaptureNetworkState, CaptureRoute, CaptureWatch},
     relay_flow::{RelaySink, RelaySources},
 };
 use tokio::sync::{oneshot, watch};
 
-const OBSERVATION_TIMEOUT: Duration = Duration::from_secs(2);
+pub(super) const OBSERVATION_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) fn failure(error: impl std::error::Error + Send + Sync + 'static) -> io::Error {
     io::Error::other(error)
@@ -25,6 +25,8 @@ pub(super) struct Observation {
     pub cause: Option<crate::tun_provider::ConfigurationError>,
     pub generation: i64,
     feed: Option<Arc<CaptureNetworkFeed>>,
+    // An interface without a feed is ready by itself. Only its loss is reported.
+    watched: Option<(Arc<CaptureNetworkFeed>, watch::Receiver<CaptureWatch>)>,
     pub updates: Option<watch::Receiver<CaptureNetworkState>>,
     pub lease: Arc<CaptureLease>,
     pub sources: RelaySources,
@@ -68,10 +70,18 @@ impl Observation {
                 None => None,
             },
         };
+        let watched = match &feed {
+            Some(_) => None,
+            None => {
+                let feed = platform.capture_feed();
+                feed.watch_loss(generation).map(|updates| (feed, updates))
+            }
+        };
         Ok(Self {
             cause: None,
             generation,
             feed,
+            watched,
             updates,
             lease,
             sources: config.sources(),
@@ -112,6 +122,9 @@ impl Observation {
         }
         self.format = Some(format);
         self.interface = platform.interface_name(fd)?;
+        if self.watched.is_some() {
+            platform.watch_loss(self.generation, &self.interface);
+        }
         if let Some(feed) = &self.feed {
             let observation_failure = |error| {
                 io::Error::other(crate::tun_provider::ConfigurationError::Observation(
@@ -190,6 +203,30 @@ impl Observation {
             _ = stop => Err(io::ErrorKind::Interrupted.into()),
             result = tokio::time::timeout(OBSERVATION_TIMEOUT, wait) => result.map_err(|_| io::Error::new(io::ErrorKind::TimedOut, crate::tun_provider::ConfigurationError::RoutesTimedOut))?,
         }
+    }
+
+    /// Resolves once Android has taken away an interface that has no feed.
+    pub async fn lost(&self) {
+        if let Some((_, updates)) = &self.watched {
+            let mut updates = updates.clone();
+            loop {
+                let state = *updates.borrow_and_update();
+                let changed = match state {
+                    CaptureWatch::Lost => return,
+                    CaptureWatch::Present => updates.changed().await,
+                    CaptureWatch::Missing => {
+                        match tokio::time::timeout(OBSERVATION_TIMEOUT, updates.changed()).await {
+                            Ok(changed) => changed,
+                            Err(_) => return,
+                        }
+                    }
+                };
+                if changed.is_err() {
+                    break;
+                }
+            }
+        }
+        std::future::pending().await
     }
 
     /// Retain the sole reader and its carrier, but do no capture I/O while
@@ -348,6 +385,9 @@ impl Observation {
     }
     pub fn retire(&self) {
         if let Some(feed) = &self.feed {
+            feed.invalidate(self.generation);
+        }
+        if let Some((feed, _)) = &self.watched {
             feed.invalidate(self.generation);
         }
         if let Some((handle, network, interface)) =

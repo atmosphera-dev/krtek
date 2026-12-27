@@ -2,7 +2,7 @@
 //! list; Partial uses the original non-VPN resolvers with a separate OS gate.
 
 pub(crate) mod home_io;
-pub(crate) mod transport;
+pub(crate) use krtek_dns::transport;
 
 // Only Android and the Linux test harness supply a managed capture frontend.
 // The portable DNS exchange and its tests do not depend on that frontend.
