@@ -6,14 +6,14 @@ use crate::{
     networks::{InterfaceIndex, Network, Networks},
 };
 use std::{collections::BTreeMap, future::pending, net::IpAddr, time::Duration};
-use talpid_dns::{DnsServersInUse, dns_servers_in_use};
+use talpid_dns::{DnsServersInUse, NoAnswer, dns_servers_in_use};
 use tokio::{task::JoinHandle, time::Instant};
 
 /// The servers of a network are often set a moment after its addresses. What was read later than
 /// this after the last change counts.
 const SETTLING: Duration = Duration::from_secs(1);
-/// If the program that knows them does not answer, nobody waits longer.
-const LONGEST_SETTLING: Duration = Duration::from_secs(5);
+/// When to ask again, if the program that knows them has not answered.
+const RETRY_PAUSE: Duration = Duration::from_secs(1);
 /// When to read them after a change, so that new ones are known soon. The last one settles it.
 const READINGS: [Duration; 4] = [
     Duration::from_millis(100),
@@ -29,13 +29,15 @@ pub struct DnsServers {
     /// Asked for while another reading was going on.
     again: bool,
     interfaces: Vec<u32>,
+    /// After a reading that has failed.
+    not_before: Option<Instant>,
     /// The networks that may have other servers by now, and when they changed last.
     unsettled: BTreeMap<InterfaceIndex, Instant>,
 }
 
 struct Reading {
     since: Instant,
-    servers: JoinHandle<DnsServersInUse>,
+    servers: JoinHandle<Result<DnsServersInUse, NoAnswer>>,
 }
 
 impl DnsServers {
@@ -66,35 +68,36 @@ impl DnsServers {
         }
     }
 
-    /// When to call [`Self::start_reading`] again, or [`Self::give_up_waiting`].
+    /// When to call [`Self::start_reading`] again, if nothing changes.
     pub fn next_reading(&self, now: Instant) -> Option<Instant> {
         let last = *self.unsettled.values().max()?;
+        if self.reading.is_some() {
+            return None;
+        }
         let mut readings = READINGS.iter().map(|pause| last + *pause);
-        Some(match self.reading {
-            Some(_) => self.unsettled.values().min().copied()? + LONGEST_SETTLING,
-            None => readings.find(|at| *at > now).unwrap_or(now),
-        })
-    }
-
-    /// Returns whether a network counts as settled now, although nobody has answered.
-    pub fn give_up_waiting(&mut self, now: Instant) -> bool {
-        let before = self.unsettled.len();
-        self.unsettled
-            .retain(|_, changed| now < *changed + LONGEST_SETTLING);
-        self.unsettled.len() < before
+        let next = readings.find(|at| *at > now);
+        Some(next.unwrap_or_else(|| self.not_before.map_or(now, |at| at.max(now))))
     }
 
     /// Ends when a reading is done. Can be dropped and called again.
+    ///
+    /// Without an answer, everything stays as it was: a network whose servers are not known has not
+    /// settled, however long that takes.
     pub async fn read(&mut self) {
         let Some(reading) = &mut self.reading else {
             return pending().await;
         };
-        // It only fails when the runtime is shutting down.
-        if let Ok(servers) = (&mut reading.servers).await {
-            self.known = servers;
-            let since = reading.since;
-            self.unsettled
-                .retain(|_, changed| since < *changed + SETTLING);
+        // The task itself only fails when the runtime is shutting down.
+        let servers = (&mut reading.servers).await.unwrap_or(Err(NoAnswer));
+        self.not_before = None;
+        match servers {
+            Ok(servers) => {
+                self.known = servers;
+                let since = reading.since;
+                self.unsettled
+                    .retain(|_, changed| since < *changed + SETTLING);
+            }
+            Err(NoAnswer) => self.not_before = Some(Instant::now() + RETRY_PAUSE),
         }
         self.reading = None;
         if std::mem::take(&mut self.again) {
@@ -222,7 +225,7 @@ mod tests {
             networks.unsettled
         };
         let read = async |servers: &mut DnsServers| {
-            let found = tokio::spawn(async { DnsServersInUse::default() });
+            let found = tokio::spawn(async { Ok(DnsServersInUse::default()) });
             let since = Instant::now();
             servers.reading = Some(Reading {
                 since,
@@ -254,15 +257,24 @@ mod tests {
         servers.were_set(Instant::now());
         assert_eq!(unsettled(&servers), [first, second]);
 
-        // Nobody answers.
-        servers.reading = Some(Reading {
-            since: Instant::now(),
-            servers: tokio::spawn(pending()),
-        });
-        let end = servers.next_reading(Instant::now()).unwrap();
-        assert!(!servers.give_up_waiting(Instant::now()));
-        tokio::time::sleep_until(end).await;
-        assert!(servers.give_up_waiting(Instant::now()));
+        // Nobody answers. What was known stays, and it is asked again and again.
+        servers.known.of_interfaces = vec![(3, "192.168.1.1".parse().unwrap())];
+        let known = servers.known.clone();
+        for _ in 0..20 {
+            tokio::time::sleep_until(servers.next_reading(Instant::now()).unwrap()).await;
+            let asked = Instant::now();
+            servers.reading = Some(Reading {
+                since: asked,
+                servers: tokio::spawn(async { Err(NoAnswer) }),
+            });
+            assert_eq!(servers.next_reading(Instant::now()), None);
+            servers.read().await;
+            assert_eq!(unsettled(&servers), [first, second]);
+            assert_eq!(servers.known, known);
+            assert!(servers.next_reading(Instant::now()).unwrap() > asked);
+        }
+        assert!(Instant::now() > start + 10 * SETTLING);
+        read(&mut servers).await;
         assert!(unsettled(&servers).is_empty());
     }
 

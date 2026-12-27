@@ -3,8 +3,19 @@
 use super::{resolvconf::Resolvconf, static_resolv_conf};
 use nix::net::if_::if_indextoname;
 use resolv_conf::Config;
-use std::{env, fs, net::IpAddr, path::Path};
-use talpid_dbus::{network_manager::NetworkManager, systemd_resolved};
+use std::{
+    env,
+    error::Error,
+    fs, io,
+    net::{IpAddr, Ipv4Addr},
+    path::Path,
+};
+use talpid_dbus::{
+    dbus,
+    network_manager::{self, NetworkManager},
+    systemd_resolved,
+};
+use talpid_error::ErrorExt;
 
 /// Where the two implementations of resolvconf keep what each interface has given them.
 const RESOLVCONF_RECORDS: [&str; 3] = [
@@ -15,6 +26,33 @@ const RESOLVCONF_RECORDS: [&str; 3] = [
 
 /// What `TALPID_DNS_MODULE` can choose.
 const MODULES: [&str; 4] = ["systemd", "network-manager", "resolvconf", "static-file"];
+
+/// Where systemd-resolved listens, and has its versions of `resolv.conf`.
+const RESOLVED_STUBS: [Ipv4Addr; 2] = [Ipv4Addr::new(127, 0, 0, 53), Ipv4Addr::new(127, 0, 0, 54)];
+const RESOLVED_FOLDER: &str = "/run/systemd/resolve";
+
+/// What a call over D-Bus ends with when the other side is there, but does not answer.
+const NO_ANSWER: [&str; 4] = [
+    "org.freedesktop.DBus.Error.NoReply",
+    "org.freedesktop.DBus.Error.Timeout",
+    "org.freedesktop.DBus.Error.TimedOut",
+    "org.freedesktop.DBus.Error.Disconnected",
+];
+
+/// The servers are not known. That is something else than a system that has none.
+#[derive(Debug, thiserror::Error)]
+#[error("The program that manages DNS has not told its servers")]
+pub struct NoAnswer;
+
+impl NoAnswer {
+    fn because(error: &impl Error) -> Self {
+        log::debug!(
+            "{}",
+            error.display_chain_with_msg("Failed to read the DNS servers")
+        );
+        NoAnswer
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DnsServersInUse {
@@ -28,10 +66,10 @@ pub struct DnsServersInUse {
 /// Mullvad would use to set DNS.
 ///
 /// It can take a few seconds if that program does not answer.
-pub fn dns_servers_in_use(interfaces: &[u32]) -> DnsServersInUse {
+pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswer> {
     // Without it nobody can look up a name, and there is no way to tell who manages DNS.
     if !Path::new(static_resolv_conf::RESOLV_CONF_PATH).exists() {
-        return DnsServersInUse::default();
+        return Ok(DnsServersInUse::default());
     }
     let module = env::var("TALPID_DNS_MODULE").unwrap_or_default();
     let is_chosen = MODULES.contains(&module.as_str());
@@ -41,44 +79,97 @@ pub fn dns_servers_in_use(interfaces: &[u32]) -> DnsServersInUse {
         .filter_map(|index| Some((*index, if_indextoname(*index).ok()?.into_string().ok()?)))
         .collect();
 
-    let systemd_resolved = || of_systemd_resolved(&interfaces);
-    let network_manager = || of_network_manager(&interfaces);
-    let resolvconf = || of_resolvconf(&interfaces);
-    may_use("systemd")
-        .then(systemd_resolved)
-        .flatten()
-        .or_else(|| may_use("network-manager").then(network_manager)?)
-        .or_else(|| may_use("resolvconf").then(resolvconf)?)
-        .unwrap_or_else(of_file)
+    let managers: [(&str, Reader); 3] = [
+        ("systemd", of_systemd_resolved),
+        ("network-manager", of_network_manager),
+        ("resolvconf", of_resolvconf),
+    ];
+    for (name, read) in managers {
+        if may_use(name)
+            && let Some(found) = read(&interfaces)?
+        {
+            return Ok(found);
+        }
+    }
+    of_file()
 }
 
-fn of_systemd_resolved(interfaces: &[(u32, String)]) -> Option<DnsServersInUse> {
+/// `None`: the system does not use this program.
+type Reader = fn(&[(u32, String)]) -> Result<Option<DnsServersInUse>, NoAnswer>;
+
+fn of_systemd_resolved(interfaces: &[(u32, String)]) -> Result<Option<DnsServersInUse>, NoAnswer> {
+    let servers = match systemd_resolved::servers_in_use() {
+        Ok(servers) => servers,
+        Err(error) if is_silent(&error) && system_asks_resolved() => {
+            return Err(NoAnswer::because(&error));
+        }
+        Err(_) => return Ok(None),
+    };
     let mut found = DnsServersInUse::default();
-    for (index, server) in systemd_resolved::servers_in_use().ok()? {
+    for (index, server) in servers {
         if index == 0 {
             found.of_system.push(server);
         } else if interfaces.iter().any(|(wanted, _)| *wanted == index) {
             found.of_interfaces.push((index, server));
         }
     }
-    Some(found)
+    Ok(Some(found))
 }
 
-fn of_network_manager(interfaces: &[(u32, String)]) -> Option<DnsServersInUse> {
-    let manager = NetworkManager::new_connection().ok()?;
-    manager.ensure_can_be_used_to_manage_dns().ok()?;
+/// Its folder alone says nothing about whether it runs: others write through an old link into it.
+fn system_asks_resolved() -> bool {
+    let path = Path::new(static_resolv_conf::RESOLV_CONF_PATH);
+    let is_its_file = path
+        .canonicalize()
+        .is_ok_and(|path| path.starts_with(RESOLVED_FOLDER));
+    is_its_file || fs::read(path).is_ok_and(|contents| names_resolved(&servers_of(contents)))
+}
+
+fn names_resolved(servers: &[IpAddr]) -> bool {
+    let mut stubs = RESOLVED_STUBS.into_iter().map(IpAddr::from);
+    stubs.any(|stub| servers.contains(&stub))
+}
+
+fn of_network_manager(interfaces: &[(u32, String)]) -> Result<Option<DnsServersInUse>, NoAnswer> {
+    let Ok(manager) = NetworkManager::new_connection() else {
+        return Ok(None);
+    };
+    match manager.ensure_can_be_used_to_manage_dns() {
+        Ok(()) => (),
+        Err(error) if is_silent(&error) => return Err(NoAnswer::because(&error)),
+        Err(_) => return Ok(None),
+    }
     let mut found = DnsServersInUse::default();
     for (index, name) in interfaces {
-        // It does not manage every interface.
-        let servers = manager.get_dns(name).unwrap_or_default();
+        let servers = match manager.get_dns(name) {
+            Ok(servers) => servers,
+            // It does not know every interface.
+            Err(network_manager::Error::DeviceNotFound) => vec![],
+            Err(error) => return Err(NoAnswer::because(&error)),
+        };
         let servers = servers.into_iter().map(|server| (*index, server));
         found.of_interfaces.extend(servers);
     }
-    Some(found)
+    Ok(Some(found))
 }
 
-fn of_resolvconf(interfaces: &[(u32, String)]) -> Option<DnsServersInUse> {
-    Resolvconf::new().ok()?;
+/// Whether the program is there, but does not answer. Without it, the error is another one.
+fn is_silent(error: &(dyn Error + 'static)) -> bool {
+    let mut cause = Some(error);
+    while let Some(error) = cause {
+        if let Some(on_the_bus) = error.downcast_ref::<dbus::Error>() {
+            let name = on_the_bus.name();
+            return name.is_some_and(|name| NO_ANSWER.contains(&name));
+        }
+        cause = error.source();
+    }
+    false
+}
+
+fn of_resolvconf(interfaces: &[(u32, String)]) -> Result<Option<DnsServersInUse>, NoAnswer> {
+    if Resolvconf::new().is_err() {
+        return Ok(None);
+    }
     let mut found = DnsServersInUse::default();
     let folders = RESOLVCONF_RECORDS
         .iter()
@@ -87,7 +178,8 @@ fn of_resolvconf(interfaces: &[(u32, String)]) -> Option<DnsServersInUse> {
         let Ok(name) = record.file_name().into_string() else {
             continue;
         };
-        let servers = fs::read(record.path()).map(servers_of).unwrap_or_default();
+        let servers = read_if_there(&record.path())?.map(servers_of);
+        let servers = servers.unwrap_or_default();
         match owner_of_record(&name, interfaces) {
             Some(index) => {
                 let servers = servers.into_iter().map(|server| (index, server));
@@ -98,7 +190,15 @@ fn of_resolvconf(interfaces: &[(u32, String)]) -> Option<DnsServersInUse> {
             None => (),
         }
     }
-    Some(found)
+    Ok(Some(found))
+}
+
+fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, NoAnswer> {
+    match fs::read(path) {
+        Ok(contents) => Ok(Some(contents)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(NoAnswer::because(&error)),
+    }
 }
 
 /// Whether resolvconf has a record with this name that contains `server`.
@@ -111,16 +211,16 @@ pub fn is_in_record(name: &str, server: IpAddr) -> bool {
 }
 
 /// While Mullvad has changed the file, what was in it before.
-fn of_file() -> DnsServersInUse {
-    let paths = [
-        static_resolv_conf::RESOLV_CONF_BACKUP_PATH,
-        static_resolv_conf::RESOLV_CONF_PATH,
-    ];
-    let contents = paths.iter().find_map(|path| fs::read(path).ok());
-    DnsServersInUse {
+fn of_file() -> Result<DnsServersInUse, NoAnswer> {
+    let backup = read_if_there(Path::new(static_resolv_conf::RESOLV_CONF_BACKUP_PATH))?;
+    let contents = match backup {
+        Some(contents) => Some(contents),
+        None => read_if_there(Path::new(static_resolv_conf::RESOLV_CONF_PATH))?,
+    };
+    Ok(DnsServersInUse {
         of_interfaces: vec![],
         of_system: contents.map(servers_of).unwrap_or_default(),
-    }
+    })
 }
 
 /// A record has the name of its interface, often followed by the program that made it, as in
@@ -161,6 +261,43 @@ mod tests {
         ] {
             assert_eq!(owner_of_record(record, &interfaces), owner, "{record}");
         }
+    }
+
+    #[test]
+    fn a_manager_that_does_not_answer_is_not_one_that_is_not_there() {
+        let on_the_bus = |name| dbus::Error::new_custom(name, "from a test");
+        let error = |name| network_manager::Error::Dbus(on_the_bus(name));
+        for name in NO_ANSWER {
+            assert!(is_silent(&error(name)), "{name}");
+            let resolved = systemd_resolved::Error::NoSystemdResolved(on_the_bus(name));
+            assert!(is_silent(&resolved), "{name}");
+        }
+        for name in [
+            "org.freedesktop.DBus.Error.ServiceUnknown",
+            "org.freedesktop.DBus.Error.NameHasNoOwner",
+            "org.freedesktop.systemd1.NoSuchUnit",
+        ] {
+            assert!(!is_silent(&error(name)), "{name}");
+        }
+        assert!(!is_silent(
+            &network_manager::Error::NetworkManagerNotManagingDns
+        ));
+
+        let servers = |contents: &str| servers_of(contents.as_bytes().to_vec());
+        assert!(names_resolved(&servers(
+            "nameserver 127.0.0.53\noptions edns0\n"
+        )));
+        assert!(!names_resolved(&servers("nameserver 127.0.0.1\n")));
+        assert!(!names_resolved(&servers("nameserver 192.168.1.1\n")));
+    }
+
+    #[test]
+    fn a_file_that_can_not_be_read_is_not_an_empty_one() {
+        let read = |path: &str| read_if_there(Path::new(path));
+        assert!(matches!(read("/proc/self/no-such-file"), Ok(None)));
+        assert!(matches!(read("/proc/self/status"), Ok(Some(_))));
+        // A folder is there, and has no contents.
+        assert!(matches!(read("/proc/self"), Err(NoAnswer)));
     }
 
     #[test]

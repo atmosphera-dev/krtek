@@ -116,11 +116,7 @@ impl Watcher {
                     continue;
                 }
                 () = sleep_until(next_reading) => {
-                    if self.dns.give_up_waiting(Instant::now()) {
-                        self.publish_dns();
-                    } else {
-                        self.dns.start_reading();
-                    }
+                    self.dns.start_reading();
                     continue;
                 }
                 () = sleep_until(next_look) => (),

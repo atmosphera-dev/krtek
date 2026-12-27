@@ -185,9 +185,10 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   that program asks is redirected. That depends on knowing the servers of every network, and
   those of a new one are known a moment later. So plain DNS leaves only from addresses in
   networks whose servers have been read, and through tunnels. All else goes to the forwarder,
-  for about a second after a change, and the status says "Changing" then. None of this applies
-  while the system asks a DNS server of the user's own on this machine: its questions to other
-  servers are left alone, or they would come back to it.
+  for about a second after a change, or longer if the system's DNS manager does not answer.
+  With split DNS on, the status says "Changing" then. None of this applies while the system
+  asks a DNS server of the user's own on this machine: its questions to other servers are left
+  alone, or they would come back to it.
 - **On the way through WireGuard, queries for listed names stay in the tunnel by their
   mark.** Only this mark has a route to their server through the tunnel, and the firewall
   lets nothing with it go anywhere else. The server's address is not private: other programs
