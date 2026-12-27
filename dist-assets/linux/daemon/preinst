@@ -6,7 +6,7 @@ if [[ "${1:-}" == "upgrade" || "${1:-}" == "2" ]]; then
     touch /run/krtek-upgrade
 fi
 
-if which systemctl &> /dev/null && systemctl is-system-running | grep -vq offline &> /dev/null; then
+if command -v systemctl &> /dev/null && systemctl is-system-running | grep -vq offline &> /dev/null; then
     if systemctl status krtek-daemon &> /dev/null; then
         # So that what is blocked stays blocked during the upgrade. A daemon that can't be asked is
         # killed, because then it doesn't open anything either.

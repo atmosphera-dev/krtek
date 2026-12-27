@@ -14,7 +14,8 @@ package:
 
 While they are off, nothing is changed: no firewall rule, route, DNS server or other service. Krtek and
 Mullvad VPN can't run at the same time, and only the user decides which one does. The first two
-commands are for the case that Mullvad VPN is installed. The package and the app show them, too:
+commands are for the case that Mullvad VPN is installed, and need its service to run. The package and
+the app show them, too:
 
     mullvad lockdown-mode set off
     sudo systemctl disable --now mullvad-daemon
