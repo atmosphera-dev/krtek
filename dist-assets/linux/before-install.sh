@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -eu
 
+# Left behind by an installation that was not completed.
+rm -f /run/krtek-upgrade /run/krtek-daemon-was-running
+
 # Debian says "upgrade", and Fedora how many versions there will be.
 if [[ "${1:-}" == "upgrade" || "${1:-}" == "2" ]]; then
     touch /run/krtek-upgrade
