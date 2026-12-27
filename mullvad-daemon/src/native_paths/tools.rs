@@ -52,7 +52,11 @@ impl LocalNetworkRuntime {
         let ways = self.paths.shared().ways();
         let policy = &settings.local_network_access;
         let interface = interface_for(destination).ok().flatten();
-        let ordinary = || lane_of_other_traffic(settings, target, state);
+        let ordinary = || {
+            lane_without_a_range(destination, || {
+                lane_of_other_traffic(settings, target, state)
+            })
+        };
         let around_mullvad = AroundMullvad {
             is_allowed: settings.allow_lan && is_local_address(destination),
             is_needed: ordinary() != QuestionLane::Direct,
@@ -134,6 +138,17 @@ fn describe_lane(
         _ => (),
     }
     route
+}
+
+/// What this machine sends to itself is let through whatever Mullvad does.
+fn lane_without_a_range(
+    destination: IpAddr,
+    of_others: impl FnOnce() -> QuestionLane,
+) -> QuestionLane {
+    match destination.is_loopback() {
+        true => QuestionLane::Direct,
+        false => of_others(),
+    }
 }
 
 fn lane_of_other_traffic(
@@ -351,6 +366,18 @@ mod tests {
 
     const LAN: InterfaceIndex = InterfaceIndex(3);
     const MULLVAD: InterfaceIndex = InterfaceIndex(9);
+
+    #[test]
+    fn the_kill_switch_does_not_stop_a_ping_to_this_machine() {
+        let locked = || QuestionLane::Blocked(BlockReason::KillSwitch);
+        for (address, lane) in [
+            ("127.0.0.1", QuestionLane::Direct),
+            ("::1", QuestionLane::Direct),
+            ("192.0.2.1", locked()),
+        ] {
+            assert_eq!(lane_without_a_range(address.parse().unwrap(), locked), lane);
+        }
+    }
 
     #[test]
     fn a_dns_check_ends_with_the_connection_that_it_began_on() {
