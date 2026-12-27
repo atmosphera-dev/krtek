@@ -61,7 +61,8 @@ not an excluded process.
 
 For the sake of simplicity and consistency, requests to public custom DNS resolvers are also sent
 inside the tunnel when using a plain old static `resolv.conf`, even though it is technically
-possible to exclude public custom DNS in that case.
+possible to exclude public custom DNS in that case. For excluded apps that ask a DNS server by
+themselves, see [Krtek on Linux](#krtek-on-linux).
 
 ### Android
 

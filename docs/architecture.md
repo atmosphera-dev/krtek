@@ -182,13 +182,15 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
 - **The redirection has a table of its own** (`krtek-private-dns`), so that it can
   go while the blocks stay. It leads to a port of its own too, so it also works while
   another program has port 53 on every address. System DNS is then left alone, and what
-  that program asks is redirected. That depends on knowing the servers of every network, and
-  those of a new one are known a moment later. So plain DNS leaves only from addresses in
-  networks whose servers have been read, and through tunnels. All else goes to the forwarder,
-  for about a second after a change, or longer if the system's DNS manager does not answer.
-  With split DNS on, the status says "Changing" then. None of this applies while the system
-  asks a DNS server of the user's own on this machine: its questions to other servers are left
-  alone, or they would come back to it.
+  that program asks a server of Mullvad or of a network is redirected. That depends on
+  knowing the servers of every network, and those of a new one are known a moment later. So
+  plain DNS leaves only from addresses in networks whose servers have been read, and into
+  tunnels, containers and virtual machines. All else goes to the forwarder, for about a
+  second after a change, or longer if the system's DNS manager does not answer. With split
+  DNS on, the status says "Changing" then. None of this applies while the system asks a DNS
+  server of the user's own on this machine: its questions to other servers are left alone, or
+  they would come back to it. Then an app that asks a network's server by itself is not
+  redirected either.
 - **On the way through WireGuard, queries for listed names stay in the tunnel by their
   mark.** It has a route of its own to their server through the tunnel, and the firewall lets
   nothing with it go anywhere else. The server's address is not private: other programs reach
