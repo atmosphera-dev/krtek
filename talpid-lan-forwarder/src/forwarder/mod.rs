@@ -77,6 +77,8 @@ const RETIRED_TCP_LIMIT: Duration = Duration::from_secs(60);
 // ceilings; the injected byte budget may refuse admission before a count fills.
 const REGION_METADATA: usize = 512;
 const TASK_METADATA: usize = 16 * 1024;
+/// One scope for every flow, one for the packet that arrives and one that the engine still knows.
+const SCOPE_BYTES: usize = (TCP_FLOWS + UDP_FLOWS + 2) * crate::ReceiveScope::BYTES;
 /// Storage that a UDP conversation returns when it ends.
 const UDP_RETURNS: usize = held_bytes(Transport::Udp) + REGION_METADATA;
 
@@ -264,11 +266,19 @@ impl Question {
         };
     }
 
-    fn received(&mut self, message: &[u8]) {
-        if let (Self::Asked(number), [a, b, flags, ..]) = (*self, message)
-            && number == [*a, *b]
-            && flags & 0x80 != 0
-        {
+    /// The number of the question, if this is its answer.
+    fn answered_by(self, message: &[u8]) -> Option<[u8; 2]> {
+        match (self, message) {
+            (Self::Asked(number), [a, b, flags, ..]) if number == [*a, *b] && flags & 0x80 != 0 => {
+                Some(number)
+            }
+            _ => None,
+        }
+    }
+
+    /// The app has the whole answer to this question.
+    fn delivered(&mut self, number: [u8; 2]) {
+        if *self == Self::Asked(number) {
             *self = Self::Answered;
         }
     }
@@ -286,9 +296,9 @@ fn answer_waits<G>(output: &VecDeque<Output<G>>, flow: &Flow) -> bool {
 }
 
 impl<G> Udp<G> {
-    fn ends_at(&self, answer_waits: bool) -> Instant {
+    fn ends_at(&self) -> Instant {
         self.last_activity
-            + if self.question == Question::Answered && !answer_waits {
+            + if self.question == Question::Answered && self.held.is_empty() {
                 ANSWERED_DNS_LIMIT
             } else {
                 IDLE_LIMIT
@@ -314,6 +324,8 @@ struct Output<G> {
 struct UdpOutput {
     flow: Flow,
     scope: crate::ReceiveScope,
+    /// The DNS question that this answers.
+    answers: Option<[u8; 2]>,
 }
 
 enum OutputBytes {
@@ -454,6 +466,8 @@ pub struct Forwarder<A: LocalAuthority> {
     shared: Shared,
     /// Set aside for the few larger waiting packets of all flows together.
     large: Arc<dyn RelayBufferAllocator>,
+    /// Set aside, so that a packet to a new device can always ask for a flow.
+    scopes: Arc<dyn RelayBufferAllocator>,
     input: Arc<dyn RelayBufferAllocator>,
     complete: Arc<dyn RelayBufferAllocator>,
     native: Option<Engine>,
@@ -499,6 +513,7 @@ impl<A: LocalAuthority> Forwarder<A> {
             &*buffers,
             HELD_DATAGRAMS * (MAX_PACKET_SIZE + BUFFER_OVERHEAD),
         )?;
+        let scopes = region(&*buffers, SCOPE_BYTES)?;
         // Native transport capture and minimal TCP normalization overlap, while
         // smoltcp simultaneously needs its separately prepaid ingress copy.
         let complete = region(&*buffers, 2 * (MAX_PACKET_SIZE + BUFFER_OVERHEAD))?;
@@ -541,6 +556,7 @@ impl<A: LocalAuthority> Forwarder<A> {
                 left_free: 0,
             },
             large,
+            scopes,
             buffers,
             input,
             complete,
@@ -599,6 +615,17 @@ impl<A: LocalAuthority> Forwarder<A> {
         self.stats.taken_back += 1;
     }
 
+    /// What `try_admit` takes from the shared storage.
+    fn admission_bytes(&self, transport: Transport, first: &[u8]) -> usize {
+        let flow = held_bytes(transport) + REGION_METADATA + fixed_bytes(transport);
+        let bytes = first.len() + BUFFER_OVERHEAD;
+        if bytes <= held_bytes(transport) || self.large.try_reserve(bytes).is_ok() {
+            flow
+        } else {
+            flow + bytes
+        }
+    }
+
     /// Storage for a new flow and its first packet.
     fn try_admit(
         &self,
@@ -621,11 +648,7 @@ impl<A: LocalAuthority> Forwarder<A> {
         let admitted = match self.try_admit(transport, first) {
             Ok(admitted) => admitted,
             Err(full) => {
-                let mut needed = held_bytes(transport) + REGION_METADATA + fixed_bytes(transport);
-                let bytes = first.len() + BUFFER_OVERHEAD;
-                if first.len() > USUAL_PACKET && self.large.try_reserve(bytes).is_err() {
-                    needed += bytes;
-                }
+                let needed = self.admission_bytes(transport, first);
                 if !self.shared.would_fit(needed, over.len() * UDP_RETURNS) {
                     return Err(full);
                 }
@@ -857,6 +880,18 @@ impl<A: LocalAuthority> Forwarder<A> {
         TcpInput::New
     }
 
+    fn receive_scope(
+        &self,
+        source: std::net::IpAddr,
+        destination: std::net::IpAddr,
+    ) -> Result<crate::ReceiveScope, Refused> {
+        match self.authority.receive(source, destination, &*self.scopes) {
+            // Replies can keep scopes a little longer than their flows.
+            Err(Refused::Full) => self.authority.receive(source, destination, &self.shared),
+            scope => scope,
+        }
+    }
+
     pub fn ingest(&mut self, bytes: &[u8]) {
         #[cfg(feature = "r06-diagnostics")]
         crate::diagnostics::tcp_packet("local-ingress", bytes);
@@ -880,7 +915,7 @@ impl<A: LocalAuthority> Forwarder<A> {
             self.refused(Refused::UnsupportedMtu);
             return;
         }
-        let scope = match self.authority.receive(source, destination, &self.shared) {
+        let scope = match self.receive_scope(source, destination) {
             Ok(scope) => scope,
             Err(error) => {
                 self.refused(error);
@@ -1260,11 +1295,11 @@ impl<A: LocalAuthority> Forwarder<A> {
             }
             self.remove_tcp(flow, true);
         }
-        self.udp.retain(|flow, entry| {
+        self.udp.retain(|_, entry| {
             if !self.authority.current(&entry.grant) || !entry.scope.current() {
                 self.stats.revoked += 1;
                 false
-            } else if now >= entry.ends_at(answer_waits(&self.output, flow)) {
+            } else if now >= entry.ends_at() {
                 self.stats.expired += 1;
                 false
             } else {
@@ -1720,9 +1755,7 @@ impl<A: LocalAuthority> Forwarder<A> {
                         self.udp_receive_after = Some(*flow);
                         slots -= 1;
                         entry.last_activity = Instant::now();
-                        if is_dns(flow) {
-                            entry.question.received(&self.scratch[..n]);
-                        }
+                        let answers = entry.question.answered_by(&self.scratch[..n]);
                         let scope = &entry.scope;
                         let tuple = ReplyTuple::from_flow(ReceiveScopeId(scope.id()), *flow)
                             .expect("same-family UDP");
@@ -1750,6 +1783,7 @@ impl<A: LocalAuthority> Forwarder<A> {
                                 udp: Some(UdpOutput {
                                     flow: *flow,
                                     scope: scope.clone(),
+                                    answers,
                                 }),
                             }),
                             Err(IpError::Oversized) => self.stats.oversized_reply += 1,
@@ -1863,6 +1897,14 @@ impl<A: LocalAuthority> Forwarder<A> {
                     // Give other ready jobs a turn after EACH packet, retaining
                     // the same funded batch and exact unsent cursor.
                     self.output.push_back(output);
+                } else if let Some(UdpOutput {
+                    flow,
+                    answers: Some(number),
+                    ..
+                }) = output.udp
+                    && let Some(entry) = self.udp.get_mut(&flow)
+                {
+                    entry.question.delivered(number);
                 }
                 if let Some(TcpOutput {
                     flow,
@@ -1905,11 +1947,7 @@ impl<A: LocalAuthority> Forwarder<A> {
             .filter(|p| !p.expired)
             .map(|p| p.deadline)
             .chain(self.tcp.values().map(|e| e.last_activity + IDLE_LIMIT))
-            .chain(
-                self.udp
-                    .iter()
-                    .map(|(flow, entry)| entry.ends_at(answer_waits(&self.output, flow))),
-            )
+            .chain(self.udp.values().map(Udp::ends_at))
             .chain(self.retired_tcp.iter().map(|entry| entry.deadline))
             .min();
         if let Some(delay) = self

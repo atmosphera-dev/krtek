@@ -784,7 +784,11 @@ async fn stock_lwip_batch_checked_drain_retains_eagain_cursor_and_yields_between
         bytes: OutputBytes::Batch(batch),
         grant: Some(forwarder.udp[&flow].grant.clone()),
         tcp: None,
-        udp: Some(UdpOutput { flow, scope }),
+        udp: Some(UdpOutput {
+            flow,
+            scope,
+            answers: None,
+        }),
     });
     assert_eq!(
         forwarder.output.len(),
@@ -866,6 +870,7 @@ async fn stock_lwip_batch_checked_drain_cancels_unsent_remainder_on_revoke_or_mt
             udp: Some(UdpOutput {
                 flow,
                 scope: scope.clone(),
+                answers: None,
             }),
         });
         assert!(
@@ -3645,8 +3650,8 @@ fn only_the_answer_to_the_one_question_ends_a_dns_flow() {
         for (sent, message) in steps {
             if *sent {
                 question.sent(message);
-            } else {
-                question.received(message);
+            } else if let Some(number) = question.answered_by(message) {
+                question.delivered(number);
             }
         }
         question
@@ -3666,31 +3671,147 @@ fn only_the_answer_to_the_one_question_ends_a_dns_flow() {
     let two = [(true, ask(1)), (true, ask(2)), (false, answer(1))];
     assert_eq!(after(&two), Question::Several);
     assert_eq!(after(&[two[0], two[2], two[1]]), Question::Several);
+    let mut question = after(&two[..1]);
+    let number = question.answered_by(&answer(1)).unwrap();
+    question.sent(&ask(2));
+    question.delivered(number);
+    assert_eq!(question, Question::Several, "asked again before delivery");
     let mut short = Question::default();
     short.sent(b"x");
     assert_eq!(short, Question::Several);
+}
+
+/// A flow with a DNS question, whose answer waits for the app.
+async fn answered(forwarder: &mut Forwarder<Authority>, peer: &UdpSocket) -> (Flow, Vec<u8>) {
+    let flow = converse(forwarder, peer, 1).await;
+    let mut bytes = [0; 64];
+    let (_, app) = peer.recv_from(&mut bytes).await.unwrap();
+    let entry = forwarder.udp.get_mut(&flow).unwrap();
+    assert_eq!(entry.question, Question::None, "not DNS");
+    // Tests cannot have a peer on port 53.
+    entry.question.sent(&[0, 1, 0x01, 0]);
+    let mut answer = vec![7; 600];
+    answer[..4].copy_from_slice(&[0, 1, 0x81, 0]);
+    peer.send_to(&answer, app).await.unwrap();
+    until(forwarder, Forwarder::has_output).await;
+    age(forwarder, flow, 0, 10);
+    forwarder.process();
+    (flow, answer)
 }
 
 #[tokio::test]
 async fn an_answer_that_still_waits_keeps_its_dns_flow() {
     let mut forwarder = test_forwarder(Arc::new(Authority::default()));
     let peer = UdpSocket::bind(loopback(false)).await.unwrap();
-    let flow = converse(&mut forwarder, &peer, 1).await;
-    let mut bytes = [0; 64];
-    let (_, app) = peer.recv_from(&mut bytes).await.unwrap();
-    peer.send_to(b"answer", app).await.unwrap();
-    until(&mut forwarder, Forwarder::has_output).await;
-    let entry = forwarder.udp.get_mut(&flow).unwrap();
-    assert_eq!(entry.question, Question::None, "not DNS");
-    // Tests cannot have a peer on port 53.
-    entry.question = Question::Answered;
-    age(&mut forwarder, flow, 0, 10);
-    forwarder.process();
+    let (flow, answer) = answered(&mut forwarder, &peer).await;
     assert!(forwarder.deadline().unwrap() > Instant::now());
     let reply = forwarder.next_output().expect("the answer is delivered");
-    assert_eq!(packet::parse(&reply).unwrap().payload, b"answer");
+    assert_eq!(packet::parse(&reply).unwrap().payload, answer);
     forwarder.process();
     assert!(!forwarder.udp.contains_key(&flow), "then the flow ends");
+    forwarder.close_all().await;
+}
+
+#[tokio::test]
+async fn an_answer_that_never_arrived_keeps_its_dns_flow() {
+    let mut forwarder = test_forwarder(Arc::new(Authority::default()));
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    let (flow, _) = answered(&mut forwarder, &peer).await;
+    // Now it is too large for the interface.
+    forwarder.set_mtu(MIN_SUPPORTED_MTU).unwrap();
+    assert!(forwarder.next_output().is_none());
+    forwarder.process();
+    assert!(forwarder.udp.contains_key(&flow), "for another answer");
+    forwarder.close_all().await;
+}
+
+#[tokio::test]
+async fn a_message_that_still_waits_keeps_its_dns_flow() {
+    let mut forwarder = test_forwarder(Arc::new(Authority::default()));
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    let flow = converse(&mut forwarder, &peer, 1).await;
+    age(&mut forwarder, flow, 0, 10);
+    let entry = forwarder.udp.get_mut(&flow).unwrap();
+    entry.question = Question::Answered;
+    let next = RelayBuffer::copy_from(b"next", &*entry.storage).unwrap();
+    entry.held.push_back(next);
+    forwarder.sweep();
+    let entry = forwarder.udp.get_mut(&flow).expect("it has more to ask");
+    entry.held.clear();
+    forwarder.sweep();
+    assert!(!forwarder.udp.contains_key(&flow));
+    forwarder.close_all().await;
+}
+
+/// A forwarder with short conversations that may end early, in a store of which Local may use
+/// only `free` more bytes.
+async fn under_pressure(
+    peer: &UdpSocket,
+    conversations: u16,
+    free: usize,
+) -> (
+    Forwarder<Authority>,
+    talpid_netstack::buffer_budget::BufferCharge,
+) {
+    let local = talpid_netstack::buffer_budget::BufferBudget::new(30 * 1024 * 1024);
+    let share = 2 * 1024 * 1024;
+    let mut forwarder = Forwarder::new(Arc::new(Authority::default()), Arc::new(local.clone()))
+        .unwrap()
+        .leaving_free(share);
+    for port in 1..=conversations {
+        let flow = converse(&mut forwarder, peer, port).await;
+        age(&mut forwarder, flow, 0, 20);
+    }
+    let pressure = local
+        .reserve(local.limit() - local.used() - share - free)
+        .unwrap();
+    (forwarder, pressure)
+}
+
+#[tokio::test]
+async fn a_new_device_gets_room_in_a_full_store_too() {
+    if isolated_native_budget("a_new_device_gets_room_in_a_full_store_too") {
+        return;
+    }
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    let (mut forwarder, _pressure) = under_pressure(&peer, 4, 0).await;
+    let device = UdpSocket::bind("127.0.0.2:0").await.unwrap();
+    let flow = converse(&mut forwarder, &device, 10).await;
+    assert!(forwarder.udp.contains_key(&flow));
+    assert_eq!(forwarder.stats().taken_back, 3);
+    assert_eq!(forwarder.stats().full, 0);
+    forwarder.close_all().await;
+}
+
+#[tokio::test]
+async fn a_first_packet_that_fits_into_its_flow_needs_no_more_room() {
+    if isolated_native_budget("a_first_packet_that_fits_into_its_flow_needs_no_more_room") {
+        return;
+    }
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    let flow_bytes = UDP_RETURNS + fixed_bytes(Transport::Udp);
+    // Exactly enough, once both conversations have ended.
+    let (mut forwarder, _pressure) = under_pressure(&peer, 2, flow_bytes - 2 * UDP_RETURNS).await;
+    let large = forwarder.large.clone();
+    let _taken: Vec<_> = (0..HELD_DATAGRAMS)
+        .map(|_| {
+            large
+                .try_reserve(MAX_PACKET_SIZE + BUFFER_OVERHEAD)
+                .unwrap()
+        })
+        .collect();
+    let own = held_bytes(Transport::Udp) - BUFFER_OVERHEAD;
+    let bytes = |first: usize| forwarder.admission_bytes(Transport::Udp, &vec![1; first]);
+    assert_eq!(bytes(own), flow_bytes);
+    assert_eq!(bytes(own + 1), flow_bytes + own + 1 + BUFFER_OVERHEAD);
+    assert!(
+        forwarder
+            .admit_instead(Transport::Udp, &vec![1; own + 1])
+            .is_err()
+    );
+    assert_eq!(forwarder.stats().taken_back, 0, "none ends in vain");
+    assert!(forwarder.admit_instead(Transport::Udp, &[1; 2000]).is_ok());
+    assert_eq!(forwarder.stats().taken_back, 2);
     forwarder.close_all().await;
 }
 
