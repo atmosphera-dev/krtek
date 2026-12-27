@@ -16,7 +16,7 @@ use hickory_proto::{
     rr::{Name, RData},
 };
 use krtek_private_paths::tools::{
-    BlockReason, PingLane, QuestionLane, only_rule_name, ordinary_lane, ping_verdict,
+    BlockReason, PingLane, QuestionLane, only_rule_name, ordinary_lane, passes_vpn, ping_verdict,
     question_lane, through_mullvad, wireguard_block_reason, wireguard_range,
 };
 use mullvad_management_interface::types::{
@@ -64,12 +64,15 @@ impl LocalNetworkRuntime {
             || {
                 !destination.is_loopback()
                     && physical.as_ref().is_some_and(|snapshot| {
-                        resolver.probe_default_interface(false)
-                            == Some((snapshot.network_handle, snapshot.interface_index as u32))
+                        passes_vpn(
+                            resolver.probe_default_interface(false)
+                                == Some((snapshot.network_handle, snapshot.interface_index as u32)),
+                            || self.active_capture(resolver).is_some(),
+                            applied
+                                .as_ref()
+                                .is_some_and(|config| captures_destination(config, destination)),
+                        )
                     })
-                    && applied
-                        .as_ref()
-                        .is_none_or(|config| !captures_destination(config, destination))
             },
         );
         let mut result = classify_ping_route(verdict.lane);
@@ -94,6 +97,16 @@ impl LocalNetworkRuntime {
         wireguard_block_reason(policy, &self.home_policy.state(&self.broker))
     }
 
+    /// The capture, if its interface is the VPN that Android uses for this app.
+    fn active_capture(&self, resolver: &AndroidDnsResolver) -> Option<RelayCapture> {
+        let capture = self.broker.diagnostic_capture()?;
+        let expected = capture.sink()?.identity().network_handle;
+        let (active, _) = resolver.probe_default_interface(true)?;
+        expected
+            .is_none_or(|expected| expected == active as u64)
+            .then_some(capture)
+    }
+
     fn ping_capture_lane(
         &self,
         destination: IpAddr,
@@ -104,21 +117,12 @@ impl LocalNetworkRuntime {
         let Some(config) = config.filter(|config| captures_destination(config, destination)) else {
             return PingLane::Unknown;
         };
-        let Some(capture) = self.broker.diagnostic_capture() else {
+        let Some(capture) = self.active_capture(resolver) else {
             return PingLane::Unknown;
         };
         let Some(sink) = capture.sink() else {
             return PingLane::Unknown;
         };
-        let observed = resolver.probe_default_interface(true);
-        if observed.is_none()
-            || sink
-                .identity()
-                .network_handle
-                .is_some_and(|handle| observed.is_none_or(|(active, _)| active as u64 != handle))
-        {
-            return PingLane::Unknown;
-        }
         let sources = sink.identity().sources;
         let source = if destination.is_ipv4() {
             sources.ipv4.map(IpAddr::from)

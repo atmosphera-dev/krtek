@@ -30,6 +30,11 @@ Line wrap the file at 100 chars.                                              Th
 - Say why a WireGuard setup cannot be imported.
 - Say when a saved AmneziaWG setup is damaged and has to be imported again, also while it is off.
 
+### Fixed
+- Show where a ping goes also after the VPN interface was replaced. Before, it often said "Route
+  unknown" until the network changed.
+- Show that a ping to other addresses goes out directly while Mullvad is off.
+
 
 ## [android/0.1.1] - 2026-12-26
 ### Added
