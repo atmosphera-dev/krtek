@@ -162,9 +162,14 @@ class ApplicationMain
     this.settings = new Settings(this, this.daemonRpc, this.version.currentVersion);
     this.account = new Account(this, this.daemonRpc);
     this.appUpgrade = new AppUpgrade(this.daemonRpc);
-    this.privateNetworks = new PrivateNetworks(this.daemonRpc, readQrCode, (state) =>
-      IpcMainEventChannel.privateNetworks.notify?.(state),
-    );
+    this.privateNetworks = new PrivateNetworks(this.daemonRpc, readQrCode, (state) => {
+      this.notificationController.notifyRangesUnprotected(
+        state.localNetworkStatus,
+        this.userInterface?.isWindowVisible() ?? false,
+        this.settings.gui.enableSystemNotifications,
+      );
+      IpcMainEventChannel.privateNetworks.notify?.(state);
+    });
   }
 
   public run() {

@@ -16,11 +16,15 @@ import {
   forwardingText,
   futureConditionsText,
   liveConditionsText,
+  localGuardText,
   pausedText,
   ruleLabel,
   ruleStateText,
   splitDnsRowText,
+  splitDnsStateText,
   splitDnsUsedOnText,
+  tunnelScopeText,
+  unprotectedText,
   wireGuardStatusText,
 } from '../../../src/renderer/features/private-networks/utils/texts';
 import {
@@ -103,6 +107,15 @@ describe('WireGuard texts', () => {
     expect(wireGuardStatusText(tunnel, waiting, 0, false)).toBe(
       'Waiting. Conditions are not available yet.',
     );
+  });
+
+  it('should not call a tunnel connected or blocked while its ranges are not protected', () => {
+    const connected = status({ type: 'connected', lastHandshake: 1 });
+    expect(wireGuardStatusText(tunnel, connected, 0, true, true)).toBe('Not protected');
+    const off = { ...tunnel, enabled: false };
+    expect(wireGuardStatusText(off, connected, 0, true, true)).toBe('Off');
+    expect(tunnelScopeText(false)).toMatch(/its traffic is blocked/);
+    expect(tunnelScopeText(true)).toMatch(/^Not protected/);
   });
 
   it('should name the ranges that are only blocked', () => {
@@ -197,6 +210,22 @@ describe('Local network texts', () => {
     );
   });
 
+  it('should say when leaving a network is only noticed afterwards', () => {
+    expect(localGuardText(undefined)).toBeUndefined();
+    expect(localGuardText('closed')).toBe('');
+    expect(localGuardText('system')).toBe('');
+    expect(localGuardText('best-effort')).toMatch(/^Best effort: this system/);
+    expect(localGuardText('several-cables')).toMatch(/^Best effort: with several cables/);
+  });
+
+  it('should say first that ranges are not protected', () => {
+    for (const forwarding of ['not-available', 'off', 'active', 'paused', 'failed'] as const) {
+      const unprotected = { ...status(forwarding), unprotected: 'interrupted' } as const;
+      expect(forwardingText(policy, unprotected)).toBe(unprotectedText());
+      expect(forwardingText({ ...policy, enabled: false }, unprotected)).toBe(unprotectedText());
+    }
+  });
+
   it('should label a rule by its name and network', () => {
     expect(ruleLabel(rule)).toBe('Home - Wi-Fi: Burrow');
     expect(ruleLabel({ ...rule, name: '', wifiNames: [] })).toBe(
@@ -253,6 +282,17 @@ describe('Split DNS texts', () => {
     expect(domainHelp('')).toBe('Includes subdomains, like nas.home.arpa.');
     expect(splitDnsRowText('split-dns-invalid', true)).toBe('Needs attention');
     expect(splitDnsRowText('ready', true)).toBe('On');
+  });
+
+  it('should say what keeps it from being used', () => {
+    expect(splitDnsStateText('port-in-use')).toMatch(/uses port 53, so system DNS is unchanged$/);
+    expect(splitDnsStateText('failed')).toMatch(/^Failed, trying again/);
+    expect(splitDnsStateText('changing')).toBe('Changing');
+    for (const state of ['off', 'active', undefined] as const) {
+      expect(splitDnsStateText(state)).toBeUndefined();
+    }
+    expect(splitDnsRowText('ready', true, 'failed')).toBe('Needs attention');
+    expect(splitDnsRowText('ready', true, 'active')).toBe('On');
   });
 });
 

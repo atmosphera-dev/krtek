@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
-import { SplitDnsPolicy } from '../../../../src/shared/private-networks/types';
+import { SplitDnsPolicy, SplitDnsState } from '../../../../src/shared/private-networks/types';
 import { RoutePath } from '../../../../src/shared/routes';
-import { minWindowSize } from '../../../../src/shared/window-size';
+import { defaultWindowSize, minWindowSize } from '../../../../src/shared/window-size';
 import { RoutesObjectModel } from '../../route-object-models';
 import { MockedTestUtils, startMockedApp } from '../mocked-utils';
 import {
@@ -111,6 +111,33 @@ test.describe('Split DNS', () => {
     await expect(page.getByTestId('split-dns-status')).toContainText('Could not save');
     await expect(enable()).toBeChecked();
     expect(await positions(buttons)).toEqual(before);
+  });
+
+  test('Should say what keeps it from being used, and keep the button in place', async () => {
+    await openSummary();
+    const buttons = page.getByTestId('page-column').locator('button');
+    const status = page.getByTestId('split-dns-status');
+    const states: Array<[SplitDnsState, string]> = [
+      ['changing', 'Changing'],
+      [
+        'port-in-use',
+        'On, but another DNS server on this computer uses port 53, so system DNS is unchanged',
+      ],
+      ['failed', 'Failed, trying again. The log says why'],
+      ['active', 'Used on Wi-Fi: Burrow'],
+    ];
+    for (const size of [defaultWindowSize, minWindowSize]) {
+      await helpers.setWindowSize(size);
+      const before = await positions(buttons);
+      for (const [splitDns, text] of states) {
+        await helpers.changeStatus({ splitDns });
+        await expect(status).toHaveText(text);
+        expect(await positions(buttons), splitDns).toEqual(before);
+      }
+    }
+    await helpers.changeStatus({ splitDns: 'failed' });
+    await helpers.open(RoutePath.settings);
+    await expect(page.getByTestId('page-column')).toContainText('Needs attention');
   });
 
   test('Should choose the connection with the mouse and with the keyboard', async () => {

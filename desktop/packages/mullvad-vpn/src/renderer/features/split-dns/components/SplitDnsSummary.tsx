@@ -29,15 +29,16 @@ const StyledValue = styled.p(krtekType.body, {
   cursor: 'text',
 });
 
-// Says where split DNS is used, or why it could not be changed. Both come and go, and the button
-// below stays in place.
+// Says where split DNS is used, what keeps it from being used, or why it could not be changed. The
+// longest of these takes two lines, and the button below stays in place.
 const StyledStatus = styled.div({
-  minHeight: '20px',
+  minHeight: '40px',
 });
 
 export function SplitDnsSummary({ splitDns }: { splitDns: ReturnType<typeof useSplitDns> }) {
   const history = useHistory();
   const { domains, resolver, pathText, ruleText, needsRepair, errorText, setEnabled } = splitDns;
+  const { stateText, usedOnText, needsAttention } = splitDns;
 
   const changeEnabled = React.useCallback(
     async (enabled: boolean) => {
@@ -95,7 +96,9 @@ export function SplitDnsSummary({ splitDns }: { splitDns: ReturnType<typeof useS
         )}
       </Group>
       <StyledStatus role="status" data-testid="split-dns-status">
-        <Note $color={errorText ? 'nosePink' : 'value'}>{errorText ?? splitDns.usedOnText}</Note>
+        <Note $color={errorText || needsAttention ? 'nosePink' : 'value'}>
+          {errorText ?? stateText ?? usedOnText}
+        </Note>
       </StyledStatus>
       <ActionButton $variant="secondary" onClick={edit}>
         {messages.pgettext('split-dns-feature', 'Edit Split DNS')}

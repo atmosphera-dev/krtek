@@ -423,6 +423,29 @@ test.describe('WireGuard', () => {
       });
     }
 
+    for (const size of [defaultWindowSize, minWindowSize]) {
+      test(`Should say that ranges are not protected at ${size.width} wide`, async () => {
+        await helpers.setWindowSize(size);
+        await openDetails();
+        const scope = page.getByTestId('tunnel-scope');
+        await expect(scope).toContainText('its traffic is blocked');
+        const expected = await positions();
+        const { privateNetworks } = await readState();
+        await util.ipc.privateNetworks[''].notify({
+          ...privateNetworks!,
+          localNetworkStatus: {
+            ...privateNetworks!.localNetworkStatus!,
+            unprotected: 'interrupted',
+          },
+        });
+        await expect(scope).toContainText('can go out directly');
+        const subtitle = page.getByTestId('tunnel-enabled').getByTestId('row-subtitle');
+        await expect(subtitle).toHaveText('Not protected');
+        await expect(subtitle).toHaveCSS('color', 'rgb(242, 167, 154)');
+        expect(await positions()).toEqual(expected);
+      });
+    }
+
     test('Should say which ranges are only blocked', async () => {
       const peerAllowedIps = ['10.8.0.0/16'];
       await openDetails({ peerAllowedIps, routedPrefixes: ['10.8.0.0/24', '192.168.7.0/24'] });

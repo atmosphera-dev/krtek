@@ -9,11 +9,15 @@ import {
   UnsupportedVersionNotificationProvider,
   UpdateAvailableNotificationProvider,
 } from '../../src/shared/notifications';
+import { LocalNetworkStatus } from '../../src/shared/private-networks/types';
 
-function createController() {
+function createController(createNotification?: () => object) {
   class TestNotificationController extends NotificationController {
     // @ts-expect-error Way too many methods to mock.
     private createElectronNotification() {
+      if (createNotification) {
+        return createNotification();
+      }
       return {
         show: () => {
           /* no-op */
@@ -176,6 +180,46 @@ describe('System notifications', () => {
     const result = controller.notifyTunnelState(connectedState, false, false, true, true);
 
     expect(result).toBe(true); // new connection: notify again
+  });
+
+  it('should notify once for each time that ranges are not protected', () => {
+    const notification = {
+      show: vi.fn(),
+      close: vi.fn(),
+      on: vi.fn(),
+      removeAllListeners: vi.fn(),
+    };
+    const controller = createController(() => notification);
+    const held: LocalNetworkStatus = {
+      revision: 1,
+      observerAvailable: true,
+      forwarding: 'active',
+      connectedWifi: { type: 'unknown', reason: 'not-on-wifi' },
+      rules: [],
+    };
+    const unprotected: LocalNetworkStatus = { ...held, unprotected: 'interrupted' };
+    const update = (status?: LocalNetworkStatus, isWindowVisible = false, isEnabled = true) =>
+      controller.notifyRangesUnprotected(status, isWindowVisible, isEnabled);
+
+    expect(update(undefined)).toBe(false);
+    expect(update(held)).toBe(false);
+    expect(update(unprotected)).toBe(true);
+    // Other details change, and the service is gone for a while.
+    expect(update({ ...unprotected, revision: 2 })).toBe(false);
+    expect(update(undefined)).toBe(false);
+    expect(update(unprotected)).toBe(false);
+    expect(notification.show).toHaveBeenCalledTimes(1);
+    expect(notification.close).not.toHaveBeenCalled();
+
+    expect(update(held)).toBe(false);
+    expect(notification.close).toHaveBeenCalledTimes(1);
+
+    // It is a critical one, which the setting does not turn off.
+    expect(update(unprotected, false, false)).toBe(true);
+    update(held);
+    // The window says it already.
+    expect(update(unprotected, true)).toBe(false);
+    expect(notification.show).toHaveBeenCalledTimes(2);
   });
 
   it('Tunnel state notifications should respect notification setting', () => {

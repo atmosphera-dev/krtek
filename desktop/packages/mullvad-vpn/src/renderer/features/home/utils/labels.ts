@@ -53,6 +53,9 @@ export function getStatusLabel(status: ConnectionStatus): string {
     case 'paused':
       // TRANSLATORS: Status of WireGuard while it is paused on purpose.
       return messages.pgettext('home-view', 'Paused');
+    case 'unprotected':
+      // TRANSLATORS: Status while traffic to private addresses is not blocked, but should be.
+      return messages.pgettext('home-view', 'Not protected');
   }
 }
 

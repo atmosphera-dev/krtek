@@ -10,6 +10,7 @@ import {
   DaemonDisconnectedNotificationProvider,
   DisconnectedNotificationProvider,
   ErrorNotificationProvider,
+  RangesUnprotectedNotificationProvider,
   ReconnectingNotificationProvider,
   SystemNotification,
   SystemNotificationAction,
@@ -17,6 +18,7 @@ import {
   SystemNotificationProvider,
   SystemNotificationSeverityType,
 } from '../shared/notifications';
+import { LocalNetworkStatus } from '../shared/private-networks/types';
 import { RoutePath } from '../shared/routes';
 import { Scheduler } from '../shared/scheduler';
 
@@ -56,6 +58,7 @@ enum NotificationSuppressReason {
 export default class NotificationController {
   private reconnecting = false;
   private lastTunnelState?: TunnelState['state'];
+  private rangesUnprotected = false;
 
   private presentedNotifications: { [key: string]: boolean } = {};
   private activeNotifications: Set<Notification> = new Set();
@@ -133,6 +136,37 @@ export default class NotificationController {
     }
 
     return false;
+  }
+
+  /**
+   * Notifies once per occurrence, until the ranges are held again. Without a status nobody knows
+   * whether they are, so nothing changes.
+   */
+  public notifyRangesUnprotected(
+    status: LocalNetworkStatus | undefined,
+    isWindowVisible: boolean,
+    areSystemNotificationsEnabled: boolean,
+  ): boolean {
+    if (status === undefined) {
+      return false;
+    }
+
+    const notificationProvider = new RangesUnprotectedNotificationProvider(status);
+    const wasUnprotected = this.rangesUnprotected;
+    this.rangesUnprotected = notificationProvider.mayDisplay();
+
+    if (!this.rangesUnprotected) {
+      this.closeNotificationsInCategory(SystemNotificationCategory.rangesUnprotected);
+      return false;
+    }
+    return (
+      !wasUnprotected &&
+      this.notify(
+        notificationProvider.getSystemNotification(),
+        isWindowVisible,
+        areSystemNotificationsEnabled,
+      )
+    );
   }
 
   public notifyDaemonDisconnected(windowVisible: boolean, infoNotificationsEnabled: boolean) {

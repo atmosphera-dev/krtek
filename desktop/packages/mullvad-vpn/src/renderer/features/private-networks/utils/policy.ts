@@ -3,6 +3,7 @@ import {
   LocalNetworkAccessReading,
   LocalRule,
   SplitDnsPolicy,
+  SplitDnsState,
   WireGuardState,
   WireGuardTunnel,
 } from '../../../../shared/private-networks/types';
@@ -86,6 +87,16 @@ export function canSwitchTunnel(
   state?: WireGuardState,
 ): boolean {
   return tunnel.enabled || state?.type !== 'keys-unavailable';
+}
+
+/** Whether split DNS is not what the user has set up. Its page says why. */
+export function splitDnsNeedsAttention(condition: PolicyCondition, state?: SplitDnsState): boolean {
+  return (
+    condition === 'unreadable' ||
+    condition === 'split-dns-invalid' ||
+    state === 'port-in-use' ||
+    state === 'failed'
+  );
 }
 
 export function hasSplitDnsSettings(policy: LocalNetworkAccess): boolean {

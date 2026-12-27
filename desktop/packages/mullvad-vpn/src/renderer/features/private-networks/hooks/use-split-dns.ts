@@ -1,6 +1,12 @@
 import { useCallback } from 'react';
 
-import { hasSplitDnsConnection, hasSplitDnsSettings, tunnelOf } from '../utils/policy';
+import { useSelector } from '../../../redux/store';
+import {
+  hasSplitDnsConnection,
+  hasSplitDnsSettings,
+  splitDnsNeedsAttention,
+  tunnelOf,
+} from '../utils/policy';
 import { prepareSwitch } from '../utils/prepared-change';
 import {
   domainText,
@@ -14,6 +20,7 @@ import {
   splitDnsPathText,
   splitDnsRepairText,
   splitDnsRowText,
+  splitDnsStateText,
   splitDnsUsedOnText,
 } from '../utils/texts';
 import { useLocalNetworkAccess } from './use-local-network-access';
@@ -22,6 +29,7 @@ import { usePolicyChange } from './use-policy-change';
 /** The split DNS page while its editor is closed. */
 export function useSplitDns() {
   const { condition, conditionText, policy } = useLocalNetworkAccess();
+  const splitDnsState = useSelector((state) => state.privateNetworks.localNetworkStatus?.splitDns);
   const { saving, problem, save } = usePolicyChange();
 
   /** `needs-editor` means nothing was saved: open the editor with `turnOn`. */
@@ -66,7 +74,10 @@ export function useSplitDns() {
     canChange: condition === 'ready' && !saving,
     saving,
     errorText: problem && problemText(problem),
-    rowText: splitDnsRowText(condition, splitDns?.enabled ?? false),
+    /** What the daemon says about it, unless it simply works. */
+    stateText: splitDnsStateText(splitDnsState),
+    needsAttention: splitDnsNeedsAttention(condition, splitDnsState),
+    rowText: splitDnsRowText(condition, splitDns?.enabled ?? false, splitDnsState),
     domains: splitDns?.suffixes.map(domainText) ?? [],
     resolver: splitDns?.resolver,
     pathText: path && splitDnsPathText(path),

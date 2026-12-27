@@ -31,6 +31,7 @@ export interface MainState {
   tunnel: TunnelState;
   wireGuard: WireGuardSetup;
   lockdownMode?: boolean;
+  unprotected?: boolean;
   headline: string;
   subtitle: string;
   mascot: string;
@@ -268,6 +269,27 @@ export const otherStates: MainState[] = [
     mascot: 'frozen',
   },
   {
+    name: 'ranges not protected',
+    account: 'logged-in',
+    tunnel: disconnected,
+    wireGuard: wireGuardOn,
+    unprotected: true,
+    headline: 'Not protected',
+    subtitle: 'United States, Portland',
+    mascot: 'disconnected',
+  },
+  {
+    name: 'ranges not protected in lockdown mode without an account',
+    account: 'logged-out',
+    tunnel: { ...disconnected, lockedDown: true },
+    wireGuard: wireGuardOff,
+    unprotected: true,
+    headline: 'Not protected',
+    subtitle: 'United States, Portland',
+    mascot: 'disconnected',
+    unblocks: true,
+  },
+  {
     name: 'waiting for network',
     account: 'logged-in',
     tunnel: disconnected,
@@ -376,13 +398,14 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
   const setState = async (state: MainState, deviceName?: string) => {
     await setAccount(state.account, deviceName);
     await util.ipc.tunnel[''].notify(state.tunnel);
-    await setWireGuard(state.wireGuard, state.lockdownMode);
+    await setWireGuard(state.wireGuard, state.lockdownMode, state.unprotected);
   };
 
   // Sends what the daemon would send. It keeps the snapshot, so that the fake daemon accepts changes.
   const setWireGuard = async (
     { tunnel, state = { type: 'inactive' } }: WireGuardSetup,
     lockdownMode = false,
+    unprotected = false,
   ) => {
     const { settings, privateNetworks } = await page.evaluate(() => window.ipc.state.get());
     const policy = settings.localNetworkAccess as LocalNetworkAccess;
@@ -394,6 +417,10 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     await util.ipc.privateNetworks[''].notify({
       ...privateNetworks!,
       wireGuardStatus: { ...privateNetworks!.wireGuardStatus!, state },
+      localNetworkStatus: {
+        ...privateNetworks!.localNetworkStatus!,
+        unprotected: unprotected ? 'interrupted' : undefined,
+      },
     });
   };
 

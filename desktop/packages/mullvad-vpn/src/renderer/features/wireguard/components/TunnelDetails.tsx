@@ -27,6 +27,11 @@ const StyledActions = styled.div({
   gap: '16px',
 });
 
+// Two lines, so that the buttons below stay in place when the ranges are not protected.
+const StyledScope = styled(InsetNote)({
+  minHeight: '40px',
+});
+
 interface TunnelDetailsProps {
   tunnel: WireGuardTunnel;
   details: ReturnType<typeof useWireGuardTunnel>;
@@ -39,6 +44,7 @@ export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
   const { status, statusText = '', conditionsRow, deleteSupport } = details;
   const [deleting, setDeleting] = React.useState(false);
 
+  const unprotected = tunnel.enabled && details.isUnprotected;
   const paused = tunnel.enabled && status?.state.type === 'paused';
   const canEdit = canChange && details.canChange;
 
@@ -58,7 +64,7 @@ export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
         <SwitchRow
           title={messages.pgettext('wireguard-tunnel-feature', 'Use WireGuard tunnel')}
           subtitle={statusText}
-          subtitleColor={paused ? colors.grassGreen : colors.value}
+          subtitleColor={unprotected ? colors.nosePink : paused ? colors.grassGreen : colors.value}
           checked={tunnel.enabled}
           disabled={!canSwitch}
           onToggle={toggle}
@@ -110,12 +116,11 @@ export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
             data-testid="split-dns-row"
           />
         </Group>
-        <InsetNote>
-          {messages.pgettext(
-            'wireguard-tunnel-feature',
-            'If the WireGuard tunnel is off or unavailable, its traffic is blocked.',
-          )}
-        </InsetNote>
+        <StyledScope
+          $color={details.isUnprotected ? 'nosePink' : 'value'}
+          data-testid="tunnel-scope">
+          {details.scopeText}
+        </StyledScope>
         {details.blockedRangesText && (
           <InsetNote data-testid="blocked-ranges">{details.blockedRangesText}</InsetNote>
         )}

@@ -3,8 +3,10 @@ import { Page } from 'playwright';
 
 import {
   LocalForwarding,
+  LocalGuard,
   LocalRuleInactiveReason,
   LocalRuleState,
+  UnprotectedReason,
 } from '../../../../src/shared/private-networks/types';
 import { RoutePath } from '../../../../src/shared/routes';
 import { minWindowSize } from '../../../../src/shared/window-size';
@@ -121,7 +123,7 @@ test.describe('Local network sharing', () => {
       type: 'inactive',
       reason,
     });
-    const states: Array<[LocalForwarding, LocalRuleState]> = [
+    const states: Array<[LocalForwarding, LocalRuleState, UnprotectedReason?]> = [
       ['active', { type: 'forwarding' }],
       ['active', { type: 'conditions-met' }],
       ['active', inactive('no-eligible-network')],
@@ -131,6 +133,7 @@ test.describe('Local network sharing', () => {
       ['failed', inactive('wifi-name-unknown')],
       ['off', inactive('policy-off')],
       ['not-available', inactive('multiple-networks')],
+      ['failed', inactive('no-eligible-network'), 'interrupted'],
     ];
 
     for (const size of [undefined, minWindowSize]) {
@@ -140,9 +143,10 @@ test.describe('Local network sharing', () => {
       await button('Add rule').scrollIntoViewIfNeeded();
       const expected = await positions(controls);
       expect(expected.length).toBeGreaterThan(10);
-      for (const [forwarding, state] of states) {
+      for (const [forwarding, state, unprotected] of states) {
         await helpers.changeStatus({
           forwarding,
+          unprotected,
           rules: [homeRule, workshopRule, labRule].map(({ id }) => ({ id, state })),
         });
         expect(await positions(controls), `${forwarding} ${JSON.stringify(state)}`).toEqual(
@@ -356,6 +360,39 @@ test.describe('Local network sharing', () => {
     await expect(dialog()).toContainText('You can add rules now.');
     await button('Enable').click();
     await expect(toggle('Local network rules')).toBeChecked();
+  });
+
+  test('Should say when it is only best effort, and keep the buttons in place', async () => {
+    await openList();
+    const controls = page.getByTestId('page-column').locator('button');
+    const guards: Array<[LocalGuard, RegExp]> = [
+      ['best-effort', /^Best effort: this system can’t tell at once/],
+      ['several-cables', /^Best effort: with several cables/],
+      ['system', /^$/],
+      ['closed', /^$/],
+    ];
+    for (const size of [undefined, minWindowSize]) {
+      if (size) {
+        await helpers.setWindowSize(size);
+      }
+      const expected = await positions(controls);
+      for (const [localGuard, text] of guards) {
+        await helpers.changeStatus({ localGuard });
+        await expect(page.getByTestId('local-guard')).toHaveText(text);
+        expect(await positions(controls), localGuard).toEqual(expected);
+      }
+    }
+  });
+
+  test('Should say that ranges are not protected', async () => {
+    await openList();
+    await helpers.changeStatus({ unprotected: 'interrupted' });
+    const text = /^The system refused Krtek’s firewall rules\..* can go out directly\.$/;
+    await expect(status()).toHaveText(text);
+    await expect(page.getByTestId('notice-text')).toHaveText(text);
+    await helpers.changeStatus({ unprotected: undefined });
+    await expect(status()).toHaveText(/^Local rules are ready/);
+    await expect(page.getByTestId('notice-text')).toHaveCount(0);
   });
 
   test('Should add a rule with only the keyboard', async () => {

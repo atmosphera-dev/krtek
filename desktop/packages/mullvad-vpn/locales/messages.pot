@@ -1521,6 +1521,11 @@ msgctxt "home-view"
 msgid "Location"
 msgstr ""
 
+#. Status while traffic to private addresses is not blocked, but should be.
+msgctxt "home-view"
+msgid "Not protected"
+msgstr ""
+
 #. Shown while WireGuard is connected and Mullvad is off.
 msgctxt "home-view"
 msgid "Other traffic goes out directly."
@@ -1534,6 +1539,11 @@ msgstr ""
 #. Status of WireGuard while it is paused on purpose.
 msgctxt "home-view"
 msgid "Paused"
+msgstr ""
+
+#. Title of the notice about private addresses that should be blocked.
+msgctxt "home-view"
+msgid "Private ranges are not protected"
 msgstr ""
 
 msgctxt "home-view"
@@ -1868,6 +1878,14 @@ msgid "Any Wi-Fi or wired network"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Best effort: this system can’t tell at once when it is on another network"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Best effort: with several cables, one that is moved is not noticed"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Bypass while connected"
 msgstr ""
 
@@ -2067,6 +2085,10 @@ msgstr ""
 
 msgctxt "local-network-rules-feature"
 msgid "The connected bypass allows local multicast and broadcast traffic, and traffic to and from private IP ranges, to bypass the Mullvad tunnel."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -2392,6 +2414,10 @@ msgstr ""
 #. The in-app banner is is displayed to the user when the running app becomes unsupported.
 msgctxt "notifications"
 msgid "Please click here to update now"
+msgstr ""
+
+msgctxt "notifications"
+msgid "Private ranges are not protected. The system refused Krtek’s firewall rules."
 msgstr ""
 
 msgctxt "notifications"
@@ -2816,6 +2842,10 @@ msgid "Automatic"
 msgstr ""
 
 msgctxt "split-dns-feature"
+msgid "Changing"
+msgstr ""
+
+msgctxt "split-dns-feature"
 msgid "Check the domains, DNS server IP and network."
 msgstr ""
 
@@ -2884,6 +2914,10 @@ msgid "Enter the IP address of your router or DNS server."
 msgstr ""
 
 msgctxt "split-dns-feature"
+msgid "Failed, trying again. The log says why"
+msgstr ""
+
+msgctxt "split-dns-feature"
 msgid "From your WireGuard profile."
 msgstr ""
 
@@ -2923,6 +2957,10 @@ msgstr ""
 
 msgctxt "split-dns-feature"
 msgid "On"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "On, but another DNS server on this computer uses port 53, so system DNS is unchanged"
 msgstr ""
 
 #. Available placeholders:
@@ -4238,6 +4276,14 @@ msgstr ""
 #. %(ranges)s - one or more address ranges, such as "192.168.1.0/24"
 msgctxt "wireguard-tunnel-feature"
 msgid "Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not protected: traffic to these ranges can go out directly."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
