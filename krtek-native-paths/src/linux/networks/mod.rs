@@ -110,6 +110,8 @@ impl Watcher {
                     continue;
                 }
                 () = self.dns_files.changed() => {
+                    // It may be a link to another folder now.
+                    self.dns_files.follow();
                     self.dns.were_set(Instant::now());
                     self.dns.start_reading();
                     self.publish_dns();
