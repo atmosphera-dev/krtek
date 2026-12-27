@@ -393,7 +393,9 @@ test.describe('Inherited screens stay in place', () => {
     await page.getByRole('listbox').first().focus();
     await page.keyboard.press('End');
     await expect(page.getByText('Local SOCKS5 server')).toBeVisible();
-    await page.getByPlaceholder('Enter port').first().fill('99999');
+    const localPort = page.getByPlaceholder('Enter port').first();
+    await localPort.fill('99999');
+    await expect(localPort).toHaveValue('99999');
     await expectFooterError('Please enter a valid localhost port.');
     await leaveWithoutSaving();
     await setSettings({});
