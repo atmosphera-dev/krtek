@@ -30,10 +30,14 @@ Line wrap the file at 100 chars.                                              Th
 - Say why a WireGuard setup cannot be imported.
 - Say when a saved AmneziaWG setup is damaged and has to be imported again, also while it is off.
 
+### Changed
+- Say that unprotected ranges stay blocked if Android blocks connections without VPN.
+
 ### Fixed
 - Show where a ping goes also after the VPN interface was replaced. Before, it often said "Route
   unknown" until the network changed.
 - Show that a ping to other addresses goes out directly while Mullvad is off.
+- Stop Mullvad from hanging in "Disconnecting" when another VPN app takes over while it reconnects.
 - Keep names and local devices reachable when apps talk to many local devices over UDP. About 20
   new conversations within a minute were enough to stop both for up to a minute.
 
