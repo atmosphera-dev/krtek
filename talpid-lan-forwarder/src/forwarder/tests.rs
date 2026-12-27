@@ -3592,49 +3592,132 @@ async fn too_many_udp_conversations_replace_an_old_short_one() {
 }
 
 #[tokio::test]
-async fn only_an_answered_dns_question_ends_before_the_idle_limit() {
-    let mut forwarder = test_forwarder(Arc::new(Authority::default()));
+async fn a_newcomer_that_is_not_allowed_ends_no_conversation() {
+    let authority = Arc::new(Authority::default());
+    let mut forwarder = test_forwarder(authority.clone());
     let peer = UdpSocket::bind(loopback(false)).await.unwrap();
-    let flow = converse(&mut forwarder, &peer, 1).await;
-    let mut dns = flow;
-    dns.destination.set_port(53);
-    let limit = |forwarder: &Forwarder<Authority>, flow: &Flow, key: &Flow| {
-        let entry = &forwarder.udp[key];
-        entry.ends_at(flow) - entry.last_activity
-    };
-    assert_eq!(limit(&forwarder, &dns, &flow), IDLE_LIMIT, "no answer yet");
-    let mut bytes = [0; 64];
-    let (_, app) = peer.recv_from(&mut bytes).await.unwrap();
-    peer.send_to(b"answer", app).await.unwrap();
-    until(&mut forwarder, Forwarder::has_output).await;
-    assert_eq!(limit(&forwarder, &dns, &flow), ANSWERED_DNS_LIMIT);
-    assert_eq!(limit(&forwarder, &flow, &flow), IDLE_LIMIT, "not DNS");
-    forwarder.ingest(&udp_packet(flow, b"another question"));
-    until(&mut forwarder, settled).await;
-    assert_eq!(limit(&forwarder, &dns, &flow), IDLE_LIMIT, "asked again");
+    let oldest = converse(&mut forwarder, &peer, 1).await;
+    for port in 2..=UDP_FLOWS as u16 {
+        converse(&mut forwarder, &peer, port).await;
+    }
+    age(&mut forwarder, oldest, 0, 20);
+    authority.deny.store(true, Ordering::SeqCst);
+    converse(&mut forwarder, &peer, 1000).await;
+    assert_eq!(forwarder.stats().denied, 1);
+    assert!(forwarder.udp.contains_key(&oldest));
+    forwarder.close_all().await;
+}
+
+#[tokio::test]
+async fn no_conversation_ends_while_the_share_for_dns_is_missing_more() {
+    if isolated_native_budget("no_conversation_ends_while_the_share_for_dns_is_missing_more") {
+        return;
+    }
+    use talpid_netstack::buffer_budget::BufferBudget;
+    let local = BufferBudget::new(30 * 1024 * 1024);
+    let share = 2 * 1024 * 1024;
+    let mut forwarder = Forwarder::new(Arc::new(Authority::default()), Arc::new(local.clone()))
+        .unwrap()
+        .leaving_free(share);
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    for port in 1..=4 {
+        let flow = converse(&mut forwarder, &peer, port).await;
+        age(&mut forwarder, flow, 0, 20);
+    }
+    // DNS itself uses its share. All four together would not bring enough back.
+    let dns = local
+        .reserve(local.limit() - local.used() - share + 65_536)
+        .unwrap();
+    converse(&mut forwarder, &peer, 5).await;
+    let stats = forwarder.stats();
+    assert_eq!((stats.udp_flows, stats.taken_back, stats.full), (4, 0, 1));
+    drop(dns);
+    converse(&mut forwarder, &peer, 5).await;
+    assert_eq!(forwarder.stats().udp_flows, 5);
     forwarder.close_all().await;
 }
 
 #[test]
-fn a_large_waiting_packet_never_uses_the_share_for_dns() {
+fn only_the_answer_to_the_one_question_ends_a_dns_flow() {
+    let (ask, answer) = (|id| [0, id, 0x01, 0], |id| [0, id, 0x81, 0]);
+    let after = |steps: &[(bool, [u8; 4])]| {
+        let mut question = Question::default();
+        for (sent, message) in steps {
+            if *sent {
+                question.sent(message);
+            } else {
+                question.received(message);
+            }
+        }
+        question
+    };
+    assert_eq!(after(&[(true, ask(1))]), Question::Asked([0, 1]));
+    assert_eq!(
+        after(&[(true, ask(1)), (true, ask(1)), (false, answer(1))]),
+        Question::Answered,
+        "a repeated question is the same one"
+    );
+    for not_an_answer in [answer(2), ask(1)] {
+        assert_eq!(
+            after(&[(true, ask(1)), (false, not_an_answer)]),
+            Question::Asked([0, 1])
+        );
+    }
+    let two = [(true, ask(1)), (true, ask(2)), (false, answer(1))];
+    assert_eq!(after(&two), Question::Several);
+    assert_eq!(after(&[two[0], two[2], two[1]]), Question::Several);
+    let mut short = Question::default();
+    short.sent(b"x");
+    assert_eq!(short, Question::Several);
+}
+
+#[tokio::test]
+async fn an_answer_that_still_waits_keeps_its_dns_flow() {
+    let mut forwarder = test_forwarder(Arc::new(Authority::default()));
+    let peer = UdpSocket::bind(loopback(false)).await.unwrap();
+    let flow = converse(&mut forwarder, &peer, 1).await;
+    let mut bytes = [0; 64];
+    let (_, app) = peer.recv_from(&mut bytes).await.unwrap();
+    peer.send_to(b"answer", app).await.unwrap();
+    until(&mut forwarder, Forwarder::has_output).await;
+    let entry = forwarder.udp.get_mut(&flow).unwrap();
+    assert_eq!(entry.question, Question::None, "not DNS");
+    // Tests cannot have a peer on port 53.
+    entry.question = Question::Answered;
+    age(&mut forwarder, flow, 0, 10);
+    forwarder.process();
+    assert!(forwarder.deadline().unwrap() > Instant::now());
+    let reply = forwarder.next_output().expect("the answer is delivered");
+    assert_eq!(packet::parse(&reply).unwrap().payload, b"answer");
+    forwarder.process();
+    assert!(!forwarder.udp.contains_key(&flow), "then the flow ends");
+    forwarder.close_all().await;
+}
+
+#[test]
+fn nothing_of_local_uses_the_share_for_dns() {
     use talpid_netstack::buffer_budget::BufferBudget;
     let one = |bytes| BufferBudget::new(bytes + BUFFER_OVERHEAD);
-    let (own, large, shared) = (one(USUAL_PACKET), one(60_000), BufferBudget::new(100_000));
-    let mut waiting = Waiting {
-        large: Arc::new(large.clone()),
-        shared: Arc::new(shared.clone()),
+    let (own, large, all) = (one(USUAL_PACKET), one(60_000), BufferBudget::new(100_000));
+    let mut shared = Shared {
+        all: Arc::new(all.clone()),
         left_free: 30_000,
     };
-    let _usual = waiting.hold(&[1; USUAL_PACKET], &own).unwrap();
-    assert_eq!((large.used(), shared.used()), (0, 0));
-    let _first = waiting.hold(&[2; 60_000], &own).unwrap();
-    assert_eq!((large.used(), shared.used()), (large.limit(), 0));
-    let second = waiting.hold(&[2; 60_000], &own).unwrap();
-    assert_eq!(shared.used(), 60_000 + BUFFER_OVERHEAD);
+    assert!(shared.try_reserve(70_001).is_err());
+    assert!(shared.try_reserve(70_000).is_ok());
+    assert!(shared.would_fit(70_001, 1));
+    assert!(!shared.would_fit(70_002, 1));
+
+    let _usual = hold(&[1; USUAL_PACKET], &own, &large, &shared).unwrap();
+    assert_eq!((large.used(), all.used()), (0, 0));
+    let _first = hold(&[2; 60_000], &own, &large, &shared).unwrap();
+    assert_eq!((large.used(), all.used()), (large.limit(), 0));
+    let second = hold(&[2; 60_000], &own, &large, &shared).unwrap();
+    assert_eq!(all.used(), 60_000 + BUFFER_OVERHEAD);
     drop(second);
-    waiting.left_free = 50_000;
-    assert!(waiting.hold(&[2; 60_000], &own).is_err());
-    assert_eq!(shared.used(), 0);
+    shared.left_free = 50_000;
+    assert!(hold(&[2; 60_000], &own, &large, &shared).is_err());
+    assert_eq!(all.used(), 0);
 }
 
 #[tokio::test]
