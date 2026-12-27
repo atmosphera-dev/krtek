@@ -4,6 +4,7 @@ const builder = require('electron-builder');
 const { Arch } = require('electron-builder');
 const { execFileSync } = require('child_process');
 
+const { linuxVersion } = require('./linux-version.cjs');
 const { signWindows } = require('./sign-windows.cjs');
 
 // Also names the desktop entry, the icons and the window on Linux.
@@ -540,22 +541,10 @@ function getMacArch() {
   }
 }
 
-// Replace '-' with `~` (tilde) before the beta component, to make the version comparison
-// understand that stable `YYYY.NN` is newer than beta `YYYY.NN-betaN`. Both Debian and
-// Fedora do this where a tilde denotes a version component that must be sorted as earlier
-// than a non-tilde version component
-// https://docs.fedoraproject.org/en-US/packaging-guidelines/Versioning/#_complex_versioning
 function getLinuxVersion() {
-  const [version, ...prereleaseParts] = productVersion().split('-');
-  const [major, minor] = version.split('.');
-  const prerelease = prereleaseParts.join('-');
-  if (prerelease) {
-    if (prerelease.toLowerCase().startsWith('beta')) {
-      return `${major}.${minor}~${prerelease}`;
-    }
-    return `${major}.${minor}-${prerelease}`;
-  }
-  return `${major}.${minor}`;
+  return linuxVersion(productVersion(), () =>
+    Number(execFileSync('git', ['log', '-1', '--format=%ct', 'HEAD'], { encoding: 'utf-8' })),
+  );
 }
 
 // Returns the product version.
