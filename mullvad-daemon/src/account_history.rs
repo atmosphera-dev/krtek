@@ -198,7 +198,7 @@ mod test {
         let mut history = AccountHistory::new(&directory, Some(number)).await;
         // Something that can't be deleted like a file.
         let path = history.file.path().to_owned();
-        std::fs::remove_file(&path).unwrap();
+        history.file.delete().await.unwrap();
         std::fs::create_dir_all(path.join("in the way")).unwrap();
         assert!(matches!(
             history.forget("1234123412341234").await,
