@@ -257,7 +257,6 @@ async fn an_interrupted_repair_still_blocks_the_internet() {
     assert_eq!(dir.load().await.to_settings(), safe(saved));
     fs::remove_file(dir.file()).unwrap();
     fs::remove_file(copy_path(&dir.file())).unwrap();
-    fs::write(damaged_path(&dir.file()), "damaged").unwrap();
     let settings = dir.load().await;
     assert_eq!(settings.source(), Source::Defaults);
     assert!(settings.lockdown_mode);
@@ -422,7 +421,7 @@ async fn a_reset_says_when_the_damaged_file_could_come_back() {
     fs::remove_file(forget_path(&file)).unwrap();
     block_writes(&forget_path(&file));
     assert!(!settings.forget_damaged().await);
-    // Nothing would be left but the damaged file.
+    // The defaults can't be saved either, so everything has to be deleted.
     block_writes(&file);
     assert!(settings.reset(SettingsKeyList::default()).await.is_err());
 }
@@ -557,27 +556,28 @@ async fn a_change_gives_up_only_as_much_of_the_reserve_as_it_needs() {
     assert_eq!(left(), 4);
 }
 
+/// It may have what the user has deleted since.
 #[tokio::test]
-async fn a_good_file_that_was_moved_away_is_used_if_there_is_nothing_else() {
-    let (dir, saved) = TestDir::with_settings().await;
-    fs::rename(dir.file(), damaged_path(&dir.file())).unwrap();
-    fs::remove_file(copy_path(&dir.file())).unwrap();
-    let settings = dir.load().await;
-    assert_eq!(settings.source(), Source::Copy);
-    assert_eq!(settings.to_settings(), safe(saved));
-}
-
-#[tokio::test]
-async fn a_file_that_still_has_to_be_deleted_is_never_used() {
-    let (dir, _) = TestDir::with_settings().await;
-    let file = dir.file();
-    fs::write(forget_path(&file), "").unwrap();
-    fs::rename(&file, damaged_path(&file)).unwrap();
-    fs::remove_file(copy_path(&file)).unwrap();
-    let settings = dir.load().await;
-    assert_eq!(settings.source(), Source::File);
-    assert_eq!(settings.local_network_access, LocalNetworkAccess::default());
-    assert!(!dir.has("My home"));
+async fn a_file_that_was_moved_away_is_never_used_again() {
+    for marked in [false, true] {
+        let (dir, _) = TestDir::with_settings().await;
+        let file = dir.file();
+        if marked {
+            fs::write(forget_path(&file), "").unwrap();
+        }
+        fs::rename(&file, damaged_path(&file)).unwrap();
+        fs::remove_file(copy_path(&file)).unwrap();
+        let settings = dir.load().await;
+        // One that only still has to be deleted is no sign of damage.
+        let expected = if marked {
+            Source::File
+        } else {
+            Source::Defaults
+        };
+        assert_eq!(settings.source(), expected);
+        assert_eq!(settings.local_network_access, LocalNetworkAccess::default());
+        assert_eq!(dir.has("My home"), !marked);
+    }
 }
 
 #[test]
