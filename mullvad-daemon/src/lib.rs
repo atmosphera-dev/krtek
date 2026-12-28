@@ -1038,9 +1038,9 @@ impl Daemon {
 
         let target_state = if settings.auto_connect {
             log::info!("Automatically connecting since auto-connect is turned on");
-            PersistentTargetState::new_secured(&config.cache_dir).await
+            PersistentTargetState::new_secured(&config.cache_dir, &config.settings_dir).await
         } else {
-            PersistentTargetState::new(&config.cache_dir).await
+            PersistentTargetState::new(&config.cache_dir, &config.settings_dir).await
         };
 
         #[cfg(any(target_os = "windows", target_os = "android", target_os = "macos"))]

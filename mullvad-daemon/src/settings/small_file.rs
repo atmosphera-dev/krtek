@@ -1,4 +1,5 @@
-//! Small files that are not the settings, but must be saved on a full disk, too: the login.
+//! Small files that are not the settings, but must be saved on a full disk, too: the login, the
+//! last account number, and whether Mullvad is on.
 //!
 //! They use the reserve of the settings. There is no copy of them, so they can be lost if they are
 //! damaged, but nothing that was deleted stays anywhere.
@@ -33,6 +34,10 @@ impl SmallFile {
             #[cfg(windows)]
             exclusive: None,
         }
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 
     /// The content, or `None` if there is no file. A file that can't be read is tried again.
@@ -73,6 +78,13 @@ impl SmallFile {
             storage::remove_or_empty(&path).map(drop)
         })
         .await
+    }
+
+    /// Have an empty file. This needs no room if there is a file.
+    pub(crate) async fn leave_empty(&mut self) -> io::Result<()> {
+        self.release();
+        let path = self.path.clone();
+        blocking(move || std::fs::File::create(path)?.sync_all()).await
     }
 
     #[cfg(windows)]
@@ -153,9 +165,11 @@ pub(crate) mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(&file.path).unwrap().permissions().mode();
+            let mode = fs::metadata(file.path()).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+        file.leave_empty().await.unwrap();
+        assert_eq!(file.read().await.unwrap().unwrap(), b"");
         file.erase().await.unwrap();
         assert_eq!(file.read().await.unwrap(), None);
         file.erase().await.unwrap();
@@ -167,18 +181,18 @@ pub(crate) mod tests {
         let mut file = dir.file("file");
         file.replace(b"old".to_vec()).await.unwrap();
         assert!(file.completing.is_none());
-        storage::block_writes(&file.path);
+        storage::block_writes(file.path());
         assert!(file.replace(b"new".to_vec()).await.is_err());
         assert!(file.completing.is_some());
         file.release();
-        assert_eq!(fs::read(&file.path).unwrap(), b"old");
+        assert_eq!(fs::read(file.path()).unwrap(), b"old");
     }
 
     #[tokio::test]
     async fn nothing_is_left_of_an_interrupted_change() {
         let dir = TestDir::new();
         let mut file = dir.file("file");
-        let unfinished = mullvad_fs::full_disk::temporary_path(&file.path);
+        let unfinished = mullvad_fs::full_disk::temporary_path(file.path());
         fs::write(&unfinished, "secret").unwrap();
         file.read().await.unwrap();
         assert!(!dir.has("secret"));

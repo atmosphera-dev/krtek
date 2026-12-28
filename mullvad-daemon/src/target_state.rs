@@ -1,3 +1,4 @@
+use mullvad_fs::full_disk::Access;
 use mullvad_types::states::TargetState;
 use std::{
     future::Future,
@@ -7,6 +8,8 @@ use std::{
 use talpid_error::ErrorExt;
 use tokio::{fs, io};
 
+use crate::settings::small_file::SmallFile;
+
 /// State to use by default if there is no cache.
 const DEFAULT_TARGET_STATE: TargetState = TargetState::Unsecured;
 const TARGET_START_STATE_FILE: &str = "target-start-state.json";
@@ -14,27 +17,40 @@ const TARGET_START_STATE_FILE: &str = "target-start-state.json";
 /// Persists the target state to a file, which is only removed if the instance is dropped cleanly.
 pub struct PersistentTargetState {
     state: TargetState,
-    cache_path: PathBuf,
+    file: SmallFile,
     locked: bool,
 }
 
 impl PersistentTargetState {
     /// Initialize using the current target state (if there is one)
-    pub async fn new(cache_dir: &Path) -> Self {
-        let cache_path = cache_dir.join(TARGET_START_STATE_FILE);
+    ///
+    /// The file uses the reserve in `settings_dir` when the disk is full.
+    pub async fn new(cache_dir: &Path, settings_dir: &Path) -> Self {
+        let mut file = Self::file(cache_dir, settings_dir);
+        let cache_path = file.path().to_owned();
         let TargetStateInner {
             state,
             update_cache,
-        } = Self::read_target_state(&cache_path, fs::read_to_string).await;
-        let state = PersistentTargetState {
+        } = Self::read_target_state(&cache_path, async |_| match file.read().await {
+            Ok(Some(content)) => String::from_utf8(content).map_err(io::Error::other),
+            Ok(None) => Err(io::ErrorKind::NotFound.into()),
+            Err(error) => Err(error),
+        })
+        .await;
+        let mut state = PersistentTargetState {
             state,
-            cache_path,
+            file,
             locked: false,
         };
         if update_cache {
             state.save().await;
         }
         state
+    }
+
+    fn file(cache_dir: &Path, settings_dir: &Path) -> SmallFile {
+        let path = cache_dir.join(TARGET_START_STATE_FILE);
+        SmallFile::new(path, settings_dir, Access::Default)
     }
 
     /// Construct a [`TargetState`] from cache.
@@ -95,11 +111,10 @@ impl PersistentTargetState {
     }
 
     /// Force the initial target state to be 'secured'
-    pub async fn new_secured(cache_dir: &Path) -> Self {
-        let cache_path = cache_dir.join(TARGET_START_STATE_FILE);
-        let state = PersistentTargetState {
+    pub async fn new_secured(cache_dir: &Path, settings_dir: &Path) -> Self {
+        let mut state = PersistentTargetState {
             state: TargetState::Secured,
-            cache_path,
+            file: Self::file(cache_dir, settings_dir),
             locked: false,
         };
         state.save().await;
@@ -123,7 +138,7 @@ impl PersistentTargetState {
         if self.locked {
             return;
         }
-        let _ = fs::remove_file(&self.cache_path).await.map_err(|error| {
+        let _ = fs::remove_file(self.file.path()).await.map_err(|error| {
             if error.kind() != io::ErrorKind::NotFound {
                 log::error!(
                     "{}",
@@ -135,26 +150,42 @@ impl PersistentTargetState {
         self.locked = true;
     }
 
-    async fn save(&self) {
+    async fn save(&mut self) {
         log::trace!(
             "Saving tunnel target state to {}",
-            self.cache_path.display()
+            self.file.path().display()
         );
-        match serde_json::to_string(&self.state) {
-            Ok(data) => {
-                if let Err(error) = fs::write(&self.cache_path, data).await {
-                    log::error!(
-                        "{}",
-                        error.display_chain_with_msg("Failed to write cache target state")
-                    );
-                }
-            }
+        let data = match serde_json::to_vec(&self.state) {
+            Ok(data) => data,
             Err(error) => {
                 log::error!(
                     "{}",
                     error.display_chain_with_msg("Failed to serialize cache target state")
-                )
+                );
+                return;
             }
+        };
+        if let Err(error) = self.file.replace(data).await {
+            log::error!(
+                "{}",
+                error.display_chain_with_msg("Failed to write cache target state")
+            );
+            self.save_without_room().await;
+        }
+    }
+
+    /// The last state must not stay, or Mullvad would be on or off against the user's will after
+    /// the next start. An empty file is read as secured, and no file as unsecured.
+    async fn save_without_room(&mut self) {
+        let result = match self.state {
+            TargetState::Secured => self.file.leave_empty().await,
+            TargetState::Unsecured => self.file.erase().await,
+        };
+        if let Err(error) = result {
+            log::error!(
+                "{}",
+                error.display_chain_with_msg("Failed to replace the last cached target state")
+            );
         }
     }
 }
@@ -164,7 +195,7 @@ impl Drop for PersistentTargetState {
         if self.locked {
             return;
         }
-        let _ = std::fs::remove_file(&self.cache_path).map_err(|error| {
+        let _ = std::fs::remove_file(self.file.path()).map_err(|error| {
             if error.kind() != io::ErrorKind::NotFound {
                 log::error!(
                     "{}",
@@ -204,8 +235,39 @@ impl Deref for TargetStateInner {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::settings::{small_file::tests::TestDir, storage};
 
     static DUMMY_CACHE_DIR: &str = "target-state-test";
+
+    #[tokio::test]
+    async fn the_state_is_there_after_a_restart_also_without_room() {
+        let dir = TestDir::new();
+        let next = async || *PersistentTargetState::new(&dir.0, &dir.0).await;
+        for blocked in [false, true] {
+            // Whatever was there last must not come back.
+            for state in [
+                TargetState::Secured,
+                TargetState::Unsecured,
+                TargetState::Secured,
+                TargetState::Unsecured,
+            ] {
+                let mut target = PersistentTargetState::new(&dir.0, &dir.0).await;
+                let path = target.file.path().to_owned();
+                if blocked {
+                    storage::block_writes(&path);
+                }
+                target.set(state).await;
+                // As after a kill.
+                target.lock();
+                drop(target);
+                if blocked {
+                    storage::unblock_writes(&path);
+                }
+                assert_eq!(next().await, state, "blocked: {blocked}");
+                std::fs::write(&path, serde_json::to_string(&state).unwrap()).unwrap();
+            }
+        }
+    }
 
     /// If no target state cache exist, the default target state is used. This
     /// is the most basic check.
