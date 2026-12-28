@@ -55,7 +55,7 @@ pub fn with_room<T>(
 /// Put `bytes` in the place of the file at `path`. Whatever happens, there is the old file or the
 /// complete new one.
 ///
-/// The old file is moved to `keep_old`, if given. If that is not possible, nothing is replaced.
+/// The old file is kept as `keep_old`, if given. If that is not possible, nothing is replaced.
 ///
 /// `prepared` is a file that already has the blocks for the new content. It is used up.
 pub fn replace_file(
@@ -72,7 +72,7 @@ pub fn replace_file(
     };
     let result = written.and_then(|()| {
         if let Some(old) = keep_old {
-            ignore_missing(fs::rename(path, old))?;
+            ignore_missing(keep(path, old))?;
         }
         fs::rename(&temporary, path)
     });
@@ -82,6 +82,18 @@ pub fn replace_file(
     result?;
     sync_directory(path);
     Ok(())
+}
+
+/// Give the file at `path` the name `kept` as well, so that it is never missing. Not every file
+/// system can do that, and Android forbids it. The file only has the new name then.
+fn keep(path: &Path, kept: &Path) -> io::Result<()> {
+    if path.is_file() {
+        ignore_missing(fs::remove_file(kept))?;
+        if fs::hard_link(path, kept).is_ok() {
+            return Ok(());
+        }
+    }
+    fs::rename(path, kept)
 }
 
 /// Where [`replace_file`] writes first. A killed process can leave this file behind.
@@ -361,6 +373,22 @@ mod tests {
         assert!(replace_file(&path, b"two", Access::Default, Some(&old), None).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"one");
         assert_eq!(dir.names(), ["file", "old"]);
+    }
+
+    #[test]
+    fn a_kept_file_is_not_missing_in_between() {
+        let dir = TestDir::new();
+        let path = dir.file("file", "one");
+        let old = dir.file("old", "zero");
+        keep(&path, &old).unwrap();
+        for name in [&path, &old] {
+            assert_eq!(fs::read(name).unwrap(), b"one");
+        }
+        // What can't have two names is moved.
+        let directory = dir.0.join("directory");
+        fs::create_dir(&directory).unwrap();
+        keep(&directory, &dir.0.join("moved")).unwrap();
+        assert_eq!(dir.names(), ["file", "moved", "old"]);
     }
 
     #[cfg(unix)]
