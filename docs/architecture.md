@@ -235,10 +235,10 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
 - **A DNS server that the user runs on this machine** goes on answering other names. Apps
   that ask it get the forwarder, except for excluded ones that ask it by themselves.
 - **On a network whose DNS server is in a private range** the forwarder also runs without
-  split DNS. That needs one of the user's own ranges, blocked or sent through WireGuard:
-  home and a cafe can have the same range. Apps can't reach the cafe's router then, and get
-  no opening for it. The forwarder asks it for them, with no listed names. A server with any
-  other private address is asked as always.
+  split DNS. That needs one of the user's own ranges, blocked, sent through WireGuard, or
+  sent into another network by a Local rule: home and a cafe can have the same range. Apps
+  can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
+  them, with no listed names. A server with any other private address is asked as always.
 - **After a crash** the kernel removes the forwarder's link, and the service runs
   `krtek-daemon --restore-dns`, which removes the redirection and gives the system
   its own DNS servers back.
