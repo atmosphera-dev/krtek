@@ -15,9 +15,10 @@ use std::path::PathBuf;
 use talpid_types::net::wireguard::PrivateKey;
 use tokio::{net::UdpSocket, time::sleep};
 
-const NAMESPACE: &str = "krtek-lost-server";
 /// The engine asks every five seconds, so this long without a packet means that it has stopped.
 const NOBODY_ASKS: Duration = Duration::from_secs(12);
+/// More than the longest search, and than what is still under way before it.
+const SEARCH_ENDS: Duration = Duration::from_secs(5 * 60);
 /// Enough for an answer, and much shorter than any pause.
 const AT_ONCE: Duration = Duration::from_secs(20);
 const FIRST_PAUSE: Duration = Duration::from_secs(60);
@@ -34,28 +35,30 @@ fn must(command: &str) {
 }
 
 /// The server of [`home_policy`], in a network of its own behind a cable.
-struct Server;
+struct Server {
+    namespace: String,
+}
 
 impl Server {
     fn start(key: &PrivateKey, client: &PrivateKey) -> Self {
-        sh(&format!("ip netns del {NAMESPACE}"));
-        let server = Self;
+        let namespace = format!("krtek-lost-{}", uuid::Uuid::new_v4().simple());
         let (key, client) = (key.to_base64(), client.public_key().to_base64());
         must(&format!(
-            "ip netns add {NAMESPACE}
-             ip link add cable type veth peer name far netns {NAMESPACE}
+            "ip netns add {namespace}
+             ip link add cable type veth peer name far netns {namespace}
              ip addr add 198.51.100.1/24 dev cable; ip link set cable up
-             server='ip -n {NAMESPACE}'
+             server='ip -n {namespace}'
              $server addr add 198.51.100.22/24 dev far; $server link set far up
              $server link add wg0 type wireguard
-             echo '{key}' | ip netns exec {NAMESPACE} wg set wg0 listen-port 51820 \
+             echo '{key}' | ip netns exec {namespace} wg set wg0 listen-port 51820 \
                  private-key /dev/stdin peer '{client}' allowed-ips 10.50.0.2/32
              $server addr add 10.50.0.1/24 dev wg0; $server link set wg0 up
-             ip netns exec {NAMESPACE} nft 'add table inet door
+             ip netns exec {namespace} nft 'add table inet door
                  add counter inet door asked
                  add chain inet door in {{ type filter hook input priority 0; }}
                  add chain inet door out {{ type filter hook output priority 0; }}'"
         ));
+        let server = Self { namespace };
         server.set_away(false);
         server
     }
@@ -63,9 +66,10 @@ impl Server {
     /// It gets and sends nothing then, but what the client sends is still counted.
     /// What comes out of the tunnel gets no reply, so that only the client begins anything.
     fn set_away(&self, away: bool) {
+        let namespace = &self.namespace;
         let drop = if away { "drop" } else { "accept" };
         must(&format!(
-            "ip netns exec {NAMESPACE} nft 'flush chain inet door in; flush chain inet door out
+            "ip netns exec {namespace} nft 'flush chain inet door in; flush chain inet door out
                  add rule inet door out udp sport 51820 {drop}
                  add rule inet door in udp dport 51820 counter name asked {drop}
                  add rule inet door in iifname wg0 drop'"
@@ -74,8 +78,9 @@ impl Server {
 
     /// Every packet of the tunnel so far.
     fn packets(&self) -> u64 {
+        let namespace = &self.namespace;
         let counter = sh(&format!(
-            "ip netns exec {NAMESPACE} nft list counter inet door asked"
+            "ip netns exec {namespace} nft list counter inet door asked"
         ));
         let mut words = counter.split_whitespace();
         words.find(|word| *word == "packets").expect("a counter");
@@ -93,13 +98,16 @@ impl Server {
     }
 
     async fn is_left_alone(&self) {
-        while self.is_asked_within(NOBODY_ASKS).await {}
+        let asked = async { while self.is_asked_within(NOBODY_ASKS).await {} };
+        let ended = tokio::time::timeout(SEARCH_ENDS, asked).await;
+        assert!(ended.is_ok(), "still asked after {SEARCH_ENDS:?}");
     }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
-        sh(&format!("ip netns del {NAMESPACE}; ip link del cable"));
+        let namespace = &self.namespace;
+        sh(&format!("ip netns del {namespace}; ip link del cable"));
     }
 }
 
