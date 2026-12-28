@@ -66,7 +66,8 @@ fn forget_path(path: &Path) -> PathBuf {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) source: Source,
-    /// The settings file could neither be read nor moved away. It may still be good.
+    /// The settings file could neither be read nor moved away. It may still be good, so it is only
+    /// replaced if it has the settings that are in use.
     pub(super) unreadable: bool,
     pub(super) completing: Option<Completing>,
 }
@@ -86,6 +87,7 @@ pub(super) struct Loaded {
 
 /// Read the settings, or else their copy. Changes nothing on the disk.
 pub(super) async fn load(path: &Path) -> Loaded {
+    log::info!("Loading settings from {}", path.display());
     let error = match read_patiently(async || tokio::fs::read(path).await, path).await {
         Ok((settings, migrated)) => {
             return Loaded {
@@ -99,7 +101,7 @@ pub(super) async fn load(path: &Path) -> Loaded {
         Err(error) => error,
     };
     let copy_path = copy_path(path);
-    let copy = read(&copy_path).await;
+    let copy = SettingsPersister::load_from_file(&copy_path).await;
     let missing = is_missing(&error);
     // Without a settings file, the others tell that this is no new installation.
     let damaged = !missing
@@ -113,7 +115,7 @@ pub(super) async fn load(path: &Path) -> Loaded {
         );
     }
     let (settings, source) = match copy {
-        Ok((settings, _)) => {
+        Ok(settings) => {
             log::warn!("Using the copy of the settings");
             (Ok(settings), Source::Copy)
         }
@@ -148,13 +150,6 @@ fn is_missing(error: &Error) -> bool {
 /// In doubt there is one.
 fn exists(path: &Path) -> bool {
     path.try_exists().unwrap_or(true)
-}
-
-async fn read(path: &Path) -> Result<(Settings, bool), Error> {
-    let bytes = tokio::fs::read(path)
-        .await
-        .map_err(|error| Error::ReadError(path.display().to_string(), error))?;
-    parse(&bytes).await
 }
 
 /// Try again if the file is there and can't be read.
@@ -203,9 +198,18 @@ pub(super) async fn parse(bytes: &[u8]) -> Result<(Settings, bool), Error> {
 /// reserve are complete, see [`Completing`].
 ///
 /// A file that can't be used is moved away first. If that is not possible, nothing is written.
-pub(crate) async fn save(path: &Path, bytes: Vec<u8>) -> Result<bool, Error> {
+/// Neither if `may_replace` refuses the settings that are in the file.
+pub(crate) async fn save(
+    path: &Path,
+    bytes: Vec<u8>,
+    may_replace: impl FnOnce(&Settings) -> bool,
+) -> Result<bool, Error> {
     let files = lock().await;
-    let (usable, keep_old) = match read(path).await {
+    let (usable, keep_old) = match SettingsPersister::load_from_file(path).await {
+        Ok(stored) if !may_replace(&stored) => {
+            let reason = io::Error::other("it can be read again and is used at the next start");
+            return Err(Error::WriteError(path.display().to_string(), reason));
+        }
         Ok(_) => (true, None),
         Err(error) if is_missing(&error) => (false, None),
         Err(_) => (false, Some(damaged_path(path))),
@@ -228,7 +232,7 @@ pub(crate) async fn save(path: &Path, bytes: Vec<u8>) -> Result<bool, Error> {
 #[cfg(any(target_os = "android", all(test, not(windows))))]
 pub(super) async fn save_note(path: &Path, note: PathBuf, bytes: Vec<u8>) -> Result<(), Error> {
     let files = lock().await;
-    let usable = read(path).await.is_ok();
+    let usable = SettingsPersister::load_from_file(path).await.is_ok();
     let path = path.to_owned();
     let name = note.display().to_string();
     blocking(files, move || {
@@ -302,7 +306,7 @@ fn complete(path: &Path, bytes: &[u8]) -> bool {
             Err(error) => {
                 log::warn!("Could not copy the settings: {error}");
                 // It may have what the user has deleted.
-                if let Err(error) = remove(&copy) {
+                if let Err(error) = remove(&copy).or_else(|_| empty(&copy)) {
                     log::error!("Could not delete the old copy of the settings: {error}");
                 }
                 false
@@ -335,6 +339,7 @@ pub(super) async fn forget_damaged(path: &Path) {
             return remove(&note).map(drop);
         };
         log::warn!("Could not delete the damaged settings, trying again later: {error}");
+        let _ = empty(&damaged_path(&path));
         with_room(&[reserve_path(&path)], || {
             replace_file(&note, b"", Access::Private, None)
         })
@@ -342,6 +347,13 @@ pub(super) async fn forget_damaged(path: &Path) {
     if let Err(error) = forgotten.await {
         log::error!("Could not note that the damaged settings must be deleted: {error}");
     }
+}
+
+/// For a file that can't be deleted.
+fn empty(path: &Path) -> io::Result<bool> {
+    let file = std::fs::OpenOptions::new().write(true).open(path)?;
+    file.set_len(0)?;
+    file.sync_all().map(|()| true)
 }
 
 /// Delete the settings and everything that was kept of them.

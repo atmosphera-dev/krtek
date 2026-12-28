@@ -40,6 +40,8 @@ use std::{
 };
 use tokio::{fs, io};
 
+use mullvad_types::settings::Settings;
+
 use crate::{DaemonEventSender, InternalDaemonEvent, migrations::multihop::scenario::Scenario};
 
 mod account_history;
@@ -172,8 +174,11 @@ pub async fn migrate_all(
 
     let buffer = serde_json::to_vec_pretty(&settings).map_err(Error::Serialize)?;
 
+    // Settings that can't be used must not replace the copy, which may be good.
+    serde_json::from_slice::<Settings>(&buffer).map_err(Error::Deserialize)?;
+
     // Never cut the only settings off: there may be no room for the new ones.
-    crate::settings::storage::save(&path, buffer)
+    crate::settings::storage::save(&path, buffer, |_| true)
         .await
         .map_err(Error::Write)?;
 

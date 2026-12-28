@@ -344,7 +344,6 @@ impl SettingsPersister {
         P: AsRef<Path> + Clone,
     {
         let display = path.clone();
-        log::info!("Loading settings from {}", display.as_ref().display());
         let settings_bytes = fs::read(path)
             .await
             .map_err(|error| Error::ReadError(display.as_ref().display().to_string(), error))?;
@@ -358,17 +357,16 @@ impl SettingsPersister {
     }
 
     async fn save(&mut self) -> Result<(), Error> {
-        let complete = Self::save_inner(&self.path, &self.settings).await?;
+        let complete = self.save_settings(&self.settings).await?;
         self.saved(complete);
         Ok(())
     }
 
-    /// Serializes the settings and saves them to the given file. Tells whether the copy is
-    /// complete, too.
-    async fn save_inner(path: &Path, settings: &Settings) -> Result<bool, Error> {
-        log::debug!("Writing settings to {}", path.display());
+    /// Serializes the settings and saves them to disk. Tells whether the copy is complete, too.
+    async fn save_settings(&self, settings: &Settings) -> Result<bool, Error> {
+        log::debug!("Writing settings to {}", self.path.display());
         let buffer = serde_json::to_vec_pretty(settings).map_err(Error::SerializeError)?;
-        storage::save(path, buffer).await
+        storage::save(&self.path, buffer, |stored| self.may_replace(stored)).await
     }
 
     fn saved(&mut self, complete: bool) {
@@ -381,18 +379,17 @@ impl SettingsPersister {
             (!complete).then(|| Completing::start(self.path.clone(), COMPLETE_INTERVAL));
     }
 
-    /// Take the settings from a file that could not be read at the start, if it can be read now.
-    /// A change must not replace them with the ones that were used instead.
-    async fn read_again(&mut self) {
-        if self.storage.unreadable
-            && let Ok(settings) = Self::load_from_file(&self.path).await
-        {
-            log::info!("The settings file can be read again");
-            self.settings = settings;
-            self.storage.source = SettingsSource::File;
-            self.storage.unreadable = false;
-            self.notify_listeners().await;
-        }
+    /// Whether nothing is lost when the settings in use, with a change, replace the stored ones.
+    fn may_replace(&self, stored: &Settings) -> bool {
+        // What loading itself may have changed.
+        let stored = Settings {
+            auto_connect: self.settings.auto_connect,
+            show_beta_releases: self.settings.show_beta_releases,
+            #[cfg(not(target_os = "android"))]
+            lockdown_mode: self.settings.lockdown_mode,
+            ..stored.clone()
+        };
+        !self.storage.unreadable || stored == self.settings
     }
 
     /// The user has logged out or deleted something. Nothing of it may stay in a damaged settings
@@ -465,6 +462,8 @@ impl SettingsPersister {
         }
 
         self.forget_damaged().await;
+        // The user wants the stored settings to go, whatever they are.
+        self.storage.unreadable = false;
         if let Err(error) = self.save().await {
             log::error!(
                 "{}",
@@ -583,7 +582,6 @@ impl SettingsPersister {
     where
         E: std::error::Error + Send + Sync + 'static,
     {
-        self.read_again().await;
         let mut new_settings = self.settings.clone();
 
         update_fn(&mut new_settings)
@@ -594,7 +592,7 @@ impl SettingsPersister {
             return Ok(false);
         }
 
-        let complete = Self::save_inner(&self.path, &new_settings).await?;
+        let complete = self.save_settings(&new_settings).await?;
         self.saved(complete);
         self.settings = new_settings;
 
@@ -1253,9 +1251,11 @@ mod test {
     async fn test_full_reset() {
         // TODO: Make Settings::default() deterministic so that we can fully compare against a freshly generated settings struct
 
+        let directory = local_fixture_directory("reset");
+        std::fs::create_dir(&directory).unwrap();
         let mut settings = SettingsPersister {
             on_change_listeners: vec![],
-            path: PathBuf::new(),
+            path: directory.join(SETTINGS_FILE),
             settings: Settings::default(),
             storage: Default::default(),
         };
@@ -1270,14 +1270,17 @@ mod test {
 
         assert!(!settings.settings.allow_lan);
         assert!(settings.settings.custom_lists.is_empty());
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
     async fn test_preserve_reset() {
         let custom_list = CustomList::new("testlist".to_string()).unwrap();
+        let directory = local_fixture_directory("reset");
+        std::fs::create_dir(&directory).unwrap();
         let mut settings = SettingsPersister {
             on_change_listeners: vec![],
-            path: PathBuf::new(),
+            path: directory.join(SETTINGS_FILE),
             settings: Settings::default(),
             storage: Default::default(),
         };
@@ -1295,5 +1298,6 @@ mod test {
 
         assert!(!settings.settings.allow_lan);
         assert_eq!(settings.settings.custom_lists[0], custom_list);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }

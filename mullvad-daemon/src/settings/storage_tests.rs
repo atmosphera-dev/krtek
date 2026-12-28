@@ -278,16 +278,37 @@ async fn nothing_is_written_until_an_unreadable_file_can_be_read_or_moved() {
     assert!(!settings.allow_lan);
     assert!(file.is_dir());
 
-    // It is readable again, and has something that the copy didn't have.
+    // It is readable again, and has something that the copy didn't have. That is kept for the next
+    // start, because this run uses the copy everywhere.
     let mut newer = saved.clone();
     newer.local_network_access.rules[0].name = "Newer".into();
     unblock(&file);
     fs::write(&file, serde_json::to_vec(&newer).unwrap()).unwrap();
+    assert!(settings.update(change).await.is_err());
+    assert_eq!(settings.to_settings(), safe(saved.clone()));
+    assert_eq!(dir.load().await.to_settings(), newer);
+
+    // With the same settings as in use nothing can be lost.
+    fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
     assert!(settings.update(change).await.unwrap());
-    change(&mut newer);
-    assert_eq!(settings.to_settings(), newer);
-    assert_eq!(settings.source(), Source::File);
-    assert_eq!(SettingsPersister::read_only(&dir.0).await, newer);
+    let read = SettingsPersister::read_only(&dir.0).await;
+    assert_eq!(read, settings.to_settings());
+    assert!(read.allow_lan);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reset_also_replaces_a_file_that_is_readable_again() {
+    let (dir, saved) = TestDir::with_settings().await;
+    let file = dir.file();
+    block(&file);
+    block(&damaged_path(&file));
+    let mut settings = dir.load().await;
+    unblock(&file);
+    let mut newer = saved;
+    newer.local_network_access.rules[0].name = "Newer".into();
+    fs::write(&file, serde_json::to_vec(&newer).unwrap()).unwrap();
+    settings.reset(SettingsKeyList::default()).await.unwrap();
+    assert!(!dir.has("Newer") && !dir.has("My home"));
 }
 
 #[tokio::test]
@@ -347,6 +368,32 @@ async fn an_old_copy_that_cannot_be_replaced_is_deleted() {
         .unwrap();
     assert!(!copy.exists());
     assert!(!dir.has("My home"));
+}
+
+#[test]
+fn a_file_that_cannot_be_deleted_can_be_emptied() {
+    let dir = TestDir::new();
+    let path = dir.0.join("file");
+    assert!(empty(&path).is_err());
+    fs::write(&path, "My home").unwrap();
+    empty(&path).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"");
+}
+
+#[tokio::test]
+async fn a_migration_to_unusable_settings_leaves_the_file_and_the_copy() {
+    let (dir, saved) = TestDir::with_settings().await;
+    let file = dir.file();
+    let mut old: serde_json::Value = serde_json::from_slice(&in_old_format(&saved)).unwrap();
+    old["allow_lan"] = "maybe".into();
+    let old = serde_json::to_vec(&old).unwrap();
+    fs::write(&file, &old).unwrap();
+    let copy = fs::read(copy_path(&file)).unwrap();
+    let migrated = crate::migrations::migrate_all(&dir.0, &dir.0, &dir.0).await;
+    assert!(migrated.is_err());
+    assert_eq!(fs::read(&file).unwrap(), old);
+    assert_eq!(fs::read(copy_path(&file)).unwrap(), copy);
+    assert_eq!(dir.load().await.to_settings(), safe(saved));
 }
 
 #[tokio::test]
@@ -418,7 +465,10 @@ async fn a_migration_replaces_the_file_and_its_copy() {
 async fn changes_are_saved_on_a_full_disk() {
     use std::io::Write;
 
-    let root = PathBuf::from(std::env::var_os("KRTEK_FULL_DISK").unwrap());
+    let disk = PathBuf::from(std::env::var_os("KRTEK_FULL_DISK").unwrap());
+    let everything = TestDir(disk.join(uuid::Uuid::new_v4().to_string()));
+    fs::create_dir(&everything.0).unwrap();
+    let root = &everything.0;
     let fill = |round: usize| {
         let mut size = 1 << 20;
         let mut number = 0;
