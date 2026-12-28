@@ -20,5 +20,6 @@ set_target_properties(krtek-rpc PROPERTIES JOB_POOL_COMPILE krtek_rpc)
 
 file(GLOB sources CONFIGURE_DEPENDS *.cpp *.h)
 qt_add_library(krtek-service STATIC ${sources})
+krtek_run_moc_for_new_files(krtek-service)
 target_include_directories(krtek-service INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(krtek-service PUBLIC krtek-core PRIVATE krtek-rpc krtek-options)

@@ -38,6 +38,21 @@ function(krtek_add_executable name)
     target_link_libraries(${name} PRIVATE krtek-options)
 endfunction()
 
+# CMake runs moc again when a file has changed that it already knew, but not for a new file. So this
+# removes the mark of the last run when the list of files is another one.
+function(krtek_run_moc_for_new_files target)
+    get_target_property(sources ${target} SOURCES)
+    set(list "${CMAKE_CURRENT_BINARY_DIR}/${target}-sources.txt")
+    set(before "")
+    if(EXISTS "${list}")
+        file(READ "${list}" before)
+    endif()
+    if(NOT before STREQUAL "${sources}")
+        file(WRITE "${list}" "${sources}")
+        file(REMOVE "${CMAKE_CURRENT_BINARY_DIR}/${target}_autogen/timestamp")
+    endif()
+endfunction()
+
 get_filename_component(KRTEK_REPOSITORY "${PROJECT_SOURCE_DIR}/../.." ABSOLUTE)
 
 add_subdirectory(core)

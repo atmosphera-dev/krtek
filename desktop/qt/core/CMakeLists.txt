@@ -2,6 +2,7 @@
 # All decisions and texts. Knows neither the service nor a window.
 file(GLOB sources CONFIGURE_DEPENDS *.cpp *.h)
 qt_add_library(krtek-core STATIC ${sources})
+krtek_run_moc_for_new_files(krtek-core)
 target_include_directories(krtek-core INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(krtek-core PUBLIC Qt6::Core PRIVATE krtek-options)
 
