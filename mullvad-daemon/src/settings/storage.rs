@@ -570,7 +570,7 @@ impl Drop for Completing {
 }
 
 /// Only one task at a time changes the files.
-async fn lock() -> OwnedMutexGuard<()> {
+pub(super) async fn lock() -> OwnedMutexGuard<()> {
     static FILES: LazyLock<Arc<Mutex<()>>> = LazyLock::new(Default::default);
     FILES.clone().lock_owned().await
 }

@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 use talpid_error::ErrorExt;
-use tokio::{fs, io};
+use tokio::io;
 
 use crate::settings::small_file::SmallFile;
 
@@ -141,14 +141,12 @@ impl PersistentTargetState {
         if self.locked {
             return;
         }
-        let _ = fs::remove_file(self.file.path()).await.map_err(|error| {
-            if error.kind() != io::ErrorKind::NotFound {
-                log::error!(
-                    "{}",
-                    error.display_chain_with_msg("Cannot delete target tunnel state cache")
-                );
-            }
-        });
+        if let Err(error) = self.file.delete().await {
+            log::error!(
+                "{}",
+                error.display_chain_with_msg("Cannot delete target tunnel state cache")
+            );
+        }
         // prevent the sync destructor from running
         self.locked = true;
     }

@@ -159,7 +159,13 @@ impl Drop for Later {
     }
 }
 
+/// After every save that has already begun, also if nobody waits for it any more.
 async fn blocking(operation: impl FnOnce() -> io::Result<()> + Send + 'static) -> io::Result<()> {
+    let files = storage::lock().await;
+    let operation = move || {
+        let _files = files;
+        operation()
+    };
     tokio::task::spawn_blocking(operation)
         .await
         .map_err(io::Error::other)
@@ -250,9 +256,13 @@ pub(crate) mod tests {
         tokio::time::sleep(10 * interval).await;
         assert!(!file.path().exists());
         storage::unblock_writes(file.path());
-        while !file.path().exists() {
-            tokio::time::sleep(interval).await;
-        }
+        let saved = async {
+            while !file.path().exists() {
+                tokio::time::sleep(interval).await;
+            }
+        };
+        let limit = Duration::from_secs(30);
+        tokio::time::timeout(limit, saved).await.unwrap();
         assert_eq!(fs::read(file.path()).unwrap(), b"old");
 
         file.replace_later(b"old".to_vec(), interval);
@@ -273,6 +283,26 @@ pub(crate) mod tests {
         fs::write(&unfinished, "secret").unwrap();
         file.erase().await.unwrap();
         assert!(!dir.has("secret"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_deletion_waits_for_a_change_that_has_begun() {
+        let dir = TestDir::new();
+        let mut file = dir.file("file");
+        let settings_path = dir.0.join(SETTINGS_FILE);
+        let path = file.path().to_owned();
+        let (started, has_started) = tokio::sync::oneshot::channel();
+        let change = storage::after_making_room(&settings_path, || {
+            started.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            fs::write(&path, "late").unwrap();
+        });
+        let deletion = async {
+            has_started.await.unwrap();
+            file.delete().await.unwrap();
+        };
+        tokio::join!(change, deletion);
+        assert!(!path.exists());
     }
 
     /// Both would use the same reserve.
