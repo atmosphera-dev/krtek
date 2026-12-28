@@ -7,10 +7,15 @@ mod snapshot;
 use super::{
     Error, Result,
     guard::Guard,
+    lookup::interface_with_mark,
     netlink::Connection,
+    routing::has_ipv6,
     wifi::{Family, Wifi, WifiInterfaces},
 };
-use crate::networks::{Confirmed, Network, Networks, Transport};
+use crate::{
+    names::DNS_DIRECT_MARK,
+    networks::{Confirmed, Network, Networks, Transport},
+};
 use dns::DnsServers;
 use dns_files::DnsFiles;
 use netlink_packet_core::NLM_F_DUMP;
@@ -22,12 +27,21 @@ use netlink_sys::{
     protocols::{NETLINK_GENERIC, NETLINK_ROUTE},
 };
 use snapshot::{Listed, candidates};
-use std::{io, time::Duration};
+use std::{
+    io,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    time::Duration,
+};
 use tokio::{
     sync::watch,
     time::{Instant, sleep_until},
 };
 
+/// Addresses for documentation, which nobody has a route for. No packet is sent there.
+const SOMEWHERE: [IpAddr; 2] = [
+    IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)),
+    IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1)),
+];
 /// The kernel drops messages about changes when there are too many. So look anyway.
 const CHECK_INTERVAL: Duration = Duration::from_secs(10);
 /// Between two looks, so that a machine that starts many containers does nothing else.
@@ -261,6 +275,16 @@ impl Reader {
         for network in &mut networks.list {
             network.count = counts.get(&network.interface).copied();
         }
+        if !networks.vpns.is_empty() {
+            // A kernel without IPv6 can't even be asked.
+            let somewhere = SOMEWHERE.into_iter();
+            let somewhere = somewhere.filter(|address| address.is_ipv4() || has_ipv6());
+            let leads_into = somewhere.map(|address| interface_with_mark(address, DNS_DIRECT_MARK));
+            let leads_into = leads_into.collect::<io::Result<Vec<_>>>()?;
+            for vpn in &mut networks.vpns {
+                vpn.has_default_route = leads_into.contains(&Some(vpn.interface));
+            }
+        }
         Ok(networks)
     }
 
@@ -347,12 +371,17 @@ struct Changes {
 
 impl Changes {
     fn new() -> io::Result<Self> {
-        // Links, and addresses and routes of both families. As bits.
-        const GROUPS: u32 = (libc::RTMGRP_LINK
-            | libc::RTMGRP_IPV4_IFADDR
-            | libc::RTMGRP_IPV4_ROUTE
-            | libc::RTMGRP_IPV6_IFADDR
-            | libc::RTMGRP_IPV6_ROUTE) as u32;
+        const fn bit(group: u32) -> u32 {
+            1 << (group - 1)
+        }
+        // Links, and addresses, routes and rules of both families. As bits.
+        const GROUPS: u32 = bit(libc::RTNLGRP_LINK)
+            | bit(libc::RTNLGRP_IPV4_IFADDR)
+            | bit(libc::RTNLGRP_IPV4_ROUTE)
+            | bit(libc::RTNLGRP_IPV4_RULE)
+            | bit(libc::RTNLGRP_IPV6_IFADDR)
+            | bit(libc::RTNLGRP_IPV6_ROUTE)
+            | bit(libc::RTNLGRP_IPV6_RULE);
         let mut routing = TokioSocket::new(NETLINK_ROUTE)?;
         routing.socket_mut().bind(&SocketAddr::new(0, GROUPS))?;
         let mut wifi = TokioSocket::new(NETLINK_GENERIC)?;

@@ -6,12 +6,7 @@ _has_systemd() { [ -d /run/systemd/system ]; }
 
 post_install() {
   echo "Krtek's service is off. To turn it on:"
-  if [ -e /usr/lib/systemd/system/mullvad-daemon.service ]; then
-    echo "  mullvad lockdown-mode set off"
-    echo "  sudo systemctl disable --now mullvad-daemon"
-  fi
   echo "  sudo systemctl enable --now krtek-daemon"
-  echo "Only one of Krtek and Mullvad VPN can run at a time."
 }
 
 pre_upgrade() {

@@ -37,8 +37,6 @@ mod macos;
 pub mod management_interface;
 mod migrations;
 #[cfg(target_os = "linux")]
-pub mod mullvad_service;
-#[cfg(target_os = "linux")]
 mod native_paths;
 #[cfg(not(target_os = "android"))]
 pub mod rpc_uniqueness_check;

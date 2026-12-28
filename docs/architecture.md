@@ -125,10 +125,16 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   hands them to the route manager (`set_first_rules`), which keeps them there
   when Mullvad connects. The crate also notices when its rules, routes or table
   are changed by others, says so in its status, and puts them back.
+- **What goes past Krtek takes the way that it would take without Krtek.** Excluded apps, the
+  WireGuard tunnel's own packets when they do not go through Mullvad, and the forwarder's
+  questions to a network's DNS server have marks from one block of four numbers. One rule
+  keeps the block out of the private paths, another one out of Krtek's tunnel to Mullvad.
+  After that, the rules of others count. So with another VPN that has the default route,
+  these packets go through that one, like those of any app.
 - **Excluded apps skip all of it**, if the user wants that and always while Mullvad is
   on, as on Android. They are known by the marks that Mullvad gives them, and while
-  Mullvad is off the crate gives them the same ones. Their packets take the main routing
-  table, get the source address that belongs to it, and never enter the tunnel.
+  Mullvad is off the crate gives them the same ones. Their packets get the source address
+  that belongs to their route, and never enter the tunnel.
 - **A crash leaves the blocks.** Only `clear` removes them.
 - **When another program removes or changes the table**, for example with
   `nft flush ruleset`, the kernel's message about it wakes the worker (`Watcher` in
@@ -193,8 +199,16 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
 `krtek-private-paths`).
 
 - **A name has one way or fails.** Each query is sent from a socket that is bound
-  to the interface of its way: the WireGuard tunnel, a local network, Mullvad's
-  tunnel, or the plain network. Nothing is tried elsewhere.
+  to the interface of its way: the WireGuard tunnel, a local network, or Mullvad's
+  tunnel. Only the question to a network's own server is not bound. It goes where the
+  system sends that of any app, so into another VPN that has the default route.
+- **Another VPN's DNS servers are asked as without Krtek**, but only by the forwarder, and
+  never for listed names: apps' questions to these servers are redirected, and none leaves
+  into a new VPN until its servers have been read. The forwarder asks them for the names
+  that systemd-resolved would send there, such as a company's, and for all names if the VPN
+  wants that or has the default route. Links with the same claim to a name are asked at once,
+  as systemd-resolved does it: the first positive answer counts, and a "no" only when all have
+  one or have run out of time. The servers of one link are asked in their order.
 - **The tunnel state machine owns system DNS**, as in upstream. `set_forwarder` in
   `talpid_core::private_paths` makes the forwarder the system's server in every
   state, and Mullvad's firewall then lets only Krtek's marks ask Mullvad's DNS
@@ -209,7 +223,7 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   that program asks a server of Mullvad or of a network is redirected. That depends on
   knowing the servers of every network, and those of a new one are known a moment later. So
   plain DNS leaves only from addresses in networks whose servers have been read, and into
-  tunnels, containers and virtual machines. All else goes to the forwarder, for about a
+  known tunnels, containers and virtual machines. All else goes to the forwarder, for about a
   second after a change, or longer if the system's DNS manager does not answer. With split
   DNS on, the status says "Changing" then. None of this applies while the system asks a DNS
   server of the user's own on this machine: its questions to other servers are left alone, or
@@ -514,42 +528,27 @@ which could come back with a merge from upstream:
 | What | Krtek | Mullvad VPN |
 | --- | --- | --- |
 | Interface of the tunnel to Mullvad | `krtek-mullvad` | `wg0-mullvad` |
-| Its routing table and firewall mark | `0x306b` | `0x6d6f6c65` |
+| Its routing table and firewall mark | `0x306b`, with `0x3068` to `0x306a` beside it for others that do not go into it | `0x6d6f6c65` |
 | Connection mark of excluded apps | `0x306c` | `0xf41` |
 | Group of excluded apps, `net_cls` class | `krtek-exclusions`, `0x6b7274` | `mullvad-exclusions`, `0x4d9f41` |
 | Records in resolvconf | `*.krtek` | `*.mullvad` |
 
 The names of the private paths are in `krtek-native-paths/src/names.rs`.
 
-The two still can't run at the same time, and Krtek is the one that steps back:
+So on Linux the two run beside each other as any two VPNs do, and neither knows of the other. Krtek
+does not look for the Mullvad VPN app and has no special case for it. One of them can be connected to
+Mullvad at a time: each has a kill switch, which refuses everything that does not go through its own
+tunnel.
 
-- `krtek-daemon` exits with code 3 if `mullvad-daemon.service` is running, before it touches
-  anything. It is ordered after that service, so Mullvad wins when both are enabled at boot.
-- The early boot blocking does nothing if Mullvad is running or enabled at boot.
-- Installing Krtek starts its service, except on computers which have Mullvad VPN.
-- The app asks systemd for the state of Mullvad's service and explains why Krtek has not started.
-
-Krtek does not notice Mullvad being started later, while Krtek is already running.
-
-On Linux, Krtek's firewall rules are in their own nftables table, `krtek`, next to Mullvad's table
-`mullvad`. Krtek never changes Mullvad's table. `krtek-setup reset-firewall`, and with it the removal
-of the package, only removes Krtek's, so it does not need to know whose rules are in place. On
-Windows the firewall names are still Mullvad's.
-
-If both nftables tables exist, traffic has to be allowed by both. Either app can leave its rules in place when
-it stops, for example in Lockdown mode, and then the other one stays offline too. Nothing leaks, but
-the rules have to be removed by the app they belong to:
-
-- Mullvad's rules: turn off its Lockdown mode before stopping it, as the app's explanation says.
-  `krtek-daemon` logs a warning if it finds the table `mullvad` when it starts.
-- Krtek's rules: turn off its Lockdown mode before stopping it, or run
-  `sudo /opt/Krtek/resources/krtek-setup reset-firewall`. This is also the way out if Mullvad was
-  started in between, so that `krtek-daemon` steps back and can't remove the rules itself.
+Krtek's firewall rules are in nftables tables of its own. `krtek-setup reset-firewall`, and with it the
+removal of the package, only removes those. Traffic has to be allowed by the tables of both apps. Either
+app can leave its rules in place when it stops, for example in Lockdown mode, and then the other one
+stays offline too. Nothing leaks, and only the app that they belong to can remove them. For Krtek's
+that is its Lockdown mode, or `sudo /opt/Krtek/resources/krtek-setup reset-firewall`.
 
 On macOS, Krtek's rules are in their own `pf` anchor, `krtek`, and removing Krtek leaves the rules in
 Mullvad's anchor `mullvad` alone. Apart from that, running next to Mullvad is **unfinished and
-untested** there. Krtek does not check for a running Mullvad, and two anchors do not add up like two
-nftables tables:
+untested** there. Two anchors do not add up like two nftables tables:
 
 - `pf` stops at the first matching `quick` rule. The rules of both apps are `quick`, and end with one
   that blocks everything else. So only the anchor which comes first in the main ruleset decides, and

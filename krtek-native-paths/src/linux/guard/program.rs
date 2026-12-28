@@ -467,7 +467,7 @@ mod tests {
         [
             counter(1, OFFSETS, own, 3),
             learner(0, 1, OFFSETS, own, COUNTS, 6),
-            gate(TABLES, [0x6b76, 0x6b75, 0x6d6f_6c65]),
+            gate(TABLES, [0x306a, 0x3069, 0x306b]),
         ]
     }
 

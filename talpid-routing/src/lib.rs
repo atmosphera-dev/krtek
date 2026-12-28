@@ -26,6 +26,8 @@ pub use imp::{
     imp::{DefaultRouteEvent, RouteError, RoutingTable, data},
 };
 
+#[cfg(target_os = "linux")]
+pub use imp::FWMARK_MASK;
 pub use imp::{Error, RouteManagerHandle};
 
 /// Link-layer/MAC address

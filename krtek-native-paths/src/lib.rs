@@ -13,15 +13,15 @@ mod networks;
 mod plan;
 
 #[cfg(target_os = "linux")]
-pub use dns::{Asker, DnsPlan, Upstream, Way};
+pub use dns::{Asker, DnsPlan, ServersOfLink, Upstream, Way, first_positive, is_positive};
 #[cfg(target_os = "linux")]
 pub use linux::{
     DnsForwarder, Error, Guard, HookError, LocalGuard, NativePaths, Result, Status, ask,
     boot_block, clear, interface_for, restore_dns, watch_networks,
 };
 pub use networks::{
-    BootTime, Confirmed, Connection, InterfaceIndex, MacAddress, Network, Networks, Outlet, Route,
-    RouteKind, Transport, WifiConnection,
+    BootTime, Confirmed, Connection, EVERY_NAME, InterfaceIndex, MacAddress, Network, Networks,
+    Outlet, Route, RouteKind, Transport, Vpn, WifiConnection,
 };
 pub use plan::{
     AppGroup, Carrier, DnsRedirect, ExcludedApps, LocalPath, MullvadState, Path, PlanError,

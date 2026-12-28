@@ -16,6 +16,9 @@ pub const DNS_FIREWALL_TABLE: &str = "krtek-private-dns";
 /// running process: the kernel removes it when that ends, however it ends.
 pub const LOCAL_FIREWALL_TABLE: &str = "krtek-private-local";
 
+/// All of Krtek's interfaces begin with this, also the one to Mullvad.
+pub const INTERFACE_PREFIX: &str = "krtek-";
+
 /// The home WireGuard interface.
 pub const TUNNEL_INTERFACE: &str = "krtek-wg";
 
@@ -50,7 +53,7 @@ pub const NESTED_CARRIER_MARK: u32 = 0x6b73;
 /// On the DNS forwarder's queries that follow the routing rules, into a tunnel or to a network
 /// that a Local rule permits, and on its queries to the servers of the plain network.
 pub const DNS_TUNNEL_MARK: u32 = 0x6b74;
-pub const DNS_DIRECT_MARK: u32 = 0x6b75;
+pub const DNS_DIRECT_MARK: u32 = 0x3069;
 
 /// On the forwarder's queries for listed names inside the home tunnel. The server may be a public one
 /// that others reach as usual. Only packets with this mark go to it through the tunnel, and they go
@@ -72,7 +75,12 @@ pub const DNS_MARKS: [u32; 3] = [DNS_TUNNEL_MARK, DNS_DIRECT_MARK, NESTED_CARRIE
 ///
 /// Not Mullvad's own mark, because apps that are excluded from Mullvad carry that one
 /// too. They must not be able to pass for the tunnel.
-pub const DIRECT_CARRIER_MARK: u32 = 0x6b76;
+pub const DIRECT_CARRIER_MARK: u32 = 0x306a;
+
+/// The marks of all packets that go past Krtek's tunnels: a block of four numbers, which one routing
+/// rule can name. They take the way that they would take without Krtek, also into another VPN.
+pub const PAST_KRTEK_MARKS: u32 = 0x3068;
+pub const PAST_KRTEK_MASK: u32 = !3;
 
 /// One bit, which that table adds to the mark of the packets it permits. All others are blocked.
 pub const LOCAL_MARK_BIT: u32 = 0x1000_0000;
@@ -126,6 +134,19 @@ mod tests {
     fn excluded_apps_have_the_marks_that_mullvad_gives_them() {
         assert_eq!(EXCLUDED_MARK, mullvad_types::TUNNEL_FWMARK);
         assert_eq!(EXCLUDED_CONNECTION_MARK, talpid_core::split_tunnel::MARK);
+    }
+
+    #[test]
+    fn exactly_what_goes_past_krtek_has_a_mark_from_that_block() {
+        assert_eq!(PAST_KRTEK_MASK, talpid_routing::FWMARK_MASK);
+        let is_past = |mark: u32| mark & PAST_KRTEK_MASK == PAST_KRTEK_MARKS;
+        for mark in MARKS
+            .into_iter()
+            .chain([0, EXCLUDED_MARK, EXCLUDED_CONNECTION_MARK])
+        {
+            let expected = [EXCLUDED_MARK, DIRECT_CARRIER_MARK, DNS_DIRECT_MARK].contains(&mark);
+            assert_eq!(is_past(mark), expected, "{mark:x}");
+        }
     }
 
     #[test]
@@ -238,5 +259,10 @@ mod tests {
     #[test]
     fn interface_name_fits() {
         assert!(INTERFACES.iter().all(|name| name.len() < 16));
+        assert!(
+            INTERFACES
+                .iter()
+                .all(|name| name.starts_with(INTERFACE_PREFIX))
+        );
     }
 }

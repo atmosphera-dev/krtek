@@ -7,21 +7,18 @@ package:
 
 ## What installing does
 
-| | Alone | Beside Mullvad VPN |
-|---|---|---|
-| Debian, Fedora | Krtek's services are enabled and started | They stay off |
-| Arch | They stay off, as usual there | They stay off |
+| | |
+|---|---|
+| Debian, Fedora | Krtek's services are enabled and started |
+| Arch | They stay off, as usual there. The package and the app show the command that turns them on |
 
-While they are off, nothing is changed: no firewall rule, route, DNS server or other service. Krtek and
-Mullvad VPN can't run at the same time, and only the user decides which one does. The first two
-commands are for the case that Mullvad VPN is installed, and need its service to run. The package and
-the app show them, too:
-
-    mullvad lockdown-mode set off
-    sudo systemctl disable --now mullvad-daemon
     sudo systemctl enable --now krtek-daemon
 
-The last one also enables `krtek-early-boot-blocking.service`.
+It also enables `krtek-early-boot-blocking.service`.
+
+It makes no difference whether another VPN is installed, also not Mullvad's own app. Until something is
+set up in Krtek, its running service changes nothing for others: no firewall rule, route, DNS server or
+other service.
 
 An update restarts the daemon if it was running, and otherwise leaves the services as they are. Private
 ranges stay blocked meanwhile, also when the daemon doesn't answer.
@@ -33,7 +30,8 @@ Fedora and with `apt purge`.
 ## Tests
 
 `ci/linux-packages/run.sh` checks all this with a real package in a container with systemd: alone with a
-WireGuard server, beside the real Mullvad VPN with Lockdown mode, with updates, reboots and removal.
+WireGuard server, beside another VPN with the default route, beside the real Mullvad VPN with Lockdown
+mode, with updates, reboots and removal.
 The workflow `linux-packages.yml` builds the packages and runs it for Debian, Fedora and Arch. It needs
 root for the container, so run it by hand only on a machine for tests:
 

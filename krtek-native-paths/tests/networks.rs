@@ -253,6 +253,41 @@ fn an_interface_made_again_under_the_same_name_is_another_network() {
     });
 }
 
+/// `wg-quick` adds its rules last. The regular look comes only after 10 seconds.
+#[test]
+#[ignore = "needs root"]
+fn another_vpn_is_noticed_and_when_it_gets_the_default_route() {
+    in_namespace(async |mut networks| {
+        plug_in("lan", "192.168.1.100", "192.168.1.1", 100);
+        sh(
+            "ip link add vpn type dummy; ip link set vpn up; ip addr add 10.8.0.2/24 dev vpn
+            ip route add default dev vpn table 51820",
+        );
+        let vpn = number_of("vpn");
+        let has = |default| {
+            move |networks: &Networks| {
+                let mut vpns = networks.vpns.iter();
+                vpns.any(|one| one.interface == vpn && one.has_default_route == default)
+            }
+        };
+        let is_open = |networks: &Networks| {
+            let mut outlets = networks.outlets_except_new_vpns().into_iter();
+            outlets.any(|outlet| outlet.interface == vpn)
+        };
+        let found = until(&mut networks, "the VPN", has(false)).await;
+        assert!(!is_open(&found), "nobody has read its DNS servers yet");
+        until(&mut networks, "its DNS servers", is_open).await;
+        // Until nothing else changes.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        sh("ip rule add not fwmark 51820 table 51820");
+        until(&mut networks, "its rule", has(true)).await;
+        sh("ip rule del table 51820");
+        until(&mut networks, "no rule", has(false)).await;
+        sh("ip link del vpn");
+        until(&mut networks, "no VPN", |networks| networks.vpns.is_empty()).await;
+    });
+}
+
 #[test]
 #[ignore = "needs root"]
 fn what_changes_nothing_is_not_reported() {
@@ -283,6 +318,7 @@ fn what_changes_nothing_is_not_reported() {
         let found = until(&mut networks, "the bridge", has_bridge).await;
         let found = Networks {
             other_outlets: before.other_outlets.clone(),
+            unread_links: before.unread_links.clone(),
             ..found
         };
         assert_eq!(found, before);

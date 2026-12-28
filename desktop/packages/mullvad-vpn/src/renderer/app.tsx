@@ -163,10 +163,6 @@ export default class AppRenderer {
       this.reduxActions.userInterface.setDaemonAllowed(daemonAllowed);
     });
 
-    IpcRendererEventChannel.daemon.listenMullvadRunning((mullvadRunning) => {
-      this.reduxActions.userInterface.setMullvadRunning(mullvadRunning);
-    });
-
     IpcRendererEventChannel.daemon.listenServiceTurnedOff((serviceTurnedOff) => {
       this.reduxActions.userInterface.setServiceTurnedOff(serviceTurnedOff);
     });
@@ -343,10 +339,6 @@ export default class AppRenderer {
 
     if (initialState.privateNetworks) {
       this.reduxActions.privateNetworks.updatePrivateNetworkState(initialState.privateNetworks);
-    }
-
-    if (initialState.mullvadRunning !== undefined) {
-      this.reduxActions.userInterface.setMullvadRunning(initialState.mullvadRunning);
     }
 
     if (initialState.serviceTurnedOff !== undefined) {

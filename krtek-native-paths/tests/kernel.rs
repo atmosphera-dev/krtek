@@ -50,7 +50,7 @@ fn system() -> String {
 fn mullvad_connects() {
     for family in ["-4", "-6"] {
         sh(&format!(
-            "ip {family} rule add not fwmark 0x306b table 0x306b"
+            "ip {family} rule add not fwmark 0x3068/0xfffffffc table 0x306b"
         ));
         sh(&format!(
             "ip {family} rule add table main suppress_prefixlength 0"
@@ -214,11 +214,9 @@ fn applied(revision: u64, tunnel_ready: bool) -> Status {
 fn own_rules_are_first(family: &str) -> bool {
     let rules = sh(&format!("ip {family} rule"));
     let own = [
-        "fwmark 0x6b76 lookup main",
         "fwmark 0x6b73 lookup 12395",
-        "fwmark 0x6b75 lookup main",
         "fwmark 0x6b78 lookup 27512",
-        "from all lookup 27506",
+        "not from all fwmark 0x3068/0xfffffffc lookup 27506",
     ];
     let place = |rule: &str| {
         let mut places = rules
@@ -228,7 +226,7 @@ fn own_rules_are_first(family: &str) -> bool {
         let first = places.next().map(|(place, _)| place);
         first.filter(|_| places.next().is_none())
     };
-    own.map(place) == [1, 2, 3, 4, 5].map(Some)
+    own.map(place) == [1, 2, 3].map(Some)
 }
 
 #[test]
@@ -322,7 +320,8 @@ fn rules_come_before_mullvads_again() {
         for family in ["-4", "-6"] {
             let rules = sh(&format!("ip {family} rule"));
             let without_default = rules.find("suppress_prefixlength 0").unwrap();
-            assert!(without_default < rules.find("not from all fwmark 0x306b").unwrap());
+            let mullvads = "not from all fwmark 0x3068/0xfffffffc lookup 12395";
+            assert!(without_default < rules.find(mullvads).unwrap());
         }
     });
 }
@@ -393,7 +392,7 @@ fn rules_stay_where_they_are_however_often_they_are_put_back() {
         paths.apply(plan(1)).await.unwrap();
         let right = sh("ip -4 rule; ip -6 rule");
         for _ in 0..5 {
-            sh("ip -4 rule del fwmark 0x6b76; ip -6 rule del table 0x6b72");
+            sh("ip -4 rule del fwmark 0x6b73; ip -6 rule del table 0x6b72");
             wait_for("the rules", || sh("ip -4 rule; ip -6 rule") == right).await;
         }
         // Another program at a place of its own.
@@ -402,8 +401,8 @@ fn rules_stay_where_they_are_however_often_they_are_put_back() {
         sh("ip -4 rule del priority 5210");
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(*paths.status().borrow(), applied(1, false));
-        // Five own rules, and the three of every system.
-        assert_eq!(sh("ip -4 rule").lines().count(), 8);
+        // Three own rules, and the three of every system.
+        assert_eq!(sh("ip -4 rule").lines().count(), 6);
     });
 }
 
@@ -687,7 +686,7 @@ fn a_rule_that_only_looks_like_ours_does_not_count() {
                 let mut into_table = rules.lines().filter(|rule| rule.contains("lookup 27506"));
                 into_table
                     .next()
-                    .is_some_and(|rule| rule.ends_with("from all lookup 27506"))
+                    .is_some_and(|rule| rule.contains("not from all fwmark 0x3068/0xfffffffc"))
             })
             .await;
             sh(&format!("ip -4 rule del {lookalike} table 0x6b72"));
@@ -1060,9 +1059,121 @@ fn a_plan_after_a_flush_opens_mullvads_firewall_again() {
 
 fn has_own_rules() -> bool {
     let rules = sh("ip -4 rule; ip -6 rule");
-    ["0x6b76", "0x6b73", "0x6b75", "0x6b78", "27506"]
+    ["0x6b73", "0x6b78", "27506"]
         .iter()
         .any(|own| rules.contains(own))
+}
+
+/// The WireGuard server is not reached through Mullvad unless the user wants that.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn what_goes_past_krtek_does_not_enter_its_tunnel_to_mullvad() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        sh("ip link add mullvad type dummy; ip link set mullvad up
+            ip addr add 10.64.0.2/32 dev mullvad
+            ip route add default dev mullvad table 0x306b");
+        mullvad_connects();
+        wait_for("the rules", || own_rules_are_first("-4")).await;
+        for (mark, link) in [
+            (0, "dev mullvad"),
+            (NESTED_CARRIER_MARK, "dev mullvad"),
+            (0x306a, "dev lan"),
+            (0x306b, "dev lan"),
+        ] {
+            let found = way(&format!("203.0.113.9 mark {mark}"));
+            assert!(found.contains(link), "{mark:x}: {found}");
+        }
+    });
+}
+
+/// What `wg-quick` does for a tunnel with the default route, each time it connects.
+fn another_vpn_connects() {
+    sh("ip link add vpn type dummy; ip link set vpn up; ip addr add 10.77.0.2/32 dev vpn
+        ip -6 addr add fd77::2/128 dev vpn nodad
+        ip -4 route add default dev vpn table 51820; ip -6 route add default dev vpn table 51820
+        nft add table inet counting
+        nft 'add chain inet counting out { type filter hook postrouting priority 300; }'
+        nft add rule inet counting out oifname vpn ip daddr { 192.168.50.0/24, 192.168.60.0/24 } counter
+        nft add rule inet counting out oifname vpn ip6 daddr fd50::/16 counter");
+    for family in ["-4", "-6"] {
+        sh(&format!(
+            "ip {family} rule add not fwmark 51820 table 51820
+            ip {family} rule add table main suppress_prefixlength 0"
+        ));
+    }
+}
+
+fn another_vpn_disconnects() {
+    for family in ["-4", "-6"] {
+        sh(&format!(
+            "ip {family} rule del table 51820
+            ip {family} rule del table main suppress_prefixlength 0"
+        ));
+    }
+    sh("ip link del vpn; nft delete table inet counting");
+}
+
+/// They look like Mullvad's. A crash of Krtek may have left its own, which are removed at the start.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn mullvads_code_does_not_remove_the_rules_of_another_vpn() {
+    in_namespace(async || {
+        another_vpn_connects();
+        let rules = || ["-4", "-6"].map(|family| sh(&format!("ip {family} rule")));
+        let before = rules();
+        let routes = with_mullvads_code().await.1;
+        assert_eq!(rules(), before, "at the start");
+        routes.create_routing_rules(true).await.unwrap();
+        assert_ne!(rules(), before);
+        routes.clear_routing_rules().await.unwrap();
+        assert_eq!(rules(), before, "at the end");
+    });
+}
+
+/// The other one puts its rules ahead of all others, too, and has the default route.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn another_vpn_gets_what_any_app_sends_and_nothing_for_a_private_range() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        create_tunnel();
+        paths.apply(plan(1)).await.unwrap();
+        // Without a mark, and with those of the tunnel's own packets and of excluded apps.
+        let ways =
+            |address: &str| [0, 0x306a, 0x306b].map(|mark| way(&format!("{address} mark {mark}")));
+        for _ in 0..20 {
+            another_vpn_connects();
+            // Some of them before Krtek has noticed.
+            sh("for i in $(seq 20); do
+                    for to in 192.168.50.9 192.168.60.9 fd50:0:50::9; do
+                        timeout 1 bash -c \"echo > /dev/udp/$to/7\"
+                    done
+                done 2> /dev/null; true");
+            wait_for("the rules", || {
+                own_rules_are_first("-4") && own_rules_are_first("-6")
+            })
+            .await;
+            for server in ["203.0.113.9", "2001:db8:f00::9"] {
+                for found in ways(server) {
+                    assert!(found.contains("dev vpn"), "{server}: {found}");
+                }
+            }
+            assert!(
+                way("192.168.50.9").contains(HOME),
+                "{}",
+                way("192.168.50.9")
+            );
+            assert!(is_unreachable("192.168.60.9"));
+            let counted = sh("nft list table inet counting");
+            assert_eq!(counted.matches("packets 0 ").count(), 2, "{counted}");
+            another_vpn_disconnects();
+        }
+        for found in ways("203.0.113.9") {
+            assert!(found.contains("dev lan"), "{found}");
+        }
+    });
 }
 
 /// Mullvad puts its rules ahead of all others each time it connects.
@@ -1077,7 +1188,8 @@ fn the_routing_hook_leaves_no_gap_when_mullvad_connects() {
         for pause in 0..30 {
             routes.create_routing_rules(true).await.unwrap();
             assert!(are_first(), "{}", system());
-            assert!(sh("ip rule").contains("not from all fwmark 0x306b"));
+            let mullvads = "not from all fwmark 0x3068/0xfffffffc lookup 12395";
+            assert!(sh("ip rule").contains(mullvads));
             tokio::time::sleep(Duration::from_millis(35 + pause)).await;
         }
         let status = paths.status();
@@ -1227,7 +1339,7 @@ fn the_own_table_blocks_while_mullvads_interface_is_missing() {
         let is_open_in_mullvad =
             |rule: &str| sh("nft list table inet krtek").contains(&format!("{rule} accept"));
         // Everything may enter Mullvad's own tunnel, so that needs no opening for the carrier.
-        let (tunnel, carrier) = ("oifname \"krtek-wg\"", "meta mark 0x00006b76");
+        let (tunnel, carrier) = ("oifname \"krtek-wg\"", "meta mark 0x0000306a");
         assert!(is_open_in_mullvad(tunnel) && permits_tunnel());
 
         sh(&format!("ip link del {MULLVAD}"));

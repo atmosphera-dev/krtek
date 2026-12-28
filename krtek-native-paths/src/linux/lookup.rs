@@ -13,6 +13,11 @@ use std::{io, net::IpAddr};
 /// The interface for a packet without a mark. `None`: it has no way out. Whether the firewall lets
 /// it pass is another question.
 pub fn interface_for(destination: IpAddr) -> io::Result<Option<InterfaceIndex>> {
+    interface_with_mark(destination, 0)
+}
+
+/// The same for a packet with this mark.
+pub fn interface_with_mark(destination: IpAddr, mark: u32) -> io::Result<Option<InterfaceIndex>> {
     let mut question = RouteMessage::default();
     let (family, length, address) = match destination {
         IpAddr::V4(address) => (AddressFamily::Inet, 32, RouteAddress::Inet(address)),
@@ -20,7 +25,10 @@ pub fn interface_for(destination: IpAddr) -> io::Result<Option<InterfaceIndex>> 
     };
     question.header.address_family = family;
     question.header.destination_prefix_length = length;
-    question.attributes = vec![RouteAttribute::Destination(address)];
+    question.attributes = vec![
+        RouteAttribute::Destination(address),
+        RouteAttribute::Mark(mark),
+    ];
     let question = RouteNetlinkMessage::GetRoute(question);
     let answers = match Connection::new(NETLINK_ROUTE)?.request(question, NLM_F_ACK) {
         Err(error) if is_no_way(&error) => return Ok(None),

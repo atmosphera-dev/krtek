@@ -86,7 +86,6 @@ export interface IAppStateSnapshot {
   settings: ISettings;
   isPerformingPostUpgrade: boolean;
   daemonAllowed?: boolean;
-  mullvadRunning?: boolean;
   serviceTurnedOff?: boolean;
   deviceState?: DeviceState;
   relayList?: IRelayListWithEndpointData;
@@ -166,7 +165,6 @@ export const ipcSchema = {
   daemon: {
     isPerformingPostUpgrade: notifyRenderer<boolean>(),
     daemonAllowed: notifyRenderer<boolean>(),
-    mullvadRunning: notifyRenderer<boolean>(),
     serviceTurnedOff: notifyRenderer<boolean>(),
     connected: notifyRenderer<void>(),
     disconnected: notifyRenderer<void>(),

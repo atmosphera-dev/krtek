@@ -7,7 +7,7 @@ use hickory_proto::{
     rr::{Name, RData, RecordType},
 };
 use krtek_native_paths::{
-    Asker, DnsForwarder, DnsPlan, Upstream, ask,
+    Asker, DnsForwarder, DnsPlan, ServersOfLink, Upstream, ask, first_positive,
     names::{DNS_ADDRESS, DNS_INTERFACE, DNS_MARKS, DNS_REDIRECTED_MARK},
 };
 use krtek_private_paths::Applied;
@@ -282,14 +282,17 @@ impl Shared {
     }
 
     /// `None` unless split DNS would answer this name.
-    fn servers_for_listed(&self, host: &str) -> Option<(Name, Vec<Upstream>)> {
+    fn servers_for_listed(&self, host: &str) -> Option<(Name, Vec<ServersOfLink>)> {
         let mut name = Name::from_utf8(host).ok()?;
         name.set_fqdn(true);
         let state = self.lock();
         let forwarder = state.dns.redirection.as_ref()?.as_ref()?;
         let plan = forwarder.borrow();
         let is_listed = plan.listed.lane_for_name(&name) == DnsLane::Home;
-        is_listed.then(|| (name, plan.other_servers.clone()))
+        is_listed.then(|| {
+            let servers = plan.servers_for(&name);
+            (name, servers)
+        })
     }
 }
 
@@ -303,18 +306,25 @@ fn system_forwarder() -> Forwarder {
 }
 
 /// IPv4 first. The first server that answers counts.
-async fn look_up(name: Name, servers: &[Upstream]) -> io::Result<Vec<IpAddr>> {
+async fn look_up(name: Name, links: &[ServersOfLink]) -> io::Result<Vec<IpAddr>> {
+    let links = links.iter().map(|servers| look_up_at(&name, servers));
+    let found = first_positive(links, |found| !found.is_empty()).await;
+    let found = found.filter(|found| !found.is_empty());
+    found.ok_or_else(|| io::ErrorKind::NotFound.into())
+}
+
+async fn look_up_at(name: &Name, servers: &[Upstream]) -> Vec<IpAddr> {
     for server in servers {
         let (ipv4, ipv6) = tokio::join!(
-            addresses(&name, RecordType::A, server),
-            addresses(&name, RecordType::AAAA, server)
+            addresses(name, RecordType::A, server),
+            addresses(name, RecordType::AAAA, server)
         );
         let found: Vec<_> = ipv4.into_iter().chain(ipv6).flatten().collect();
         if !found.is_empty() {
-            return Ok(found);
+            return found;
         }
     }
-    Err(io::ErrorKind::NotFound.into())
+    vec![]
 }
 
 async fn addresses(name: &Name, kind: RecordType, server: &Upstream) -> Option<Vec<IpAddr>> {
