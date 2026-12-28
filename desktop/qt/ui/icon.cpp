@@ -38,8 +38,10 @@ void Icon::setColor(const QColor &color) {
 QImage Icon::draw(QSize pixels, qreal) const {
     QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
-    const auto folder = m_glyph.startsWith("icon-"_L1) ? ""_L1 : "material/"_L1;
-    QSvgRenderer drawing(":/krtek/icons/"_L1 + folder + m_glyph + ".svg"_L1);
+    const auto folder = m_glyph == "spinner"_L1          ? "images/"_L1
+                        : m_glyph.startsWith("icon-"_L1) ? "icons/"_L1
+                                                         : "icons/material/"_L1;
+    QSvgRenderer drawing(":/krtek/"_L1 + folder + m_glyph + ".svg"_L1);
     if (!drawing.isValid()) {
         qWarning("There is no icon \"%s\"", qPrintable(m_glyph));
         return image;

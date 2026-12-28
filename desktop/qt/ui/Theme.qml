@@ -38,6 +38,7 @@ QtObject {
     readonly property color controlOutline: "#544c40"
     readonly property color scrim: Qt.rgba(0, 0, 0, 0.67)
     // What is in a row: options under it, and what is under the mouse or pressed there.
+    readonly property color chipHover: "#1f1c18"
     readonly property color optionHover: "#2e2a24"
     readonly property color optionPressed: "#3a342c"
     readonly property color progressTrack: "#0e0c0a"
@@ -54,6 +55,7 @@ QtObject {
     readonly property TextStyle body: TextStyle { size: 16; lineHeight: 22 }
     readonly property TextStyle text: TextStyle { size: 14; lineHeight: 20 }
     readonly property TextStyle strongText: TextStyle { weight: Font.DemiBold; size: 14; lineHeight: 20 }
+    readonly property TextStyle savedAccount: TextStyle { weight: Font.DemiBold; size: 14; lineHeight: 20; equalDigits: true }
     readonly property TextStyle dialogText: TextStyle { size: 15; lineHeight: 21 }
     readonly property TextStyle small: TextStyle { size: 12; lineHeight: 16 }
     readonly property TextStyle strongSmall: TextStyle { weight: Font.DemiBold; size: 12; lineHeight: 16 }

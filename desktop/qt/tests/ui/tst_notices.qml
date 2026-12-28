@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Layouts
+import Krtek.Ui
+
+ControlCase {
+    id: test
+
+    name: "Notices"
+
+    readonly property string longText: "Far too long for four lines. ".repeat(20)
+
+    Component { id: notice; NoticeBox { width: 296 } }
+    Component { id: busyBar; BusyBar { width: 200 } }
+    Component { id: progressBar; ProgressBar { width: 200; description: "Download" } }
+    Component { id: spinner; Spinner {} }
+
+    function cleanup() {
+        Theme.windowSize = Qt.size(800, 640);
+        Theme.reducedMotion = false;
+    }
+
+    function test_fitsIntoItsSlot_data() {
+        return [{ tag: "large", size: Qt.size(800, 640), width: 296 }, { tag: "small", size: Qt.size(640, 480), width: 248 }];
+    }
+
+    function test_fitsIntoItsSlot(data) {
+        Theme.windowSize = data.size;
+        const box = make(notice, { width: data.width, title: longText, text: longText, actionText: "Add time", inProgress: true });
+        verify(box.implicitHeight + 4 <= Theme.noticeHeight, box.implicitHeight);
+        const [title, message] = [parts(box, "LineText")[0], parts(box, "MarkedText")[0]];
+        compare([title.lineCount, message.lineCount], [1, 4]);
+        verify(title.truncated && message.truncated);
+        for (const part of [title, message, parts(box, "TextButton")[0], parts(box, "BusyBar")[0]])
+            verifyInside(part, box);
+        compare(shownParts(box, "Icon").length, Theme.compact ? 0 : 1);
+    }
+
+    function test_theActionAndTheLinkWorkWithTheKeyboard() {
+        const box = make(notice, { title: "Blocking", marked: true, text: "Turn off <a href=\"a\">Lockdown mode</a> &amp; go on.", actionText: "Go" });
+        const action = spy(box, "actionRequested");
+        const link = spy(box, "linkActivated");
+        const message = parts(box, "MarkedText")[0];
+        compare(message.Accessible.name, "Turn off Lockdown mode & go on.");
+        message.forceActiveFocus(Qt.TabFocusReason);
+        verify(ringOf(message).visible);
+        keyClick(Qt.Key_Return);
+        compare(link.signalArguments[0][0], "a");
+        keyClick(Qt.Key_Tab);
+        keyClick(Qt.Key_Return);
+        compare(action.count, 1);
+        box.actionEnabled = false;
+        mouseClick(parts(box, "TextButton")[0]);
+        compare(action.count, 1);
+    }
+
+    function test_textFromOutsideIsNotRead() {
+        const box = make(notice, { title: "<b>Bold</b>", text: "<a href=\"a\">Link</a>" });
+        const message = parts(box, "MarkedText")[0];
+        compare(message.textFormat, Text.PlainText);
+        verify(!message.activeFocusOnTab);
+        compare(message.Accessible.name, "<a href=\"a\">Link</a>");
+        compare(parts(box, "LineText")[0].textFormat, Text.PlainText);
+    }
+
+    function test_theBarMovesUnlessMotionIsReduced() {
+        const bar = make(busyBar).children[1];
+        const start = bar.x;
+        tryVerify(() => bar.x !== start);
+        Theme.reducedMotion = true;
+        compare(bar.x, (200 - bar.width) / 2);
+        compare(bar.width, 84);
+    }
+
+    function test_theSpinnerTurnsUnlessMotionIsReduced() {
+        Theme.reducedMotion = true;
+        const still = make(spinner);
+        wait(50);
+        compare(still.rotation, 0);
+        Theme.reducedMotion = false;
+        tryVerify(() => still.rotation !== 0);
+    }
+
+    function test_theProgressIsReadAndDrawn() {
+        const bar = make(progressBar, { progress: 0.25 });
+        const done = bar.children[0];
+        compare(done.width, 50);
+        compare(bar.Accessible.name, "Download");
+        compare(bar.Accessible.description, "25%");
+        bar.progress = 7;
+        tryCompare(done, "width", 200);
+    }
+}

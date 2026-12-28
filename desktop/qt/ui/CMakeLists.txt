@@ -25,4 +25,5 @@ function(krtek_add_assets name folder) # <name in the program> <folder of the as
 endfunction()
 krtek_add_assets(fonts fonts Fraunces.ttf AtkinsonHyperlegibleNext.ttf OpenSans-*.ttf NotoSans*.ttf)
 krtek_add_assets(icons icons *.svg material/*.svg)
+krtek_add_assets(images images spinner.svg)
 krtek_add_assets(mascot images/mascot *.webp)

@@ -8,7 +8,7 @@
 namespace krtek::ui {
 
 // An icon in one color. The names are those of the files in `assets/icons/material`, and those of
-// `assets/icons` with "icon-" in front. It only decorates a text or a button that has a name.
+// `assets/icons`, which have "icon-" in front, and "spinner". It only decorates a text or a button that has a name.
 class Icon : public DrawnItem {
     Q_OBJECT
     QML_ELEMENT
