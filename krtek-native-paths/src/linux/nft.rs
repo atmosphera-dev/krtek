@@ -109,17 +109,19 @@ impl Chain {
 }
 
 /// Replace the whole table in one transaction. There is no moment without it. The table for DNS is
-/// replaced with it, and only exists while it has rules.
+/// replaced with it, and only exists while it has rules. `None` leaves that one alone.
 ///
 /// Returns the port the change was made from, which is how [`Watcher`] tells it apart.
-pub fn replace_table(rules: &[Rule], dns_rules: &[Rule]) -> io::Result<u32> {
-    let mut batch = batch_for(rules.len() + dns_rules.len());
+pub fn replace_table(rules: &[Rule], dns_rules: Option<&[Rule]>) -> io::Result<u32> {
+    let mut batch = batch_for(rules.len() + dns_rules.map_or(0, <[Rule]>::len));
     let (table, dns_table) = (table(FIREWALL_TABLE)?, table(DNS_FIREWALL_TABLE)?);
     add_deletion(&mut batch, &table);
     batch.add(&table, MsgType::Add);
     add_chains(&mut batch, &table, &CHAINS, rules, BEFORE_OTHERS)?;
-    add_deletion(&mut batch, &dns_table);
-    if !dns_rules.is_empty() {
+    if dns_rules.is_some() {
+        add_deletion(&mut batch, &dns_table);
+    }
+    if let Some(dns_rules) = dns_rules.filter(|rules| !rules.is_empty()) {
         batch.add(&dns_table, MsgType::Add);
         add_chains(&mut batch, &dns_table, &DNS_CHAINS, dns_rules, 0)?;
     }

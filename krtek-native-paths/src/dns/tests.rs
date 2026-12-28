@@ -193,7 +193,10 @@ async fn each_name_goes_to_its_own_server() {
 #[tokio::test]
 async fn a_redirected_question_goes_on_to_the_server_that_the_system_chose() {
     let servers = Servers::new(false).await;
-    let to = |id| SentTo::Server(server(id).server);
+    let to = |id| SentTo::Server((server(id).server, 53).into());
+    let port_of = |id| servers.ports.iter().find(|(one, _)| *one == id).unwrap().1;
+    // The same address, but the port of another server here.
+    let to_own_port = SentTo::Server((server(LAN).server, port_of(MULLVAD)).into());
     let system_chooses = watch::Sender::new(DnsPlan {
         system_chooses: true,
         known_servers: vec![server(LAN)],
@@ -205,6 +208,9 @@ async fn a_redirected_question_goes_on_to_the_server_that_the_system_chose() {
             (&system_chooses, to(LAN), OTHER, Some(LAN)),
             (&system_chooses, to(MULLVAD), OTHER, Some(MULLVAD)),
             (&system_chooses, to(MULLVAD), LISTED, Some(HOME)),
+            (&system_chooses, to_own_port, OTHER, Some(MULLVAD)),
+            (&system_chooses, to_own_port, LISTED, Some(HOME)),
+            (&krtek_chooses, to_own_port, OTHER, Some(LAN)),
             (&system_chooses, SentTo::Forwarder, OTHER, Some(LAN)),
             (&system_chooses, SentTo::Unknown, OTHER, None),
             (&system_chooses, SentTo::Unknown, LISTED, Some(HOME)),

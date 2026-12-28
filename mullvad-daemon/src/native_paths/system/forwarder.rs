@@ -69,6 +69,11 @@ impl State {
         }
     }
 
+    /// Whether an earlier process has left what counts until this one knows more.
+    pub fn is_waiting(&self, networks: &Networks) -> bool {
+        self.claims.is_waiting(networks)
+    }
+
     /// Where systemd-resolved may ask by itself.
     pub fn gate(&self, listed: &SuffixMatcher, networks: &Networks) -> Option<ResolvedGate> {
         self.claims.gate(listed, networks)

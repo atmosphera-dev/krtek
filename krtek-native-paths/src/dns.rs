@@ -42,7 +42,7 @@ pub struct DnsPlan {
 pub(crate) enum SentTo {
     Forwarder,
     /// It was redirected.
-    Server(IpAddr),
+    Server(SocketAddr),
     /// It was redirected, and nobody knows from where.
     Unknown,
 }
@@ -107,16 +107,22 @@ enum Decision {
     Ignore,
     Refuse(ResponseCode),
     Listed(Option<Upstream>),
-    Other(Vec<Upstream>),
+    /// Each with its port.
+    Other(Vec<(Upstream, u16)>),
 }
 
 impl DnsPlan {
     /// For a name that is not listed.
-    fn servers_for(&self, sent_to: SentTo) -> Vec<Upstream> {
+    fn servers_for(&self, sent_to: SentTo) -> Vec<(Upstream, u16)> {
         match sent_to {
-            SentTo::Server(server) if self.system_chooses => vec![self.way_to(server)],
+            SentTo::Server(server) if self.system_chooses => {
+                vec![(self.way_to(server.ip()), server.port())]
+            }
             SentTo::Unknown if self.system_chooses => vec![],
-            _ => self.other_servers.clone(),
+            _ => {
+                let servers = self.other_servers.iter().cloned();
+                servers.map(|server| (server, DNS_PORT)).collect()
+            }
         }
     }
 
@@ -183,8 +189,15 @@ pub(crate) async fn answer<P: RuntimeProvider>(
                     Some(deadline.run(answer).await.or_else(|_| no_answer(&request)))
                 }
                 Decision::Other(servers) => {
-                    let servers = servers.iter().map(&connect);
-                    let answer = ask_in_order(&request, protocol, bytes, servers).await;
+                    let mut asked = vec![];
+                    for (server, port) in servers {
+                        let (sockets, mut address) = connect(server);
+                        if *port != DNS_PORT {
+                            address.set_port(*port);
+                        }
+                        asked.push((sockets, address));
+                    }
+                    let answer = ask_in_order(&request, protocol, bytes, asked.into_iter()).await;
                     Some(answer.or_else(|_| no_answer(&request)))
                 }
             }

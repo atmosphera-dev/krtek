@@ -216,7 +216,7 @@ pub fn boot_block(ranges: &[IpNetwork]) -> Result<()> {
     }
     let ranges: Vec<_> = ranges.iter().copied().map(canonical).collect();
     let rules = Permissions::block(&ranges).rules();
-    nft::replace_table(&rules, &[])
+    nft::replace_table(&rules, Some(&[]))
         .map(drop)
         .map_err(Error::Firewall)
 }

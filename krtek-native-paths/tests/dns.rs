@@ -247,6 +247,7 @@ fn redirecting(revision: u64, networks: &[&str], range: &str) -> SystemPlan {
             advertised: servers.clone(),
             direct: servers,
             asks_any: false,
+            is_left: false,
             is_answered: true,
             resolved: None,
             tunnel_server: None,
@@ -623,13 +624,15 @@ impl Service {
         }
     }
 
-    fn send(&self, user: u32, protocol: &str, server: &str) {
-        sh(&format!(
+    /// Whether the kernel has taken it.
+    fn send(&self, user: u32, protocol: &str, server: &str) -> bool {
+        let sent = sh(&format!(
             "echo $$ > /sys/fs/cgroup/{}/cgroup.procs
             timeout 0.3 setpriv --reuid {user} --clear-groups \\
-                bash -c 'echo question > /dev/{protocol}/{server}' || true",
+                bash -c 'echo question > /dev/{protocol}/{server}' && echo sent || true",
             self.0
         ));
+        sent == "sent"
     }
 }
 
@@ -680,6 +683,7 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             open_to: ["192.0.2.1:853", "192.0.2.1:53", "192.0.2.1:5300"]
                 .map(|server| server.parse().unwrap())
                 .into(),
+            closed_to: vec!["192.0.2.3:5300".parse().unwrap()],
         });
         paths.apply(plan).await.unwrap();
         for port in ["853", "5300"] {
@@ -695,6 +699,17 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
                     assert!(left(service, user + 1, "192.0.2.2"), "another program");
                 }
             }
+        }
+        // Where it may not ask now, the forwarder gets it. It hears at once that a server is closed.
+        for (service, server, is_redirected) in [
+            (&next, "192.0.2.1/5300", true),
+            (&known, "192.0.2.2/5300", true),
+            (&known, "192.0.2.3/5300", false),
+            (&next, "192.0.2.3/5300", false),
+        ] {
+            let is_sent = service.send(user, "udp", server);
+            assert_eq!(is_sent, is_redirected, "{server}");
+            assert!(!has_left(), "{server}");
         }
         assert!(!from_the_same_port());
         // The forwarder gets every question on the usual port, also for a server that is not known.
@@ -725,6 +740,25 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             service.send(user, "udp", server);
             assert_eq!(has_left(), expected, "{server} by {user} in {}", service.0);
         }
+
+        // The next process does not know yet what is going on.
+        let left = || sh(&format!("nft list table inet {DNS_FIREWALL_TABLE}"));
+        let before = left();
+        let paths = native_paths();
+        let mut plan = redirecting(2, &["lan"], LAN);
+        plan.dns = Some(DnsRedirect {
+            is_left: true,
+            ..DnsRedirect::default()
+        });
+        paths.restrict(&plan).unwrap();
+        paths.apply(plan).await.unwrap();
+        assert_eq!(left(), before);
+        known.send(user, "udp", "192.0.2.1/853");
+        assert!(has_left());
+        next.send(user, "udp", "192.0.2.1/853");
+        assert!(!has_left());
+        paths.apply(redirecting(3, &["lan"], LAN)).await.unwrap();
+        assert_ne!(left(), before);
     });
 }
 

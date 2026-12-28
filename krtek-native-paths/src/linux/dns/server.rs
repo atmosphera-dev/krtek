@@ -47,7 +47,7 @@ impl Serves {
         match origin() {
             // Somebody has asked there directly.
             Ok(origin) if origin == here => SentTo::Forwarder,
-            Ok(origin) => SentTo::Server(origin.ip()),
+            Ok(origin) => SentTo::Server(origin),
             Err(error) => {
                 log::debug!("It is not known to whom a DNS question was sent: {error}");
                 SentTo::Unknown

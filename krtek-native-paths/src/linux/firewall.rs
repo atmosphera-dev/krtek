@@ -514,7 +514,7 @@ impl State {
                 .set(&redirect_rules)
                 .map_err(Error::Firewall)?;
         }
-        let port = nft::replace_table(&rules, &dns_rules).map_err(|error| {
+        let port = nft::replace_table(&rules, dns_rules.as_deref()).map_err(|error| {
             if self.is_touched {
                 self.held.clear();
             }

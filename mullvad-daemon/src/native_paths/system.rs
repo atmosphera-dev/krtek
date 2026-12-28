@@ -188,14 +188,18 @@ impl State {
         self.dns.want(is_wanted, names);
         if self.dns.is_redirecting() {
             let is_system_dns = self.dns.is_active();
-            next.dns = Some(dns_redirect(
+            let redirect = dns_redirect(
                 &asks,
                 connection,
                 &self.networks,
                 is_system_dns,
                 self.dns.has_forwarder(),
                 self.dns.gate(&asks.listed, &self.networks),
-            ));
+            );
+            next.dns = Some(DnsRedirect {
+                is_left: self.dns.is_waiting(&self.networks),
+                ..redirect
+            });
         }
         // It stops asking a server before the way there is closed, and may ask one too early.
         self.dns.set_plan(asks);

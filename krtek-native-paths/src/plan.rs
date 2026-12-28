@@ -53,6 +53,9 @@ pub struct DnsRedirect {
     /// The one that the forwarder asks for listed names, only inside the tunnel of the plan. For
     /// everybody else its address is like any other, private only if it is in a private range.
     pub tunnel_server: Option<IpAddr>,
+    /// Nothing about DNS is known yet, and an earlier process has left its refusals. They stay as they
+    /// are until then, and nothing else of this counts.
+    pub is_left: bool,
     /// There is a forwarder. Without one nothing is redirected, and what would be is refused.
     pub is_answered: bool,
     /// While systemd-resolved decides whom to ask. `None`: something else does.
@@ -82,6 +85,8 @@ pub struct ResolvedGate {
     pub refuses: bool,
     /// Those that have no claim to a listed name.
     pub open_to: Vec<SocketAddr>,
+    /// Those with one, or that have just had one. It hears at once that it can't ask them.
+    pub closed_to: Vec<SocketAddr>,
 }
 
 /// A directory of the second version of control groups.
@@ -99,6 +104,7 @@ impl std::fmt::Debug for ResolvedGate {
             .field("run", &self.run)
             .field("refuses", &self.refuses)
             .field("open_to_count", &self.open_to.len())
+            .field("closed_to_count", &self.closed_to.len())
             .finish_non_exhaustive()
     }
 }
@@ -361,6 +367,7 @@ impl std::fmt::Debug for DnsRedirect {
         f.debug_struct("DnsRedirect")
             .field("advertised_count", &self.advertised.len())
             .field("asks_any", &self.asks_any)
+            .field("is_left", &self.is_left)
             .field("is_answered", &self.is_answered)
             .field("resolved", &self.resolved)
             .field("direct_count", &self.direct.len())
@@ -640,6 +647,7 @@ mod tests {
         let redirect = DnsRedirect {
             advertised: vec!["192.168.7.1".parse().unwrap()],
             asks_any: false,
+            is_left: false,
             is_answered: true,
             resolved: None,
             direct: vec!["192.168.7.1".parse().unwrap()],

@@ -148,6 +148,7 @@ pub fn dns_redirect(
         ),
         direct: each_once(direct.map(|upstream| upstream.server)),
         asks_any: asks.system_chooses,
+        is_left: false,
         is_answered,
         resolved,
         tunnel_server: asks
@@ -197,7 +198,7 @@ fn resolveds_servers_in_ranges(system: &SystemPlan, networks: &Networks) -> Vec<
     let known = known_servers(networks);
     let endpoints = resolved.scopes.iter().flat_map(|scope| &scope.endpoints);
     let servers = endpoints
-        .filter(|one| one.is_plain())
+        .filter(|one| !one.is_encrypted)
         .map(|one| one.address.ip());
     let unknown = servers.filter(|server| known.iter().all(|known| known.server != *server));
     unknown

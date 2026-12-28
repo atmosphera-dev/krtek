@@ -181,17 +181,26 @@ impl Claims {
         blocked
     }
 
+    /// An earlier process has left its claims, and what it has refused because of them. Nobody knows yet
+    /// whether that is still right, but nothing else can be better.
+    pub fn is_waiting(&self, networks: &Networks) -> bool {
+        networks.dns_manager == DnsManager::Unknown && !self.seen.is_empty()
+    }
+
     /// Where systemd-resolved may ask. `None`: something else manages DNS.
     pub fn gate(&self, listed: &SuffixMatcher, networks: &Networks) -> Option<ResolvedGate> {
         let resolved = match &networks.dns_manager {
-            DnsManager::Unknown | DnsManager::Other if self.seen.is_empty() => return None,
+            // See `is_waiting`.
+            DnsManager::Unknown => return None,
+            DnsManager::Other if self.seen.is_empty() => return None,
             // It does not answer while it starts again. If it has gone for good, this stops nobody.
-            DnsManager::Unknown | DnsManager::Other => {
+            DnsManager::Other => {
                 return user_of_resolved().map(|user| ResolvedGate {
                     user,
                     run: None,
                     refuses: false,
                     open_to: vec![],
+                    closed_to: vec![],
                 });
             }
             DnsManager::Resolved(resolved) => resolved,
@@ -211,6 +220,11 @@ impl Claims {
                 .into_iter()
                 .filter(|server| !self.is_contested(*server))
                 .collect(),
+            closed_to: {
+                let contested = self.contested.iter().map(|one| one.server);
+                // The forwarder answers for the others.
+                contested.filter(|server| server.port() != 53).collect()
+            },
         })
     }
 }
@@ -671,9 +685,11 @@ mod tests {
         assert_eq!(gate_of(&list, &managed_by(DnsManager::Other)), None);
         assert_eq!(gate_of(&list, &managed_by(DnsManager::Unknown)), None);
         // The names were left by a process that was killed.
-        for manager in [DnsManager::Unknown, DnsManager::Other] {
-            let closed = Claims::left(&list).gate(&list, &managed_by(manager));
-            assert!(closed.is_none_or(|gate| gate.run.is_none() && gate.open_to.is_empty()));
-        }
+        let left = Claims::left(&list);
+        let closed = left.gate(&list, &managed_by(DnsManager::Other));
+        assert!(closed.is_none_or(|gate| gate.run.is_none() && gate.open_to.is_empty()));
+        let unknown = managed_by(DnsManager::Unknown);
+        assert!(left.is_waiting(&unknown) && !Claims::default().is_waiting(&unknown));
+        assert!(!left.is_waiting(&managed_by(DnsManager::Other)));
     }
 }
