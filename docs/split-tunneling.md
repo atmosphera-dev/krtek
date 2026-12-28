@@ -104,9 +104,9 @@ by itself skips split DNS while Mullvad is on or tries to connect, and also whil
 disconnected if the switch is on. That can also be the server in `/etc/resolv.conf`: when
 another program has port 53, Krtek leaves that file alone.
 
-Each VPN has excluded apps of its own. One that is excluded in Krtek is an ordinary app for
-another VPN, such as the Mullvad VPN app, and that one's rules decide where it goes. The
-other way round it is the same.
+Each VPN has excluded apps of its own. Excluding one in Krtek does not exclude it in another
+VPN, such as the Mullvad VPN app: that one's own settings decide where the app goes there.
+The other way round it is the same.
 
 ## Other limitations
 
