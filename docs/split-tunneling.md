@@ -105,8 +105,8 @@ disconnected if the switch is on. That can also be the server in `/etc/resolv.co
 another program has port 53, Krtek leaves that file alone.
 
 Each VPN has excluded apps of its own. One that is excluded in Krtek is an ordinary app for
-another VPN, such as the Mullvad VPN app, and goes into that one's tunnel or is blocked by it.
-The other way round it is the same.
+another VPN, such as the Mullvad VPN app, and that one's rules decide where it goes. The
+other way round it is the same.
 
 ## Other limitations
 
