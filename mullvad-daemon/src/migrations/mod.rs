@@ -153,7 +153,12 @@ pub async fn migrate_all(
         return Ok(MigrationData::default());
     }
 
-    let settings_bytes = fs::read(&path).await.map_err(Error::Read)?;
+    // Loading tries again, too. If only that worked, the settings would be migrated without the
+    // files that some migrations also need.
+    let read = async || fs::read(&path).await;
+    let settings_bytes = crate::settings::storage::read_patiently(read, &path)
+        .await
+        .map_err(Error::Read)?;
 
     let mut settings: serde_json::Value =
         serde_json::from_reader(&settings_bytes[..]).map_err(Error::Deserialize)?;

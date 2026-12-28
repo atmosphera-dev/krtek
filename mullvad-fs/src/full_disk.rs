@@ -427,6 +427,12 @@ mod tests {
         let dir = TestDir::new();
         let path = dir.file("file", "one");
         let spare = ["a", "b"].map(|name| dir.file(name, "much longer"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+            fs::set_permissions(&spare[0], fs::Permissions::from_mode(0o600)).unwrap();
+        }
         let rights = |path: &Path| fs::metadata(path).unwrap().permissions();
         let before = rights(&path);
         // Nothing can be created, as on a full disk.
@@ -445,6 +451,9 @@ mod tests {
         let dir = TestDir::new();
         let path = dir.file("file", "one");
         let spare = [dir.file("spare", "x")];
+        let error = replace_file(&path, b"two", Access::Private, None, Some(&spare[0]));
+        assert!(is_full(&error.unwrap_err()));
+        assert_eq!(dir.names(), ["file", "spare"]);
         with_room(&spare, |prepared| match prepared {
             None if spare[0].exists() => full(),
             _ => replace_file(&path, b"two", Access::Private, None, prepared),

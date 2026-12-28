@@ -503,7 +503,13 @@ async fn a_migration_to_unusable_settings_leaves_the_file_and_the_copy() {
 async fn unfinished_files_are_deleted_at_the_start() {
     let (dir, _) = TestDir::with_settings().await;
     let file = dir.file();
-    for path in [&file, &copy_path(&file)] {
+    let names = [
+        file.clone(),
+        copy_path(&file),
+        forget_path(&file),
+        damaged_path(&file),
+    ];
+    for path in &names {
         fs::write(temporary_path(path), "of a killed process").unwrap();
     }
     dir.load().await;

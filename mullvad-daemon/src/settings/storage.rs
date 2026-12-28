@@ -182,7 +182,7 @@ async fn read_settings(path: &Path) -> Result<(Settings, bool), Error> {
 }
 
 /// Try again if the file is there and can't be read.
-pub(super) async fn read_patiently(
+pub(crate) async fn read_patiently(
     mut read: impl AsyncFnMut() -> io::Result<Vec<u8>>,
     path: &Path,
 ) -> io::Result<Vec<u8>> {
@@ -360,7 +360,13 @@ fn spare(path: &Path, usable: bool) -> Vec<PathBuf> {
 
 /// Clean up what a killed process or an earlier failure left behind.
 pub(super) async fn tidy(path: &Path) -> bool {
-    for path in [path, &copy_path(path), &forget_path(path)] {
+    // Each of them is written under another name first. The damaged file gets one by a link.
+    for path in [
+        path,
+        &copy_path(path),
+        &forget_path(path),
+        &damaged_path(path),
+    ] {
         remove_unfinished(path);
     }
     // In doubt keep it: it may be all that is left.
@@ -466,6 +472,7 @@ pub(super) async fn forget_damaged(path: &Path) -> bool {
     let path = path.to_owned();
     let forgotten = blocking(files, move || {
         let note = forget_path(&path);
+        remove_unfinished(&damaged_path(&path));
         let Err(error) = remove(&damaged_path(&path)) else {
             if let Err(error) = remove(&note) {
                 log::warn!("Could not delete the note about damaged settings: {error}");
