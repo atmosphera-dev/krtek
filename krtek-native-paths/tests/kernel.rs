@@ -2034,11 +2034,11 @@ impl SameRangeNetwork {
                 assert!(is_answered(address, kind), "{kind} to {address}");
             }
         }
-        sh("nft add table inet tunnel
-            nft 'add chain inet tunnel into { type filter hook postrouting priority 300; }'");
+        sh("nft add table inet counting
+            nft 'add chain inet counting out { type filter hook postrouting priority 300; }'");
         for (family, range) in ["ip", "ip6"].into_iter().zip(range.ranges) {
             sh(&format!(
-                "nft add rule inet tunnel into oifname {HOME} {family} daddr {range} counter"
+                "nft add rule inet counting out oifname {HOME} {family} daddr {range} counter"
             ));
         }
         let network = SameRangeNetwork {
@@ -2143,7 +2143,7 @@ fn counts_of(table: &str) -> Vec<u64> {
 
 /// Packets for the ranges, of both families.
 fn entered_tunnel() -> Vec<u64> {
-    counts_of(&sh("nft list chain inet tunnel into"))
+    counts_of(&sh("nft list chain inet counting out"))
 }
 
 fn arrived_since(before: Arrived, now: Arrived) -> Arrived {
