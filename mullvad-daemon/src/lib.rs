@@ -172,9 +172,6 @@ pub enum Error {
     #[error("Version check failed")]
     VersionCheckError(#[source] version::Error),
 
-    #[error("Unable to load account history")]
-    LoadAccountHistory(#[source] account_history::Error),
-
     #[error("Failed to log in to account")]
     LoginError(#[source] device::Error),
 
@@ -1037,8 +1034,7 @@ impl Daemon {
             &config.settings_dir,
             data.device().map(|device| device.account_number.clone()),
         )
-        .await
-        .map_err(Error::LoadAccountHistory)?;
+        .await;
 
         let target_state = if settings.auto_connect {
             log::info!("Automatically connecting since auto-connect is turned on");

@@ -189,7 +189,9 @@ pub async fn migrate_all(
 
 /// Bring settings to the current format, without the files that some migrations also look at.
 pub(crate) async fn migrate_format(settings: &mut serde_json::Value) -> Result<()> {
-    migrate_settings(None, settings).await.map(drop)
+    // Boxed because saving a file reads the settings, which can come here. Without directories
+    // nothing is saved.
+    Box::pin(migrate_settings(None, settings)).await.map(drop)
 }
 
 async fn migrate_settings(
