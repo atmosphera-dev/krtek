@@ -2,6 +2,7 @@
 //! system.
 
 use crate::InterfaceIndex;
+use futures::{StreamExt, stream::FuturesUnordered};
 use hickory_net::runtime::RuntimeProvider;
 use hickory_proto::{
     op::{DnsResponse, Message, ResponseCode},
@@ -24,6 +25,9 @@ use tokio::sync::watch;
 
 pub(crate) const DNS_PORT: u16 = 53;
 
+/// The DNS servers of one network or VPN. The next one is asked when the one before can't be reached.
+pub type ServersOfLink = Vec<Upstream>;
+
 /// Whom the forwarder asks, complete each time. The default is nobody.
 #[derive(Clone, Debug, Default)]
 pub struct DnsPlan {
@@ -32,10 +36,10 @@ pub struct DnsPlan {
     /// The one server for them. `None`: they fail.
     pub listed_server: Option<Upstream>,
     /// The servers that some of the other names have, by a name that they are below or equal to.
-    /// The closest one counts, and of the same ones all of them, in this order.
-    pub servers_of_names: Vec<(Name, Vec<Upstream>)>,
-    /// For all the rest, in this order. None: they fail.
-    pub other_servers: Vec<Upstream>,
+    /// The closest one counts. Links with the same one are asked at once.
+    pub servers_of_names: Vec<(Name, ServersOfLink)>,
+    /// For all the rest. All these links are asked at once. None: they fail.
+    pub other_servers: Vec<ServersOfLink>,
 }
 
 /// Whose question the firewall sees.
@@ -98,12 +102,12 @@ enum Decision {
     Ignore,
     Refuse(ResponseCode),
     Listed(Option<Upstream>),
-    Other(Vec<Upstream>),
+    Other(Vec<ServersOfLink>),
 }
 
 impl DnsPlan {
-    /// Whom to ask for a name that is not listed.
-    pub fn servers_for(&self, name: &Name) -> Vec<Upstream> {
+    /// Whom to ask for a name that is not listed. See [`first_positive`] for several links.
+    pub fn servers_for(&self, name: &Name) -> Vec<ServersOfLink> {
         let fitting = self.servers_of_names.iter();
         let fitting: Vec<_> = fitting.filter(|(above, _)| above.zone_of(name)).collect();
         // All of them are above the same name, so those of the same length are the same.
@@ -113,14 +117,14 @@ impl DnsPlan {
         let closest = fitting
             .into_iter()
             .filter(|(above, _)| above.num_labels() == closest);
-        closest.flat_map(|(_, servers)| servers.clone()).collect()
+        closest.map(|(_, servers)| servers.clone()).collect()
     }
 
     /// Every server that may be asked for names that are not listed.
     pub fn servers_for_unlisted(&self) -> impl Iterator<Item = &Upstream> {
         let of_names = self.servers_of_names.iter();
         let of_names = of_names.flat_map(|(_, servers)| servers);
-        self.other_servers.iter().chain(of_names)
+        self.other_servers.iter().flatten().chain(of_names)
     }
 
     fn decide(&self, request: &Message, protocol: Protocol) -> Decision {
@@ -174,10 +178,15 @@ pub(crate) async fn answer<P: RuntimeProvider>(
                     let answer = async { ask_listed(&request, protocol, connect(server?)).await };
                     Some(deadline.run(answer).await.or_else(|_| no_answer(&request)))
                 }
-                Decision::Other(servers) => {
-                    let servers = servers.iter().map(&connect);
-                    let answer = ask_in_order(&request, protocol, bytes, servers).await;
-                    Some(answer.or_else(|_| no_answer(&request)))
+                Decision::Other(links) => {
+                    let links = links.iter().map(|servers| {
+                        let servers = servers.iter().map(&connect);
+                        ask_in_order(&request, protocol, bytes, servers)
+                    });
+                    let reply = first_positive(links, is_positive).await;
+                    let reply = reply.and_then(Result::ok);
+                    let answer = reply.map(|reply| Ok(reply.as_buffer().to_vec()));
+                    Some(answer.unwrap_or_else(|| no_answer(&request)))
                 }
             }
         };
@@ -250,12 +259,40 @@ async fn ask_in_order<P: RuntimeProvider>(
     protocol: Protocol,
     bytes: &[u8],
     servers: impl Iterator<Item = (P, SocketAddr)>,
-) -> Result<Vec<u8>, ExchangeError> {
+) -> Result<DnsResponse, ExchangeError> {
     let ask =
         |(sockets, server)| exchange_wire(sockets, server, protocol, None, bytes.to_vec(), request);
     let reply = ordered_exchange(servers, || true, ask).await?;
-    let reply = reply.ok_or(ExchangeError::Closed)?;
-    Ok(reply.as_buffer().to_vec())
+    reply.ok_or(ExchangeError::Closed)
+}
+
+/// Asks links that have the same claim to a name at once, like `dns_query_ready` in
+/// systemd-resolved: the first positive answer counts. Any other result only counts when all links
+/// have one, and then it is that of the first link. `None` without any link.
+pub async fn first_positive<T>(
+    links: impl IntoIterator<Item = impl Future<Output = T>>,
+    is_positive: impl Fn(&T) -> bool,
+) -> Option<T> {
+    let links = links.into_iter().enumerate();
+    let mut asked: FuturesUnordered<_> = links
+        .map(|(number, link)| async move { (number, link.await) })
+        .collect();
+    let mut of_first = None;
+    while let Some((number, result)) = asked.next().await {
+        if is_positive(&result) {
+            return Some(result);
+        }
+        if number == 0 {
+            of_first = Some(result);
+        }
+    }
+    of_first
+}
+
+/// Also when the name is there without a record of the kind that was asked for.
+pub fn is_positive<E>(reply: &Result<DnsResponse, E>) -> bool {
+    let code = reply.as_ref().map(|reply| reply.metadata.response_code);
+    matches!(code, Ok(ResponseCode::NoError))
 }
 
 #[cfg(test)]

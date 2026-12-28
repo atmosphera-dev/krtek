@@ -206,7 +206,9 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   never for listed names: apps' questions to these servers are redirected, and none leaves
   into a new VPN until its servers have been read. The forwarder asks them for the names
   that systemd-resolved would send there, such as a company's, and for all names if the VPN
-  wants that or has the default route.
+  wants that or has the default route. Links with the same claim to a name are asked at once,
+  as systemd-resolved does it: the first positive answer counts, and a "no" only when all have
+  one or have run out of time. The servers of one link are asked in their order.
 - **The tunnel state machine owns system DNS**, as in upstream. `set_forwarder` in
   `talpid_core::private_paths` makes the forwarder the system's server in every
   state, and Mullvad's firewall then lets only Krtek's marks ask Mullvad's DNS

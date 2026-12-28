@@ -150,7 +150,7 @@ fn a_server_is_not_asked_on_another_way() {
             way: Way::Tunnel(interface.to_owned()),
         };
         let plan = |interface| DnsPlan {
-            other_servers: vec![upstream(interface)],
+            other_servers: vec![vec![upstream(interface)]],
             ..DnsPlan::default()
         };
         // Missing, and there without a route.
@@ -181,10 +181,10 @@ fn many_open_questions_do_not_stop_it() {
         let _silent = UdpSocket::bind("192.0.2.1:53").await.unwrap();
         let forwarder = start_forwarder().await;
         forwarder.set_plan(DnsPlan {
-            other_servers: vec![Upstream {
+            other_servers: vec![vec![Upstream {
                 server: "192.0.2.1".parse().unwrap(),
                 way: Way::Tunnel("lo".to_owned()),
-            }],
+            }]],
             ..DnsPlan::default()
         });
         let app = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -472,10 +472,10 @@ fn the_forwarder_asks_a_networks_server_the_way_of_any_app() {
         paths.apply(redirect).await.unwrap();
         let ask = async |server: &str, interface: &str| {
             forwarder.set_plan(DnsPlan {
-                other_servers: vec![Upstream {
+                other_servers: vec![vec![Upstream {
                     server: server.parse().unwrap(),
                     way: Way::Network(index_of(interface)),
-                }],
+                }]],
                 ..DnsPlan::default()
             });
             // Nobody answers, and that takes long.
@@ -492,6 +492,104 @@ fn the_forwarder_asks_a_networks_server_the_way_of_any_app() {
         assert_eq!(ask("192.168.1.1", "lan").await, [true, false]);
         assert_eq!(ask("10.8.0.1", "vpn").await, [false, true]);
     });
+}
+
+/// `a.test` does not exist, or has an address.
+const NO_SUCH_NAME: &[u8] = b"\x12\x34\x81\x83\0\x01\0\0\0\0\0\0\x01a\x04test\0\0\x01\0\x01";
+const KNOWN_NAME: &[u8] = b"\x12\x34\x81\x80\0\x01\0\x01\0\0\0\0\x01a\x04test\0\0\x01\0\x01\
+    \xc0\x0c\0\x01\0\x01\0\0\0\x3c\0\x04\xc0\0\x02\x07";
+
+/// The other ends of two VPNs, in a network namespace of their own. Each has a DNS server, which gives
+/// this answer after this time.
+fn start_companies(answers: [(&'static [u8], Duration); 2]) {
+    let (started, id) = std::sync::mpsc::channel();
+    let (connected, is_connected) = std::sync::mpsc::channel::<()>();
+    let (ready, is_ready) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).unwrap();
+        started.send(nix::unistd::gettid()).unwrap();
+        is_connected.recv().unwrap();
+        for (number, (answer, pause)) in (1..).zip(answers) {
+            sh(&format!(
+                "ip addr add 10.8.{number}.1/24 dev far{number}; ip link set far{number} up"
+            ));
+            let server = std::net::UdpSocket::bind(format!("10.8.{number}.1:53")).unwrap();
+            std::thread::spawn(move || {
+                let mut question = [0; 512];
+                loop {
+                    let (_, client) = server.recv_from(&mut question).unwrap();
+                    std::thread::sleep(pause);
+                    let mut answer = answer.to_vec();
+                    // The forwarder chooses a number of its own for some questions.
+                    answer[..2].copy_from_slice(&question[..2]);
+                    let _ = server.send_to(&answer, client);
+                }
+            });
+        }
+        ready.send(()).unwrap();
+        // The namespace is there for as long as one of its threads.
+        std::thread::park();
+    });
+    let id = id.recv().unwrap();
+    for number in [1, 2] {
+        sh(&format!(
+            "ip link add vpn{number} type veth peer name far{number} netns {id}
+            ip addr add 10.8.{number}.2/24 dev vpn{number}; ip link set vpn{number} up"
+        ));
+    }
+    connected.send(()).unwrap();
+    is_ready.recv().unwrap();
+}
+
+/// Two companies have the same name for their networks, and only one knows this computer. Their
+/// servers are in a range that is blocked for everybody but the forwarder.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn two_vpns_that_want_the_same_domain_are_asked_at_once() {
+    let (now, later) = (Duration::ZERO, Duration::from_millis(500));
+    for (answers, expected) in [
+        ([(NO_SUCH_NAME, now), (KNOWN_NAME, later)], KNOWN_NAME),
+        ([(KNOWN_NAME, later), (NO_SUCH_NAME, now)], KNOWN_NAME),
+        ([(NO_SUCH_NAME, now), (NO_SUCH_NAME, later)], NO_SUCH_NAME),
+    ] {
+        in_namespace(async move || {
+            join_network();
+            start_companies(answers);
+            sh("nft add table inet counting
+                nft 'add chain inet counting out { type filter hook postrouting priority 300; }'
+                nft 'add rule inet counting out oifname lan udp dport 53 counter'
+                nft 'add rule inet counting out oifname vpn1 udp dport 53 counter'
+                nft 'add rule inet counting out oifname vpn2 udp dport 53 counter'");
+            let servers = ["10.8.1.1", "10.8.2.1"].map(|server| server.parse().unwrap());
+            let forwarder = start_forwarder().await;
+            let paths = native_paths();
+            let mut plan = redirecting(1, &["lan", "vpn1", "vpn2"], "10.0.0.0/8");
+            plan.dns.as_mut().unwrap().direct.extend(servers);
+            paths.apply(plan).await.unwrap();
+            let of_vpn = |(server, interface): (IpAddr, &str)| {
+                let way = Way::Network(index_of(interface));
+                let domain = "test.".parse().unwrap();
+                (domain, vec![Upstream { server, way }])
+            };
+            let of_lan = Upstream {
+                server: ROUTER.parse().unwrap(),
+                way: Way::Network(index_of("lan")),
+            };
+            let vpns = servers.into_iter().zip(["vpn1", "vpn2"]);
+            forwarder.set_plan(DnsPlan {
+                servers_of_names: vpns.map(of_vpn).collect(),
+                other_servers: vec![vec![of_lan]],
+                ..DnsPlan::default()
+            });
+            assert_eq!(ask_over_udp(SYSTEM).await, expected);
+            let counted = sh("nft list table inet counting");
+            let counted = counted
+                .lines()
+                .filter_map(|line| line.split_once("packets "));
+            let counted: Vec<_> = counted.map(|(_, rest)| &rest[..2]).collect();
+            assert_eq!(counted, ["0 ", "1 ", "1 "], "one for each VPN");
+        });
+    }
 }
 
 /// Any program can take the port of the forwarder first. It would get what apps ask, and could answer.
@@ -561,10 +659,10 @@ fn questions_to_a_server_on_this_machine_are_redirected_too() {
             assert!(own.try_recv(&mut buffer).is_err(), "{server} was asked");
 
             forwarder.set_plan(DnsPlan {
-                other_servers: vec![Upstream {
+                other_servers: vec![vec![Upstream {
                     server: server.ip(),
                     way: Way::Tunnel("lo".to_owned()),
-                }],
+                }]],
                 ..DnsPlan::default()
             });
             let answer = tokio::spawn(ask_over_udp(server));

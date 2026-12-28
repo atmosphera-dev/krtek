@@ -15,8 +15,8 @@ use crate::{
 use hickory_proto::rr::Name;
 use krtek_dns::{attempts::retryable, transport::ExchangeError};
 use krtek_native_paths::{
-    Asker, InterfaceIndex, Networks, Path, Transport, Upstream, Way, ask, interface_for,
-    names::TUNNEL_INTERFACE,
+    Asker, InterfaceIndex, Networks, Path, ServersOfLink, Transport, Upstream, Way, ask,
+    first_positive, interface_for, is_positive, names::TUNNEL_INTERFACE,
 };
 use krtek_private_paths::{
     Applied,
@@ -281,7 +281,14 @@ impl DnsCheck {
             let question = dns_question(self.domain.clone(), ipv6);
             bounded_dns_exchange(PROBE_TIMEOUT, is_current, ask(asker, upstream, question))
         };
-        let last = ask_in_order(&upstreams, exchange).await;
+        // As the forwarder does it.
+        let links = upstreams.iter();
+        let links = links.map(|servers| ask_in_order(servers, &exchange));
+        let last = first_positive(links, |last| {
+            let last = last.as_ref();
+            last.is_some_and(|(_, _, result)| is_positive(result))
+        });
+        let last = last.await.flatten();
         let Some((upstream, elapsed, result)) = last.filter(|_| is_current()) else {
             return unanswered(ipv6, Outcome::Unavailable);
         };
@@ -290,11 +297,12 @@ impl DnsCheck {
     }
 
     /// The servers for the name, as `ways` are.
-    fn upstreams(&self, ways: &Ways) -> Vec<Upstream> {
+    fn upstreams(&self, ways: &Ways) -> Vec<ServersOfLink> {
         match self.lane {
             // Without the forwarder, apps get no answer either.
             QuestionLane::Split if ways.is_redirecting => {
-                ways.asks.listed_server.iter().cloned().collect()
+                let listed = ways.asks.listed_server.iter().cloned();
+                listed.map(|server| vec![server]).collect()
             }
             QuestionLane::Split | QuestionLane::Blocked(_) => vec![],
             QuestionLane::Mullvad | QuestionLane::Direct => ways.asks.servers_for(&self.domain),
