@@ -43,6 +43,7 @@ export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
   const { canChange, canSwitch, setEnabled, setRouteThroughMullvad } = useWireGuard();
   const { status, statusText = '', conditionsRow, deleteSupport } = details;
   const [deleting, setDeleting] = React.useState(false);
+  const [askedAbout, setAskedAbout] = React.useState(tunnel.id);
 
   const unprotected = tunnel.enabled && details.isUnprotected;
   const paused = tunnel.enabled && status?.state.type === 'paused';
@@ -55,7 +56,10 @@ export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
   );
   const openSplitDns = React.useCallback(() => history.push(RoutePath.splitDns), [history]);
   const openRanges = React.useCallback(() => history.push(RoutePath.wireGuardRanges), [history]);
-  const askToDelete = React.useCallback(() => setDeleting(true), []);
+  const askToDelete = React.useCallback(() => {
+    setAskedAbout(tunnel.id);
+    setDeleting(true);
+  }, [tunnel.id]);
   const closeDialog = React.useCallback(() => setDeleting(false), []);
 
   return (
@@ -143,7 +147,12 @@ export function TunnelDetails({ tunnel, details }: TunnelDetailsProps) {
             (deleteSupport === 'unsupported' ? details.unsupportedText : undefined)}
         </Note>
       </Section>
-      <DeleteTunnelDialog open={deleting} details={details} onClose={closeDialog} />
+      <DeleteTunnelDialog
+        open={deleting}
+        tunnelId={askedAbout}
+        details={details}
+        onClose={closeDialog}
+      />
     </>
   );
 }

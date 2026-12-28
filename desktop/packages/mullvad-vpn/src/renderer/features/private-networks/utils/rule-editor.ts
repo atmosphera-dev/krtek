@@ -1,5 +1,6 @@
 import {
   ConnectedWifi,
+  LocalNetworkAccess,
   LocalRule,
   WifiUnknownReason,
 } from '../../../../shared/private-networks/types';
@@ -13,7 +14,7 @@ export interface RuleEditorState {
   draft: RuleDraft;
   /** What the editor opened with. */
   baseline: RuleDraft;
-  /** The rule as the user was shown it. Never replaced by a newer one behind their back. */
+  /** The rule as the user was shown it. Only replaced by a newer one that they were told about. */
   original?: LocalRule;
   waitingForWifi: boolean;
   wifiProblem?: WifiRequestProblem;
@@ -41,6 +42,15 @@ export class RuleEditor extends Observable<RuleEditorState> {
       this.stopWaiting();
       this.setState({ ...state, draft, waitingForWifi: false, wifiProblem: undefined });
     }
+  };
+
+  /** After a conflict the user has seen the message, so a second save may replace what is stored. */
+  public rebase = (policy: LocalNetworkAccess) => {
+    const state = this.getState();
+    this.setState({
+      ...state,
+      original: policy.rules.find((rule) => rule.id === state.draft.id),
+    });
   };
 
   public fillConnectedWifi = (wifi?: ConnectedWifi) => {

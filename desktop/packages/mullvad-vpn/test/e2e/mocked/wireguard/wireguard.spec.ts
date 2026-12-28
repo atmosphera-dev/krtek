@@ -510,10 +510,10 @@ test.describe('WireGuard', () => {
     test('Should say in the left column why a change was not saved', async () => {
       await openDetails();
       const expected = await positions();
-      await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'conflict' });
+      await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
       await page.getByTestId('tunnel-enabled').click();
       await expect(page.getByTestId('notice-text')).toHaveText(
-        'This list changed. Review and save again.',
+        'Could not save the rules. Try again.',
       );
       await expect(page.getByTestId('tunnel-enabled')).toBeChecked();
       expect(await positions()).toEqual(expected);
@@ -532,6 +532,15 @@ test.describe('WireGuard', () => {
       await dialog().getByRole('button', { name: 'Delete' }).click();
       await expect(heading('Add WireGuard tunnel')).toBeVisible();
       await expect(dialog()).toHaveCount(0);
+    });
+
+    test('Should delete the tunnel that was changed while asking', async () => {
+      await openDetails();
+      await button('Delete').click();
+      await savePolicy({ tunnels: [{ ...tunnel, enabled: false, routedPrefixes: [] }] });
+      // The first answer is about settings that the page has not seen yet.
+      await dialog().getByRole('button', { name: 'Delete' }).click();
+      await expect(heading('Add WireGuard tunnel')).toBeVisible();
     });
 
     test('Should say why the tunnel can not be deleted', async () => {
@@ -597,13 +606,28 @@ test.describe('WireGuard', () => {
       ]);
     });
 
-    test('Should keep what was typed when the tunnel has changed meanwhile', async () => {
+    test('Should save when something else of the tunnel has changed meanwhile', async () => {
       await openRanges();
       await field('Routed range').fill('10.9.0.0/24');
       await savePolicy({ tunnels: [{ ...tunnel, routeThroughMullvad: true }] });
       await button('Save ranges').click();
-      await expect(page.getByRole('alert')).toHaveText('This list changed. Review and save again.');
+      await util.expectRoute(RoutePath.wireGuardSettings);
+      await expect(page.getByTestId('routed-ranges')).toHaveText('10.9.0.0/24');
+      await expect(page.getByTestId('route-through-mullvad')).toBeChecked();
+    });
+
+    test('Should ask before replacing ranges that have changed meanwhile', async () => {
+      await openRanges();
+      await field('Routed range').fill('10.9.0.0/24');
+      await savePolicy({ tunnels: [{ ...tunnel, routedPrefixes: ['10.7.0.0/24'] }] });
+      await button('Save ranges').click();
+      await expect(page.getByRole('alert')).toHaveText(
+        'This was also changed somewhere else. Your changes are still here. Save replaces the other change.',
+      );
       await expect(field('Routed range')).toHaveValue('10.9.0.0/24');
+      await button('Save ranges').click();
+      await util.expectRoute(RoutePath.wireGuardSettings);
+      await expect(page.getByTestId('routed-ranges')).toHaveText('10.9.0.0/24');
     });
 
     test('Should name what is wrong with a range', async () => {
@@ -664,6 +688,26 @@ test.describe('WireGuard', () => {
         mode: 'connect-only-on-match',
         wifiNames: [burrow],
         cidrs: ['192.168.1.0/24'],
+      });
+    });
+
+    test('Should ask before replacing conditions that have changed meanwhile', async () => {
+      await openAutoSwitch();
+      await button('Remove Burrow').click();
+      await savePolicy({
+        tunnels: [{ ...tunnel, conditions: { ...tunnel.conditions, enabled: false } }],
+      });
+      await button('Save').click();
+      await expect(page.getByRole('alert')).toHaveText(
+        'This was also changed somewhere else. Your changes are still here. Save replaces the other change.',
+      );
+      await expect(button('Remove Burrow')).toHaveCount(0);
+      await button('Save').click();
+      await util.expectRoute(RoutePath.wireGuardSettings);
+      const { settings } = await readState();
+      expect((settings.localNetworkAccess as LocalNetworkAccess).tunnels[0].conditions).toEqual({
+        ...tunnel.conditions,
+        wifiNames: [],
       });
     });
 

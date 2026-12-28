@@ -6,6 +6,8 @@ import { useWireGuardTunnel } from '../../private-networks/hooks';
 
 interface DeleteTunnelDialogProps {
   open: boolean;
+  /** The tunnel that the question is about. */
+  tunnelId: string;
   details: ReturnType<typeof useWireGuardTunnel>;
   onClose: () => void;
 }
@@ -13,6 +15,7 @@ interface DeleteTunnelDialogProps {
 /** 3m. It stays open to say why a tunnel could not be deleted. */
 export function DeleteTunnelDialog({
   open,
+  tunnelId,
   details: { deleteTunnel, busy, errorText },
   onClose,
 }: DeleteTunnelDialogProps) {
@@ -22,12 +25,12 @@ export function DeleteTunnelDialog({
     if (busy) {
       return;
     }
-    const deleted = await deleteTunnel();
+    const deleted = await deleteTunnel(tunnelId);
     setTried(!deleted);
     if (deleted) {
       onClose();
     }
-  }, [busy, deleteTunnel, onClose]);
+  }, [busy, deleteTunnel, tunnelId, onClose]);
   const cancel = React.useCallback(() => {
     setTried(false);
     onClose();

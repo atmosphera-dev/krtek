@@ -24,6 +24,7 @@ import privateNetworksActions from '../../../src/renderer/redux/private-networks
 import configureStore from '../../../src/renderer/redux/store';
 import {
   LocalNetworkAccess,
+  NewestPolicy,
   PolicyChangeResult,
   PrivateNetworkState,
 } from '../../../src/shared/private-networks/types';
@@ -55,6 +56,7 @@ describe('Hooks', () => {
     privateNetworks: {
       setPolicy: vi.fn<(policy: LocalNetworkAccess) => Promise<PolicyChangeResult>>(),
       deleteTunnel: vi.fn(),
+      readPolicy: vi.fn<() => Promise<NewestPolicy>>(),
       previewImport: vi.fn(),
       confirmImport: vi.fn(),
       cancelImport: vi.fn(() => Promise.resolve()),
@@ -102,6 +104,11 @@ describe('Hooks', () => {
   }
 
   const saved = () => app.privateNetworks.setPolicy.mock.lastCall![0];
+  /** The next save finds these settings instead of the ones it was made for. */
+  const meetChange = (policy: LocalNetworkAccess) => {
+    app.privateNetworks.setPolicy.mockResolvedValueOnce({ type: 'error', error: 'conflict' });
+    app.privateNetworks.readPolicy.mockResolvedValue({ policy, reconnected: false });
+  };
   const tunnel = wireGuardTunnel();
   const rule = localRule();
 
@@ -126,28 +133,144 @@ describe('Hooks', () => {
     expect(saved()).toEqual({ ...policy, tunnels: [{ ...tunnel, enabled: false }] });
   });
 
-  it('should report a conflict once and not save again by itself', async () => {
+  it('should switch in the newest settings when others have changed them', async () => {
     const result = render(useWireGuardTunnel);
     setPolicy(localNetworkAccess({ tunnels: [tunnel] }));
-    app.privateNetworks.setPolicy.mockResolvedValue({ type: 'error', error: 'conflict' });
+    const newer = localNetworkAccess({ snapshot: 'second', rules: [rule], tunnels: [tunnel] });
+    meetChange(newer);
     let resolved: boolean | undefined;
     await act(async () => {
       resolved = await result.current.setEnabled(false);
     });
-    expect(resolved).toBe(false);
-    expect(result.current.errorText).toBe('This list changed. Review and save again.');
-    setPolicy(localNetworkAccess({ snapshot: 'second', tunnels: [tunnel] }));
-    expect(app.privateNetworks.setPolicy).toHaveBeenCalledTimes(1);
+    expect(resolved).toBe(true);
+    expect(result.current.errorText).toBeUndefined();
+    expect(saved()).toEqual({ ...newer, tunnels: [{ ...tunnel, enabled: false }] });
   });
 
-  it('should delete the tunnel that was shown', async () => {
+  it('should keep the entries of every editor after a conflict and then replace', async () => {
+    const policy = localNetworkAccess({ rules: [rule], tunnels: [tunnel] });
+    setPolicy(policy);
+    const conditions = { ...tunnel.conditions, cidrs: ['172.16.0.0/16'] };
+    const newer = localNetworkAccess({
+      snapshot: 'second',
+      rules: [{ ...rule, name: 'Theirs' }],
+      tunnels: [{ ...tunnel, enabled: false, routedPrefixes: ['10.7.0.0/16'], conditions }],
+      splitDns: { enabled: false, suffixes: ['theirs.'] },
+    });
+    const text =
+      'This was also changed somewhere else. Your changes are still here. Save replaces the other change.';
+    const saveTwice = async (
+      editor: { current: { save: () => Promise<boolean>; errorText?: string } },
+      isKept: () => void,
+    ) => {
+      app.privateNetworks.setPolicy.mockClear();
+      meetChange(newer);
+      let closes: boolean | undefined;
+      const save = () =>
+        act(async () => {
+          closes = await editor.current.save();
+        });
+      await save();
+      expect(closes).toBe(false);
+      expect(editor.current.errorText).toBe(text);
+      isKept();
+      expect(app.privateNetworks.setPolicy).toHaveBeenCalledTimes(1);
+
+      setPolicy(newer);
+      await save();
+      expect(closes).toBe(true);
+      setPolicy(policy);
+      return saved();
+    };
+
+    const ranges = render(() => useRangesEditor(tunnel));
+    act(() => ranges.current.setRanges([createRow('10.9.0.0/16')]));
+    const keepsRange = () => expect(ranges.current.ranges[0].text).toBe('10.9.0.0/16');
+    expect(await saveTwice(ranges, keepsRange)).toEqual({
+      ...newer,
+      tunnels: [{ ...newer.tunnels[0], routedPrefixes: ['10.9.0.0/16'] }],
+    });
+
+    const editor = render(() => useConditionsEditor(policy));
+    act(() => editor.current.update((draft) => withConditions(draft, { wifiNames: [burrow] })));
+    const keepsWifi = () => expect(editor.current.draft.conditions.wifiNames).toEqual([burrow]);
+    expect(await saveTwice(editor, keepsWifi)).toEqual({
+      ...newer,
+      tunnels: [{ ...newer.tunnels[0], conditions: { ...tunnel.conditions, wifiNames: [burrow] } }],
+    });
+
+    const ruleEditor = render(() => useRuleEditor(rule));
+    act(() => ruleEditor.current.update((draft) => ({ ...draft, name: 'Mine' })));
+    const keepsName = () => expect(ruleEditor.current.draft.name).toBe('Mine');
+    expect(await saveTwice(ruleEditor, keepsName)).toEqual({
+      ...newer,
+      rules: [{ ...rule, name: 'Mine' }],
+    });
+
+    const splitDns = render(() => useSplitDnsEditor(policy));
+    act(() =>
+      splitDns.current.update((draft) => ({
+        ...draft,
+        domains: [createRow('mine')],
+        resolver: '192.168.1.1',
+        path: 'local',
+        localRuleId: rule.id,
+        explicitLocalRule: true,
+        tunnelId: undefined,
+      })),
+    );
+    const keepsDomain = () => expect(splitDns.current.draft.domains[0].text).toBe('mine');
+    expect(await saveTwice(splitDns, keepsDomain)).toMatchObject({
+      snapshot: 'second',
+      rules: newer.rules,
+      splitDns: { suffixes: ['mine.'] },
+    });
+  });
+
+  it('should add an edited rule again that was deleted meanwhile', async () => {
+    setPolicy(localNetworkAccess({ rules: [rule] }));
+    const editor = render(() => useRuleEditor(rule));
+    act(() => editor.current.update((draft) => ({ ...draft, name: 'Mine' })));
+    setPolicy(localNetworkAccess({ snapshot: 'second' }));
+    await act(() => editor.current.save());
+    expect(editor.current.errorText).toMatch(/^This was also changed somewhere else/);
+    await act(() => editor.current.save());
+    expect(saved().rules).toEqual([{ ...rule, name: 'Mine' }]);
+  });
+
+  it('should delete the tunnel that the user confirmed', async () => {
+    const result = render(useWireGuardTunnel);
+    const newer = localNetworkAccess({
+      snapshot: 'second',
+      tunnels: [{ ...tunnel, enabled: false }],
+    });
+    setPolicy(localNetworkAccess({ tunnels: [tunnel] }));
+    app.privateNetworks.deleteTunnel
+      .mockResolvedValueOnce({ type: 'error', error: 'conflict' })
+      .mockResolvedValueOnce(success);
+    app.privateNetworks.readPolicy.mockResolvedValue({ policy: newer, reconnected: false });
+    let deleted: boolean | undefined;
+    await act(async () => {
+      deleted = await result.current.deleteTunnel(tunnel.id);
+    });
+    expect(deleted).toBe(true);
+    expect(app.privateNetworks.deleteTunnel.mock.calls).toEqual([['first'], ['second']]);
+
+    // Another tunnel is not what the user was asked about.
+    app.privateNetworks.deleteTunnel.mockClear();
+    await act(() => result.current.deleteTunnel('another'));
+    expect(app.privateNetworks.deleteTunnel).not.toHaveBeenCalled();
+    expect(result.current.errorText).toMatch(/^The WireGuard tunnel or local settings changed/);
+  });
+
+  it('should say why the tunnel was not deleted', async () => {
     const result = render(useWireGuardTunnel);
     setPolicy(localNetworkAccess({ tunnels: [tunnel] }));
     app.privateNetworks.deleteTunnel.mockResolvedValue({
       type: 'error',
       error: 'in-use-by-split-dns',
     });
-    await act(() => result.current.deleteTunnel());
+    await act(() => result.current.deleteTunnel(tunnel.id));
     expect(app.privateNetworks.deleteTunnel).toHaveBeenCalledWith('first');
     expect(result.current.errorText).toMatch(/^Split DNS uses the WireGuard tunnel/);
   });
@@ -283,10 +406,11 @@ describe('Hooks', () => {
     expect(saved().enabled).toBe(true);
     await act(() => result.current.deleteRule(rule));
     expect(saved().rules).toEqual([]);
+    // Still the same rule, whatever it was called in the question.
     app.privateNetworks.setPolicy.mockClear();
     await act(() => result.current.deleteRule({ ...rule, name: 'Before' }));
-    expect(app.privateNetworks.setPolicy).not.toHaveBeenCalled();
-    expect(result.current.errorText).toBe('This list changed. Review and save again.');
+    expect(saved().rules).toEqual([]);
+    expect(result.current.errorText).toBeUndefined();
   });
 
   it('should fill the connected Wi-Fi into a rule as soon as it is known', async () => {

@@ -24,13 +24,17 @@ export function useLocalRules() {
   /** Turn rules on only after asking, with `enableText`. */
   const setEnabled = useCallback(
     async (enabled: boolean) =>
-      policy ? save(prepareSwitch(policy, (policy) => ({ ...policy, enabled }))) : false,
+      policy
+        ? save(policy, (policy) => prepareSwitch(policy, (policy) => ({ ...policy, enabled })))
+        : false,
     [policy, save],
   );
   const setSkipForExcludedApps = useCallback(
     async (skipLocalRulesForExcludedApps: boolean) =>
       policy
-        ? save(prepareSwitch(policy, (policy) => ({ ...policy, skipLocalRulesForExcludedApps })))
+        ? save(policy, (policy) =>
+            prepareSwitch(policy, (policy) => ({ ...policy, skipLocalRulesForExcludedApps })),
+          )
         : false,
     [policy, save],
   );
@@ -39,7 +43,8 @@ export function useLocalRules() {
    * question open and show `errorText` in it.
    */
   const deleteRule = useCallback(
-    async (rule: LocalRule) => (policy ? save(prepareRuleDeletion(policy, rule)) : false),
+    async ({ id }: LocalRule) =>
+      policy ? save(policy, (policy) => prepareRuleDeletion(policy, id)) : false,
     [policy, save],
   );
 
