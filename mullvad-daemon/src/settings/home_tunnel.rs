@@ -1152,7 +1152,8 @@ mod tests {
         std::fs::copy(&settings.path, &damaged).unwrap();
         let files_with_the_server = || {
             let entries = std::fs::read_dir(&work.0).unwrap();
-            let files = entries.map(|entry| std::fs::read(entry.unwrap().path()).unwrap());
+            // One is the directory of the reserve.
+            let files = entries.flat_map(|entry| std::fs::read(entry.unwrap().path()));
             files
                 .filter(|bytes| String::from_utf8_lossy(bytes).contains("home.example"))
                 .count()

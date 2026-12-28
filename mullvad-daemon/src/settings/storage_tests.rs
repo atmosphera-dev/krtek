@@ -137,7 +137,7 @@ async fn every_saved_change_is_also_in_the_copy() {
         );
     }
     #[cfg(unix)]
-    for file in [copy_path(&file)].into_iter().chain(reserve_paths(&file)) {
+    for file in [copy_path(&file)].into_iter().chain(reserve_parts(&file)) {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(
             fs::metadata(file).unwrap().permissions().mode() & 0o777,
@@ -506,21 +506,21 @@ async fn a_save_that_fails_makes_the_copy_again() {
     let (dir, _) = TestDir::with_settings().await;
     let file = dir.file();
     let mut tries = 0;
-    let (result, complete) = with_settings(&file, true, || {
+    let (result, complete) = with_settings(&file, true, |_| {
         tries += 1;
         Err::<(), _>(io::ErrorKind::StorageFull.into())
     });
     assert!(result.is_err() && complete);
-    // At first, and twice for each file that was given up.
-    assert_eq!(tries, 1 + 2 * (RESERVE_PARTS.len() + 1));
-    assert!(reserve_paths(&file).iter().all(|part| part.exists()));
+    // At first, and three times for each file that was given up.
+    assert_eq!(tries, 1 + 3 * (reserve_parts(&file).len() + 1));
+    assert!(reserve_parts(&file).iter().all(|part| part.exists()));
     assert_eq!(
         fs::read(copy_path(&file)).unwrap(),
         fs::read(&file).unwrap()
     );
 
     // Also after something else that found room, like the note about a deletion.
-    let (result, complete) = with_settings(&file, true, || {
+    let (result, complete) = with_settings(&file, true, |_| {
         if copy_path(&file).exists() {
             return Err(io::ErrorKind::StorageFull.into());
         }
@@ -528,7 +528,7 @@ async fn a_save_that_fails_makes_the_copy_again() {
     });
     assert!(result.is_ok() && complete);
     assert!(copy_path(&file).exists());
-    assert!(reserve_paths(&file).iter().all(|part| part.exists()));
+    assert!(reserve_parts(&file).iter().all(|part| part.exists()));
 
     let mut settings = dir.load().await;
     assert!(settings.storage.completing.is_none());
@@ -538,22 +538,32 @@ async fn a_save_that_fails_makes_the_copy_again() {
     assert!(settings.storage.completing.is_some());
 }
 
+#[tokio::test]
+async fn the_reserve_of_a_test_version_is_replaced() {
+    let (dir, _) = TestDir::with_settings().await;
+    let reserve = reserve_path(&dir.file());
+    fs::remove_dir_all(&reserve).unwrap();
+    fs::write(&reserve, "room").unwrap();
+    assert!(dir.load().await.storage.completing.is_none());
+    assert!(reserve.is_dir());
+}
+
 /// Another program may take what is given up before the change can use it.
 #[tokio::test]
 async fn a_change_gives_up_only_as_much_of_the_reserve_as_it_needs() {
     let (dir, _) = TestDir::with_settings().await;
     let file = dir.file();
     let left = || {
-        let parts = reserve_paths(&file);
+        let parts = reserve_parts(&file);
         parts.iter().filter(|part| part.exists()).count()
     };
-    let (result, complete) = with_settings(&file, true, || match left() {
-        4 => Err(io::ErrorKind::StorageFull.into()),
+    let (result, complete) = with_settings(&file, true, |_| match left() {
+        2 => Err(io::ErrorKind::StorageFull.into()),
         left => Ok(left),
     });
-    assert_eq!(result.unwrap(), 3);
+    assert_eq!(result.unwrap(), 1);
     assert!(complete);
-    assert_eq!(left(), 4);
+    assert_eq!(left(), 2);
 }
 
 /// It may have what the user has deleted since.
@@ -583,7 +593,7 @@ async fn a_file_that_was_moved_away_is_never_used_again() {
 #[test]
 fn the_copy_is_only_given_up_while_the_settings_file_is_good() {
     let file = Path::new("settings.json");
-    let reserve = reserve_paths(file);
+    let reserve = reserve_parts(file);
     assert_eq!(spare(file, false), reserve);
     assert_eq!(spare(file, true), [reserve, vec![copy_path(file)]].concat());
 }

@@ -19,26 +19,34 @@ pub enum Access {
 }
 
 /// Do something that needs room. When the disk is full, give up one of `spare` after the other
-/// and do it again. They are deleted in this order, and only as far as needed.
+/// and do it again, in this order and only as far as needed.
+///
+/// The operation gets each of them before it is deleted. It may use the blocks of that file, which
+/// nobody else can take in between. If it can't, it is called again without.
 pub fn with_room<T>(
     spare: &[PathBuf],
-    mut operation: impl FnMut() -> io::Result<T>,
+    mut operation: impl FnMut(Option<&Path>) -> io::Result<T>,
 ) -> io::Result<T> {
-    let mut result = operation();
+    let mut result = operation(None);
     for path in spare {
         match &result {
             Err(error) if is_full(error) => (),
             _ => break,
         }
-        if !remove(path)? {
+        if !path.try_exists().unwrap_or(true) {
             continue;
         }
         log::info!("The disk is full. Using the room of {}", path.display());
-        result = operation();
-        if matches!(&result, Err(error) if is_full(error)) {
+        let without_room = |result: &io::Result<T>| matches!(result, Err(e) if is_full(e));
+        result = operation(Some(path));
+        if without_room(&result) {
+            remove(path)?;
+            result = operation(None);
+        }
+        if without_room(&result) {
             // Some file systems only have the room once the deletion is on the disk.
             sync_file_system(path)?;
-            result = operation();
+            result = operation(None);
         }
     }
     result
@@ -48,14 +56,21 @@ pub fn with_room<T>(
 /// complete new one.
 ///
 /// The old file is moved to `keep_old`, if given. If that is not possible, nothing is replaced.
+///
+/// `prepared` is a file that already has the blocks for the new content. It is used up.
 pub fn replace_file(
     path: &Path,
     bytes: &[u8],
     access: Access,
     keep_old: Option<&Path>,
+    prepared: Option<&Path>,
 ) -> io::Result<()> {
     let temporary = temporary_path(path);
-    let result = write_new(&temporary, bytes, access).and_then(|()| {
+    let written = match prepared {
+        Some(prepared) => write_over(prepared, &temporary, bytes, access, path),
+        None => write_new(&temporary, bytes, access),
+    };
+    let result = written.and_then(|()| {
         if let Some(old) = keep_old {
             ignore_missing(fs::rename(path, old))?;
         }
@@ -161,6 +176,36 @@ fn write_new(path: &Path, bytes: &[u8], access: Access) -> io::Result<()> {
     file.sync_all()
 }
 
+/// Put new content into the blocks that `prepared` already has. File systems that write to a new
+/// place every time have no room for that.
+fn write_over(
+    prepared: &Path,
+    path: &Path,
+    bytes: &[u8],
+    access: Access,
+    replaced: &Path,
+) -> io::Result<()> {
+    let full = || io::Error::from(io::ErrorKind::StorageFull);
+    let rights = match access {
+        Access::Private => None,
+        // Only a new file would show what they are.
+        Access::Default => Some(fs::metadata(replaced).map_err(|_| full())?.permissions()),
+    };
+    if fs::metadata(prepared)?.len() < bytes.len() as u64 {
+        return Err(full());
+    }
+    fs::rename(prepared, path)?;
+    let mut file = OpenOptions::new().write(true).open(path)?;
+    file.write_all(bytes)?;
+    // The rest is only free for others once the content is safe.
+    file.sync_all()?;
+    file.set_len(bytes.len() as u64)?;
+    if let Some(rights) = rights {
+        file.set_permissions(rights)?;
+    }
+    file.sync_all()
+}
+
 #[cfg(unix)]
 fn private(options: &mut OpenOptions) {
     use std::os::unix::fs::OpenOptionsExt;
@@ -261,7 +306,7 @@ mod tests {
         for needed in 0..=2 {
             let dir = TestDir::new();
             let spare = ["a", "b", "c"].map(|name| dir.file(name, "spare"));
-            let done = with_room(&spare, || match dir.names().len() {
+            let done = with_room(&spare, |_| match dir.names().len() {
                 left if left > 3 - needed => full(),
                 _ => Ok("done"),
             });
@@ -274,7 +319,7 @@ mod tests {
     fn a_disk_that_stays_full_is_an_error_and_a_missing_spare_file_is_none() {
         let dir = TestDir::new();
         let spare = [dir.0.join("missing"), dir.file("spare", "spare")];
-        let error = with_room(&spare, full::<()>).unwrap_err();
+        let error = with_room(&spare, |_| full::<()>()).unwrap_err();
         assert!(is_full(&error));
         assert!(dir.names().is_empty());
     }
@@ -283,7 +328,7 @@ mod tests {
     fn other_errors_give_nothing_up() {
         let dir = TestDir::new();
         let spare = [dir.file("spare", "spare")];
-        let refused = || Err::<(), _>(io::ErrorKind::PermissionDenied.into());
+        let refused = |_: Option<&Path>| Err::<(), _>(io::ErrorKind::PermissionDenied.into());
         let error = with_room(&spare, refused).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(dir.names(), ["spare"]);
@@ -295,12 +340,12 @@ mod tests {
         let path = dir.file("file", "one");
         // Left behind by a killed process.
         fs::write(temporary_path(&path), "half").unwrap();
-        replace_file(&path, b"two", Access::Default, None).unwrap();
+        replace_file(&path, b"two", Access::Default, None, None).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two");
         assert_eq!(dir.names(), ["file"]);
 
         let old = dir.0.join("old");
-        replace_file(&path, b"three", Access::Private, Some(&old)).unwrap();
+        replace_file(&path, b"three", Access::Private, Some(&old), None).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"three");
         assert_eq!(fs::read(&old).unwrap(), b"two");
         assert_eq!(dir.names(), ["file", "old"]);
@@ -313,7 +358,7 @@ mod tests {
         // A directory with something in it is in the way.
         let old = dir.0.join("old");
         fs::create_dir_all(old.join("full")).unwrap();
-        assert!(replace_file(&path, b"two", Access::Default, Some(&old)).is_err());
+        assert!(replace_file(&path, b"two", Access::Default, Some(&old), None).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"one");
         assert_eq!(dir.names(), ["file", "old"]);
     }
@@ -325,7 +370,7 @@ mod tests {
         let dir = TestDir::new();
         let path = dir.file("file", "one");
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        replace_file(&path, b"two", Access::Private, None).unwrap();
+        replace_file(&path, b"two", Access::Private, None, None).unwrap();
         assert_eq!(mode(&path), 0o600);
         let reserve = dir.0.join("reserve");
         fill_reserve(&reserve, 1).unwrap();
@@ -344,6 +389,49 @@ mod tests {
         }
         let first = Noise(1).block();
         assert_ne!(first[..BLOCK / 2], first[BLOCK / 2..]);
+    }
+
+    #[test]
+    fn a_change_can_use_the_blocks_of_a_spare_file() {
+        let dir = TestDir::new();
+        let path = dir.file("file", "one");
+        let spare = ["a", "b"].map(|name| dir.file(name, "much longer"));
+        let rights = |path: &Path| fs::metadata(path).unwrap().permissions();
+        let before = rights(&path);
+        // Nothing can be created, as on a full disk.
+        with_room(&spare, |prepared| match prepared {
+            Some(_) => replace_file(&path, b"two", Access::Default, None, prepared),
+            None => full(),
+        })
+        .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert_eq!(rights(&path), before);
+        assert_eq!(dir.names(), ["b", "file"]);
+    }
+
+    #[test]
+    fn a_spare_file_that_is_too_small_is_deleted_for_its_room() {
+        let dir = TestDir::new();
+        let path = dir.file("file", "one");
+        let spare = [dir.file("spare", "x")];
+        with_room(&spare, |prepared| match prepared {
+            None if spare[0].exists() => full(),
+            _ => replace_file(&path, b"two", Access::Private, None, prepared),
+        })
+        .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"two");
+        assert_eq!(dir.names(), ["file"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_file_does_not_get_the_rights_of_a_spare_one() {
+        let dir = TestDir::new();
+        let path = dir.0.join("file");
+        let spare = dir.file("spare", "much longer");
+        let error = replace_file(&path, b"one", Access::Default, None, Some(&spare));
+        assert!(is_full(&error.unwrap_err()));
+        assert_eq!(dir.names(), ["spare"]);
     }
 
     #[test]

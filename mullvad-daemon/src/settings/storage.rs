@@ -7,14 +7,14 @@
 //! |                          | saved successfully                                                 |
 //! | `settings.json.damaged`  | The newest settings file that could not be used. Only kept, never  |
 //! |                          | used again                                                         |
-//! | `settings.json.reserve`  | Room for a change when the disk is full, in four files             |
+//! | `settings.json.reserve`  | Room for a change when the disk is full, a directory               |
 //! | `settings.json.forget`   | A note that the damaged file still has to be deleted               |
 //!
 //! At least one of the first two is complete at every moment.
 
 use super::{Error, SettingsPersister};
 use mullvad_fs::full_disk::{
-    Access, fill_reserve, remove, replace_file, temporary_path, with_room, with_suffix,
+    Access, fill_reserve, is_full, remove, replace_file, temporary_path, with_room, with_suffix,
 };
 use mullvad_types::settings::{Settings, local_network_access::status::SettingsSource as Source};
 use serde::de::Error as _;
@@ -43,10 +43,11 @@ const READ_PAUSES: [Duration; 4] = [
 /// 256 KiB, and btrfs with data and metadata in one place 4 MiB. The room of the copy alone is
 /// often not enough, on xfs never.
 ///
-/// It is in parts, and a change only gives up as many as it needs. Another program that also waits
-/// for room can take them in that moment, and must not get everything at once.
-const RESERVE_PARTS: [&str; 4] = ["reserve", "reserve2", "reserve3", "reserve4"];
-const RESERVE_PART_SIZE: u64 = 1024 * 1024;
+/// It is in many parts. On ext4 and xfs, a change is written into the blocks of one of them, so no
+/// other program that waits for room can take them in between. On the others the room has to be
+/// given back first. In both cases only as many parts are given up as needed.
+const RESERVE_PARTS: usize = 32;
+const RESERVE_PART_SIZE: u64 = 128 * 1024;
 
 /// Enough for the keys of a tunnel, with their directories.
 const ROOM: u64 = 64 * 1024;
@@ -62,10 +63,16 @@ pub(super) fn damaged_path(path: &Path) -> PathBuf {
     with_suffix(path, "damaged")
 }
 
+/// The directory of the reserve.
+pub(super) fn reserve_path(path: &Path) -> PathBuf {
+    with_suffix(path, "reserve")
+}
+
 /// In the order in which they are given up.
-pub(super) fn reserve_paths(path: &Path) -> Vec<PathBuf> {
-    let part = |suffix: &str| with_suffix(path, suffix);
-    RESERVE_PARTS.into_iter().map(part).collect()
+fn reserve_parts(path: &Path) -> Vec<PathBuf> {
+    let directory = reserve_path(path);
+    let part = |number: usize| directory.join(format!("{number:02}"));
+    (1..=reserve_size().0).map(part).collect()
 }
 
 fn forget_path(path: &Path) -> PathBuf {
@@ -249,8 +256,9 @@ pub(crate) async fn save(
             std::fs::rename(copy_path(&target), damaged_path(&target))?;
             make_private(&damaged_path(&target));
         }
-        let (saved, completed) = with_settings(&target, usable, || {
-            replace_file(&target, &bytes, Access::Default, keep_old.as_deref())
+        let (saved, completed) = with_settings(&target, usable, |prepared| {
+            let keep_old = keep_old.as_deref();
+            replace_file(&target, &bytes, Access::Default, keep_old, prepared)
         });
         saved?;
         if let Some(damaged) = &keep_old {
@@ -276,7 +284,7 @@ pub(crate) async fn save_small_file(
     let usable = SettingsPersister::load_from_file(path).await.is_ok();
     let path = path.to_owned();
     blocking(files, move || {
-        let write = || replace_file(&target, &bytes, access, None);
+        let write = |prepared: Option<&Path>| replace_file(&target, &bytes, access, None, prepared);
         let (written, complete) = with_settings(&path, usable, write);
         // Without good settings there is nothing to make a copy of.
         written.map(|()| complete || !usable)
@@ -291,7 +299,7 @@ pub(super) async fn after_making_room<T>(path: &Path, operation: impl FnOnce() -
     let settings_path = path.to_owned();
     let made = tokio::task::spawn_blocking(move || {
         let room = with_suffix(&settings_path, "room");
-        let made = with_room(&spare(&settings_path, usable), || {
+        let made = with_room(&spare(&settings_path, usable), |_| {
             let filled = fill_reserve(&room, ROOM);
             remove(&room)?;
             match filled {
@@ -321,12 +329,12 @@ pub(super) async fn after_making_room<T>(path: &Path, operation: impl FnOnce() -
 #[cfg(target_os = "linux")]
 pub(super) fn with_settings_room<T>(
     settings_dir: &Path,
-    operation: impl FnMut() -> io::Result<T>,
+    mut operation: impl FnMut() -> io::Result<T>,
 ) -> io::Result<T> {
     let path = settings_dir.join(super::SETTINGS_FILE);
     let usable =
         std::fs::read(&path).is_ok_and(|bytes| SettingsPersister::load_from_bytes(&bytes).is_ok());
-    with_settings(&path, usable, operation).0
+    with_settings(&path, usable, |_| operation()).0
 }
 
 /// Do something that needs room, then make again what was given up for it. Also tells whether the
@@ -334,7 +342,7 @@ pub(super) fn with_settings_room<T>(
 fn with_settings<T>(
     path: &Path,
     usable: bool,
-    operation: impl FnMut() -> io::Result<T>,
+    operation: impl FnMut(Option<&Path>) -> io::Result<T>,
 ) -> (io::Result<T>, bool) {
     let result = with_room(&spare(path, usable), operation);
     let complete = usable && std::fs::read(path).is_ok_and(|bytes| complete(path, &bytes));
@@ -343,7 +351,7 @@ fn with_settings<T>(
 
 /// What can be given up for room. The copy only if the settings file is good.
 fn spare(path: &Path, usable: bool) -> Vec<PathBuf> {
-    let mut spare = reserve_paths(path);
+    let mut spare = reserve_parts(path);
     if usable {
         spare.push(copy_path(path));
     }
@@ -388,10 +396,10 @@ async fn complete_from_file(path: &Path) -> bool {
 /// `bytes` is what the settings file has.
 fn complete(path: &Path, bytes: &[u8]) -> bool {
     let copy = copy_path(path);
-    let reserve = reserve_paths(path);
+    let reserve = reserve_parts(path);
     let copied = std::fs::read(&copy).is_ok_and(|current| current == bytes)
-        || match with_room(&reserve, || {
-            replace_file(&copy, bytes, Access::Private, None)
+        || match with_room(&reserve, |prepared| {
+            replace_file(&copy, bytes, Access::Private, None, prepared)
         }) {
             Ok(()) => true,
             Err(error) => {
@@ -403,23 +411,49 @@ fn complete(path: &Path, bytes: &[u8]) -> bool {
                 false
             }
         };
-    let is_filled = |part: &PathBuf| match fill_reserve(part, reserve_part_size()) {
-        Ok(filled) => filled,
-        Err(error) => {
-            log::warn!("Could not reserve room for the settings: {error}");
-            false
-        }
-    };
-    let reserved = reserve.iter().all(is_filled);
+    let reserved = fill_reserve_parts(&reserve_path(path), &reserve).unwrap_or_else(|error| {
+        log::warn!("Could not reserve room for the settings: {error}");
+        false
+    });
     copied && reserved
 }
 
-/// Many tests make a reserve, and only one uses it.
-fn reserve_part_size() -> u64 {
+/// Tells whether all of them are complete.
+fn fill_reserve_parts(directory: &Path, parts: &[PathBuf]) -> io::Result<bool> {
+    if !directory.is_dir() {
+        // It was one file in a test version.
+        remove(directory)?;
+        match create_private_directory(directory) {
+            Err(error) if is_full(&error) => return Ok(false),
+            result => result?,
+        }
+    }
+    for part in parts {
+        if !fill_reserve(part, reserve_size().1)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(unix)]
+fn create_private_directory(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o700).create(path)
+}
+
+/// It has the rights of the directory around it.
+#[cfg(not(unix))]
+fn create_private_directory(path: &Path) -> io::Result<()> {
+    std::fs::create_dir(path)
+}
+
+/// How many parts, and their size. Many tests make a reserve, and only a few use it.
+fn reserve_size() -> (usize, u64) {
     if cfg!(test) && std::env::var_os("KRTEK_FULL_DISK").is_none() {
-        1
+        (2, 1)
     } else {
-        RESERVE_PART_SIZE
+        (RESERVE_PARTS, RESERVE_PART_SIZE)
     }
 }
 
@@ -440,8 +474,8 @@ pub(super) async fn forget_damaged(path: &Path) -> bool {
         };
         log::warn!("Could not delete the damaged settings, trying again later: {error}");
         let emptied = empty(&damaged_path(&path));
-        let noted = with_room(&reserve_paths(&path), || {
-            replace_file(&note, b"", Access::Private, None)
+        let noted = with_room(&reserve_parts(&path), |prepared| {
+            replace_file(&note, b"", Access::Private, None, prepared)
         });
         emptied.map(drop).or(noted)
     });

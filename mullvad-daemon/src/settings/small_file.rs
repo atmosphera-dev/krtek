@@ -270,4 +270,42 @@ pub(crate) mod tests {
         let read = SettingsPersister::read_only(&dir.0).await;
         assert_eq!(read, settings.to_settings());
     }
+
+    /// As above. On btrfs and f2fs the other program can win, so nobody can promise this there.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a small file system"]
+    async fn a_change_is_saved_while_another_program_takes_all_room() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let disk = PathBuf::from(std::env::var_os("KRTEK_FULL_DISK").unwrap());
+        let everything = TestDir::inside(&disk);
+        let dir = TestDir::inside(&everything.0);
+        let mut settings = SettingsPersister::load(&dir.0).await;
+        let mut login = dir.file("login");
+        login.replace(vec![b'a'; 500]).await.unwrap();
+        storage::tests::fill_disk(&everything.0, 0);
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let other = {
+            let (stop, root) = (stop.clone(), everything.0.clone());
+            std::thread::spawn(move || {
+                let mut round = 1;
+                while !stop.load(Ordering::Relaxed) {
+                    storage::tests::fill_disk(&root, round);
+                    round += 1;
+                }
+            })
+        };
+        let mut saved = 0;
+        for round in 0..12 {
+            let change = |settings: &mut mullvad_types::settings::Settings| {
+                settings.allow_lan = !settings.allow_lan;
+            };
+            saved += usize::from(settings.update(change).await.is_ok());
+            saved += usize::from(login.replace(vec![round; 500]).await.is_ok());
+        }
+        stop.store(true, Ordering::Relaxed);
+        other.join().unwrap();
+        assert_eq!(saved, 24);
+    }
 }

@@ -272,7 +272,7 @@ impl RelayListUpdater {
         let path = cache_path.to_owned();
         // The last list stays if there is no room for a new one.
         tokio::task::spawn_blocking(move || {
-            full_disk::replace_file(&path, &bytes, Access::Default, None)
+            full_disk::replace_file(&path, &bytes, Access::Default, None, None)
         })
         .await
         .map_err(io::Error::other)
