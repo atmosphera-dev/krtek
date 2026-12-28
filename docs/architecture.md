@@ -507,8 +507,8 @@ files:
 The crates, the cargo binaries and the `MULLVAD_*` environment variables keep their upstream names.
 `build.sh` renames the binaries when it collects them.
 
-Some names in the kernel are still the same as Mullvad's, such as the cgroup `mullvad-exclusions`. The two therefore can't
-run at the same time, and Krtek is the one that steps back:
+Its names in the kernel are its own, too. The two still can't run at the same time, and Krtek is
+the one that steps back:
 
 - `krtek-daemon` exits with code 3 if `mullvad-daemon.service` is running, before it touches
   anything. It is ordered after that service, so Mullvad wins when both are enabled at boot.
