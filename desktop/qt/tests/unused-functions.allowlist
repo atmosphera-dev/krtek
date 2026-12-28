@@ -100,5 +100,3 @@ core/field-rows.cpp:setTexts  # for the pages of private networks
 core/field-rows.h:canAdd  # for the repeated fields, which come next
 core/field-rows.h:setSplit  # for the pages of private networks
 core/field-rows.h:texts  # for the pages of private networks
-core/mascot.cpp:advance  # for the mole, which comes next
-core/mascot.cpp:revealedAt  # for the mole

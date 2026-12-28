@@ -39,6 +39,7 @@ krtek_add_cpp_tests(service krtek-service krtek-rpc krtek-test-support)
 # Messages that the tests of the service and of Android read too.
 target_compile_definitions(service-network-conversions
     PRIVATE "SHARED_TESTDATA=\"${KRTEK_REPOSITORY}/mullvad-management-interface/testdata\"")
+krtek_add_cpp_tests(ui krtek-ui krtek-uiplugin)
 krtek_add_cpp_tests(window krtek-app krtek-appplugin)
 
 # Needs the installed service, so it is built here and run by hand.
@@ -53,6 +54,12 @@ foreach(file IN LISTS files)
     string(REPLACE "tst_" "ui-" name "${unit}")
     krtek_add_test(${name} $<TARGET_FILE:krtek-ui-tests> -input "${file}")
 endforeach()
+
+# For the eye: the controls in all their states. See DEVELOPMENT.md.
+krtek_add_executable(krtek-gallery ui/gallery/main.cpp)
+target_link_libraries(krtek-gallery PRIVATE krtek-ui krtek-uiplugin)
+target_compile_definitions(krtek-gallery PRIVATE
+    KRTEK_GALLERY="${CMAKE_CURRENT_SOURCE_DIR}/ui/gallery")
 
 krtek_add_test(program "${CMAKE_CURRENT_SOURCE_DIR}/check-program" $<TARGET_FILE:krtek-gui>
     "${KRTEK_REPOSITORY}/dist-assets/desktop-product-version.txt")

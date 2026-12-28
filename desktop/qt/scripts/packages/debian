@@ -13,6 +13,10 @@ qt6-base-dev
 qt6-declarative-dev
 qt6-declarative-dev-tools
 qt6-grpc-dev
+qt6-image-formats-plugins
+qt6-svg-dev
+qml6-module-qtquick-layouts
+qml6-module-qtquick-templates
 protobuf-compiler
 libprotobuf-dev
 qml6-module-qtquick

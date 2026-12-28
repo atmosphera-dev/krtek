@@ -17,7 +17,8 @@ if(CCACHE AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
 endif()
 
 set(KRTEK_SANITIZE "" CACHE STRING "Sanitizers to build with: address (with UBSan) or empty")
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Quick Protobuf ProtobufWellKnownTypes Grpc)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core DBus Gui Quick Svg Protobuf
+    ProtobufWellKnownTypes Grpc)
 qt_standard_project_setup(REQUIRES 6.8)
 
 # How our own code is compiled. The code that Qt generates from the protos doesn't link this.

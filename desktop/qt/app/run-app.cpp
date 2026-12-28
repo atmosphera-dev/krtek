@@ -3,7 +3,9 @@
 
 #include "app-info.h"
 #include "catalog.h"
+#include "fonts.h"
 #include "preferences.h"
+#include "reduced-motion.h"
 #include "tr.h"
 #include "window-controller.h"
 
@@ -25,6 +27,7 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     QGuiApplication::setDesktopFileName(QString::fromLatin1(appId));
     QCoreApplication::setApplicationName(u"Krtek"_s);
     const QGuiApplication application(argc, argv);
+    ui::installFonts();
 
     const Preferences preferences;
     Catalog catalog;
@@ -34,6 +37,11 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
 
     QQmlApplicationEngine engine;
     engine.singletonInstance<ui::Tr *>("Krtek.Ui", "Tr")->setCatalog(&catalog);
+    const ReducedMotion reducedMotion(QDBusConnection::sessionBus());
+    auto *theme = engine.singletonInstance<QObject *>("Krtek.Ui", "Theme");
+    QObject::connect(&reducedMotion, &ReducedMotion::changed, theme, [&, theme] {
+        theme->setProperty("reducedMotion", reducedMotion.isReduced());
+    });
     auto *window = openWindow(engine);
     if (!window)
         return 1;

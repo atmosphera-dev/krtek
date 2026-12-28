@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "catalog.h"
+#include "fonts.h"
 #include "tr.h"
 
 #include <QQmlContext>
@@ -22,6 +23,7 @@ class Setup : public QObject {
     Q_OBJECT
 
 public slots:
+    void applicationAvailable() { krtek::ui::installFonts(); }
     void qmlEngineAvailable(QQmlEngine *engine) {
         engine->singletonInstance<krtek::ui::Tr *>("Krtek.Ui", "Tr")
             ->setCatalog(&m_languages.catalog());

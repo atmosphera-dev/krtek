@@ -14,3 +14,5 @@ findutils
 qt6-qtbase-devel
 qt6-qtdeclarative-devel
 qt6-qtgrpc-devel
+qt6-qtimageformats
+qt6-qtsvg-devel

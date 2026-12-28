@@ -10,4 +10,19 @@ qt_add_qml_module(krtek-ui URI Krtek.Ui
     SOURCES ${sources}
     QML_FILES ${qml_files})
 target_include_directories(krtek-ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(krtek-ui PUBLIC krtek-core Qt6::Quick PRIVATE krtek-options)
+target_link_libraries(krtek-ui PUBLIC krtek-core Qt6::Quick PRIVATE Qt6::Svg krtek-options)
+
+# Fonts, icons and pictures, from where the Electron app has them.
+set(assets "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn/assets")
+function(krtek_add_assets name folder) # <name in the program> <folder of the assets> <files...>
+    list(TRANSFORM ARGN PREPEND "${assets}/${folder}/")
+    file(GLOB files CONFIGURE_DEPENDS ${ARGN})
+    if(NOT files)
+        message(FATAL_ERROR "No files in ${assets}/${folder}")
+    endif()
+    qt_add_resources(krtek-ui "krtek-${name}" PREFIX "/krtek/${name}" BASE "${assets}/${folder}"
+        FILES ${files})
+endfunction()
+krtek_add_assets(fonts fonts Fraunces.ttf AtkinsonHyperlegibleNext.ttf OpenSans-*.ttf NotoSans*.ttf)
+krtek_add_assets(icons icons *.svg material/*.svg)
+krtek_add_assets(mascot images/mascot *.webp)
