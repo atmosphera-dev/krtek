@@ -224,6 +224,34 @@ pub(crate) async fn save(path: &Path, bytes: Vec<u8>) -> Result<bool, Error> {
     .map_err(|error| Error::WriteError(path.display().to_string(), error))
 }
 
+/// Write a small file beside the settings, also when the disk is full.
+#[cfg(any(target_os = "android", all(test, not(windows))))]
+pub(super) async fn save_note(path: &Path, note: PathBuf, bytes: Vec<u8>) -> Result<(), Error> {
+    let files = lock().await;
+    let usable = read(path).await.is_ok();
+    let path = path.to_owned();
+    let name = note.display().to_string();
+    blocking(files, move || {
+        with_room(&spare(&path, usable), || {
+            replace_file(&note, &bytes, Access::Private, None)
+        })
+    })
+    .await
+    .map_err(|error| Error::WriteError(name, error))
+}
+
+/// Do something that needs room in the settings directory, also when the disk is full.
+#[cfg(target_os = "linux")]
+pub(super) fn with_settings_room<T>(
+    settings_dir: &Path,
+    operation: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    let path = settings_dir.join(super::SETTINGS_FILE);
+    let usable =
+        std::fs::read(&path).is_ok_and(|bytes| SettingsPersister::load_from_bytes(&bytes).is_ok());
+    with_room(&spare(&path, usable), operation)
+}
+
 /// What can be given up for room. The copy only if the settings file is good.
 fn spare(path: &Path, usable: bool) -> Vec<PathBuf> {
     let mut spare = vec![reserve_path(path)];

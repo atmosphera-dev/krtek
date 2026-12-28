@@ -9,6 +9,8 @@ pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, home_tunnel::HomeTunnel, split_dns::SplitDnsPolicy,
 };
+#[cfg(any(target_os = "android", test))]
+use talpid_error::ErrorExt;
 use uuid::Uuid;
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 use {
@@ -173,73 +175,118 @@ impl SettingsPersister {
     /// Journal the exact profile before publishing removal. Never retire its
     /// secrets until the settings rename is durable. A restart can resume
     /// cleanup, but cannot retire a profile still present in settings.
+    ///
+    /// Without its settings the tunnel is deleted. Secrets that cannot be
+    /// deleted yet stay in the journal for the next start or deletion.
     pub(crate) async fn delete_home_tunnel(
         &mut self,
         vault: &dyn Vault,
         expected: &LocalNetworkAccess,
     ) -> Result<(), DeleteError> {
         let id = deletable_profile(&self.settings.local_network_access, expected)?;
-        self.finish_home_retirement(vault).await?;
-        #[cfg(windows)]
-        replace_home_file_durably(&self.home_retirement_path(), id.as_bytes().to_vec()).await?;
-        #[cfg(not(windows))]
-        {
-            Self::save_bytes(self.home_retirement_path(), id.as_bytes()).await?;
-            self.sync_home_settings_directory().await?;
-        }
+        self.try_home_retirement(vault).await;
+        let mut pending = self.pending_retirements().await?;
+        pending.push(id);
+        self.save_retirements(&pending).await?;
         self.update(|settings| settings.local_network_access.home_tunnels.clear())
             .await?;
-        self.finish_home_retirement(vault).await
+        self.try_home_retirement(vault).await;
+        Ok(())
+    }
+
+    /// What fails here stays in the journal. The tunnel counts as deleted once
+    /// its settings are gone.
+    async fn try_home_retirement(&self, vault: &dyn Vault) {
+        if let Err(error) = self.finish_home_retirement(vault).await {
+            log::warn!(
+                "{}",
+                error.display_chain_with_msg("The keys of a deleted tunnel are deleted later")
+            );
+        }
+    }
+
+    /// The profiles in the journal.
+    async fn pending_retirements(&self) -> Result<Vec<Uuid>, Error> {
+        use std::io;
+
+        let path = self.home_retirement_path();
+        let read_error = |error| Error::ReadError(path.display().to_string(), error);
+        let bytes = match tokio::fs::read(&path).await {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(error) => return Err(read_error(error)),
+        };
+        match bytes.as_chunks() {
+            ([], _) | (_, [_, ..]) => Err(read_error(io::ErrorKind::InvalidData.into())),
+            (ids, []) => Ok(ids.iter().copied().map(Uuid::from_bytes).collect()),
+        }
+    }
+
+    async fn save_retirements(&self, pending: &[Uuid]) -> Result<(), Error> {
+        let path = self.home_retirement_path();
+        if pending.is_empty() {
+            return tokio::fs::remove_file(&path)
+                .await
+                .map_err(|error| Error::DeleteError(path.display().to_string(), error));
+        }
+        let bytes: Vec<u8> = pending.iter().flat_map(|id| *id.as_bytes()).collect();
+        #[cfg(windows)]
+        replace_home_file_durably(&path, bytes).await?;
+        #[cfg(not(windows))]
+        {
+            super::storage::save_note(&self.path, path, bytes).await?;
+            self.sync_home_settings_directory().await?;
+        }
+        Ok(())
     }
 
     pub(crate) async fn finish_home_retirement(
         &self,
         vault: &dyn Vault,
     ) -> Result<(), DeleteError> {
-        use std::io;
-        use tokio::fs;
-
-        let path = self.home_retirement_path();
-        let pending = match fs::read(&path).await {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(Error::ReadError(path.display().to_string(), error).into()),
-        };
-        let id = Uuid::from_slice(&pending).map_err(|error| {
-            Error::ReadError(path.display().to_string(), io::Error::other(error))
-        })?;
+        let pending = self.pending_retirements().await?;
         let has_profile = |policy: &LocalNetworkAccess| {
-            policy.home_tunnels.iter().any(|profile| profile.id == id)
+            policy
+                .home_tunnels
+                .iter()
+                .any(|profile| pending.contains(&profile.id))
         };
-        if !has_profile(&self.settings.local_network_access) {
-            // Check disk independently: startup may have substituted defaults
-            // after a read error. Never erase on that evidence alone.
-            #[cfg(not(windows))]
-            {
-                if has_profile(&Self::load_from_file(&self.path).await?.local_network_access) {
-                    return Ok(());
-                }
-                self.sync_home_settings_directory().await?;
-            }
-            #[cfg(windows)]
-            {
-                let bytes = fs::read(&self.path)
-                    .await
-                    .map_err(|error| Error::ReadError(self.path.display().to_string(), error))?;
-                if has_profile(&Self::load_from_bytes(&bytes)?.local_network_access) {
-                    return Ok(());
-                }
-                // We are the sole settings writer. Replacing these exact bytes
-                // makes the observed removal durable without publishing again
-                // or dropping unknown fields.
-                replace_home_file_durably(&self.path, bytes).await?;
-            }
-            vault.retire_profile(id)?;
-            fs::remove_file(&path)
-                .await
-                .map_err(|error| Error::DeleteError(path.display().to_string(), error))?;
+        if pending.is_empty() || has_profile(&self.settings.local_network_access) {
+            return Ok(());
         }
-        Ok(())
+        // Check disk independently: startup may have substituted defaults
+        // after a read error. Never erase on that evidence alone.
+        #[cfg(not(windows))]
+        {
+            if has_profile(&Self::load_from_file(&self.path).await?.local_network_access) {
+                return Ok(());
+            }
+            self.sync_home_settings_directory().await?;
+        }
+        #[cfg(windows)]
+        {
+            let bytes = tokio::fs::read(&self.path)
+                .await
+                .map_err(|error| Error::ReadError(self.path.display().to_string(), error))?;
+            if has_profile(&Self::load_from_bytes(&bytes)?.local_network_access) {
+                return Ok(());
+            }
+            // We are the sole settings writer. Replacing these exact bytes
+            // makes the observed removal durable without publishing again
+            // or dropping unknown fields.
+            replace_home_file_durably(&self.path, bytes).await?;
+        }
+        self.forget_damaged().await;
+        let mut left = pending.clone();
+        left.retain(|id| vault.retire_profile(*id).is_err());
+        if left != pending {
+            self.save_retirements(&left).await?;
+        }
+        if left.is_empty() {
+            Ok(())
+        } else {
+            Err(Unavailable.into())
+        }
     }
 
     fn home_retirement_path(&self) -> std::path::PathBuf {
@@ -858,11 +905,12 @@ mod tests {
         assert_eq!(settings.local_network_access, confirmed);
         assert!(vault.read(reference).is_ok());
 
+        // The tunnel is deleted, and only its keys are left.
         vault.1.store(true, Ordering::Relaxed);
-        assert!(matches!(
-            settings.delete_home_tunnel(&vault, &confirmed).await,
-            Err(DeleteError::Vault(_))
-        ));
+        settings
+            .delete_home_tunnel(&vault, &confirmed)
+            .await
+            .unwrap();
         assert!(settings.local_network_access.home_tunnels.is_empty());
         assert!(journal.exists() && vault.read(reference).is_ok());
         let settings_path = settings.path.clone();
@@ -890,6 +938,67 @@ mod tests {
         assert!(restarted.local_network_access.home_tunnels.is_empty());
         assert!(vault.read(reference).is_err());
         assert!(!journal.exists());
+    }
+
+    #[tokio::test]
+    async fn keys_that_cannot_be_deleted_do_not_keep_a_tunnel_or_the_next_one() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        vault.1.store(true, Ordering::Relaxed);
+        let mut deleted = vec![];
+        for _ in 0..2 {
+            deleted.push(install_profile(&mut settings, &vault).await);
+            let confirmed = settings.local_network_access.clone();
+            settings
+                .delete_home_tunnel(&vault, &confirmed)
+                .await
+                .unwrap();
+            assert!(settings.local_network_access.home_tunnels.is_empty());
+        }
+        assert_ne!(deleted[0].profile, deleted[1].profile);
+        let pending = settings.pending_retirements().await.unwrap();
+        assert_eq!(pending, [deleted[0].profile, deleted[1].profile]);
+        assert!(deleted.iter().all(|keys| vault.read(*keys).is_ok()));
+
+        vault.1.store(false, Ordering::Relaxed);
+        SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+        assert!(deleted.iter().all(|keys| vault.read(*keys).is_err()));
+        assert!(!settings.home_retirement_path().exists());
+    }
+
+    #[tokio::test]
+    async fn a_damaged_journal_deletes_nothing() {
+        let work = TestSettingsDir::new();
+        let settings = SettingsPersister::load(&work.0).await;
+        for damaged in [&[][..], &[1; 15], &[1; 17]] {
+            std::fs::write(settings.home_retirement_path(), damaged).unwrap();
+            assert!(settings.pending_retirements().await.is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_deleted_tunnel_is_in_no_file() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        install_profile(&mut settings, &vault).await;
+        let damaged = crate::settings::storage::damaged_path(&settings.path);
+        std::fs::copy(&settings.path, damaged).unwrap();
+        let files_with_the_server = || {
+            let entries = std::fs::read_dir(&work.0).unwrap();
+            let files = entries.map(|entry| std::fs::read(entry.unwrap().path()).unwrap());
+            files
+                .filter(|bytes| String::from_utf8_lossy(bytes).contains("home.example"))
+                .count()
+        };
+        assert_eq!(files_with_the_server(), 3);
+        let confirmed = settings.local_network_access.clone();
+        settings
+            .delete_home_tunnel(&vault, &confirmed)
+            .await
+            .unwrap();
+        assert_eq!(files_with_the_server(), 0);
     }
 
     #[tokio::test]

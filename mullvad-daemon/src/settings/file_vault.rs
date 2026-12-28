@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use super::storage::with_settings_room;
 use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -89,7 +90,7 @@ impl Vault for FileVault {
         reference: CredentialRef,
         credentials: &Credentials,
     ) -> Result<(), Unavailable> {
-        self.write(reference, credentials)
+        with_settings_room(&self.settings_dir, || self.write(reference, credentials))
             .map_err(|error| unavailable("store", &error))
     }
 
