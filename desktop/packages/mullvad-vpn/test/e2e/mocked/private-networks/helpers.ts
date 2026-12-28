@@ -88,6 +88,34 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     await util.expectRoute(path);
   };
 
+  /**
+   * The same between clicking and saving: the next save finds newer settings that the page hasn't
+   * been told about.
+   */
+  const changePolicyDuringSave = (change: Partial<LocalNetworkAccess>) =>
+    app.evaluate(
+      ({ ipcMain }, { saveEvent, readEvent, change }) => {
+        type Handler = (event: unknown, argument?: unknown) => Promise<unknown>;
+        // Electron has no public way to get at a handler.
+        const internals = ipcMain as unknown as Record<string, Map<string, Handler>>;
+        const handlers = internals['_invokeHandlers'];
+        const save = handlers.get(saveEvent)!;
+        handlers.set(saveEvent, async (event, policy) => {
+          handlers.set(saveEvent, save);
+          const { value } = (await handlers.get(readEvent)!(event)) as {
+            value: { policy: object };
+          };
+          await save(event, { ...value.policy, ...change });
+          return save(event, policy);
+        });
+      },
+      {
+        saveEvent: util.ipc.privateNetworks.setPolicy.eventKey,
+        readEvent: util.ipc.privateNetworks.readPolicy.eventKey,
+        change,
+      },
+    );
+
   /** The daemon gets the change and does not answer before `finishSaving`. */
   const holdSaving = () =>
     app.evaluate(({ ipcMain }, event) => {
@@ -127,6 +155,7 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
   return {
     readPolicy,
     changePolicy,
+    changePolicyDuringSave,
     changeStatus,
     open,
     holdSaving,

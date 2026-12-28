@@ -4,6 +4,7 @@ import {
   canSwitchTunnel,
   policyCondition,
   policyProblem,
+  sameRule,
   splitDnsNeedsAttention,
   withoutRule,
   withRule,
@@ -113,14 +114,22 @@ describe('Rule changes', () => {
     const stored = { ...rule, wifiNames: [binaryName] };
     // The name that reads "ff00fe" is a different network.
     const typed = { ...rule, wifiNames: ['666630306665'] };
-    expect(withoutRule({ ...policy, rules: [stored] }, stored)?.rules).toEqual([]);
-    expect(withoutRule({ ...policy, rules: [typed] }, stored)).toBeUndefined();
+    expect(sameRule(stored, { ...stored })).toBe(true);
+    expect(sameRule(stored, typed)).toBe(false);
+  });
+
+  it('should know a rule again that the daemon has cleaned up', () => {
+    const twice = { ...rule, cidrs: [...rule.cidrs, ...rule.cidrs] };
+    expect(sameRule(twice, rule)).toBe(true);
+    expect(sameRule(edited, rule)).toBe(false);
+    expect(sameRule(undefined, rule)).toBe(false);
   });
 
   it('should delete only the rule that the user was asked about', () => {
-    expect(withoutRule(policy, rule)?.rules).toEqual([other]);
-    expect(withoutRule({ ...policy, rules: [edited] }, rule)).toBeUndefined();
-    expect(withoutRule({ ...policy, rules: [other] }, rule)).toBeUndefined();
+    expect(withoutRule(policy, rule.id)?.rules).toEqual([other]);
+    // It is the same one after somebody else has edited it.
+    expect(withoutRule({ ...policy, rules: [edited] }, rule.id)?.rules).toEqual([]);
+    expect(withoutRule({ ...policy, rules: [other] }, rule.id)).toBeUndefined();
   });
 });
 

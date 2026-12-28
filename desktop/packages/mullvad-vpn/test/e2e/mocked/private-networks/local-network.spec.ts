@@ -18,6 +18,7 @@ import {
   labRule,
   positions,
   PrivateNetworksHelpers,
+  tunnel,
   workshopRule,
 } from './helpers';
 
@@ -200,21 +201,32 @@ test.describe('Local network sharing', () => {
     await expect(dialog().getByRole('button', { name: 'Delete' })).toBeVisible();
   });
 
-  test('Should not delete a rule that changed while asking', async () => {
+  test('Should delete a rule that was changed while asking', async () => {
     await openList();
     await rules().nth(1).getByRole('button', { name: 'Delete' }).click();
-    const buttons = dialog().getByRole('button');
-    await expect(buttons).toHaveCount(2);
     await helpers.changePolicy({
       rules: [homeRule, { ...workshopRule, cidrs: ['10.21.0.0/24'] }, labRule],
     });
-    const before = await positions(buttons);
+    await helpers.changePolicyDuringSave({ tunnels: [tunnel] });
     await dialog().getByRole('button', { name: 'Delete' }).click();
-    await expect(dialog()).toContainText('This list changed. Review and save again.');
-    expect(await positions(buttons)).toEqual(before);
-    await page.keyboard.press('Escape');
-    await expect(rules()).toHaveCount(3);
-    await expect(rules().nth(1)).toContainText('10.21.0.0/24');
+    await expect(dialog()).toBeHidden();
+    await expect(rules()).toHaveCount(2);
+    // What somebody else changed is still there.
+    const { rules: stored, tunnels } = await helpers.readPolicy();
+    expect(stored).toEqual([homeRule, labRule]);
+    expect(tunnels).toEqual([tunnel]);
+  });
+
+  test('Should use a switch in the newest settings', async () => {
+    await openList();
+    await helpers.changePolicyDuringSave({ rules: [homeRule] });
+    await toggle('Excluded apps skip local rules').click();
+    await expect(toggle('Excluded apps skip local rules')).not.toBeChecked();
+    await expect(rules()).toHaveCount(1);
+    expect(await helpers.readPolicy()).toMatchObject({
+      skipLocalRulesForExcludedApps: false,
+      rules: [homeRule],
+    });
   });
 
   test('Should refuse wrong values and say what to use instead', async () => {
@@ -326,15 +338,42 @@ test.describe('Local network sharing', () => {
     expect((await helpers.readPolicy()).rules[0].name).toBe('Home');
   });
 
-  test('Should report a rule that changed while it was edited', async () => {
+  test('Should save a rule when others were changed while it was edited', async () => {
+    await openList();
+    await rules().first().getByRole('button', { name: 'Edit' }).click();
+    await field('Name').fill('Den');
+    await helpers.changePolicy({ rules: [homeRule, { ...workshopRule, enabled: false }] });
+    await helpers.changePolicyDuringSave({ enabled: true });
+    await button('Save rule').click();
+    await util.expectRoute(RoutePath.localNetworkSharing);
+    expect(await helpers.readPolicy()).toMatchObject({
+      enabled: true,
+      rules: [
+        { ...homeRule, name: 'Den' },
+        { ...workshopRule, enabled: false },
+      ],
+    });
+  });
+
+  test('Should ask before replacing a rule that changed while it was edited', async () => {
     await openList();
     await rules().first().getByRole('button', { name: 'Edit' }).click();
     await field('Name').fill('Den');
     await helpers.changePolicy({ rules: [{ ...homeRule, enabled: false }, workshopRule] });
     await button('Save rule').click();
-    await expect(page.getByRole('alert')).toHaveText('This list changed. Review and save again.');
+    await expect(page.getByRole('alert')).toHaveText(
+      'This was also changed somewhere else. Your changes are still here. Save replaces the other change.',
+    );
     await expect(field('Name')).toHaveValue('Den');
     expect((await helpers.readPolicy()).rules[0].name).toBe('Home');
+
+    await button('Save rule').click();
+    await util.expectRoute(RoutePath.localNetworkSharing);
+    // The whole rule is the user's now, and the rest is not touched.
+    expect((await helpers.readPolicy()).rules).toEqual([
+      { ...homeRule, name: 'Den' },
+      workshopRule,
+    ]);
   });
 
   test('Should not take changes or leave while it is saving', async () => {

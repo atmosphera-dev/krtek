@@ -46,7 +46,9 @@ export function useRuleEditor(original?: LocalRule) {
   /** Resolves to true when the editor can close. */
   const save = useCallback(async () => {
     const { draft, original } = editor.getState();
-    return policy ? savePolicy(prepareRule(policy, original, draft)) : false;
+    return policy
+      ? savePolicy(policy, (policy) => prepareRule(policy, original, draft), editor.rebase)
+      : false;
   }, [policy, editor, savePolicy]);
 
   const suggestion = problem === 'invalid-rule' ? suggestedRuleRange(draft) : undefined;

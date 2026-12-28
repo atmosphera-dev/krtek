@@ -7,6 +7,7 @@ import {
   subtractCidrs,
 } from '../../../../shared/private-networks/cidr';
 import { ImportPreview, LocalNetworkAccess } from '../../../../shared/private-networks/types';
+import { sameValue } from './same-value';
 
 export type RangeProblem = 'range-invalid' | 'default-route' | 'range-duplicate' | 'range-is-local';
 
@@ -85,6 +86,12 @@ function parseNetworks(ranges: string[]): Cidr[] {
     const parsed = parseNetwork(range);
     return parsed.type === 'cidr' ? [parsed.cidr] : [];
   });
+}
+
+/** Whether these are the same ranges in the same order, however they are spelled. */
+export function sameRanges(a: string[], b: string[]): boolean {
+  const canonical = (ranges: string[]) => ranges.map((range) => canonicalRange(range) ?? range);
+  return sameValue(canonical(a), canonical(b));
 }
 
 // The same range can be spelled in different ways in IPv6.
