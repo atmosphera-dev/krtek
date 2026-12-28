@@ -1,40 +1,72 @@
 # Functions that the program doesn't use yet, each with the reason: <file>:<function>  # <reason>
-core/account-state.cpp:sourceText                      # for the client of the service, which comes next
-service/account-conversions.cpp:accountDataError       # for the client of the service, which comes next
-service/account-conversions.cpp:deletionError          # for the client of the service, which comes next
-service/account-conversions.cpp:deviceEventFor         # for the client of the service, which comes next
-service/account-conversions.cpp:loginError             # for the client of the service, which comes next
-service/account-conversions.cpp:readDeviceEvent        # for the client of the service, which comes next
-service/account-conversions.cpp:readDevices            # for the client of the service, which comes next
-service/account-conversions.cpp:readExpiry             # for the client of the service, which comes next
-service/account-conversions.cpp:readVoucher            # for the client of the service, which comes next
-service/account-conversions.cpp:voucherError           # for the client of the service, which comes next
-service/network-conversions.cpp:deleteTunnelError      # for the client of the service, which comes next
-service/network-conversions.cpp:importError            # for the client of the service, which comes next
-service/network-conversions.cpp:readDnsAnswers         # for the client of the service, which comes next
-service/network-conversions.cpp:readImportResult       # for the client of the service, which comes next
-service/network-conversions.cpp:readLocalStatus        # for the client of the service, which comes next
-service/network-conversions.cpp:readTunnelStatus       # for the client of the service, which comes next
-service/network-conversions.cpp:supportFromRefusal     # for the client of the service, which comes next
-service/network-conversions.cpp:toolError              # for the client of the service, which comes next
-service/network-conversions.cpp:writeConfirmation      # for the client of the service, which comes next
-service/network-conversions.cpp:writeImportText        # for the client of the service, which comes next
-service/network-conversions.cpp:writeManualImport      # for the client of the service, which comes next
-service/policy-store.cpp:remember                      # for the client of the service, which comes next
-service/policy-store.cpp:update                        # for the client of the service, which comes next
-service/relay-conversions.cpp:readPartitions           # for the client of the service, which comes next
-service/relay-conversions.cpp:readRelayList            # for the client of the service, which comes next
-service/relay-conversions.cpp:writeCustomList          # for the client of the service, which comes next
-service/relay-conversions.cpp:writeNewCustomList       # for the client of the service, which comes next
-service/relay-conversions.cpp:writeQuery               # for the client of the service, which comes next
-service/settings-conversions.cpp:nameError             # for the client of the service, which comes next
-service/settings-conversions.cpp:readMigrations        # for the client of the service, which comes next
-service/settings-conversions.cpp:readSettings          # for the client of the service, which comes next
-service/settings-conversions.cpp:writeAccessMethod     # for the client of the service, which comes next
-service/settings-conversions.cpp:writeDnsOptions       # for the client of the service, which comes next
-service/settings-conversions.cpp:writeNewAccessMethod  # for the client of the service, which comes next
-service/settings-conversions.cpp:writeRelayChoice      # for the client of the service, which comes next
-service/status-message.cpp:decodeStatusMessage         # for the client of the service, which comes next
-service/tunnel-conversions.cpp:readTunnelState         # for the client of the service, which comes next
-service/version-conversions.cpp:readUpgradeEvent       # for the client of the service, which comes next
-service/version-conversions.cpp:readVersionInfo        # for the client of the service, which comes next
+service/account-conversions.cpp:deviceEventFor               # for the client of the service, which comes next
+service/daemon-client-account.cpp:clearAccountHistory        # for the account pages
+service/daemon-client-account.cpp:createAccount              # for the account pages
+service/daemon-client-account.cpp:deleteAccount              # for the account pages
+service/daemon-client-account.cpp:getAccountHistory          # for the account pages
+service/daemon-client-account.cpp:getDevice                  # for the account pages
+service/daemon-client-account.cpp:getExpiry                  # for the account pages
+service/daemon-client-account.cpp:getTunnelState             # for the account pages
+service/daemon-client-account.cpp:getWwwAuthToken            # for the account pages
+service/daemon-client-account.cpp:listDevices                # for the account pages
+service/daemon-client-account.cpp:login                      # for the account pages
+service/daemon-client-account.cpp:logout                     # for the account pages
+service/daemon-client-account.cpp:submitVoucher              # for the account pages
+service/daemon-client-account.cpp:updateDevice               # for the account pages
+service/daemon-client-account.cpp:connectTunnel              # for the main page
+service/daemon-client-account.cpp:disconnectTunnel           # for the main page
+service/daemon-client-account.cpp:reconnectTunnel            # for the main page
+service/daemon-client-networks.cpp:cancelImport              # for the pages of the private networks
+service/daemon-client-networks.cpp:confirmImport             # for the pages of the private networks
+service/daemon-client-networks.cpp:deleteTunnel              # for the pages of the private networks
+service/daemon-client-networks.cpp:getLocalStatus            # for the pages of the private networks
+service/daemon-client-networks.cpp:getTunnelStatus           # for the pages of the private networks
+service/daemon-client-networks.cpp:inspectPingRoute          # for the pages of the private networks
+service/daemon-client-networks.cpp:previewImport             # for the pages of the private networks
+service/daemon-client-networks.cpp:previewManualImport       # for the pages of the private networks
+service/daemon-client-networks.cpp:probeSupport              # for the pages of the private networks
+service/daemon-client-networks.cpp:runDnsCheck               # for the pages of the private networks
+service/daemon-client.h:era                                  # for the pages of the private networks
+service/daemon-client-settings.cpp:abortUpgrade              # only on macOS and Windows
+service/daemon-client-settings.cpp:addSplitTunnelApp         # only on macOS and Windows
+service/daemon-client-settings.cpp:checkVolumes              # only on macOS and Windows
+service/daemon-client-settings.cpp:getUpgradeCacheFolder     # only on macOS and Windows
+service/daemon-client-settings.cpp:needsFullDiskPermissions  # only on macOS and Windows
+service/daemon-client-settings.cpp:prepareRestart            # only on macOS and Windows
+service/daemon-client-settings.cpp:removeSplitTunnelApp      # only on macOS and Windows
+service/daemon-client-settings.cpp:setSplitTunnel            # only on macOS and Windows
+service/daemon-client-settings.cpp:startUpgrade              # only on macOS and Windows
+service/daemon-client-settings.cpp:addAccessMethod           # for the pages about API access
+service/daemon-client-settings.cpp:getCurrentAccessMethod    # for the pages about API access
+service/daemon-client-settings.cpp:removeAccessMethod        # for the pages about API access
+service/daemon-client-settings.cpp:testAccessMethod          # for the pages about API access
+service/daemon-client-settings.cpp:testProxy                 # for the pages about API access
+service/daemon-client-settings.cpp:updateAccessMethod        # for the pages about API access
+service/daemon-client-settings.cpp:useAccessMethod           # for the pages about API access
+service/daemon-client-settings.cpp:applyJsonSettings         # for the settings pages
+service/daemon-client-settings.cpp:clearRelayOverrides       # for the settings pages
+service/daemon-client-settings.cpp:getCurrentVersion         # for the settings pages
+service/daemon-client-settings.cpp:getMigrations             # for the settings pages
+service/daemon-client-settings.cpp:getRelayList              # for the settings pages
+service/daemon-client-settings.cpp:getSettings               # for the settings pages
+service/daemon-client-settings.cpp:getShadowsocksCiphers     # for the settings pages
+service/daemon-client-settings.cpp:getVersionInfo            # for the settings pages
+service/daemon-client-settings.cpp:isPerformingPostUpgrade   # for the settings pages
+service/daemon-client-settings.cpp:isSplitTunnelSupported    # for the settings pages
+service/daemon-client-settings.cpp:setAllowLan               # for the settings pages
+service/daemon-client-settings.cpp:setAutoConnect            # for the settings pages
+service/daemon-client-settings.cpp:setDaita                  # for the settings pages
+service/daemon-client-settings.cpp:setDnsOptions             # for the settings pages
+service/daemon-client-settings.cpp:setEnableIpv6             # for the settings pages
+service/daemon-client-settings.cpp:setLockdownMode           # for the settings pages
+service/daemon-client-settings.cpp:setObfuscation            # for the settings pages
+service/daemon-client-settings.cpp:setQuantumResistant       # for the settings pages
+service/daemon-client-settings.cpp:setRelayChoice            # for the settings pages
+service/daemon-client-settings.cpp:setShowBetaReleases       # for the settings pages
+service/daemon-client-settings.cpp:clearMigrations           # nothing shows them yet, as in the old app
+service/daemon-client-settings.cpp:createCustomList          # for the page with the servers
+service/daemon-client-settings.cpp:deleteCustomList          # for the page with the servers
+service/daemon-client-settings.cpp:partitionRelays           # for the page with the servers
+service/daemon-client-settings.cpp:setEnableRecents          # for the page with the servers
+service/daemon-client-settings.cpp:updateCustomList          # for the page with the servers
+service/daemon-client.cpp:open                               # for the window, which comes next

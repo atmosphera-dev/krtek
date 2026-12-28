@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Every file tests/<library>/tst_<name> is a test, named <library>-<name>.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Test QuickTest)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Network Test QuickTest)
 find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+
+# Ends a test that hangs. It says nothing about how fast a test has to be.
+set(longest_test 60)
+if(KRTEK_SANITIZE)
+    set(longest_test 300)
+endif()
 
 # Each test has a home, a runtime folder and a session bus of its own, and draws in memory.
 function(krtek_add_test name)
     add_test(NAME ${name} COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/test-env" ${ARGN})
-    set_tests_properties(${name} PROPERTIES TIMEOUT 60
+    set_tests_properties(${name} PROPERTIES TIMEOUT ${longest_test}
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 endfunction()
 
@@ -21,8 +27,15 @@ function(krtek_add_cpp_tests folder)
     endforeach()
 endfunction()
 
+# What tests of several parts use.
+add_library(krtek-test-support STATIC support/fake-service.cpp support/fake-service.h)
+target_include_directories(krtek-test-support INTERFACE support)
+target_compile_definitions(krtek-test-support
+    PRIVATE "FAKE_SERVICE=\"${CMAKE_CURRENT_SOURCE_DIR}/fake-service/fake-service\"")
+target_link_libraries(krtek-test-support PUBLIC Qt6::Network PRIVATE krtek-options)
+
 krtek_add_cpp_tests(core krtek-core)
-krtek_add_cpp_tests(service krtek-service krtek-rpc)
+krtek_add_cpp_tests(service krtek-service krtek-rpc krtek-test-support)
 # Messages that the tests of the service and of Android read too.
 target_compile_definitions(service-network-conversions
     PRIVATE "SHARED_TESTDATA=\"${KRTEK_REPOSITORY}/mullvad-management-interface/testdata\"")
