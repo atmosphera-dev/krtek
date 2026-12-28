@@ -1,2 +1,5 @@
 # Texts that are not in messages.pot yet and wait for the user's approval. One per line, with a tab
 # between context, text and plural. The context can be empty.
+	Cut
+	Paste
+	Select All

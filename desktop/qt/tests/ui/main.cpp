@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "catalog.h"
+#include "field-rows.h"
 #include "fonts.h"
 #include "tr.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QtQuickTest>
@@ -19,6 +22,26 @@ private:
     krtek::Catalog m_catalog;
 };
 
+// What tests of the controls need from C++, as `helper`.
+class Helper : public QObject {
+    Q_OBJECT
+
+public:
+    Q_INVOKABLE void copy(const QString &text) { QGuiApplication::clipboard()->setText(text); }
+    // A list of ranges in which "bad" is a problem.
+    Q_INVOKABLE krtek::FieldRows *ranges(const QStringList &texts) {
+        auto *rows = new krtek::FieldRows;
+        rows->setSplit(krtek::splitRanges);
+        rows->setDescribe([](const QString &text) {
+            return krtek::FieldNote{text == u"bad" ? QStringLiteral("Not a range") : QString(),
+                                    text.startsWith(u"10.") ? QStringLiteral("A private range")
+                                                            : QString()};
+        });
+        rows->setTexts(texts);
+        return rows;
+    }
+};
+
 class Setup : public QObject {
     Q_OBJECT
 
@@ -28,10 +51,12 @@ public slots:
         engine->singletonInstance<krtek::ui::Tr *>("Krtek.Ui", "Tr")
             ->setCatalog(&m_languages.catalog());
         engine->rootContext()->setContextProperty(QStringLiteral("languages"), &m_languages);
+        engine->rootContext()->setContextProperty(QStringLiteral("helper"), &m_helper);
     }
 
 private:
     Languages m_languages;
+    Helper m_helper;
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(ui, Setup)

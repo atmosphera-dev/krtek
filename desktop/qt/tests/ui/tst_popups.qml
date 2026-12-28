@@ -20,7 +20,7 @@ ControlCase {
     Component {
         id: dropdowns
 
-        Item {
+        Flickable {
             property alias dropdown: dropdown
             property alias other: other
             width: 300
@@ -175,8 +175,7 @@ ControlCase {
         keyClick(Qt.Key_Escape);
         tryVerify(() => !card.visible);
         // In a part of the page that is too low for it, it scrolls.
-        dropdown.parent.height = 200;
-        dropdown.parent.clip = true;
+        dropdown.parent.parent.height = 200;
         dropdown.y = 20;
         keyClick(Qt.Key_Down);
         verify(card.height < natural);

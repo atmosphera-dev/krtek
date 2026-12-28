@@ -6,7 +6,7 @@
 
 namespace krtek::ui {
 
-// The part of the window that an item can be seen in, in the coordinates of the window.
+// The part of the window that an item can be seen in when it scrolls, in the coordinates of the window.
 QRectF visibleArea(const QQuickItem &item);
 
 // Where the menu of an item opens: under it, unless it only fits above.

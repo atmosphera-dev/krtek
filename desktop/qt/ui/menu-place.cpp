@@ -10,7 +10,7 @@ namespace krtek::ui {
 QRectF visibleArea(const QQuickItem &item) {
     QRectF area(QPointF(), item.window() ? QSizeF(item.window()->size()) : QSizeF());
     for (const auto *parent = item.parentItem(); parent; parent = parent->parentItem()) {
-        if (parent->clip())
+        if (parent->inherits("QQuickFlickable"))
             area &= parent->mapRectToScene(parent->boundingRect());
     }
     return area;

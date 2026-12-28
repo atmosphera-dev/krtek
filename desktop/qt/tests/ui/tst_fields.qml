@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import QtTest
+import Krtek.Ui
+
+ControlCase {
+    id: test
+
+    name: "Fields"
+
+    readonly property string longText: "a.very.long.domain.name.that.does.not.fit.into.the.field.example.org"
+
+    Component { id: outlined; OutlinedField { width: 300; label: "Domain" } }
+    Component { id: filled; FilledField { width: 300; label: "Name" } }
+    Component { id: small; SmallField { label: "Port" } }
+    Component { id: search; SearchField { width: 300; label: "Search"; clearText: "Clear" } }
+    Component { id: account; AccountField { width: 300; label: "Account number"; onEdited: text => value = text } }
+    Component { id: code; CodeField { width: 300; label: "Voucher"; onEdited: text => value = text } }
+    Component { id: statusLine; StatusLine { width: 300 } }
+    Component {
+        id: repeated
+
+        RepeatedFields {
+            width: 300
+            label: "Range"
+            addText: "Add range"
+
+            function removeText(position: int): string {
+                return "Remove range " + position;
+            }
+        }
+    }
+
+    function inputOf(field) {
+        return shownParts(field, "FieldInput")[0] ?? shownParts(field, "GroupedInput")[0] ?? field;
+    }
+
+    function type(text) {
+        for (const letter of text)
+            keyClick(letter);
+    }
+
+    function test_aFieldOnlyAsks_data() {
+        return [
+            { tag: "outlined", component: outlined },
+            { tag: "filled", component: filled },
+            { tag: "small", component: small }
+        ];
+    }
+
+    function test_aFieldOnlyAsks(data) {
+        const field = make(data.component, { value: "ab" });
+        const edited = spy(field, "edited");
+        const input = inputOf(field);
+        mouseClick(input);
+        verify(input.activeFocus);
+        keyClick(Qt.Key_End);
+        keyClick("c");
+        compare(edited.signalArguments[0][0], "abc");
+        compare(input.text, "ab", "nobody has taken it");
+        field.edited.connect(text => field.value = text);
+        type("cd");
+        compare(input.text, "abcd");
+        keyClick(Qt.Key_Home);
+        keyClick("x");
+        compare(input.text, "xabcd");
+        compare(input.cursorPosition, 1);
+        field.value = "";
+        compare(input.text, "");
+    }
+
+    function test_nothingMovesWithTheContent() {
+        const field = make(filled);
+        const input = inputOf(field);
+        compare(field.height, 56);
+        for (const change of [{ value: "Home" }, { problemText: "This name is taken" }, { value: "" }, { problemText: longText }]) {
+            Object.assign(field, change);
+            compare(field.implicitHeight, 56);
+        }
+        const other = make(outlined, { removeText: "Remove", hint: "One line" });
+        const button = parts(other, "IconButton")[0];
+        const [height, place] = [other.implicitHeight, middle(button)];
+        other.problemText = "Also one line";
+        other.removable = false;
+        compare(other.implicitHeight, height);
+        compare(middle(button), place);
+        verify(button.visible && !button.enabled);
+        verifySameLine([button, inputOf(other)]);
+    }
+
+    function test_theLabelIsInTheMiddleOfTheEdge() {
+        const field = make(outlined, { label: longText });
+        const label = parts(field, "LineText").find(text => text.text === longText);
+        const box = inputOf(field).parent;
+        fuzzyCompare(middle(label).y, box.mapToItem(test, 0, 0).y, 0.01);
+        verify(label.truncated);
+        verifyInside(label, field);
+    }
+
+    function test_namesAndProblemsAreReadOut() {
+        const input = inputOf(make(outlined, { hint: "Such as home.arpa" }));
+        compare(input.Accessible.name, "Domain");
+        compare(input.Accessible.description, "Such as home.arpa");
+        input.problemText = "Not a domain";
+        compare(input.Accessible.description, "Not a domain");
+        const secret = inputOf(make(filled, { label: "Private key", secret: true, value: "abc" }));
+        compare(secret.displayText, "\u2022\u2022\u2022");
+        compare(secret.Accessible.description, "Private key");
+    }
+
+    function test_aLongTextIsShortenedWhileNobodyTypes() {
+        const field = make(outlined, { value: longText });
+        const input = inputOf(field);
+        const rest = shownParts(input, "LineText")[0];
+        compare(rest.text, longText);
+        verify(rest.truncated);
+        input.forceActiveFocus();
+        verify(!rest.visible);
+        verify(Qt.colorEqual(input.color, Theme.ink));
+    }
+
+    function test_enterIsForThePage() {
+        const field = make(outlined, { value: "x" });
+        const accepted = spy(field, "accepted");
+        field.focusInput();
+        keyClick(Qt.Key_Return);
+        compare(accepted.count, 1);
+    }
+
+    function test_theSearchWaitsForAPause() {
+        const field = make(search);
+        const searched = spy(field, "searched");
+        field.forceActiveFocus();
+        type("got");
+        compare(searched.count, 0);
+        tryCompare(searched, "count", 1);
+        compare(searched.signalArguments[0][0], "got");
+        const clear = shownParts(field, "IconButton")[0];
+        mouseClick(clear);
+        compare(searched.count, 2);
+        compare(searched.signalArguments[1][0], "");
+        verify(field.activeFocus && !clear.visible);
+        compare(field.text, "");
+        verifySameLine([field, ...parts(field, "Icon"), clear]);
+    }
+
+    function test_theAccountNumberIsGrouped() {
+        const field = make(account);
+        const input = inputOf(field);
+        const edited = spy(field, "edited");
+        field.focusInput();
+        type("12345x");
+        compare([input.text, field.value, input.cursorPosition], ["1234 5", "12345", 6]);
+        keyClick(Qt.Key_Backspace);
+        compare([input.text, input.cursorPosition], ["1234", 4]);
+        type("5678");
+        // Behind the space, Backspace takes the digit in front of it.
+        input.cursorPosition = 5;
+        keyClick(Qt.Key_Backspace);
+        compare([input.text, field.value, input.cursorPosition], ["1235 678", "1235678", 3]);
+        input.cursorPosition = 4;
+        keyClick(Qt.Key_Delete);
+        compare([input.text, input.cursorPosition], ["1235 78", 5]);
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        keyClick(Qt.Key_Backspace);
+        compare([input.text, field.value], ["", ""]);
+        helper.copy(" 1111-2222 3333.4444 ");
+        keyClick(Qt.Key_V, Qt.ControlModifier);
+        compare([input.text, field.value], ["1111 2222 3333 4444", "1111222233334444"]);
+        const count = edited.count;
+        field.value = "99999";
+        compare([input.text, edited.count], ["9999 9", count]);
+    }
+
+    function test_theAccountNumberCanBeHidden() {
+        const field = make(account, { value: "12345" });
+        const asked = spy(field, "hideRequested");
+        const button = parts(field, "IconButton")[0];
+        compare(button.Accessible.name, "Hide account number");
+        mouseClick(button);
+        compare(asked.signalArguments[0][0], true);
+        const box = [field.height, middle(button)];
+        field.numberHidden = true;
+        compare(button.Accessible.name, "Show account number");
+        compare(inputOf(field).displayText, "\u2022".repeat(6));
+        compare([field.height, middle(button)], box);
+        verifySameLine([button, inputOf(field)]);
+    }
+
+    function test_aCodeHasCapitalsAndAnEnd() {
+        const field = make(code);
+        field.forceActiveFocus();
+        type("abcd");
+        compare([field.text, field.value], ["ABCD-", "ABCD"]);
+        keyClick(Qt.Key_Backspace);
+        compare(field.text, "ABC");
+        type("defghijklmnopqrs");
+        compare([field.text, field.value], ["ABCD-EFGH-IJKL-MNOP", "ABCDEFGHIJKLMNOP"]);
+    }
+
+    function test_theFocusFollowsRowsThatComeAndGo() {
+        const list = make(repeated, { rows: helper.ranges(["10.0.0.0/8", "b", "c"]) });
+        const fields = () => parts(list, "OutlinedField");
+        const add = parts(list, "TextAction")[0];
+        const last = inputOf(fields()[2]);
+        mouseClick(add);
+        compare(fields().length, 4);
+        verify(inputOf(fields()[3]).activeFocus, "the new field");
+        verify(!add.enabled, "there is an empty one");
+        const remove = index => parts(fields()[index], "IconButton")[0];
+        compare(remove(1).Accessible.name, "Remove range 2");
+        remove(1).forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        compare(fields().length, 3);
+        verify(last.activeFocus, "the one that takes its place, and still the same field");
+        compare(remove(1).Accessible.name, "Remove range 2");
+        mouseClick(remove(2));
+        verify(last.activeFocus);
+        mouseClick(remove(1));
+        verify(inputOf(fields()[0]).activeFocus);
+        mouseClick(remove(0));
+        compare(fields().length, 1);
+        compare(inputOf(fields()[0]).text, "");
+        verify(!remove(0).enabled);
+        compare(list.rows.canAdd, false);
+    }
+
+    function test_rowsSayWhatIsWrong() {
+        const list = make(repeated, { rows: helper.ranges(["10.0.0.0/8"]) });
+        const add = parts(list, "TextAction")[0];
+        const field = parts(list, "OutlinedField")[0];
+        compare(field.hint, "A private range");
+        verify(add.enabled);
+        field.focusInput();
+        keyClick(Qt.Key_A, Qt.ControlModifier);
+        type("bad");
+        compare([field.value, field.problemText], ["bad", "Not a range"]);
+        verify(!add.enabled);
+    }
+
+    function test_aPastedListGetsAFieldForEach_data() {
+        return [
+            { tag: "keyboard", paste: () => keyClick(Qt.Key_V, Qt.ControlModifier) },
+            { tag: "menu", paste: () => test.pasteWithTheMenu() }
+        ];
+    }
+
+    function pasteWithTheMenu() {
+        const input = findFocused();
+        mouseClick(input, 20, 20, Qt.RightButton);
+        const menu = findMenu(input);
+        tryVerify(() => menu.opened);
+        const options = parts(menu.contentItem, "MenuOption");
+        compare(options.map(option => option.text), ["Cut", "Copy", "Paste", "Select All"]);
+        mouseClick(options[2]);
+        tryVerify(() => !menu.visible);
+    }
+
+    function findFocused() {
+        return test.Window.activeFocusItem;
+    }
+
+    function findMenu(input) {
+        return Array.from(input.data).find(child => child.toString().startsWith("Menu_"));
+    }
+
+    function test_aPastedListGetsAFieldForEach(data) {
+        const list = make(repeated, { rows: helper.ranges(["1"]) });
+        parts(list, "OutlinedField")[0].focusInput();
+        helper.copy("0.0.0.0/8\r\n192.168.1.0/24, 172.16.0.0/12\n");
+        keyClick(Qt.Key_End);
+        data.paste();
+        tryCompare(parts(list, "OutlinedField"), "length", 3);
+        const fields = parts(list, "OutlinedField");
+        compare(fields.map(field => field.value), ["10.0.0.0/8", "192.168.1.0/24", "172.16.0.0/12"]);
+        verify(inputOf(fields[2]).activeFocus);
+    }
+
+    function test_theMenuOfAFieldCutsAndCopies() {
+        const field = make(filled, { value: "abc" });
+        field.edited.connect(text => field.value = text);
+        const input = inputOf(field);
+        const choose = position => {
+            mouseClick(input, 20, 30, Qt.RightButton);
+            const menu = findMenu(input);
+            tryVerify(() => menu.opened);
+            mouseClick(parts(menu.contentItem, "MenuOption")[position]);
+            tryVerify(() => !menu.visible);
+            verify(input.activeFocus);
+        };
+        choose(3);
+        compare(input.selectedText, "abc");
+        choose(0);
+        compare(field.value, "");
+        choose(2);
+        compare(field.value, "abc");
+    }
+
+    function test_theStatusHasAHeightOfItsOwn() {
+        const line = make(statusLine);
+        compare(line.implicitHeight, 20);
+        line.text = "Checking";
+        line.busy = true;
+        compare(line.implicitHeight, 20);
+        waitForRendering(line);
+        verifySameLine([parts(line, "Spinner")[0], parts(line, "Note")[0]]);
+        line.failed = true;
+        compare(line.Accessible.role, Accessible.AlertMessage);
+    }
+}

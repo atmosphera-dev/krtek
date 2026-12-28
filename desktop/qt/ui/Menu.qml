@@ -12,6 +12,8 @@ MenuCard {
 
     default property alias options: column.data
     property MenuOption chosen: null
+    // Instead of to the left of the middle of the button.
+    property bool toTheRight: false
 
     // Under the button. With the keyboard its first entry gets the focus.
     function openFor(button: Item, byKeyboard: bool) {
@@ -26,7 +28,7 @@ MenuCard {
     }
 
     gap: 4
-    x: parent ? parent.width / 2 - width : 0
+    x: parent && !toTheRight ? parent.width / 2 - width : 0
     width: Math.min(implicitWidth, T.Overlay.overlay ? T.Overlay.overlay.width * 0.65 : implicitWidth)
     margins: 8
     horizontalPadding: 1
