@@ -189,11 +189,7 @@ impl SettingsPersister {
         self.try_home_retirement(vault).await;
         let mut pending = self.pending_retirements().await?;
         pending.push(id);
-        if let Err(error) = self.save_retirements(&pending).await {
-            // It may have used the room of the copy.
-            self.complete_later(false);
-            return Err(error.into());
-        }
+        self.save_retirements(&pending).await?;
         // First, so that it is also gone if this is interrupted. The journal
         // is only about secrets and may outlive a newer damaged file.
         self.forget_damaged().await;
@@ -207,7 +203,7 @@ impl SettingsPersister {
 
     /// What fails here stays in the journal. The tunnel counts as deleted once
     /// its settings are gone.
-    async fn try_home_retirement(&self, vault: &dyn Vault) {
+    async fn try_home_retirement(&mut self, vault: &dyn Vault) {
         if let Err(error) = self.finish_home_retirement(vault).await {
             log::warn!(
                 "{}",
@@ -233,8 +229,10 @@ impl SettingsPersister {
         }
     }
 
-    async fn save_retirements(&self, pending: &[Uuid]) -> Result<(), Error> {
+    async fn save_retirements(&mut self, pending: &[Uuid]) -> Result<(), Error> {
         let path = self.home_retirement_path();
+        // It may use the room of the copy, also if it fails.
+        self.complete_later(false);
         if pending.is_empty() {
             return tokio::fs::remove_file(&path)
                 .await
@@ -252,7 +250,7 @@ impl SettingsPersister {
     }
 
     pub(crate) async fn finish_home_retirement(
-        &self,
+        &mut self,
         vault: &dyn Vault,
     ) -> Result<(), DeleteError> {
         let pending = self.pending_retirements().await?;
@@ -298,12 +296,14 @@ impl SettingsPersister {
         }
         // The deletion may have been interrupted while the settings file was
         // damaged. That one still has the tunnel then.
-        let damaged = tokio::fs::read(super::storage::damaged_path(&self.path)).await;
-        if damaged.is_ok_and(|bytes| {
-            let mut deleted = pending.iter().filter(|id| !installed.contains(id));
-            deleted.any(|id| names(&bytes, *id))
-        }) {
-            self.forget_damaged().await;
+        let damaged = match tokio::fs::read(super::storage::damaged_path(&self.path)).await {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
+            Err(_) => return Err(Unavailable.into()),
+        };
+        let mut deleted = pending.iter().filter(|id| !installed.contains(id));
+        if deleted.any(|id| names(&damaged, *id)) && !self.forget_damaged().await {
+            return Err(Unavailable.into());
         }
         let mut failed = false;
         let mut left = pending.clone();
@@ -1056,6 +1056,12 @@ mod tests {
         assert!(settings.finish_home_retirement(&vault).await.is_err());
         assert!(vault.read(installed).is_ok());
         std::fs::remove_dir(&copy).unwrap();
+        // Neither may a damaged file that can't be read.
+        let damaged = crate::settings::storage::damaged_path(&settings.path);
+        std::fs::create_dir(&damaged).unwrap();
+        assert!(settings.finish_home_retirement(&vault).await.is_err());
+        assert!(vault.read(installed).is_ok());
+        std::fs::remove_dir(&damaged).unwrap();
         // The next start replaces the copy.
         SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
         assert!(vault.read(installed).is_err());

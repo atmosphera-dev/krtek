@@ -407,9 +407,9 @@ impl SettingsPersister {
     }
 
     /// The user has logged out or deleted something. Nothing of it may stay in a damaged settings
-    /// file that was kept.
-    pub(crate) async fn forget_damaged(&self) {
-        storage::forget_damaged(&self.path).await;
+    /// file that was kept. Tells whether nothing of it can come back.
+    pub(crate) async fn forget_damaged(&self) -> bool {
+        storage::forget_damaged(&self.path).await
     }
 
     /// Save content to disk at `path`.
