@@ -8,7 +8,7 @@ use super::{
     SETTINGS_FILE,
     storage::{self, COMPLETE_INTERVAL, Completing},
 };
-use mullvad_fs::full_disk::Access;
+use mullvad_fs::full_disk::{self, Access};
 use std::{
     io,
     path::{Path, PathBuf},
@@ -69,13 +69,26 @@ impl SmallFile {
         result.map(drop)
     }
 
+    /// Delete the file. This needs no room.
+    pub(crate) async fn delete(&mut self) -> io::Result<()> {
+        self.release();
+        let path = self.path.clone();
+        blocking(move || full_disk::remove(&path).map(drop)).await
+    }
+
     /// Delete the file, or at least what is in it. This needs no room.
     pub(crate) async fn erase(&mut self) -> io::Result<()> {
         self.release();
         let path = self.path.clone();
         blocking(move || {
-            storage::remove_unfinished(&path);
-            storage::remove_or_empty(&path).map(drop)
+            let unfinished = full_disk::temporary_path(&path);
+            let result = storage::remove_or_empty(&unfinished);
+            storage::remove_or_empty(&path)?;
+            // Whoever wants it to be gone has to know if there still is one.
+            if unfinished.is_file() {
+                result?;
+            }
+            Ok(())
         })
         .await
     }
@@ -118,6 +131,7 @@ async fn blocking(operation: impl FnOnce() -> io::Result<()> + Send + 'static) -
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::settings::SettingsPersister;
     use std::{fs, sync::Mutex, time::Duration};
 

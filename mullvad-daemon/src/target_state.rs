@@ -179,7 +179,7 @@ impl PersistentTargetState {
     async fn save_without_room(&mut self) {
         let result = match self.state {
             TargetState::Secured => self.file.leave_empty().await,
-            TargetState::Unsecured => self.file.erase().await,
+            TargetState::Unsecured => self.file.delete().await,
         };
         if let Err(error) = result {
             log::error!(
