@@ -1195,7 +1195,7 @@ fn a_failed_routing_hook_blocks_and_does_not_stop_a_removal() {
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn the_own_table_blocks_while_mullvads_interface_is_missing() {
-    const MULLVAD: &str = "wg0-mullvad";
+    const MULLVAD: &str = "krtek-mullvad";
     in_namespace(async || {
         let (paths, _routes, mut firewall) = with_mullvads_code().await;
         sh(&format!("ip tuntap add {MULLVAD} mode tun"));
@@ -1264,7 +1264,7 @@ fn a_rejected_plan_blocks_and_does_not_stop_the_next_one() {
         let mut impossible = plan(1);
         impossible.tunnel.as_mut().unwrap().interface = "krtek\0wg".to_owned();
         impossible.mullvad = MullvadState::Connected {
-            interface: "wg0-mullvad".to_owned(),
+            interface: "krtek-mullvad".to_owned(),
         };
         assert!(matches!(paths.restrict(&impossible), Err(Error::Plan(_))));
         assert!(matches!(paths.apply(impossible).await, Err(Error::Plan(_))));

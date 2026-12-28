@@ -507,8 +507,8 @@ files:
 The crates, the cargo binaries and the `MULLVAD_*` environment variables keep their upstream names.
 `build.sh` renames the binaries when it collects them.
 
-Most names in the kernel are still the same as Mullvad's: the interface `wg0-mullvad`, the routing
-table and firewall mark (`0x6d6f6c65`), and the cgroup `mullvad-exclusions`. The two therefore can't
+Most names in the kernel are still the same as Mullvad's: the routing table and
+firewall mark (`0x6d6f6c65`), and the cgroup `mullvad-exclusions`. The two therefore can't
 run at the same time, and Krtek is the one that steps back:
 
 - `krtek-daemon` exits with code 3 if `mullvad-daemon.service` is running, before it touches
