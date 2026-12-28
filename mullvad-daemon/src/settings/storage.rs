@@ -101,8 +101,15 @@ pub(super) async fn load(path: &Path) -> Loaded {
         Err(error) => error,
     };
     let copy_path = copy_path(path);
-    let copy = read_patiently(async || tokio::fs::read(&copy_path).await, &copy_path).await;
+    let mut copy = read_patiently(async || tokio::fs::read(&copy_path).await, &copy_path).await;
     let missing = is_missing(&error);
+    // A file that could not be read was moved away, and then Krtek was killed. It may be good.
+    if missing
+        && copy.is_err()
+        && let Ok(settings) = SettingsPersister::load_from_file(damaged_path(path)).await
+    {
+        copy = Ok((settings, false));
+    }
     // Without a settings file, the others tell that this is no new installation.
     let damaged = !missing
         || exists(&damaged_path(path))
@@ -232,7 +239,7 @@ pub(crate) async fn save(
             std::fs::rename(copy_path(&target), damaged_path(&target))?;
             make_private(&damaged_path(&target));
         }
-        with_room(&spare(&target, usable), || {
+        with_settings(&target, usable, || {
             replace_file(&target, &bytes, Access::Default, keep_old.as_deref())
         })?;
         if let Some(damaged) = &keep_old {
@@ -252,7 +259,7 @@ pub(super) async fn save_note(path: &Path, note: PathBuf, bytes: Vec<u8>) -> Res
     let path = path.to_owned();
     let name = note.display().to_string();
     blocking(files, move || {
-        with_room(&spare(&path, usable), || {
+        with_settings(&path, usable, || {
             replace_file(&note, &bytes, Access::Private, None)
         })
     })
@@ -269,7 +276,23 @@ pub(super) fn with_settings_room<T>(
     let path = settings_dir.join(super::SETTINGS_FILE);
     let usable =
         std::fs::read(&path).is_ok_and(|bytes| SettingsPersister::load_from_bytes(&bytes).is_ok());
-    with_room(&spare(&path, usable), operation)
+    with_settings(&path, usable, operation)
+}
+
+/// Do something that needs room. If it fails, the copy that was given up for it is made again.
+fn with_settings<T>(
+    path: &Path,
+    usable: bool,
+    operation: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
+    let result = with_room(&spare(path, usable), operation);
+    if result.is_err()
+        && usable
+        && let Ok(bytes) = std::fs::read(path)
+    {
+        complete(path, &bytes);
+    }
+    result
 }
 
 /// What can be given up for room. The copy only if the settings file is good.

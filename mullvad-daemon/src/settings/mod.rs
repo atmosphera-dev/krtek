@@ -363,7 +363,8 @@ impl SettingsPersister {
     }
 
     async fn save(&mut self) -> Result<(), Error> {
-        let complete = self.save_settings(&self.settings).await?;
+        let result = self.save_settings(&self.settings).await;
+        let complete = self.or_complete_later(result)?;
         self.saved(complete);
         Ok(())
     }
@@ -378,6 +379,14 @@ impl SettingsPersister {
     fn saved(&mut self, complete: bool) {
         self.storage.unreadable = false;
         self.complete_later(complete);
+    }
+
+    /// A save that failed may have given up the copy.
+    fn or_complete_later(&mut self, result: Result<bool, Error>) -> Result<bool, Error> {
+        if result.is_err() {
+            self.complete_later(false);
+        }
+        result
     }
 
     fn complete_later(&mut self, complete: bool) {
@@ -597,7 +606,8 @@ impl SettingsPersister {
             return Ok(false);
         }
 
-        let complete = self.save_settings(&new_settings).await?;
+        let result = self.save_settings(&new_settings).await;
+        let complete = self.or_complete_later(result)?;
         self.saved(complete);
         self.settings = new_settings;
 

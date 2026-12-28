@@ -250,6 +250,7 @@ async fn an_interrupted_repair_still_blocks_the_internet() {
     assert_eq!(dir.load().await.to_settings(), safe(saved));
     fs::remove_file(dir.file()).unwrap();
     fs::remove_file(copy_path(&dir.file())).unwrap();
+    fs::write(damaged_path(&dir.file()), "damaged").unwrap();
     let settings = dir.load().await;
     assert_eq!(settings.source(), Source::Defaults);
     assert!(settings.lockdown_mode);
@@ -475,6 +476,42 @@ async fn the_copy_is_made_again_when_that_is_possible() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     assert_eq!(fs::read(copy).unwrap(), fs::read(file).unwrap());
+}
+
+#[tokio::test]
+async fn a_save_that_fails_makes_the_copy_again() {
+    let (dir, _) = TestDir::with_settings().await;
+    let file = dir.file();
+    let mut tries = 0;
+    let result = with_settings(&file, true, || {
+        tries += 1;
+        Err::<(), _>(io::ErrorKind::StorageFull.into())
+    });
+    assert!(result.is_err());
+    // At first, and twice for each of the two that were given up.
+    assert_eq!(tries, 5);
+    assert!(reserve_path(&file).exists());
+    assert_eq!(
+        fs::read(copy_path(&file)).unwrap(),
+        fs::read(&file).unwrap()
+    );
+
+    let mut settings = dir.load().await;
+    assert!(settings.storage.completing.is_none());
+    block_writes(&file);
+    let change = |settings: &mut Settings| settings.allow_lan = true;
+    assert!(settings.update(change).await.is_err());
+    assert!(settings.storage.completing.is_some());
+}
+
+#[tokio::test]
+async fn a_good_file_that_was_moved_away_is_used_if_there_is_nothing_else() {
+    let (dir, saved) = TestDir::with_settings().await;
+    fs::rename(dir.file(), damaged_path(&dir.file())).unwrap();
+    fs::remove_file(copy_path(&dir.file())).unwrap();
+    let settings = dir.load().await;
+    assert_eq!(settings.source(), Source::Copy);
+    assert_eq!(settings.to_settings(), safe(saved));
 }
 
 #[test]
