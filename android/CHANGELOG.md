@@ -33,7 +33,7 @@ Line wrap the file at 100 chars.                                              Th
 ### Changed
 - Say that unprotected ranges stay blocked if Android blocks connections without VPN.
 - Ask your WireGuard server for a first handshake as soon as you turn the tunnel on, and every
-  15 minutes when nothing else uses it. That is about 12 small packets per hour.
+  15 minutes when nothing else uses it. That is about 16 small packets per hour.
 
 ### Fixed
 - Show where a ping goes also after the VPN interface was replaced. Before, it often said "Route
