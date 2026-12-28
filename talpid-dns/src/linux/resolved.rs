@@ -231,7 +231,7 @@ impl Configuration {
     /// `loaded`: when systemd-resolved has read them, in microseconds. `known`: what they said then, if
     /// somebody has seen it.
     fn read(root: &Path, loaded: Option<u64>, known: Option<&Loaded>) -> Self {
-        let Ok(files) = files(root) else {
+        let Ok(files) = files(root, |path| fs::read_to_string(path)) else {
             return Configuration {
                 asks_all_for_one_label: true,
                 ..Configuration::default()
@@ -266,7 +266,26 @@ struct Files {
     changed: u64,
 }
 
-fn files(root: &Path) -> io::Result<Files> {
+/// Somebody may change them in between, and then what was read does not belong to the time that was seen.
+fn files(root: &Path, read: impl Fn(&Path) -> io::Result<String>) -> io::Result<Files> {
+    const ATTEMPTS: usize = 3;
+    for _ in 0..ATTEMPTS {
+        let (paths, changed) = paths_and_last_change(root)?;
+        let contents: io::Result<_> = paths.iter().map(|path| read(path)).collect();
+        if paths_and_last_change(root)? == (paths.clone(), changed) {
+            return Ok(Files {
+                contents: contents?,
+                paths,
+                changed,
+            });
+        }
+    }
+    Err(io::Error::other("The settings change all the time"))
+}
+
+/// The files in the order in which they count, and when anything about them changed last, in
+/// microseconds.
+fn paths_and_last_change(root: &Path) -> io::Result<(Vec<PathBuf>, u64)> {
     let mut changed = 0;
     let mut look = |path: &Path| -> io::Result<bool> {
         match fs::metadata(path) {
@@ -304,13 +323,7 @@ fn files(root: &Path) -> io::Result<Files> {
     }
     let paths = main.into_iter().chain(drop_ins.into_values());
     // One that is a link to nowhere hides the others of that name.
-    let paths: Vec<_> = paths.filter(|path| path.is_file()).collect();
-    let contents = paths.iter().map(fs::read_to_string);
-    Ok(Files {
-        contents: contents.collect::<io::Result<_>>()?,
-        paths,
-        changed,
-    })
+    Ok((paths.filter(|path| path.is_file()).collect(), changed))
 }
 
 fn settings<'a>(files: impl Iterator<Item = &'a str>) -> Configuration {
@@ -470,6 +483,35 @@ mod tests {
         assert_eq!(found.next_domains, ["one"]);
         assert!(found.asks_all_for_one_label);
         assert_eq!(read(&[]), Configuration::default());
+    }
+
+    #[test]
+    fn files_that_change_while_they_are_read_are_read_again() {
+        use std::cell::Cell;
+        let root = &std::env::temp_dir().join(format!("resolved-read-{}", std::process::id()));
+        let folder = root.join("etc/systemd").join(DROP_INS);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("0.conf"), "old").unwrap();
+        // Somebody adds a file after each of the first readings.
+        let read_with_changes = |changes: usize| {
+            let count = Cell::new(0);
+            files(root, |path| {
+                let contents = fs::read_to_string(path);
+                count.set(count.get() + 1);
+                if count.get() <= changes {
+                    fs::write(
+                        folder.join(format!("{changes}-{}.conf", count.get())),
+                        "new",
+                    )?;
+                }
+                contents
+            })
+        };
+        let found = read_with_changes(1).unwrap();
+        assert_eq!(found.contents, ["old", "new"]);
+        assert_eq!(found.paths.len(), 2);
+        assert!(read_with_changes(usize::MAX).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

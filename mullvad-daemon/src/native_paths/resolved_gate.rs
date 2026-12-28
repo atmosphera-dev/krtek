@@ -14,6 +14,7 @@ use mullvad_types::settings::local_network_access::{
 };
 use nix::net::if_::if_indextoname;
 use std::{
+    collections::{BTreeSet, HashSet},
     net::{IpAddr, SocketAddr},
     time::{Duration, Instant},
 };
@@ -51,8 +52,10 @@ const LONGEST_LOOKUP: Duration = Duration::from_secs(125);
 pub struct Claims {
     seen: Vec<String>,
     missing: Option<Missing>,
-    /// Servers that had a claim to a listed name.
+    /// Servers that had a claim to a listed name, once for each entry of the list.
     contested: Vec<Contested>,
+    /// Nobody can tell the claims now, so there is no use in looking again until that has changed.
+    is_paused: bool,
 }
 
 /// Some names were missing.
@@ -85,7 +88,12 @@ impl Claims {
 
     /// To be called with every new look at the networks.
     pub fn observe(&mut self, listed: &SuffixMatcher, networks: &Networks, now: Instant) {
-        let DnsManager::Resolved(resolved) = &networks.dns_manager else {
+        let resolved = match &networks.dns_manager {
+            DnsManager::Resolved(resolved) => Some(resolved),
+            DnsManager::Unknown | DnsManager::Other => None,
+        };
+        self.is_paused = resolved.is_none();
+        let Some(resolved) = resolved else {
             return;
         };
         let entries = entries(listed);
@@ -121,12 +129,13 @@ impl Claims {
         });
         for conflict in conflicts {
             let server = conflict.server;
-            self.contested.retain(|one| one.server != server);
+            let (Reason::Claim { entry, .. } | Reason::OneLabel { entry }) = conflict.reason;
+            // Lookups for its other names can go on.
+            self.contested
+                .retain(|one| one.server != server || one.entry != entry);
             self.contested.push(Contested {
                 server,
-                entry: match conflict.reason {
-                    Reason::Claim { entry, .. } | Reason::OneLabel { entry } => entry,
-                },
+                entry,
                 at: now,
                 run,
             });
@@ -135,6 +144,9 @@ impl Claims {
 
     /// When to look again, also if nothing changes.
     pub fn next_look(&self) -> Option<Instant> {
+        if self.is_paused {
+            return None;
+        }
         let contested = self.contested.iter().map(|one| one.at);
         let missing = self.missing.iter().map(|missing| missing.at);
         contested.chain(missing).min().map(|at| at + LONGEST_LOOKUP)
@@ -156,6 +168,10 @@ impl Claims {
         };
         let conflicts = conflicts(listed, resolved).into_iter();
         let conflicts = conflicts.filter(|conflict| conflict.is_hidden);
+        let mut places = HashSet::new();
+        // The first reason is enough.
+        let conflicts =
+            conflicts.filter(|conflict| places.insert((conflict.server, conflict.interface)));
         let mut blocked: Vec<_> = conflicts
             .map(|conflict| BlockedDnsServer {
                 address: conflict.server,
@@ -227,7 +243,8 @@ impl Claims {
                 .collect(),
             closed_to: {
                 let contested = self.contested.iter().map(|one| one.server);
-                contested.collect()
+                let contested: BTreeSet<_> = contested.collect();
+                contested.into_iter().collect()
             },
         })
     }
@@ -247,18 +264,17 @@ fn harmless_servers(listed: &SuffixMatcher, resolved: &Resolved) -> Vec<SocketAd
     servers
 }
 
-/// Every server that would be asked for a listed name, each with the first reason.
+/// Every server that would be asked for a listed name, once for each reason.
 pub fn conflicts(listed: &SuffixMatcher, resolved: &Resolved) -> Vec<Conflict> {
-    let one_label = entries(listed)
-        .into_iter()
-        .find(|entry| !entry.contains('.'));
-    let one_label = one_label.filter(|_| resolved.asks_all_for_one_label);
-    let one_label = one_label.map(|entry| Reason::OneLabel { entry });
+    let one_label = entries(listed).into_iter();
+    let one_label =
+        one_label.filter(|entry| resolved.asks_all_for_one_label && !entry.contains('.'));
+    let one_label: Vec<_> = one_label.map(|entry| Reason::OneLabel { entry }).collect();
     let scopes = resolved.scopes.iter().filter(|scope| !is_krteks(scope));
     scopes
         .flat_map(|scope| {
-            let reason = closest_claim(listed, scope).or(one_label.clone());
-            let of_reason = reason.into_iter().flat_map(|reason| {
+            let reasons = claims_to_listed(listed, scope).chain(one_label.clone());
+            let of_reason = reasons.flat_map(|reason| {
                 scope.endpoints.iter().map(move |endpoint| Conflict {
                     server: endpoint.address,
                     interface: scope.interface,
@@ -304,8 +320,8 @@ fn entry_for(listed: &SuffixMatcher, domain: &str) -> Option<String> {
     Some(without_dot(&entry).to_owned())
 }
 
-fn closest_claim(listed: &SuffixMatcher, scope: &Scope) -> Option<Reason> {
-    scope.domains.iter().find_map(|domain| {
+fn claims_to_listed(listed: &SuffixMatcher, scope: &Scope) -> impl Iterator<Item = Reason> {
+    scope.domains.iter().filter_map(|domain| {
         Some(Reason::Claim {
             domain: domain.clone(),
             entry: entry_for(listed, domain)?,
@@ -522,6 +538,67 @@ mod tests {
             let blocked = Claims::left(&list).blocked_servers(&list, &networks);
             assert_eq!(blocked.len(), claims.len());
         }
+    }
+
+    /// A lookup for the first name goes on after the claim has moved to another one.
+    #[test]
+    fn a_server_stays_closed_for_each_name_that_it_had_a_claim_to() {
+        let start = Instant::now();
+        let with = |claims: &[&str]| {
+            let others = vec![scope(3, claims, &[("192.0.2.1:853", true)])];
+            managed_by(DnsManager::Resolved(resolved(
+                &["a.test", "b.test"],
+                others,
+            )))
+        };
+        let (both, one) = (listed(&["a.test", "b.test"]), listed(&["b.test"]));
+        for (first, second) in [
+            (&["b.test"][..], &["a.test"][..]),
+            (&["a.test", "b.test"], &[]),
+        ] {
+            let mut claims = Claims::default();
+            claims.observe(&both, &with(first), start);
+            claims.observe(&both, &with(second), start + Duration::from_secs(5));
+            // No longer listed: the name that it had a claim to last.
+            let later = start + Duration::from_secs(10);
+            claims.observe(&one, &with(&[]), later);
+            let gate = claims.gate(&one, &with(&[])).unwrap();
+            assert!(open_to(&gate).is_empty());
+            assert_eq!(gate.closed_to.len(), 1);
+            claims.observe(&one, &with(&[]), start + LONGEST_LOOKUP);
+            let gate = claims.gate(&one, &with(&[])).unwrap();
+            assert_eq!(open_to(&gate), ["192.0.2.1:853"]);
+        }
+    }
+
+    #[test]
+    fn a_server_with_claims_to_two_names_is_reported_once() {
+        let others = vec![scope(3, &["a.test", "b.test"], &[("192.0.2.1:853", true)])];
+        let state = resolved(&["a.test", "b.test"], others);
+        let list = listed(&["a.test", "b.test"]);
+        assert_eq!(conflicts(&list, &state).len(), 2);
+        let networks = managed_by(DnsManager::Resolved(state));
+        let blocked = Claims::left(&list).blocked_servers(&list, &networks);
+        assert_eq!(blocked.len(), 1);
+    }
+
+    /// Or the one who waits for the time would be woken again and again.
+    #[test]
+    fn there_is_no_time_to_look_again_while_the_claims_are_unknown() {
+        let list = listed(&["home.test"]);
+        let others = vec![scope(3, &["home.test"], &[("192.0.2.1:853", true)])];
+        let known = managed_by(DnsManager::Resolved(resolved(&["home.test"], others)));
+        let start = Instant::now();
+        let mut claims = Claims::default();
+        claims.observe(&list, &known, start);
+        assert_eq!(claims.next_look(), Some(start + LONGEST_LOOKUP));
+        for manager in [DnsManager::Other, DnsManager::Unknown] {
+            claims.observe(&list, &managed_by(manager), start + 2 * LONGEST_LOOKUP);
+            assert_eq!(claims.next_look(), None);
+            assert!(claims.is_contested("192.0.2.1:853".parse().unwrap()));
+        }
+        claims.observe(&list, &known, start + 3 * LONGEST_LOOKUP);
+        assert_eq!(claims.next_look(), Some(start + 4 * LONGEST_LOOKUP));
     }
 
     /// It may have the server from two places.
