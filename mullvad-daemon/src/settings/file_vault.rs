@@ -341,6 +341,7 @@ mod tests {
             settings: Settings::default(),
             path: dir.0.join("settings.json"),
             on_change_listeners: vec![],
+            storage: Default::default(),
         };
         settings
             .save_home_tunnel(&vault, profile, &stored, &Default::default(), None)

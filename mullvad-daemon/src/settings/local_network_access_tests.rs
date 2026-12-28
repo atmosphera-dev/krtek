@@ -28,6 +28,7 @@ fn persister(path: PathBuf) -> SettingsPersister {
             ..Settings::default()
         },
         on_change_listeners: vec![],
+        storage: Default::default(),
     }
 }
 
@@ -72,8 +73,8 @@ fn archive_format_settings_keep_unrelated_values_and_exact_conditions() {
 
 #[tokio::test]
 async fn reset_preserves_policy_only_when_its_key_is_requested() {
-    // Upstream reset skips its disk save under cfg(test); this checks the key
-    // contract, not disk persistence of reset.
+    // Nothing can be saved without a path. This checks the key contract, not
+    // disk persistence of reset.
     let mut settings = persister(PathBuf::new());
     settings
         .reset(SettingsKeyList {
@@ -211,6 +212,7 @@ async fn invalid_policy_and_failed_write_preserve_memory_disk_and_notifications(
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
     let forbidden = scratch.0.join("existing-directory");
     std::fs::create_dir(&forbidden).unwrap();
+    storage::block_writes(&forbidden);
     settings.path = forbidden.clone();
     let mut toggled = policy();
     toggled.skip_local_rules_for_excluded_apps = true;
@@ -517,6 +519,7 @@ async fn split_dns_validation_and_failed_write_leave_disk_memory_and_notificatio
     }
     let forbidden = scratch.0.join("write-blocker");
     std::fs::create_dir(&forbidden).unwrap();
+    storage::block_writes(&forbidden);
     settings.path = forbidden;
     let mut changed = before.local_network_access.clone();
     changed.split_dns.enabled = false;

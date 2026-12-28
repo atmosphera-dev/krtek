@@ -843,6 +843,7 @@ mod tests {
         // Let the journal write succeed, then fail the settings rename.
         settings.path = work.0.join("block-settings-rename");
         tokio::fs::create_dir(&settings.path).await.unwrap();
+        crate::settings::storage::block_writes(&settings.path);
         assert!(matches!(
             settings.delete_home_tunnel(&vault, &confirmed).await,
             Err(DeleteError::Persistence(_))
@@ -869,6 +870,8 @@ mod tests {
 
         // A read failure falls back in memory but cannot prove deletion to the vault.
         let deleted = tokio::fs::read(&settings_path).await.unwrap();
+        let copy = crate::settings::storage::copy_path(&settings_path);
+        std::fs::remove_file(&copy).unwrap();
         tokio::fs::write(&settings_path, b"invalid settings")
             .await
             .unwrap();
@@ -881,6 +884,8 @@ mod tests {
         assert!(journal.exists() && vault.read(reference).is_ok());
         tokio::fs::write(&settings_path, deleted).await.unwrap();
 
+        // The copy proves it, once it is the settings file again.
+        tokio::fs::rename(&settings_path, &copy).await.unwrap();
         let restarted = SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
         assert!(restarted.local_network_access.home_tunnels.is_empty());
         assert!(vault.read(reference).is_err());

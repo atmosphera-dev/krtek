@@ -38,10 +38,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use tokio::{
-    fs,
-    io::{self, AsyncWriteExt},
-};
+use tokio::{fs, io};
 
 use crate::{DaemonEventSender, InternalDaemonEvent, migrations::multihop::scenario::Scenario};
 
@@ -87,14 +84,8 @@ pub enum Error {
     #[error("Unable to serialize settings to JSON")]
     Serialize(#[source] serde_json::Error),
 
-    #[error("Unable to open settings for writing")]
-    Open(#[source] io::Error),
-
     #[error("Unable to write new settings")]
-    Write(#[source] io::Error),
-
-    #[error("Unable to sync settings to disk")]
-    SyncSettings(#[source] io::Error),
+    Write(#[source] crate::settings::Error),
 
     #[error("Failed to read the account history")]
     ReadHistory(#[source] io::Error),
@@ -179,23 +170,21 @@ pub async fn migrate_all(
         return Ok(migration_data);
     }
 
-    let buffer = serde_json::to_string_pretty(&settings).map_err(Error::Serialize)?;
+    let buffer = serde_json::to_vec_pretty(&settings).map_err(Error::Serialize)?;
 
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(&path)
-        .await
-        .map_err(Error::Open)?;
-    file.write_all(&buffer.into_bytes())
+    // Never cut the only settings off: there may be no room for the new ones.
+    crate::settings::storage::save(&path, buffer)
         .await
         .map_err(Error::Write)?;
-    file.sync_data().await.map_err(Error::SyncSettings)?;
 
     log::debug!("Migrated settings. Wrote settings to {}", path.display());
 
     Ok(migration_data)
+}
+
+/// Bring settings to the current format, without the files that some migrations also look at.
+pub(crate) async fn migrate_format(settings: &mut serde_json::Value) -> Result<()> {
+    migrate_settings(None, settings).await.map(drop)
 }
 
 async fn migrate_settings(
