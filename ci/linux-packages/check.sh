@@ -101,7 +101,8 @@ function snapshot {
         nft --stateless list $table
     done > "$directory/firewall"
     for family in -4 -6; do
-        ip "$family" rule | of_others > "$directory/rules$family"
+        # In their order, but without their numbers: a VPN that connects again gets others.
+        ip "$family" rule | of_others | sed 's/^[0-9]*://' > "$directory/rules$family"
         ip "$family" route show table all | of_others \
             | sed 's/ expires [0-9]*sec//' | sort > "$directory/routes$family"
     done
@@ -390,19 +391,17 @@ function beside_vpn {
     expect "the other VPN works meanwhile" vpn_works
     expect "the daemon runs again" within 30 is_running
 
-    snapshot again
     # Without an account it can't connect, and blocks everything as long as it is on.
     krtek connect > /dev/null 2>&1 || true
     expect "Mullvad without an account blocks" within 10 blocks_everything
     expect "turning Mullvad off always works" krtek disconnect --wait
     expect "the other VPN works after that" within 10 vpn_works
     snapshot disconnected
-    expect_same "and nothing is left of it" again disconnected
+    expect_same "and nothing is left of it" before disconnected
 
-    # Not compared with the start: the other VPN has got other numbers for its rules since then.
     forget_krtek
     snapshot removed
-    expect_same "removing Krtek changes nothing" disconnected removed
+    expect_same "removing Krtek changes nothing" before removed
     expect "the other VPN still works" vpn_works
     wg-quick-for-tests down vpn > /dev/null 2>&1
 }
