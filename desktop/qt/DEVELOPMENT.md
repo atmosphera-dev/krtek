@@ -46,6 +46,8 @@ no change in CMake.
 `<part>-<name>`. `tests/test-env` gives each a home, a runtime folder and a session bus of its own, and
 lets it fail for any warning from QML.
 
+`tests/fake-service` stands in for the service, with named scenes. See its README.
+
 `check-qml-is-ui-only.py` finds logic in QML. `check-unused-functions.py` finds functions of `core/`
 and `service/` that the program doesn't use. Exceptions are in `unused-functions.allowlist`, each with
 its reason.

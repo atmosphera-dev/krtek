@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Checks what the tests of the app rely on, without a client: scenes, answers, compare and set."""
+import scenes
+import service
+from messages import calls, message_class, new
+from service import Code, Refusal, Service
+
+
+def check(condition, what):
+    if not condition:
+        raise SystemExit(f"FAIL: {what}")
+
+
+def refused(code, call, request):
+    try:
+        call(request)
+    except Refusal as refusal:
+        return refusal.code == code
+    return False
+
+
+def check_scenes():
+    for name in scenes.names():
+        fake = Service()
+        queue = service.new_queue(fake.listeners)
+        fake.show(name)
+        fake.publish(fake.everything())
+        check(queue.qsize() == 8, f"scene {name} sends {queue.qsize()} events")
+        check(scenes.names()[name], f"scene {name} has no text")
+
+
+def check_answers():
+    """Every call without content is answered with its own type, or refused in the way of gRPC."""
+    for _, name, request, answer in calls():
+        method = getattr(Service(), name, None)
+        if method is None:
+            continue
+        try:
+            given = method(request())
+        except Refusal:
+            continue
+        check(given is None or isinstance(given, answer), f"{name} answers with {type(given)}")
+
+
+def check_policy():
+    fake = Service()
+    fake.show("tunnel-saved")
+    update = new("LocalNetworkPolicyUpdate")
+    update.expected.CopyFrom(fake.policy)
+    update.policy.CopyFrom(fake.policy)
+    update.policy.enabled = True
+    before = fake.revision
+    fake.SetLocalNetworkAccess(update)
+    check(fake.policy.enabled and fake.revision > before, "a change is not saved")
+    check(refused(Code.ABORTED, fake.SetLocalNetworkAccess, update), "an old change is saved")
+    # An empty request shows that the call is known, and changes nothing.
+    for name in ("PreviewHomeImport", "DeleteHomeTunnel", "InspectPingRoute", "RunDnsCheck"):
+        request = next(each[2] for each in calls() if each[1] == name)
+        check(refused(Code.INVALID_ARGUMENT, getattr(fake, name), request()), name)
+
+
+def check_import():
+    fake = Service()
+    text = "\n".join((
+        "[Interface]", f"PrivateKey = {scenes.PEER_KEY}", "Address = 10.0.0.2/32",
+        "[Peer]", f"PublicKey = {scenes.PEER_KEY}", "AllowedIPs = 10.0.0.0/24",
+        "Endpoint = vpn.example.net:51820"))
+    request = new("HomeImportRequest")
+    request.configuration.utf8 = text.encode()
+    first, second = (fake.PreviewHomeImport(request).draft.draft for _ in range(2))
+    confirm = lambda draft: message_class("HomeImportConfirm")(draft=draft)  # noqa: E731
+    check(refused(Code.FAILED_PRECONDITION, fake.ConfirmHomeImport, confirm(first)),
+          "an old draft is confirmed")
+    fake.ConfirmHomeImport(confirm(second))
+    check(len(fake.policy.home_tunnels) == 1, "the tunnel is not saved")
+
+
+if __name__ == "__main__":
+    check_scenes()
+    check_answers()
+    check_policy()
+    check_import()

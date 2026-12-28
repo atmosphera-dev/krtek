@@ -48,5 +48,6 @@ foreach(check IN ITEMS qml-is-ui-only unused-functions)
     krtek_add_test(sources-${check} ${command} "${PROJECT_SOURCE_DIR}")
     krtek_add_test(sources-${check}-self-test ${command} --self-test)
 endforeach()
+krtek_add_test(fake-service-self-test "${CMAKE_CURRENT_SOURCE_DIR}/fake-service/self-test")
 krtek_add_test(test-env-self-test "${CMAKE_CURRENT_SOURCE_DIR}/check-test-env"
     $<TARGET_FILE:krtek-ui-tests>)
