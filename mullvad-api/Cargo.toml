@@ -72,7 +72,7 @@ flate2 = "1.1"
 mullvad-tls-client = { path = "../mullvad-tls-client", features = ["public-weather"] }
 
 [features]
-# Allow the API server to use to be configured via MULLVAD_API_HOST and MULLVAD_API_ADDR.
+# Allow the API server to use to be configured via KRTEK_API_HOST and KRTEK_API_ADDR.
 api-override = []
 
 [lints]

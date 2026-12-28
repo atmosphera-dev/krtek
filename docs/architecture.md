@@ -504,8 +504,9 @@ files:
 | Management socket | `/var/run/krtek` |
 | Backup of a static `resolv.conf` | `/etc/resolv.conf.krtekbackup` |
 
-The crates, the cargo binaries and the `MULLVAD_*` environment variables keep their upstream names.
-`build.sh` renames the binaries when it collects them.
+The crates and the cargo binaries keep their upstream names. `build.sh` renames the binaries when it
+collects them. Installed programs read environment variables that begin with `KRTEK_`. Those with
+`MULLVAD_` are only for building, except for one that Android's app sets itself.
 
 Its names in the kernel are its own, too. The two still can't run at the same time, and Krtek is
 the one that steps back:

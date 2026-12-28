@@ -291,7 +291,7 @@ This section is for building the system service individually.
 
 1. Run the daemon with verbose logging (from the root directory of the project):
     ```bash
-    sudo MULLVAD_RESOURCE_DIR="./dist-assets" ./target/debug/mullvad-daemon -vv
+    sudo KRTEK_RESOURCE_DIR="./dist-assets" ./target/debug/mullvad-daemon -vv
     ```
     Leave out `sudo` on Windows. The daemon must run as root since it modifies the firewall and sets
     up virtual network interfaces etc.

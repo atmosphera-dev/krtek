@@ -72,6 +72,8 @@ use unix::create_dir;
 #[cfg(windows)]
 use windows::create_dir;
 
+pub mod env;
+
 mod cache;
 pub use crate::cache::{cache_dir, get_cache_dir, get_default_cache_dir};
 

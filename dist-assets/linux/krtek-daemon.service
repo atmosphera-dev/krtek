@@ -15,7 +15,7 @@ RequiresMountsFor=/opt/Krtek/resources/
 Restart=always
 RestartSec=1
 ExecStart=/usr/bin/krtek-daemon -vv --disable-stdout-timestamps
-Environment="MULLVAD_RESOURCE_DIR=/opt/Krtek/resources/"
+Environment="KRTEK_RESOURCE_DIR=/opt/Krtek/resources/"
 # Runs after every stop, also when the daemon was killed. System DNS would then still point to its
 # DNS forwarder. After an orderly stop there is nothing left to do.
 ExecStopPost=-/usr/bin/krtek-daemon -v --restore-dns

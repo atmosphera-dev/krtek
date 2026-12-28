@@ -137,13 +137,13 @@ type ChangeListener =
 /// Whether the daemon should enable lockdown mode as a safety measure if
 /// it fails to parse the settings file. Defaults to true.
 ///
-/// Setting the `MULLVAD_LOCKDOWN_ON_INVALID_SETTINGS` environment
+/// Setting the `KRTEK_LOCKDOWN_ON_INVALID_SETTINGS` environment
 /// variable to `false` disables the fallback, causing the daemon to disconnect
 /// and leak. As we do not support downgrading settings to older formats,
 /// this can be useful for developers that frequently run different builds.
 static LOCKDOWN_ON_INVALID_SETTINGS: std::sync::LazyLock<bool> =
     std::sync::LazyLock::new(
-        || match std::env::var("MULLVAD_LOCKDOWN_ON_INVALID_SETTINGS") {
+        || match std::env::var("KRTEK_LOCKDOWN_ON_INVALID_SETTINGS") {
             Ok(value) => value != "false" && value != "0",
             Err(_) => true,
         },
