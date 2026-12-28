@@ -249,10 +249,13 @@ impl SettingsPersister {
     async fn with_safety_measure(loaded: storage::Loaded) -> LoadSettingsResult {
         let mut result = Self::load_inner(|| ready(loaded.settings)).await;
         result.should_save |= loaded.should_save;
-        #[cfg(not(target_os = "android"))]
         if loaded.damaged && *LOCKDOWN_ON_INVALID_SETTINGS {
             log::warn!("Enabling lockdown mode as a safety measure");
-            result.settings.lockdown_mode = true;
+            // Android has its own, which Krtek can't turn on.
+            #[cfg(not(target_os = "android"))]
+            {
+                result.settings.lockdown_mode = true;
+            }
         }
         result
     }

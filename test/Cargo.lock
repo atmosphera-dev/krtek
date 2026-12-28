@@ -2431,6 +2431,7 @@ dependencies = [
 name = "mullvad-fs"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "log",
  "talpid-error",
  "tokio",
