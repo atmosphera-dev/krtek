@@ -127,3 +127,58 @@ remain necessary; DNS does not rewrite URLs, SNI or service identity.
 Existing [Android limitations](known-issues.md), including capture transition
 gaps and OS bypasses, remain. This work does not resolve the separate fragmented
 public-DNS finding or provide physical-phone/cellular certification.
+
+# Linux split DNS
+
+Turn it on with `krtek split-dns on` or in the app. Listed names go only to your own DNS
+server, or have no answer. All other names are looked up as without Krtek.
+
+## With systemd-resolved
+
+systemd-resolved chooses a DNS server for each name: the one with the closest claim to it,
+such as `Domains=~home.example`. If several have the same claim, it asks them all. Krtek
+claims your domains and nothing else, so your other settings, VPNs and `resolved.conf`
+keep working. Two things follow from the way it chooses.
+
+A server that is asked over port 53 is no problem: Krtek sees each question, and sends those
+for your domains to your server. It can't look into questions to a server with encryption
+(`DNSOverTLS=`) or a port of its own. Such a server is **blocked** for systemd-resolved
+while it would get names of your domains:
+
+| # | Why | What you can do |
+|---|---|---|
+| 1 | Another connection or `resolved.conf` has one of your domains, or one below it, as its own | Take the domain away there or from your list |
+| 2 | `ResolveUnicastSingleLabel=yes`, and an entry without a dot, such as `nas`, is on your list. systemd-resolved then asks every server for the name `nas` | Turn the setting off, or list a longer name |
+| 3 | One of these was true a moment ago, or systemd-resolved had lost Krtek's claims. It goes on with a lookup for up to two minutes | Wait, or `systemctl restart systemd-resolved` |
+
+`krtek split-dns status` names each blocked server with the reason, and the app says why.
+Names that only this server knows are not found meanwhile. Other programs that use it,
+such as a browser with its own secure DNS, are not concerned.
+
+## What to expect
+
+- **The first lookup at an encrypted server can take a second longer** after a change: when
+  split DNS or a VPN is turned on, or systemd-resolved restarts. Krtek holds its first packet
+  until it is sure about the claims. systemd-resolved sends data with that packet (TCP Fast
+  Open), and Linux only repeats such a packet after a second. Krtek does not turn Fast Open
+  off, because that would concern the whole system.
+- **While Krtek's service is not running after a crash**, your domains have no answer, and
+  all other lookups through systemd-resolved go on. Programs that ask your network's or your
+  VPN's DNS server directly are refused, and so is a server on port 53 with a claim to your
+  domains. This ends when the service is back, or when you turn split DNS off or remove Krtek.
+- **On, and new domains, count from the moment that the status says "On"**, which takes a
+  fraction of a second. What was asked before that has been asked already.
+
+## Known limits on Linux
+
+- **A server that systemd-resolved knows already gets one of your domains while everything
+  runs.** This needs a server with encryption or a port of its own. systemd-resolved uses the
+  new claim before anybody hears of it, so names of your domains can go there until Krtek has
+  noticed. Measured with 500 lookups a second and 100 changes: a gap each time, 32 ms in the
+  middle and 45 ms at most. A new connection, a new server and a
+  restart of systemd-resolved have no such gap. The same goes for somebody who takes Krtek's
+  claim away by hand, with `resolvectl revert krtek-dns`.
+- **A program can ask for one connection by name**, as `resolvectl query -i eth0` does. Then
+  systemd-resolved leaves out all claims. If that connection's DNS server uses encryption or a
+  port of its own, it gets the name, also one of your domains.
+- Programs with their own encrypted DNS skip split DNS, as everywhere.
