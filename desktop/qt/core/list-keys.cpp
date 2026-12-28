@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "list-keys.h"
+
+#include <QtMinMax>
+
+namespace krtek {
+
+std::optional<int> rowAfterKey(Qt::Key key, int current, int count, ListEnds ends) {
+    const int last = highlightedOption(count - 1, count);
+    const bool wraps = ends == ListEnds::Wrap;
+    switch (key) {
+    case Qt::Key_Down:
+        return wraps && current >= last ? 0 : highlightedOption(current + 1, count);
+    case Qt::Key_Up:
+        return wraps && current <= 0 ? last : highlightedOption(current - 1, count);
+    case Qt::Key_Home:
+        return 0;
+    case Qt::Key_End:
+        return last;
+    default:
+        return {};
+    }
+}
+
+std::optional<DropdownStep> dropdownStep(Qt::Key key, bool isOpen, int highlighted, int count) {
+    const bool chooses = key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Space;
+    if (!isOpen) {
+        if (chooses || key == Qt::Key_Down || key == Qt::Key_Up)
+            return DropdownStep{DropdownAction::Open};
+        return {};
+    }
+    if (chooses)
+        return DropdownStep{DropdownAction::Select, highlighted};
+    if (key == Qt::Key_Escape)
+        return DropdownStep{DropdownAction::Close};
+    if (const auto index = rowAfterKey(key, highlighted, count, ListEnds::Stop))
+        return DropdownStep{DropdownAction::Highlight, *index};
+    return {};
+}
+
+int highlightedOption(int highlighted, int count) {
+    return qMax(qMin(highlighted, count - 1), 0);
+}
+
+MenuPlacement menuPlacement(qreal menuHeight, qreal spaceBelow, qreal spaceAbove) {
+    return menuHeight > spaceBelow && menuHeight <= spaceAbove ? MenuPlacement::Above
+                                                               : MenuPlacement::Below;
+}
+
+qreal scrolledToShow(qreal scrolled, qreal viewHeight, qreal top, qreal height) {
+    return qMin(qMax(scrolled, top + height - viewHeight), top);
+}
+
+} // namespace krtek

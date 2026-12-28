@@ -87,3 +87,18 @@ core/navigation.h:leaveGuard  # for the editors
 core/navigation.h:length  # for the frame of the window
 core/navigation.h:shown  # for the frame of the window
 core/preferences.h:change  # for the pages with the settings of the app
+core/grouped-text.cpp:afterBackspace  # for the account number field, which comes next
+core/grouped-text.cpp:afterDelete  # as afterBackspace
+core/grouped-text.cpp:afterTyping  # as afterBackspace
+core/list-keys.cpp:dropdownStep  # for the dropdown, which comes next
+core/list-keys.cpp:menuPlacement  # for the dropdown
+core/list-keys.cpp:scrolledToShow  # for the scroll area, which comes next
+core/field-rows.cpp:splitRanges  # for the pages of private networks
+core/field-rows.cpp:paste  # called by QML
+core/field-rows.cpp:setDescribe  # for the pages of private networks
+core/field-rows.cpp:setTexts  # for the pages of private networks
+core/field-rows.h:canAdd  # for the repeated fields, which come next
+core/field-rows.h:setSplit  # for the pages of private networks
+core/field-rows.h:texts  # for the pages of private networks
+core/mascot.cpp:advance  # for the mole, which comes next
+core/mascot.cpp:revealedAt  # for the mole
