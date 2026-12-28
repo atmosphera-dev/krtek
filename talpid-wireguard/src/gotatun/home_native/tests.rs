@@ -405,6 +405,22 @@ fn an_endpoint_has_moved_only_if_its_address_is_no_longer_listed() {
 }
 
 #[test]
+fn an_address_is_looked_up_for_an_app_in_a_pause_and_for_an_old_handshake() {
+    let wants = |app_asks, handshake, last_lookup| {
+        let seconds = Duration::from_secs;
+        wants_lookup(app_asks, seconds(handshake), seconds(last_lookup))
+    };
+    assert!(!wants(None, 134, 200));
+    assert!(wants(None, 135, 200));
+    assert!(wants(Some(true), 100, 100), "an app waits for it");
+    assert!(!wants(Some(false), 1000, 1000), "nobody needs it");
+    for app_asks in [None, Some(true)] {
+        assert!(!wants(app_asks, 1000, 59), "asked a moment ago");
+        assert!(wants(app_asks, 1000, 60));
+    }
+}
+
+#[test]
 fn retries_slow_down_to_a_limit() {
     let delays = [0, 1, 2, 4, 5, 40, u32::MAX].map(|n| retry_delay(n).as_secs());
     assert_eq!(delays, [1, 2, 4, 16, 30, 30, 30]);

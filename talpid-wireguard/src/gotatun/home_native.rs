@@ -358,6 +358,7 @@ impl<S: HomeSystem> Worker<S> {
                 }
             };
             self.retire_network();
+            // A setup that failed says nothing about the server.
             unanswered = 0;
             match end {
                 End::Changed => self.publish(Observation::Connecting),
@@ -643,14 +644,12 @@ impl<S: HomeSystem> Worker<S> {
                 });
             }
 
-            // In a pause only an app makes the engine ask, and then the address matters again.
-            let asking = !search.is_quiet() || connection.requests.waiting(now).is_some();
+            let has_request = connection.requests.waiting(now).is_some();
+            let app_asks = search.is_quiet().then_some(has_request);
             if is_name
-                && asking
                 && !offline
                 && lookup.is_none()
-                && last_handshake.elapsed() >= STALE_HANDSHAKE
-                && last_lookup.elapsed() >= LOOKUP_INTERVAL
+                && wants_lookup(app_asks, last_handshake.elapsed(), last_lookup.elapsed())
             {
                 last_lookup = Instant::now();
                 lookup = Some(self.lookup(mullvad, &connection.permission));
@@ -697,6 +696,12 @@ async fn finished(lookup: &mut Option<Lookup>) -> io::Result<Vec<IpAddr>> {
         Some(lookup) => lookup.await,
         None => std::future::pending().await,
     }
+}
+
+/// Whether the server can have another address by now. In a pause that matters only for an app,
+/// which `app_asks` tells, and which does not wait until the last handshake is old.
+fn wants_lookup(app_asks: Option<bool>, handshake: Duration, last_lookup: Duration) -> bool {
+    last_lookup >= LOOKUP_INTERVAL && app_asks.unwrap_or(handshake >= STALE_HANDSHAKE)
 }
 
 /// The profile's MTU, or else what the network under the tunnel carries, up to WireGuard's

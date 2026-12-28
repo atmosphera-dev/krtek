@@ -69,9 +69,11 @@ impl Search {
         if !seen.online {
             return Next::Wait;
         }
-        if std::mem::take(&mut self.excused) && silent {
+        if self.excused && silent {
             return Next::StartOver(0);
         }
+        // A request that is still waiting has been waiting for part of that time.
+        self.excused &= seen.waiting.is_some();
         match self.patience.step(seen.now, seen.waiting) {
             Step::Wait => Next::Wait,
             Step::Ask => Next::Ask,
@@ -235,6 +237,28 @@ mod tests {
             ..seen(200, Some(100))
         };
         assert_eq!(search.next(slept), Next::StartOver(0));
+    }
+
+    #[test]
+    fn a_short_sleep_does_not_count_against_the_server_either() {
+        let slept = Seen {
+            slept: true,
+            ..seen(11, Some(11))
+        };
+        let mut search = Search::after(4);
+        assert_eq!(search.next(slept), Next::Wait);
+        assert_eq!(search.next(seen(12, Some(12))), Next::StartOver(0));
+
+        // The server has answered that request, so the next one counts in full.
+        let mut search = Search::after(4);
+        assert_eq!(search.next(slept), Next::Wait);
+        let answer = Seen {
+            answered: true,
+            ..seen(12, None)
+        };
+        assert_eq!(search.next(answer), Next::Wait);
+        assert_eq!(search.next(seen(112, Some(89))), Next::Wait);
+        assert_eq!(search.next(seen(113, Some(90))), Next::BeQuiet);
     }
 
     #[test]
