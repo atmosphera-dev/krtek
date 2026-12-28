@@ -12,7 +12,8 @@ mod imp;
 
 #[cfg(target_os = "linux")]
 pub use imp::{
-    DnsServersInUse, NoAnswer, dns_server_of_apps, dns_servers_in_use, restore_after, will_use_nm,
+    DnsServersInUse, Endpoint, NoAnswer, Resolved, Run, Scope, dns_server_of_apps,
+    dns_servers_in_use, is_managed_by_resolved, restore_after, user_of_resolved, will_use_nm,
 };
 
 #[cfg(windows)]

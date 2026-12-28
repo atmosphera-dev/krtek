@@ -3,12 +3,12 @@
 mod dns;
 mod firewall;
 mod guard;
-mod local_table;
 mod lookup;
 mod neighbours;
 mod netlink;
 mod networks;
 mod nft;
+mod owned_table;
 mod permissions;
 mod reverse_path;
 mod routing;
@@ -16,7 +16,7 @@ mod wifi;
 mod worker;
 
 use crate::{Openings, PlanError, SystemPlan, plan::canonical};
-pub use dns::{DnsForwarder, ask, restore_dns};
+pub use dns::{DnsForwarder, ask, forget_dns, has_left_dns, restore_dns};
 use firewall::Firewall;
 use futures::FutureExt;
 pub use guard::Guard;
@@ -235,8 +235,7 @@ pub async fn clear() -> Result<()> {
     })
     .await;
     connection.abort();
-    // Names that are attached to it would go nowhere.
-    let dns = dns::remove_link();
+    let dns = dns::forget_dns();
     result.and(dns)
 }
 

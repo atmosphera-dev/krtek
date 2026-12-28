@@ -2,16 +2,18 @@
 //! the kernel, so the tests can send packets through the rules.
 
 use crate::{
-    AppGroup, Carrier, CarrierOpening, Confirmed, DnsRedirect, ExcludedApps, InterfaceIndex,
-    LocalOpening, MullvadState, Openings, Outlet, Path, SystemPlan, Tunnel,
+    AppGroup, Carrier, CarrierOpening, Confirmed, ControlGroup, DnsRedirect, ExcludedApps,
+    InterfaceIndex, LocalOpening, MullvadState, Openings, Outlet, Path, ResolvedGate, SystemPlan,
+    Tunnel,
     names::{
-        DIRECT_CARRIER_MARK, DNS_DIRECT_MARK, DNS_LISTED_MARK, DNS_MARKS, DNS_REDIRECT_ADDRESS4,
-        DNS_REDIRECT_ADDRESS6, DNS_REDIRECTED_MARK, EXCLUDED_CONNECTION_MARK, EXCLUDED_MARK,
-        LOCAL_MARK_BIT, NESTED_CARRIER_MARK, TUNNEL_INTERFACE,
+        DIRECT_CARRIER_MARK, DNS_ADDRESS, DNS_DIRECT_MARK, DNS_LISTED_MARK, DNS_MARKS,
+        DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6, DNS_REDIRECTED_MARK,
+        EXCLUDED_CONNECTION_MARK, EXCLUDED_MARK, LOCAL_MARK_BIT, NESTED_CARRIER_MARK,
+        TUNNEL_INTERFACE,
     },
     plan::{local_openings, overlap},
 };
-use ipnetwork::IpNetwork;
+use ipnetwork::{IpNetwork, Ipv4Network, Ipv6Network};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 const DNS: u16 = 53;
@@ -194,8 +196,28 @@ impl Permissions {
         rules
     }
 
-    /// The content of the table for DNS, in order. Nothing is redirected without a forwarder.
+    /// What refuses questions that were not redirected, in order. It outlives this process.
     pub fn dns_rules(&self) -> Vec<Rule> {
+        let chains = [Chain::Output, Chain::Forward, Chain::Leaving];
+        self.rules_for_dns(&chains)
+    }
+
+    /// What sends questions to the forwarder, in order. It ends together with that.
+    pub fn redirect_rules(&self) -> Vec<Rule> {
+        if !self.dns.as_ref().is_some_and(|dns| dns.is_answered) {
+            return vec![];
+        }
+        let chains = [
+            Chain::OwnQueries,
+            Chain::ForwardedQueries,
+            Chain::NotRedirected,
+        ];
+        let mut rules = self.rules_for_dns(&chains);
+        rules.extend(answer_rules());
+        rules
+    }
+
+    fn rules_for_dns(&self, chains: &[Chain]) -> Vec<Rule> {
         let Some(dns) = &self.dns else {
             return vec![];
         };
@@ -208,6 +230,7 @@ impl Permissions {
             let excluded = self.excluded_apps.map(|_| Rule::accept(chain, excluded));
             rules.extend(excluded);
         }
+        rules.extend(dns.resolved.iter().flat_map(resolved_rules));
         // Not for others on the same network, nor at the other end of a tunnel.
         let networks = dns.networks.iter().map(|index| Match::ArrivingOn(*index));
         let tunnels = self.interfaces.iter().chain(&self.lookups_into);
@@ -229,7 +252,7 @@ impl Permissions {
         if let Some(outlets) = &dns.only_over {
             rules.extend(outlet_rules(outlets));
         }
-        rules.extend(answer_rules());
+        rules.retain(|rule| chains.contains(&rule.chain));
         rules
     }
 
@@ -615,6 +638,8 @@ fn restricted_dns(now: &Option<DnsRedirect>, next: &Option<DnsRedirect>) -> Opti
         advertised: either(&now.advertised, &next.advertised),
         direct: direct.copied().collect(),
         asks_any: now.asks_any && next.asks_any,
+        is_answered: now.is_answered && next.is_answered,
+        resolved: restricted_gate(now.resolved, next.resolved),
         tunnel_server: common_value(&now.tunnel_server, &next.tunnel_server),
         networks: either(&now.networks, &next.networks),
         only_over: match (now.only_over, next.only_over) {
@@ -626,10 +651,124 @@ fn restricted_dns(now: &Option<DnsRedirect>, next: &Option<DnsRedirect>) -> Opti
     })
 }
 
+/// Only the same run may go on, and only to where both let it. Without one, there is nothing that it may
+/// not do yet.
+fn restricted_gate(now: Option<ResolvedGate>, next: Option<ResolvedGate>) -> Option<ResolvedGate> {
+    match (now, next) {
+        (Some(now), Some(next)) => {
+            let mut open_to = now.open_to;
+            open_to.retain(|server| next.open_to.contains(server));
+            Some(ResolvedGate {
+                user: next.user,
+                run: now
+                    .run
+                    .filter(|run| next.run == Some(*run) && now.user == next.user),
+                refuses: now.refuses || next.refuses,
+                open_to,
+            })
+        }
+        (now, next) => next.or(now),
+    }
+}
+
 fn redirect_ranges() -> [IpNetwork; 2] {
     [
         IpAddr::from(DNS_REDIRECT_ADDRESS4).into(),
         IpAddr::from(DNS_REDIRECT_ADDRESS6).into(),
+    ]
+}
+
+/// What systemd-resolved sends by itself. Whatever other programs send to the same servers is not
+/// concerned.
+fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
+    let of_it = || Match::User(gate.user);
+    let rule = |chain, matches: Vec<Match>, action| Rule {
+        chain,
+        matches: [vec![of_it()], matches].concat(),
+        action,
+    };
+    let forwarder = || Match::To(IpAddr::V4(DNS_ADDRESS).into());
+    let mut rules = vec![];
+    // Whoever it asks on port 53, the question comes here first. No server has to be known for that.
+    let own = Chain::OwnQueries;
+    rules.push(rule(own, vec![forwarder()], Action::Accept));
+    for (family, forwarder) in everywhere() {
+        let redirected = to_dns_in(own, family, &[of_it()], Action::Redirect(forwarder));
+        rules.extend(redirected);
+    }
+    // One that seems to belong to an older connection is not redirected. It is sent again.
+    let rest = Chain::NotRedirected;
+    let redirected = Match::ConnectionMark(DNS_REDIRECTED_MARK);
+    rules.push(rule(rest, vec![redirected], Action::Accept));
+    rules.push(rule(rest, vec![forwarder()], Action::Accept));
+    for (family, _) in everywhere() {
+        rules.extend(to_dns_in(rest, family, &[of_it()], Action::Drop));
+    }
+    let out = Chain::Output;
+    let accept = |matches| rule(out, matches, Action::Accept);
+    rules.extend([
+        accept(vec![Match::ConnectionMark(DNS_REDIRECTED_MARK)]),
+        accept(vec![forwarder()]),
+        // To programs that have asked it.
+        accept(vec![Match::IsAnswer]),
+        // Names of neighbours without a server. For the name of an address it asks that one directly.
+        accept(vec![Match::OnlyToNeighbors(IpFamily::V4)]),
+        accept(vec![Match::OnlyToNeighbors(IpFamily::V6)]),
+    ]);
+    // It also asks everybody there, and answers from the same port.
+    let everybody: [IpNetwork; 2] = [
+        IpNetwork::V4(Ipv4Network::new(Ipv4Addr::new(224, 0, 0, 0), 4).expect("a valid length")),
+        IpNetwork::V6(
+            Ipv6Network::new(Ipv6Addr::new(0xff00, 0, 0, 0, 0, 0, 0, 0), 8)
+                .expect("a valid length"),
+        ),
+    ];
+    rules.extend(everybody.map(|range| accept(vec![Match::To(range)])));
+    const MULTICAST_DNS: u16 = 5353;
+    const LINK_LOCAL_NAMES: u16 = 5355;
+    for port in [MULTICAST_DNS, LINK_LOCAL_NAMES] {
+        rules.push(accept(vec![Match::FromPort(Protocol::Udp, port)]));
+    }
+    // Nobody has the number of a run that has ended.
+    for (run, server) in gate
+        .run
+        .iter()
+        .flat_map(|run| gate.open_to.iter().map(move |to| (run, to)))
+    {
+        for protocol in [Protocol::Udp, Protocol::Tcp] {
+            let to = [
+                Match::To(server.ip().into()),
+                Match::ToPort(protocol, server.port()),
+            ];
+            rules.push(accept(
+                [vec![Match::InControlGroup(*run)], to.to_vec()].concat(),
+            ));
+        }
+    }
+    let action = match gate.refuses {
+        true => Action::Block,
+        false => Action::Drop,
+    };
+    for protocol in [Protocol::Udp, Protocol::Tcp] {
+        rules.push(rule(out, vec![Match::Protocol(protocol)], action));
+    }
+    // The control group can't be asked for here any more, and what is left has passed.
+    rules.push(rule(Chain::Leaving, vec![], Action::Accept));
+    rules
+}
+
+/// Every address, and the forwarder's one for them.
+fn everywhere() -> [(IpNetwork, IpAddr); 2] {
+    let every = |address: IpAddr| IpNetwork::new(address, 0).expect("a range with every address");
+    [
+        (
+            every(Ipv4Addr::UNSPECIFIED.into()),
+            DNS_REDIRECT_ADDRESS4.into(),
+        ),
+        (
+            every(Ipv6Addr::UNSPECIFIED.into()),
+            DNS_REDIRECT_ADDRESS6.into(),
+        ),
     ]
 }
 
@@ -693,13 +832,7 @@ fn outlet_rules(outlets: &[Outlet]) -> Vec<Rule> {
         // Containers and virtual machines have addresses of their own.
         rules.push(Rule::accept(Chain::Forward, [into]));
     }
-    let everywhere: [(IpAddr, IpAddr); 2] = [
-        (Ipv4Addr::UNSPECIFIED.into(), DNS_REDIRECT_ADDRESS4.into()),
-        (Ipv6Addr::UNSPECIFIED.into(), DNS_REDIRECT_ADDRESS6.into()),
-    ];
-    for (family, forwarder) in everywhere {
-        // The length is valid for both families.
-        let all = IpNetwork::new(family, 0).expect("a range with every address");
+    for (all, forwarder) in everywhere() {
         for (chain, action) in [
             (Chain::OwnQueries, Action::Redirect(forwarder)),
             (Chain::Output, Action::Block),
@@ -717,9 +850,13 @@ fn outlet_rules(outlets: &[Outlet]) -> Vec<Rule> {
 
 /// For questions to `server`, over both protocols.
 fn to_dns(chain: Chain, server: IpAddr, conditions: &[Match], action: Action) -> [Rule; 2] {
+    to_dns_in(chain, server.into(), conditions, action)
+}
+
+fn to_dns_in(chain: Chain, servers: IpNetwork, conditions: &[Match], action: Action) -> [Rule; 2] {
     [Protocol::Udp, Protocol::Tcp].map(|protocol| {
         let mut matches = conditions.to_vec();
-        matches.extend([Match::To(server.into()), Match::ToPort(protocol, DNS)]);
+        matches.extend([Match::To(servers), Match::ToPort(protocol, DNS)]);
         Rule {
             chain,
             matches,
@@ -785,6 +922,8 @@ pub enum Chain {
     Excluding,
     /// The first packet of each connection, where it can get another source address.
     ExcludedSource,
+    /// Every packet of this machine, after [`Chain::OwnQueries`].
+    NotRedirected,
     /// Every packet that comes in, before anybody else looks at it.
     AnswersBeforeOthers,
     /// The same right after others have looked at it.
@@ -816,6 +955,14 @@ pub enum Match {
     /// It goes in the other direction than the first packet of its connection.
     IsAnswer,
     Family(IpFamily),
+    /// The first router drops it.
+    OnlyToNeighbors(IpFamily),
+    /// A program of this user has sent it.
+    User(u32),
+    /// A program in this control group has sent it. Not for packets that are leaving already.
+    InControlGroup(ControlGroup),
+    Protocol(Protocol),
+    FromPort(Protocol, u16),
     ArrivingOn(InterfaceIndex),
     ArrivingFrom(String),
     NotArrivingFrom(String),
@@ -837,6 +984,8 @@ pub enum Action {
     /// Clear this bit of the packet's mark.
     AcceptAndTakeOffMark(u32),
     Block,
+    /// The sender hears nothing of it.
+    Drop,
     Mark(u32),
     /// Set this bit of the mark, and go on.
     AddMark(u32),
@@ -858,6 +1007,15 @@ pub enum Action {
 pub enum IpFamily {
     V4,
     V6,
+}
+
+impl From<IpAddr> for IpFamily {
+    fn from(address: IpAddr) -> Self {
+        match address {
+            IpAddr::V4(_) => IpFamily::V4,
+            IpAddr::V6(_) => IpFamily::V6,
+        }
+    }
 }
 
 impl Rule {
@@ -940,7 +1098,12 @@ mod tests {
                 | Match::Related
                 | Match::RelatedTo(_)
                 | Match::IsAnswer
-                | Match::Family(_) => {
+                | Match::Family(_)
+                | Match::OnlyToNeighbors(_)
+                | Match::User(_)
+                | Match::InControlGroup(_)
+                | Match::Protocol(_)
+                | Match::FromPort(..) => {
                     panic!("the packets here are on their way out")
                 }
                 Match::Mark(mark) => packet.mark == *mark,
@@ -965,9 +1128,13 @@ mod tests {
     /// As when the process has ended, and its table with it.
     fn passes_without_marks(permissions: &Permissions, chain: Chain, packet: &Packet) -> bool {
         // Both tables have to agree.
-        [permissions.rules(), permissions.dns_rules()]
-            .iter()
-            .all(|table| decision(table, chain, packet) != Some(Action::Block))
+        [
+            permissions.rules(),
+            permissions.dns_rules(),
+            permissions.redirect_rules(),
+        ]
+        .iter()
+        .all(|table| decision(table, chain, packet) != Some(Action::Block))
     }
 
     fn decision(table: &[Rule], chain: Chain, packet: &Packet) -> Option<Action> {
@@ -1473,11 +1640,46 @@ mod tests {
             ],
             direct: vec![ROUTER.parse().unwrap()],
             asks_any: false,
+            is_answered: true,
+            resolved: None,
             tunnel_server: Some(PUBLIC_DNS.parse().unwrap()),
             networks: vec![LAN_INDEX],
             only_over: None,
         });
         Permissions::of(&plan)
+    }
+
+    /// The rules of the two tables, which have no chain in common.
+    fn both_for_dns(permissions: &Permissions) -> Vec<Rule> {
+        [permissions.dns_rules(), permissions.redirect_rules()].concat()
+    }
+
+    #[test]
+    fn without_a_forwarder_questions_are_refused_and_not_redirected() {
+        let mut permissions = with_dns(MullvadState::Off);
+        permissions.dns.as_mut().unwrap().is_answered = false;
+        assert_eq!(permissions.redirect_rules(), []);
+        assert!(!passes(&permissions, question(ROUTER, 0)));
+        let between = with_dns(MullvadState::Off).restricted_to(&permissions);
+        assert_eq!(between.redirect_rules(), []);
+    }
+
+    #[test]
+    fn between_two_plans_systemd_resolved_asks_only_where_both_let_it() {
+        let run = |number| ControlGroup { number, level: 2 };
+        let gate = |number, servers: &[&str]| ResolvedGate {
+            user: 990,
+            run: Some(run(number)),
+            refuses: false,
+            open_to: servers.iter().map(|one| one.parse().unwrap()).collect(),
+        };
+        let now = || Some(gate(1, &["192.0.2.1:853", "192.0.2.2:853"]));
+        let next = |number| Some(gate(number, &["192.0.2.2:853", "192.0.2.3:853"]));
+        let between = restricted_gate(now(), next(1)).unwrap();
+        assert!(between == gate(1, &["192.0.2.2:853"]));
+        assert_eq!(restricted_gate(now(), next(2)).unwrap().run, None);
+        assert!(restricted_gate(None, next(2)) == next(2));
+        assert!(restricted_gate(now(), None) == now());
     }
 
     fn question(to: &'static str, mark: u32) -> Packet {
@@ -1493,7 +1695,7 @@ mod tests {
 
     #[test]
     fn apps_that_ask_an_advertised_server_reach_the_forwarder() {
-        let rules = with_dns(connected()).dns_rules();
+        let rules = both_for_dns(&with_dns(connected()));
         let redirected = |to, mark| decision(&rules, Chain::OwnQueries, &question(to, mark));
         let to_forwarder = |address: &str| Some(Action::Redirect(address.parse().unwrap()));
         for server in [ROUTER, MULLVADS_DNS] {
@@ -1510,7 +1712,7 @@ mod tests {
         let decision = decision(&rules, Chain::OwnQueries, &over_ipv6);
         assert_eq!(decision, to_forwarder("fd6b:7274:656b::53"));
         assert_eq!(redirected(PUBLIC_DNS, 0), None);
-        assert_eq!(up(direct(), connected()).dns_rules(), []);
+        assert_eq!(both_for_dns(&up(direct(), connected())), []);
     }
 
     /// The server is a public one, in no private range.
@@ -1566,7 +1768,7 @@ mod tests {
 
     #[test]
     fn an_answer_gets_a_source_of_this_machine_and_the_servers_again() {
-        let rules = with_dns(MullvadState::Off).dns_rules();
+        let rules = with_dns(MullvadState::Off).redirect_rules();
         let of = |chain| {
             let rules = rules.iter().filter(move |rule| rule.chain == chain);
             rules.map(|rule| {
@@ -1666,7 +1868,7 @@ mod tests {
             skipping.excluded_apps = Some(ExcludedApps { to_mark });
             assert!(passes(&skipping, excluded));
             assert!(passes(&skipping, to_dns));
-            let redirected = decision(&skipping.dns_rules(), Chain::OwnQueries, &to_dns);
+            let redirected = decision(&both_for_dns(&skipping), Chain::OwnQueries, &to_dns);
             assert_eq!(
                 redirected,
                 Some(Action::Accept),
@@ -1713,7 +1915,7 @@ mod tests {
             permissions
         };
         let asks = |permissions: &Permissions, chain, packet| {
-            decision(&permissions.dns_rules(), chain, &packet)
+            decision(&both_for_dns(permissions), chain, &packet)
         };
         let settled = only_over(&[to_other.from]);
         // The network has just come, or has given out another address.
@@ -1779,7 +1981,7 @@ mod tests {
         for between in [off.restricted_to(&on), on.restricted_to(&off)] {
             assert_eq!(between.excluded_apps.unwrap().to_mark, Some(group));
             assert!(passes(&between, to_dns));
-            let redirected = decision(&between.dns_rules(), Chain::OwnQueries, &to_dns);
+            let redirected = decision(&both_for_dns(&between), Chain::OwnQueries, &to_dns);
             assert_eq!(redirected, Some(Action::Accept));
         }
     }
@@ -1846,7 +2048,7 @@ mod tests {
     #[test]
     fn nobody_outside_can_use_the_forwarder() {
         let permissions = with_dns(connected());
-        let rules = permissions.dns_rules();
+        let rules = both_for_dns(&permissions);
         let forwarded: Vec<_> = rules
             .iter()
             .filter(|rule| rule.chain == Chain::ForwardedQueries)

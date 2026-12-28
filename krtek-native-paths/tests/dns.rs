@@ -5,13 +5,12 @@
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    Carrier, DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, NativePaths, Outlet, Path,
-    SystemPlan, Tunnel, Upstream, Way,
+    Carrier, ControlGroup, DnsForwarder, DnsPlan, DnsRedirect, Error, InterfaceIndex, NativePaths,
+    Outlet, Path, ResolvedGate, SystemPlan, Tunnel, Upstream, Way, forget_dns,
     names::{
         DNS_ADDRESS, DNS_FIREWALL_TABLE, DNS_INTERFACE, DNS_REDIRECT_ADDRESS4,
-        DNS_REDIRECT_ADDRESS6, DNS_REDIRECT_PORT, FIREWALL_TABLE,
+        DNS_REDIRECT_ADDRESS6, DNS_REDIRECT_PORT, DNS_REDIRECT_TABLE, FIREWALL_TABLE,
     },
-    restore_dns,
 };
 use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
 use std::{
@@ -248,6 +247,8 @@ fn redirecting(revision: u64, networks: &[&str], range: &str) -> SystemPlan {
             advertised: servers.clone(),
             direct: servers,
             asks_any: false,
+            is_answered: true,
+            resolved: None,
             tunnel_server: None,
             networks: networks.iter().map(|name| index_of(name)).collect(),
             only_over: None,
@@ -603,6 +604,115 @@ fn a_redirected_question_ends_at_the_server_that_it_was_sent_to() {
     });
 }
 
+/// A control group in which a program of some user sends something, as systemd does with a service.
+struct Service(&'static str);
+
+impl Service {
+    const USER: u32 = 990;
+
+    fn new(name: &'static str) -> Self {
+        sh(&format!("mkdir -p /sys/fs/cgroup/{name}"));
+        Service(name)
+    }
+
+    fn control_group(&self) -> ControlGroup {
+        let number = sh(&format!("stat -c %i /sys/fs/cgroup/{}", self.0));
+        ControlGroup {
+            number: number.parse().unwrap(),
+            level: 1,
+        }
+    }
+
+    fn send(&self, user: u32, protocol: &str, server: &str) {
+        sh(&format!(
+            "echo $$ > /sys/fs/cgroup/{}/cgroup.procs
+            timeout 0.3 setpriv --reuid {user} --clear-groups \\
+                bash -c 'echo question > /dev/{protocol}/{server}' || true",
+            self.0
+        ));
+    }
+}
+
+impl Drop for Service {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir(format!("/sys/fs/cgroup/{}", self.0));
+    }
+}
+
+/// Only one run of it is known to ask Krtek for listed names, and only one server has no claim to them.
+/// The other server is not even known.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
+    in_namespace(async || {
+        join_network();
+        sh("nft add table inet counting
+            nft 'add chain inet counting out { type filter hook postrouting priority 300; }'
+            nft 'add rule inet counting out oifname lan th dport { 53, 853, 5300 } counter'");
+        let has_left = || {
+            let rules = sh("nft list table inet counting");
+            sh("nft reset rules table inet counting");
+            !rules.contains("packets 0 ")
+        };
+        let (known, next) = (Service::new("krtek-known"), Service::new("krtek-next"));
+        let user = Service::USER;
+        let forwarder = start_forwarder().await;
+        let paths = native_paths();
+        let mut plan = redirecting(1, &["lan"], LAN);
+        plan.dns.as_mut().unwrap().resolved = Some(ResolvedGate {
+            user,
+            run: Some(known.control_group()),
+            refuses: false,
+            open_to: ["192.0.2.1:853", "192.0.2.1:53", "192.0.2.1:5300"]
+                .map(|server| server.parse().unwrap())
+                .into(),
+        });
+        paths.apply(plan).await.unwrap();
+        for port in ["853", "5300"] {
+            for protocol in ["udp", "tcp"] {
+                let left = |service: &Service, user, address| {
+                    service.send(user, protocol, &format!("{address}/{port}"));
+                    has_left()
+                };
+                assert!(left(&known, user, "192.0.2.1"), "{protocol} {port}");
+                assert!(!left(&known, user, "192.0.2.2"), "{protocol} {port}");
+                assert!(!left(&next, user, "192.0.2.1"), "{protocol} {port}");
+                for service in [&known, &next] {
+                    assert!(left(service, user + 1, "192.0.2.2"), "another program");
+                }
+            }
+        }
+        // The forwarder gets every question on the usual port, also for a server that is not known.
+        for service in [&known, &next] {
+            for server in ["192.0.2.1/53", "192.0.2.2/53", "127.0.0.1/53"] {
+                service.send(user, "udp", server);
+                assert!(!has_left(), "{server}");
+            }
+        }
+        let table = sh("nft list ruleset");
+        assert!(table.contains(&format!("inet {DNS_REDIRECT_TABLE}")));
+
+        // It was killed.
+        drop((paths, forwarder));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let table = sh("nft list ruleset");
+        assert!(!table.contains(&format!("inet {DNS_REDIRECT_TABLE}")));
+        for (service, user, server, expected) in [
+            (&known, user, "192.0.2.1/53", true),
+            (&known, user, "192.0.2.1/853", true),
+            (&known, user, "192.0.2.2/53", false),
+            (&next, user, "192.0.2.1/53", false),
+            (&next, user, "192.0.2.1/853", false),
+            // An app that asks the network's server directly.
+            (&known, user + 1, "192.168.1.1/53", false),
+            (&known, user + 1, "192.0.2.1/853", true),
+        ] {
+            service.send(user, "udp", server);
+            assert_eq!(has_left(), expected, "{server} by {user} in {}", service.0);
+        }
+    });
+}
+
 /// Any program can take the port of the forwarder first. It would get what apps ask, and could answer.
 #[test]
 #[ignore = "needs root in a disposable machine"]
@@ -704,7 +814,7 @@ fn servers_with_an_ipv6_address_are_no_problem_without_ipv6_here() {
     });
 }
 
-/// The forwarder was killed. Its link is left, and `restore_dns` runs as soon as it can.
+/// The forwarder was killed, and split DNS is turned off or Krtek removed.
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
@@ -729,14 +839,14 @@ fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
         assert_eq!(sent(), before);
 
         assert!(sh("ip addr show lo").contains("192.0.0.53"));
-        restore_dns().unwrap();
+        forget_dns().unwrap();
         assert_eq!(tables(), [true, false]);
         assert!(!sh("ip addr show lo").contains("192.0.0.53"));
         assert!(!sh("ip addr show lo").contains("7274"));
         assert!(!sh("ip link").contains(DNS_INTERFACE));
         dig(&format!("+time=1 +tries=2 @{ROUTER6}"));
         assert_ne!(sent(), before);
-        restore_dns().unwrap();
+        forget_dns().unwrap();
     });
 }
 
@@ -822,10 +932,7 @@ fn containers_may_use_the_forwarder_and_others_on_the_network_may_not() {
         tokio::time::sleep(Duration::from_millis(100)).await;
         sh(&format!("nft flush chain inet {FIREWALL_TABLE} arriving"));
         assert!(neighbors.is_answered("stranger", &forwarder).await);
-        sh(&format!("nft delete table inet {FIREWALL_TABLE}"));
-        sh(&format!(
-            "nft flush chain inet {DNS_FIREWALL_TABLE} forwarded-queries"
-        ));
+        // That redirection has ended with the process.
         assert!(!neighbors.is_answered("container", ROUTER).await);
     });
 }

@@ -32,8 +32,20 @@ pub struct Networks {
     /// DNS servers on this machine that the user has set up and the system asks, such as one that
     /// encrypts every question. Never Krtek's own.
     pub own_dns_servers: Vec<IpAddr>,
-    /// systemd-resolved decides for each name whom to ask. Nothing else tells names apart.
-    pub has_resolved: bool,
+    #[cfg(target_os = "linux")]
+    pub dns_manager: DnsManager,
+}
+
+/// Who decides which DNS server is asked for a name.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum DnsManager {
+    /// Whoever it is has not answered yet.
+    #[default]
+    Unknown,
+    /// This is the only one that tells names apart.
+    Resolved(talpid_dns::Resolved),
+    Other,
 }
 
 impl fmt::Debug for Networks {
@@ -47,8 +59,7 @@ impl fmt::Debug for Networks {
             .field("vpns", &self.vpns)
             .field("with_counts", &self.with_counts)
             .field("own_dns_server_count", &self.own_dns_servers.len())
-            .field("has_resolved", &self.has_resolved)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

@@ -33,7 +33,7 @@ use std::{
 const AFTER_SOURCE_NAT: i32 = libc::NF_IP_PRI_NAT_SRC + 10;
 
 /// The private paths' table comes before others with the same purpose. Only it may see the bit that
-/// [`super::local_table`] adds to a mark, one step earlier.
+/// [`super::owned_table`] adds to a mark, one step earlier.
 pub const BEFORE_OTHERS: i32 = 1;
 
 const CHAINS: [Chain; 6] = [
@@ -44,14 +44,13 @@ const CHAINS: [Chain; 6] = [
     Chain::Excluding,
     Chain::ExcludedSource,
 ];
-const DNS_CHAINS: [Chain; 7] = [
+const DNS_CHAINS: [Chain; 3] = [Chain::Output, Chain::Forward, Chain::Leaving];
+pub const REDIRECT_CHAINS: [Chain; 5] = [
+    Chain::NotRedirected,
     Chain::AnswersBeforeOthers,
     Chain::AnswersAfterOthers,
     Chain::OwnQueries,
     Chain::ForwardedQueries,
-    Chain::Output,
-    Chain::Forward,
-    Chain::Leaving,
 ];
 
 impl Chain {
@@ -65,6 +64,7 @@ impl Chain {
             Chain::ForwardedQueries => c"forwarded-queries",
             Chain::Excluding => c"excluding",
             Chain::ExcludedSource => c"excluded-source",
+            Chain::NotRedirected => c"not-redirected",
             Chain::AnswersBeforeOthers => c"answers-before-others",
             Chain::AnswersAfterOthers => c"answers-after-others",
         }
@@ -80,6 +80,7 @@ impl Chain {
             Chain::ForwardedQueries => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_NAT_DST),
             Chain::Excluding => (nftnl::Hook::Out, libc::NF_IP_PRI_MANGLE),
             Chain::ExcludedSource => (nftnl::Hook::PostRouting, libc::NF_IP_PRI_NAT_SRC),
+            Chain::NotRedirected => (nftnl::Hook::Out, libc::NF_IP_PRI_FILTER),
             Chain::AnswersBeforeOthers => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_RAW - 10),
             Chain::AnswersAfterOthers => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_RAW + 10),
         }
@@ -191,6 +192,7 @@ fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::R
             nft_rule.add_expr(&Verdict::Accept);
         }
         Action::Block => nft_rule.add_expr(&rule.chain.block()),
+        Action::Drop => nft_rule.add_expr(&Verdict::Drop),
         Action::Mark(mark) => {
             nft_rule.add_expr(&nft_expr!(immediate data mark));
             nft_rule.add_expr(&nft_expr!(meta mark set));
@@ -253,7 +255,7 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&nft_expr!(cmp == interface.0));
         }
         Match::From(address) => {
-            match_family(rule, *address);
+            match_family(rule, IpFamily::from(*address));
             match address {
                 IpAddr::V4(_) => rule.add_expr(&nft_expr!(payload ipv4 saddr)),
                 IpAddr::V6(_) => rule.add_expr(&nft_expr!(payload ipv6 saddr)),
@@ -261,7 +263,7 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&nft_expr!(cmp == *address));
         }
         Match::FromRange(range) => {
-            match_family(rule, range.ip());
+            match_family(rule, IpFamily::from(range.ip()));
             match range {
                 IpNetwork::V4(range) => {
                     rule.add_expr(&nft_expr!(payload ipv4 saddr));
@@ -276,7 +278,7 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             }
         }
         Match::To(range) => {
-            match_family(rule, range.ip());
+            match_family(rule, IpFamily::from(range.ip()));
             match range {
                 IpNetwork::V4(range) => {
                     rule.add_expr(&nft_expr!(payload ipv4 daddr));
@@ -291,13 +293,11 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             }
         }
         Match::ToPort(protocol, port) => {
-            let (number, field) = match protocol {
-                Protocol::Tcp => (libc::IPPROTO_TCP, nft_expr!(payload tcp dport)),
-                Protocol::Udp => (libc::IPPROTO_UDP, nft_expr!(payload udp dport)),
-            };
-            rule.add_expr(&nft_expr!(meta l4proto));
-            rule.add_expr(&nft_expr!(cmp == number as u8));
-            rule.add_expr(&field);
+            match_protocol(rule, *protocol);
+            rule.add_expr(&match protocol {
+                Protocol::Tcp => nft_expr!(payload tcp dport),
+                Protocol::Udp => nft_expr!(payload udp dport),
+            });
             rule.add_expr(&nft_expr!(cmp == port.to_be()));
         }
         Match::DhcpAnswer => {
@@ -313,10 +313,7 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
         Match::Related => match_related(rule),
         Match::RelatedTo(range) => {
             match_related(rule);
-            let family = match range {
-                IpNetwork::V4(_) => IpFamily::V4,
-                IpNetwork::V6(_) => IpFamily::V6,
-            };
+            let family = IpFamily::from(range.ip());
             rule.add_expr(&ConnectionKey::original_destination(family));
             match range {
                 IpNetwork::V4(_) => rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor 0u32)),
@@ -358,13 +355,14 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&ConnectionKey::DIRECTION);
             rule.add_expr(&nft_expr!(cmp == ANSWER));
         }
-        Match::Family(family) => {
-            let family = match family {
-                IpFamily::V4 => libc::NFPROTO_IPV4,
-                IpFamily::V6 => libc::NFPROTO_IPV6,
-            };
-            rule.add_expr(&nft_expr!(meta nfproto));
-            rule.add_expr(&nft_expr!(cmp == family as u8));
+        Match::Family(family) => match_family(rule, *family),
+        Match::OnlyToNeighbors(family) => {
+            match_family(rule, *family);
+            rule.add_expr(&match family {
+                IpFamily::V4 => nft_expr!(payload ipv4 ttl),
+                IpFamily::V6 => nft_expr!(payload ipv6 hoplimit),
+            });
+            rule.add_expr(&nft_expr!(cmp == 1u8));
         }
         Match::ArrivingOn(interface) => {
             rule.add_expr(&nft_expr!(meta iif));
@@ -384,6 +382,23 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
             rule.add_expr(&nft_expr!(socket cgroupv2 level 1));
             rule.add_expr(&nft_expr!(cmp == *number));
         }
+        Match::InControlGroup(group) => {
+            rule.add_expr(&nft_expr!(socket cgroupv2 level group.level));
+            rule.add_expr(&nft_expr!(cmp == group.number));
+        }
+        Match::User(user) => {
+            rule.add_expr(&nft_expr!(meta skuid));
+            rule.add_expr(&nft_expr!(cmp == *user));
+        }
+        Match::Protocol(protocol) => match_protocol(rule, *protocol),
+        Match::FromPort(protocol, port) => {
+            match_protocol(rule, *protocol);
+            rule.add_expr(&match protocol {
+                Protocol::Tcp => nft_expr!(payload tcp sport),
+                Protocol::Udp => nft_expr!(payload udp sport),
+            });
+            rule.add_expr(&nft_expr!(cmp == port.to_be()));
+        }
         Match::NotArrivingFrom(name) => {
             rule.add_expr(&nft_expr!(meta iifname));
             rule.add_expr(&nft_expr!(
@@ -392,6 +407,15 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+fn match_protocol(rule: &mut nftnl::Rule<'_>, protocol: Protocol) {
+    let number = match protocol {
+        Protocol::Tcp => libc::IPPROTO_TCP,
+        Protocol::Udp => libc::IPPROTO_UDP,
+    };
+    rule.add_expr(&nft_expr!(meta l4proto));
+    rule.add_expr(&nft_expr!(cmp == number as u8));
 }
 
 fn match_related(rule: &mut nftnl::Rule<'_>) {
@@ -506,10 +530,10 @@ fn add_address(rule: &mut nftnl::Rule<'_>, address: IpAddr) -> IpFamily {
 }
 
 /// Has to come before anything is read from the packet's network header.
-fn match_family(rule: &mut nftnl::Rule<'_>, address: IpAddr) {
-    let family = match address {
-        IpAddr::V4(_) => libc::NFPROTO_IPV4,
-        IpAddr::V6(_) => libc::NFPROTO_IPV6,
+fn match_family(rule: &mut nftnl::Rule<'_>, family: IpFamily) {
+    let family = match family {
+        IpFamily::V4 => libc::NFPROTO_IPV4,
+        IpFamily::V6 => libc::NFPROTO_IPV6,
     };
     rule.add_expr(&nft_expr!(meta nfproto));
     rule.add_expr(&nft_expr!(cmp == family as u8));

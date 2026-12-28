@@ -12,14 +12,24 @@ use std::{
 use tokio::io::{Interest, unix::AsyncFd};
 
 const RESOLV_CONF: &str = "resolv.conf";
-/// Where they are, and whether only those with [`RESOLV_CONF`] in their name count.
-const FOLDERS: [(&str, bool); 6] = [
+/// What the user says to systemd-resolved, which it can load at any moment.
+const RESOLVED_CONF: &str = "resolved.conf";
+/// Where they are, and whether only those with one of these two in their name count.
+const FOLDERS: [(&str, bool); 14] = [
     ("/etc", true),
     ("/run/systemd/resolve", true),
     ("/run/NetworkManager", true),
     ("/run/resolvconf/interface", false),
     ("/run/resolvconf/interfaces", false),
     ("/run/resolvconf/keys", false),
+    ("/etc/systemd", true),
+    ("/etc/systemd/resolved.conf.d", false),
+    ("/run/systemd", true),
+    ("/run/systemd/resolved.conf.d", false),
+    ("/usr/local/lib/systemd", true),
+    ("/usr/local/lib/systemd/resolved.conf.d", false),
+    ("/usr/lib/systemd", true),
+    ("/usr/lib/systemd/resolved.conf.d", false),
 ];
 
 pub struct DnsFiles {
@@ -148,7 +158,10 @@ impl DnsFiles {
 
 /// Also those with something before or after it.
 fn is_resolv_conf(name: &OsStr) -> bool {
-    name.to_string_lossy().contains(RESOLV_CONF)
+    let name = name.to_string_lossy();
+    [RESOLV_CONF, RESOLVED_CONF]
+        .iter()
+        .any(|one| name.contains(one))
 }
 
 #[cfg(test)]
@@ -159,10 +172,15 @@ mod tests {
 
     #[test]
     fn only_the_files_of_dns_managers_count() {
-        for name in ["resolv.conf", "stub-resolv.conf", "resolv.conf.1A2B"] {
+        for name in [
+            "resolv.conf",
+            "stub-resolv.conf",
+            "resolv.conf.1A2B",
+            "resolved.conf",
+        ] {
             assert!(is_resolv_conf(name.as_ref()), "{name}");
         }
-        for name in ["passwd", "resolved.conf", "hosts"] {
+        for name in ["passwd", "journald.conf", "hosts"] {
             assert!(!is_resolv_conf(name.as_ref()), "{name}");
         }
     }

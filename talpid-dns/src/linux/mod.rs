@@ -2,10 +2,15 @@ mod in_use;
 mod interface;
 mod network_manager;
 mod resolvconf;
+mod resolved;
 mod static_resolv_conf;
 mod systemd_resolved;
 
-pub use in_use::{DnsServersInUse, NoAnswer, dns_server_of_apps, dns_servers_in_use};
+pub use resolved::{Endpoint, Resolved, Run, Scope, user_of_resolved};
+
+pub use in_use::{
+    DnsServersInUse, NoAnswer, dns_server_of_apps, dns_servers_in_use, is_managed_by_resolved,
+};
 
 use std::env;
 use std::fmt;

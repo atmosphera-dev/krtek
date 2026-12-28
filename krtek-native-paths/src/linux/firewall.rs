@@ -3,8 +3,8 @@
 use super::{
     Error, HookError, LocalGuard, Result, Status,
     guard::Guard,
-    local_table::LocalTable,
     neighbours, networks, nft,
+    owned_table::OwnedTable,
     permissions::{Permissions, either},
     reverse_path,
 };
@@ -36,7 +36,6 @@ pub struct Firewall {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Decision(u64);
 
-#[derive(Default)]
 struct State {
     /// The newest plan that was seen.
     revision: u64,
@@ -45,7 +44,9 @@ struct State {
     /// What the table has to say. `None`: there should be no table.
     permissions: Option<Permissions>,
     /// Lets packets into the local networks that `permissions` permits. It ends with this process.
-    local: LocalTable,
+    local: OwnedTable,
+    /// Sends questions to the DNS forwarder. It ends with this process.
+    redirect: OwnedTable,
     /// How the local networks are guarded that the last plan wanted.
     local_guard: LocalGuard,
     /// What was last opened in Mullvad's table. `None`: not known.
@@ -66,7 +67,20 @@ struct State {
 impl Firewall {
     pub fn new(set_openings: SetOpenings, guard: Guard, status: watch::Sender<Status>) -> Self {
         Firewall {
-            state: Mutex::default(),
+            state: Mutex::new(State {
+                revision: 0,
+                decision: Decision::default(),
+                permissions: None,
+                local: OwnedTable::for_local_networks(),
+                redirect: OwnedTable::for_dns(),
+                local_guard: LocalGuard::default(),
+                openings: None,
+                outdated: false,
+                held: vec![],
+                is_touched: false,
+                has_arp_failed: false,
+                ports: HashSet::new(),
+            }),
             set_openings,
             guard,
             status,
@@ -360,6 +374,7 @@ impl Firewall {
         state.answer_arp(&[]);
         let port = nft::delete_table().map_err(Error::Firewall)?;
         state.ports.insert(port);
+        state.redirect.set(&[]).map_err(Error::Firewall)?;
         state.permissions = None;
         state.outdated = false;
         state.held.clear();
@@ -488,9 +503,17 @@ impl State {
 
     fn write(&mut self, permissions: Permissions) -> Result<()> {
         let (rules, dns_rules) = (permissions.rules(), permissions.dns_rules());
+        let redirect_rules = permissions.redirect_rules();
         self.answer_arp(permissions.private_ranges());
         self.permissions = Some(permissions);
         self.outdated = true;
+        // What is refused in the other table must have somewhere to go by then. So this one is there
+        // first, and goes last.
+        if !redirect_rules.is_empty() {
+            self.redirect
+                .set(&redirect_rules)
+                .map_err(Error::Firewall)?;
+        }
         let port = nft::replace_table(&rules, &dns_rules).map_err(|error| {
             if self.is_touched {
                 self.held.clear();
@@ -498,6 +521,9 @@ impl State {
             Error::Firewall(error)
         })?;
         self.ports.insert(port);
+        if redirect_rules.is_empty() {
+            self.redirect.set(&[]).map_err(Error::Firewall)?;
+        }
         self.outdated = false;
         self.held = self.private_ranges().to_vec();
         self.is_touched = false;

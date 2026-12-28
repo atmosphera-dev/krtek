@@ -1,25 +1,34 @@
 //! Turns the DNS forwarder on and off, with the redirection to it and system DNS. It is there for
 //! split DNS, and on networks whose DNS server apps can't reach.
 
-use super::{super::split_dns::system_chooses, Shared};
+use super::{
+    super::{
+        resolved_gate::{Claims, entries, is_in_place},
+        split_dns::system_chooses,
+    },
+    Shared,
+};
 use hickory_proto::{
     op::{Message, Query},
     rr::{Name, RData, RecordType},
 };
 use krtek_native_paths::{
-    Asker, DnsForwarder, DnsPlan, Upstream, ask,
+    Asker, DnsForwarder, DnsManager, DnsPlan, Networks, ResolvedGate, Upstream, ask, forget_dns,
     names::{DNS_ADDRESS, DNS_INTERFACE, DNS_MARKS, DNS_REDIRECTED_MARK},
 };
 use krtek_private_paths::Applied;
-use mullvad_types::settings::local_network_access::{split_dns::DnsLane, status::SplitDnsState};
+use mullvad_types::settings::local_network_access::{
+    split_dns::{DnsLane, SuffixMatcher},
+    status::SplitDnsState,
+};
 use std::{
     io,
     net::{IpAddr, ToSocketAddrs},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use talpid_core::private_paths::{Forwarder, ForwarderError};
-use talpid_dns::ClaimedNames;
+use talpid_dns::{ClaimedNames, is_managed_by_resolved};
 use talpid_error::ErrorExt;
 use tokio::sync::watch;
 
@@ -27,6 +36,8 @@ use tokio::sync::watch;
 /// moment until it knows the new link.
 const FIRST_RETRY_PAUSE: Duration = Duration::from_millis(500);
 const LONGEST_RETRY_PAUSE: Duration = Duration::from_secs(10);
+/// Before the system is told again what it has forgotten. Nothing gets out meanwhile.
+const RENEWAL_PAUSE: Duration = Duration::from_millis(100);
 /// How long one DNS server may take to tell the address of the WireGuard server.
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -43,13 +54,34 @@ pub struct State {
     redirection: Option<Option<watch::Sender<DnsPlan>>>,
     /// Everything is in place.
     is_active: bool,
+    /// The system has forgotten it since.
+    is_forgotten: bool,
+    claims: Claims,
     problem: Option<(SplitDnsState, String)>,
 }
 
 impl State {
+    /// Another process was killed or has ended for a moment.
+    pub fn after_another(listed: &SuffixMatcher) -> Self {
+        State {
+            claims: Claims::left(listed),
+            ..State::default()
+        }
+    }
+
+    /// Where systemd-resolved may ask by itself.
+    pub fn gate(&self, listed: &SuffixMatcher, networks: &Networks) -> Option<ResolvedGate> {
+        self.claims.gate(listed, networks)
+    }
+
     /// Krtek is the system's DNS server.
     pub fn is_active(&self) -> bool {
         self.is_active
+    }
+
+    /// Tell the system again what it has to ask for.
+    pub fn renew(&mut self) {
+        self.is_forgotten = true;
     }
 
     pub fn is_redirecting(&self) -> bool {
@@ -57,7 +89,7 @@ impl State {
     }
 
     /// Whether there is a forwarder that follows every new plan.
-    fn has_forwarder(&self) -> bool {
+    pub fn has_forwarder(&self) -> bool {
         matches!(self.redirection, Some(Some(_)))
     }
 
@@ -149,17 +181,31 @@ impl super::State {
     /// only while systemd-resolved is not to choose for them.
     pub fn claimed_names(&self) -> ClaimedNames {
         let listed = self.plan.dns.matcher.iter();
-        let listed = listed.flat_map(|listed| listed.canonical_entries());
         ClaimedNames {
-            listed: listed
-                .map(|name| name.trim_end_matches('.').to_owned())
-                .collect(),
+            listed: listed.flat_map(|listed| entries(listed)).collect(),
             all: !system_chooses(&self.plan.dns, &self.networks),
         }
     }
 
     fn wants_forwarder(&self) -> bool {
         self.dns.is_wanted && !self.stopped
+    }
+
+    /// To be called with every new look at the networks.
+    pub fn look_at_claims(&mut self) {
+        let listed = self.plan.dns.matcher.clone().unwrap_or_default();
+        let claims = &mut self.dns.claims;
+        claims.observe(&listed, &self.networks, Instant::now());
+    }
+
+    /// systemd-resolved keeps them over a restart, but not if somebody resets it.
+    pub fn has_lost_names(&self) -> bool {
+        match &self.networks.dns_manager {
+            DnsManager::Resolved(resolved) => {
+                self.dns.is_active && !is_in_place(&self.dns.names, resolved)
+            }
+            DnsManager::Unknown | DnsManager::Other => false,
+        }
     }
 }
 
@@ -168,10 +214,28 @@ impl Shared {
     /// Ends with it turned off, once no path is wanted any more.
     pub(super) async fn manage_dns(self: Arc<Self>) {
         let mut forwarder = None;
+        self.dns_wanted.notified().await;
+        if !self.lock().dns.is_wanted {
+            // The last process may have wanted it.
+            let forgotten = tokio::task::spawn_blocking(forget_dns).await;
+            if let Ok(Err(error)) = forgotten {
+                let message = "Something is left of an earlier DNS forwarder";
+                log::error!("{}", error.display_chain_with_msg(message));
+            }
+        }
+        self.dns_wanted.notify_one();
         loop {
-            self.dns_wanted.notified().await;
+            tokio::select! {
+                () = self.dns_wanted.notified() => (),
+                () = self.time_for_claims() => {
+                    self.look_at_claims_again().await;
+                    continue;
+                }
+            }
             let mut pause = FIRST_RETRY_PAUSE;
-            while let Err(problem) = self.settle_dns(&mut forwarder).await {
+            while !self.lock().keeps_names
+                && let Err(problem) = self.settle_dns(&mut forwarder).await
+            {
                 let is_too_early = matches!(problem, Problem::TooEarly);
                 self.report_dns((!is_too_early).then_some(&problem));
                 if self.lock().stopped {
@@ -186,6 +250,14 @@ impl Shared {
                     false => (2 * pause).min(LONGEST_RETRY_PAUSE),
                 };
             }
+            if self.lock().keeps_names {
+                // As after a kill. The firewall goes on refusing what would be redirected.
+                self.redirect_dns(Some(None));
+                if let Some(forwarder) = forwarder {
+                    forwarder.leave();
+                }
+                return;
+            }
             if self.lock().stopped {
                 // It may have been turned on a moment ago, or not completely.
                 if (forwarder.is_some() || self.lock().dns.is_redirecting())
@@ -196,6 +268,27 @@ impl Shared {
                 // With the process ends what it could not turn off.
                 return self.redirect_dns(None);
             }
+        }
+    }
+
+    /// Ends when what was refused can be opened again.
+    async fn time_for_claims(&self) {
+        // It is told when there is another time.
+        let next_look = self.lock().dns.claims.next_look();
+        match next_look {
+            Some(next_look) => tokio::time::sleep_until(next_look.into()).await,
+            None => std::future::pending().await,
+        }
+    }
+
+    async fn look_at_claims_again(&self) {
+        let has_changed = {
+            let mut state = self.lock();
+            state.look_at_claims();
+            self.restrict_to_state(&mut state)
+        };
+        if has_changed {
+            self.settle_and_report().await;
         }
     }
 
@@ -248,8 +341,26 @@ impl Shared {
         if let Some(forwarder) = forwarder {
             forwarder.serve_system().await.map_err(Problem::Address)?;
         }
-        let system = Some(system_forwarder(self.lock().dns.names.clone()));
-        match self.hooks.set_forwarder(system).await {
+        let (is_forgotten, names, is_unknown) = {
+            let mut state = self.lock();
+            let is_forgotten = std::mem::take(&mut state.dns.is_forgotten);
+            let is_unknown = state.networks.dns_manager == DnsManager::Unknown;
+            (is_forgotten, state.dns.names.clone(), is_unknown)
+        };
+        // It would be told to ask for every name, which is only right for all others.
+        if is_unknown && is_resolved_there().await {
+            return Err(Problem::TooEarly);
+        }
+        if is_forgotten {
+            // Somebody may reset it each time.
+            tokio::time::sleep(RENEWAL_PAUSE).await;
+            self.hooks.renew_forwarder().await;
+        }
+        match self
+            .hooks
+            .set_forwarder(Some(system_forwarder(names)))
+            .await
+        {
             Ok(true) => Ok(()),
             Ok(false) => Err(Problem::TooEarly),
             Err(error) => Err(Problem::System(error)),
@@ -260,6 +371,7 @@ impl Shared {
     async fn turn_dns_off(&self, forwarder: &mut Option<DnsForwarder>) -> Result<(), Problem> {
         let system = self.hooks.set_forwarder(None).await;
         system.map_err(Problem::System)?;
+        self.lock().dns.claims = Claims::default();
         self.redirect_dns(None);
         // Until then, questions may still be redirected to it.
         self.settle().await.map_err(Problem::Redirection)?;
@@ -310,6 +422,11 @@ impl Shared {
         let is_listed = plan.listed.lane_for_name(&name) == DnsLane::Home;
         is_listed.then(|| (name, plan.other_servers.clone()))
     }
+}
+
+async fn is_resolved_there() -> bool {
+    let is_there = tokio::task::spawn_blocking(is_managed_by_resolved);
+    is_there.await.unwrap_or_default()
 }
 
 fn system_forwarder(names: ClaimedNames) -> Forwarder {

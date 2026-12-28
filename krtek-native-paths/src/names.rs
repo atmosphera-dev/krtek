@@ -12,6 +12,11 @@ pub const FIREWALL_TABLE: &str = "krtek-private";
 /// be lost, so this one can be removed by itself.
 pub const DNS_FIREWALL_TABLE: &str = "krtek-private-dns";
 
+/// The nftables table that sends questions to the DNS forwarder. It belongs to the running process,
+/// since nobody answers after that. What must not get out until there is another one is refused by the
+/// table above.
+pub const DNS_REDIRECT_TABLE: &str = "krtek-private-redirect";
+
 /// The nftables table that says which packets are for a permitted local network. It belongs to the
 /// running process: the kernel removes it when that ends, however it ends.
 pub const LOCAL_FIREWALL_TABLE: &str = "krtek-private-local";
@@ -235,7 +240,12 @@ mod tests {
             "docker-bridges",
             "firewalld",
         ];
-        for own in [FIREWALL_TABLE, DNS_FIREWALL_TABLE, LOCAL_FIREWALL_TABLE] {
+        for own in [
+            FIREWALL_TABLE,
+            DNS_FIREWALL_TABLE,
+            DNS_REDIRECT_TABLE,
+            LOCAL_FIREWALL_TABLE,
+        ] {
             assert!(!tables.contains(&own));
             // wg-quick names its table after the interface.
             assert!(!own.starts_with("wg-quick-"));

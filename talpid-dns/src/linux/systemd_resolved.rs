@@ -80,10 +80,9 @@ impl SystemdResolved {
     ) -> Result<()> {
         let index = iface_index(interface)?;
         let had_claims = std::mem::replace(&mut self.has_claims, true);
-        if !had_claims || index != self.tunnel_index {
-            self.tunnel_index = index;
-            self.dbus_interface.disable_dot(index).await?;
-        }
+        self.tunnel_index = index;
+        // Also what was set before: it may have been forgotten.
+        self.dbus_interface.disable_dot(index).await?;
         let every_name = names.all.then_some(".");
         let domains = names.listed.iter().map(String::as_str).chain(every_name);
         // Nobody appends them to a name without a dot.
@@ -97,6 +96,10 @@ impl SystemdResolved {
         if known != servers {
             let set = self.dbus_interface.set_dns(index, servers.to_vec());
             set.await?;
+        } else if !had_claims {
+            // An earlier process has left them. Nobody has answered since, and systemd-resolved may
+            // have concluded that these servers don't know UDP. It would not try that for minutes.
+            self.dbus_interface.reset_server_features().await?;
         }
         Ok(())
     }

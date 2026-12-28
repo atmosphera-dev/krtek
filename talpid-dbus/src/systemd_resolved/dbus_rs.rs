@@ -88,6 +88,7 @@ const SET_DNS_METHOD: &str = "SetDNS";
 const SET_DNS_OVER_TLS_METHOD: &str = "SetDNSOverTLS";
 const SET_DOMAINS_METHOD: &str = "SetDomains";
 const SET_DEFAULT_ROUTE_METHOD: &str = "SetDefaultRoute";
+const RESET_SERVER_FEATURES_METHOD: &str = "ResetServerFeatures";
 const REVERT_METHOD: &str = "Revert";
 
 #[derive(Clone)]
@@ -297,6 +298,13 @@ impl SystemdResolved {
             .map_err(Error::DBusRpcError)
     }
 
+    /// Forget what was learned about every server, such as that one only answers over TCP.
+    pub fn reset_server_features(&self) -> Result<()> {
+        self.as_manager_object()
+            .method_call(MANAGER_INTERFACE, RESET_SERVER_FEATURES_METHOD, ())
+            .map_err(Error::DBusRpcError)
+    }
+
     fn fetch_link(&self, interface_index: u32) -> Result<dbus::Path<'static>> {
         self.as_manager_object()
             .method_call(
@@ -495,21 +503,6 @@ pub fn servers_in_use() -> Result<Vec<(u32, IpAddr)>> {
     Ok(servers.collect())
 }
 
-/// The names that each interface's servers are asked for before all others, by the number of the
-/// interface. `.` is every name. Zero belongs to the whole system.
-pub fn domains_in_use() -> Result<Vec<(u32, String)>> {
-    let resolved = SystemdResolved::new_connection()?;
-    let domains: Vec<(i32, String, bool)> = resolved
-        .as_manager_object()
-        .get(MANAGER_INTERFACE, DNS_DOMAINS)
-        .map_err(Error::DBusRpcError)?;
-    let domains = domains.into_iter();
-    let domains = domains.filter_map(|(interface, domain, _only_for_routing)| {
-        Some((u32::try_from(interface).ok()?, domain))
-    });
-    Ok(domains.collect())
-}
-
 #[derive(Debug)]
 pub struct DnsServer {
     pub iface_index: i32,
@@ -623,6 +616,13 @@ impl AsyncHandle {
         let interface = self.dbus_interface.clone();
         let set = move || interface.set_default_route(interface_index, is_default);
         tokio::task::spawn_blocking(set)
+            .await
+            .map_err(Error::AsyncTaskError)?
+    }
+
+    pub async fn reset_server_features(&self) -> Result<()> {
+        let interface = self.dbus_interface.clone();
+        tokio::task::spawn_blocking(move || interface.reset_server_features())
             .await
             .map_err(Error::AsyncTaskError)?
     }

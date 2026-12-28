@@ -1,6 +1,10 @@
 //! Which DNS servers the system uses now. Only reads, whatever a [`crate::DnsMonitor`] does.
 
-use super::{resolvconf::Resolvconf, static_resolv_conf};
+use super::{
+    resolvconf::Resolvconf,
+    resolved::{self, Resolved},
+    static_resolv_conf,
+};
 use nix::net::if_::if_indextoname;
 use resolv_conf::Config;
 use std::{
@@ -60,9 +64,9 @@ pub struct DnsServersInUse {
     pub of_interfaces: Vec<(u32, IpAddr)>,
     /// Those that are not known to belong to an interface.
     pub of_system: Vec<IpAddr>,
-    /// systemd-resolved decides whom to ask. It asks its own servers, such as those of
-    /// `resolved.conf`, by itself, and they are not among these.
-    pub has_resolved: bool,
+    /// systemd-resolved decides whom to ask, and whom it can ask. Those of `resolved.conf` are only
+    /// there.
+    pub resolved: Option<Resolved>,
 }
 
 /// The servers that `interfaces` have, and those of the whole system. Asks the same program that
@@ -97,6 +101,11 @@ pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswe
     of_file()
 }
 
+/// Whether systemd-resolved manages DNS here.
+pub fn is_managed_by_resolved() -> bool {
+    systemd_resolved::SystemdResolved::new_connection().is_ok()
+}
+
 /// Whom apps ask that don't use a DNS server of their own.
 pub fn dns_server_of_apps() -> Option<IpAddr> {
     let contents = fs::read(static_resolv_conf::RESOLV_CONF_PATH).ok()?;
@@ -114,8 +123,9 @@ fn of_systemd_resolved(interfaces: &[(u32, String)]) -> Result<Option<DnsServers
         }
         Err(_) => return Ok(None),
     };
+    let resolved = resolved::read().map_err(|error| NoAnswer::because(&error))?;
     let mut found = DnsServersInUse {
-        has_resolved: true,
+        resolved: Some(resolved),
         ..DnsServersInUse::default()
     };
     for (index, server) in servers {
@@ -234,7 +244,7 @@ fn of_file() -> Result<DnsServersInUse, NoAnswer> {
     Ok(DnsServersInUse {
         of_interfaces: vec![],
         of_system: contents.map(servers_of).unwrap_or_default(),
-        has_resolved: false,
+        resolved: None,
     })
 }
 

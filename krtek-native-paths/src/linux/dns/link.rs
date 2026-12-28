@@ -54,6 +54,11 @@ impl Link {
         Ok(link)
     }
 
+    /// Leave it as after a kill: names that are attached to it stay with it.
+    pub fn leave(self) {
+        std::mem::forget(self);
+    }
+
     /// Only after the forwarder has its port there. Whoever else has that would get the queries.
     pub fn add_addresses(&self) -> io::Result<()> {
         let mut kernel = Connection::new(NETLINK_ROUTE)?;
@@ -92,6 +97,10 @@ fn remove_link(index: u32) -> io::Result<()> {
         Err(error) if error.raw_os_error() == Some(libc::ENODEV) => Ok(()),
         result => result.map(drop),
     }
+}
+
+pub fn exists() -> bool {
+    if_nametoindex(DNS_INTERFACE).is_ok()
 }
 
 /// Not an error if they are not there.

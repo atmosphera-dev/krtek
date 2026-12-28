@@ -73,6 +73,23 @@ impl Hooks {
         change.await.map_err(|_| ForwarderError::Interrupted)?
     }
 
+    /// The system has forgotten the forwarder. The next [`Self::set_forwarder`] sets it anew, even if
+    /// it is the same.
+    pub async fn renew_forwarder(&self) {
+        let hooks = self.clone();
+        let renewal = tokio::task::spawn_blocking(move || hooks.dns.lock().in_place = false);
+        // It only fails when the runtime is shutting down.
+        let _ = renewal.await;
+    }
+
+    /// From now on the state machine leaves the system with the forwarder when it ends. For a process
+    /// that is about to be replaced by another one, which has a forwarder too.
+    ///
+    /// Waits for a change that is being made.
+    pub fn keep_forwarder(&self) {
+        self.dns.lock().stays = true;
+    }
+
     fn change_forwarder(&self, forwarder: Option<Forwarder>) -> Result<bool, ForwarderError> {
         if forwarder.as_ref().is_some_and(|new| !new.is_marked()) {
             return Err(ForwarderError::Unmarked);
@@ -128,6 +145,8 @@ struct State {
     mullvads: Option<(String, ResolvedDnsConfig)>,
     /// Whether the system has what the fields above say.
     in_place: bool,
+    /// The forwarder stays when the state machine ends.
+    stays: bool,
     /// A forwarder's address that may still be there, because replacing it has failed.
     left: Option<IpAddr>,
 }
@@ -139,6 +158,7 @@ impl Default for State {
             forwarder: None,
             mullvads: None,
             in_place: true,
+            stays: false,
             left: None,
         }
     }
@@ -255,7 +275,7 @@ impl Drop for SystemDns {
         let mut state = self.0.lock();
         let mut result = state.remove_left();
         let monitor = state.monitor.take();
-        if let (Some(_), Some(mut monitor)) = (&state.forwarder, monitor) {
+        if let (Some(_), Some(mut monitor), false) = (&state.forwarder, monitor, state.stays) {
             result = result.and(monitor.reset());
         }
         if let Err(error) = result {
@@ -517,6 +537,32 @@ mod test {
         hooks.change_forwarder(None).unwrap();
         hooks.change_forwarder(Some(forwarder())).unwrap();
         assert_eq!(recorder.take(), []);
+    }
+
+    #[test]
+    fn a_forwarder_that_is_to_stay_is_not_taken_away_at_the_end() {
+        let hooks = Hooks::default();
+        let (dns, recorder) = system_dns(&hooks);
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        hooks.keep_forwarder();
+        drop(dns);
+        assert_eq!(recorder.take(), [forwarders()]);
+        // Turned off at the last moment.
+        let (dns, recorder) = system_dns(&hooks);
+        hooks.change_forwarder(None).unwrap();
+        drop(dns);
+        assert_eq!(recorder.take().last(), Some(&Call::Reset));
+    }
+
+    #[tokio::test]
+    async fn a_forwarder_that_the_system_has_forgotten_is_set_again() {
+        let hooks = Hooks::default();
+        let (_dns, recorder) = system_dns(&hooks);
+        for _ in 0..2 {
+            hooks.renew_forwarder().await;
+            assert!(hooks.set_forwarder(Some(forwarder())).await.unwrap());
+        }
+        assert_eq!(recorder.take(), [forwarders(), forwarders()]);
     }
 
     #[test]

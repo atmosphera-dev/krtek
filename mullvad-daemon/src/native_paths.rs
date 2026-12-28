@@ -31,6 +31,7 @@ mod auto_switch_tests;
 mod fixtures;
 mod observation;
 mod policy;
+mod resolved_gate;
 mod split_dns;
 mod system;
 mod system_plan;
@@ -251,6 +252,9 @@ impl LocalNetworkRuntime {
 
     pub fn begin_shutdown(&mut self) {
         self.local.begin_shutdown();
+        if self.keeps_blocks {
+            self.paths.keep_names();
+        }
         let paths = &self.paths;
         self.policy.stop(|plan| paths.restrict(plan));
     }

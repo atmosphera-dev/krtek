@@ -7,7 +7,8 @@ use super::super::{
 };
 use crate::names::INTERFACE_PREFIX;
 use crate::networks::{
-    InterfaceIndex, Network, Networks, Outlet, Route, RouteKind, Transport, Vpn, WifiConnection,
+    DnsManager, InterfaceIndex, Network, Networks, Outlet, Route, RouteKind, Transport, Vpn,
+    WifiConnection,
 };
 use ipnetwork::IpNetwork;
 use netlink_packet_route::{
@@ -94,7 +95,7 @@ impl Listed {
             selected,
             // Read elsewhere.
             own_dns_servers: vec![],
-            has_resolved: false,
+            dns_manager: DnsManager::Unknown,
             unsettled: vec![],
             with_counts: false,
         }
