@@ -34,6 +34,8 @@ pub struct Networks {
     pub own_dns_servers: Vec<IpAddr>,
     #[cfg(target_os = "linux")]
     pub dns_manager: DnsManager,
+    /// Somebody has just set something else, and nobody knows yet what.
+    pub is_dns_outdated: bool,
 }
 
 /// Who decides which DNS server is asked for a name.
@@ -59,6 +61,7 @@ impl fmt::Debug for Networks {
             .field("vpns", &self.vpns)
             .field("with_counts", &self.with_counts)
             .field("own_dns_server_count", &self.own_dns_servers.len())
+            .field("is_dns_outdated", &self.is_dns_outdated)
             .finish_non_exhaustive()
     }
 }

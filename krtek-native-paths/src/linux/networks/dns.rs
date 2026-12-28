@@ -29,6 +29,8 @@ pub struct DnsServers {
     reading: Option<Reading>,
     /// Asked for while another reading was going on.
     again: bool,
+    /// Somebody has set something, and it is still to be read.
+    is_outdated: bool,
     interfaces: Vec<u32>,
     /// After a reading that has failed.
     not_before: Option<Instant>,
@@ -67,6 +69,7 @@ impl DnsServers {
 
     /// Somebody has set other servers, and it is not known for which network.
     pub fn were_set(&mut self, now: Instant) {
+        self.is_outdated = true;
         let interfaces = self.interfaces.iter().copied().map(InterfaceIndex);
         self.unsettled = interfaces.map(|interface| (interface, now)).collect();
     }
@@ -106,6 +109,7 @@ impl DnsServers {
                 self.unsettled
                     .retain(|_, changed| since < *changed + SETTLING);
                 self.known = Some(servers);
+                self.is_outdated = self.again;
             }
             Err(NoAnswer) => self.not_before = Some(Instant::now() + RETRY_PAUSE),
         }
@@ -124,6 +128,7 @@ impl DnsServers {
             Some(None) => DnsManager::Other,
             Some(Some(resolved)) => DnsManager::Resolved(resolved),
         };
+        networks.is_dns_outdated = self.is_outdated;
         let known = known.unwrap_or_default();
         let of_interfaces = known.of_interfaces.iter().map(|(_, server)| server);
         let all = of_interfaces.chain(&known.of_system);
@@ -326,8 +331,18 @@ mod tests {
         assert!(unsettled(&servers).is_empty());
         servers.follow(Some(&one(1)), &one(2), Instant::now());
         assert_eq!(unsettled(&servers), [first]);
+        let is_outdated = |servers: &DnsServers| {
+            let mut networks = one(1);
+            servers.add_to(&mut networks);
+            networks.is_dns_outdated
+        };
+        assert!(!is_outdated(&servers), "nobody has set anything");
         servers.were_set(Instant::now());
         assert_eq!(unsettled(&servers), [first, second]);
+        assert!(is_outdated(&servers));
+        read(&mut servers).await;
+        assert!(!is_outdated(&servers));
+        servers.were_set(Instant::now());
 
         // Nobody answers. What was known stays, and it is asked again and again.
         servers.known = Some(DnsServersInUse {
@@ -346,6 +361,7 @@ mod tests {
             servers.read().await;
             assert_eq!(unsettled(&servers), [first, second]);
             assert_eq!(servers.known, known);
+            assert!(is_outdated(&servers));
             assert!(servers.next_reading(Instant::now()).unwrap() > asked);
         }
         assert!(Instant::now() > start + 10 * SETTLING);

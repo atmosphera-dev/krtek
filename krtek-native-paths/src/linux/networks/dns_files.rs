@@ -15,9 +15,12 @@ const RESOLV_CONF: &str = "resolv.conf";
 /// What the user says to systemd-resolved, which it can load at any moment.
 const RESOLVED_CONF: &str = "resolved.conf";
 /// Where they are, and whether only those with one of these two in their name count.
-const FOLDERS: [(&str, bool); 14] = [
+const FOLDERS: [(&str, bool); 16] = [
     ("/etc", true),
     ("/run/systemd/resolve", true),
+    // What was set for a link. A name that is only for routing is in no other file.
+    ("/run/systemd/resolve/netif", false),
+    ("/run/systemd/netif/links", false),
     ("/run/NetworkManager", true),
     ("/run/resolvconf/interface", false),
     ("/run/resolvconf/interfaces", false),

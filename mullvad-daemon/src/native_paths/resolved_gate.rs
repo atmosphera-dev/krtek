@@ -44,10 +44,14 @@ const LONGEST_LOOKUP: Duration = Duration::from_secs(125);
 pub struct Claims {
     seen: Vec<String>,
     missing: Option<Missing>,
+    /// Servers that had a claim to a listed name.
+    contested: Vec<Contested>,
 }
 
-/// Some names were missing. systemd-resolved decides at the start of a lookup whom it asks, and stays
-/// with that. So those that began without a claim have to end before anything is open again.
+/// Some names were missing.
+///
+/// systemd-resolved decides at the start of a lookup whom it asks, and stays with that. So those that
+/// began without a claim have to end before anything is open again. The same goes for [`Contested`].
 struct Missing {
     /// The last time.
     at: Instant,
@@ -55,12 +59,20 @@ struct Missing {
     back_in: Option<Run>,
 }
 
+struct Contested {
+    server: SocketAddr,
+    entry: String,
+    /// The last time.
+    at: Instant,
+    run: Option<Run>,
+}
+
 impl Claims {
     /// Those that an earlier process has left.
     pub fn left(listed: &SuffixMatcher) -> Self {
         Claims {
             seen: entries(listed),
-            missing: None,
+            ..Claims::default()
         }
     }
 
@@ -70,6 +82,7 @@ impl Claims {
             return;
         };
         let entries = entries(listed);
+        self.look_at_conflicts(&entries, conflicts(listed, resolved), resolved.run, now);
         self.seen.retain(|name| entries.contains(name));
         if !has_claims(&self.seen, resolved) {
             self.missing = Some(Missing {
@@ -88,11 +101,41 @@ impl Claims {
         });
     }
 
+    fn look_at_conflicts(
+        &mut self,
+        entries: &[String],
+        conflicts: Vec<Conflict>,
+        run: Option<Run>,
+        now: Instant,
+    ) {
+        self.contested.retain(|one| {
+            let has_ended = one.run != run || now >= one.at + LONGEST_LOOKUP;
+            !has_ended && entries.contains(&one.entry)
+        });
+        for conflict in conflicts {
+            let server = conflict.server;
+            self.contested.retain(|one| one.server != server);
+            self.contested.push(Contested {
+                server,
+                entry: match conflict.reason {
+                    Reason::Claim { entry, .. } | Reason::OneLabel { entry } => entry,
+                },
+                at: now,
+                run,
+            });
+        }
+    }
+
     /// When to look again, also if nothing changes.
     pub fn next_look(&self) -> Option<Instant> {
-        self.missing
-            .as_ref()
-            .map(|missing| missing.at + LONGEST_LOOKUP)
+        let contested = self.contested.iter().map(|one| one.at);
+        let missing = self.missing.iter().map(|missing| missing.at);
+        contested.chain(missing).min().map(|at| at + LONGEST_LOOKUP)
+    }
+
+    /// Whether lookups can still be under way to a server that has no claim any more.
+    fn is_contested(&self, server: SocketAddr) -> bool {
+        self.contested.iter().any(|one| one.server == server)
     }
 
     /// Where systemd-resolved may ask. `None`: something else manages DNS.
@@ -110,7 +153,9 @@ impl Claims {
             }
             DnsManager::Resolved(resolved) => resolved,
         };
-        let is_confirmed = self.missing.is_none() && has_claims(&self.seen, resolved);
+        // It uses new claims at once, so nothing is open until they are known here too.
+        let is_confirmed =
+            !networks.is_dns_outdated && self.missing.is_none() && has_claims(&self.seen, resolved);
         let run = resolved.run.filter(|_| is_confirmed);
         Some(ResolvedGate {
             user: resolved.user,
@@ -119,7 +164,10 @@ impl Claims {
                 level: run.level,
             }),
             refuses: self.missing.is_some(),
-            open_to: harmless_servers(listed, resolved),
+            open_to: harmless_servers(listed, resolved)
+                .into_iter()
+                .filter(|server| !self.is_contested(*server))
+                .collect(),
         })
     }
 }
@@ -256,6 +304,21 @@ mod tests {
         Networks {
             dns_manager,
             ..Networks::default()
+        }
+    }
+
+    #[test]
+    fn nothing_is_open_between_a_change_and_the_reading_of_it() {
+        let others = vec![scope(4, &[], &[("192.0.2.1:853", true)])];
+        let manager = DnsManager::Resolved(resolved(&["home.test"], others));
+        let mut networks = managed_by(manager);
+        let list = listed(&["home.test"]);
+        let claims = Claims::left(&list);
+        for is_outdated in [false, true, false] {
+            networks.is_dns_outdated = is_outdated;
+            let gate = claims.gate(&list, &networks).unwrap();
+            assert_eq!(gate.run.is_none(), is_outdated);
+            assert!(!gate.refuses, "it is only late");
         }
     }
 
@@ -397,6 +460,44 @@ mod tests {
             assert_eq!(is_open(&claims, &list, &networks), expected, "{seconds}");
             assert_eq!(claims.next_look().is_some(), expected == REFUSED);
         }
+    }
+
+    /// systemd-resolved goes on asking it for what was looked up while it had the claim.
+    #[test]
+    fn a_server_stays_closed_for_a_moment_after_its_claim_has_ended() {
+        let list = listed(&["home.test"]);
+        let with = |claims: &[&str], run| {
+            let others = vec![scope(3, claims, &[("192.0.2.1:853", true)])];
+            let mut state = resolved(&["home.test"], others);
+            state.run = Some(Run {
+                number: run,
+                level: 2,
+            });
+            managed_by(DnsManager::Resolved(state))
+        };
+        let start = Instant::now();
+        for (last_run, last_second, expected) in [(1, 126, false), (1, 127, true), (2, 3, true)] {
+            let mut claims = Claims::left(&list);
+            for (domains, run, second, is_open) in [
+                (&["corp.test"][..], 1, 0, true),
+                (&["home.test"], 1, 1, false),
+                (&["home.test"], 1, 2, false),
+                (&["corp.test"], 1, 3, false),
+                (&["corp.test"], last_run, last_second, expected),
+            ] {
+                let networks = with(domains, run);
+                claims.observe(&list, &networks, start + Duration::from_secs(second));
+                let gate = claims.gate(&list, &networks).unwrap();
+                assert_eq!(!gate.open_to.is_empty(), is_open, "{run}, {second}");
+                assert_eq!(claims.next_look().is_none(), is_open);
+            }
+        }
+        // The name is not on the list any more.
+        let mut claims = Claims::left(&list);
+        claims.observe(&list, &with(&["home.test"], 1), start);
+        let list = listed(&["other.test"]);
+        claims.observe(&list, &with(&["home.test"], 1), start);
+        assert!(claims.contested.is_empty());
     }
 
     #[test]

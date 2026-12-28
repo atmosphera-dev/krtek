@@ -96,6 +96,7 @@ impl Listed {
             // Read elsewhere.
             own_dns_servers: vec![],
             dns_manager: DnsManager::Unknown,
+            is_dns_outdated: false,
             unsettled: vec![],
             with_counts: false,
         }
