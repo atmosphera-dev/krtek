@@ -309,10 +309,15 @@ impl Permissions {
     fn forwarder_rules(&self, chain: Chain) -> Vec<Rule> {
         let mut rules = match chain {
             // The packet seems to be on its way to the old interface here. `Leaving` knows better.
-            Chain::Output => vec![Rule::accept(
-                chain,
-                [Match::ConnectionMark(DNS_REDIRECTED_MARK)],
-            )],
+            Chain::Output => {
+                // The kernel can't redirect a connection that is older than the redirection, but it
+                // gets the mark all the same. Others let the mark pass, so that ends here.
+                let redirected = || Match::ConnectionMark(DNS_REDIRECTED_MARK);
+                let [first, second] = redirect_ranges()
+                    .map(|range| Rule::accept(chain, [redirected(), Match::To(range)]));
+                let answer = Rule::accept(chain, [redirected(), Match::IsAnswer]);
+                vec![first, second, answer, Rule::block(chain, [redirected()])]
+            }
             _ => redirect_ranges()
                 .map(|range| Rule::block(chain, [Match::To(range)]))
                 .into(),
@@ -1092,12 +1097,11 @@ mod tests {
                 Match::From(address) => *address == packet.from.parse::<IpAddr>().unwrap(),
                 Match::To(range) => range.contains(to),
                 Match::ToPort(protocol, port) => *protocol == Protocol::Udp && packet.port == *port,
-                Match::NeighborDiscovery => false,
+                Match::NeighborDiscovery | Match::IsAnswer => false,
                 Match::FromRange(_)
                 | Match::DhcpAnswer
                 | Match::Related
                 | Match::RelatedTo(_)
-                | Match::IsAnswer
                 | Match::Family(_)
                 | Match::OnlyToNeighbors(_)
                 | Match::User(_)
@@ -1764,6 +1768,26 @@ mod tests {
         let between = with_dns(MullvadState::Off).restricted_to(&other);
         assert!(!passes(&between, ask));
         assert!(!passes(&down(), ask), "without split DNS");
+    }
+
+    #[test]
+    fn a_question_with_the_mark_but_without_the_forwarders_address_is_refused() {
+        let marked = |to| Packet {
+            connection_mark: DNS_REDIRECTED_MARK,
+            ..question(to, 0)
+        };
+        for mullvad in [MullvadState::Off, MullvadState::Blocked, connected()] {
+            let on = with_dns(mullvad);
+            let mut killed = on.clone();
+            killed.dns.as_mut().unwrap().is_answered = false;
+            for permissions in [on, killed] {
+                for server in [PUBLIC_DNS, MULLVADS_DNS] {
+                    assert!(!passes_chain(&permissions, Chain::Output, &marked(server)));
+                }
+                let redirected = marked("192.0.0.53");
+                assert!(passes_chain(&permissions, Chain::Output, &redirected));
+            }
+        }
     }
 
     #[test]

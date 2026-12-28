@@ -656,6 +656,20 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
         };
         let (known, next) = (Service::new("krtek-known"), Service::new("krtek-next"));
         let user = Service::USER;
+        // The kernel redirects only the first packet of a connection, and remembers this one.
+        sh("nft add table inet tracking
+            nft 'add chain inet tracking out { type filter hook output priority 0; }'
+            nft 'add rule inet tracking out ct state new accept'");
+        let from_the_same_port = || {
+            sh(&format!(
+                "echo $$ > /sys/fs/cgroup/{}/cgroup.procs
+                setpriv --reuid {user} --clear-groups \\
+                    dig +time=1 +tries=1 -b 192.168.1.100#4242 @192.0.2.1 a.test || true",
+                known.0
+            ));
+            has_left()
+        };
+        assert!(from_the_same_port());
         let forwarder = start_forwarder().await;
         let paths = native_paths();
         let mut plan = redirecting(1, &["lan"], LAN);
@@ -682,6 +696,7 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
                 }
             }
         }
+        assert!(!from_the_same_port());
         // The forwarder gets every question on the usual port, also for a server that is not known.
         for service in [&known, &next] {
             for server in ["192.0.2.1/53", "192.0.2.2/53", "127.0.0.1/53"] {
@@ -710,6 +725,45 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             service.send(user, "udp", server);
             assert_eq!(has_left(), expected, "{server} by {user} in {}", service.0);
         }
+    });
+}
+
+/// An app has asked before anything was redirected, had no answer, and asks again on the same socket.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_question_that_is_repeated_does_not_go_on_to_the_old_server() {
+    in_namespace(async || {
+        join_network();
+        sh("nft add table inet counting
+            nft 'add chain inet counting out { type filter hook postrouting priority 300; }'
+            nft 'add rule inet counting out ct state new oifname lan udp dport 53 counter'");
+        let has_left = || {
+            let rules = sh("nft list table inet counting");
+            sh("nft reset rules table inet counting");
+            !rules.contains("packets 0 ")
+        };
+        let server: SocketAddr = "192.0.2.1:53".parse().unwrap();
+        let app = UdpSocket::bind("192.168.1.100:0").await.unwrap();
+        app.connect(server).await.unwrap();
+        app.send(QUESTION).await.unwrap();
+        assert!(has_left());
+
+        let forwarder = start_forwarder().await;
+        let paths = native_paths();
+        let mut plan = redirecting(1, &["lan"], "10.99.0.0/16");
+        let advertised = &mut plan.dns.as_mut().unwrap().advertised;
+        advertised.push(server.ip());
+        paths.apply(plan).await.unwrap();
+        for _ in 0..3 {
+            // It may hear that the one before was refused.
+            let _ = app.send(QUESTION).await;
+            assert!(!has_left());
+        }
+        assert_eq!(ask_over_udp(server).await, SERVFAIL, "on a new socket");
+        drop((paths, forwarder));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let _ = app.send(QUESTION).await;
+        assert!(!has_left(), "after a kill");
     });
 }
 
