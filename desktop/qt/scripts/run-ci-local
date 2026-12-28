@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Everything that a commit has to pass.
+# shellcheck source=SCRIPTDIR/guest-env
+source "$(dirname "${BASH_SOURCE[0]}")/guest-env"
+
+for step in run-clang-format-check build-dev run-qmllint run-tests; do
+    echo "==> $step"
+    "scripts/$step"
+done

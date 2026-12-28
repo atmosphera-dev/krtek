@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs a test with folders and a session bus of its own, and lets it fail for any warning from QML.
+# A warning that a test expects (QTest::ignoreMessage) is not printed and doesn't count.
+set -euo pipefail
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+work=$(mktemp -d "${TMPDIR:?Run the tests with scripts/run-tests}/t.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+export HOME=$work/home
+export XDG_CONFIG_HOME=$HOME/.config XDG_DATA_HOME=$HOME/.local/share
+export XDG_STATE_HOME=$HOME/.local/state XDG_CACHE_HOME=$HOME/.cache
+export XDG_RUNTIME_DIR=$work/run TMPDIR=$work/tmp
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$TMPDIR"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=$work/no-system-bus
+export QT_FORCE_STDERR_LOGGING=1 QT_MESSAGE_PATTERN='[%{category}] %{message}'
+export LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
+unset DISPLAY WAYLAND_DISPLAY
+
+status=0
+dbus-run-session --config-file="$here/session-bus.conf" -- "$@" 2>&1 | tee "$work/output" || status=$?
+# They have a category of QML, or name a line: "file:///tst_a.qml:5:9: ReferenceError".
+if grep -Eq '\[(qml|js|qt\.qml|qt\.quick)[].]|(file|qrc):[^ ]*:[0-9]+: ' "$work/output"; then
+    echo "The test failed because of a warning from QML, see above." >&2
+    exit 1
+fi
+exit "$status"

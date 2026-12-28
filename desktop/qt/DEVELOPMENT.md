@@ -1,0 +1,51 @@
+# Krtek's desktop app for Linux
+
+A Qt Quick app and a client of the service's gRPC interface, like the `krtek` command. It needs
+Qt 6.8 or later, a C++20 compiler and CMake 3.28.
+
+## Build and test
+
+Install the packages, in this folder:
+
+```sh
+sudo pacman -S --needed $(cat scripts/packages/arch)      # Arch
+sudo apt install $(cat scripts/packages/debian)           # Debian 13
+sudo dnf install $(cat scripts/packages/fedora)           # Fedora
+```
+
+Then:
+
+```sh
+scripts/build-dev                  # builds into build-dev
+build-dev/app/krtek-gui            # starts the app
+scripts/run-ci-local               # everything a commit has to pass
+scripts/run-tests [pattern]        # all tests, or some
+scripts/run-sanitizers address     # all tests with AddressSanitizer and UBSan
+```
+
+The scripts run only in a virtual machine or a container. `KRTEK_QT_ALLOW_HOST=1` switches that off.
+
+The code that Qt generates from the protos is the slow part: one file takes a minute or two and
+up to 2.6 GB. With ccache it is compiled only when the protos change.
+
+## Parts
+
+| Folder | Library | What it is |
+|---|---|---|
+| `core/` | `krtek-core` | All decisions and texts. Only QtCore |
+| `service/` | `krtek-service` | The gRPC client. The only code that sees the generated types |
+| `ui/` | `Krtek.Ui` | Theme and controls. Knows neither the app nor the service |
+| `app/` | `Krtek.App` | The window, its pages, and the classes behind them. `main.cpp` is the program |
+
+QML only shows state and forwards what the user does. Files are found by folder, so a new one needs
+no change in CMake.
+
+## Tests
+
+`tests/<part>/tst_<name>.cpp` (Qt Test) or `.qml` (Qt Quick Test, in `ui/`) becomes the test
+`<part>-<name>`. `tests/test-env` gives each a home, a runtime folder and a session bus of its own, and
+lets it fail for any warning from QML.
+
+`check-qml-is-ui-only.py` finds logic in QML. `check-unused-functions.py` finds functions of `core/`
+and `service/` that the program doesn't use. Exceptions are in `unused-functions.allowlist`, each with
+its reason.

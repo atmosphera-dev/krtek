@@ -1,0 +1,2 @@
+# Functions that the program doesn't use yet, each with the reason: <file>:<function>  # <reason>
+service/status-message.cpp:decodeStatusMessage  # for the client of the service, which comes next

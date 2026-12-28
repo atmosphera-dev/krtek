@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs all tests, or those that match a pattern: scripts/run-tests [regex]
+# shellcheck source=SCRIPTDIR/guest-env
+source "$(dirname "${BASH_SOURCE[0]}")/guest-env"
+
+arguments=(--test-dir "${KRTEK_QT_BUILD:-build-dev}" --output-on-failure --no-tests=error
+    --parallel "$(nproc)")
+if [[ $# -gt 0 ]]; then
+    arguments+=(-R "$1")
+fi
+exec ctest "${arguments[@]}"

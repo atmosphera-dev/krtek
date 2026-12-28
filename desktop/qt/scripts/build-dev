@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck source=SCRIPTDIR/guest-env
+source "$(dirname "${BASH_SOURCE[0]}")/guest-env"
+
+cmake -S . -B build-dev -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "$@"
+cmake --build build-dev

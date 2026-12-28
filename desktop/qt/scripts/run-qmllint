@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Checks the QML of every module with the settings of its build.
+# shellcheck source=SCRIPTDIR/guest-env
+source "$(dirname "${BASH_SOURCE[0]}")/guest-env"
+
+find_qmllint() {
+    local candidate
+    for candidate in qmllint6 qmllint-qt6 /usr/lib/qt6/bin/qmllint qmllint; do
+        if [[ $("$candidate" --version 2>/dev/null) == *" 6."* ]]; then
+            echo "$candidate"
+            return
+        fi
+    done
+    echo "qmllint of Qt 6 is missing." >&2
+    return 1
+}
+qmllint=$(find_qmllint)
+
+for module in ui:krtek-ui app:krtek-app; do
+    echo "${module#*:}"
+    "$qmllint" --max-warnings 0 "@build-dev/${module%:*}/.rcc/qmllint/${module#*:}.rsp"
+done

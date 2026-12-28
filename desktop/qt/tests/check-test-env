@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Checks that test-env isolates a test and passes on its result, and that QML warnings fail it.
+set -euo pipefail
+ui_tests=$1
+test_env=$(dirname -- "${BASH_SOURCE[0]}")/test-env
+
+fail() {
+    echo "FAIL: $*" >&2
+    exit 1
+}
+write_test() {
+    printf 'import QtQuick\nimport QtTest\nTestCase {\n    function test_it() { %s }\n}\n' "$2" >"$TMPDIR/$1"
+}
+
+outer_bus=$DBUS_SESSION_BUS_ADDRESS
+# shellcheck disable=SC2016 # Expanded by the inner shell.
+inner=$("$test_env" bash -c 'echo "$HOME $DBUS_SESSION_BUS_ADDRESS"')
+[[ ${inner% *} != "$HOME" && ${inner#* } != "$outer_bus" ]] || fail "the test shares home or bus: $inner"
+[[ ! -e ${inner% *} ]] || fail "the home of the test is still there"
+
+status=0
+"$test_env" bash -c 'exit 7' || status=$?
+[[ $status == 7 ]] || fail "exit code 7 became $status"
+
+write_test tst_quiet.qml 'verify(true)'
+"$test_env" "$ui_tests" -input "$TMPDIR/tst_quiet.qml" || fail "a test without warnings fails"
+
+write_test tst_loud.qml 'Qt.createQmlObject("import QtQuick; Item { width: missing }", this)'
+if output=$("$test_env" "$ui_tests" -input "$TMPDIR/tst_loud.qml" 2>&1); then
+    fail "a QML warning passes"
+fi
+grep -q '1 passed\|2 passed\|3 passed' <<<"$output" || fail "the test failed for another reason: $output"
+grep -q 'because of a warning from QML' <<<"$output" || fail "$output"

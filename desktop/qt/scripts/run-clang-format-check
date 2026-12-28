@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck source=SCRIPTDIR/guest-env
+source "$(dirname "${BASH_SOURCE[0]}")/guest-env"
+
+find core service ui app tests \( -name '*.cpp' -o -name '*.h' \) -print0 |
+    xargs -0 clang-format --dry-run --Werror
