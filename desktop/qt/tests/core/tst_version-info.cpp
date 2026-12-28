@@ -4,12 +4,23 @@
 #include <QTest>
 
 using namespace Qt::StringLiterals;
-using krtek::versions::parseChangelog;
+using namespace krtek::versions;
 
 class VersionInfoTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void knowsABetaVersion() {
+        QVERIFY(isBeta(u"2027.1-beta2"_s));
+        for (const auto &version : {u"2027.1"_s, u"2027.1-beta"_s, u"2027.1-beta2-dev"_s, u""_s})
+            QVERIFY(!isBeta(version));
+    }
+
+    void leavesOutAZeroAtTheEnd() {
+        QCOMPARE(shownVersion(u"2026.5.0"_s), u"2026.5"_s);
+        QCOMPARE(shownVersion(u"2026.5-beta1"_s), u"2026.5-beta1"_s);
+    }
+
     // From test/unit/changelog.spec.ts, "should show Linux items".
     void showsTheEntriesForLinux() {
         const auto changelog = parseChangelog(u"Changelog item 1\n"

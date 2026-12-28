@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "catalog.h"
+#include "home-state.h"
+
+namespace krtek::home {
+
+// These names are the same in every language.
+inline const QString mullvadName = QStringLiteral("Mullvad");
+inline const QString wireGuardName = QStringLiteral("WireGuard");
+inline const QString splitTunnelingName = QStringLiteral("Split tunneling");
+
+QString statusText(Status status, const Catalog &catalog);
+QString namesText(Names names);
+QString noteText(TrafficNote note, const Catalog &catalog);
+// The warning before a removed device gives up its connection.
+QString loginUnblocksText(const Catalog &catalog);
+
+struct ColoredText {
+    QString text{};
+    Tone tone = Tone::Negative;
+
+    bool operator==(const ColoredText &) const = default;
+};
+
+// The line under "Mullvad", and the one under "WireGuard".
+ColoredText mullvadRowText(Status status, Access access, const Catalog &catalog);
+// `pausedText` says on which network, and is empty if nobody knows.
+ColoredText wireGuardRowText(Status status, const QString &pausedText, const Catalog &catalog);
+
+} // namespace krtek::home

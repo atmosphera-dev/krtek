@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "version-info.h"
 
+#include <QRegularExpression>
+
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -21,6 +23,16 @@ std::optional<QString> entryForLinux(const QString &entry) {
 }
 
 } // namespace
+
+bool isBeta(const QString &version) {
+    static const QRegularExpression beta(u"^\\d{4}\\.\\d+-beta\\d+$"_s);
+    return beta.match(version).hasMatch();
+}
+
+QString shownVersion(const QString &version) {
+    const qsizetype start = version.indexOf(".0"_L1);
+    return start < 0 ? version : QString(version).remove(start, 2);
+}
 
 QStringList parseChangelog(const QString &text) {
     QStringList entries;

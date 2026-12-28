@@ -61,10 +61,6 @@ service/service-state.h:contact                              # for the window, w
 service/service-state.h:lossWasPlanned                       # for the window, which comes next
 service/service-state.h:serviceVersion                       # for the window, which comes next
 core/catalog-language.cpp:languages  # for the page with the languages
-core/catalog-message.h:translatable  # for the texts of core, which come with their states
-core/catalog-message.h:translatablePlural  # as translatable
-core/catalog.cpp:plural  # for the texts of core
-core/catalog.cpp:styled  # for the texts of core
 core/catalog.h:language  # for the page with the languages
 core/catalog.h:locale  # for dates and numbers
 core/navigation-guard.cpp:discard  # for the editors
@@ -72,7 +68,6 @@ core/navigation-guard.cpp:keepEditing  # for the editors
 core/navigation-guard.cpp:leaveSaved  # for the editors
 core/navigation-rules.cpp:hasBackButton  # for the frame of the window
 core/navigation-rules.cpp:isBackKey  # for the frame of the window
-core/navigation.cpp:forget  # for the pages of the account
 core/navigation.cpp:keepPage  # for the editors
 core/navigation.cpp:openFromFrame  # for the frame of the window
 core/navigation.cpp:pop  # for the frame of the window
@@ -93,3 +88,23 @@ core/field-rows.h:canAdd  # for the repeated fields, which come next
 core/field-rows.h:setSplit  # for the pages of private networks
 core/field-rows.h:texts  # for the pages of private networks
 core/field-rows.cpp:splitRanges  # for the pages of private networks
+core/home/active-features.cpp:settingOf  # for the window, which comes next
+core/home/active-features.cpp:updateFeatureRows  # for the window, which comes next
+core/home/app-notices.cpp:appNotice  # for the window, which comes next
+core/home/connection-details.cpp:inAddress  # for the window, which comes next
+core/home/connection-details.cpp:placeAfter  # for the window, which comes next
+core/home/connection-status.cpp:mullvadStatus  # for the window, which comes next
+core/home/connection-status.cpp:trafficNote  # for the window, which comes next
+core/home/connection-status.cpp:wireGuardStatus  # for the window, which comes next
+core/home/frame.cpp:accountPill  # for the window, which comes next
+core/home/frame.cpp:hero  # for the window, which comes next
+core/home/main-page.cpp:mainPage  # for the window, which comes next
+core/home/mullvad-access.cpp:mullvadAccess  # for the window, which comes next
+core/home/notice.cpp:noticeContent  # for the window, which comes next
+core/home/notice.cpp:unblockAction  # for the window, which comes next
+core/home/tunnel-prediction.cpp:canConnect  # for the window, which comes next
+core/home/tunnel-prediction.cpp:canReconnect  # for the window, which comes next
+core/private-networks/tunnel-switch.cpp:canSwitchTunnel  # for the window, which comes next
+core/private-networks/tunnel-switch.cpp:prepareTunnelSwitch  # for the window, which comes next
+core/private-networks/tunnel-texts.cpp:policyErrorText  # for the window, which comes next
+core/version-info.cpp:shownVersion  # for the window, which comes next

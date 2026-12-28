@@ -18,6 +18,22 @@ private slots:
         QCOMPARE(wifiNameFromHex(u"00FF4120"_s), u"00ff4120"_s);
     }
 
+    void showsTextAsTextAndAnythingElseAsHex() {
+        const auto text = [](const QByteArray &bytes) {
+            return wifiNameText(*wifiNameFromBytes(bytes));
+        };
+        QCOMPARE(text("\xc5\x81\xe8\x88\xb9 "), QString::fromUtf8("\xc5\x81\xe8\x88\xb9 "));
+        QCOMPARE(text(QByteArray("\0\xff\x41\x20", 4)), u"00ff4120"_s);
+        // What could mislead is replaced.
+        QCOMPARE(text(QByteArray("a\n\xe2\x80\xae"
+                                 "b\0",
+                                 7)),
+                 u"a\ufffd\ufffdb\ufffd"_s);
+        QCOMPARE(text("\xef\xbb\xbf"
+                      "A"),
+                 u"\ufeffA"_s);
+    }
+
     void refusesNamesThatAreTooShortOrTooLong() {
         QVERIFY(!wifiNameFromBytes({}));
         QVERIFY(!wifiNameFromBytes(QByteArray(33, 'a')));

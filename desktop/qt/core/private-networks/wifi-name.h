@@ -13,4 +13,8 @@ std::optional<WifiName> wifiNameFromHex(const QString &text);
 
 QByteArray wifiNameBytes(const WifiName &name);
 
+// What to show for a name: its text, or the hex bytes when it isn't text. Control and direction
+// characters are replaced, so that a network can't disguise itself or break a row.
+QString wifiNameText(const WifiName &name);
+
 } // namespace krtek::networks
