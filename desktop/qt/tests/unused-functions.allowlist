@@ -1,2 +1,9 @@
 # Functions that the program doesn't use yet, each with the reason: <file>:<function>  # <reason>
-service/status-message.cpp:decodeStatusMessage  # for the client of the service, which comes next
+core/account-state.cpp:sourceText                     # for the client of the service, which comes next
+core/private-networks/ip-range.cpp:normalizeAddress   # for the client of the service, which comes next
+core/private-networks/ip-range.cpp:normalizeIpv4Cidr  # for the client of the service, which comes next
+core/private-networks/ip-range.cpp:parseLocalCidr     # for the client of the service, which comes next
+core/private-networks/wifi-name.cpp:wifiNameBytes     # for the client of the service, which comes next
+core/private-networks/wifi-name.cpp:wifiNameFromHex   # for the client of the service, which comes next
+core/version-info.cpp:parseChangelog                  # for the client of the service, which comes next
+service/status-message.cpp:decodeStatusMessage        # for the client of the service, which comes next

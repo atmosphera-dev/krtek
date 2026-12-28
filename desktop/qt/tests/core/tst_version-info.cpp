@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "version-info.h"
+
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using krtek::versions::parseChangelog;
+
+class VersionInfoTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    // From test/unit/changelog.spec.ts, "should show Linux items".
+    void showsTheEntriesForLinux() {
+        const auto changelog = parseChangelog(u"Changelog item 1\n"
+                                              "[Windows] Changelog item 2\n"
+                                              "[macOS] Changelog item 3\n"
+                                              "[linux] Changelog item 4\n"
+                                              "[Windows, macOS] Changelog item 5\n"
+                                              "[Windows,linux] Changelog item 6\n"
+                                              "[Windows, macOS,linux] Changelog item 7"_s);
+        QCOMPARE(changelog, (QStringList{u"Changelog item 1"_s, u"Changelog item 4"_s,
+                                         u"Changelog item 6"_s, u"Changelog item 7"_s}));
+    }
+
+    void skipsEmptyLinesAndKeepsOtherBrackets() {
+        QCOMPARE(parseChangelog(u"\n  One [or two] \r\n\n[Linux]Three\n[open"_s),
+                 (QStringList{u"One [or two]"_s, u"Three"_s, u"[open"_s}));
+        QCOMPARE(parseChangelog({}), QStringList());
+    }
+};
+
+QTEST_APPLESS_MAIN(VersionInfoTest)
+#include "tst_version-info.moc"
