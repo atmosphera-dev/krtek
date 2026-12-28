@@ -41,6 +41,7 @@ export const labRule: LocalRule = {
 };
 export const tunnel: WireGuardTunnel = {
   id: 'b0b28095-1f34-48e9-b432-7844a81d7ca5',
+  importId: 'first-import',
   enabled: true,
   routeThroughMullvad: false,
   routedPrefixes: ['192.168.0.0/16'],

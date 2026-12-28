@@ -47,6 +47,7 @@ describe('Changes to settings that changed in the meantime', () => {
   const conditions = withConditions(conditionsDraft(tunnel.conditions), { wifiNames: [burrow] });
   const editedRule = { ...ruleDraftFrom(rule), name: 'Mine' };
   const otherTunnel = { ...tunnel, id: otherRuleId };
+  const importedAgain = { ...tunnel, importId: 'second-import' };
 
   it('should save when something else changed, and keep that', () => {
     expect(prepareRanges(newer, tunnel, rows('10.9.0.0/16'))).toEqual({
@@ -80,9 +81,14 @@ describe('Changes to settings that changed in the meantime', () => {
     expect(prepareRule(newer, rule, editedRule)).toEqual(conflict);
     expect(prepareRule({ ...policy, rules: [] }, rule, editedRule)).toEqual(conflict);
     // Another tunnel has its own ranges and conditions, even if they look the same.
-    const replaced = { ...policy, tunnels: [otherTunnel] };
-    expect(prepareRanges(replaced, tunnel, rows('10.9.0.0/16'))).toEqual(conflict);
-    expect(prepareConditions(replaced, policy, conditions)).toEqual(conflict);
+    for (const other of [otherTunnel, importedAgain]) {
+      const wanted = { conditions: conditions.conditions, routedPrefixes: ['10.9.0.0/16'] };
+      for (const replacement of [other, { ...other, ...wanted }]) {
+        const replaced = { ...policy, tunnels: [replacement] };
+        expect(prepareRanges(replaced, tunnel, rows('10.9.0.0/16'))).toEqual(conflict);
+        expect(prepareConditions(replaced, policy, conditions)).toEqual(conflict);
+      }
+    }
   });
 
   it('should have nothing to do when it is already as wanted', () => {
@@ -97,7 +103,7 @@ describe('Changes to settings that changed in the meantime', () => {
     expect(prepareRule(saved, rule, editedRule)).toEqual(unchanged);
     expect(prepareRule(saved, undefined, editedRule)).toEqual(unchanged);
     expect(prepareRuleDeletion({ ...policy, rules: [] }, rule.id)).toEqual(unchanged);
-    expect(prepareTunnelDeletion({ ...policy, tunnels: [] }, tunnel.id)).toEqual(unchanged);
+    expect(prepareTunnelDeletion({ ...policy, tunnels: [] }, tunnel)).toEqual(unchanged);
   });
 
   it('should delete what was confirmed and nothing else', () => {
@@ -105,19 +111,24 @@ describe('Changes to settings that changed in the meantime', () => {
       type: 'change',
       policy: { ...newer, rules: [] },
     });
-    expect(prepareTunnelDeletion(newer, tunnel.id)).toEqual({ type: 'change', policy: newer });
-    expect(prepareTunnelDeletion({ ...policy, tunnels: [otherTunnel] }, tunnel.id)).toEqual(
-      conflict,
-    );
+    expect(prepareTunnelDeletion(newer, tunnel)).toEqual({ type: 'change', policy: newer });
+    for (const other of [otherTunnel, importedAgain]) {
+      expect(prepareTunnelDeletion({ ...policy, tunnels: [other] }, tunnel)).toEqual(conflict);
+    }
   });
 
   it('should not change a tunnel that took the place of the one that was shown', () => {
     const notSaved = { type: 'problem', problem: 'save-failed' };
-    const replaced = { ...policy, tunnels: [otherTunnel] };
+    for (const other of [otherTunnel, importedAgain]) {
+      const replaced = { ...policy, tunnels: [other] };
+      expect(prepareTunnelSwitch(replaced, tunnel, { enabled: true })).toEqual(notSaved);
+      expect(prepareTunnelSwitch(replaced, tunnel, { enabled: false })).toEqual(notSaved);
+      const off = { ...policy, tunnels: [{ ...other, enabled: false }] };
+      expect(prepareTunnelSwitch(off, tunnel, { enabled: false })).toEqual({ type: 'unchanged' });
+    }
     const without = { ...policy, tunnels: [] };
-    expect(prepareTunnelSwitch(replaced, tunnel.id, { enabled: false })).toEqual(notSaved);
-    expect(prepareTunnelSwitch(without, tunnel.id, { enabled: true })).toEqual(notSaved);
-    expect(prepareTunnelSwitch(without, tunnel.id, { enabled: false })).toEqual({
+    expect(prepareTunnelSwitch(without, tunnel, { enabled: true })).toEqual(notSaved);
+    expect(prepareTunnelSwitch(without, tunnel, { enabled: false })).toEqual({
       type: 'unchanged',
     });
     expect(prepareRanges(without, tunnel, rows('10.9.0.0/16'))).toEqual(notSaved);
@@ -127,11 +138,11 @@ describe('Changes to settings that changed in the meantime', () => {
 
 describe('Switches', () => {
   it('should change one setting', () => {
-    expect(prepareTunnelSwitch(policy, tunnel.id, { enabled: false })).toEqual({
+    expect(prepareTunnelSwitch(policy, tunnel, { enabled: false })).toEqual({
       type: 'change',
       policy: { ...policy, tunnels: [{ ...tunnel, enabled: false }] },
     });
-    expect(prepareTunnelSwitch(policy, tunnel.id, { enabled: true })).toEqual({
+    expect(prepareTunnelSwitch(policy, tunnel, { enabled: true })).toEqual({
       type: 'unchanged',
     });
   });
@@ -225,6 +236,13 @@ describe('Split DNS editor', () => {
       type: 'problem',
       problem: 'missing-domain',
     });
+  });
+
+  it('should not take incomplete settings for saved ones', () => {
+    const stored = { ...policy, splitDns: { enabled: false, suffixes: ['home.'] } };
+    const opened = openSplitDnsEditor(stored);
+    const respelled = { ...opened, draft: { ...opened.draft, domains: rows('HOME') } };
+    expect(prepareSplitDns(stored, respelled)).toMatchObject({ type: 'problem' });
   });
 
   it('should need a second save after a conflict', () => {

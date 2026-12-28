@@ -262,6 +262,25 @@ describe('Hooks', () => {
     expect(isKept()).toBe(false);
   });
 
+  it('should replace after a conflict that the page has not been told about yet', async () => {
+    setPolicy(localNetworkAccess({ tunnels: [tunnel] }));
+    const newer = localNetworkAccess({
+      snapshot: 'second',
+      tunnels: [{ ...tunnel, routedPrefixes: ['10.7.0.0/16'] }],
+    });
+    const editor = render(() => useRangesEditor(tunnel));
+    act(() => editor.current.setRanges([createRow('10.9.0.0/16')]));
+    meetChange(newer);
+    await act(() => editor.current.save());
+    expect(editor.current.errorText).toMatch(/^This was also changed somewhere else/);
+    // The store still has the settings from before.
+    await act(() => editor.current.save());
+    expect(saved()).toEqual({
+      ...newer,
+      tunnels: [{ ...tunnel, routedPrefixes: ['10.9.0.0/16'] }],
+    });
+  });
+
   it('should add an edited rule again that was deleted meanwhile', async () => {
     setPolicy(localNetworkAccess({ rules: [rule] }));
     const editor = render(() => useRuleEditor(rule));
@@ -286,14 +305,16 @@ describe('Hooks', () => {
     app.privateNetworks.readPolicy.mockResolvedValue({ policy: newer, reconnected: false });
     let deleted: boolean | undefined;
     await act(async () => {
-      deleted = await result.current.deleteTunnel(tunnel.id);
+      deleted = await result.current.deleteTunnel(tunnel);
     });
     expect(deleted).toBe(true);
     expect(app.privateNetworks.deleteTunnel.mock.calls).toEqual([['first'], ['second']]);
 
     // Another tunnel is not what the user was asked about.
     app.privateNetworks.deleteTunnel.mockClear();
-    await act(() => result.current.deleteTunnel('another'));
+    expect(result.current.mustAskAgain).toBe(false);
+    await act(() => result.current.deleteTunnel({ ...tunnel, importId: 'another' }));
+    expect(result.current.mustAskAgain).toBe(true);
     expect(app.privateNetworks.deleteTunnel).not.toHaveBeenCalled();
     expect(result.current.errorText).toMatch(/^The WireGuard tunnel or local settings changed/);
   });
@@ -305,7 +326,7 @@ describe('Hooks', () => {
       type: 'error',
       error: 'in-use-by-split-dns',
     });
-    await act(() => result.current.deleteTunnel(tunnel.id));
+    await act(() => result.current.deleteTunnel(tunnel));
     expect(app.privateNetworks.deleteTunnel).toHaveBeenCalledWith('first');
     expect(result.current.errorText).toMatch(/^Split DNS uses the WireGuard tunnel/);
   });

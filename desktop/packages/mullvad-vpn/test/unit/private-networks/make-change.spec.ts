@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { makeChange } from '../../../src/renderer/features/private-networks/utils/make-change';
 import {
@@ -16,7 +16,7 @@ import {
   PolicyChangeResult,
   WireGuardTunnel,
 } from '../../../src/shared/private-networks/types';
-import { localNetworkAccess, localRule, tunnelId, wireGuardTunnel } from './fixtures';
+import { localNetworkAccess, localRule, wireGuardTunnel } from './fixtures';
 
 const success = { type: 'success', value: undefined } as const;
 const error = <E>(error: E) => ({ type: 'error', error }) as const;
@@ -27,7 +27,7 @@ class TestDaemon {
   public saves: LocalNetworkAccess[] = [];
   public reads = 0;
   /** What happens instead of saving, one for each save. */
-  public trouble: Array<(policy: LocalNetworkAccess) => PolicyChangeError | undefined> = [];
+  public trouble: Array<(policy: LocalNetworkAccess) => PolicyChangeError | void> = [];
   public reconnected = false;
   public isAway = false;
   private revision = 0;
@@ -67,7 +67,7 @@ class TestDaemon {
 const tunnel = wireGuardTunnel();
 const shown = localNetworkAccess({ tunnels: [tunnel] });
 const turnOff = (policy: LocalNetworkAccess) =>
-  prepareTunnelSwitch(policy, tunnelId, { enabled: false });
+  prepareTunnelSwitch(policy, tunnel, { enabled: false });
 const editRanges = (policy: LocalNetworkAccess) =>
   prepareRanges(policy, tunnel, [createRow('10.9.0.0/16')]);
 
@@ -105,6 +105,19 @@ describe('A change that meets another one', () => {
     // Nobody changed the switch, so this is not a conflict for the user.
     expect(await make(busy)).toEqual(failed);
     expect(busy.saves).toHaveLength(4);
+  });
+
+  it('should name a conflict that only the last of them brings', async () => {
+    const daemon = new TestDaemon(shown);
+    const meddle = () => daemon.change({ enabled: !daemon.policy.enabled });
+    const collide = () => daemon.changeTunnel({ routedPrefixes: ['10.7.0.0/16'] });
+    daemon.trouble = [meddle, meddle, meddle, collide];
+    expect(await make(daemon, editRanges)).toEqual({
+      type: 'problem',
+      problem: 'conflict',
+      policy: daemon.policy,
+    });
+    expect(daemon.saves).toHaveLength(4);
   });
 
   it('should stop when the same thing was changed, and name the settings', async () => {
@@ -193,6 +206,13 @@ describe('A change while the daemon goes away', () => {
     expect(unlucky.saves).toHaveLength(2);
   });
 
+  it('should ask for the settings with the connection that it was sent over', async () => {
+    const readPolicy = vi.fn(() => Promise.resolve({ reconnected: false }));
+    const save = () => Promise.resolve({ ...error('failed' as const), connection: 7 });
+    await makeChange(shown, turnOff, save, readPolicy);
+    expect(readPolicy).toHaveBeenCalledWith({ connection: 7 });
+  });
+
   it('should fail when it stays away', async () => {
     const daemon = new TestDaemon(shown);
     daemon.isAway = true;
@@ -212,7 +232,7 @@ describe('Deleting the tunnel', () => {
     };
     return makeChange(
       shown,
-      (policy) => prepareTunnelDeletion(policy, tunnelId),
+      (policy) => prepareTunnelDeletion(policy, tunnel),
       deleteTunnel,
       daemon.readPolicy,
     );
@@ -225,12 +245,17 @@ describe('Deleting the tunnel', () => {
     expect(daemon.policy.tunnels).toEqual([]);
   });
 
-  it('should leave another tunnel alone', async () => {
-    const daemon = new TestDaemon(shown);
-    const other = { ...tunnel, id: '00000000-0000-0000-0000-000000000009' };
-    daemon.change({ tunnels: [other] });
-    expect(await remove(daemon)).toMatchObject({ type: 'problem', problem: 'conflict' });
-    expect(daemon.policy.tunnels).toEqual([other]);
+  it('should leave another tunnel alone, also one with the same ID', async () => {
+    const others = [
+      { ...tunnel, id: '00000000-0000-0000-0000-000000000009' },
+      { ...tunnel, importId: 'second-import' },
+    ];
+    for (const other of others) {
+      const daemon = new TestDaemon(shown);
+      daemon.change({ tunnels: [other] });
+      expect(await remove(daemon)).toMatchObject({ type: 'problem', problem: 'conflict' });
+      expect(daemon.policy.tunnels).toEqual([other]);
+    }
   });
 
   it('should have worked when only the keys are left', async () => {
