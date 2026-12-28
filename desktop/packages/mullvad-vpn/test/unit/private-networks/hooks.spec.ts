@@ -281,6 +281,32 @@ describe('Hooks', () => {
     });
   });
 
+  it('should save again when the other change was taken back after a conflict', async () => {
+    const policy = localNetworkAccess({ rules: [rule] });
+    const theirs = { ...rule, name: 'Theirs' };
+    const newer = localNetworkAccess({ snapshot: 'second', rules: [theirs] });
+    setPolicy(policy);
+    const editor = render(() => useRuleEditor(rule));
+    act(() => editor.current.update((draft) => ({ ...draft, name: 'Mine' })));
+    meetChange(newer);
+    await act(() => editor.current.save());
+    setPolicy(newer);
+    // The same content and snapshot as before, but newer than the conflict.
+    setPolicy({ ...policy });
+    act(() => editor.current.update((draft) => ({ ...draft, name: 'Theirs' })));
+    app.privateNetworks.setPolicy.mockClear();
+    let closes: boolean | undefined;
+    const save = () =>
+      act(async () => {
+        closes = await editor.current.save();
+      });
+    await save();
+    expect(closes).toBe(false);
+    await save();
+    expect(closes).toBe(true);
+    expect(saved()).toEqual({ ...policy, rules: [theirs] });
+  });
+
   it('should add an edited rule again that was deleted meanwhile', async () => {
     setPolicy(localNetworkAccess({ rules: [rule] }));
     const editor = render(() => useRuleEditor(rule));

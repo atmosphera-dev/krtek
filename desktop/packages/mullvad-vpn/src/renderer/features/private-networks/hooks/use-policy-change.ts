@@ -20,8 +20,9 @@ const changeProblems: Record<Exclude<PolicyChangeError, 'conflict'>, EditorProbl
 export function usePolicyChange({ keepsEntries = false } = {}) {
   const { privateNetworks } = useAppContext();
   const busy = useRef(false);
-  // What the last conflict was with, until the store has newer settings than it had then.
-  const conflict = useRef<{ shown: string; policy: LocalNetworkAccess }>(undefined);
+  // What the last conflict was with. It only counts while the store still has the very settings from
+  // before. Later ones can have the same content again.
+  const conflict = useRef<{ shown: LocalNetworkAccess; policy: LocalNetworkAccess }>(undefined);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<EditorProblem>();
   const [isDaemonAway, setIsDaemonAway] = useState(false);
@@ -41,7 +42,7 @@ export function usePolicyChange({ keepsEntries = false } = {}) {
         return false;
       }
       busy.current = true;
-      const isLate = conflict.current?.shown === shown.snapshot;
+      const isLate = conflict.current?.shown === shown;
       const newest = isLate ? conflict.current!.policy : shown;
       conflict.current = undefined;
       setSaving(true);
@@ -57,7 +58,7 @@ export function usePolicyChange({ keepsEntries = false } = {}) {
         if (outcome.type === 'problem') {
           setProblem(outcome.problem);
           if (outcome.problem === 'conflict') {
-            conflict.current = { shown: shown.snapshot, policy: outcome.policy };
+            conflict.current = { shown, policy: outcome.policy };
             onConflict?.(outcome.policy);
           }
         } else if (outcome.type === 'error') {

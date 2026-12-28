@@ -390,9 +390,11 @@ test.describe('Local network sharing', () => {
     const policy = await helpers.readPolicy();
     const saved = { ...policy, rules: [{ ...homeRule, name: 'Den' }, workshopRule, labRule] };
     await util.ipc.daemon.connected.notify();
+    await helpers.showSettings(saved);
+    // Another save would fail, so the page only closes because the change is in there.
     await helpers.endAbsence({ policy: saved, reconnected: true });
     await util.expectRoute(RoutePath.localNetworkSharing);
-    await expect(rules()).toHaveCount(3);
+    await expect(rules().first()).toContainText('Den');
   });
 
   test('Should keep what was typed when the service stays away', async () => {
