@@ -24,8 +24,14 @@ pub fn restore_dns() -> Result<()> {
     // Or the system's own servers would still be redirected to nobody.
     let redirect = nft::delete_dns_table().map_err(Error::Firewall);
     let system = talpid_dns::restore_after(DNS_ADDRESS.into()).map_err(Error::SystemDns);
-    let addresses = link::remove_addresses().map_err(Error::DnsLink);
-    redirect.and(system).and(addresses)
+    // What is attached to it goes with it.
+    let link = link::remove().map_err(Error::DnsLink);
+    redirect.and(system).and(link)
+}
+
+/// The link of a forwarder that was killed.
+pub fn remove_link() -> Result<()> {
+    link::remove().map_err(Error::DnsLink)
 }
 
 /// Send one question to a server on its way, past the forwarder and its plan. An answer that is too
@@ -43,8 +49,8 @@ pub async fn ask(
 
 /// Answers the queries that are redirected to it, and on [`DNS_ADDRESS`] once that was asked for.
 ///
-/// Dropping it ends it at once. The link also disappears when the process is killed, and DNS
-/// managers that attach servers to a link then forget this one by themselves.
+/// Dropping it ends it at once, and removes its link. When the process is killed the link stays, and
+/// what DNS managers have attached to it: then nobody answers, but nobody else is asked either.
 pub struct DnsForwarder {
     plan: watch::Sender<DnsPlan>,
     _redirected: Server,
@@ -58,14 +64,15 @@ impl DnsForwarder {
     ///
     /// Has to be called inside a Tokio runtime.
     pub async fn start() -> Result<Self> {
-        let link = Link::create().map_err(Error::DnsLink)?;
         let plan = watch::Sender::default();
-        let addresses = link.addresses().iter().copied();
+        let addresses = link::redirect_addresses().into_iter();
         let addresses: Vec<_> = addresses
             .map(|address| SocketAddr::new(address, DNS_REDIRECT_PORT))
             .collect();
+        // First, because it fails beside another forwarder, whose link this must not touch.
         let redirected = Server::start(&addresses, &plan).await;
         let redirected = redirected.map_err(Error::DnsServer)?;
+        let link = Link::create().map_err(Error::DnsLink)?;
         link.add_addresses().map_err(Error::DnsLink)?;
         Ok(DnsForwarder {
             plan,

@@ -114,7 +114,12 @@ fn it_answers_on_every_address_and_leaves_nothing() {
         assert!(link.contains("UP") && !link.contains("MULTICAST"), "{link}");
 
         let second = DnsForwarder::start().await;
-        assert!(matches!(second, Err(Error::DnsLink(_))));
+        assert!(matches!(second, Err(Error::DnsServer(_))));
+        assert_eq!(
+            ask_over_udp(SYSTEM).await,
+            SERVFAIL,
+            "the first one goes on"
+        );
 
         // At once: its tasks still have to let go of their sockets.
         drop(forwarder);
@@ -134,6 +139,21 @@ fn without_ipv6_it_answers_over_ipv4() {
         for address in &addresses()[..2] {
             assert_eq!(ask_over_udp(*address).await, SERVFAIL);
         }
+    });
+}
+
+/// Somebody has attached names to the link of one that was killed. They must not get lost.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_link_of_an_earlier_process_is_used_again() {
+    in_namespace(async || {
+        sh(&format!("ip link add {DNS_INTERFACE} type dummy"));
+        let left = index_of(DNS_INTERFACE);
+        let forwarder = start_forwarder().await;
+        assert_eq!(index_of(DNS_INTERFACE), left);
+        assert_eq!(ask_over_udp(SYSTEM).await, SERVFAIL);
+        drop(forwarder);
+        assert!(!sh("ip link").contains(DNS_INTERFACE));
     });
 }
 
@@ -693,7 +713,7 @@ fn servers_with_an_ipv6_address_are_no_problem_without_ipv6_here() {
     });
 }
 
-/// The forwarder was killed. Its link is gone, and `restore_dns` runs as soon as it can.
+/// The forwarder was killed. Its link is left, and `restore_dns` runs as soon as it can.
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
@@ -704,6 +724,7 @@ fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
         paths.apply(redirecting(1, &["lan"], LAN)).await.unwrap();
         drop((forwarder, paths));
         // Nobody would have removed these.
+        sh(&format!("ip link add {DNS_INTERFACE} type dummy"));
         sh("ip addr add 192.0.0.53/32 dev lo scope host");
         sh("ip addr add fd6b:7274:656b::53/128 dev lo nodad");
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -721,6 +742,7 @@ fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
         assert_eq!(tables(), [true, false]);
         assert!(!sh("ip addr show lo").contains("192.0.0.53"));
         assert!(!sh("ip addr show lo").contains("7274"));
+        assert!(!sh("ip link").contains(DNS_INTERFACE));
         dig(&format!("+time=1 +tries=2 @{ROUTER6}"));
         assert_ne!(sent(), before);
         restore_dns().unwrap();

@@ -446,13 +446,22 @@ impl AsyncHandle {
     pub async fn set_domains(
         &self,
         interface_index: u32,
-        domains: &[(&'static str, bool)],
+        domains: &[(&str, bool)],
     ) -> Result<(), Error> {
         let interface = self.dbus_interface.clone();
-        let domains = domains.to_vec();
-        tokio::task::spawn_blocking(move || interface.set_domains(interface_index, &domains))
-            .await
-            .map_err(Error::AsyncTaskError)?
+        let domains = domains.iter();
+        let domains =
+            domains.map(|(domain, only_for_routing)| ((*domain).to_owned(), *only_for_routing));
+        let domains: Vec<_> = domains.collect();
+        tokio::task::spawn_blocking(move || {
+            let domains = domains.iter();
+            let domains: Vec<_> = domains
+                .map(|(domain, only)| (domain.as_str(), *only))
+                .collect();
+            interface.set_domains(interface_index, &domains)
+        })
+        .await
+        .map_err(Error::AsyncTaskError)?
     }
 
     pub async fn revert_link(&self, state: DnsState) -> Result<(), Error> {

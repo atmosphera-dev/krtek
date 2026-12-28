@@ -4,7 +4,10 @@ use talpid_error::ErrorExt;
 
 pub(crate) use talpid_dbus::systemd_resolved::Error as SystemdDbusError;
 
-use crate::imp::interface::{IfaceIndexLookupError, iface_index};
+use crate::{
+    ClaimedNames,
+    imp::interface::{IfaceIndexLookupError, iface_index},
+};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -20,6 +23,8 @@ pub enum Error {
 pub struct SystemdResolved {
     pub dbus_interface: AsyncHandle,
     tunnel_index: u32,
+    /// The interface has names of its own. Nothing of that may be left.
+    has_claims: bool,
 }
 
 impl SystemdResolved {
@@ -29,6 +34,7 @@ impl SystemdResolved {
         let systemd_resolved = SystemdResolved {
             dbus_interface,
             tunnel_index: 0,
+            has_claims: false,
         };
 
         Ok(systemd_resolved)
@@ -58,7 +64,46 @@ impl SystemdResolved {
         Ok(())
     }
 
+    pub fn claims_on(&self, interface: &str) -> bool {
+        self.has_claims && iface_index(interface).is_ok_and(|index| index == self.tunnel_index)
+    }
+
+    /// Have the servers of an interface asked for these names. Can be repeated with other names: one
+    /// call replaces them all.
+    ///
+    /// The names come first. An interface without a server is not asked, so the two count together.
+    pub async fn claim(
+        &mut self,
+        interface: &str,
+        servers: &[IpAddr],
+        names: &ClaimedNames,
+    ) -> Result<()> {
+        let index = iface_index(interface)?;
+        let had_claims = std::mem::replace(&mut self.has_claims, true);
+        if !had_claims || index != self.tunnel_index {
+            self.tunnel_index = index;
+            self.dbus_interface.disable_dot(index).await?;
+        }
+        let every_name = names.all.then_some(".");
+        let domains = names.listed.iter().map(String::as_str).chain(every_name);
+        // Nobody appends them to a name without a dot.
+        let domains: Vec<_> = domains.map(|domain| (domain, true)).collect();
+        self.dbus_interface.set_domains(index, &domains).await?;
+        // It would be without a server for a moment.
+        let known = self.dbus_interface.get_dns(index).await?.set_servers;
+        if known != servers {
+            let set = self.dbus_interface.set_dns(index, servers.to_vec());
+            set.await?;
+        }
+        Ok(())
+    }
+
     pub async fn reset(&mut self) -> Result<()> {
+        if std::mem::take(&mut self.has_claims) {
+            // It may be gone, and its settings with it.
+            let state = self.dbus_interface.get_dns(self.tunnel_index).await?;
+            return Ok(self.dbus_interface.revert_link(state).await?);
+        }
         if let Err(error) = self
             .dbus_interface
             .set_domains(self.tunnel_index, &[])

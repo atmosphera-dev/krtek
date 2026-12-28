@@ -391,6 +391,7 @@ mod test {
         Forwarder {
             interface: "krtek-dns".to_owned(),
             address: [127, 0, 10, 53].into(),
+            names: Default::default(),
             marks: vec![0x6b74, 0x6b73],
             connection_mark: 0x6b75,
         }

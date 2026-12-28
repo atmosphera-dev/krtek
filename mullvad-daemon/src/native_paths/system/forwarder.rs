@@ -19,6 +19,7 @@ use std::{
     time::Duration,
 };
 use talpid_core::private_paths::{Forwarder, ForwarderError};
+use talpid_dns::ClaimedNames;
 use talpid_error::ErrorExt;
 use tokio::sync::watch;
 
@@ -139,6 +140,18 @@ impl super::State {
         self.plan.dns.matcher.is_some() && !self.stopped
     }
 
+    /// The listed ones by themselves, so that nobody who wants every name gets them too.
+    fn claimed_names(&self) -> ClaimedNames {
+        let listed = self.plan.dns.matcher.iter();
+        let listed = listed.flat_map(|listed| listed.canonical_entries());
+        ClaimedNames {
+            listed: listed
+                .map(|name| name.trim_end_matches('.').to_owned())
+                .collect(),
+            all: true,
+        }
+    }
+
     fn wants_forwarder(&self) -> bool {
         self.dns.is_wanted && !self.stopped
     }
@@ -229,7 +242,7 @@ impl Shared {
         if let Some(forwarder) = forwarder {
             forwarder.serve_system().await.map_err(Problem::Address)?;
         }
-        let system = Some(system_forwarder());
+        let system = Some(system_forwarder(self.lock().claimed_names()));
         match self.hooks.set_forwarder(system).await {
             Ok(true) => Ok(()),
             Ok(false) => Err(Problem::TooEarly),
@@ -296,10 +309,11 @@ impl Shared {
     }
 }
 
-fn system_forwarder() -> Forwarder {
+fn system_forwarder(names: ClaimedNames) -> Forwarder {
     Forwarder {
         interface: DNS_INTERFACE.to_owned(),
         address: DNS_ADDRESS.into(),
+        names,
         marks: DNS_MARKS.into(),
         connection_mark: DNS_REDIRECTED_MARK,
     }

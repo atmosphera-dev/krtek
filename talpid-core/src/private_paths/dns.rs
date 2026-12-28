@@ -6,7 +6,7 @@ use std::{
     net::IpAddr,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
-use talpid_dns::{DnsConfig, DnsMonitor, Error as DnsError, ResolvedDnsConfig};
+use talpid_dns::{ClaimedNames, DnsConfig, DnsMonitor, Error as DnsError, ResolvedDnsConfig};
 use talpid_error::ErrorExt;
 
 /// A DNS server on this machine that decides for each name whom to ask.
@@ -17,6 +17,8 @@ pub struct Forwarder {
     pub interface: String,
     /// Where it listens, on port 53. This becomes the system's only DNS server.
     pub address: IpAddr,
+    /// The names that the system asks it for. Every name, where the system can't tell them apart.
+    pub names: ClaimedNames,
     /// Packets with one of these marks may go to Mullvad's DNS servers: the forwarder's own, and
     /// whatever else of Krtek asks them. No others may.
     pub marks: Vec<u32>,
@@ -31,7 +33,8 @@ impl Forwarder {
     }
 
     fn dns_config(&self) -> ResolvedDnsConfig {
-        DnsConfig::from_addresses(&[self.address], &[]).resolve(&[])
+        let config = DnsConfig::from_addresses(&[self.address], &[]).resolve(&[]);
+        config.claiming(self.names.clone())
     }
 }
 
@@ -322,6 +325,10 @@ mod test {
         Forwarder {
             interface: "krtek-dns".to_owned(),
             address: [127, 0, 10, 53].into(),
+            names: ClaimedNames {
+                listed: vec!["home.example".to_owned()],
+                all: true,
+            },
             marks: vec![0x6b74, 0x6b73],
             connection_mark: 0x6b74,
         }
@@ -336,7 +343,12 @@ mod test {
     }
 
     fn forwarders() -> Call {
-        Call::Set("krtek-dns".to_owned(), config(forwarder().address))
+        set_for(&forwarder())
+    }
+
+    fn set_for(forwarder: &Forwarder) -> Call {
+        let config = config(forwarder.address).claiming(forwarder.names.clone());
+        Call::Set("krtek-dns".to_owned(), config)
     }
 
     fn system_dns(hooks: &Hooks) -> (SystemDns, Recorder) {
@@ -405,6 +417,18 @@ mod test {
         hooks.change_forwarder(Some(forwarder())).unwrap();
         assert!(all_states(&mut dns).iter().all(|ok| *ok));
         assert_eq!(recorder.take(), [forwarders()]);
+    }
+
+    /// The old names count until the new ones do.
+    #[test]
+    fn other_names_replace_the_old_ones_without_a_reset() {
+        let hooks = Hooks::default();
+        let (_dns, recorder) = system_dns(&hooks);
+        hooks.change_forwarder(Some(forwarder())).unwrap();
+        let mut changed = forwarder();
+        changed.names.listed.push("nas.example".to_owned());
+        hooks.change_forwarder(Some(changed.clone())).unwrap();
+        assert_eq!(recorder.take(), [forwarders(), set_for(&changed)]);
     }
 
     #[test]

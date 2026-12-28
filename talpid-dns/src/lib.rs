@@ -76,6 +76,8 @@ impl DnsConfig {
                 non_tunnel_config: vec![],
                 #[cfg(target_os = "macos")]
                 port,
+                #[cfg(target_os = "linux")]
+                claimed: None,
             },
             InnerDnsConfig::Override {
                 tunnel_config,
@@ -85,8 +87,32 @@ impl DnsConfig {
                 non_tunnel_config: non_tunnel_config.to_owned(),
                 #[cfg(target_os = "macos")]
                 port,
+                #[cfg(target_os = "linux")]
+                claimed: None,
             },
         }
+    }
+}
+
+/// The names that Krtek's DNS server is asked for, where the system can tell names apart. Others are
+/// asked for each name for which they have a closer one, or the same one.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ClaimedNames {
+    /// Each with all names below, in ASCII and without the last dot.
+    pub listed: Vec<String>,
+    /// And every other name.
+    pub all: bool,
+}
+
+/// Names stay out of logs.
+#[cfg(target_os = "linux")]
+impl fmt::Debug for ClaimedNames {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ClaimedNames")
+            .field("listed_count", &self.listed.len())
+            .field("all", &self.all)
+            .finish()
     }
 }
 
@@ -102,6 +128,9 @@ pub struct ResolvedDnsConfig {
     /// Port to use
     #[cfg(target_os = "macos")]
     port: u16,
+    /// Only for Krtek's own DNS server. `None`: every name, set as upstream does it.
+    #[cfg(target_os = "linux")]
+    claimed: Option<ClaimedNames>,
 }
 
 impl fmt::Display for ResolvedDnsConfig {
@@ -141,6 +170,15 @@ impl ResolvedDnsConfig {
     /// on non-tunnel interface, only allow them in the firewall.
     pub fn non_tunnel_config(&self) -> &[IpAddr] {
         &self.non_tunnel_config
+    }
+
+    /// The same for these names only, where the system can tell names apart.
+    #[cfg(target_os = "linux")]
+    pub fn claiming(self, names: ClaimedNames) -> Self {
+        ResolvedDnsConfig {
+            claimed: Some(names),
+            ..self
+        }
     }
 
     /// Consume `self` and return a vector of all addresses

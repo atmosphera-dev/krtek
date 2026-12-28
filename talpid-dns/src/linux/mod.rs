@@ -16,7 +16,7 @@ use self::network_manager::NetworkManager;
 use self::resolvconf::Resolvconf;
 use self::static_resolv_conf::StaticResolvConf;
 use self::systemd_resolved::SystemdResolved;
-use crate::ResolvedDnsConfig;
+use crate::{ClaimedNames, ResolvedDnsConfig};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -61,10 +61,19 @@ impl super::DnsMonitorT for DnsMonitor {
 
     fn set(&mut self, interface: &str, config: ResolvedDnsConfig) -> Result<()> {
         let servers = config.tunnel_config();
+        if let (Some(names), Some(inner)) = (&config.claimed, &mut self.inner)
+            && inner.claims_on(interface)
+        {
+            // Without a moment in which the names belong to nobody.
+            return inner.claim(&self.handle, interface, servers, names);
+        }
         self.reset()?;
         // Creating a new DNS monitor for each set, in case the system changed how it manages DNS.
         let mut inner = DnsMonitorHolder::new()?;
-        if !servers.is_empty() {
+        if let Some(names) = &config.claimed {
+            inner.claim(&self.handle, interface, servers, names)?;
+            self.inner = Some(inner);
+        } else if !servers.is_empty() {
             inner.set(&self.handle, interface, servers)?;
             self.inner = Some(inner);
         }
@@ -161,6 +170,32 @@ impl DnsMonitorHolder {
             NetworkManager(network_manager) => network_manager.set_dns(interface, servers)?,
         }
         Ok(())
+    }
+
+    /// Whether the system still tells names apart, and has some for this interface from here.
+    fn claims_on(&self, interface: &str) -> bool {
+        match self {
+            DnsMonitorHolder::SystemdResolved(resolved) => {
+                resolved.claims_on(interface) && SystemdResolved::new().is_ok()
+            }
+            _ => false,
+        }
+    }
+
+    /// Only systemd-resolved tells names apart. All others ask the servers for every name.
+    fn claim(
+        &mut self,
+        handle: &tokio::runtime::Handle,
+        interface: &str,
+        servers: &[IpAddr],
+        names: &ClaimedNames,
+    ) -> Result<()> {
+        match self {
+            DnsMonitorHolder::SystemdResolved(resolved) => {
+                Ok(handle.block_on(resolved.claim(interface, servers, names))?)
+            }
+            _ => self.set(handle, interface, servers),
+        }
     }
 
     fn reset(&mut self, handle: &tokio::runtime::Handle) -> Result<()> {
