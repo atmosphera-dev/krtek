@@ -137,7 +137,7 @@ async fn every_saved_change_is_also_in_the_copy() {
         );
     }
     #[cfg(unix)]
-    for file in [copy_path(&file), reserve_path(&file)] {
+    for file in [copy_path(&file)].into_iter().chain(reserve_paths(&file)) {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(
             fs::metadata(file).unwrap().permissions().mode() & 0o777,
@@ -512,9 +512,9 @@ async fn a_save_that_fails_makes_the_copy_again() {
         Err::<(), _>(io::ErrorKind::StorageFull.into())
     });
     assert!(result.is_err() && complete);
-    // At first, and twice for each of the two that were given up.
-    assert_eq!(tries, 5);
-    assert!(reserve_path(&file).exists());
+    // At first, and twice for each file that was given up.
+    assert_eq!(tries, 1 + 2 * (RESERVE_PARTS.len() + 1));
+    assert!(reserve_paths(&file).iter().all(|part| part.exists()));
     assert_eq!(
         fs::read(copy_path(&file)).unwrap(),
         fs::read(&file).unwrap()
@@ -528,7 +528,8 @@ async fn a_save_that_fails_makes_the_copy_again() {
         Ok(())
     });
     assert!(result.is_ok() && complete);
-    assert!(copy_path(&file).exists() && reserve_path(&file).exists());
+    assert!(copy_path(&file).exists());
+    assert!(reserve_paths(&file).iter().all(|part| part.exists()));
 
     let mut settings = dir.load().await;
     assert!(settings.storage.completing.is_none());
@@ -536,6 +537,24 @@ async fn a_save_that_fails_makes_the_copy_again() {
     let change = |settings: &mut Settings| settings.allow_lan = true;
     assert!(settings.update(change).await.is_err());
     assert!(settings.storage.completing.is_some());
+}
+
+/// Another program may take what is given up before the change can use it.
+#[tokio::test]
+async fn a_change_gives_up_only_as_much_of_the_reserve_as_it_needs() {
+    let (dir, _) = TestDir::with_settings().await;
+    let file = dir.file();
+    let left = || {
+        let parts = reserve_paths(&file);
+        parts.iter().filter(|part| part.exists()).count()
+    };
+    let (result, complete) = with_settings(&file, true, || match left() {
+        4 => Err(io::ErrorKind::StorageFull.into()),
+        left => Ok(left),
+    });
+    assert_eq!(result.unwrap(), 3);
+    assert!(complete);
+    assert_eq!(left(), 4);
 }
 
 #[tokio::test]
@@ -564,9 +583,9 @@ async fn a_file_that_still_has_to_be_deleted_is_never_used() {
 #[test]
 fn the_copy_is_only_given_up_while_the_settings_file_is_good() {
     let file = Path::new("settings.json");
-    let both = [reserve_path(file), copy_path(file)];
-    assert_eq!(spare(file, true), both);
-    assert_eq!(spare(file, false), both[..1]);
+    let reserve = reserve_paths(file);
+    assert_eq!(spare(file, false), reserve);
+    assert_eq!(spare(file, true), [reserve, vec![copy_path(file)]].concat());
 }
 
 #[tokio::test]

@@ -6,7 +6,7 @@
 //! | `settings.json.copy`     | The same once more. Only written from settings that were read or   |
 //! |                          | saved successfully                                                 |
 //! | `settings.json.damaged`  | The newest settings file that could not be used                    |
-//! | `settings.json.reserve`  | Room for a change when the disk is full                            |
+//! | `settings.json.reserve`  | Room for a change when the disk is full, in four files             |
 //! | `settings.json.forget`   | A note that the damaged file still has to be deleted               |
 //!
 //! At least one of the first two is complete at every moment.
@@ -41,7 +41,11 @@ const READ_PAUSES: [Duration; 4] = [
 /// last block, as root and as another user: ext4, f2fs and btrfs need less than 64 KiB, xfs needs
 /// 256 KiB, and btrfs with data and metadata in one place 4 MiB. The room of the copy alone is
 /// often not enough, on xfs never.
-const RESERVE_SIZE: u64 = 4 * 1024 * 1024;
+///
+/// It is in parts, and a change only gives up as many as it needs. Another program that also waits
+/// for room can take them in that moment, and must not get everything at once.
+const RESERVE_PARTS: [&str; 4] = ["reserve", "reserve2", "reserve3", "reserve4"];
+const RESERVE_PART_SIZE: u64 = 1024 * 1024;
 
 /// Enough for the keys of a tunnel, with their directories.
 const ROOM: u64 = 64 * 1024;
@@ -57,8 +61,10 @@ pub(super) fn damaged_path(path: &Path) -> PathBuf {
     with_suffix(path, "damaged")
 }
 
-pub(super) fn reserve_path(path: &Path) -> PathBuf {
-    with_suffix(path, "reserve")
+/// In the order in which they are given up.
+pub(super) fn reserve_paths(path: &Path) -> Vec<PathBuf> {
+    let part = |suffix: &str| with_suffix(path, suffix);
+    RESERVE_PARTS.into_iter().map(part).collect()
 }
 
 fn forget_path(path: &Path) -> PathBuf {
@@ -344,7 +350,7 @@ fn with_settings<T>(
 
 /// What can be given up for room. The copy only if the settings file is good.
 fn spare(path: &Path, usable: bool) -> Vec<PathBuf> {
-    let mut spare = vec![reserve_path(path)];
+    let mut spare = reserve_paths(path);
     if usable {
         spare.push(copy_path(path));
     }
@@ -389,9 +395,9 @@ async fn complete_from_file(path: &Path) -> bool {
 /// `bytes` is what the settings file has.
 fn complete(path: &Path, bytes: &[u8]) -> bool {
     let copy = copy_path(path);
-    let reserve = reserve_path(path);
+    let reserve = reserve_paths(path);
     let copied = std::fs::read(&copy).is_ok_and(|current| current == bytes)
-        || match with_room(std::slice::from_ref(&reserve), || {
+        || match with_room(&reserve, || {
             replace_file(&copy, bytes, Access::Private, None)
         }) {
             Ok(()) => true,
@@ -404,19 +410,23 @@ fn complete(path: &Path, bytes: &[u8]) -> bool {
                 false
             }
         };
-    let reserved = fill_reserve(&reserve, reserve_size()).unwrap_or_else(|error| {
-        log::warn!("Could not reserve room for the settings: {error}");
-        false
-    });
+    let is_filled = |part: &PathBuf| match fill_reserve(part, reserve_part_size()) {
+        Ok(filled) => filled,
+        Err(error) => {
+            log::warn!("Could not reserve room for the settings: {error}");
+            false
+        }
+    };
+    let reserved = reserve.iter().all(is_filled);
     copied && reserved
 }
 
 /// Many tests make a reserve, and only one uses it.
-fn reserve_size() -> u64 {
+fn reserve_part_size() -> u64 {
     if cfg!(test) && std::env::var_os("KRTEK_FULL_DISK").is_none() {
         1
     } else {
-        RESERVE_SIZE
+        RESERVE_PART_SIZE
     }
 }
 
@@ -437,7 +447,7 @@ pub(super) async fn forget_damaged(path: &Path) -> bool {
         };
         log::warn!("Could not delete the damaged settings, trying again later: {error}");
         let emptied = empty(&damaged_path(&path));
-        let noted = with_room(&[reserve_path(&path)], || {
+        let noted = with_room(&reserve_paths(&path), || {
             replace_file(&note, b"", Access::Private, None)
         });
         emptied.map(drop).or(noted)
