@@ -43,6 +43,9 @@ const READ_PAUSES: [Duration; 4] = [
 /// often not enough, on xfs never.
 const RESERVE_SIZE: u64 = 4 * 1024 * 1024;
 
+/// Enough for the keys of a tunnel, with their directories.
+const ROOM: u64 = 64 * 1024;
+
 /// How often to look for room for a missing copy or reserve.
 pub(super) const COMPLETE_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -88,7 +91,7 @@ pub(super) struct Loaded {
 /// Read the settings, or else their copy. Changes nothing on the disk.
 pub(super) async fn load(path: &Path) -> Loaded {
     log::info!("Loading settings from {}", path.display());
-    let error = match read_patiently(async || tokio::fs::read(path).await, path).await {
+    let error = match read_settings(path).await {
         Ok((settings, migrated)) => {
             return Loaded {
                 settings: Ok(settings),
@@ -101,7 +104,7 @@ pub(super) async fn load(path: &Path) -> Loaded {
         Err(error) => error,
     };
     let copy_path = copy_path(path);
-    let mut copy = read_patiently(async || tokio::fs::read(&copy_path).await, &copy_path).await;
+    let mut copy = read_settings(&copy_path).await;
     let missing = is_missing(&error);
     // One that still has to be deleted doesn't count.
     let kept = exists(&damaged_path(path)) && !exists(&forget_path(path));
@@ -165,15 +168,22 @@ fn exists(path: &Path) -> bool {
     path.try_exists().unwrap_or(true)
 }
 
+async fn read_settings(path: &Path) -> Result<(Settings, bool), Error> {
+    let bytes = read_patiently(async || tokio::fs::read(path).await, path)
+        .await
+        .map_err(|error| Error::ReadError(path.display().to_string(), error))?;
+    parse(&bytes).await
+}
+
 /// Try again if the file is there and can't be read.
-async fn read_patiently(
+pub(super) async fn read_patiently(
     mut read: impl AsyncFnMut() -> io::Result<Vec<u8>>,
     path: &Path,
-) -> Result<(Settings, bool), Error> {
+) -> io::Result<Vec<u8>> {
     let mut pauses = READ_PAUSES.into_iter();
     loop {
         let error = match read().await {
-            Ok(bytes) => return parse(&bytes).await,
+            Ok(bytes) => return Ok(bytes),
             Err(error) => error,
         };
         match pauses.next() {
@@ -181,7 +191,7 @@ async fn read_patiently(
                 log::warn!("Could not read {}, trying again: {error}", path.display());
                 tokio::time::sleep(pause).await;
             }
-            _ => return Err(Error::ReadError(path.display().to_string(), error)),
+            _ => return Err(error),
         }
     }
 }
@@ -253,22 +263,62 @@ pub(crate) async fn save(
     .map_err(|error| Error::WriteError(path.display().to_string(), error))
 }
 
-/// Write a small file beside the settings, also when the disk is full.
-#[cfg(any(target_os = "android", all(test, not(windows))))]
-pub(super) async fn save_note(path: &Path, note: PathBuf, bytes: Vec<u8>) -> Result<(), Error> {
+/// Write a small file that is not the settings, also when the disk is full. Tells whether the
+/// settings have everything back that they gave up for it.
+///
+/// Every save waits for the one before, so no two of them count on the same room.
+pub(crate) async fn save_small_file(
+    path: &Path,
+    target: PathBuf,
+    bytes: Vec<u8>,
+    access: Access,
+) -> io::Result<bool> {
     let files = lock().await;
     let usable = SettingsPersister::load_from_file(path).await.is_ok();
     let path = path.to_owned();
-    let name = note.display().to_string();
     blocking(files, move || {
-        let write = || replace_file(&note, &bytes, Access::Private, None);
-        with_settings(&path, usable, write).0
+        let write = || replace_file(&target, &bytes, access, None);
+        let (written, complete) = with_settings(&path, usable, write);
+        // Without good settings there is nothing to make a copy of.
+        written.map(|()| complete || !usable)
     })
     .await
-    .map_err(|error| Error::WriteError(name, error))
 }
 
-/// Do something that needs room in the settings directory, also when the disk is full.
+/// Do something that needs a little room, but doesn't tell when there is none.
+pub(super) async fn after_making_room<T>(path: &Path, operation: impl FnOnce() -> T) -> T {
+    let files = lock().await;
+    let usable = SettingsPersister::load_from_file(path).await.is_ok();
+    let settings_path = path.to_owned();
+    let made = tokio::task::spawn_blocking(move || {
+        let room = with_suffix(&settings_path, "room");
+        let made = with_room(&spare(&settings_path, usable), || {
+            let filled = fill_reserve(&room, ROOM);
+            remove(&room)?;
+            match filled {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(io::ErrorKind::StorageFull.into()),
+                Err(error) => Err(error),
+            }
+        });
+        if let Err(error) = made {
+            log::warn!("Could not make room: {error}");
+        }
+        files
+    });
+    // Nobody else may use the room before this has.
+    let files = match made.await {
+        Ok(files) => files,
+        Err(_) => lock().await,
+    };
+    let result = operation();
+    drop(files);
+    complete_from_file(path).await;
+    result
+}
+
+/// Do something that needs room in the settings directory, also when the disk is full. Only inside
+/// of [`after_making_room`], so that nobody else uses the same room.
 #[cfg(target_os = "linux")]
 pub(super) fn with_settings_room<T>(
     settings_dir: &Path,
@@ -304,15 +354,21 @@ fn spare(path: &Path, usable: bool) -> Vec<PathBuf> {
 /// Clean up what a killed process or an earlier failure left behind.
 pub(super) async fn tidy(path: &Path) -> bool {
     for path in [path, &copy_path(path), &forget_path(path)] {
-        if let Err(error) = remove(&temporary_path(path)) {
-            log::warn!("Could not delete an unfinished settings file: {error}");
-        }
+        remove_unfinished(path);
     }
     // In doubt keep it: it may be all that is left.
     if forget_path(path).try_exists().unwrap_or(false) {
         forget_damaged(path).await;
     }
     complete_from_file(path).await
+}
+
+/// Delete what a killed process has left of a new file.
+pub(super) fn remove_unfinished(path: &Path) {
+    let unfinished = temporary_path(path);
+    if let Err(error) = remove(&unfinished) {
+        log::warn!("Could not delete {}: {error}", unfinished.display());
+    }
 }
 
 /// Make the copy and the reserve again. Tells whether they are complete.
@@ -342,7 +398,7 @@ fn complete(path: &Path, bytes: &[u8]) -> bool {
             Err(error) => {
                 log::warn!("Could not copy the settings: {error}");
                 // It may have what the user has deleted.
-                if let Err(error) = remove(&copy).or_else(|_| empty(&copy)) {
+                if let Err(error) = remove_or_empty(&copy) {
                     log::error!("Could not delete the old copy of the settings: {error}");
                 }
                 false
@@ -383,6 +439,11 @@ pub(super) async fn forget_damaged(path: &Path) {
     if let Err(error) = forgotten.await {
         log::error!("Could not note that the damaged settings must be deleted: {error}");
     }
+}
+
+/// Delete what is in a file, and the file if possible.
+pub(super) fn remove_or_empty(path: &Path) -> io::Result<bool> {
+    remove(path).or_else(|_| empty(path))
 }
 
 /// For a file that can't be deleted.
@@ -463,11 +524,11 @@ fn make_private(_: &Path) {}
 
 /// Make every write to this settings file fail.
 #[cfg(test)]
-pub(super) fn block_writes(path: &Path) {
+pub(crate) fn block_writes(path: &Path) {
     let in_the_way = temporary_path(path).join("in the way");
     std::fs::create_dir_all(in_the_way).unwrap();
 }
 
 #[cfg(test)]
 #[path = "storage_tests.rs"]
-mod tests;
+pub(crate) mod tests;

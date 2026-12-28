@@ -564,39 +564,42 @@ async fn a_migration_replaces_the_file_and_its_copy() {
     assert_eq!(settings.local_network_access, saved.local_network_access);
 }
 
+/// Take every block that is left.
+#[cfg(unix)]
+pub(crate) fn fill_disk(root: &Path, round: usize) {
+    use std::io::Write;
+
+    let mut size = 1 << 20;
+    let mut number = 0;
+    while size >= 512 {
+        number += 1;
+        let path = root.join(format!("filler-{round}-{number}"));
+        let written = fs::File::create(path).and_then(|mut file| {
+            file.write_all(&vec![0xa5; size])?;
+            file.sync_all()
+        });
+        match written {
+            Ok(()) => (),
+            Err(error) if mullvad_fs::full_disk::is_full(&error) => size /= 2,
+            Err(error) => panic!("{error}"),
+        }
+    }
+}
+
 /// Needs a small file system of its own, which it fills: `KRTEK_FULL_DISK` is a directory there.
 #[cfg(unix)]
 #[tokio::test]
 #[ignore = "needs a small file system"]
 async fn changes_are_saved_on_a_full_disk() {
-    use std::io::Write;
-
     let disk = PathBuf::from(std::env::var_os("KRTEK_FULL_DISK").unwrap());
     let everything = TestDir(disk.join(uuid::Uuid::new_v4().to_string()));
     fs::create_dir(&everything.0).unwrap();
     let root = &everything.0;
-    let fill = |round: usize| {
-        let mut size = 1 << 20;
-        let mut number = 0;
-        while size >= 512 {
-            number += 1;
-            let path = root.join(format!("filler-{round}-{number}"));
-            let written = fs::File::create(path).and_then(|mut file| {
-                file.write_all(&vec![0xa5; size])?;
-                file.sync_all()
-            });
-            match written {
-                Ok(()) => (),
-                Err(error) if mullvad_fs::full_disk::is_full(&error) => size /= 2,
-                Err(error) => panic!("{error}"),
-            }
-        }
-    };
     let dir = TestDir(root.join("settings"));
     fs::create_dir(&dir.0).unwrap();
     let mut settings = dir.load().await;
     for round in 0..40 {
-        fill(round);
+        fill_disk(root, round);
         // Longer and shorter by turns, and with the changes of other days between them.
         let rules = if round % 2 == 0 { 40 } else { 1 };
         let name = format!("Round {round}");
