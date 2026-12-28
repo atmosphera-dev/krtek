@@ -75,6 +75,10 @@ fn all_rules(fwmark: u32, table: u32) -> [RuleMessage; 4] {
     ]
 }
 
+/// The bits of a mark that count for these rules. Krtek's change: the numbers beside `fwmark` belong
+/// to other packets that must not go into the tunnel either (`krtek_native_paths::names`).
+pub const FWMARK_MASK: u32 = !3;
+
 /// Create a routing rule that directs IPv4 packets without
 /// `fwmark` set to look up routes from the routing table `table`.
 fn no_fwmark_rule_v4(fwmark: u32, table: u32) -> RuleMessage {
@@ -85,7 +89,11 @@ fn no_fwmark_rule_v4(fwmark: u32, table: u32) -> RuleMessage {
         flags: RuleFlags::Invert,    // FIB_RULE_INVERT
         ..RuleHeader::default()
     };
-    let attributes = vec![RuleAttribute::FwMark(fwmark), RuleAttribute::Table(table)];
+    let attributes = vec![
+        RuleAttribute::FwMark(fwmark & FWMARK_MASK),
+        RuleAttribute::FwMask(FWMARK_MASK),
+        RuleAttribute::Table(table),
+    ];
 
     rule_msg.header = header;
     rule_msg.attributes = attributes;

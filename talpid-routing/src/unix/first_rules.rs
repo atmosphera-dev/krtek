@@ -278,6 +278,10 @@ mod test {
             .attributes
             .iter()
             .any(|attribute| matches!(attribute, RuleAttribute::FwMark(_)));
+        let masked = rule
+            .attributes
+            .iter()
+            .any(|attribute| matches!(attribute, RuleAttribute::FwMask(_)));
         let suppresses = rule
             .attributes
             .iter()
@@ -288,7 +292,7 @@ mod test {
         if priority > 0 {
             rule.attributes.push(RuleAttribute::Priority(priority));
         }
-        if marked {
+        if marked && !masked {
             rule.attributes.push(RuleAttribute::FwMask(u32::MAX));
         }
         if !suppresses {

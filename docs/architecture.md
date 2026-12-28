@@ -125,10 +125,16 @@ no settings and starts no tunnel. Names and numbers are in its `names.rs`.
   hands them to the route manager (`set_first_rules`), which keeps them there
   when Mullvad connects. The crate also notices when its rules, routes or table
   are changed by others, says so in its status, and puts them back.
+- **What goes past Krtek takes the way that it would take without Krtek.** Excluded apps, the
+  WireGuard tunnel's own packets when they do not go through Mullvad, and the forwarder's
+  questions to a network's DNS server have marks from one block of four numbers. One rule
+  keeps the block out of the private paths, another one out of Krtek's tunnel to Mullvad.
+  After that, the rules of others count. So with another VPN that has the default route,
+  these packets go through that one, like those of any app.
 - **Excluded apps skip all of it**, if the user wants that and always while Mullvad is
   on, as on Android. They are known by the marks that Mullvad gives them, and while
-  Mullvad is off the crate gives them the same ones. Their packets take the main routing
-  table, get the source address that belongs to it, and never enter the tunnel.
+  Mullvad is off the crate gives them the same ones. Their packets get the source address
+  that belongs to their route, and never enter the tunnel.
 - **A crash leaves the blocks.** Only `clear` removes them.
 - **When another program removes or changes the table**, for example with
   `nft flush ruleset`, the kernel's message about it wakes the worker (`Watcher` in
@@ -514,7 +520,7 @@ which could come back with a merge from upstream:
 | What | Krtek | Mullvad VPN |
 | --- | --- | --- |
 | Interface of the tunnel to Mullvad | `krtek-mullvad` | `wg0-mullvad` |
-| Its routing table and firewall mark | `0x306b` | `0x6d6f6c65` |
+| Its routing table and firewall mark | `0x306b`, with `0x3068` to `0x306a` beside it for others that do not go into it | `0x6d6f6c65` |
 | Connection mark of excluded apps | `0x306c` | `0xf41` |
 | Group of excluded apps, `net_cls` class | `krtek-exclusions`, `0x6b7274` | `mullvad-exclusions`, `0x4d9f41` |
 | Records in resolvconf | `*.krtek` | `*.mullvad` |
