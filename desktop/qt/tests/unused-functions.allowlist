@@ -56,8 +56,9 @@ service/daemon-client-settings.cpp:deleteCustomList          # for the page with
 service/daemon-client-settings.cpp:partitionRelays           # for the page with the servers
 service/daemon-client-settings.cpp:setEnableRecents          # for the page with the servers
 service/daemon-client-settings.cpp:updateCustomList          # for the page with the servers
-service/daemon-client.cpp:open                               # for the window, which comes next
 service/service-state.h:accountHistory                       # for the window, which comes next
 service/service-state.h:contact                              # for the window, which comes next
 service/service-state.h:lossWasPlanned                       # for the window, which comes next
 service/service-state.h:serviceVersion                       # for the window, which comes next
+core/preferences.h:change  # for the pages with the settings of the app
+core/preferences.h:values  # for the language of the texts

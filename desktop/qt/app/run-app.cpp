@@ -2,6 +2,7 @@
 #include "run-app.h"
 
 #include "app-info.h"
+#include "preferences.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -22,13 +23,16 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     QCoreApplication::setApplicationName(u"Krtek"_s);
     const QGuiApplication application(argc, argv);
 
+    const Preferences preferences;
+
     QQmlApplicationEngine engine;
-    const auto *window = openWindow(engine);
+    auto *window = openWindow(engine);
     if (!window)
         return 1;
     if (commandLine.quitAfterLoad)
         QObject::connect(window, &QQuickWindow::frameSwapped, qApp, &QCoreApplication::quit,
                          Qt::QueuedConnection);
+    window->show();
     return QGuiApplication::exec();
 }
 

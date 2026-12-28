@@ -9,5 +9,4 @@ Window {
     minimumHeight: Theme.smallestWindowHeight
     title: "Krtek"
     color: Theme.background
-    visible: true
 }

@@ -8,7 +8,7 @@ class QQuickWindow;
 
 namespace krtek::app {
 
-// Null if the window can't be created.
+// Not shown yet. Null if the window can't be created.
 QQuickWindow *openWindow(QQmlApplicationEngine &engine);
 
 // Runs until the app is closed and returns the exit code of the program.

@@ -15,6 +15,8 @@ private slots:
         QQmlApplicationEngine engine;
         auto *window = krtek::app::openWindow(engine);
         QVERIFY(window);
+        QVERIFY(!window->isVisible());
+        window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window));
         QCOMPARE(window->title(), u"Krtek"_s);
         QCOMPARE(window->size(), QSize(800, 640));
