@@ -38,7 +38,7 @@ class DrawnItemsTest : public QObject {
 private slots:
     void anIconHasTheColorItIsGiven() {
         ui::Icon icon;
-        icon.setName(u"check"_s);
+        icon.setGlyph(u"check"_s);
         icon.setColor(QColor(243, 193, 46));
         const QImage image = icon.draw({48, 48}, 2);
         int filled = 0;
@@ -57,7 +57,7 @@ private slots:
 
     void saysWhenThereIsNoSuchIcon() {
         ui::Icon icon;
-        icon.setName(u"no-such-icon"_s);
+        icon.setGlyph(u"no-such-icon"_s);
         QTest::ignoreMessage(QtWarningMsg, "There is no icon \"no-such-icon\"");
         QCOMPARE(icon.draw({24, 24}, 1).pixelColor(12, 12).alpha(), 0);
     }

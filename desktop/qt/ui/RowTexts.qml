@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Layouts
+
+// The title of a row and what is said about it.
+ColumnLayout {
+    id: root
+
+    required property string title
+    property color titleColor: Theme.ink
+    property string subtitle: ""
+    property color subtitleColor: Theme.value
+    // As many lines as it takes, instead of one that is cut.
+    property bool wraps: false
+
+    spacing: 0
+
+    LineText {
+        Layout.fillWidth: true
+        look: Theme.title
+        text: root.title
+        color: root.titleColor
+        wrapMode: root.wraps ? Text.Wrap : Text.NoWrap
+        maximumLineCount: root.wraps ? 100 : 1
+        Accessible.ignored: true
+    }
+
+    LineText {
+        Layout.fillWidth: true
+        visible: text !== ""
+        text: root.subtitle
+        color: root.subtitleColor
+        wrapMode: root.wraps ? Text.Wrap : Text.NoWrap
+        maximumLineCount: root.wraps ? 100 : 1
+        Accessible.ignored: true
+    }
+}

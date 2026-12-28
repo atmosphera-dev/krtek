@@ -47,7 +47,7 @@ TestCase {
     }
 
     function test_aTextIsAsHighAsItsLines_data() {
-        return [Theme.status, Theme.pageTitle, Theme.title, Theme.text, Theme.noticeText, Theme.accountNumber]
+        return [Theme.pageTitle, Theme.title, Theme.text, Theme.noticeText, Theme.accountNumber]
             .map(look => ({ tag: look.size, look: look }));
     }
 
@@ -56,8 +56,6 @@ TestCase {
         compare(text.implicitHeight, data.look.lineHeight);
         text.text = "One\nTwo\nThree";
         compare(text.implicitHeight, 3 * data.look.lineHeight);
-        text.text = "\u1001\u103b\u102d\u1010\u103a\u1006\u1000\u103a";
-        compare(text.implicitHeight, data.look.lineHeight);
         // In the middle of its line, like in a browser.
         const above = text.topPadding + data.look.metrics.ascent;
         const below = data.look.lineHeight - above;

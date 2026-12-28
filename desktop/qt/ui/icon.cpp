@@ -12,12 +12,12 @@ Icon::Icon(QQuickItem *parent) : DrawnItem(parent) {
     setIconSize(24);
 }
 
-void Icon::setName(const QString &name) {
-    if (m_name == name)
+void Icon::setGlyph(const QString &glyph) {
+    if (m_glyph == glyph)
         return;
-    m_name = name;
+    m_glyph = glyph;
     redraw();
-    emit nameChanged();
+    emit glyphChanged();
 }
 
 void Icon::setIconSize(qreal size) {
@@ -38,10 +38,10 @@ void Icon::setColor(const QColor &color) {
 QImage Icon::draw(QSize pixels, qreal) const {
     QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
-    const auto folder = m_name.startsWith("icon-"_L1) ? ""_L1 : "material/"_L1;
-    QSvgRenderer drawing(":/krtek/icons/"_L1 + folder + m_name + ".svg"_L1);
+    const auto folder = m_glyph.startsWith("icon-"_L1) ? ""_L1 : "material/"_L1;
+    QSvgRenderer drawing(":/krtek/icons/"_L1 + folder + m_glyph + ".svg"_L1);
     if (!drawing.isValid()) {
-        qWarning("There is no icon \"%s\"", qPrintable(m_name));
+        qWarning("There is no icon \"%s\"", qPrintable(m_glyph));
         return image;
     }
     drawing.setAspectRatioMode(Qt::KeepAspectRatio);

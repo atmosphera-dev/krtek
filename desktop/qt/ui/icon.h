@@ -12,15 +12,15 @@ namespace krtek::ui {
 class Icon : public DrawnItem {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged FINAL REQUIRED)
+    Q_PROPERTY(QString glyph READ glyph WRITE setGlyph NOTIFY glyphChanged FINAL REQUIRED)
     Q_PROPERTY(qreal size READ iconSize WRITE setIconSize NOTIFY iconSizeChanged FINAL)
     Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY colorChanged FINAL)
 
 public:
     explicit Icon(QQuickItem *parent = nullptr);
 
-    const QString &name() const { return m_name; }
-    void setName(const QString &name);
+    const QString &glyph() const { return m_glyph; }
+    void setGlyph(const QString &glyph);
     qreal iconSize() const { return implicitWidth(); }
     void setIconSize(qreal size);
     const QColor &color() const { return m_color; }
@@ -29,12 +29,12 @@ public:
     QImage draw(QSize pixels, qreal scale) const override;
 
 signals:
-    void nameChanged();
+    void glyphChanged();
     void iconSizeChanged();
     void colorChanged();
 
 private:
-    QString m_name;
+    QString m_glyph;
     QColor m_color = Qt::white;
 };
 

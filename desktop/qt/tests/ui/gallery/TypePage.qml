@@ -54,7 +54,7 @@ RowLayout {
 
                 Icon {
                     required property string modelData
-                    name: modelData
+                    glyph: modelData
                     color: Theme.hatYellow
                 }
             }
