@@ -12,7 +12,6 @@ export interface IUserInterfaceReduxState {
   connectedToDaemon: boolean;
   daemonStatus?: DaemonStatus;
   daemonAllowed?: boolean;
-  mullvadRunning: boolean;
   serviceTurnedOff: boolean;
   changelog: IChangelog;
   isPerformingPostUpgrade: boolean;
@@ -27,7 +26,6 @@ const initialState: IUserInterfaceReduxState = {
   macOsScrollbarVisibility: undefined,
   connectedToDaemon: false,
   daemonAllowed: undefined,
-  mullvadRunning: false,
   serviceTurnedOff: false,
   changelog: [],
   isPerformingPostUpgrade: false,
@@ -66,9 +64,6 @@ export default function (
 
     case 'SET_DAEMON_ALLOWED':
       return { ...state, daemonAllowed: action.daemonAllowed };
-
-    case 'SET_MULLVAD_RUNNING':
-      return { ...state, mullvadRunning: action.mullvadRunning };
 
     case 'SET_SERVICE_TURNED_OFF':
       return { ...state, serviceTurnedOff: action.serviceTurnedOff };

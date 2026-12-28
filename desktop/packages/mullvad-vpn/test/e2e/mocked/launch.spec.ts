@@ -31,29 +31,12 @@ test.describe('Launch', () => {
       await expect(defaultFooterText).toBeVisible();
     });
 
-    test('Should say why the daemon does not start when Mullvad VPN is running', async () => {
-      await util.ipc.daemon.mullvadRunning.notify(true);
-      await expect(routes.launch.selectors.mullvadRunningText()).toBeVisible();
-      await expect(page.getByText('mullvad lockdown-mode set off')).toBeVisible();
-      await expect(routes.launch.selectors.defaultFooterText()).not.toBeVisible();
-
-      await util.ipc.daemon.mullvadRunning.notify(false);
-      await expect(routes.launch.selectors.mullvadRunningText()).not.toBeVisible();
-      await expect(routes.launch.selectors.defaultFooterText()).toBeVisible();
-    });
-
     test('Should say how to turn the service on when it is off', async () => {
       await util.ipc.daemon.serviceTurnedOff.notify(true);
       await expect(routes.launch.selectors.serviceOffText()).toBeVisible();
       await expect(page.getByText('systemctl enable --now krtek-daemon')).toBeVisible();
       await expect(routes.launch.selectors.defaultFooterText()).not.toBeVisible();
 
-      // Mullvad VPN has to be turned off first.
-      await util.ipc.daemon.mullvadRunning.notify(true);
-      await expect(routes.launch.selectors.serviceOffText()).not.toBeVisible();
-      await expect(routes.launch.selectors.mullvadRunningText()).toBeVisible();
-
-      await util.ipc.daemon.mullvadRunning.notify(false);
       await util.ipc.daemon.serviceTurnedOff.notify(false);
       await expect(routes.launch.selectors.defaultFooterText()).toBeVisible();
     });

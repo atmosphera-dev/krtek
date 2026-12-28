@@ -1798,12 +1798,6 @@ msgctxt "launch-view"
 msgid "Krtek’s system service is off. To turn it on:"
 msgstr ""
 
-#. Message in launch view when Mullvad's own app is running on the computer,
-#. which keeps the Krtek system service from starting.
-msgctxt "launch-view"
-msgid "Mullvad VPN is running on this computer. Krtek and Mullvad VPN can’t run at the same time, so Krtek’s system service has not started."
-msgstr ""
-
 #. Message in launch view when the background process permissions have been revoked.
 msgctxt "launch-view"
 msgid "Permission for the Krtek service has been revoked. Please go to System Settings and allow Krtek under the “Allow in the Background” setting."
@@ -1842,11 +1836,6 @@ msgstr ""
 #. Message in troubleshooting modal when the background process failed to start.
 msgctxt "launch-view"
 msgid "The Krtek background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
-msgstr ""
-
-#. Message in launch view, followed by commands for the user to run.
-msgctxt "launch-view"
-msgid "To use Krtek, turn off Mullvad VPN’s system service:"
 msgstr ""
 
 #. Button label for trying to restart the daemon again.
