@@ -2000,7 +2000,9 @@ impl AllTheTime {
 impl Drop for AllTheTime {
     fn drop(&mut self) {
         self.0.store(true, Ordering::Relaxed);
-        let _ = self.1.take().unwrap().join();
+        let ended = self.1.take().unwrap().join();
+        // Nothing arrives from an app that has stopped, which would prove nothing.
+        assert!(ended.is_ok() || std::thread::panicking(), "it ended early");
     }
 }
 
