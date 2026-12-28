@@ -248,7 +248,8 @@ class Service:
     def CreateNewAccount(self, _request):
         if self.is_logged_in:
             raise Refusal(Code.ALREADY_EXISTS, "Already logged in")
-        self.expiry = scenes.in_days(0)
+        # Without any time, so it ended when the account was made.
+        self.expiry = scenes.in_days(-0.001)
         self._log_in("4321432143214321")
         return new("StringValue", "4321432143214321")
 
@@ -717,7 +718,7 @@ class Service:
                         "interface_name": "eth0"}
         phase = self.tunnel.WhichOneof("state")
         if phase == "connected":
-            return {"kind": "MULLVAD_VPN",
+            return {"kind": "MULLVAD_VPN", "interface_name": "wg0-mullvad",
                     "relay": self.tunnel.connected.relay_info.location.hostname}
         if phase == "disconnected" and not self.tunnel.disconnected.locked_down:
             return {"kind": "DIRECT_NO_VPN", "interface_name": "eth0"}
@@ -741,9 +742,9 @@ class Service:
             server = split_dns.home_resolver
             route = {**self._route_to(ipaddress.ip_address(server)), "suffix": suffix}
         else:
-            server = "10.64.0.1" if self.tunnel.HasField("connected") else "192.168.1.1"
-            route = {"kind": "MULLVAD_VPN_DNS" if self.tunnel.HasField("connected")
-                     else "SYSTEM_DNS_DIRECT"}
+            server, route = ("10.64.0.1", {"kind": "MULLVAD_VPN_DNS", "interface_name": "wg0-mullvad"}) \
+                if self.tunnel.HasField("connected") \
+                else ("192.168.1.1", {"kind": "SYSTEM_DNS_DIRECT", "interface_name": "eth0"})
         answer = lambda ipv6, addresses: {  # noqa: E731
             "ipv6": ipv6, "outcome": "RESPONSE", "response_code": 0, "addresses": addresses,
             "latency_ms": 12, "server": server, "route": route}
