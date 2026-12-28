@@ -89,6 +89,9 @@ impl SystemdResolved {
         // Nobody appends them to a name without a dot.
         let domains: Vec<_> = domains.map(|domain| (domain, true)).collect();
         self.dbus_interface.set_domains(index, &domains).await?;
+        // Without that, systemd-resolved would also take it for a reason not to use FallbackDNS=.
+        let default_route = self.dbus_interface.set_default_route(index, names.all);
+        default_route.await?;
         // It would be without a server for a moment.
         let known = self.dbus_interface.get_dns(index).await?.set_servers;
         if known != servers {

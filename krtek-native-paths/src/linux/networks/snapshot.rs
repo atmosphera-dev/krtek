@@ -94,7 +94,7 @@ impl Listed {
             selected,
             // Read elsewhere.
             own_dns_servers: vec![],
-            dns_domains: vec![],
+            has_resolved: false,
             unsettled: vec![],
             with_counts: false,
         }

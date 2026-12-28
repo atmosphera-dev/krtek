@@ -172,8 +172,9 @@ impl State {
         let mut next = system_plan(revision, &self.plan, link, networks, &self.mullvad, apps);
         let connection = self.mullvad.connection.as_ref();
         let asks = dns_plan(&self.plan, &next, connection, &self.networks);
-        self.dns
-            .want(self.wants_split_dns() || self.hides_dns_of_network());
+        let is_wanted = self.wants_split_dns() || self.hides_dns_of_network();
+        let names = self.claimed_names();
+        self.dns.want(is_wanted, names);
         if self.dns.is_redirecting() {
             let is_system_dns = self.dns.is_active();
             next.dns = Some(dns_redirect(

@@ -60,9 +60,9 @@ pub struct DnsServersInUse {
     pub of_interfaces: Vec<(u32, IpAddr)>,
     /// Those that are not known to belong to an interface.
     pub of_system: Vec<IpAddr>,
-    /// The number of an interface, and a name whose subdomains are looked up at its servers before
-    /// all others. `.` is every name. Only systemd-resolved has something like that.
-    pub domains: Vec<(u32, String)>,
+    /// systemd-resolved decides whom to ask. It asks its own servers, such as those of
+    /// `resolved.conf`, by itself, and they are not among these.
+    pub has_resolved: bool,
 }
 
 /// The servers that `interfaces` have, and those of the whole system. Asks the same program that
@@ -97,6 +97,12 @@ pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswe
     of_file()
 }
 
+/// Whom apps ask that don't use a DNS server of their own.
+pub fn dns_server_of_apps() -> Option<IpAddr> {
+    let contents = fs::read(static_resolv_conf::RESOLV_CONF_PATH).ok()?;
+    servers_of(contents).first().copied()
+}
+
 /// `None`: the system does not use this program.
 type Reader = fn(&[(u32, String)]) -> Result<Option<DnsServersInUse>, NoAnswer>;
 
@@ -108,19 +114,15 @@ fn of_systemd_resolved(interfaces: &[(u32, String)]) -> Result<Option<DnsServers
         }
         Err(_) => return Ok(None),
     };
-    let mut found = DnsServersInUse::default();
+    let mut found = DnsServersInUse {
+        has_resolved: true,
+        ..DnsServersInUse::default()
+    };
     for (index, server) in servers {
-        if index == 0 {
-            found.of_system.push(server);
-        } else if interfaces.iter().any(|(wanted, _)| *wanted == index) {
+        if interfaces.iter().any(|(wanted, _)| *wanted == index) {
             found.of_interfaces.push((index, server));
         }
     }
-    let is_wanted = |index: u32| interfaces.iter().any(|(wanted, _)| *wanted == index);
-    let domains = systemd_resolved::domains_in_use();
-    let domains = domains.map_err(|error| NoAnswer::because(&error))?;
-    let domains = domains.into_iter().filter(|(index, _)| is_wanted(*index));
-    found.domains = domains.collect();
     Ok(Some(found))
 }
 
@@ -232,7 +234,7 @@ fn of_file() -> Result<DnsServersInUse, NoAnswer> {
     Ok(DnsServersInUse {
         of_interfaces: vec![],
         of_system: contents.map(servers_of).unwrap_or_default(),
-        domains: vec![],
+        has_resolved: false,
     })
 }
 

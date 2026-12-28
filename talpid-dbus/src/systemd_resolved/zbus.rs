@@ -72,6 +72,11 @@ trait ResolveLink {
     fn set_domains(&self, domains: &[(&str, bool)]) -> Result<(), zbus::Error>;
 
     /// ```dbus
+    /// SetDefaultRoute(in b enable);
+    /// ```
+    fn set_default_route(&self, enable: bool) -> Result<(), zbus::Error>;
+
+    /// ```dbus
     /// Revert();
     /// ```
     fn revert(&self) -> Result<(), zbus::Error>;

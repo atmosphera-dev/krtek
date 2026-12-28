@@ -314,7 +314,10 @@ impl Permissions {
                 });
             }
         }
-        rules.push(Rule::block(chain, [Match::Mark(DNS_DIRECT_MARK)]));
+        // Everything else in the table still counts for it, such as the private ranges.
+        if !self.dns.as_ref().is_some_and(|dns| dns.asks_any) {
+            rules.push(Rule::block(chain, [Match::Mark(DNS_DIRECT_MARK)]));
+        }
         rules
     }
 
@@ -610,6 +613,7 @@ fn restricted_dns(now: &Option<DnsRedirect>, next: &Option<DnsRedirect>) -> Opti
     Some(DnsRedirect {
         advertised: either(&now.advertised, &next.advertised),
         direct: direct.copied().collect(),
+        asks_any: now.asks_any && next.asks_any,
         tunnel_server: common_value(&now.tunnel_server, &next.tunnel_server),
         networks: either(&now.networks, &next.networks),
         only_over: match (now.only_over, next.only_over) {
@@ -1414,6 +1418,7 @@ mod tests {
                 "fe80::1".parse().unwrap(),
             ],
             direct: vec![ROUTER.parse().unwrap()],
+            asks_any: false,
             tunnel_server: Some(PUBLIC_DNS.parse().unwrap()),
             networks: vec![LAN_INDEX],
             only_over: None,
@@ -1548,6 +1553,20 @@ mod tests {
         // An old forwarder, or one of a plan that is over.
         assert!(!passes(&up(direct(), connected()), ask));
         assert!(!passes(&down(), ask));
+    }
+
+    /// It passes a question on to whatever server the system has chosen.
+    #[test]
+    fn the_forwarder_asks_any_server_but_none_in_a_private_range() {
+        let mut permissions = with_dns(MullvadState::Off);
+        permissions.dns.as_mut().unwrap().asks_any = true;
+        for (server, is_asked) in [(PUBLIC_DNS, true), (ROUTER, true), ("192.168.50.20", false)] {
+            let ask = question(server, DNS_DIRECT_MARK);
+            assert_eq!(passes(&permissions, ask), is_asked, "{server}");
+            assert!(!passes(&permissions, Packet { into: HOME, ..ask }));
+        }
+        let between = permissions.restricted_to(&with_dns(MullvadState::Off));
+        assert!(!passes(&between, question(PUBLIC_DNS, DNS_DIRECT_MARK)));
     }
 
     /// To the device at home and to the network's DNS server, on the plain network.

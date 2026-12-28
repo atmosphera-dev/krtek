@@ -1,13 +1,13 @@
 //! Turns the DNS forwarder on and off, with the redirection to it and system DNS. It is there for
 //! split DNS, and on networks whose DNS server apps can't reach.
 
-use super::Shared;
+use super::{super::split_dns::system_chooses, Shared};
 use hickory_proto::{
     op::{Message, Query},
     rr::{Name, RData, RecordType},
 };
 use krtek_native_paths::{
-    Asker, DnsForwarder, DnsPlan, ServersOfLink, Upstream, ask, first_positive,
+    Asker, DnsForwarder, DnsPlan, Upstream, ask,
     names::{DNS_ADDRESS, DNS_INTERFACE, DNS_MARKS, DNS_REDIRECTED_MARK},
 };
 use krtek_private_paths::Applied;
@@ -34,8 +34,10 @@ const LOOKUP_TIMEOUT: Duration = Duration::from_secs(3);
 #[derive(Default)]
 pub struct State {
     is_wanted: bool,
-    /// What the one that turns it on and off was last told.
-    was_told: bool,
+    /// What the system is to ask it for.
+    names: ClaimedNames,
+    /// What the one that turns it on and off was last told of both.
+    was_told: (bool, ClaimedNames),
     /// Where redirected questions go. `Some(None)`: there is no forwarder, or not yet, so they get
     /// no answer. Otherwise listed names would go to the network.
     redirection: Option<Option<watch::Sender<DnsPlan>>>,
@@ -61,8 +63,9 @@ impl State {
 
     /// From the moment that the forwarder is wanted no question goes past it, also while there is
     /// none yet. Until then there is no answer.
-    pub fn want(&mut self, is_wanted: bool) {
+    pub fn want(&mut self, is_wanted: bool, names: ClaimedNames) {
         self.is_wanted = is_wanted;
+        self.names = names;
         if is_wanted {
             self.redirection.get_or_insert(None);
         }
@@ -70,7 +73,9 @@ impl State {
 
     /// Whether another state is wanted than when this was last asked.
     pub fn has_news(&mut self) -> bool {
-        std::mem::replace(&mut self.was_told, self.is_wanted) != self.is_wanted
+        let wanted = (self.is_wanted, self.names.clone());
+        let was_told = std::mem::replace(&mut self.was_told, wanted);
+        was_told != self.was_told
     }
 
     pub fn set_plan(&self, plan: DnsPlan) {
@@ -140,15 +145,16 @@ impl super::State {
         self.plan.dns.matcher.is_some() && !self.stopped
     }
 
-    /// The listed ones by themselves, so that nobody who wants every name gets them too.
-    fn claimed_names(&self) -> ClaimedNames {
+    /// The listed ones by themselves, so that nobody who wants every name gets them too. All others
+    /// only while systemd-resolved is not to choose for them.
+    pub fn claimed_names(&self) -> ClaimedNames {
         let listed = self.plan.dns.matcher.iter();
         let listed = listed.flat_map(|listed| listed.canonical_entries());
         ClaimedNames {
             listed: listed
                 .map(|name| name.trim_end_matches('.').to_owned())
                 .collect(),
-            all: true,
+            all: !system_chooses(&self.plan.dns, &self.networks),
         }
     }
 
@@ -242,7 +248,7 @@ impl Shared {
         if let Some(forwarder) = forwarder {
             forwarder.serve_system().await.map_err(Problem::Address)?;
         }
-        let system = Some(system_forwarder(self.lock().claimed_names()));
+        let system = Some(system_forwarder(self.lock().dns.names.clone()));
         match self.hooks.set_forwarder(system).await {
             Ok(true) => Ok(()),
             Ok(false) => Err(Problem::TooEarly),
@@ -295,17 +301,14 @@ impl Shared {
     }
 
     /// `None` unless split DNS would answer this name.
-    fn servers_for_listed(&self, host: &str) -> Option<(Name, Vec<ServersOfLink>)> {
+    fn servers_for_listed(&self, host: &str) -> Option<(Name, Vec<Upstream>)> {
         let mut name = Name::from_utf8(host).ok()?;
         name.set_fqdn(true);
         let state = self.lock();
         let forwarder = state.dns.redirection.as_ref()?.as_ref()?;
         let plan = forwarder.borrow();
         let is_listed = plan.listed.lane_for_name(&name) == DnsLane::Home;
-        is_listed.then(|| {
-            let servers = plan.servers_for(&name);
-            (name, servers)
-        })
+        is_listed.then(|| (name, plan.other_servers.clone()))
     }
 }
 
@@ -320,25 +323,18 @@ fn system_forwarder(names: ClaimedNames) -> Forwarder {
 }
 
 /// IPv4 first. The first server that answers counts.
-async fn look_up(name: Name, links: &[ServersOfLink]) -> io::Result<Vec<IpAddr>> {
-    let links = links.iter().map(|servers| look_up_at(&name, servers));
-    let found = first_positive(links, |found| !found.is_empty()).await;
-    let found = found.filter(|found| !found.is_empty());
-    found.ok_or_else(|| io::ErrorKind::NotFound.into())
-}
-
-async fn look_up_at(name: &Name, servers: &[Upstream]) -> Vec<IpAddr> {
+async fn look_up(name: Name, servers: &[Upstream]) -> io::Result<Vec<IpAddr>> {
     for server in servers {
         let (ipv4, ipv6) = tokio::join!(
-            addresses(name, RecordType::A, server),
-            addresses(name, RecordType::AAAA, server)
+            addresses(&name, RecordType::A, server),
+            addresses(&name, RecordType::AAAA, server)
         );
         let found: Vec<_> = ipv4.into_iter().chain(ipv6).flatten().collect();
         if !found.is_empty() {
-            return found;
+            return Ok(found);
         }
     }
-    vec![]
+    Err(io::ErrorKind::NotFound.into())
 }
 
 async fn addresses(name: &Name, kind: RecordType, server: &Upstream) -> Option<Vec<IpAddr>> {
@@ -366,18 +362,25 @@ mod tests {
     #[test]
     fn questions_are_redirected_from_the_moment_that_the_forwarder_is_wanted() {
         let mut state = State::default();
-        state.want(false);
+        let names = ClaimedNames::default;
+        state.want(false, names());
         assert!(!state.is_redirecting() && !state.has_news());
-        state.want(true);
+        state.want(true, names());
         assert!(state.is_redirecting() && !state.has_forwarder());
         assert!(state.has_news() && !state.has_news(), "it is told once");
+        let all = ClaimedNames {
+            all: true,
+            ..names()
+        };
+        state.want(true, all);
+        assert!(state.has_news() && !state.has_news(), "of other names too");
         assert_eq!(state.reported(true, false), SplitDnsState::Changing);
 
         // One that runs stays, and it is turned off in its own order.
         let plans = watch::Sender::default();
         state.redirection = Some(Some(plans));
         for is_wanted in [true, false] {
-            state.want(is_wanted);
+            state.want(is_wanted, names());
             assert!(state.has_forwarder());
         }
     }

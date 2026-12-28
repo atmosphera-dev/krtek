@@ -87,6 +87,7 @@ const GET_LINK_METHOD: &str = "GetLink";
 const SET_DNS_METHOD: &str = "SetDNS";
 const SET_DNS_OVER_TLS_METHOD: &str = "SetDNSOverTLS";
 const SET_DOMAINS_METHOD: &str = "SetDomains";
+const SET_DEFAULT_ROUTE_METHOD: &str = "SetDefaultRoute";
 const REVERT_METHOD: &str = "Revert";
 
 #[derive(Clone)]
@@ -284,6 +285,16 @@ impl SystemdResolved {
             .fetch_link(interface_index)
             .map_err(|e| Error::GetLinkError(Box::new(e)))?;
         self.set_link_dns_domains(&link_object_path, domains)
+    }
+
+    /// Whether the servers of an interface are asked for a name that nobody has a claim to.
+    pub fn set_default_route(&self, interface_index: u32, is_default: bool) -> Result<()> {
+        let link = self
+            .fetch_link(interface_index)
+            .map_err(|e| Error::GetLinkError(Box::new(e)))?;
+        self.as_link_object(link)
+            .method_call(LINK_INTERFACE, SET_DEFAULT_ROUTE_METHOD, (is_default,))
+            .map_err(Error::DBusRpcError)
     }
 
     fn fetch_link(&self, interface_index: u32) -> Result<dbus::Path<'static>> {
@@ -606,6 +617,14 @@ impl AsyncHandle {
         })
         .await
         .map_err(Error::AsyncTaskError)?
+    }
+
+    pub async fn set_default_route(&self, interface_index: u32, is_default: bool) -> Result<()> {
+        let interface = self.dbus_interface.clone();
+        let set = move || interface.set_default_route(interface_index, is_default);
+        tokio::task::spawn_blocking(set)
+            .await
+            .map_err(Error::AsyncTaskError)?
     }
 
     pub async fn revert_link(&self, state: DnsState) -> Result<()> {

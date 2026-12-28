@@ -47,6 +47,9 @@ pub struct DnsRedirect {
     /// Those of them that the forwarder asks over the plain network. It may do so also when
     /// they are in a private range.
     pub direct: Vec<IpAddr>,
+    /// The forwarder also asks any other server that a question was sent to, but none in a private
+    /// range.
+    pub asks_any: bool,
     /// The one that the forwarder asks for listed names, only inside the tunnel of the plan. For
     /// everybody else its address is like any other, private only if it is in a private range.
     pub tunnel_server: Option<IpAddr>,
@@ -315,6 +318,7 @@ impl std::fmt::Debug for DnsRedirect {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DnsRedirect")
             .field("advertised_count", &self.advertised.len())
+            .field("asks_any", &self.asks_any)
             .field("direct_count", &self.direct.len())
             .field("has_tunnel_server", &self.tunnel_server.is_some())
             .field("networks", &self.networks)
@@ -591,6 +595,7 @@ mod tests {
     fn debug_output_does_not_tell_dns_servers() {
         let redirect = DnsRedirect {
             advertised: vec!["192.168.7.1".parse().unwrap()],
+            asks_any: false,
             direct: vec!["192.168.7.1".parse().unwrap()],
             tunnel_server: Some("192.168.7.1".parse().unwrap()),
             networks: vec![InterfaceIndex(3)],

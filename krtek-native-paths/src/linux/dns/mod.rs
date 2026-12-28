@@ -1,6 +1,7 @@
 //! The DNS forwarder: a link of its own, the sockets that apps ask, and those that ask servers.
 
 mod link;
+mod origin;
 mod server;
 mod upstream;
 
@@ -12,7 +13,7 @@ use crate::{
 use hickory_proto::op::{DnsResponse, Message};
 use krtek_dns::transport::ExchangeError;
 use link::Link;
-use server::Server;
+use server::{Server, Serves};
 use std::net::SocketAddr;
 use tokio::sync::watch;
 
@@ -70,7 +71,7 @@ impl DnsForwarder {
             .map(|address| SocketAddr::new(address, DNS_REDIRECT_PORT))
             .collect();
         // First, because it fails beside another forwarder, whose link this must not touch.
-        let redirected = Server::start(&addresses, &plan).await;
+        let redirected = Server::start(&addresses, Serves::Redirected, &plan).await;
         let redirected = redirected.map_err(Error::DnsServer)?;
         let link = Link::create().map_err(Error::DnsLink)?;
         link.add_addresses().map_err(Error::DnsLink)?;
@@ -88,7 +89,7 @@ impl DnsForwarder {
     pub async fn serve_system(&mut self) -> Result<()> {
         if self.system.is_none() {
             let address = (DNS_ADDRESS, DNS_PORT).into();
-            let server = Server::start(&[address], &self.plan).await;
+            let server = Server::start(&[address], Serves::Everybody, &self.plan).await;
             self.system = Some(server.map_err(Error::DnsServer)?);
         }
         Ok(())

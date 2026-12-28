@@ -11,7 +11,9 @@ mod imp;
 mod imp;
 
 #[cfg(target_os = "linux")]
-pub use imp::{DnsServersInUse, NoAnswer, dns_servers_in_use, restore_after, will_use_nm};
+pub use imp::{
+    DnsServersInUse, NoAnswer, dns_server_of_apps, dns_servers_in_use, restore_after, will_use_nm,
+};
 
 #[cfg(windows)]
 #[path = "windows/mod.rs"]

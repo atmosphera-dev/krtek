@@ -32,9 +32,8 @@ pub struct Networks {
     /// DNS servers on this machine that the user has set up and the system asks, such as one that
     /// encrypts every question. Never Krtek's own.
     pub own_dns_servers: Vec<IpAddr>,
-    /// Names for which the system asks the servers of one network or VPN before all others, each with
-    /// all names below. [`EVERY_NAME`] stands for all there are.
-    pub dns_domains: Vec<(InterfaceIndex, String)>,
+    /// systemd-resolved decides for each name whom to ask. Nothing else tells names apart.
+    pub has_resolved: bool,
 }
 
 impl fmt::Debug for Networks {
@@ -48,7 +47,7 @@ impl fmt::Debug for Networks {
             .field("vpns", &self.vpns)
             .field("with_counts", &self.with_counts)
             .field("own_dns_server_count", &self.own_dns_servers.len())
-            .field("dns_domain_count", &self.dns_domains.len())
+            .field("has_resolved", &self.has_resolved)
             .finish()
     }
 }
@@ -61,8 +60,6 @@ pub struct Vpn {
     pub has_default_route: bool,
     pub dns_servers: Vec<IpAddr>,
 }
-
-pub const EVERY_NAME: &str = ".";
 
 impl fmt::Debug for Vpn {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -184,15 +181,6 @@ impl Networks {
         self.list
             .iter()
             .find(|network| network.interface == interface)
-    }
-
-    /// The DNS servers of a network or a VPN.
-    pub fn dns_servers_of(&self, interface: InterfaceIndex) -> &[IpAddr] {
-        let mut vpns = self.vpns.iter();
-        let of_vpn = vpns.find(|vpn| vpn.interface == interface);
-        let of_vpn = of_vpn.map(|vpn| &vpn.dns_servers);
-        let of_network = || self.get(interface).map(|network| &network.dns_servers);
-        of_vpn.or_else(of_network).map_or(&[], Vec::as_slice)
     }
 
     pub fn selected(&self) -> Option<&Network> {
@@ -405,24 +393,6 @@ mod tests {
     }
 
     #[test]
-    fn servers_are_found_by_the_link_of_a_network_or_a_vpn() {
-        let server: IpAddr = "10.8.0.1".parse().unwrap();
-        let networks = Networks {
-            list: vec![wifi()],
-            vpns: vec![Vpn {
-                interface: InterfaceIndex(7),
-                dns_servers: vec![server],
-                ..Vpn::default()
-            }],
-            ..Networks::default()
-        };
-        let found = |number| networks.dns_servers_of(InterfaceIndex(number));
-        assert_eq!(found(3), wifi().dns_servers);
-        assert_eq!(found(7), [server]);
-        assert!(found(8).is_empty());
-    }
-
-    #[test]
     fn debug_output_tells_no_names_and_no_addresses() {
         let network = wifi();
         let connection = network.wifi.clone().unwrap();
@@ -434,7 +404,6 @@ mod tests {
                 dns_servers: vec!["192.168.8.1".parse().unwrap()],
                 ..Vpn::default()
             }],
-            dns_domains: vec![(InterfaceIndex(7), "company.example".to_owned())],
             ..Networks::default()
         };
         let text = format!(
