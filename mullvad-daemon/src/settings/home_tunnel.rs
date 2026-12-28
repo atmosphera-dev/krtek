@@ -190,6 +190,7 @@ impl SettingsPersister {
         self.save_retirements(&pending).await?;
         self.update(|settings| settings.local_network_access.home_tunnels.clear())
             .await?;
+        self.forget_damaged().await;
         self.try_home_retirement(vault).await;
         Ok(())
     }
@@ -1053,7 +1054,7 @@ mod tests {
         let vault = FakeVault::default();
         install_profile(&mut settings, &vault).await;
         let damaged = crate::settings::storage::damaged_path(&settings.path);
-        std::fs::copy(&settings.path, damaged).unwrap();
+        std::fs::copy(&settings.path, &damaged).unwrap();
         let files_with_the_server = || {
             let entries = std::fs::read_dir(&work.0).unwrap();
             let files = entries.map(|entry| std::fs::read(entry.unwrap().path()).unwrap());
@@ -1068,6 +1069,20 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(files_with_the_server(), 0);
+
+        // Also while something keeps the keys from being deleted.
+        install_profile(&mut settings, &vault).await;
+        std::fs::copy(&settings.path, &damaged).unwrap();
+        let copy = crate::settings::storage::copy_path(&settings.path);
+        std::fs::remove_file(&copy).unwrap();
+        std::fs::create_dir_all(copy.join("in the way")).unwrap();
+        let confirmed = settings.local_network_access.clone();
+        settings
+            .delete_home_tunnel(&vault, &confirmed)
+            .await
+            .unwrap();
+        assert!(settings.home_retirement_path().exists());
+        assert!(!damaged.exists());
     }
 
     #[tokio::test]

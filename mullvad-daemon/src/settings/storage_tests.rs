@@ -318,11 +318,11 @@ async fn nothing_is_written_until_an_unreadable_file_can_be_read_or_moved() {
     assert_eq!(is_replaced, cfg!(target_os = "android"));
 
     // With the same settings as in use nothing can be lost.
-    fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();
-    assert!(settings.update(change).await.unwrap());
+    fs::write(&file, serde_json::to_vec(&settings.settings).unwrap()).unwrap();
+    let toggle = |settings: &mut Settings| settings.allow_lan = !settings.allow_lan;
+    assert!(settings.update(toggle).await.unwrap());
     let read = SettingsPersister::read_only(&dir.0).await;
     assert_eq!(read, settings.to_settings());
-    assert!(read.allow_lan);
 }
 
 #[tokio::test(start_paused = true)]
@@ -376,7 +376,7 @@ async fn a_reset_that_cannot_be_saved_does_not_leave_the_copy() {
 #[tokio::test]
 async fn a_damaged_file_that_cannot_be_deleted_now_is_deleted_at_the_next_start() {
     let (dir, _) = TestDir::with_settings().await;
-    let settings = dir.load().await;
+    let mut settings = dir.load().await;
     let damaged = damaged_path(&dir.file());
     block(&damaged);
     settings.forget_damaged().await;
@@ -388,6 +388,15 @@ async fn a_damaged_file_that_cannot_be_deleted_now_is_deleted_at_the_next_start(
     fs::write(&damaged, "newer").unwrap();
     dir.load().await;
     assert!(damaged.exists());
+
+    // Neither one that has replaced it.
+    block(&damaged);
+    settings.forget_damaged().await;
+    unblock(&damaged);
+    fs::write(dir.file(), "damaged later").unwrap();
+    settings.save().await.unwrap();
+    dir.load().await;
+    assert_eq!(fs::read(&damaged).unwrap(), b"damaged later");
 }
 
 #[tokio::test]

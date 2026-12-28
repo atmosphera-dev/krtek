@@ -232,6 +232,10 @@ pub(crate) async fn save(
         })?;
         if let Some(damaged) = &keep_old {
             make_private(damaged);
+            // The note was about the damaged file that this one replaced.
+            if let Err(error) = remove(&forget_path(&target)) {
+                log::warn!("Could not delete the note about old damaged settings: {error}");
+            }
         }
         Ok(complete(&target, &bytes))
     })
