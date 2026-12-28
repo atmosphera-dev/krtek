@@ -564,6 +564,8 @@ impl AccountManager {
                 }
             }
         }
+        // On Windows, others can open the file again once this has stopped.
+        drop(self.cacher);
         if let Some(tx) = shutdown_tx {
             let _ = tx.send(());
         }
