@@ -83,17 +83,17 @@ use crate::relay_list_transparency::SigsumPublicKeyParseError;
 #[derive(Debug, Clone)]
 pub struct ApiEndpoint {
     /// An overridden API hostname. Initialized with the value of the environment
-    /// variable `MULLVAD_API_HOST` if it has been set.
+    /// variable `KRTEK_API_HOST` if it has been set.
     ///
     /// Use the associated function [`Self::host`] to read this value with a
-    /// default fallback if `MULLVAD_API_HOST` was not set.
+    /// default fallback if `KRTEK_API_HOST` was not set.
     pub host: Option<String>,
 
     /// An overridden API address. Initialized with the value of the environment
-    /// variable `MULLVAD_API_ADDR` if it has been set.
+    /// variable `KRTEK_API_ADDR` if it has been set.
     ///
     /// Use the associated function [`Self::address`] to read this value with
-    /// a default fallback if `MULLVAD_API_ADDR` was not set.
+    /// a default fallback if `KRTEK_API_ADDR` was not set.
     ///
     /// # Note
     ///
@@ -106,7 +106,7 @@ pub struct ApiEndpoint {
     /// hex encoded strings.
     ///
     /// Use the associated function [`Self::sigsum_trusted_pubkeys`] to read this value with a
-    /// default fallback if `MULLVAD_SIGSUM_TRUSTED_PUBKEYS` was not set.
+    /// default fallback if `KRTEK_SIGSUM_TRUSTED_PUBKEYS` was not set.
     pub sigsum_trusted_pubkeys: Option<Vec<SigsumPublicKey>>,
 
     #[cfg(any(feature = "api-override", test))]
@@ -126,7 +126,7 @@ pub struct ApiEndpoint {
     /// common targets such as Devmole might be unreachable from behind a bridge server.
     ///
     /// To disable `force_direct`, set the environment variable
-    /// `MULLVAD_API_FORCE_DIRECT=0` before starting the daemon.
+    /// `KRTEK_API_FORCE_DIRECT=0` before starting the daemon.
     pub force_direct: bool,
 }
 
@@ -135,8 +135,8 @@ impl ApiEndpoint {
     ///
     /// # Panics
     ///
-    /// Panics if `MULLVAD_API_ADDR`, `MULLVAD_API_HOST` or
-    /// `MULLVAD_API_DISABLE_TLS` has invalid contents.
+    /// Panics if `KRTEK_API_ADDR`, `KRTEK_API_HOST` or
+    /// `KRTEK_API_DISABLE_TLS` has invalid contents.
     #[cfg(feature = "api-override")]
     #[instrument(level = Level::DEBUG, ret)]
     pub fn from_env_vars() -> ApiEndpoint {
@@ -230,8 +230,8 @@ impl ApiEndpoint {
     ///
     /// # Panics
     ///
-    /// Panics if `MULLVAD_API_ADDR`, `MULLVAD_API_HOST` or
-    /// `MULLVAD_API_DISABLE_TLS` has invalid contents.
+    /// Panics if `KRTEK_API_ADDR`, `KRTEK_API_HOST` or
+    /// `KRTEK_API_DISABLE_TLS` has invalid contents.
     #[cfg(not(feature = "api-override"))]
     #[instrument(level = Level::TRACE, ret)]
     pub fn from_env_vars() -> ApiEndpoint {

@@ -38,7 +38,7 @@ static CHECK_ENABLED: LazyLock<bool> = LazyLock::new(|| {
     version_check_enabled(
         HAS_UPDATE_SOURCE,
         APP_VERSION.is_dev(),
-        std::env::var("MULLVAD_ENABLE_DEV_UPDATES").ok().as_deref(),
+        std::env::var("KRTEK_ENABLE_DEV_UPDATES").ok().as_deref(),
     )
 });
 

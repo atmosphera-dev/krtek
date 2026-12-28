@@ -261,6 +261,7 @@ mod tests {
             ("wlan0.ra", Some(4)),
             ("wlan01", None),
             ("wg0-mullvad.mullvad", None),
+            ("krtek-mullvad.krtek", None),
             ("NetworkManager", None),
         ] {
             assert_eq!(owner_of_record(record, &interfaces), owner, "{record}");

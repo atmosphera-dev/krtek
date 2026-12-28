@@ -30,7 +30,7 @@ static LOG_FILE_PATH: OnceLock<CString> = OnceLock::new();
 static ENABLE_BACKTRACE: AtomicBool = AtomicBool::new(cfg!(debug_assertions));
 
 /// Name of the environment variable that sets [ENABLE_BACKTRACE].
-const ENABLE_BACKTRACE_VAR: &str = "MULLVAD_BACKTRACE_ON_FAULT";
+const ENABLE_BACKTRACE_VAR: &str = "KRTEK_BACKTRACE_ON_FAULT";
 
 /// The signals we install handlers for.
 const FAULT_SIGNALS: [Signal; 5] = [

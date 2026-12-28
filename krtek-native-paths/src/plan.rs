@@ -380,7 +380,7 @@ mod tests {
             Some(tunnel(direct)),
         );
         right.mullvad = MullvadState::Connected {
-            interface: "wg0-mullvad".to_owned(),
+            interface: "krtek-mullvad".to_owned(),
         };
         assert_eq!(right.clone().checked(), (right.clone(), Ok(())));
 
@@ -544,7 +544,7 @@ mod tests {
         for name in ["", "a-name-of-16-chr", "a/b", "a b", "..", "a\0b"] {
             assert!(!is_interface_name(name), "{name:?}");
         }
-        for name in ["krtek-wg", "wg0-mullvad", "a-name-of-15-ch"] {
+        for name in ["krtek-wg", "krtek-mullvad", "a-name-of-15-ch"] {
             assert!(is_interface_name(name), "{name:?}");
         }
     }

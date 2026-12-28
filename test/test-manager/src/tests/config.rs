@@ -14,7 +14,7 @@ pub struct TestConfig {
     pub app_package_to_upgrade_from_filename: Option<String>,
     pub ui_e2e_tests_filename: Option<String>,
 
-    /// Used to override MULLVAD_API_*, for conncheck,
+    /// Used to override KRTEK_API_*, for conncheck,
     /// and for resolving relay IPs.
     pub mullvad_host: String,
 

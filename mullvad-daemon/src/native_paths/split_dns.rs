@@ -244,7 +244,7 @@ mod tests {
         LocalBypassRule, LocalNetworkAccess, SsidIdentity, split_dns::DnsLane,
     };
 
-    const MULLVAD: &str = "wg0-mullvad";
+    const MULLVAD: &str = "krtek-mullvad";
     const HOME_DNS: &str = "192.168.50.53";
     const GATEWAY: &str = "10.64.0.1";
 

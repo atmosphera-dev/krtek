@@ -504,12 +504,24 @@ files:
 | Management socket | `/var/run/krtek` |
 | Backup of a static `resolv.conf` | `/etc/resolv.conf.krtekbackup` |
 
-The crates, the cargo binaries and the `MULLVAD_*` environment variables keep their upstream names.
-`build.sh` renames the binaries when it collects them.
+The crates and the cargo binaries keep their upstream names. `build.sh` renames the binaries when it
+collects them. Installed programs read environment variables that begin with `KRTEK_`. Those with
+`MULLVAD_` are only for building, except for one that Android's app sets itself.
 
-Most names in the kernel are still the same as Mullvad's: the interface `wg0-mullvad`, the routing
-table and firewall mark (`0x6d6f6c65`), and the cgroup `mullvad-exclusions`. The two therefore can't
-run at the same time, and Krtek is the one that steps back:
+On Linux, the names in the kernel are Krtek's own, too. Tests hold them against those of Mullvad VPN,
+which could come back with a merge from upstream:
+
+| What | Krtek | Mullvad VPN |
+| --- | --- | --- |
+| Interface of the tunnel to Mullvad | `krtek-mullvad` | `wg0-mullvad` |
+| Its routing table and firewall mark | `0x306b` | `0x6d6f6c65` |
+| Connection mark of excluded apps | `0x306c` | `0xf41` |
+| Group of excluded apps, `net_cls` class | `krtek-exclusions`, `0x6b7274` | `mullvad-exclusions`, `0x4d9f41` |
+| Records in resolvconf | `*.krtek` | `*.mullvad` |
+
+The names of the private paths are in `krtek-native-paths/src/names.rs`.
+
+The two still can't run at the same time, and Krtek is the one that steps back:
 
 - `krtek-daemon` exits with code 3 if `mullvad-daemon.service` is running, before it touches
   anything. It is ordered after that service, so Mullvad wins when both are enabled at boot.
@@ -548,6 +560,18 @@ nftables tables:
 - Turning `pf` on and off, and its connection states, are shared. If `pf` was off when Krtek first
   set rules, Krtek turns it off again when it removes them, also if Mullvad needs it by then. Krtek
   also drops connection states that do not fit its own rules, including Mullvad's.
+
+On Windows, these are still the same as Mullvad VPN's, so the two can't run at the same time there:
+
+- The network adapters: names `Mullvad` and `Mullvad GotaTun`, type `Mullvad`, and their identifiers
+  (`talpid-wireguard/src/wireguard_nt/mod.rs`, `talpid-tunnel/src/tun_provider/windows.rs`).
+- The driver for split tunneling: service `mullvad-split-tunnel` and device `MULLVADSPLITTUNNEL`
+  (`talpid-core/src/split_tunnel/windows`, `mullvad-setup/src/driver_setup/split_tunnel.rs`).
+- The names and identifiers in the firewall (`windows/winfw/src/winfw/mullvadguids.cpp`,
+  `mullvadobjects.cpp`).
+
+On macOS, the service, the anchor and the files have names of Krtek's own, and the system numbers the
+interfaces.
 
 ### Android
 

@@ -668,7 +668,7 @@ pub fn unreachable_wireguard_tunnel() -> talpid_types::net::wireguard::Connectio
     }
 }
 
-/// Return the current `MULLVAD_API_HOST` et al.
+/// Return the current `KRTEK_API_HOST` et al.
 ///
 /// # Note
 /// This is independent of the running daemon's environment.

@@ -834,7 +834,7 @@ mod tests {
     const LAN_INDEX: InterfaceIndex = InterfaceIndex(3);
     const HOME: &str = "krtek-wg";
     const LAN: &str = "wlan0";
-    const MULLVAD: &str = "wg0-mullvad";
+    const MULLVAD: &str = "krtek-mullvad";
     const EVERY_WAY: [&str; 3] = [HOME, LAN, MULLVAD];
 
     /// A UDP packet.

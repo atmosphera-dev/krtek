@@ -2,9 +2,23 @@ use ipnetwork::IpNetwork;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use talpid_types::net::{GenericTunnelOptions, obfuscation::Obfuscators, wireguard};
 
-/// Name to use for the tunnel device
+/// Name to use for the tunnel device. Not the one of the Mullvad VPN app, which runs beside Krtek.
 #[cfg(target_os = "linux")]
-pub(crate) const MULLVAD_INTERFACE_NAME: &str = "wg0-mullvad";
+pub(crate) const MULLVAD_INTERFACE_NAME: &str = "krtek-mullvad";
+
+#[cfg(all(test, target_os = "linux"))]
+mod names {
+    use super::MULLVAD_INTERFACE_NAME;
+
+    /// It could come back with a merge from upstream.
+    #[test]
+    fn the_interface_is_not_the_one_of_mullvad_vpn() {
+        const MULLVAD_VPNS: &str = "wg0-mullvad";
+        assert_ne!(MULLVAD_INTERFACE_NAME, MULLVAD_VPNS);
+        // The kernel's limit, with the closing zero.
+        const { assert!(MULLVAD_INTERFACE_NAME.len() < 16) };
+    }
+}
 
 /// Config required to set up a single WireGuard tunnel
 #[derive(Debug, Clone)]

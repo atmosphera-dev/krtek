@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 pub mod v1;
 pub mod v2;
 
-pub const SPLIT_TUNNEL_CGROUP_NAME: &str = "mullvad-exclusions";
+/// The group of excluded apps. Not the one of the Mullvad VPN app, which runs beside Krtek.
+pub const SPLIT_TUNNEL_CGROUP_NAME: &str = "krtek-exclusions";
 
 /// The path where linux normally mounts the cgroup2 filesystem.
 pub const CGROUP2_DEFAULT_MOUNT_PATH: &str = "/sys/fs/cgroup";
@@ -125,5 +126,16 @@ cgroup /nope
 "#;
 
         assert_eq!(find_net_cls_mount_inner(input), None)
+    }
+}
+
+#[cfg(test)]
+mod names {
+    /// They could come back with a merge from upstream. The two apps would then exclude each
+    /// other's apps.
+    #[test]
+    fn the_group_is_not_the_one_of_mullvad_vpn() {
+        assert_ne!(super::SPLIT_TUNNEL_CGROUP_NAME, "mullvad-exclusions");
+        assert_ne!(super::v1::NET_CLS_CLASSID, 0x4d9f41);
     }
 }

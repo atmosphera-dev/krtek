@@ -1,7 +1,7 @@
 use crate::Result;
 use std::{env, path::PathBuf};
 
-/// Creates and returns the cache directory pointed to by `MULLVAD_CACHE_DIR`, or the default
+/// Creates and returns the cache directory pointed to by `KRTEK_CACHE_DIR`, or the default
 /// one if that variable is unset.
 pub fn cache_dir() -> Result<PathBuf> {
     let permissions = Some(crate::UserPermissions {
@@ -13,7 +13,7 @@ pub fn cache_dir() -> Result<PathBuf> {
 }
 
 pub fn get_cache_dir() -> Result<PathBuf> {
-    match env::var_os("MULLVAD_CACHE_DIR") {
+    match env::var_os(crate::env::CACHE_DIR) {
         Some(path) => Ok(PathBuf::from(path)),
         None => get_default_cache_dir(),
     }

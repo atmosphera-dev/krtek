@@ -84,7 +84,7 @@ const execAsync = util.promisify(exec);
 const ALLOWED_PERMISSIONS = ['clipboard-sanitized-write'];
 
 const SANDBOX_DISABLED = app.commandLine.hasSwitch('no-sandbox');
-const UPDATE_NOTIFICATION_DISABLED = process.env.MULLVAD_DISABLE_UPDATE_NOTIFICATION === '1';
+const UPDATE_NOTIFICATION_DISABLED = process.env.KRTEK_DISABLE_UPDATE_NOTIFICATION === '1';
 
 const GEO_DIR = path.resolve(import.meta.dirname, 'assets/geo');
 

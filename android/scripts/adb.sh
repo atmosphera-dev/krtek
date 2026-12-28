@@ -15,12 +15,12 @@ case ${1:-} in
     enable-rpc)
         adb shell run-as "$PACKAGE" chmod o+x .
         adb forward "localfilesystem:$LOCAL_SOCKET_PATH" "localfilesystem:/data/data/$PACKAGE/no_backup/rpc-socket"
-        printf 'export MULLVAD_RPC_SOCKET_PATH=%q\n' "$LOCAL_SOCKET_PATH"
+        printf 'export KRTEK_RPC_SOCKET_PATH=%q\n' "$LOCAL_SOCKET_PATH"
         ;;
     disable-rpc)
         adb shell run-as "$PACKAGE" chmod o-x .
         adb forward --remove "localfilesystem:$LOCAL_SOCKET_PATH"
-        printf 'unset MULLVAD_RPC_SOCKET_PATH\n'
+        printf 'unset KRTEK_RPC_SOCKET_PATH\n'
         ;;
     *)
         echo "Usage: $0 start-app|stop-app|enable-rpc|disable-rpc"
