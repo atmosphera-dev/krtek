@@ -145,6 +145,13 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
         (globalThis as unknown as { finishSaving: (value: unknown) => void }).finishSaving(newest),
       newest,
     );
+  /** The daemon tells its settings, without a change by the app. */
+  const showSettings = async (localNetworkAccess: LocalNetworkAccess) => {
+    const settings = await page.evaluate(
+      () => (window as unknown as RendererWindow).ipc.state.get().settings,
+    );
+    await util.ipc.settings[''].notify({ ...settings, localNetworkAccess });
+  };
   const finishSaving = () =>
     app.evaluate(() => (globalThis as unknown as { finishSaving: () => void }).finishSaving());
 
@@ -178,6 +185,7 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     finishSaving,
     loseDaemonDuringSave,
     endAbsence,
+    showSettings,
     setWindowSize,
     findCutOff,
   };
