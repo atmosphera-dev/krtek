@@ -4,8 +4,8 @@ use crate::{
     DnsRedirect, InterfaceIndex, LocalPath, Path, SystemPlan, Tunnel,
     names::{
         DNS_INTERFACE, DNS_LISTED_MARK, DNS_REDIRECT_ADDRESS4, DNS_REDIRECT_ADDRESS6,
-        DNS_ROUTING_TABLE, MULLVAD_ROUTING_TABLE, NESTED_CARRIER_MARK, PAST_KRTEK_MARKS,
-        PAST_KRTEK_MASK, ROUTING_TABLE,
+        DNS_ROUTING_TABLE, MULLVAD_ROUTING_TABLE, NESTED_CARRIER_MARK, OWN_NUMBERS,
+        PAST_KRTEK_MARKS, PAST_KRTEK_MASK, ROUTING_TABLE,
     },
 };
 use futures::TryStreamExt;
@@ -205,7 +205,19 @@ fn obsolete_rules<'a>(
 }
 
 fn is_own(rule: &RuleMessage, own: &[RuleMessage]) -> bool {
-    own.iter().any(|other| same_rule(rule, other))
+    own.iter().any(|other| same_rule(rule, other)) || is_of_another_version(rule)
+}
+
+/// Whether a version of Krtek with other rules has left this one: for one of Krtek's marks, or for
+/// every packet and into Krtek's table. That one would also get what goes past Krtek now.
+fn is_of_another_version(rule: &RuleMessage) -> bool {
+    let has_own_selector = match mark_of_rule(rule) {
+        Some((mark, u32::MAX)) => OWN_NUMBERS.contains(&mark),
+        Some(_) => false,
+        None => table_of_rule(rule) == ROUTING_TABLE,
+    };
+    let is_inverted = rule.header.flags.contains(RuleFlags::Invert);
+    has_own_selector && !is_inverted && selects_by_mark_only(rule)
 }
 
 /// One entry of the routing tables.
@@ -1082,6 +1094,34 @@ mod tests {
         let mut for_the_others = ours()[2].clone();
         for_the_others.header.flags = RuleFlags::empty();
         assert!(!is_own(&for_the_others, &ours()));
+    }
+
+    #[test]
+    fn rules_of_another_version_are_replaced() {
+        let marked = |mark, table| {
+            let mut rule = plain(table);
+            rule.attributes.push(RuleAttribute::FwMark(mark));
+            rule
+        };
+        // Those of the first test builds, where they are not the same as now.
+        let earlier = [
+            marked(0x6b76, MAIN_TABLE),
+            marked(NESTED_CARRIER_MARK, 0x6d6f_6c65),
+            marked(0x6b75, MAIN_TABLE),
+            plain(ROUTING_TABLE),
+        ];
+        for place in [0, 3] {
+            let mut rules = ours().to_vec();
+            rules.splice(place..place, earlier.clone());
+            let rules = system(&rules);
+            assert!(!in_order(&rules, &ours()));
+            assert_eq!(priorities(&rules, &ours()), [32763, 32764, 32765]);
+        }
+        let listed: Vec<_> = earlier.map(|rule| listed(rule, 100)).into();
+        assert_eq!(obsolete_rules(&listed, &ours(), &[97, 98, 99]).len(), 4);
+        for rule in listed {
+            assert!(is_own(&rule, &ours()), "{rule:?}");
+        }
     }
 
     /// The kernel lists it like a rule for all packets.

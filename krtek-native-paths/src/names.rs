@@ -3,7 +3,10 @@
 //! They must differ from each other, from Mullvad's, and from what Tailscale, Docker and
 //! wg-quick use. The tests below hold the values they were compared with.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::{
+    net::{Ipv4Addr, Ipv6Addr},
+    ops::RangeInclusive,
+};
 
 /// The nftables table of the private paths. `krtek` is the main firewall table.
 pub const FIREWALL_TABLE: &str = "krtek-private";
@@ -46,6 +49,9 @@ pub const DNS_REDIRECT_PORT: u16 = 0x6b72;
 
 /// The routing table that holds the private ranges.
 pub const ROUTING_TABLE: u32 = 0x6b72;
+
+/// The marks and tables that nobody but Krtek uses, also those that only earlier versions had.
+pub const OWN_NUMBERS: RangeInclusive<u32> = 0x6b70..=0x6b7f;
 
 /// On the home tunnel's outer socket when it goes through Mullvad.
 pub const NESTED_CARRIER_MARK: u32 = 0x6b73;
