@@ -88,7 +88,10 @@ impl DnsFiles {
     fn watch_or_await(&mut self, folder: &Path) -> Option<&mut Folder> {
         while !folder.is_dir() {
             let missing = folder.ancestors().take_while(|one| !one.is_dir());
-            let next = missing.last()?;
+            let Some(next) = missing.last() else {
+                // It has come just now.
+                continue;
+            };
             let parent = self.watch(next.parent()?)?;
             parent.names.push(next.file_name()?.to_owned());
             // It may have come before it was watched for.
