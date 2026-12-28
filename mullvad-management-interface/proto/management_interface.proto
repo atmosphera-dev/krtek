@@ -1154,6 +1154,17 @@ message LocalNetworkStatus {
   }
   // Present while Local or WireGuard ranges that should be held are not.
   optional UnprotectedReason unprotected = 7;
+  // Where the settings came from when the daemon started.
+  enum SettingsSource {
+    // Also for a new installation.
+    SETTINGS_SOURCE_FILE = 0;
+    // The file was damaged or gone, so its copy was used.
+    SETTINGS_SOURCE_COPY = 1;
+    // Both were damaged, so everything is as in a new installation.
+    SETTINGS_SOURCE_DEFAULTS = 2;
+  }
+  // 8 and 9 are used on Linux.
+  SettingsSource settings_source = 10;
 }
 
 message ConnectedWifi {

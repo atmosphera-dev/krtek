@@ -161,6 +161,7 @@ mod tests {
                 state: RuleState::Inactive(InactiveReason::ObserverUnavailable),
             }],
             unprotected: None,
+            settings_source: Default::default(),
         };
         assert_eq!(runtime.status(), &expected);
 

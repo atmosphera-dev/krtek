@@ -1,5 +1,7 @@
 use krtek_private_paths::replace_policy;
-use mullvad_types::settings::local_network_access::{LocalNetworkAccess, PolicyError};
+use mullvad_types::settings::local_network_access::{
+    LocalNetworkAccess, PolicyError, status::SettingsSource,
+};
 use mullvad_types::{
     access_method::Error as ApiAccessMethodError,
     custom_list::Error as CustomListError,
@@ -8,10 +10,12 @@ use mullvad_types::{
 };
 use std::{
     fmt::{self, Display},
+    future::ready,
     ops::Deref,
     path::{Path, PathBuf},
     pin::Pin,
 };
+use storage::{COMPLETE_INTERVAL, Completing};
 use talpid_core::firewall::is_local_address;
 use talpid_error::ErrorExt;
 use tokio::{
@@ -25,6 +29,7 @@ pub mod file_vault;
 pub(crate) mod home_import;
 pub mod home_tunnel;
 pub mod patch;
+pub(crate) mod storage;
 
 #[cfg(test)]
 mod local_network_access_tests;
@@ -153,13 +158,14 @@ pub struct SettingsPersister {
     settings: Settings,
     path: PathBuf,
     on_change_listeners: Vec<ChangeListener>,
+    storage: storage::State,
 }
 
 pub type MadeChanges = bool;
 
 impl SettingsPersister {
-    /// Loads user settings from file. If it fails, it returns the defaults, and overwrites the old
-    /// settings.
+    /// Loads user settings from file, or else from their copy. If both fail, it returns the
+    /// defaults. The old file is kept under another name.
     pub async fn load(settings_dir: &Path) -> Self {
         Self::load_impl(
             settings_dir,
@@ -183,16 +189,32 @@ impl SettingsPersister {
         #[cfg(any(target_os = "android", test))] vault: Option<&dyn home_tunnel::Vault>,
     ) -> Self {
         let path = settings_dir.join(SETTINGS_FILE);
+        let loaded = storage::load(&path).await;
+        let source = loaded.source;
+        let unreadable = loaded.unreadable;
         let LoadSettingsResult {
             settings,
-            should_save,
-        } = Self::load_inner(|| Self::load_from_file(&path)).await;
+            mut should_save,
+        } = Self::with_safety_measure(loaded).await;
 
         let mut persister = SettingsPersister {
             settings,
             path,
             on_change_listeners: vec![],
+            storage: storage::State {
+                source,
+                unreadable,
+                completing: None,
+            },
         };
+        let complete = storage::tidy(&persister.path).await;
+        persister.complete_later(complete);
+
+        // The copy is as good as the file, so it is no loss of evidence to write it back.
+        if source == SettingsSource::Copy {
+            should_save = false;
+            persister.save_at_start().await;
+        }
 
         #[cfg(any(target_os = "android", test))]
         if let Some(vault) = vault
@@ -207,23 +229,49 @@ impl SettingsPersister {
             return persister;
         }
 
-        if should_save && let Err(error) = persister.save().await {
+        if should_save {
+            persister.save_at_start().await;
+        }
+
+        persister
+    }
+
+    async fn save_at_start(&mut self) {
+        if let Err(error) = self.save().await {
             log::error!(
                 "{}",
                 error.display_chain_with_msg("Failed to save updated settings")
             );
         }
+    }
 
-        persister
+    /// Block the internet if the settings file was damaged, whatever its copy says.
+    async fn with_safety_measure(loaded: storage::Loaded) -> LoadSettingsResult {
+        let mut result = Self::load_inner(|| ready(loaded.settings)).await;
+        result.should_save |= loaded.should_save;
+        if loaded.damaged && *LOCKDOWN_ON_INVALID_SETTINGS {
+            log::warn!("Enabling lockdown mode as a safety measure");
+            // Android has its own, which Krtek can't turn on.
+            #[cfg(not(target_os = "android"))]
+            {
+                result.settings.lockdown_mode = true;
+            }
+        }
+        result
+    }
+
+    /// Where the settings of this run came from.
+    pub(crate) fn source(&self) -> SettingsSource {
+        self.storage.source
     }
 
     /// Loads user settings from file. The only difference between this and [Self::load] is that
     /// it is read-only.
     pub async fn read_only(settings_dir: &Path) -> Settings {
         let path = settings_dir.join(SETTINGS_FILE);
-        let LoadSettingsResult { settings, .. } =
-            Self::load_inner(|| Self::load_from_file(&path)).await;
-        settings
+        Self::with_safety_measure(storage::load(&path).await)
+            .await
+            .settings
     }
 
     /// Loads user settings, returning default settings if it should fail.
@@ -279,16 +327,22 @@ impl SettingsPersister {
             }
         };
 
+        result.should_save |= Self::adjust(&mut result.settings);
+        result
+    }
+
+    /// What is the same for every user of this system or version. Tells whether to save it.
+    fn adjust(settings: &mut Settings) -> bool {
         if cfg!(target_os = "android") {
             // Auto-connect is managed by Android itself.
-            result.settings.auto_connect = false;
+            settings.auto_connect = false;
         }
         if crate::version::is_beta_version() {
-            result.should_save |= !result.settings.show_beta_releases;
-            result.settings.show_beta_releases = true;
+            let should_save = !settings.show_beta_releases;
+            settings.show_beta_releases = true;
+            return should_save;
         }
-
-        result
+        false
     }
 
     async fn load_from_file<P>(path: P) -> Result<Settings, Error>
@@ -296,11 +350,12 @@ impl SettingsPersister {
         P: AsRef<Path> + Clone,
     {
         let display = path.clone();
-        log::info!("Loading settings from {}", display.as_ref().display());
         let settings_bytes = fs::read(path)
             .await
             .map_err(|error| Error::ReadError(display.as_ref().display().to_string(), error))?;
-        Self::load_from_bytes(&settings_bytes)
+        storage::parse(&settings_bytes)
+            .await
+            .map(|(settings, _)| settings)
     }
 
     fn load_from_bytes(bytes: &[u8]) -> Result<Settings, Error> {
@@ -308,14 +363,58 @@ impl SettingsPersister {
     }
 
     async fn save(&mut self) -> Result<(), Error> {
-        Self::save_inner(&self.path, &self.settings).await
+        let result = self.save_settings(&self.settings).await;
+        let complete = self.or_complete_later(result)?;
+        self.saved(complete);
+        Ok(())
     }
 
-    /// Serializes the settings and saves them to the given file.
-    async fn save_inner(path: &Path, settings: &Settings) -> Result<(), Error> {
-        log::debug!("Writing settings to {}", path.display());
-        let buffer = serde_json::to_string_pretty(settings).map_err(Error::SerializeError)?;
-        Self::save_bytes(path, &buffer).await
+    /// Serializes the settings and saves them to disk. Tells whether the copy is complete, too.
+    async fn save_settings(&self, settings: &Settings) -> Result<bool, Error> {
+        log::debug!("Writing settings to {}", self.path.display());
+        let buffer = serde_json::to_vec_pretty(settings).map_err(Error::SerializeError)?;
+        storage::save(&self.path, buffer, |stored| self.may_replace(stored)).await
+    }
+
+    fn saved(&mut self, complete: bool) {
+        self.storage.unreadable = false;
+        self.complete_later(complete);
+    }
+
+    /// A save that failed may have given up the copy.
+    fn or_complete_later(&mut self, result: Result<bool, Error>) -> Result<bool, Error> {
+        if result.is_err() {
+            self.complete_later(false);
+        }
+        result
+    }
+
+    fn complete_later(&mut self, complete: bool) {
+        self.storage.completing =
+            (!complete).then(|| Completing::start(self.path.clone(), COMPLETE_INTERVAL));
+    }
+
+    /// Whether nothing is lost when the settings in use, with a change, replace the stored ones.
+    fn may_replace(&self, stored: &Settings) -> bool {
+        let mut stored = stored.clone();
+        Self::adjust(&mut stored);
+        // The safety measure of a start without a usable file.
+        #[cfg(not(target_os = "android"))]
+        {
+            stored.lockdown_mode |= self.settings.lockdown_mode;
+        }
+        !self.storage.unreadable || stored == self.settings
+    }
+
+    /// The user has logged out or deleted something. Nothing of it may stay in a damaged settings
+    /// file that was kept. Tells whether nothing of it can come back.
+    pub(crate) async fn forget_damaged(&mut self) -> bool {
+        let harmless = storage::forget_damaged(&self.path).await;
+        if !harmless || storage::has_forget_note(&self.path) {
+            // The note may have used the reserve.
+            self.complete_later(false);
+        }
+        harmless
     }
 
     /// Save content to disk at `path`.
@@ -381,28 +480,25 @@ impl SettingsPersister {
             }
         }
 
-        #[cfg(not(test))]
-        {
-            use futures::TryFutureExt;
-
-            let path = self.path.clone();
-            self.save()
-                .or_else(|e| async move {
-                    log::error!(
-                        "{}",
-                        e.display_chain_with_msg("Unable to save default settings")
-                    );
-                    log::info!("Will attempt to remove settings file");
-                    match fs::remove_file(&path).await {
-                        Ok(()) => Ok(()),
-                        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                        Err(e) => Err(Error::DeleteError(path.display().to_string(), e)),
-                    }
-                })
-                .await?;
+        self.forget_damaged().await;
+        // The user wants the stored settings to go, whatever they are.
+        self.storage.unreadable = false;
+        if let Err(error) = self.save().await {
+            log::error!(
+                "{}",
+                error.display_chain_with_msg("Unable to save default settings")
+            );
+            log::info!("Will attempt to remove settings file");
+            storage::delete(&self.path).await?;
         }
+        // Saving keeps a file that was damaged since the start.
+        let is_forgotten = self.forget_damaged().await;
 
         self.notify_listeners().await;
+
+        if !is_forgotten {
+            return Err(storage::still_damaged(&self.path));
+        }
 
         // Only now that no profile refers to them, also not on disk.
         #[cfg(target_os = "linux")]
@@ -519,7 +615,9 @@ impl SettingsPersister {
             return Ok(false);
         }
 
-        Self::save_inner(&self.path, &new_settings).await?;
+        let result = self.save_settings(&new_settings).await;
+        let complete = self.or_complete_later(result)?;
+        self.saved(complete);
         self.settings = new_settings;
 
         self.notify_listeners().await;
@@ -540,6 +638,24 @@ impl SettingsPersister {
             Ok::<_, PolicyError>(())
         })
         .await
+    }
+
+    /// The seed that decides when this installation gets an update. A new one is saved, but the
+    /// daemon also starts if that is not possible.
+    #[cfg(not(target_os = "android"))]
+    pub(crate) async fn rollout_seed(&mut self) -> u32 {
+        if let Some(seed) = self.settings.rollout_threshold_seed {
+            return seed;
+        }
+        let seed = mullvad_update::version::rollout::Rollout::seed();
+        let change = |settings: &mut Settings| settings.rollout_threshold_seed = Some(seed);
+        if let Err(error) = self.update(change).await {
+            log::warn!(
+                "{}",
+                error.display_chain_with_msg("Failed to save a new rollout seed")
+            );
+        }
+        seed
     }
 
     /// Return a compact summary of important settings
@@ -909,8 +1025,7 @@ mod test {
         };
         assert_eq!(loaded.settings, saved);
         assert_eq!(SettingsPersister::read_only(&directory).await, saved);
-        std::fs::remove_file(path).unwrap();
-        std::fs::remove_dir(directory).unwrap();
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     /// The [`SettingsPersister`] should always succeed when deserializing a
@@ -1066,8 +1181,7 @@ mod test {
                 .is_err()
         );
         assert_eq!(std::fs::read(&path).unwrap(), after);
-        std::fs::remove_file(path).unwrap();
-        std::fs::remove_dir(directory).unwrap();
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
@@ -1129,8 +1243,7 @@ mod test {
         stored.local_network_access = valid;
         assert_eq!(loaded.settings, stored);
         assert_eq!(SettingsPersister::read_only(&directory).await, stored);
-        std::fs::remove_file(path).unwrap();
-        std::fs::remove_dir(directory).unwrap();
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     /// The [`SettingsPersister`] should always succeed when deserializing a
@@ -1180,10 +1293,13 @@ mod test {
     async fn test_full_reset() {
         // TODO: Make Settings::default() deterministic so that we can fully compare against a freshly generated settings struct
 
+        let directory = local_fixture_directory("reset");
+        std::fs::create_dir(&directory).unwrap();
         let mut settings = SettingsPersister {
             on_change_listeners: vec![],
-            path: PathBuf::new(),
+            path: directory.join(SETTINGS_FILE),
             settings: Settings::default(),
+            storage: Default::default(),
         };
         settings.settings.allow_lan = true;
         settings
@@ -1196,15 +1312,19 @@ mod test {
 
         assert!(!settings.settings.allow_lan);
         assert!(settings.settings.custom_lists.is_empty());
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
     async fn test_preserve_reset() {
         let custom_list = CustomList::new("testlist".to_string()).unwrap();
+        let directory = local_fixture_directory("reset");
+        std::fs::create_dir(&directory).unwrap();
         let mut settings = SettingsPersister {
             on_change_listeners: vec![],
-            path: PathBuf::new(),
+            path: directory.join(SETTINGS_FILE),
             settings: Settings::default(),
+            storage: Default::default(),
         };
         settings.settings.allow_lan = true;
         settings
@@ -1220,5 +1340,6 @@ mod test {
 
         assert!(!settings.settings.allow_lan);
         assert_eq!(settings.settings.custom_lists[0], custom_list);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }

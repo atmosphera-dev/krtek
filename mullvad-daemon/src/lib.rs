@@ -1189,17 +1189,7 @@ impl Daemon {
 
         #[cfg(not(target_os = "android"))]
         let rollout = {
-            settings
-                .update(|settings| {
-                    settings
-                        .rollout_threshold_seed
-                        .get_or_insert_with(Rollout::seed);
-                })
-                .await
-                .map_err(Error::SettingsError)?;
-            let seed = settings
-                .rollout_threshold_seed
-                .expect("Rollout seed must have been initialized");
+            let seed = settings.rollout_seed().await;
             let version = mullvad_version::VERSION
                 .parse()
                 .expect("App version to be parsable");
@@ -1478,7 +1468,9 @@ impl Daemon {
                     if let Some(status) = status {
                         self.management_interface
                             .notifier()
-                            .notify_local_network_status(status);
+                            .notify_local_network_status(
+                                status.with_settings_source(self.settings.source()),
+                            );
                     }
                     self.refresh_local_network_status(false).await;
                 }
@@ -1554,7 +1546,7 @@ impl Daemon {
         if let Some(status) = status {
             self.management_interface
                 .notifier()
-                .notify_local_network_status(status);
+                .notify_local_network_status(status.with_settings_source(self.settings.source()));
         }
     }
 
@@ -1911,7 +1903,10 @@ impl Daemon {
                 // Reads never authorize a failed-owner restart or release retry.
                 Self::oneshot_send(
                     tx,
-                    self.local_network.status().clone(),
+                    self.local_network
+                        .status()
+                        .clone()
+                        .with_settings_source(self.settings.source()),
                     "local network status response",
                 );
             }
@@ -2146,6 +2141,7 @@ impl Daemon {
             }
             AccountEvent::Device(PrivateDeviceEvent::Logout) => {
                 log::info!("Disconnecting because account number was cleared");
+                self.settings.forget_damaged().await;
                 self.set_target_state(TargetState::Unsecured).await;
             }
             // If we're currently in a secured state, reconnect to make sure we immediately
