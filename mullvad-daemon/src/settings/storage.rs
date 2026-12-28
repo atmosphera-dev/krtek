@@ -389,18 +389,34 @@ pub(super) async fn forget_damaged(path: &Path) -> bool {
 /// For a file that can't be deleted.
 fn empty(path: &Path) -> io::Result<bool> {
     let file = std::fs::OpenOptions::new().write(true).open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // After an interrupted save, the damaged file and the settings can be the same one.
+        if file.metadata()?.nlink() > 1 {
+            return Err(io::Error::other("the file has another name"));
+        }
+    }
     file.set_len(0)?;
     file.sync_all().map(|()| true)
 }
 
+/// The damaged file has what the user wants to be gone, and nothing could be done about it.
+pub(super) fn still_damaged(path: &Path) -> Error {
+    let reason = io::Error::other("the damaged settings are still there");
+    Error::DeleteError(damaged_path(path).display().to_string(), reason)
+}
+
+pub(super) fn has_forget_note(path: &Path) -> bool {
+    exists(&forget_path(path))
+}
+
 /// Delete the settings and everything that was kept of them.
 pub(super) async fn delete(path: &Path) -> Result<(), Error> {
-    let name = path.display().to_string();
     if !forget_damaged(path).await {
-        // It has what the user wants to be gone.
-        let reason = io::Error::other("the damaged settings are still there");
-        return Err(Error::DeleteError(name, reason));
+        return Err(still_damaged(path));
     }
+    let name = path.display().to_string();
     let files = lock().await;
     let path = path.to_owned();
     // The copy first: it would be used if only the settings file were gone.

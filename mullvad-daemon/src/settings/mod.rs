@@ -408,8 +408,13 @@ impl SettingsPersister {
 
     /// The user has logged out or deleted something. Nothing of it may stay in a damaged settings
     /// file that was kept. Tells whether nothing of it can come back.
-    pub(crate) async fn forget_damaged(&self) -> bool {
-        storage::forget_damaged(&self.path).await
+    pub(crate) async fn forget_damaged(&mut self) -> bool {
+        let harmless = storage::forget_damaged(&self.path).await;
+        if !harmless || storage::has_forget_note(&self.path) {
+            // The note may have used the reserve.
+            self.complete_later(false);
+        }
+        harmless
     }
 
     /// Save content to disk at `path`.
@@ -487,9 +492,13 @@ impl SettingsPersister {
             storage::delete(&self.path).await?;
         }
         // Saving keeps a file that was damaged since the start.
-        self.forget_damaged().await;
+        let is_forgotten = self.forget_damaged().await;
 
         self.notify_listeners().await;
+
+        if !is_forgotten {
+            return Err(storage::still_damaged(&self.path));
+        }
 
         // Only now that no profile refers to them, also not on disk.
         #[cfg(target_os = "linux")]

@@ -296,11 +296,11 @@ impl SettingsPersister {
         }
         // The deletion may have been interrupted while the settings file was
         // damaged. That one still has the tunnel then.
-        let damaged = match tokio::fs::read(super::storage::damaged_path(&self.path)).await {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => vec![],
-            Err(_) => return Err(Unavailable.into()),
-        };
+        // One that can't be read is never used as settings either, so the
+        // keys don't have to wait for it.
+        let damaged = tokio::fs::read(super::storage::damaged_path(&self.path))
+            .await
+            .unwrap_or_default();
         let mut deleted = pending.iter().filter(|id| !installed.contains(id));
         if deleted.any(|id| names(&damaged, *id)) && !self.forget_damaged().await {
             return Err(Unavailable.into());
@@ -1056,12 +1056,6 @@ mod tests {
         assert!(settings.finish_home_retirement(&vault).await.is_err());
         assert!(vault.read(installed).is_ok());
         std::fs::remove_dir(&copy).unwrap();
-        // Neither may a damaged file that can't be read.
-        let damaged = crate::settings::storage::damaged_path(&settings.path);
-        std::fs::create_dir(&damaged).unwrap();
-        assert!(settings.finish_home_retirement(&vault).await.is_err());
-        assert!(vault.read(installed).is_ok());
-        std::fs::remove_dir(&damaged).unwrap();
         // The next start replaces the copy.
         SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
         assert!(vault.read(installed).is_err());

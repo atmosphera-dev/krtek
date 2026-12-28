@@ -248,6 +248,23 @@ async fn an_unusable_copy_is_kept_if_there_is_nothing_else() {
     assert!(file.is_file() && copy_path(&file).is_file());
 }
 
+/// Killed after an unreadable file got its second name, before the new one was in its place.
+#[tokio::test]
+async fn a_file_that_is_readable_again_after_an_interrupted_save_is_used() {
+    let (dir, saved) = TestDir::with_settings().await;
+    let file = dir.file();
+    fs::hard_link(&file, damaged_path(&file)).unwrap();
+    fs::remove_file(copy_path(&file)).unwrap();
+    let mut settings = dir.load().await;
+    assert_eq!(settings.source(), Source::File);
+    assert_eq!(settings.to_settings(), saved);
+    // Both names are the same file, so it must not be emptied.
+    #[cfg(unix)]
+    assert!(empty(&damaged_path(&file)).is_err());
+    assert!(settings.forget_damaged().await);
+    assert_eq!(SettingsPersister::read_only(&dir.0).await, saved);
+}
+
 /// Killed after the damaged file was moved away, before the new one was in its place.
 #[cfg(not(target_os = "android"))]
 #[tokio::test]
@@ -421,6 +438,9 @@ async fn a_reset_says_when_the_damaged_file_could_come_back() {
     fs::remove_file(forget_path(&file)).unwrap();
     block_writes(&forget_path(&file));
     assert!(!settings.forget_damaged().await);
+    assert!(settings.storage.completing.is_some());
+    assert!(settings.reset(SettingsKeyList::default()).await.is_err());
+    assert_eq!(settings.local_network_access, LocalNetworkAccess::default());
     // The defaults can't be saved either, so everything has to be deleted.
     block_writes(&file);
     assert!(settings.reset(SettingsKeyList::default()).await.is_err());
