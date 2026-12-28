@@ -8,8 +8,11 @@ distribution=$1
 package=(/package/*)
 state=/var/tmp/state
 mkdir -p "$state"
-# AppArmor on the computer around the container may forbid `wg` to read its keys, by its path.
-cp "$(command -v wg)" /usr/local/bin/wg-for-tests
+# AppArmor on the computer around the container may forbid them to read keys and to set `sysctl`, by
+# their paths.
+for tool in wg wg-quick; do
+    cp "$(command -v "$tool")" "/usr/local/bin/$tool-for-tests"
+done
 
 function fail {
     echo "FAIL $*" >&2
@@ -347,7 +350,7 @@ function forget_krtek {
 
 function reconnect_vpn {
     for _ in 1 2 3; do
-        wg-quick down vpn && sleep 1 && wg-quick up vpn && sleep 2
+        wg-quick-for-tests down vpn && sleep 1 && wg-quick-for-tests up vpn && sleep 2
     done
 }
 
@@ -361,7 +364,7 @@ function beside_vpn {
     local packets
     start_home 203.0.113.22
     prepare_vpn
-    expect "another VPN connects" wg-quick up vpn
+    expect "another VPN connects" wg-quick-for-tests up vpn
     expect "and works" within 10 vpn_works
     snapshot before
     turn_on
@@ -396,7 +399,7 @@ function beside_vpn {
     snapshot removed
     expect_same "removing Krtek changes nothing" before removed
     expect "the other VPN still works" vpn_works
-    wg-quick down vpn > /dev/null 2>&1
+    wg-quick-for-tests down vpn > /dev/null 2>&1
 }
 
 function is_offline {
