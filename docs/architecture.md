@@ -521,35 +521,20 @@ which could come back with a merge from upstream:
 
 The names of the private paths are in `krtek-native-paths/src/names.rs`.
 
-The two still can't run at the same time, and Krtek is the one that steps back:
+So on Linux the two run beside each other as any two VPNs do, and neither knows of the other. Krtek
+does not look for the Mullvad VPN app and has no special case for it. One of them can be connected to
+Mullvad at a time: each has a kill switch, which refuses everything that does not go through its own
+tunnel.
 
-- `krtek-daemon` exits with code 3 if `mullvad-daemon.service` is running, before it touches
-  anything. It is ordered after that service, so Mullvad wins when both are enabled at boot.
-- The early boot blocking does nothing if Mullvad is running or enabled at boot.
-- Installing Krtek starts its service, except on computers which have Mullvad VPN.
-- The app asks systemd for the state of Mullvad's service and explains why Krtek has not started.
-
-Krtek does not notice Mullvad being started later, while Krtek is already running.
-
-On Linux, Krtek's firewall rules are in their own nftables table, `krtek`, next to Mullvad's table
-`mullvad`. Krtek never changes Mullvad's table. `krtek-setup reset-firewall`, and with it the removal
-of the package, only removes Krtek's, so it does not need to know whose rules are in place. On
-Windows the firewall names are still Mullvad's.
-
-If both nftables tables exist, traffic has to be allowed by both. Either app can leave its rules in place when
-it stops, for example in Lockdown mode, and then the other one stays offline too. Nothing leaks, but
-the rules have to be removed by the app they belong to:
-
-- Mullvad's rules: turn off its Lockdown mode before stopping it, as the app's explanation says.
-  `krtek-daemon` logs a warning if it finds the table `mullvad` when it starts.
-- Krtek's rules: turn off its Lockdown mode before stopping it, or run
-  `sudo /opt/Krtek/resources/krtek-setup reset-firewall`. This is also the way out if Mullvad was
-  started in between, so that `krtek-daemon` steps back and can't remove the rules itself.
+Krtek's firewall rules are in nftables tables of its own. `krtek-setup reset-firewall`, and with it the
+removal of the package, only removes those. Traffic has to be allowed by the tables of both apps. Either
+app can leave its rules in place when it stops, for example in Lockdown mode, and then the other one
+stays offline too. Nothing leaks, and only the app that they belong to can remove them. For Krtek's
+that is its Lockdown mode, or `sudo /opt/Krtek/resources/krtek-setup reset-firewall`.
 
 On macOS, Krtek's rules are in their own `pf` anchor, `krtek`, and removing Krtek leaves the rules in
 Mullvad's anchor `mullvad` alone. Apart from that, running next to Mullvad is **unfinished and
-untested** there. Krtek does not check for a running Mullvad, and two anchors do not add up like two
-nftables tables:
+untested** there. Two anchors do not add up like two nftables tables:
 
 - `pf` stops at the first matching `quick` rule. The rules of both apps are `quick`, and end with one
   that blocks everything else. So only the anchor which comes first in the main ruleset decides, and

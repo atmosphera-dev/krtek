@@ -7,9 +7,8 @@ use nftnl::{
     nft_expr, table,
 };
 use std::{
-    collections::HashSet,
     env,
-    ffi::{CStr, CString},
+    ffi::CStr,
     fs, io,
     net::{IpAddr, Ipv4Addr},
     sync::{Arc, LazyLock},
@@ -235,12 +234,7 @@ impl Firewall {
         Ok(())
     }
 
-    /// Whether there is an nftables table with this name, no matter who made it.
-    pub fn table_exists(name: &CStr) -> Result<bool> {
-        Ok(Self::table_names()?.contains(name))
-    }
-
-    fn table_names() -> Result<HashSet<CString>> {
+    fn verify_tables(&self, expected_tables: &[&CStr]) -> Result<()> {
         let socket = mnl::Socket::new(mnl::Bus::Netfilter).map_err(Error::NetlinkOpenError)?;
         let portid = socket.portid();
         let seq = 1;
@@ -250,7 +244,7 @@ impl Firewall {
             .send(&get_tables_msg)
             .map_err(Error::NetlinkSendError)?;
 
-        let mut table_set = HashSet::new();
+        let mut table_set = std::collections::HashSet::new();
         let mut buffer = vec![0; nftnl::nft_nlmsg_maxsize() as usize];
 
         // Process acknowledgment messages from netfilter.
@@ -263,11 +257,6 @@ impl Firewall {
             mnl::cb_run2(message, seq, portid, table::get_tables_cb, &mut table_set)
                 .map_err(Error::ProcessNetlinkError)?;
         }
-        Ok(table_set)
-    }
-
-    fn verify_tables(&self, expected_tables: &[&CStr]) -> Result<()> {
-        let table_set = Self::table_names()?;
 
         for expected_table in expected_tables {
             if !table_set.contains(*expected_table) {
