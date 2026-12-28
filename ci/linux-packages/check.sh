@@ -359,6 +359,10 @@ function kill_krtek {
     sleep 3
 }
 
+function blocks_everything {
+    krtek status | grep '^Blocked:' && ! vpn_works
+}
+
 # Beside any VPN that takes everything.
 function beside_vpn {
     local packets
@@ -389,15 +393,16 @@ function beside_vpn {
     snapshot again
     # Without an account it can't connect, and blocks everything as long as it is on.
     krtek connect > /dev/null 2>&1 || true
-    sleep 3
+    expect "Mullvad without an account blocks" within 10 blocks_everything
     expect "turning Mullvad off always works" krtek disconnect --wait
     expect "the other VPN works after that" within 10 vpn_works
     snapshot disconnected
     expect_same "and nothing is left of it" again disconnected
 
+    # Not compared with the start: the other VPN has got other numbers for its rules since then.
     forget_krtek
     snapshot removed
-    expect_same "removing Krtek changes nothing" before removed
+    expect_same "removing Krtek changes nothing" disconnected removed
     expect "the other VPN still works" vpn_works
     wg-quick-for-tests down vpn > /dev/null 2>&1
 }
