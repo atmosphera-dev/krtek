@@ -97,7 +97,11 @@ def ask(address, port, name):
     asking.settimeout(3)
     asking.connect((address, int(port)))
     asking.send(question(1, name))
-    print(socket.inet_ntoa(asking.recv(2000)[-4:]))
+    reply = asking.recv(2000)
+    code, records = reply[3] & 0xF, struct.unpack(">H", reply[6:8])[0]
+    if code or not records:
+        sys.exit(f"No answer for {name}: code {code}, {records} records")
+    print(socket.inet_ntoa(reply[-4:]))
 
 
 def load(file):

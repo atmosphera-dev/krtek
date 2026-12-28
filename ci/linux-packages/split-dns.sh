@@ -146,6 +146,14 @@ function setups {
     setup "DNS= over TLS, the network wants every name" "$tls" $network "$wants_every_name"
 }
 
+# Or a setup would be the same with and without Krtek because nobody answers.
+function every_server_was_asked {
+    local server
+    for server in network router own own-port own-tls fallback here here-port; do
+        grep --extended-regexp "\| (.* )?$server( |\$)" "$1" || { echo "not asked: $server"; return 1; }
+    done
+}
+
 function turn_split_dns_on {
     krtek split-dns on > /dev/null
     within 20 split_dns_is_on
@@ -289,7 +297,8 @@ function blocked_servers {
     # systemd-resolved asks only those with the closest claim, so Krtek has to have the same one.
     expect "listed names are found all the same" within 10 answers lab.home.test 203.0.113.104
     expect_not "names that only it knows are not" answers corp.test
-    expect "another program may ask it" python3 /test/dns.py ask $company 5353 app.corp.test
+    expect "another program may ask it" \
+        test "$(python3 /test/dns.py ask $company 5353 app.corp.test)" == 203.0.113.170
     ip link delete company
     restart_resolved
 
@@ -353,6 +362,7 @@ function split_dns {
     start_dns
     prepare_vpn
     setups "" > "$state/setups-alone"
+    expect "every DNS server of the setups works" every_server_was_asked "$state/setups-alone"
     turn_on
     connect_home
     krtek split-dns domains set home.test > /dev/null
