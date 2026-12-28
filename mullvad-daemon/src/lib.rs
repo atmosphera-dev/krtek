@@ -175,9 +175,6 @@ pub enum Error {
     #[error("Unable to load account history")]
     LoadAccountHistory(#[source] account_history::Error),
 
-    #[error("Failed to start account manager")]
-    LoadAccountManager(#[source] device::Error),
-
     #[error("Failed to log in to account")]
     LoginError(#[source] device::Error),
 
@@ -1034,8 +1031,7 @@ impl Daemon {
                 .unwrap_or_default(),
             internal_event_tx.to_specialized_sender(),
         )
-        .await
-        .map_err(Error::LoadAccountManager)?;
+        .await;
 
         let account_history = account_history::AccountHistory::new(
             &config.settings_dir,

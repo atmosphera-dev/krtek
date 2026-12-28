@@ -530,5 +530,10 @@ pub(crate) fn block_writes(path: &Path) {
 }
 
 #[cfg(test)]
+pub(crate) fn unblock_writes(path: &Path) {
+    std::fs::remove_dir_all(temporary_path(path)).unwrap();
+}
+
+#[cfg(test)]
 #[path = "storage_tests.rs"]
 pub(crate) mod tests;

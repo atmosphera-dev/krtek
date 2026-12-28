@@ -29,6 +29,7 @@ pub mod file_vault;
 pub(crate) mod home_import;
 pub mod home_tunnel;
 pub mod patch;
+pub(crate) mod small_file;
 pub(crate) mod storage;
 
 #[cfg(test)]

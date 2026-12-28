@@ -1,0 +1,259 @@
+//! Small files that are not the settings, but must be saved on a full disk, too: the login.
+//!
+//! They use the reserve of the settings. There is no copy of them, so they can be lost if they are
+//! damaged, but nothing that was deleted stays anywhere.
+
+use super::{
+    SETTINGS_FILE,
+    storage::{self, COMPLETE_INTERVAL, Completing},
+};
+use mullvad_fs::full_disk::Access;
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
+
+pub(crate) struct SmallFile {
+    path: PathBuf,
+    settings_path: PathBuf,
+    access: Access,
+    completing: Option<Completing>,
+    /// Keeps other programs from reading a private file while Krtek runs.
+    #[cfg(windows)]
+    exclusive: Option<std::fs::File>,
+}
+
+impl SmallFile {
+    pub(crate) fn new(path: PathBuf, settings_dir: &Path, access: Access) -> Self {
+        Self {
+            path,
+            settings_path: settings_dir.join(SETTINGS_FILE),
+            access,
+            completing: None,
+            #[cfg(windows)]
+            exclusive: None,
+        }
+    }
+
+    /// The content, or `None` if there is no file. A file that can't be read is tried again.
+    pub(crate) async fn read(&mut self) -> io::Result<Option<Vec<u8>>> {
+        self.release();
+        storage::remove_unfinished(&self.path);
+        let path = &self.path;
+        let result = storage::read_patiently(async || tokio::fs::read(path).await, path).await;
+        self.hold();
+        match result {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Whatever happens, there is the old content or the complete new one.
+    pub(crate) async fn replace(&mut self, bytes: Vec<u8>) -> io::Result<()> {
+        self.release();
+        let target = self.path.clone();
+        let result =
+            storage::save_small_file(&self.settings_path, target, bytes, self.access).await;
+        self.hold();
+        // The settings may have given up their copy or the reserve.
+        if !matches!(result, Ok(true)) {
+            let settings_path = self.settings_path.clone();
+            self.completing = Some(Completing::start(settings_path, COMPLETE_INTERVAL));
+        }
+        result.map(drop)
+    }
+
+    /// Delete the file, or at least what is in it. This needs no room.
+    pub(crate) async fn erase(&mut self) -> io::Result<()> {
+        self.release();
+        let path = self.path.clone();
+        blocking(move || {
+            storage::remove_unfinished(&path);
+            storage::remove_or_empty(&path).map(drop)
+        })
+        .await
+    }
+
+    #[cfg(windows)]
+    fn hold(&mut self) {
+        use std::os::windows::fs::OpenOptionsExt;
+        if self.access == Access::Private {
+            let mut options = std::fs::OpenOptions::new();
+            self.exclusive = options.read(true).share_mode(0).open(&self.path).ok();
+        }
+    }
+
+    #[cfg(windows)]
+    fn release(&mut self) {
+        self.exclusive = None;
+    }
+
+    #[cfg(not(windows))]
+    fn hold(&mut self) {}
+
+    #[cfg(not(windows))]
+    fn release(&mut self) {}
+}
+
+async fn blocking(operation: impl FnOnce() -> io::Result<()> + Send + 'static) -> io::Result<()> {
+    tokio::task::spawn_blocking(operation)
+        .await
+        .map_err(io::Error::other)
+        .flatten()
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::settings::SettingsPersister;
+    use std::{fs, sync::Mutex, time::Duration};
+
+    pub(crate) struct TestDir(pub(crate) PathBuf);
+
+    impl TestDir {
+        pub(crate) fn new() -> Self {
+            Self::inside(&std::env::temp_dir())
+        }
+
+        fn inside(root: &Path) -> Self {
+            let path = root.join(format!("small-file-{}", uuid::Uuid::new_v4()));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+
+        /// Whether any file has `text`.
+        pub(crate) fn has(&self, text: &str) -> bool {
+            fs::read_dir(&self.0).unwrap().any(|entry| {
+                let bytes = fs::read(entry.unwrap().path()).unwrap_or_default();
+                String::from_utf8_lossy(&bytes).contains(text)
+            })
+        }
+
+        fn file(&self, name: &str) -> SmallFile {
+            SmallFile::new(self.0.join(name), &self.0, Access::Private)
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_file_is_replaced_read_and_erased() {
+        let dir = TestDir::new();
+        let mut file = dir.file("file");
+        assert_eq!(file.read().await.unwrap(), None);
+        for content in [b"one", b"two"] {
+            file.replace(content.to_vec()).await.unwrap();
+            assert_eq!(file.read().await.unwrap().unwrap(), content);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&file.path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        file.erase().await.unwrap();
+        assert_eq!(file.read().await.unwrap(), None);
+        file.erase().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_failed_change_leaves_the_old_content_and_looks_for_room() {
+        let dir = TestDir::new();
+        let mut file = dir.file("file");
+        file.replace(b"old".to_vec()).await.unwrap();
+        assert!(file.completing.is_none());
+        storage::block_writes(&file.path);
+        assert!(file.replace(b"new".to_vec()).await.is_err());
+        assert!(file.completing.is_some());
+        file.release();
+        assert_eq!(fs::read(&file.path).unwrap(), b"old");
+    }
+
+    #[tokio::test]
+    async fn nothing_is_left_of_an_interrupted_change() {
+        let dir = TestDir::new();
+        let mut file = dir.file("file");
+        let unfinished = mullvad_fs::full_disk::temporary_path(&file.path);
+        fs::write(&unfinished, "secret").unwrap();
+        file.read().await.unwrap();
+        assert!(!dir.has("secret"));
+        fs::write(&unfinished, "secret").unwrap();
+        file.erase().await.unwrap();
+        assert!(!dir.has("secret"));
+    }
+
+    /// Both would use the same reserve.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_change_waits_until_the_one_before_has_used_its_room() {
+        let dir = TestDir::new();
+        let settings_path = dir.0.join(SETTINGS_FILE);
+        let order = Mutex::new(vec![]);
+        let (started, has_started) = tokio::sync::oneshot::channel();
+        let first = storage::after_making_room(&settings_path, || {
+            started.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            order.lock().unwrap().push("first");
+        });
+        let second = async {
+            has_started.await.unwrap();
+            dir.file("file").replace(vec![1]).await.unwrap();
+            order.lock().unwrap().push("second");
+        };
+        tokio::join!(first, second);
+        assert_eq!(*order.lock().unwrap(), ["first", "second"]);
+    }
+
+    /// Needs a small file system of its own, which it fills: `KRTEK_FULL_DISK` is a directory
+    /// there.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a small file system"]
+    async fn everything_is_saved_at_once_on_a_full_disk() {
+        let disk = PathBuf::from(std::env::var_os("KRTEK_FULL_DISK").unwrap());
+        let everything = TestDir::inside(&disk);
+        let dir = TestDir::inside(&everything.0);
+        let mut settings = SettingsPersister::load(&dir.0).await;
+        let settings_path = dir.0.join(SETTINGS_FILE);
+        let mut files = ["login", "number", "state"].map(|name| dir.file(name));
+        for round in 0..40 {
+            storage::tests::fill_disk(&everything.0, round);
+            let size = if round % 2 == 0 { 9000 } else { 10 };
+            let content = vec![b'a' + (round % 20) as u8; size];
+            let [login, number, state] = &mut files;
+            let change = |settings: &mut mullvad_types::settings::Settings| {
+                settings.allow_lan = !settings.allow_lan;
+            };
+            let (settings_saved, login_saved, number_saved, state_saved) = tokio::join!(
+                settings.update(change),
+                login.replace(content.clone()),
+                number.replace(content.clone()),
+                state.replace(content.clone()),
+            );
+            assert!(settings_saved.unwrap(), "round {round}");
+            for saved in [login_saved, number_saved, state_saved] {
+                saved.unwrap_or_else(|error| panic!("round {round}: {error}"));
+            }
+            for file in &mut files {
+                assert_eq!(file.read().await.unwrap().unwrap(), content);
+            }
+
+            // A vault that doesn't tell why it failed, as on Android.
+            let keys = dir.0.join("keys").join(round.to_string());
+            storage::tests::fill_disk(&everything.0, 1000 + round);
+            let staged = storage::after_making_room(&settings_path, || {
+                fs::create_dir_all(keys.parent().unwrap()).ok()?;
+                fs::write(&keys, [1; 100]).ok()?;
+                fs::File::open(&keys).ok()?.sync_all().ok()
+            });
+            assert!(staged.await.is_some(), "round {round}");
+            fs::remove_file(keys).unwrap();
+        }
+        let read = SettingsPersister::read_only(&dir.0).await;
+        assert_eq!(read, settings.to_settings());
+    }
+}

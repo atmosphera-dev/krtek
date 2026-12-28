@@ -5,6 +5,7 @@ use futures::{
 };
 
 use mullvad_api::rest;
+use mullvad_fs::full_disk::Access;
 #[cfg(target_os = "android")]
 use mullvad_types::account::{
     PlayExternalObfuscatedAccountId, PlayPurchase, PlayPurchasePaymentToken,
@@ -29,12 +30,13 @@ use std::{
 use talpid_core::mpsc::Sender;
 use talpid_error::ErrorExt;
 use talpid_types::tunnel::TunnelStateTransition;
-use tokio::{
-    fs,
-    io::{self, AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
-};
+use tokio::io;
+
+use crate::settings::small_file::SmallFile;
 
 mod api;
+#[cfg(test)]
+mod cacher_tests;
 mod service;
 pub(crate) use service::{AccountService, DeviceService};
 
@@ -429,8 +431,8 @@ impl AccountManager {
         settings_dir: &Path,
         initial_rotation_interval: RotationInterval,
         listener_tx: impl Sender<AccountEvent> + Send + 'static,
-    ) -> Result<(AccountManagerHandle, PrivateDeviceState), Error> {
-        let (cacher, data) = DeviceCacher::new(settings_dir).await?;
+    ) -> (AccountManagerHandle, PrivateDeviceState) {
+        let (cacher, data) = DeviceCacher::open(settings_dir).await;
         let number = data.device().map(|state| state.account_number.clone());
         let api_availability = rest_handle.availability.clone();
         let account_service =
@@ -459,7 +461,7 @@ impl AccountManager {
             account_service,
             device_service,
         };
-        Ok((handle, data))
+        (handle, data)
     }
 
     async fn run(mut self, mut cmd_rx: mpsc::UnboundedReceiver<AccountManagerCommand>) {
@@ -562,7 +564,6 @@ impl AccountManager {
                 }
             }
         }
-        self.shutdown().await;
         if let Some(tx) = shutdown_tx {
             let _ = tx.send(());
         }
@@ -996,7 +997,7 @@ impl AccountManager {
 
     async fn logout(&mut self, tx: ResponseTx<()>) {
         Self::drain_requests(&mut self.data_requests, || Err(Error::AccountChange));
-        if self.data.logged_out() {
+        if self.data.logged_out() && !self.cacher.may_have_old_login() {
             let _ = tx.send(Ok(()));
             return;
         }
@@ -1211,105 +1212,96 @@ impl AccountManager {
 
         false
     }
-
-    async fn shutdown(self) {
-        self.cacher.finalize().await;
-    }
 }
+/// The file with the login. Without it, nobody is logged in.
 pub struct DeviceCacher {
-    file: io::BufWriter<fs::File>,
-    path: std::path::PathBuf,
+    file: SmallFile,
+    /// The file could not be read or replaced, so it may still have an old login.
+    unsure: bool,
 }
 
 impl DeviceCacher {
+    /// Fails if there is a file that can't be read.
     pub async fn new(settings_dir: &Path) -> Result<(DeviceCacher, PrivateDeviceState), Error> {
+        let (cacher, state, error) = Self::read(settings_dir).await;
+        match error {
+            Some(error) => Err(error.into()),
+            None => Ok((cacher, state)),
+        }
+    }
+
+    /// Always gives a state to start with. A file that can't be read is left for the next start.
+    async fn open(settings_dir: &Path) -> (DeviceCacher, PrivateDeviceState) {
+        let (cacher, state, error) = Self::read(settings_dir).await;
+        if let Some(error) = error {
+            log::error!(
+                "{}",
+                error.display_chain_with_msg("Can't read the login, starting without it")
+            );
+        }
+        (cacher, state)
+    }
+
+    async fn read(settings_dir: &Path) -> (DeviceCacher, PrivateDeviceState, Option<io::Error>) {
         let path = settings_dir.join(DEVICE_CACHE_FILENAME);
-        let cache_exists = path.is_file();
-        let mut should_save = false;
-
-        let mut file = fs::OpenOptions::from(Self::file_options())
-            .write(true)
-            .read(true)
-            .create(true)
-            .open(&path)
-            .await?;
-
-        let device: PrivateDeviceState = if cache_exists {
-            let mut reader = io::BufReader::new(&mut file);
-            let mut buffer = String::new();
-            reader.read_to_string(&mut buffer).await?;
-            if !buffer.is_empty() {
-                serde_json::from_str(&buffer).unwrap_or_else(|error| {
-                    should_save = true;
+        let mut cacher = DeviceCacher {
+            file: SmallFile::new(path, settings_dir, Access::Private),
+            unsure: false,
+        };
+        let bytes = match cacher.file.read().await {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => return (cacher, PrivateDeviceState::LoggedOut, None),
+            Err(error) => {
+                cacher.unsure = true;
+                return (cacher, PrivateDeviceState::LoggedOut, Some(error));
+            }
+        };
+        let state = match serde_json::from_slice(&bytes) {
+            Ok(state) => state,
+            Err(error) => {
+                log::error!(
+                    "{}",
+                    error.display_chain_with_msg("Wiping device config due to an error")
+                );
+                if let Err(error) = cacher.write(&PrivateDeviceState::LoggedOut).await {
                     log::error!(
                         "{}",
-                        error.display_chain_with_msg("Wiping device config due to an error")
+                        error.display_chain_with_msg("Failed to wipe the device config")
                     );
-                    PrivateDeviceState::LoggedOut
-                })
-            } else {
-                should_save = true;
+                }
                 PrivateDeviceState::LoggedOut
             }
-        } else {
-            should_save = true;
-            PrivateDeviceState::LoggedOut
         };
-
-        let mut store = DeviceCacher {
-            file: io::BufWriter::new(file),
-            path,
-        };
-
-        if should_save {
-            store.write(&device).await?;
-        }
-
-        Ok((store, device))
+        (cacher, state, None)
     }
 
-    fn file_options() -> std::fs::OpenOptions {
-        let mut options = std::fs::OpenOptions::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::OpenOptionsExt;
-            // exclusive access
-            options.share_mode(0);
-        }
-        options
-    }
-
+    /// Save the state. An old login never stays: if there is no room for a file that says that
+    /// nobody is logged in, there is none.
     pub async fn write(&mut self, device: &PrivateDeviceState) -> Result<(), Error> {
         let data = serde_json::to_vec_pretty(&device).unwrap();
-
-        self.file.get_mut().set_len(0).await?;
-        self.file.seek(io::SeekFrom::Start(0)).await?;
-        self.file.write_all(&data).await?;
-        self.file.flush().await?;
-        self.file.get_mut().sync_data().await?;
-
-        Ok(())
+        let mut result = self.file.replace(data).await;
+        if !device.logged_in() {
+            if let Err(error) = &result {
+                log::warn!(
+                    "{}",
+                    error.display_chain_with_msg("Deleting the login, since it can't be replaced")
+                );
+                result = self.file.erase().await;
+            }
+            self.unsure = result.is_err();
+        } else if result.is_ok() {
+            self.unsure = false;
+        }
+        Ok(result?)
     }
 
-    pub async fn remove(self) -> Result<(), Error> {
-        let path = {
-            let DeviceCacher { path, file } = self;
-            let std_file = file.into_inner().into_std().await;
-            let _ = tokio::task::spawn_blocking(move || drop(std_file)).await;
-            path
-        };
-        tokio::fs::remove_file(path).await?;
-        Ok(())
+    /// Whether the file may have a login although the state says that there is none.
+    fn may_have_old_login(&self) -> bool {
+        self.unsure
     }
 
-    async fn finalize(self) {
-        let std_file = self.file.into_inner().into_std().await;
-        let _ = tokio::task::spawn_blocking(move || drop(std_file)).await;
+    pub async fn remove(mut self) -> Result<(), Error> {
+        Ok(self.file.erase().await?)
     }
 }
 
