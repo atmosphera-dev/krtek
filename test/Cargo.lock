@@ -2404,6 +2404,7 @@ dependencies = [
  "futures",
  "log",
  "mullvad-api",
+ "mullvad-fs",
  "mullvad-management-interface",
  "mullvad-relay-selector",
  "mullvad-types",

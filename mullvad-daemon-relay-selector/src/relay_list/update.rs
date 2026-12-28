@@ -6,8 +6,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use futures::channel::mpsc;
 use futures::future::{Fuse, FusedFuture};
 use futures::{Future, FutureExt, SinkExt, StreamExt};
+use mullvad_fs::full_disk::{self, Access};
 use mullvad_types::relay_constraints::RelayOverride;
-use tokio::fs::File;
+use tokio::io;
 
 use super::RELAYS_FILENAME;
 use super::error::Error;
@@ -267,15 +268,16 @@ impl RelayListUpdater {
     /// Write a [`CachedRelayList`] to the file at `cache_path`.
     async fn cache_relays(cache_path: &Path, relays: &CachedRelayList) -> Result<(), Error> {
         log::debug!("Writing relays cache to {}", cache_path.display());
-        let mut file = File::create(cache_path)
-            .await
-            .map_err(Error::OpenRelayCache)?;
         let bytes = serde_json::to_vec_pretty(relays)?;
-        let mut slice: &[u8] = bytes.as_slice();
-        let _ = tokio::io::copy(&mut slice, &mut file)
-            .await
-            .map_err(Error::WriteRelayCache)?;
-        Ok(())
+        let path = cache_path.to_owned();
+        // The last list stays if there is no room for a new one.
+        tokio::task::spawn_blocking(move || {
+            full_disk::replace_file(&path, &bytes, Access::Default, None)
+        })
+        .await
+        .map_err(io::Error::other)
+        .flatten()
+        .map_err(Error::WriteRelayCache)
     }
 
     /// Return a version of the [`RelayList`] where [`RelayOverride`]s have been applied.
