@@ -9,7 +9,7 @@ Item {
 
     default property alias content: flick.flickableData
     property alias contentY: flick.contentY
-    readonly property real contentHeight: flick.contentHeight
+    property real contentHeight: flick.contentItem.childrenRect.height
     readonly property real viewWidth: flick.width
     // The space on the right that belongs to the bar alone.
     property real gutter: 0
@@ -18,7 +18,7 @@ Item {
         follower.show(item);
     }
 
-    implicitHeight: flick.contentHeight
+    implicitHeight: contentHeight
 
     Flickable {
         id: flick
@@ -26,7 +26,7 @@ Item {
         anchors.fill: parent
         anchors.rightMargin: root.gutter
         contentWidth: width
-        contentHeight: contentItem.childrenRect.height
+        contentHeight: root.contentHeight
         interactive: contentHeight > height
         clip: interactive
         boundsBehavior: Flickable.StopAtBounds

@@ -13,6 +13,11 @@ Rectangle {
 
     readonly property int corner: Theme.radius - (place.outlined ? 0 : 1)
 
+    // The user has asked for this row on another page.
+    function flash() {
+        flashing.restart();
+    }
+
     color: level === 0 ? (pressed ? Theme.edge : hovered ? Theme.menuPanel : Theme.panel)
         : pressed ? Theme.optionPressed
         : hovered ? Theme.optionHover
@@ -22,9 +27,9 @@ Rectangle {
     border.width: place.outlined ? 1 : 0
     border.color: Theme.edge
     topLeftRadius: place.first ? corner : 0
-    topRightRadius: topLeftRadius
+    topRightRadius: place.first ? corner : 0
     bottomLeftRadius: place.last ? corner : 0
-    bottomRightRadius: bottomLeftRadius
+    bottomRightRadius: place.last ? corner : 0
 
     Rectangle {
         anchors.top: parent.top
@@ -32,5 +37,28 @@ Rectangle {
         height: 1
         color: Theme.edge
         visible: !root.place.first && !root.place.outlined
+    }
+
+    Rectangle {
+        id: light
+
+        anchors.fill: parent
+        topLeftRadius: root.topLeftRadius
+        topRightRadius: root.topRightRadius
+        bottomLeftRadius: root.bottomLeftRadius
+        bottomRightRadius: root.bottomRightRadius
+        color: Theme.optionPressed
+        opacity: 0
+
+        SequentialAnimation {
+            id: flashing
+
+            PauseAnimation { duration: 450 }
+            SequentialAnimation {
+                loops: 2
+                NumberAnimation { target: light; property: "opacity"; to: 1; duration: 200; easing.type: Easing.InOutQuad }
+                NumberAnimation { target: light; property: "opacity"; to: 0; duration: 200; easing.type: Easing.InOutQuad }
+            }
+        }
     }
 }

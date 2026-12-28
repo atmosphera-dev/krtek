@@ -8,6 +8,11 @@ BaseButton {
 
     property int level: 0
 
+    // Shows where the user has been taken to.
+    function flash() {
+        frame.flash();
+    }
+
     Layout.fillWidth: true
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: Theme.rowHeight
@@ -15,6 +20,8 @@ BaseButton {
     rightPadding: 8
 
     background: RowFrame {
+        id: frame
+
         place: root.RowPlace
         level: root.level
         hovered: root.hovered

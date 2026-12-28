@@ -14,6 +14,7 @@ void RowPlace::place(bool isFirst, bool isLast, bool isOutlined) {
 
 RowPlaces::RowPlaces(QObject *parent) : QObject(parent) {
     connect(this, &RowPlaces::outlinedChanged, this, &RowPlaces::update);
+    connect(this, &RowPlaces::continuedChanged, this, &RowPlaces::update);
 }
 
 void RowPlaces::setContainer(QQuickItem *container) {
@@ -40,7 +41,7 @@ void RowPlaces::update() {
     }
     for (auto *row : std::as_const(rows)) {
         auto *place = qobject_cast<RowPlace *>(qmlAttachedPropertiesObject<RowPlace>(row));
-        place->place(row == rows.first(), row == rows.last(), m_isOutlined);
+        place->place(row == rows.first() && !m_isContinued, row == rows.last(), m_isOutlined);
     }
 }
 

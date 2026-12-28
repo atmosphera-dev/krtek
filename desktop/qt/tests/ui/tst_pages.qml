@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Krtek.Ui
+
+ControlCase {
+    id: test
+
+    name: "Pages"
+
+    Component {
+        id: pages
+
+        PageFrame {
+            property alias field: field
+            property alias last: last
+            property alias foot: foot
+            width: 400
+            height: 500
+            title: "Split DNS"
+
+            OutlinedField { id: field; label: "Domain"; onEdited: text => value = text }
+            Repeater { model: 10; ActionButton { text: "Button" } }
+            ActionButton { id: last; text: "Last" }
+
+            footer: EditorFooter { id: foot; cancelText: "Cancel"; saveText: "Save" }
+        }
+    }
+
+    Component {
+        id: carousels
+
+        Carousel {
+            width: 400
+            label: "Slides"
+            slides: [
+                Component { Note { text: "First" } },
+                Component { Note { text: "A longer text on the second slide, which takes more than one line in here" } },
+                Component { Note { text: "Third" } }
+            ]
+        }
+    }
+
+    function cleanup() {
+        Theme.windowSize = Qt.size(800, 640);
+        Theme.reducedMotion = false;
+    }
+
+    function test_theTitleAndTheButtonsStay() {
+        const page = make(pages);
+        const title = shownParts(page, "LineText")[0];
+        const buttons = parts(page.foot, "ActionButton");
+        const places = () => [title, ...buttons].map(middle);
+        const before = places();
+        compare(middle(title).y, 32);
+        page.last.forceActiveFocus(Qt.TabFocusReason);
+        verify(page.contentY > 0);
+        compare(places(), before);
+        page.foot.errorText = "The settings could not be saved.";
+        waitForRendering(page);
+        compare(places(), before, "an error goes above the buttons");
+        verifyInside(parts(page.foot, "Note")[0], page);
+        page.title = "A title that is much too long for the width of this page";
+        compare(middle(title).y, before[0].y);
+        verify(title.truncated);
+    }
+
+    function test_theButtonsAskThePage() {
+        const page = make(pages);
+        const [cancelled, saved] = [spy(page.foot, "cancelRequested"), spy(page.foot, "saveRequested")];
+        const [cancel, save] = parts(page.foot, "ActionButton");
+        mouseClick(cancel);
+        mouseClick(save);
+        page.foot.canSave = false;
+        mouseClick(save);
+        compare([cancelled.count, saved.count], [1, 1]);
+    }
+
+    function test_nothingCanBeChangedWhileItIsLocked() {
+        const page = make(pages);
+        page.field.focusInput();
+        keyClick("a");
+        page.locked = true;
+        keyClick("b");
+        mouseClick(page.field, 50, 40);
+        keyClick("c");
+        page.focusTitle();
+        keyClick(Qt.Key_Tab);
+        keyClick("d");
+        compare(page.field.value, "a");
+        compare(page.field.enabled, true, "it looks the same");
+        page.locked = false;
+        mouseClick(page.field, 50, 40);
+        keyClick("e");
+        compare(page.field.value, "ae");
+    }
+
+    function test_theMarginsFollowTheWindow() {
+        const page = make(pages);
+        const left = () => page.field.mapToItem(page, 0, 0).x;
+        compare([left(), page.field.width], [8, 400 - 32]);
+        Theme.windowSize = Qt.size(640, 480);
+        tryVerify(() => left() === 4 && page.field.width === 400 - 20);
+    }
+
+    function test_theCarouselListensToKeysAndButtons() {
+        Theme.reducedMotion = true;
+        const carousel = make(carousels);
+        const [previous, next] = parts(carousel, "IconButton");
+        compare([previous.Accessible.name, next.Accessible.name], ["Previous slide", "Next slide"]);
+        verify(!previous.enabled && next.enabled);
+        const height = carousel.implicitHeight;
+        next.forceActiveFocus(Qt.TabFocusReason);
+        keyClick(Qt.Key_Return);
+        compare(carousel.current, 1);
+        verify(previous.enabled);
+        keyClick(Qt.Key_Right);
+        compare(carousel.current, 2);
+        verify(!next.enabled);
+        verify(carousel.activeFocus, "the keys still work");
+        keyClick(Qt.Key_Right);
+        compare(carousel.current, 2);
+        keyClick(Qt.Key_Left);
+        compare(carousel.current, 1);
+        const dots = parts(carousel, "BaseButton").filter(button => button.Accessible.name.startsWith("Go to"));
+        compare(dots.map(dot => dot.Accessible.name), ["Go to slide 1", "Go to slide 2", "Go to slide 3"]);
+        mouseClick(dots[0]);
+        compare(carousel.current, 0);
+        compare(carousel.implicitHeight, height, "all slides are as high as the highest");
+        verifySameLine([...dots, previous, next]);
+    }
+}

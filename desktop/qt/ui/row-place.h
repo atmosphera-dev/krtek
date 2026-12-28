@@ -42,6 +42,8 @@ class RowPlaces : public QObject {
     Q_PROPERTY(
         QQuickItem *container READ container WRITE setContainer NOTIFY containerChanged FINAL)
     Q_PROPERTY(bool outlined MEMBER m_isOutlined NOTIFY outlinedChanged FINAL)
+    // Something else is above the first row.
+    Q_PROPERTY(bool continued MEMBER m_isContinued NOTIFY continuedChanged FINAL)
 
 public:
     explicit RowPlaces(QObject *parent = nullptr);
@@ -52,12 +54,14 @@ public:
 signals:
     void containerChanged();
     void outlinedChanged();
+    void continuedChanged();
 
 private:
     void update();
 
     QPointer<QQuickItem> m_container;
     bool m_isOutlined = false;
+    bool m_isContinued = false;
 };
 
 } // namespace krtek::ui
