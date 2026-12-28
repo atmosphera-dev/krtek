@@ -5,6 +5,7 @@
 #include "catalog.h"
 #include "preferences.h"
 #include "tr.h"
+#include "window-controller.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -36,10 +37,12 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     auto *window = openWindow(engine);
     if (!window)
         return 1;
+    WindowStateStore windowState;
+    WindowController controller(*window, windowState, placementOn(QGuiApplication::platformName()));
     if (commandLine.quitAfterLoad)
         QObject::connect(window, &QQuickWindow::frameSwapped, qApp, &QCoreApplication::quit,
                          Qt::QueuedConnection);
-    window->show();
+    controller.show();
     return QGuiApplication::exec();
 }
 

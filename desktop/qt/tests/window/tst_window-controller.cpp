@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "window-controller.h"
+
+#include <QCloseEvent>
+#include <QScreen>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <optional>
+
+using namespace Qt::StringLiterals;
+using namespace krtek;
+using krtek::app::WindowController;
+using krtek::app::WindowPlacement;
+
+class WindowControllerTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init() {
+        m_folder.emplace();
+        m_store.emplace(path());
+    }
+
+    void cleanup() {
+        m_controller.reset();
+        m_window.reset();
+    }
+
+    void onlyX11LetsTheAppPlaceItsWindow() {
+        QCOMPARE(krtek::app::placementOn(u"xcb"_s), WindowPlacement::ByApp);
+        QCOMPARE(krtek::app::placementOn(u"wayland"_s), WindowPlacement::ByCompositor);
+        QCOMPARE(krtek::app::placementOn(u"wayland-egl"_s), WindowPlacement::ByCompositor);
+    }
+
+    void opensTheFirstTime() {
+        open(WindowPlacement::ByApp);
+        QCOMPARE(m_window->size(), defaultWindowSize);
+        QCOMPARE(m_window->minimumSize(), smallestWindowSize);
+    }
+
+    void opensTheWayItWasLeft() {
+        m_store->save({.size = QSize(700, 500), .position = QPoint(30, 40)});
+        open(WindowPlacement::ByApp);
+        QCOMPARE(m_window->size(), QSize(700, 500));
+        QCOMPARE(m_window->framePosition(), QPoint(30, 40));
+    }
+
+    void opensOnTheScreen() {
+        m_store->save({.size = QSize(5000, 500), .position = QPoint(-900, 9000)});
+        open(WindowPlacement::ByApp);
+        const QRect screen = m_window->screen()->availableGeometry();
+        QCOMPARE(m_window->width(), screen.width());
+        QVERIFY(screen.contains(QRect(m_window->framePosition(), m_window->size())));
+    }
+
+    void savesWhatTheUserChanges() {
+        open(WindowPlacement::ByApp);
+        settle();
+        m_window->setFramePosition({20, 30});
+        resize({720, 560});
+        const WindowState expected{.size = QSize(720, 560), .position = QPoint(20, 30)};
+        QTRY_COMPARE(saved(), expected);
+    }
+
+    void doesNotSaveBeforeTheUserIsDone() {
+        open(WindowPlacement::ByApp);
+        settle();
+        resize({720, 560});
+        QCOMPARE(saved(), WindowState());
+    }
+
+    void savesAWaitingChangeWhenHidden() {
+        open(WindowPlacement::ByApp);
+        settle();
+        resize({720, 560});
+        m_window->hide();
+        QCOMPARE(saved().size, QSize(720, 560));
+    }
+
+    void savesAWaitingChangeWhenTheAppEnds() {
+        open(WindowPlacement::ByApp);
+        settle();
+        resize({720, 560});
+        m_controller.reset();
+        QCOMPARE(saved().size, QSize(720, 560));
+    }
+
+    void doesNotSaveTheSizeOfTheScreen() {
+        open(WindowPlacement::ByApp);
+        settle();
+        m_window->showMaximized();
+        QTest::qWait(2 * WindowController::saveDelay);
+        QCOMPARE(saved(), WindowState());
+    }
+
+    void undoesOnceWhatTheSystemDoesToANewWindow() {
+        open(WindowPlacement::ByApp);
+        resize({800, 676});
+        QCOMPARE(m_window->size(), defaultWindowSize);
+        // A tiling window manager wins.
+        resize({700, 700});
+        QCOMPARE(m_window->size(), QSize(700, 700));
+        QCOMPARE(saved(), WindowState());
+    }
+
+    void takesTheSizeThatACompositorGives() {
+        m_store->save({.size = QSize(700, 500), .position = QPoint(30, 40)});
+        open(WindowPlacement::ByCompositor);
+        QCOMPARE(m_window->size(), QSize(700, 500));
+        resize({760, 700});
+        settle();
+        QCOMPARE(m_window->size(), QSize(760, 700));
+        QCOMPARE(saved().size, QSize(700, 500));
+
+        // The position is not known here, so the one of an X11 session stays.
+        resize({720, 560});
+        const WindowState expected{.size = QSize(720, 560), .position = QPoint(30, 40)};
+        QTRY_COMPARE(saved(), expected);
+    }
+
+    void aNewScaleIsNotAChangeOfTheUser() {
+        m_store->save({.size = QSize(700, 500), .position = QPoint(30, 40)});
+        open(WindowPlacement::ByApp);
+        settle();
+        resize({660, 490});
+        QEvent change(QEvent::DevicePixelRatioChange);
+        QCoreApplication::sendEvent(&*m_window, &change);
+        QCOMPARE(m_window->size(), QSize(700, 500));
+        QCOMPARE(saved().size, QSize(700, 500));
+    }
+
+private:
+    QString path() const { return m_folder->filePath(u"window-state.json"_s); }
+    WindowState saved() const { return WindowStateStore(path()).state(); }
+
+    void open(WindowPlacement placement) {
+        m_window.emplace();
+        m_controller.emplace(*m_window, *m_store, placement);
+        m_controller->show();
+        QVERIFY(QTest::qWaitForWindowExposed(&*m_window));
+    }
+
+    // The controller hears about it with the next events, as on a real screen.
+    void resize(QSize size) {
+        m_window->resize(size);
+        QCoreApplication::processEvents();
+    }
+
+    static void settle() { QTest::qWait(WindowController::settleDelay * 3 / 2); }
+
+    std::optional<QTemporaryDir> m_folder;
+    std::optional<WindowStateStore> m_store;
+    std::optional<QWindow> m_window;
+    std::optional<WindowController> m_controller;
+};
+
+QTEST_MAIN(WindowControllerTest)
+#include "tst_window-controller.moc"
