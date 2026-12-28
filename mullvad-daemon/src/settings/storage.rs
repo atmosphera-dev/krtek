@@ -103,17 +103,18 @@ pub(super) async fn load(path: &Path) -> Loaded {
     let copy_path = copy_path(path);
     let mut copy = read_patiently(async || tokio::fs::read(&copy_path).await, &copy_path).await;
     let missing = is_missing(&error);
+    // One that still has to be deleted doesn't count.
+    let kept = exists(&damaged_path(path)) && !exists(&forget_path(path));
     // A file that could not be read was moved away, and then Krtek was killed. It may be good.
     if missing
         && copy.is_err()
+        && kept
         && let Ok(settings) = SettingsPersister::load_from_file(damaged_path(path)).await
     {
         copy = Ok((settings, false));
     }
     // Without a settings file, the others tell that this is no new installation.
-    let damaged = !missing
-        || exists(&damaged_path(path))
-        || copy.as_ref().is_err_and(|error| !is_missing(error));
+    let damaged = !missing || kept || copy.as_ref().is_err_and(|error| !is_missing(error));
     let unreadable = !missing && matches!(error, Error::ReadError(..));
     if damaged {
         log::error!(
@@ -239,13 +240,14 @@ pub(crate) async fn save(
             std::fs::rename(copy_path(&target), damaged_path(&target))?;
             make_private(&damaged_path(&target));
         }
-        with_settings(&target, usable, || {
+        let (saved, completed) = with_settings(&target, usable, || {
             replace_file(&target, &bytes, Access::Default, keep_old.as_deref())
-        })?;
+        });
+        saved?;
         if let Some(damaged) = &keep_old {
             make_private(damaged);
         }
-        Ok(complete(&target, &bytes))
+        Ok(completed || complete(&target, &bytes))
     })
     .await
     .map_err(|error| Error::WriteError(path.display().to_string(), error))
@@ -259,9 +261,8 @@ pub(super) async fn save_note(path: &Path, note: PathBuf, bytes: Vec<u8>) -> Res
     let path = path.to_owned();
     let name = note.display().to_string();
     blocking(files, move || {
-        with_settings(&path, usable, || {
-            replace_file(&note, &bytes, Access::Private, None)
-        })
+        let write = || replace_file(&note, &bytes, Access::Private, None);
+        with_settings(&path, usable, write).0
     })
     .await
     .map_err(|error| Error::WriteError(name, error))
@@ -276,23 +277,19 @@ pub(super) fn with_settings_room<T>(
     let path = settings_dir.join(super::SETTINGS_FILE);
     let usable =
         std::fs::read(&path).is_ok_and(|bytes| SettingsPersister::load_from_bytes(&bytes).is_ok());
-    with_settings(&path, usable, operation)
+    with_settings(&path, usable, operation).0
 }
 
-/// Do something that needs room. If it fails, the copy that was given up for it is made again.
+/// Do something that needs room, then make again what was given up for it. Also tells whether the
+/// copy and the reserve are complete.
 fn with_settings<T>(
     path: &Path,
     usable: bool,
     operation: impl FnMut() -> io::Result<T>,
-) -> io::Result<T> {
+) -> (io::Result<T>, bool) {
     let result = with_room(&spare(path, usable), operation);
-    if result.is_err()
-        && usable
-        && let Ok(bytes) = std::fs::read(path)
-    {
-        complete(path, &bytes);
-    }
-    result
+    let complete = usable && std::fs::read(path).is_ok_and(|bytes| complete(path, &bytes));
+    (result, complete)
 }
 
 /// What can be given up for room. The copy only if the settings file is good.

@@ -483,11 +483,11 @@ async fn a_save_that_fails_makes_the_copy_again() {
     let (dir, _) = TestDir::with_settings().await;
     let file = dir.file();
     let mut tries = 0;
-    let result = with_settings(&file, true, || {
+    let (result, complete) = with_settings(&file, true, || {
         tries += 1;
         Err::<(), _>(io::ErrorKind::StorageFull.into())
     });
-    assert!(result.is_err());
+    assert!(result.is_err() && complete);
     // At first, and twice for each of the two that were given up.
     assert_eq!(tries, 5);
     assert!(reserve_path(&file).exists());
@@ -495,6 +495,16 @@ async fn a_save_that_fails_makes_the_copy_again() {
         fs::read(copy_path(&file)).unwrap(),
         fs::read(&file).unwrap()
     );
+
+    // Also after something else that found room, like the note about a deletion.
+    let (result, complete) = with_settings(&file, true, || {
+        if copy_path(&file).exists() {
+            return Err(io::ErrorKind::StorageFull.into());
+        }
+        Ok(())
+    });
+    assert!(result.is_ok() && complete);
+    assert!(copy_path(&file).exists() && reserve_path(&file).exists());
 
     let mut settings = dir.load().await;
     assert!(settings.storage.completing.is_none());
@@ -512,6 +522,19 @@ async fn a_good_file_that_was_moved_away_is_used_if_there_is_nothing_else() {
     let settings = dir.load().await;
     assert_eq!(settings.source(), Source::Copy);
     assert_eq!(settings.to_settings(), safe(saved));
+}
+
+#[tokio::test]
+async fn a_file_that_still_has_to_be_deleted_is_never_used() {
+    let (dir, _) = TestDir::with_settings().await;
+    let file = dir.file();
+    fs::write(forget_path(&file), "").unwrap();
+    fs::rename(&file, damaged_path(&file)).unwrap();
+    fs::remove_file(copy_path(&file)).unwrap();
+    let settings = dir.load().await;
+    assert_eq!(settings.source(), Source::File);
+    assert_eq!(settings.local_network_access, LocalNetworkAccess::default());
+    assert!(!dir.has("My home"));
 }
 
 #[test]
