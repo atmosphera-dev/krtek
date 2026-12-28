@@ -309,6 +309,11 @@ async fn a_reset_also_replaces_a_file_that_is_readable_again() {
     fs::write(&file, serde_json::to_vec(&newer).unwrap()).unwrap();
     settings.reset(SettingsKeyList::default()).await.unwrap();
     assert!(!dir.has("Newer") && !dir.has("My home"));
+    assert_eq!(
+        SettingsPersister::read_only(&dir.0).await,
+        settings.to_settings()
+    );
+    assert!(file.is_file());
 }
 
 #[tokio::test]
