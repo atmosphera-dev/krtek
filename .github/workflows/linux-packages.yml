@@ -12,7 +12,6 @@ on:
       - krtek-native-paths/src/linux/**
       - mullvad-daemon/src/early_boot_firewall.rs
       - mullvad-daemon/src/main.rs
-      - mullvad-daemon/src/mullvad_service.rs
       - mullvad-setup/**
   workflow_dispatch:
 

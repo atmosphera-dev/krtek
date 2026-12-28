@@ -80,27 +80,36 @@ function install_mullvad {
     within 10 nft list table inet mullvad
 }
 
-# Everything about networks and services that a package could change.
+# Without what has Krtek's name, or belongs to its routing tables.
+function of_others {
+    grep -vE 'krtek|(table|lookup) (27506|27512|12395)( |$)' || true
+}
+
+# Everything about networks and services that Krtek could change for others.
 function snapshot {
     local directory="$state/$1"
     rm -rf "$directory"
     mkdir -p "$directory"
     # IPv6 addresses need a moment.
     within 10 sh -c '! ip address show | grep tentative'
-    nft --stateless list ruleset > "$directory/firewall"
+    nft list tables | of_others | while read -r table; do
+        # Without quotes, because it is more than one word.
+        # shellcheck disable=SC2086
+        nft --stateless list $table
+    done > "$directory/firewall"
     for family in -4 -6; do
-        ip "$family" rule > "$directory/rules$family"
-        ip "$family" route show table all | sed 's/ expires [0-9]*sec//' | sort > "$directory/routes$family"
+        ip "$family" rule | of_others > "$directory/rules$family"
+        ip "$family" route show table all | of_others \
+            | sed 's/ expires [0-9]*sec//' | sort > "$directory/routes$family"
     done
-    ip -brief link > "$directory/links"
-    ip -brief address > "$directory/addresses"
+    ip -brief link | of_others > "$directory/links"
+    ip -brief address | of_others > "$directory/addresses"
     cp --dereference /etc/resolv.conf "$directory/resolv.conf"
-    systemctl list-unit-files --no-legend | grep -v krtek | sort > "$directory/units"
+    systemctl list-unit-files --no-legend | of_others | sort > "$directory/units"
     systemctl show --property ActiveState --property MainPID --property NRestarts mullvad-daemon \
         > "$directory/mullvad"
-    find /etc/systemd -name '*krtek*' | sort > "$directory/links-to-units"
     # Not what the system counts and learns by itself.
-    sysctl --all 2> /dev/null | grep '^net\.' \
+    sysctl --all 2> /dev/null | grep '^net\.' | of_others \
         | grep -vE 'nf_conntrack_count|neigh|random|(tcp|udp)_mem|tcp_fastopen_key' | sort > "$directory/sysctl"
 }
 
@@ -153,21 +162,27 @@ function reaches_home {
 }
 
 # A WireGuard server with a network behind it, over a cable of its own.
+#
+# start_home [address of the server]
 function start_home {
+    local address=${1:-198.51.100.22}
     mkdir -p /home-server
     cd /home-server
     if [[ ! -e server.key ]]; then
         (umask 077; wg-for-tests genkey > server.key; wg-for-tests genkey > client.key)
-        cat > client.conf <<END
+    fi
+    cat > client.conf <<END
 [Interface]
 PrivateKey = $(cat client.key)
 Address = 10.9.0.2/32
 [Peer]
 PublicKey = $(wg-for-tests pubkey < server.key)
 AllowedIPs = 192.168.50.0/24
-Endpoint = 198.51.100.22:51820
+Endpoint = $address:51820
 END
-    fi
+    ip netns delete home 2> /dev/null || true
+    # The kernel removes it together with its other end, but a moment later.
+    ip link delete cable 2> /dev/null || true
     ip netns add home
     ip link add cable type veth peer name far netns home
     ip address add 198.51.100.1/24 dev cable
@@ -184,18 +199,49 @@ END
     cd /
 }
 
-# Counts what is for home and arrives at the other end of the cable without the tunnel, while a command
-# runs and two programs keep sending. One of them has bound its socket to the cable. Fails if the
-# command does.
+# The server of another VPN at the other end of the same cable, and that VPN's configuration. Only
+# through this VPN, 203.0.113.22 can be reached.
+function prepare_vpn {
+    local server client
+    server=$(wg-for-tests genkey)
+    client=$(wg-for-tests genkey)
+    ip -n home link add vpn-server type wireguard
+    ip netns exec home wg-for-tests set vpn-server listen-port 51821 private-key <(echo "$server") \
+        peer "$(wg-for-tests pubkey <<< "$client")" allowed-ips 10.8.0.2/32
+    ip -n home address add 10.8.0.1/24 dev vpn-server
+    ip -n home link set vpn-server up
+    ip -n home address add 203.0.113.22/32 dev lo
+    mkdir -p /etc/wireguard
+    (umask 077; cat > /etc/wireguard/vpn.conf) <<END
+[Interface]
+PrivateKey = $client
+Address = 10.8.0.2/32
+[Peer]
+PublicKey = $(wg-for-tests pubkey <<< "$server")
+AllowedIPs = 0.0.0.0/0
+Endpoint = 198.51.100.22:51821
+END
+}
+
+function vpn_works {
+    ping -c 1 -W 2 203.0.113.22
+}
+
+# Counts what is for home and arrives at the other end of the cable without the tunnel, or inside of
+# another VPN, while a command runs and two programs keep sending. One of them has bound its socket to
+# the cable. Fails if the command does.
 function packets_outside {
-    local result=0
+    local result=0 device devices=""
+    for device in far vpn-server; do
+        if ip -n home link show "$device" > /dev/null 2>&1; then devices+="\"$device\", "; fi
+    done
     ip netns exec home nft --file - <<END
 table netdev outside
 delete table netdev outside
 table netdev outside {
     counter to-home { }
     chain arriving {
-        type filter hook ingress device "far" priority 0;
+        type filter hook ingress devices = { ${devices%, } } priority 0;
         ip daddr 192.168.50.0/24 counter name to-home
         arp daddr ip 192.168.50.0/24 counter name to-home
     }
@@ -279,43 +325,122 @@ function alone_after_reboot {
     rm -rf /etc/krtek /var/log/krtek /var/cache/krtek
 }
 
-function beside_mullvad {
-    install_mullvad
-    snapshot before
-    expect "can be installed beside Mullvad VPN" install_krtek
-    expect "the services are off" is_off
-    snapshot installed
-    expect_same "Mullvad VPN and the network are as before" before installed
+function turn_on {
+    expect "can be installed" install_krtek
+    if [[ $distribution == arch ]]; then
+        expect "the services are off after installing" is_off
+        systemctl enable --now krtek-daemon > /dev/null 2>&1
+    fi
+    expect "the daemon runs" within 30 is_running
+    expect "it is enabled" is_enabled
+}
 
-    systemctl start krtek-daemon || true
+function connect_home {
+    krtek wireguard import - < /home-server/client.conf > /dev/null
+    krtek wireguard on > /dev/null
+}
+
+function forget_krtek {
+    remove_krtek > /dev/null 2>&1
+    rm -rf /etc/krtek /var/log/krtek /var/cache/krtek
+}
+
+function reconnect_vpn {
+    for _ in 1 2 3; do
+        wg-quick down vpn && sleep 1 && wg-quick up vpn && sleep 2
+    done
+}
+
+function kill_krtek {
+    systemctl kill --signal=SIGKILL krtek-daemon
     sleep 3
-    expect "started all the same, it steps back" is_off
+}
+
+# Beside any VPN that takes everything.
+function beside_vpn {
+    local packets
+    start_home 203.0.113.22
+    prepare_vpn
+    expect "another VPN connects" wg-quick up vpn
+    expect "and works" within 10 vpn_works
+    snapshot before
+    turn_on
     snapshot started
-    expect_same "and changes nothing" before started
+    expect_same "the other VPN and the network are as before" before started
+
+    connect_home
+    expect "WireGuard connects through the other VPN" within 20 is_connected
+    expect "home answers" within 10 reaches_home
+    snapshot connected
+    expect_same "the other VPN is still as before" before connected
+    packets=$(packets_outside reconnect_vpn)
+    [[ $packets == 0 ]] || fail "nothing for home gets out while the other VPN reconnects, but $packets packets did"
+    pass "nothing for home gets out while the other VPN reconnects"
+    expect "home answers again" within 30 reaches_home
+    packets=$(packets_outside kill_krtek)
+    [[ $packets == 0 ]] || fail "nothing for home gets out when Krtek is killed, but $packets packets did"
+    pass "nothing for home gets out when Krtek is killed"
+    expect "the other VPN works meanwhile" vpn_works
+    expect "the daemon runs again" within 30 is_running
+
+    snapshot again
+    # Without an account it can't connect, and blocks everything as long as it is on.
+    krtek connect > /dev/null 2>&1 || true
+    sleep 3
+    expect "turning Mullvad off always works" krtek disconnect --wait
+    expect "the other VPN works after that" within 10 vpn_works
+    snapshot disconnected
+    expect_same "and nothing is left of it" again disconnected
+
+    forget_krtek
+    snapshot removed
+    expect_same "removing Krtek changes nothing" before removed
+    expect "the other VPN still works" vpn_works
+    wg-quick down vpn > /dev/null 2>&1
+}
+
+function is_offline {
+    ! curl --silent --output /dev/null --max-time 5 https://github.com
+}
+
+function beside_mullvad {
+    # Mullvad VPN lets private addresses pass while local network sharing is on.
+    start_home 192.168.77.22
+    ip address add 192.168.77.1/24 dev cable
+    ip -n home address add 192.168.77.22/24 dev far
+    install_mullvad
+    expect "Mullvad VPN blocks the internet in Lockdown mode" is_offline
+    snapshot before
+    turn_on
+    snapshot started
+    expect_same "Mullvad VPN and the network are as before" before started
     expect "can be updated" install_krtek
-    expect "the services are still off" is_off
+    expect "the daemon runs after an update" within 30 is_running
     snapshot updated
     expect_same "an update changes nothing" before updated
+
+    connect_home
+    expect "WireGuard connects beside Mullvad VPN" within 20 is_connected
+    expect "home answers" within 10 reaches_home
+    expect "the internet is still blocked" is_offline
+    snapshot connected
+    expect_same "Mullvad VPN is still as before" before connected
 }
 
 function beside_mullvad_after_reboot {
+    local file
     expect "Mullvad VPN runs after a reboot" within 30 nft list table inet mullvad
-    expect "Krtek does not" is_off
-    expect_not "and has never run" test -e /etc/krtek
-    snapshot before
-    expect "can be removed" remove_krtek
+    expect "it answers" within 20 mullvad status
+    expect "Krtek runs as well" within 30 is_running
+    snapshot rebooted
+    for file in firewall rules-4 rules-6; do
+        expect_same "Mullvad VPN has the same $file as without Krtek" "before/$file" "rebooted/$file"
+    done
+    expect "the internet is still blocked" is_offline
+    forget_krtek
     snapshot removed
-    expect_same "removing it changes nothing" before removed
-
-    install_krtek > /dev/null 2>&1
-    mullvad lockdown-mode set off > /dev/null
-    systemctl disable --now mullvad-daemon > /dev/null 2>&1
-    expect "the commands from the message turn it on" systemctl enable --now krtek-daemon
-    expect "the daemon runs" within 30 is_running
-    expect "it is enabled" is_enabled
-    install_krtek > /dev/null 2>&1
-    expect "the daemon runs after an update" within 30 is_running
-    expect "and is still enabled" is_enabled
+    expect_same "removing Krtek changes nothing" rebooted removed
+    expect "Mullvad VPN still blocks the internet" is_offline
 }
 
 "$2"
