@@ -299,7 +299,7 @@ pub(crate) mod tests {
         let (started, has_started) = tokio::sync::oneshot::channel();
         let change = storage::after_making_room(&settings_path, || {
             started.send(()).unwrap();
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_secs(1));
             fs::write(&path, "late").unwrap();
         });
         // On another thread, since the change blocks this one.
@@ -321,7 +321,7 @@ pub(crate) mod tests {
         let (started, has_started) = tokio::sync::oneshot::channel();
         let first = storage::after_making_room(&settings_path, || {
             started.send(()).unwrap();
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(Duration::from_secs(1));
             order.lock().unwrap().push("first");
         });
         // On another thread, since the first one blocks this one.
