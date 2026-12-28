@@ -216,6 +216,28 @@ async fn without_a_usable_copy_there_are_defaults_and_the_damaged_file() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn an_unusable_copy_is_kept_if_there_is_nothing_else() {
+    let (dir, _) = TestDir::with_settings().await;
+    let file = dir.file();
+    fs::remove_file(&file).unwrap();
+    fs::write(copy_path(&file), "damaged").unwrap();
+    assert_eq!(dir.load().await.source(), Source::Defaults);
+    assert_eq!(fs::read(damaged_path(&file)).unwrap(), b"damaged");
+
+    // The newest damaged file is not given up for it.
+    fs::remove_file(&file).unwrap();
+    block(&copy_path(&file));
+    dir.load().await;
+    assert_eq!(fs::read(damaged_path(&file)).unwrap(), b"damaged");
+
+    fs::remove_file(damaged_path(&file)).unwrap();
+    let _ = fs::remove_file(&file);
+    dir.load().await;
+    assert!(damaged_path(&file).is_dir());
+    assert!(file.is_file() && copy_path(&file).is_file());
+}
+
 /// Killed after the damaged file was moved away, before the new one was in its place.
 #[cfg(not(target_os = "android"))]
 #[tokio::test]
@@ -287,6 +309,13 @@ async fn nothing_is_written_until_an_unreadable_file_can_be_read_or_moved() {
     assert!(settings.update(change).await.is_err());
     assert_eq!(settings.to_settings(), safe(saved.clone()));
     assert_eq!(dir.load().await.to_settings(), newer);
+
+    // Also if it is a setting that loading changes on other systems or versions.
+    let mut other = saved.clone();
+    other.auto_connect = !saved.auto_connect;
+    fs::write(&file, serde_json::to_vec(&other).unwrap()).unwrap();
+    let is_replaced = settings.update(change).await.is_ok();
+    assert_eq!(is_replaced, cfg!(target_os = "android"));
 
     // With the same settings as in use nothing can be lost.
     fs::write(&file, serde_json::to_vec(&saved).unwrap()).unwrap();

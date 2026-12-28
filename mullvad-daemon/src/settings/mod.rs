@@ -327,16 +327,22 @@ impl SettingsPersister {
             }
         };
 
+        result.should_save |= Self::adjust(&mut result.settings);
+        result
+    }
+
+    /// What is the same for every user of this system or version. Tells whether to save it.
+    fn adjust(settings: &mut Settings) -> bool {
         if cfg!(target_os = "android") {
             // Auto-connect is managed by Android itself.
-            result.settings.auto_connect = false;
+            settings.auto_connect = false;
         }
         if crate::version::is_beta_version() {
-            result.should_save |= !result.settings.show_beta_releases;
-            result.settings.show_beta_releases = true;
+            let should_save = !settings.show_beta_releases;
+            settings.show_beta_releases = true;
+            return should_save;
         }
-
-        result
+        false
     }
 
     async fn load_from_file<P>(path: P) -> Result<Settings, Error>
@@ -381,14 +387,13 @@ impl SettingsPersister {
 
     /// Whether nothing is lost when the settings in use, with a change, replace the stored ones.
     fn may_replace(&self, stored: &Settings) -> bool {
-        // What loading itself may have changed.
-        let stored = Settings {
-            auto_connect: self.settings.auto_connect,
-            show_beta_releases: self.settings.show_beta_releases,
-            #[cfg(not(target_os = "android"))]
-            lockdown_mode: self.settings.lockdown_mode,
-            ..stored.clone()
-        };
+        let mut stored = stored.clone();
+        Self::adjust(&mut stored);
+        // The safety measure of a start without a usable file.
+        #[cfg(not(target_os = "android"))]
+        {
+            stored.lockdown_mode |= self.settings.lockdown_mode;
+        }
         !self.storage.unreadable || stored == self.settings
     }
 

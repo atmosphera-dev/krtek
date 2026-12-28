@@ -270,6 +270,12 @@ impl SettingsPersister {
         };
         // An old copy that could not be deleted may bring the profile back.
         let copy = Self::load_from_file(super::storage::copy_path(&self.path)).await;
+        // One that can't be read now may still do that. A damaged one can't.
+        if let Err(error @ Error::ReadError(..)) = copy.as_ref()
+            && !super::storage::is_missing(error)
+        {
+            return Err(Unavailable.into());
+        }
         let installed: Vec<Uuid> = [&self.settings, &stored]
             .into_iter()
             .chain(&copy)
@@ -1019,6 +1025,11 @@ mod tests {
         std::fs::write(&copy, old_copy).unwrap();
         settings.finish_home_retirement(&vault).await.unwrap();
         assert!(vault.read(installed).is_ok());
+        std::fs::remove_file(&copy).unwrap();
+        std::fs::create_dir(&copy).unwrap();
+        assert!(settings.finish_home_retirement(&vault).await.is_err());
+        assert!(vault.read(installed).is_ok());
+        std::fs::remove_dir(&copy).unwrap();
         // The next start replaces the copy.
         SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
         assert!(vault.read(installed).is_err());

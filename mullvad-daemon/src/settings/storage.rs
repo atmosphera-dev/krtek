@@ -101,7 +101,7 @@ pub(super) async fn load(path: &Path) -> Loaded {
         Err(error) => error,
     };
     let copy_path = copy_path(path);
-    let copy = SettingsPersister::load_from_file(&copy_path).await;
+    let copy = read_patiently(async || tokio::fs::read(&copy_path).await, &copy_path).await;
     let missing = is_missing(&error);
     // Without a settings file, the others tell that this is no new installation.
     let damaged = !missing
@@ -115,7 +115,7 @@ pub(super) async fn load(path: &Path) -> Loaded {
         );
     }
     let (settings, source) = match copy {
-        Ok(settings) => {
+        Ok((settings, _)) => {
             log::warn!("Using the copy of the settings");
             (Ok(settings), Source::Copy)
         }
@@ -143,8 +143,13 @@ fn lost(path: &Path) -> Error {
     Error::ReadError(path.display().to_string(), reason)
 }
 
-fn is_missing(error: &Error) -> bool {
+pub(super) fn is_missing(error: &Error) -> bool {
     matches!(error, Error::ReadError(_, error) if error.kind() == io::ErrorKind::NotFound)
+}
+
+async fn is_unusable(path: &Path) -> bool {
+    let read = SettingsPersister::load_from_file(path).await;
+    read.is_err_and(|error| !is_missing(&error))
 }
 
 /// In doubt there is one.
@@ -215,7 +220,13 @@ pub(crate) async fn save(
         Err(_) => (false, Some(damaged_path(path))),
     };
     let target = path.to_owned();
+    let last = is_unusable(&copy_path(path)).await && !usable && keep_old.is_none();
     blocking(files, move || {
+        // Without a settings file the copy is all there is, also if it can't be used now.
+        if last && !exists(&damaged_path(&target)) {
+            std::fs::rename(copy_path(&target), damaged_path(&target))?;
+            make_private(&damaged_path(&target));
+        }
         with_room(&spare(&target, usable), || {
             replace_file(&target, &bytes, Access::Default, keep_old.as_deref())
         })?;
