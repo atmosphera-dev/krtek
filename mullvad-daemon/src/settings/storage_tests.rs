@@ -45,6 +45,13 @@ impl TestDir {
 
 impl Drop for TestDir {
     fn drop(&mut self) {
+        // A directory that was kept as the damaged file is closed for its owner, too.
+        #[cfg(unix)]
+        if damaged_path(&self.file()).is_dir() {
+            use std::os::unix::fs::PermissionsExt;
+            let open = fs::Permissions::from_mode(0o700);
+            fs::set_permissions(damaged_path(&self.file()), open).unwrap();
+        }
         let _ = fs::remove_dir_all(&self.0);
     }
 }
@@ -401,6 +408,23 @@ async fn a_damaged_file_that_cannot_be_deleted_now_is_deleted_at_the_next_start(
     settings.save().await.unwrap();
     dir.load().await;
     assert_eq!(fs::read(&damaged).unwrap(), b"damaged later");
+}
+
+#[tokio::test]
+async fn a_reset_says_when_the_damaged_file_could_come_back() {
+    let (dir, _) = TestDir::with_settings().await;
+    let mut settings = dir.load().await;
+    assert!(settings.forget_damaged().await);
+    let file = dir.file();
+    block(&damaged_path(&file));
+    // Marked, so it is never used.
+    assert!(settings.forget_damaged().await);
+    fs::remove_file(forget_path(&file)).unwrap();
+    block_writes(&forget_path(&file));
+    assert!(!settings.forget_damaged().await);
+    // Nothing would be left but the damaged file.
+    block_writes(&file);
+    assert!(settings.reset(SettingsKeyList::default()).await.is_err());
 }
 
 #[tokio::test]

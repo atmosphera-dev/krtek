@@ -422,23 +422,31 @@ fn reserve_size() -> u64 {
 
 /// Delete the kept damaged file, which may have what the user has deleted. If that does not work
 /// now, it is done at the next start.
-pub(super) async fn forget_damaged(path: &Path) {
+///
+/// Tells whether the file is harmless now: deleted, emptied, or never used again.
+pub(super) async fn forget_damaged(path: &Path) -> bool {
     let files = lock().await;
     let path = path.to_owned();
     let forgotten = blocking(files, move || {
         let note = forget_path(&path);
         let Err(error) = remove(&damaged_path(&path)) else {
-            return remove(&note).map(drop);
+            if let Err(error) = remove(&note) {
+                log::warn!("Could not delete the note about damaged settings: {error}");
+            }
+            return Ok(());
         };
         log::warn!("Could not delete the damaged settings, trying again later: {error}");
-        let _ = empty(&damaged_path(&path));
-        with_room(&[reserve_path(&path)], || {
+        let emptied = empty(&damaged_path(&path));
+        let noted = with_room(&[reserve_path(&path)], || {
             replace_file(&note, b"", Access::Private, None)
-        })
+        });
+        emptied.map(drop).or(noted)
     });
-    if let Err(error) = forgotten.await {
+    let result = forgotten.await;
+    if let Err(error) = &result {
         log::error!("Could not note that the damaged settings must be deleted: {error}");
     }
+    result.is_ok()
 }
 
 /// Delete what is in a file, and the file if possible.
@@ -455,9 +463,13 @@ fn empty(path: &Path) -> io::Result<bool> {
 
 /// Delete the settings and everything that was kept of them.
 pub(super) async fn delete(path: &Path) -> Result<(), Error> {
-    forget_damaged(path).await;
-    let files = lock().await;
     let name = path.display().to_string();
+    if !forget_damaged(path).await {
+        // It would be used if there were nothing else.
+        let reason = io::Error::other("the damaged settings are still there");
+        return Err(Error::DeleteError(name, reason));
+    }
+    let files = lock().await;
     let path = path.to_owned();
     // The copy first: it would be used if only the settings file were gone.
     blocking(files, move || {
