@@ -188,8 +188,12 @@ impl SettingsPersister {
         let mut pending = self.pending_retirements().await?;
         pending.push(id);
         self.save_retirements(&pending).await?;
+        // First, so that it is also gone if this is interrupted. The journal
+        // is only about secrets and may outlive a newer damaged file.
+        self.forget_damaged().await;
         self.update(|settings| settings.local_network_access.home_tunnels.clear())
             .await?;
+        // Saving keeps a file that was damaged since the start.
         self.forget_damaged().await;
         self.try_home_retirement(vault).await;
         Ok(())
@@ -286,7 +290,6 @@ impl SettingsPersister {
         if pending.iter().all(|id| installed.contains(id)) {
             return Ok(());
         }
-        self.forget_damaged().await;
         let mut failed = false;
         let mut left = pending.clone();
         left.retain(|id| {
@@ -1083,6 +1086,13 @@ mod tests {
             .unwrap();
         assert!(settings.home_retirement_path().exists());
         assert!(!damaged.exists());
+
+        // The keys can go later, but a damaged file from after that stays.
+        std::fs::remove_dir_all(&copy).unwrap();
+        std::fs::write(&damaged, "newer").unwrap();
+        SettingsPersister::load_with_home_retirement(&work.0, &vault).await;
+        assert!(!settings.home_retirement_path().exists());
+        assert_eq!(std::fs::read(&damaged).unwrap(), b"newer");
     }
 
     #[tokio::test]

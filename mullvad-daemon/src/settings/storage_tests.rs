@@ -225,11 +225,14 @@ async fn an_unusable_copy_is_kept_if_there_is_nothing_else() {
     assert_eq!(dir.load().await.source(), Source::Defaults);
     assert_eq!(fs::read(damaged_path(&file)).unwrap(), b"damaged");
 
-    // The newest damaged file is not given up for it.
+    // A damaged settings file is not given up for it.
+    fs::remove_file(&file).unwrap();
+    fs::write(copy_path(&file), "older").unwrap();
+    dir.load().await;
+    assert_eq!(fs::read(damaged_path(&file)).unwrap(), b"damaged");
     fs::remove_file(&file).unwrap();
     block(&copy_path(&file));
     dir.load().await;
-    assert_eq!(fs::read(damaged_path(&file)).unwrap(), b"damaged");
 
     fs::remove_file(damaged_path(&file)).unwrap();
     let _ = fs::remove_file(&file);

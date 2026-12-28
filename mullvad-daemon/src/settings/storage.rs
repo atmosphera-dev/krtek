@@ -222,6 +222,11 @@ pub(crate) async fn save(
     let target = path.to_owned();
     let last = is_unusable(&copy_path(path)).await && !usable && keep_old.is_none();
     blocking(files, move || {
+        // The note is about the damaged file that is there now, not about the next one.
+        if (last || keep_old.is_some()) && forget_path(&target).try_exists()? {
+            remove(&damaged_path(&target))?;
+            remove(&forget_path(&target))?;
+        }
         // Without a settings file the copy is all there is, also if it can't be used now.
         if last && !exists(&damaged_path(&target)) {
             std::fs::rename(copy_path(&target), damaged_path(&target))?;
@@ -232,10 +237,6 @@ pub(crate) async fn save(
         })?;
         if let Some(damaged) = &keep_old {
             make_private(damaged);
-            // The note was about the damaged file that this one replaced.
-            if let Err(error) = remove(&forget_path(&target)) {
-                log::warn!("Could not delete the note about old damaged settings: {error}");
-            }
         }
         Ok(complete(&target, &bytes))
     })
