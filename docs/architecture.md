@@ -202,12 +202,11 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   to the interface of its way: the WireGuard tunnel, a local network, or Mullvad's
   tunnel. Only the question to a network's own server is not bound. It goes where the
   system sends that of any app, so into another VPN that has the default route.
-- **Another VPN's DNS servers are asked as without Krtek**, for all names that are not
-  listed: when systemd-resolved sends every name there, or when the VPN has the default
-  route. Listed names never get there: apps' questions to these servers are redirected,
-  and none leaves into a new VPN until its servers have been read. A VPN that only wants
-  names of its own, such as a company's, goes on answering them, unless they overlap with
-  listed ones. Then the forwarder gets all questions to it, and these names may fail.
+- **Another VPN's DNS servers are asked as without Krtek**, but only by the forwarder, and
+  never for listed names: apps' questions to these servers are redirected, and none leaves
+  into a new VPN until its servers have been read. The forwarder asks them for the names
+  that systemd-resolved would send there, such as a company's, and for all names if the VPN
+  wants that or has the default route.
 - **The tunnel state machine owns system DNS**, as in upstream. `set_forwarder` in
   `talpid_core::private_paths` makes the forwarder the system's server in every
   state, and Mullvad's firewall then lets only Krtek's marks ask Mullvad's DNS

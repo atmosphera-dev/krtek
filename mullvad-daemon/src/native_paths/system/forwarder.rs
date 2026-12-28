@@ -289,7 +289,10 @@ impl Shared {
         let forwarder = state.dns.redirection.as_ref()?.as_ref()?;
         let plan = forwarder.borrow();
         let is_listed = plan.listed.lane_for_name(&name) == DnsLane::Home;
-        is_listed.then(|| (name, plan.other_servers.clone()))
+        is_listed.then(|| {
+            let servers = plan.servers_for(&name);
+            (name, servers)
+        })
     }
 }
 

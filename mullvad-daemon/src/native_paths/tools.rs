@@ -292,7 +292,7 @@ impl DnsCheck {
                 ways.asks.listed_server.iter().cloned().collect()
             }
             QuestionLane::Split | QuestionLane::Blocked(_) => vec![],
-            QuestionLane::Mullvad | QuestionLane::Direct => ways.asks.other_servers.clone(),
+            QuestionLane::Mullvad | QuestionLane::Direct => ways.asks.servers_for(&self.domain),
         }
     }
 

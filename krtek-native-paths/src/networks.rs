@@ -32,6 +32,9 @@ pub struct Networks {
     /// DNS servers on this machine that the user has set up and the system asks, such as one that
     /// encrypts every question. Never Krtek's own.
     pub own_dns_servers: Vec<IpAddr>,
+    /// Names for which the system asks the servers of one network or VPN before all others, each with
+    /// all names below. [`EVERY_NAME`] stands for all there are.
+    pub dns_domains: Vec<(InterfaceIndex, String)>,
 }
 
 impl fmt::Debug for Networks {
@@ -45,6 +48,7 @@ impl fmt::Debug for Networks {
             .field("vpns", &self.vpns)
             .field("with_counts", &self.with_counts)
             .field("own_dns_server_count", &self.own_dns_servers.len())
+            .field("dns_domain_count", &self.dns_domains.len())
             .finish()
     }
 }
@@ -56,19 +60,9 @@ pub struct Vpn {
     /// Packets that go past Krtek enter it if there is no closer route.
     pub has_default_route: bool,
     pub dns_servers: Vec<IpAddr>,
-    /// The names that the system asks them for, each with all names below. [`EVERY_NAME`] stands
-    /// for all there are. Empty: there is nothing special, or the system knows no such thing.
-    pub dns_domains: Vec<String>,
 }
 
 pub const EVERY_NAME: &str = ".";
-
-impl Vpn {
-    /// Whether the system asks its servers for every name, before all others.
-    pub fn gets_every_name(&self) -> bool {
-        !self.dns_servers.is_empty() && self.dns_domains.iter().any(|name| name == EVERY_NAME)
-    }
-}
 
 impl fmt::Debug for Vpn {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -76,7 +70,6 @@ impl fmt::Debug for Vpn {
             .field("interface", &self.interface)
             .field("has_default_route", &self.has_default_route)
             .field("dns_server_count", &self.dns_servers.len())
-            .field("dns_domain_count", &self.dns_domains.len())
             .finish()
     }
 }
@@ -191,6 +184,15 @@ impl Networks {
         self.list
             .iter()
             .find(|network| network.interface == interface)
+    }
+
+    /// The DNS servers of a network or a VPN.
+    pub fn dns_servers_of(&self, interface: InterfaceIndex) -> &[IpAddr] {
+        let mut vpns = self.vpns.iter();
+        let of_vpn = vpns.find(|vpn| vpn.interface == interface);
+        let of_vpn = of_vpn.map(|vpn| &vpn.dns_servers);
+        let of_network = || self.get(interface).map(|network| &network.dns_servers);
+        of_vpn.or_else(of_network).map_or(&[], Vec::as_slice)
     }
 
     pub fn selected(&self) -> Option<&Network> {
@@ -403,17 +405,21 @@ mod tests {
     }
 
     #[test]
-    fn a_vpn_gets_every_name_only_with_a_server_for_them() {
-        let mut vpn = Vpn {
-            dns_domains: vec!["work.example".to_owned()],
-            dns_servers: vec!["10.8.0.1".parse().unwrap()],
-            ..Vpn::default()
+    fn servers_are_found_by_the_link_of_a_network_or_a_vpn() {
+        let server: IpAddr = "10.8.0.1".parse().unwrap();
+        let networks = Networks {
+            list: vec![wifi()],
+            vpns: vec![Vpn {
+                interface: InterfaceIndex(7),
+                dns_servers: vec![server],
+                ..Vpn::default()
+            }],
+            ..Networks::default()
         };
-        assert!(!vpn.gets_every_name());
-        vpn.dns_domains.push(EVERY_NAME.to_owned());
-        assert!(vpn.gets_every_name());
-        vpn.dns_servers.clear();
-        assert!(!vpn.gets_every_name());
+        let found = |number| networks.dns_servers_of(InterfaceIndex(number));
+        assert_eq!(found(3), wifi().dns_servers);
+        assert_eq!(found(7), [server]);
+        assert!(found(8).is_empty());
     }
 
     #[test]
@@ -426,9 +432,9 @@ mod tests {
             own_dns_servers: vec!["127.0.0.77".parse().unwrap()],
             vpns: vec![Vpn {
                 dns_servers: vec!["192.168.8.1".parse().unwrap()],
-                dns_domains: vec!["company.example".to_owned()],
                 ..Vpn::default()
             }],
+            dns_domains: vec![(InterfaceIndex(7), "company.example".to_owned())],
             ..Networks::default()
         };
         let text = format!(

@@ -3,7 +3,10 @@
 
 use crate::InterfaceIndex;
 use hickory_net::runtime::RuntimeProvider;
-use hickory_proto::op::{DnsResponse, Message, ResponseCode};
+use hickory_proto::{
+    op::{DnsResponse, Message, ResponseCode},
+    rr::Name,
+};
 use krtek_dns::{
     attempts::{HomeDeadline, ordered_exchange},
     response::{failure, fit},
@@ -28,7 +31,10 @@ pub struct DnsPlan {
     pub listed: Arc<SuffixMatcher>,
     /// The one server for them. `None`: they fail.
     pub listed_server: Option<Upstream>,
-    /// For all other names, in this order. None: they fail.
+    /// The servers that some of the other names have, by a name that they are below or equal to.
+    /// The closest one counts, and of the same ones all of them, in this order.
+    pub servers_of_names: Vec<(Name, Vec<Upstream>)>,
+    /// For all the rest, in this order. None: they fail.
     pub other_servers: Vec<Upstream>,
 }
 
@@ -96,9 +102,36 @@ enum Decision {
 }
 
 impl DnsPlan {
+    /// Whom to ask for a name that is not listed.
+    pub fn servers_for(&self, name: &Name) -> Vec<Upstream> {
+        let fitting = self.servers_of_names.iter();
+        let fitting: Vec<_> = fitting.filter(|(above, _)| above.zone_of(name)).collect();
+        // All of them are above the same name, so those of the same length are the same.
+        let Some(closest) = fitting.iter().map(|(above, _)| above.num_labels()).max() else {
+            return self.other_servers.clone();
+        };
+        let closest = fitting
+            .into_iter()
+            .filter(|(above, _)| above.num_labels() == closest);
+        closest.flat_map(|(_, servers)| servers.clone()).collect()
+    }
+
+    /// Every server that may be asked for names that are not listed.
+    pub fn servers_for_unlisted(&self) -> impl Iterator<Item = &Upstream> {
+        let of_names = self.servers_of_names.iter();
+        let of_names = of_names.flat_map(|(_, servers)| servers);
+        self.other_servers.iter().chain(of_names)
+    }
+
     fn decide(&self, request: &Message, protocol: Protocol) -> Decision {
         let listed = || Decision::Listed(self.listed_server.clone());
-        let other = || Decision::Other(self.other_servers.clone());
+        let other = || {
+            let servers = match &request.queries[..] {
+                [only] => self.servers_for(only.name()),
+                _ => self.other_servers.clone(),
+            };
+            Decision::Other(servers)
+        };
         match protocol {
             Protocol::Udp => match udp_verdict(&self.listed, request) {
                 UdpVerdict::Drop => Decision::Ignore,

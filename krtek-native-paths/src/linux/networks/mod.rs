@@ -9,6 +9,7 @@ use super::{
     guard::Guard,
     lookup::interface_with_mark,
     netlink::Connection,
+    routing::has_ipv6,
     wifi::{Family, Wifi, WifiInterfaces},
 };
 use crate::{
@@ -275,8 +276,11 @@ impl Reader {
             network.count = counts.get(&network.interface).copied();
         }
         if !networks.vpns.is_empty() {
-            let leads_into = SOMEWHERE.map(|address| interface_with_mark(address, DNS_DIRECT_MARK));
-            let leads_into = leads_into.into_iter().collect::<io::Result<Vec<_>>>()?;
+            // A kernel without IPv6 can't even be asked.
+            let somewhere = SOMEWHERE.into_iter();
+            let somewhere = somewhere.filter(|address| address.is_ipv4() || has_ipv6());
+            let leads_into = somewhere.map(|address| interface_with_mark(address, DNS_DIRECT_MARK));
+            let leads_into = leads_into.collect::<io::Result<Vec<_>>>()?;
             for vpn in &mut networks.vpns {
                 vpn.has_default_route = leads_into.contains(&Some(vpn.interface));
             }

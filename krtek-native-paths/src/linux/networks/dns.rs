@@ -136,10 +136,14 @@ impl DnsServers {
             let own = own.filter(|(interface, _)| *interface == index);
             let own = own.map(|(_, server)| server);
             vpn.dns_servers = each_once(own.filter(|server| is_on_a_network(**server)));
-            let domains = self.known.domains.iter();
-            let domains = domains.filter(|(interface, _)| *interface == index);
-            vpn.dns_domains = domains.map(|(_, domain)| domain.clone()).collect();
         }
+        let is_there = |interface: InterfaceIndex| !networks.dns_servers_of(interface).is_empty();
+        let domains = self.known.domains.iter();
+        let domains =
+            domains.map(|(interface, domain)| (InterfaceIndex(*interface), domain.clone()));
+        networks.dns_domains = domains
+            .filter(|(interface, _)| is_there(*interface))
+            .collect();
     }
 }
 
@@ -235,7 +239,7 @@ mod tests {
         let known = DnsServersInUse {
             of_interfaces: vec![(3, ip("192.168.1.1")), (7, ip("10.8.0.1"))],
             of_system: vec![ip("192.168.9.1")],
-            domains: vec![(3, name("lan")), (7, name("work.example"))],
+            domains: vec![(3, name("lan")), (7, name("work.example")), (9, name("."))],
         };
         let mut servers = DnsServers {
             known,
@@ -254,7 +258,10 @@ mod tests {
         servers.follow(None, &networks, now);
         servers.add_to(&mut networks);
         assert_eq!(networks.vpns[0].dns_servers, [ip("10.8.0.1")]);
-        assert_eq!(networks.vpns[0].dns_domains, ["work.example"]);
+        // Of all that are there. Without a server, a name has no use.
+        let domains = [(3, "lan"), (7, "work.example")];
+        let domains = domains.map(|(number, domain)| (InterfaceIndex(number), name(domain)));
+        assert_eq!(networks.dns_domains, domains);
         assert_eq!(networks.unsettled, [3, 7].map(InterfaceIndex));
         assert_eq!(servers.interfaces, [3, 7]);
 

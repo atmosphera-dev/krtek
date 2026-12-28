@@ -152,6 +152,7 @@ fn plan(listed_server: Option<u8>, other_servers: &[u8]) -> DnsPlan {
     DnsPlan {
         listed: Arc::new(SuffixMatcher::compile(["corp.home"]).unwrap()),
         listed_server: listed_server.map(server),
+        servers_of_names: vec![],
         other_servers: other_servers.iter().copied().map(server).collect(),
     }
 }
@@ -174,6 +175,50 @@ async fn each_name_goes_to_its_own_server() {
             assert_eq!(servers.asked(), [(id, protocol)]);
         }
     }
+}
+
+/// Another VPN has names of its own, of which a part is listed.
+#[tokio::test]
+async fn a_name_goes_to_the_closest_one_above_it_unless_it_is_listed() {
+    const COMPANY: u8 = MULLVAD;
+    let servers = Servers::new(false).await;
+    let mut plan = plan(Some(HOME), &[LAN]);
+    let of = |name: &str, id| (Name::from_ascii(name).unwrap(), vec![server(id)]);
+    plan.servers_of_names = vec![
+        of("example.", SILENT),
+        of("work.example.", COMPANY),
+        of("home.", COMPANY),
+        of("nas.corp.home.", COMPANY),
+    ];
+    assert_eq!(plan.servers_for_unlisted().count(), 5);
+    let plan = watch::Sender::new(plan);
+    for protocol in PROTOCOLS {
+        for (name, id) in [
+            ("mail.work.example.", COMPANY),
+            ("WORK.example.", COMPANY),
+            ("other.home.", COMPANY),
+            ("homework.example.com.", LAN),
+            (LISTED, HOME),
+        ] {
+            let answer = servers.answer(&plan, protocol, &question(name)).await;
+            assert_eq!(from(&answer.unwrap()), Some(id), "{name}");
+            assert_eq!(servers.asked(), [(id, protocol)]);
+        }
+    }
+}
+
+#[test]
+fn servers_with_the_same_name_are_all_asked() {
+    let name = |name: &str| Name::from_ascii(name).unwrap();
+    let mut plan = plan(None, &[LAN]);
+    plan.servers_of_names = vec![
+        (name("work.example."), vec![server(HOME)]),
+        (name("example."), vec![server(SILENT)]),
+        (name("Work.example."), vec![server(MULLVAD)]),
+    ];
+    let found = plan.servers_for(&name("a.work.example."));
+    assert!(found == [server(HOME), server(MULLVAD)]);
+    assert!(plan.servers_for(&name("example.com.")) == [server(LAN)]);
 }
 
 #[tokio::test]
