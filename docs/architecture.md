@@ -84,6 +84,11 @@ Mullvad's tunnel changes. Through Mullvad, the socket is bound to Mullvad's inte
 packets have no other way out even if routes and firewall are wrong. One engine per key: the
 old one is stopped and joined first.
 
+Both ask a server that does not answer in pauses of one minute at first and 15 minutes at most
+(`home_carrier::patience`), and one that nobody has used for 15 minutes whether it is still there.
+An app that uses the tunnel is not kept waiting for the end of a pause. On Linux, neither is a
+network that comes back or a system that wakes up (`home_native::search`).
+
 On Linux the WireGuard keys are in `wireguard-keys` in the settings directory, in files that
 only root can read (`FileVault`), not in `settings.json`. Resetting the settings deletes them.
 

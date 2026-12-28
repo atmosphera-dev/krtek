@@ -53,6 +53,7 @@ impl Patience {
     }
 
     /// There is no connection to ask with.
+    #[cfg(any(target_os = "android", test))]
     pub(in crate::gotatun) fn without_connection(unanswered: u32) -> Self {
         Self {
             unanswered: unanswered.saturating_add(1),

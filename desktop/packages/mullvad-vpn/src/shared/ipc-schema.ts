@@ -50,9 +50,11 @@ import {
   ImportPreviewResult,
   ImportSource,
   LocalNetworkAccess,
+  NewestPolicy,
   PingProbe,
   PolicyChangeResult,
   PrivateNetworkState,
+  SentOver,
   ToolRouteResult,
 } from './private-networks/types';
 import { RelaySelectorPartitions, RelaySelectorPredicate } from './relay-selector-rpc-types';
@@ -299,6 +301,7 @@ export const ipcSchema = {
     '': notifyRenderer<PrivateNetworkState>(),
     setPolicy: invoke<LocalNetworkAccess, PolicyChangeResult>(),
     deleteTunnel: invoke<string, DeleteTunnelResult>(),
+    readPolicy: invoke<SentOver, NewestPolicy>(),
     previewImport: invoke<ImportSource, ImportPreviewResult>(),
     confirmImport: invoke<ImportConfirmation, ImportConfirmResult>(),
     cancelImport: invoke<string, void>(),

@@ -45,9 +45,10 @@ export type EditorProblem =
 export function problemText(problem: EditorProblem): string {
   switch (problem) {
     case 'conflict':
+      // New wording.
       return messages.pgettext(
         'local-network-rules-feature',
-        'This list changed. Review and save again.',
+        'This was also changed somewhere else. Your changes are still here. Save replaces the other change.',
       );
     case 'invalid-rule':
       return messages.pgettext(
@@ -219,7 +220,10 @@ export function importErrorText(error: ImportError): string {
         'This review expired. Cancel and import the configuration again.',
       );
     case 'policy-changed':
-      return problemText('conflict');
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'This list changed. Review and save again.',
+      );
     case 'unsupported':
       return problemText('unsupported');
     case 'unavailable':

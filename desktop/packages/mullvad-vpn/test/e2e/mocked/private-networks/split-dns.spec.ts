@@ -236,7 +236,9 @@ test.describe('Split DNS', () => {
     await field('Domain').fill('lan');
     await helpers.changePolicy({ splitDns: { ...splitDns, suffixes: ['corp.example.'] } });
     await button('Save').click();
-    await expect(page.getByRole('alert')).toHaveText('This list changed. Review and save again.');
+    await expect(page.getByRole('alert')).toHaveText(
+      'This was also changed somewhere else. Your changes are still here. Save replaces the other change.',
+    );
     expect((await helpers.readPolicy()).splitDns.suffixes).toEqual(['corp.example.']);
     await button('Save').click();
     await util.expectRoute(RoutePath.splitDns);

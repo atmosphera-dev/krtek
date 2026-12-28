@@ -1,43 +1,71 @@
 import { useCallback, useRef, useState } from 'react';
 
-import { PolicyChangeError } from '../../../../shared/private-networks/types';
+import { LocalNetworkAccess, PolicyChangeError } from '../../../../shared/private-networks/types';
 import { useAppContext } from '../../../context';
+import { makeChange } from '../utils/make-change';
 import { PreparedChange } from '../utils/prepared-change';
 import { EditorProblem } from '../utils/texts';
+import { useKeepPage } from './use-keep-page';
 
-const changeProblems: Record<PolicyChangeError, EditorProblem> = {
-  conflict: 'conflict',
+const changeProblems: Record<Exclude<PolicyChangeError, 'conflict'>, EditorProblem> = {
   invalid: 'invalid-rule',
   unsupported: 'unsupported',
   failed: 'save-failed',
 };
 
-/** Saves one change at a time. A change is sent once; a failure is reported and never repeated. */
-export function usePolicyChange() {
+/**
+ * Saves one change at a time, see `makeChange`. The page stays open meanwhile. With `keepsEntries`
+ * it also does when the daemon stays away, until the user closes it.
+ */
+export function usePolicyChange({ keepsEntries = false } = {}) {
   const { privateNetworks } = useAppContext();
   const busy = useRef(false);
+  // What the last conflict was with. It only counts while the store still has the very settings from
+  // before. Later ones can have the same content again.
+  const conflict = useRef<{ shown: LocalNetworkAccess; policy: LocalNetworkAccess }>(undefined);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<EditorProblem>();
+  const [isDaemonAway, setIsDaemonAway] = useState(false);
+  useKeepPage(saving || (keepsEntries && isDaemonAway));
 
-  /** Resolves to true if the settings are now as the user wanted. */
+  /**
+   * Resolves to true if the settings are now as the user wanted. An editor gets the settings that
+   * its change is in conflict with, so that the next save can replace what the user was told about.
+   */
   const save = useCallback(
-    async (prepared: PreparedChange): Promise<boolean> => {
+    async (
+      shown: LocalNetworkAccess,
+      prepare: (policy: LocalNetworkAccess) => PreparedChange,
+      onConflict?: (policy: LocalNetworkAccess) => void,
+    ): Promise<boolean> => {
       if (busy.current) {
         return false;
       }
-      if (prepared.type !== 'change') {
-        setProblem(prepared.type === 'problem' ? prepared.problem : undefined);
-        return prepared.type === 'unchanged';
-      }
       busy.current = true;
+      const isLate = conflict.current?.shown === shown;
+      const newest = isLate ? conflict.current!.policy : shown;
+      conflict.current = undefined;
       setSaving(true);
       setProblem(undefined);
+      setIsDaemonAway(false);
       try {
-        const result = await privateNetworks.setPolicy(prepared.policy);
-        if (result.type === 'error') {
-          setProblem(changeProblems[result.error]);
+        const outcome = await makeChange(
+          newest,
+          prepare,
+          (policy) => privateNetworks.setPolicy(policy),
+          (change) => privateNetworks.readPolicy(change),
+        );
+        if (outcome.type === 'problem') {
+          setProblem(outcome.problem);
+          if (outcome.problem === 'conflict') {
+            conflict.current = { shown, policy: outcome.policy };
+            onConflict?.(outcome.policy);
+          }
+        } else if (outcome.type === 'error') {
+          setProblem(changeProblems[outcome.error]);
+          setIsDaemonAway(outcome.away);
         }
-        return result.type === 'success';
+        return outcome.type === 'success';
       } catch {
         setProblem('save-failed');
         return false;

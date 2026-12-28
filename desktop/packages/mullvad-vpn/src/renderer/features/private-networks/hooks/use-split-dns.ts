@@ -7,13 +7,8 @@ import {
   splitDnsNeedsAttention,
   tunnelOf,
 } from '../utils/policy';
-import { prepareSwitch } from '../utils/prepared-change';
-import {
-  domainText,
-  effectivePath,
-  splitDnsPolicyProblem,
-  usesLocal,
-} from '../utils/split-dns-policy';
+import { prepareSplitDnsSwitch } from '../utils/prepared-change';
+import { domainText, effectivePath, usesLocal } from '../utils/split-dns-policy';
 import {
   problemText,
   ruleLabel,
@@ -39,11 +34,11 @@ export function useSplitDns() {
       if (!policy) {
         return 'failed';
       }
-      const splitDns = { ...policy.splitDns, enabled };
-      if (enabled && splitDnsPolicyProblem(splitDns, policy.rules, policy.tunnels)) {
+      const prepared = prepareSplitDnsSwitch(policy, enabled);
+      if (prepared.type === 'problem' && prepared.problem === 'split-dns-incomplete') {
         return 'needs-editor';
       }
-      const saved = await save(prepareSwitch(policy, (policy) => ({ ...policy, splitDns })));
+      const saved = await save(policy, (policy) => prepareSplitDnsSwitch(policy, enabled));
       return saved ? 'saved' : 'failed';
     },
     [policy, save],

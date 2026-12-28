@@ -833,6 +833,9 @@ fn first_revision() -> u64 {
 }
 
 #[cfg(test)]
+mod lost_server_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
@@ -1028,7 +1031,7 @@ mod tests {
         paths
     }
 
-    fn sh(command: &str) -> String {
+    pub(super) fn sh(command: &str) -> String {
         let done = std::process::Command::new("sh")
             .args(["-c", command])
             .output()
@@ -1042,7 +1045,7 @@ mod tests {
     }
 
     /// In a network namespace of its own, which belongs to this thread.
-    fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce() -> F) {
+    pub(super) fn in_namespace<F: Future<Output = ()>>(test: impl FnOnce() -> F) {
         nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNET).expect("needs root");
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()

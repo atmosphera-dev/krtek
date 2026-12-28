@@ -153,9 +153,11 @@ function convertFromTunnel(tunnel: grpcTypes.HomeTunnel): WireGuardTunnel {
   check(prefixes.every((prefix) => parsePrefix(prefix) !== undefined));
   check(tunnel.getDnsServersList().every((server) => normalizeAddress(server) !== undefined));
   check(tunnel.getPeerPublicKey_asU8().length === PUBLIC_KEY_BYTES);
-  checkedId(tunnel.getSecretRef());
+  const secretRef = checkedId(tunnel.getSecretRef());
   const converted = {
     id: checkedId(tunnel.getId()),
+    // The daemon names the keys anew with each import. That name itself stays in this process.
+    importId: createHash('sha256').update(secretRef).digest('hex'),
     enabled: tunnel.getEnabled(),
     routeThroughMullvad: tunnel.getRouteThroughMullvad(),
     routedPrefixes: tunnel.getRoutedPrefixesList(),

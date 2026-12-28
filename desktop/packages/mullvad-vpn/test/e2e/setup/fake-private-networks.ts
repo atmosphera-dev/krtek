@@ -80,6 +80,9 @@ export class FakePrivateNetworks {
       this.save({ ...this.policy, tunnels: [] });
       return Promise.resolve({ type: 'success', value: undefined });
     });
+    privateNetworks.handleReadPolicy(() =>
+      Promise.resolve({ policy: this.policy, reconnected: false }),
+    );
     privateNetworks.handlePreviewImport((source) => Promise.resolve(this.previewImport(source)));
     privateNetworks.handleConfirmImport(({ draftId, routedPrefixes, splitDns }) => {
       const draft = this.draft;
@@ -90,7 +93,8 @@ export class FakePrivateNetworks {
       if (draft.snapshot !== this.policy.snapshot) {
         return Promise.resolve({ type: 'error', error: 'policy-changed' });
       }
-      const tunnel = importedTunnel(draft.preview, routedPrefixes);
+      const [replaced] = this.policy.tunnels;
+      const tunnel = importedTunnel(draft.preview, replaced?.id ?? randomUUID(), routedPrefixes);
       this.save({
         ...this.policy,
         tunnels: [tunnel],
@@ -175,10 +179,15 @@ export class FakePrivateNetworks {
   }
 }
 
-function importedTunnel(preview: ImportPreview, routedPrefixes?: string[]): WireGuardTunnel {
+function importedTunnel(
+  preview: ImportPreview,
+  id: string,
+  routedPrefixes?: string[],
+): WireGuardTunnel {
   return {
     ...preview,
-    id: randomUUID(),
+    id,
+    importId: randomUUID(),
     enabled: false,
     routeThroughMullvad: false,
     routedPrefixes: routedPrefixes ?? preview.routedPrefixes,

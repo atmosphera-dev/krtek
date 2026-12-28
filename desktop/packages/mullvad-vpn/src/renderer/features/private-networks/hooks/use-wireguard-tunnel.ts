@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
 
-import { DeleteTunnelError } from '../../../../shared/private-networks/types';
+import { DeleteTunnelError, WireGuardTunnel } from '../../../../shared/private-networks/types';
 import { useAppContext } from '../../../context';
 import { useSelector } from '../../../redux/store';
+import { makeChange } from '../utils/make-change';
 import { canSwitchTunnel, TunnelChange, tunnelOf } from '../utils/policy';
-import { prepareTunnelSwitch } from '../utils/prepared-change';
+import { prepareTunnelDeletion, prepareTunnelSwitch } from '../utils/prepared-change';
 import {
   blockedRangesText,
   conditionsRow,
@@ -14,6 +15,7 @@ import {
   tunnelScopeText,
   wireGuardStatusText,
 } from '../utils/texts';
+import { useKeepPage } from './use-keep-page';
 import { useLocalNetworkAccess } from './use-local-network-access';
 import { useNow } from './use-now';
 import { useObservesNetworks } from './use-observes-networks';
@@ -32,6 +34,7 @@ export function useWireGuardTunnel() {
   const support = useSelector((state) => state.privateNetworks.support);
   const { saving, problem, save, clearProblem } = usePolicyChange();
   const [deleting, setDeleting] = useState(false);
+  useKeepPage(deleting);
   const [deleteError, setDeleteError] = useState<DeleteTunnelError>();
   const now = useNow(status?.state.type === 'connected');
 
@@ -42,9 +45,11 @@ export function useWireGuardTunnel() {
   const change = useCallback(
     async (tunnelChange: TunnelChange) => {
       setDeleteError(undefined);
-      return policy ? save(prepareTunnelSwitch(policy, tunnelChange)) : false;
+      return policy && tunnel
+        ? save(policy, (policy) => prepareTunnelSwitch(policy, tunnel, tunnelChange))
+        : false;
     },
-    [policy, save],
+    [policy, tunnel, save],
   );
   const setEnabled = useCallback((enabled: boolean) => change({ enabled }), [change]);
   const setRouteThroughMullvad = useCallback(
@@ -52,25 +57,38 @@ export function useWireGuardTunnel() {
     [change],
   );
 
-  /** Call after the user has confirmed. Resolves to true once the tunnel and its keys are gone. */
-  const deleteTunnel = useCallback(async (): Promise<boolean> => {
-    if (!policy) {
-      return false;
-    }
-    clearProblem();
-    setDeleteError(undefined);
-    setDeleting(true);
-    try {
-      const result = await privateNetworks.deleteTunnel(policy.snapshot);
-      setDeleteError(result.type === 'error' ? result.error : undefined);
-      return result.type === 'success';
-    } catch {
-      setDeleteError('failed');
-      return false;
-    } finally {
-      setDeleting(false);
-    }
-  }, [policy, privateNetworks, clearProblem]);
+  /**
+   * Call with the tunnel that the user confirmed to delete. Resolves to true once it is gone. The
+   * daemon deletes keys that are left behind when it starts again.
+   */
+  const deleteTunnel = useCallback(
+    async (confirmed: WireGuardTunnel): Promise<boolean> => {
+      if (!policy) {
+        return false;
+      }
+      clearProblem();
+      setDeleteError(undefined);
+      setDeleting(true);
+      try {
+        const outcome = await makeChange(
+          policy,
+          (policy) => prepareTunnelDeletion(policy, confirmed),
+          ({ snapshot }) => privateNetworks.deleteTunnel(snapshot),
+          (change) => privateNetworks.readPolicy(change),
+        );
+        if (outcome.type !== 'success') {
+          setDeleteError(outcome.type === 'problem' ? outcome.problem : outcome.error);
+        }
+        return outcome.type === 'success';
+      } catch {
+        setDeleteError('failed');
+        return false;
+      } finally {
+        setDeleting(false);
+      }
+    },
+    [policy, privateNetworks, clearProblem],
+  );
 
   return {
     condition,
@@ -95,6 +113,8 @@ export function useWireGuardTunnel() {
     /** Whether `setEnabled` can do something. */
     canSwitch: canChange && canSwitchTunnel(tunnel, status?.state),
     busy,
+    /** There is another tunnel now, so the question about deleting has to be asked again. */
+    mustAskAgain: deleteError === 'conflict',
     errorText: deleteError ? deleteTunnelErrorText(deleteError) : problem && problemText(problem),
     /** `unsupported` is normal for now: dim the button and show `unsupportedText`. */
     importSupport: support.importTunnel,

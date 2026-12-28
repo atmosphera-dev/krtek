@@ -119,6 +119,7 @@ describe('Local network settings', () => {
       tunnels: [
         {
           id: tunnelId,
+          importId: expect.stringMatching(/^[0-9a-f]{64}$/),
           enabled: true,
           routeThroughMullvad: false,
           routedPrefixes: ['10.3.0.0/16', '10.3.0.0/16'],
@@ -160,6 +161,19 @@ describe('Local network settings', () => {
     const shown = JSON.stringify(read(storedPolicy()));
     expect(shown).not.toContain(Buffer.from(publicKey).toString('base64'));
     expect(shown).not.toContain(secretRef);
+  });
+
+  it('should tell another import of a tunnel from a change of it', () => {
+    const importId = (change: (tunnel: grpcTypes.HomeTunnel) => unknown) => {
+      const policy = storedPolicy();
+      change(policy.getHomeTunnelsList()[0]);
+      return read(policy).tunnels[0].importId;
+    };
+    const first = importId(() => undefined);
+    expect(importId((tunnel) => tunnel.setEnabled(false))).toBe(first);
+    expect(importId((tunnel) => tunnel.setRoutedPrefixesList([]))).toBe(first);
+    // The daemon keeps the ID of the tunnel, and the server can be the same one.
+    expect(importId((tunnel) => tunnel.setSecretRef(ruleId))).not.toBe(first);
   });
 
   it('should report settings that it does not understand instead of showing them as off', () => {

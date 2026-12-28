@@ -31,6 +31,14 @@ export interface ISetConnectedToDaemon {
   connectedToDaemon: boolean;
 }
 
+export interface IKeepPage {
+  type: 'KEEP_PAGE';
+}
+
+export interface IReleasePage {
+  type: 'RELEASE_PAGE';
+}
+
 export interface ISetDaemonStatus {
   type: 'SET_DAEMON_STATUS';
   daemonStatus: DaemonStatus;
@@ -73,6 +81,8 @@ export type UserInterfaceAction =
   | ISetWindowFocusedAction
   | ISetMacOsScrollbarVisibility
   | ISetConnectedToDaemon
+  | IKeepPage
+  | IReleasePage
   | ISetDaemonStatus
   | ISetDaemonAllowed
   | ISetServiceTurnedOff
@@ -122,6 +132,14 @@ function setConnectedToDaemon(connectedToDaemon: boolean): ISetConnectedToDaemon
     type: 'SET_CONNECTED_TO_DAEMON',
     connectedToDaemon,
   };
+}
+
+function keepPage(): IKeepPage {
+  return { type: 'KEEP_PAGE' };
+}
+
+function releasePage(): IReleasePage {
+  return { type: 'RELEASE_PAGE' };
 }
 
 function setDaemonStatus(daemonStatus: DaemonStatus): ISetDaemonStatus {
@@ -180,6 +198,8 @@ export default {
   setWindowFocused,
   setMacOsScrollbarVisibility,
   setConnectedToDaemon,
+  keepPage,
+  releasePage,
   setDaemonStatus,
   setDaemonAllowed,
   setServiceTurnedOff,

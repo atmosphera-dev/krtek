@@ -24,7 +24,12 @@ export function useSplitDnsEditor(
 ) {
   const { policy: current } = useLocalNetworkAccess();
   const policy = current ?? opened;
-  const { saving, problem, save: savePolicy, clearProblem } = usePolicyChange();
+  const {
+    saving,
+    problem,
+    save: savePolicy,
+    clearProblem,
+  } = usePolicyChange({ keepsEntries: true });
   const [state, setState] = useState(() => {
     const state = openSplitDnsEditor(opened, options);
     return options?.draft ? { ...state, draft: options.draft } : state;
@@ -39,20 +44,21 @@ export function useSplitDnsEditor(
     [clearProblem],
   );
   /** Resolves to true when the editor can close. */
-  const save = useCallback(async () => {
-    const prepared = prepareSplitDns(policy, state);
-    if (prepared.type === 'problem' && prepared.problem === 'conflict') {
-      setState(rebaseSplitDnsEditor(policy, state));
-    }
-    return savePolicy(prepared);
-  }, [policy, state, savePolicy]);
+  const save = useCallback(
+    () =>
+      savePolicy(
+        policy,
+        (policy) => prepareSplitDns(policy, state),
+        (policy) => setState((state) => rebaseSplitDnsEditor(policy, state)),
+      ),
+    [policy, state, savePolicy],
+  );
 
   const candidate = withStagedRule(policy, state) ?? policy;
   const tunnel = tunnelOf(candidate);
   const dirty = isSplitDnsEditorDirty(state);
   const prepared = prepareSplitDns(policy, state);
-  const isComplete =
-    prepared.type === 'change' || (prepared.type === 'problem' && prepared.problem === 'conflict');
+  const isComplete = prepared.type !== 'problem' || prepared.problem === 'conflict';
 
   return {
     draft: state.draft,
