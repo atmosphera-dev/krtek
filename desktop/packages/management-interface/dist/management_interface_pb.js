@@ -135,6 +135,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkPolicyU
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.ForwardingAvailability', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.SplitDnsState', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalNetworkStatus.UnprotectedReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.LocalRuleInactiveReason', null, global);
@@ -31911,7 +31912,8 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.toObject = function
     observationSequence: jspb.Message.getFieldWithDefault(msg, 6, 0),
     unprotected: jspb.Message.getFieldWithDefault(msg, 7, 0),
     splitDns: jspb.Message.getFieldWithDefault(msg, 8, 0),
-    localGuard: jspb.Message.getFieldWithDefault(msg, 9, 0)
+    localGuard: jspb.Message.getFieldWithDefault(msg, 9, 0),
+    settingsSource: jspb.Message.getFieldWithDefault(msg, 10, 0)
   };
 
   if (includeInstance) {
@@ -31985,6 +31987,10 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.deserializeBinaryFr
     case 9:
       var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard} */ (reader.readEnum());
       msg.setLocalGuard(value);
+      break;
+    case 10:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource} */ (reader.readEnum());
+      msg.setSettingsSource(value);
       break;
     default:
       reader.skipField();
@@ -32080,6 +32086,13 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.serializeBinaryToWr
       f
     );
   }
+  f = message.getSettingsSource();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      10,
+      f
+    );
+  }
 };
 
 
@@ -32124,6 +32137,15 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.LocalGuard = {
   LOCAL_GUARD_SYSTEM: 2,
   LOCAL_GUARD_BEST_EFFORT: 3,
   LOCAL_GUARD_SEVERAL_CABLES: 4
+};
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource = {
+  SETTINGS_SOURCE_FILE: 0,
+  SETTINGS_SOURCE_COPY: 1,
+  SETTINGS_SOURCE_DEFAULTS: 2
 };
 
 /**
@@ -32342,6 +32364,24 @@ proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getLocalG
  */
 proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setLocalGuard = function(value) {
   return jspb.Message.setProto3EnumField(this, 9, value);
+};
+
+
+/**
+ * optional SettingsSource settings_source = 10;
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource}
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.getSettingsSource = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource} */ (jspb.Message.getFieldWithDefault(this, 10, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.LocalNetworkStatus.SettingsSource} value
+ * @return {!proto.mullvad_daemon.management_interface.LocalNetworkStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.LocalNetworkStatus.prototype.setSettingsSource = function(value) {
+  return jspb.Message.setProto3EnumField(this, 10, value);
 };
 
 

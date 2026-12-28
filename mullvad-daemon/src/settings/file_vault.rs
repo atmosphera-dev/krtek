@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use super::storage::with_settings_room;
 use krtek_private_paths::{CredentialRef, Credentials, Unavailable, Vault};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -89,7 +90,7 @@ impl Vault for FileVault {
         reference: CredentialRef,
         credentials: &Credentials,
     ) -> Result<(), Unavailable> {
-        self.write(reference, credentials)
+        with_settings_room(&self.settings_dir, || self.write(reference, credentials))
             .map_err(|error| unavailable("store", &error))
     }
 
@@ -341,6 +342,7 @@ mod tests {
             settings: Settings::default(),
             path: dir.0.join("settings.json"),
             on_change_listeners: vec![],
+            storage: Default::default(),
         };
         settings
             .save_home_tunnel(&vault, profile, &stored, &Default::default(), None)
@@ -368,6 +370,7 @@ mod tests {
             settings: Default::default(),
             path: dir.0.join("missing").join("settings.json"),
             on_change_listeners: vec![],
+            storage: Default::default(),
         };
         assert!(settings.delete_unused_keys(&vault).await.is_err());
         assert!(vault.read(reference(1, 1)).is_ok());

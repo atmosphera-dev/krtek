@@ -171,6 +171,7 @@ mod tests {
             unprotected: None,
             split_dns: Default::default(),
             local_guard: Default::default(),
+            settings_source: Default::default(),
         };
         assert_eq!(runtime.status(), &expected);
 

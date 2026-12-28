@@ -33,7 +33,7 @@ Line wrap the file at 100 chars.                                              Th
 ### Changed
 - Say that unprotected ranges stay blocked if Android blocks connections without VPN.
 - Ask your WireGuard server for a first handshake as soon as you turn the tunnel on, and every
-  15 minutes when nothing else uses it. That is about 12 small packets per hour.
+  15 minutes when nothing else uses it. That is about 16 small packets per hour.
 
 ### Fixed
 - Show where a ping goes also after the VPN interface was replaced. Before, it often said "Route
@@ -43,6 +43,8 @@ Line wrap the file at 100 chars.                                              Th
   the WireGuard tunnel. Before, Ping named the tunnel and then timed out.
 - Stop Mullvad from hanging in "Disconnecting" when another VPN app takes over while it reconnects.
 - Keep the remembered account number when deleting the account fails.
+- Keep names and local devices reachable when apps talk to many local devices over UDP. About 20
+  new conversations within a minute were enough to stop both for up to a minute.
 - Stop saying that WireGuard is connected when its server no longer answers, and connect again by
   itself when the server is back.
 

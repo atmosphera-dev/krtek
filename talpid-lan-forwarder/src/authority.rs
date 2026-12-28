@@ -49,6 +49,10 @@ pub struct ReceiveScope(Arc<ReceiveState>);
 pub struct WeakReceiveScope(Weak<ReceiveState>);
 
 impl ReceiveScope {
+    /// The fixed scope, allocator/Arc overhead and the consumer's fixed
+    /// identity/weak-registration node. Never stores a cloned rule list.
+    pub(crate) const BYTES: usize = 1024;
+
     pub fn new(
         source: IpAddr,
         destination: IpAddr,
@@ -82,9 +86,9 @@ impl ReceiveScope {
         buffers: &dyn RelayBufferAllocator,
         retired: Option<ReceiveRetirement>,
     ) -> Result<Self, Refused> {
-        // Includes the fixed scope, allocator/Arc overhead and the consumer's
-        // fixed identity/weak-registration node. Never stores a cloned rule list.
-        let charge = buffers.try_reserve(1024).map_err(|_| Refused::Full)?;
+        let charge = buffers
+            .try_reserve(Self::BYTES)
+            .map_err(|_| Refused::Full)?;
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let mut id = NEXT.load(Ordering::Relaxed);
         loop {
