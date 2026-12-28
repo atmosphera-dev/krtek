@@ -314,14 +314,54 @@ function alone {
     systemctl enable krtek-daemon > /dev/null 2>&1
 }
 
+# Damages the settings. After that there is every file that Krtek saves settings in.
+function damage_settings {
+    local settings=/etc/krtek/settings.json
+    systemctl stop krtek-daemon
+    echo damaged > "$settings"
+    systemctl start krtek-daemon
+    expect "the daemon runs with damaged settings" within 30 is_running
+    expect "the tunnel connects with the copy of them" within 30 is_connected
+    expect "home answers" within 10 reaches_home
+    expect "the damaged file is kept" grep damaged "$settings.damaged"
+    expect "there are good settings and a copy again" within 10 cmp "$settings" "$settings.copy"
+    expect "and room for a full disk" within 10 test -s "$settings.reserve/01"
+}
+
+# Only what was killed while it saved leaves these behind.
+function interrupt_saving {
+    local file
+    for file in settings.json settings.json.copy settings.json.damaged device.json; do
+        echo interrupted > "/etc/krtek/$file.new"
+    done
+    touch /etc/krtek/settings.json.forget
+}
+
+function has_no_files {
+    [[ ! -e /etc/krtek && ! -e /var/cache/krtek && ! -e /var/log/krtek ]]
+}
+
 function alone_after_reboot {
     local packets
     expect "the daemon runs after a reboot" within 30 is_running
     start_home
     expect "the tunnel connects by itself" within 60 is_connected
     expect "home answers" within 10 reaches_home
+    damage_settings
+    systemctl stop krtek-daemon
+    interrupt_saving
     expect "it can be removed" remove_krtek
     expect "nothing is left" leaves_nothing
+    case $distribution in
+        debian)
+            expect "its settings stay" test -s /etc/krtek/settings.json
+            expect "they can be deleted" dpkg --purge krtek
+            expect "every file is gone" has_no_files
+            ;;
+        fedora) expect "every file is gone" has_no_files ;;
+        # Deletes no settings, and says where they are.
+        arch) expect "its settings stay" test -s /etc/krtek/settings.json ;;
+    esac
     # Which also shows that the counting above works.
     packets=$(packets_outside true)
     [[ $packets -gt 0 ]] || fail "the ranges are free again"
