@@ -35,13 +35,13 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "macros", "rt-multi-thread"] }
 uuid = { version = "1.4.1", features = ["v4"] }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-talpid-cgroup = { path = "../talpid-cgroup" }
-
 [target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
 clap_complete = { version = "4.4.8" }
 clap_complete_nushell = "4.6.2"
 nix = { workspace = true, features = ["signal"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+talpid-cgroup = { path = "../talpid-cgroup" }
 
 [target."cfg(windows)".build-dependencies]
 mullvad-version = { path = "../mullvad-version" }
