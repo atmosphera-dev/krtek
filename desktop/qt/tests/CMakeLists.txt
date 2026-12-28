@@ -41,6 +41,10 @@ target_compile_definitions(service-network-conversions
     PRIVATE "SHARED_TESTDATA=\"${KRTEK_REPOSITORY}/mullvad-management-interface/testdata\"")
 krtek_add_cpp_tests(window krtek-app krtek-appplugin)
 
+# Needs the installed service, so it is built here and run by hand.
+krtek_add_executable(check-real-service real-service/check-real-service.cpp)
+target_link_libraries(check-real-service PRIVATE Qt6::Test krtek-service)
+
 krtek_add_executable(krtek-ui-tests ui/main.cpp)
 target_link_libraries(krtek-ui-tests PRIVATE Qt6::QuickTest krtek-ui krtek-uiplugin)
 file(GLOB files CONFIGURE_DEPENDS ui/tst_*.qml)

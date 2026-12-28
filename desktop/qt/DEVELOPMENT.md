@@ -47,6 +47,8 @@ no change in CMake.
 lets it fail for any warning from QML.
 
 `tests/fake-service` stands in for the service, with named scenes. See its README.
+`tests/real-service/check-real-service.sh` tries the client on the installed service, in a virtual
+machine that is only for tests.
 
 `check-qml-is-ui-only.py` finds logic in QML. `check-unused-functions.py` finds functions of `core/`
 and `service/` that the program doesn't use. Exceptions are in `unused-functions.allowlist`, each with
