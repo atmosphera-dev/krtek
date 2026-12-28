@@ -18,8 +18,8 @@ use talpid_cgroup::{
 use crate::firewall;
 
 /// Value used to mark packets and associated connections.
-/// This should be an arbitrary but unique integer.
-pub const MARK: u32 = 0xf41;
+/// This should be an arbitrary but unique integer, also not the one of the Mullvad VPN app.
+pub const MARK: u32 = 0x306c;
 
 /// Errors related to split tunneling.
 #[derive(thiserror::Error, Debug)]

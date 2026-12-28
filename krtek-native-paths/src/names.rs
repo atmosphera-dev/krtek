@@ -85,7 +85,7 @@ pub const MULLVAD_ROUTING_TABLE: u32 = 0x306b;
 /// Equal to `mullvad_types::TUNNEL_FWMARK` and `talpid_core::split_tunnel::MARK`; a test keeps them
 /// so.
 pub const EXCLUDED_MARK: u32 = 0x306b;
-pub const EXCLUDED_CONNECTION_MARK: u32 = 0xf41;
+pub const EXCLUDED_CONNECTION_MARK: u32 = 0x306c;
 
 /// Mullvad's numbers only exist on Linux, like the ones here.
 #[cfg(all(test, target_os = "linux"))]
@@ -106,6 +106,7 @@ mod tests {
     /// changed, and could come back with a merge from upstream.
     mod mullvad_vpn {
         pub const TABLE_AND_MARK: u32 = 0x6d6f_6c65;
+        pub const EXCLUDED_CONNECTION_MARK: u32 = 0xf41;
     }
 
     const INTERFACES: [&str; 2] = [TUNNEL_INTERFACE, DNS_INTERFACE];
@@ -144,10 +145,15 @@ mod tests {
 
     #[test]
     fn no_number_is_one_of_the_mullvad_vpn_app() {
-        let in_mullvads_code = [mullvad_types::TUNNEL_TABLE_ID, mullvad_types::TUNNEL_FWMARK];
+        let in_mullvads_code = [
+            mullvad_types::TUNNEL_TABLE_ID,
+            mullvad_types::TUNNEL_FWMARK,
+            talpid_core::split_tunnel::MARK,
+        ];
         let own = MARKS.into_iter().chain([ROUTING_TABLE]);
         for number in own.chain(in_mullvads_code) {
             assert_ne!(number, mullvad_vpn::TABLE_AND_MARK);
+            assert_ne!(number, mullvad_vpn::EXCLUDED_CONNECTION_MARK);
         }
     }
 
@@ -172,7 +178,8 @@ mod tests {
         const TAILSCALE_MASK: u32 = 0xff_0000;
         // Docker's swarm ingress counts up from here, one per published service.
         const DOCKER_SWARM: u32 = 0x100;
-        for mark in MARKS.into_iter().chain([EXCLUDED_MARK]) {
+        let of_excluded = [EXCLUDED_MARK, EXCLUDED_CONNECTION_MARK];
+        for mark in MARKS.into_iter().chain(of_excluded) {
             assert!(mark < WG_QUICK);
             assert_eq!(mark & TAILSCALE_MASK, 0);
             assert!(mark > DOCKER_SWARM + 10_000);
@@ -185,7 +192,7 @@ mod tests {
         // Of packets that it masquerades or drops.
         const KUBERNETES: u32 = 0xc000;
         assert_eq!(LOCAL_MARK_BIT.count_ones(), 1);
-        assert_eq!(EXCLUDED_MARK & KUBERNETES, 0);
+        assert_eq!((EXCLUDED_MARK | EXCLUDED_CONNECTION_MARK) & KUBERNETES, 0);
         let others = [
             EXCLUDED_MARK,
             mullvad_vpn::TABLE_AND_MARK,
