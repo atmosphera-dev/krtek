@@ -172,13 +172,17 @@ fn servers_of_names(networks: &Networks) -> Vec<(Name, Vec<Upstream>)> {
     of_names.collect()
 }
 
-/// As the system itself would ask: those of a link that wants every name, the user's own ones on this
+/// As the system itself would ask: those of all links that want every name, the user's own ones on this
 /// machine, those of the VPN that everything goes into, or else those of the network it uses. If that
 /// one has none, or is not known, those of the others.
 fn systems_servers(networks: &Networks) -> Vec<Upstream> {
-    let mut domains = networks.dns_domains.iter();
-    if let Some((interface, _)) = domains.find(|(_, domain)| domain == EVERY_NAME) {
-        return as_any_app(*interface, networks.dns_servers_of(*interface));
+    let domains = networks.dns_domains.iter();
+    let of_every_name = domains.filter(|(_, domain)| domain == EVERY_NAME);
+    let of_every_name: Vec<_> = of_every_name
+        .flat_map(|(interface, _)| as_any_app(*interface, networks.dns_servers_of(*interface)))
+        .collect();
+    if !of_every_name.is_empty() {
+        return of_every_name;
     }
     if !networks.own_dns_servers.is_empty() {
         let servers = networks.own_dns_servers.iter().copied();
@@ -566,6 +570,12 @@ mod tests {
             let asked = case.asks(OtherDns::System).other_servers;
             assert!(asked == [with_own.clone()], "{has_default} {domains:?}");
         }
+        // The system asks all that want every name.
+        case.networks = with_vpn(true, &["."]);
+        let of_network = (InterfaceIndex(3), EVERY_NAME.to_owned());
+        case.networks.dns_domains.push(of_network);
+        let asked = case.asks(OtherDns::System).other_servers;
+        assert!(asked == [vpn.clone(), network.clone()]);
         // Without a server of its own, everything stays with the network's.
         case.networks = with_vpn(true, &["."]);
         case.networks.vpns[0].dns_servers.clear();
