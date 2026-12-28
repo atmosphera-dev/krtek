@@ -206,6 +206,8 @@ impl SettingsPersister {
                 source,
                 unreadable,
                 completing: None,
+                #[cfg(not(target_os = "android"))]
+                rollout_seed: None,
             },
         };
         let complete = storage::tidy(&persister.path).await;
@@ -648,7 +650,9 @@ impl SettingsPersister {
         if let Some(seed) = self.settings.rollout_threshold_seed {
             return seed;
         }
-        let seed = mullvad_update::version::rollout::Rollout::seed();
+        // The same one as long as this runs.
+        let new_seed = mullvad_update::version::rollout::Rollout::seed;
+        let seed = *self.storage.rollout_seed.get_or_insert_with(new_seed);
         let change = |settings: &mut Settings| settings.rollout_threshold_seed = Some(seed);
         if let Err(error) = self.update(change).await {
             log::warn!(

@@ -87,6 +87,9 @@ pub(super) struct State {
     /// replaced if it has the settings that are in use.
     pub(super) unreadable: bool,
     pub(super) completing: Option<Completing>,
+    /// One that could not be saved.
+    #[cfg(not(target_os = "android"))]
+    pub(super) rollout_seed: Option<u32>,
 }
 
 /// The settings that were found on the disk.

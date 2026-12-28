@@ -4,6 +4,7 @@ use std::{
     future::Future,
     ops::Deref,
     path::{Path, PathBuf},
+    time::Duration,
 };
 use talpid_error::ErrorExt;
 use tokio::{fs, io};
@@ -12,6 +13,8 @@ use crate::settings::small_file::SmallFile;
 
 /// State to use by default if there is no cache.
 const DEFAULT_TARGET_STATE: TargetState = TargetState::Unsecured;
+/// How often to try to save a state that could not be saved.
+const SAVE_INTERVAL: Duration = Duration::from_secs(60);
 const TARGET_START_STATE_FILE: &str = "target-start-state.json";
 
 /// Persists the target state to a file, which is only removed if the instance is dropped cleanly.
@@ -165,12 +168,14 @@ impl PersistentTargetState {
                 return;
             }
         };
-        if let Err(error) = self.file.replace(data).await {
+        if let Err(error) = self.file.replace(data.clone()).await {
             log::error!(
                 "{}",
                 error.display_chain_with_msg("Failed to write cache target state")
             );
             self.save_without_room().await;
+            // There may not even be room for an empty file.
+            self.file.replace_later(data, SAVE_INTERVAL);
         }
     }
 

@@ -12,13 +12,17 @@ use mullvad_fs::full_disk::{self, Access};
 use std::{
     io,
     path::{Path, PathBuf},
+    time::Duration,
 };
+use tokio::task::JoinHandle;
 
 pub(crate) struct SmallFile {
     path: PathBuf,
     settings_path: PathBuf,
     access: Access,
     completing: Option<Completing>,
+    /// Content that could not be saved yet.
+    later: Option<Later>,
     /// Keeps other programs from reading a private file while Krtek runs.
     #[cfg(windows)]
     exclusive: Option<std::fs::File>,
@@ -31,6 +35,7 @@ impl SmallFile {
             settings_path: settings_dir.join(SETTINGS_FILE),
             access,
             completing: None,
+            later: None,
             #[cfg(windows)]
             exclusive: None,
         }
@@ -56,6 +61,7 @@ impl SmallFile {
 
     /// Whatever happens, there is the old content or the complete new one.
     pub(crate) async fn replace(&mut self, bytes: Vec<u8>) -> io::Result<()> {
+        self.later = None;
         self.release();
         let target = self.path.clone();
         let result =
@@ -69,8 +75,30 @@ impl SmallFile {
         result.map(drop)
     }
 
+    /// Try to replace the content until it works, or until there is something newer.
+    pub(crate) fn replace_later(&mut self, bytes: Vec<u8>, interval: Duration) {
+        let mut file = Self {
+            path: self.path.clone(),
+            settings_path: self.settings_path.clone(),
+            access: self.access,
+            completing: None,
+            later: None,
+            #[cfg(windows)]
+            exclusive: None,
+        };
+        self.later = Some(Later(tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(interval).await;
+                if file.replace(bytes.clone()).await.is_ok() {
+                    break;
+                }
+            }
+        })));
+    }
+
     /// Delete the file. This needs no room.
     pub(crate) async fn delete(&mut self) -> io::Result<()> {
+        self.later = None;
         self.release();
         let path = self.path.clone();
         blocking(move || full_disk::remove(&path).map(drop)).await
@@ -78,6 +106,7 @@ impl SmallFile {
 
     /// Delete the file, or at least what is in it. This needs no room.
     pub(crate) async fn erase(&mut self) -> io::Result<()> {
+        self.later = None;
         self.release();
         let path = self.path.clone();
         blocking(move || {
@@ -95,6 +124,7 @@ impl SmallFile {
 
     /// Have an empty file. This needs no room if there is a file.
     pub(crate) async fn leave_empty(&mut self) -> io::Result<()> {
+        self.later = None;
         self.release();
         let path = self.path.clone();
         blocking(move || std::fs::File::create(path)?.sync_all()).await
@@ -121,6 +151,14 @@ impl SmallFile {
     fn release(&mut self) {}
 }
 
+struct Later(JoinHandle<()>);
+
+impl Drop for Later {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 async fn blocking(operation: impl FnOnce() -> io::Result<()> + Send + 'static) -> io::Result<()> {
     tokio::task::spawn_blocking(operation)
         .await
@@ -133,7 +171,7 @@ pub(crate) mod tests {
     use super::*;
     #[cfg(unix)]
     use crate::settings::SettingsPersister;
-    use std::{fs, sync::Mutex, time::Duration};
+    use std::{fs, sync::Mutex};
 
     pub(crate) struct TestDir(pub(crate) PathBuf);
 
@@ -200,6 +238,28 @@ pub(crate) mod tests {
         assert!(file.completing.is_some());
         file.release();
         assert_eq!(fs::read(file.path()).unwrap(), b"old");
+    }
+
+    #[tokio::test]
+    async fn a_change_is_tried_until_it_is_saved_or_there_is_a_newer_one() {
+        let dir = TestDir::new();
+        let interval = Duration::from_millis(5);
+        let mut file = dir.file("file");
+        storage::block_writes(file.path());
+        file.replace_later(b"old".to_vec(), interval);
+        tokio::time::sleep(10 * interval).await;
+        assert!(!file.path().exists());
+        storage::unblock_writes(file.path());
+        while !file.path().exists() {
+            tokio::time::sleep(interval).await;
+        }
+        assert_eq!(fs::read(file.path()).unwrap(), b"old");
+
+        file.replace_later(b"old".to_vec(), interval);
+        file.replace(b"new".to_vec()).await.unwrap();
+        tokio::time::sleep(10 * interval).await;
+        file.release();
+        assert_eq!(fs::read(file.path()).unwrap(), b"new");
     }
 
     #[tokio::test]

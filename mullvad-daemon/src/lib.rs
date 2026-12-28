@@ -3712,10 +3712,7 @@ impl Daemon {
 
     #[cfg(not(target_os = "android"))]
     async fn on_get_rollout_threshold(&mut self, reply: oneshot::Sender<f32>) {
-        let seed = match self.settings.rollout_threshold_seed {
-            Some(seed) => seed,
-            None => self.generate_and_set().await,
-        };
+        let seed = self.settings.rollout_seed().await;
         let _ = reply.send(Self::calculate_rollout_threshold(seed));
     }
 
