@@ -190,6 +190,9 @@ carrier, and the kernel's own count of such changes.
 A network can also have a range that is private and not permitted there. Its
 devices stay blocked, but it still carries the internet: `reverse_path.rs` lets
 the router's own messages in when the kernel checks the way back (`rp_filter`).
+While the firewall table is refused, that is only its questions for this machine's
+hardware address. They are enough for the internet, but the network can't renew the
+machine's address or say that a packet is too big.
 
 #### Split DNS on Linux
 
