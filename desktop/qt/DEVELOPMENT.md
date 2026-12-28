@@ -40,6 +40,13 @@ up to 2.6 GB. With ccache it is compiled only when the protos change.
 QML only shows state and forwards what the user does. Files are found by folder, so a new one needs
 no change in CMake.
 
+## Texts
+
+The texts and translations are those of `desktop/packages/mullvad-vpn/locales`. C++ writes
+`catalog.text(translatable("home-view", "Connected"))`, QML `Tr.now.text("home-view", "Connected")`,
+each with the context and the text of `messages.pot`. `check-texts.py` fails for any other text. New
+wording goes into `tests/new-texts.txt` until it is approved.
+
 ## Tests
 
 `tests/<part>/tst_<name>.cpp` (Qt Test) or `.qml` (Qt Quick Test, in `ui/`) becomes the test

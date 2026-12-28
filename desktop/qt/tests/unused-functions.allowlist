@@ -60,5 +60,12 @@ service/service-state.h:accountHistory                       # for the window, w
 service/service-state.h:contact                              # for the window, which comes next
 service/service-state.h:lossWasPlanned                       # for the window, which comes next
 service/service-state.h:serviceVersion                       # for the window, which comes next
+core/catalog-language.cpp:languages  # for the page with the languages
+core/catalog-message.h:translatable  # for the texts of core, which come with their states
+core/catalog-message.h:translatablePlural  # as translatable
+core/catalog.cpp:plural  # for the texts of core
+core/catalog.cpp:styled  # for the texts of core
+core/catalog.cpp:text  # for the texts of core
+core/catalog.h:language  # for the page with the languages
+core/catalog.h:locale  # for dates and numbers
 core/preferences.h:change  # for the pages with the settings of the app
-core/preferences.h:values  # for the language of the texts

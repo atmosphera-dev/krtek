@@ -2,7 +2,9 @@
 #include "run-app.h"
 
 #include "app-info.h"
+#include "catalog.h"
 #include "preferences.h"
+#include "tr.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -24,8 +26,13 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     const QGuiApplication application(argc, argv);
 
     const Preferences preferences;
+    Catalog catalog;
+    const auto chooseLanguage = [&] { catalog.setLanguage(preferences.values().preferredLocale); };
+    chooseLanguage();
+    QObject::connect(&preferences, &Preferences::changed, &catalog, chooseLanguage);
 
     QQmlApplicationEngine engine;
+    engine.singletonInstance<ui::Tr *>("Krtek.Ui", "Tr")->setCatalog(&catalog);
     auto *window = openWindow(engine);
     if (!window)
         return 1;

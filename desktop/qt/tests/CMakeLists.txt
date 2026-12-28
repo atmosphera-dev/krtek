@@ -60,7 +60,7 @@ krtek_add_test(program "${CMAKE_CURRENT_SOURCE_DIR}/check-program" $<TARGET_FILE
 # Checks of the sources, and of the checks themselves.
 krtek_add_test(sources-product-version
     "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-product-version.cmake")
-foreach(check IN ITEMS qml-is-ui-only unused-functions)
+foreach(check IN ITEMS qml-is-ui-only texts unused-functions)
     set(command "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check-${check}.py")
     krtek_add_test(sources-${check} ${command} "${PROJECT_SOURCE_DIR}")
     krtek_add_test(sources-${check}-self-test ${command} --self-test)

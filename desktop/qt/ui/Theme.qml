@@ -5,6 +5,7 @@ import QtQuick
 
 QtObject {
     readonly property color background: "#000000"
+    readonly property color ink: "#f5efe6"
 
     readonly property int windowWidth: 800
     readonly property int windowHeight: 640

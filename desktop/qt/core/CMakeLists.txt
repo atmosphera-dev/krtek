@@ -14,3 +14,12 @@ endif()
 message(STATUS "Krtek ${version}")
 set_property(SOURCE app-info.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "KRTEK_PRODUCT_VERSION=\"${version}\"")
+
+# The translations, compressed, from where the texts are kept.
+set(locales "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn/locales")
+file(GLOB translations CONFIGURE_DEPENDS "${locales}/*/messages.po" "${locales}/*/relay-locations.po")
+if(NOT translations)
+    message(FATAL_ERROR "No translations in ${locales}")
+endif()
+qt_add_resources(krtek-core "krtek-locales" PREFIX "/krtek/locales" BASE "${locales}"
+    FILES ${translations} OPTIONS --compress-algo zlib --compress 9)
