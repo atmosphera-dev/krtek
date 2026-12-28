@@ -1,4 +1,5 @@
 import {
+  daemonReturnTimeout,
   DnsCheckResult,
   ImportConfirmation,
   ImportConfirmResult,
@@ -6,6 +7,7 @@ import {
   ImportPreviewResult,
   ImportSource,
   LocalNetworkStatus,
+  NewestPolicy,
   PingProbe,
   PrivateNetworkState,
   PrivateNetworkSupport,
@@ -30,6 +32,7 @@ export default class PrivateNetworks {
   private stateValue: PrivateNetworkState = { support: unknownSupport };
   private connection = 0;
   private learned: Partial<PrivateNetworkSupport> = {};
+  private waitingForDaemon = new Set<() => void>();
 
   public constructor(
     private rpc: PrivateNetworksRpc,
@@ -46,6 +49,7 @@ export default class PrivateNetworks {
     const { privateNetworks, tools } = IpcMainEventChannel;
     privateNetworks.handleSetPolicy((policy) => this.rpc.setLocalNetworkAccess(policy));
     privateNetworks.handleDeleteTunnel((snapshot) => this.rpc.deleteTunnel(snapshot));
+    privateNetworks.handleReadPolicy(() => this.readPolicy());
     privateNetworks.handlePreviewImport((source) => this.previewImport(source));
     privateNetworks.handleConfirmImport((confirmation) => this.confirmImport(confirmation));
     privateNetworks.handleCancelImport((draftId) => this.rpc.cancelImport(draftId));
@@ -73,6 +77,11 @@ export default class PrivateNetworks {
           (support) => isCurrent() && this.update({ support: { ...support, ...this.learned } }),
         ),
     ]);
+  };
+
+  /** Call once the renderer knows that the daemon is there and has its settings. */
+  public onDaemonReady = () => {
+    this.waitingForDaemon.forEach((readAgain) => readAgain());
   };
 
   public onDaemonDisconnected = () => {
@@ -106,6 +115,27 @@ export default class PrivateNetworks {
   private update(change: Partial<PrivateNetworkState>) {
     this.stateValue = { ...this.stateValue, ...change };
     this.notify(this.stateValue);
+  }
+
+  /** Asks the daemon for its settings, and once more whenever it comes back. */
+  private readPolicy(): Promise<NewestPolicy> {
+    return new Promise((resolve) => {
+      const finish = (newest: NewestPolicy) => {
+        clearTimeout(timeout);
+        this.waitingForDaemon.delete(readAgain);
+        resolve(newest);
+      };
+      const read = async (reconnected: boolean) => {
+        const policy = await this.rpc.getLocalNetworkAccess().catch(() => undefined);
+        if (policy !== undefined) {
+          finish({ policy, reconnected });
+        }
+      };
+      const readAgain = () => void read(true);
+      const timeout = setTimeout(() => finish({ reconnected: false }), daemonReturnTimeout);
+      this.waitingForDaemon.add(readAgain);
+      void read(false);
+    });
   }
 
   private async previewImport(source: ImportSource): Promise<ImportPreviewResult> {

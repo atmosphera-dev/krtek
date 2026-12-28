@@ -141,11 +141,17 @@ describe('Daemon calls', () => {
     expect(daemon.updates).toHaveLength(2);
 
     // Now the app knows, so it doesn't even ask.
-    await readPolicy();
+    const newest = (await rpc.getLocalNetworkAccess()) as LocalNetworkAccess;
+    expect(newest.enabled).toBe(true);
     expect(await rpc.setLocalNetworkAccess({ ...policy, enabled: false })).toEqual(conflict);
     expect(await rpc.deleteTunnel(policy.snapshot)).toEqual(conflict);
     expect(daemon.updates).toHaveLength(2);
     expect(daemon.policy.getEnabled()).toBe(true);
+
+    // The same change works in the settings that were just read.
+    const again = await rpc.setLocalNetworkAccess({ ...newest, enabled: false });
+    expect(again.type).toBe('success');
+    expect(daemon.policy.getEnabled()).toBe(false);
   });
 
   it('should treat a daemon without the new calls as normal', async () => {
@@ -219,6 +225,7 @@ describe('Daemon calls', () => {
     const policy = await readPolicy();
     rpc.disconnect();
     expect(await rpc.setLocalNetworkAccess(policy)).toEqual({ type: 'error', error: 'failed' });
+    await expect(rpc.getLocalNetworkAccess()).rejects.toThrow();
     expect((await rpc.getSupport()).importTunnel).toBe('unknown');
   });
 });

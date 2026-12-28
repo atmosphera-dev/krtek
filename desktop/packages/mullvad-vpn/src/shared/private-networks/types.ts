@@ -181,6 +181,17 @@ export type PolicyChangeResult = Result<void, PolicyChangeError>;
 export type DeleteTunnelError = 'conflict' | 'in-use-by-split-dns' | 'unsupported' | 'failed';
 export type DeleteTunnelResult = Result<void, DeleteTunnelError>;
 
+/** The settings as the daemon has them now, read to go on with a change that was not saved. */
+export interface NewestPolicy {
+  /** Missing if the daemon stayed away. */
+  policy?: LocalNetworkAccessReading;
+  /** The daemon was away and came back, so what was sent before may have been lost. */
+  reconnected: boolean;
+}
+
+/** How long a change waits for a daemon that went away. */
+export const daemonReturnTimeout = 10_000;
+
 /** The form in "Enter manually". Never store, log or put this in a route. */
 export interface ManualTunnelInput {
   privateKey: string;

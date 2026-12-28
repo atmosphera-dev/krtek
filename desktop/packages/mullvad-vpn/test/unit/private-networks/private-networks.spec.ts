@@ -8,6 +8,7 @@ import { readImportFile, readImportText } from '../../../src/main/private-networ
 import { parsePingOutput, ping, pingCommand } from '../../../src/main/private-networks/ping';
 import type { PrivateNetworksRpc } from '../../../src/main/private-networks/rpc';
 import {
+  daemonReturnTimeout,
   DnsCheckResult,
   ImportSource,
   LocalNetworkStatus,
@@ -17,7 +18,7 @@ import {
   ToolRouteResult,
   WireGuardStatus,
 } from '../../../src/shared/private-networks/types';
-import { deferred, importPreview, toolRoute } from './fixtures';
+import { deferred, importPreview, localNetworkAccess, toolRoute } from './fixtures';
 
 type Handler = (argument: unknown) => Promise<unknown>;
 const { handlers } = vi.hoisted(() => ({ handlers: new Map<string, unknown>() }));
@@ -58,6 +59,7 @@ function createRpc(change: Partial<PrivateNetworksRpc> = {}): PrivateNetworksRpc
     getWireGuardStatus: () => Promise.resolve(wireGuardStatus(1)),
     getLocalNetworkStatus: () => Promise.resolve(localStatus(1)),
     getSupport: () => Promise.resolve(supported),
+    getLocalNetworkAccess: vi.fn(),
     setLocalNetworkAccess: vi.fn(),
     deleteTunnel: vi.fn(),
     previewImport: vi.fn(() =>
@@ -190,6 +192,48 @@ describe('Status of one daemon connection', () => {
     answer.resolve({ type: 'error', error: 'unsupported' });
     expect(await checked).toEqual({ type: 'error', error: 'unsupported' });
     expect(privateNetworks.state.support.dnsCheck).toBe('unknown');
+  });
+});
+
+describe('Settings read for a change that was not saved', () => {
+  const lost = () => Promise.reject(new Error('No connection'));
+  const read = () => call('handleReadPolicy', undefined);
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('should come from the daemon at once when it is there', async () => {
+    const policy = localNetworkAccess();
+    create({ getLocalNetworkAccess: () => Promise.resolve(policy) });
+    expect(await read()).toEqual({ policy, reconnected: false });
+  });
+
+  it('should be read again when the daemon is back', async () => {
+    const policy = localNetworkAccess();
+    const getLocalNetworkAccess = vi
+      .fn<PrivateNetworksRpc['getLocalNetworkAccess']>()
+      .mockImplementationOnce(lost)
+      .mockImplementationOnce(lost)
+      .mockResolvedValue(policy);
+    const { privateNetworks } = create({ getLocalNetworkAccess });
+    const newest = read();
+    await vi.advanceTimersByTimeAsync(daemonReturnTimeout / 2);
+    privateNetworks.onDaemonReady();
+    // Gone again before it could answer.
+    await vi.advanceTimersByTimeAsync(1);
+    privateNetworks.onDaemonReady();
+    expect(await newest).toEqual({ policy, reconnected: true });
+    privateNetworks.onDaemonReady();
+    expect(getLocalNetworkAccess).toHaveBeenCalledTimes(3);
+  });
+
+  it('should be missing when the daemon stays away or never answers', async () => {
+    for (const getLocalNetworkAccess of [lost, () => new Promise<never>(() => {})]) {
+      create({ getLocalNetworkAccess });
+      const newest = read();
+      await vi.advanceTimersByTimeAsync(daemonReturnTimeout);
+      expect(await newest).toEqual({ reconnected: false });
+    }
   });
 });
 

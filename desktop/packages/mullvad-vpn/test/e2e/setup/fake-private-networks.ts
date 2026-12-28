@@ -80,6 +80,9 @@ export class FakePrivateNetworks {
       this.save({ ...this.policy, tunnels: [] });
       return Promise.resolve({ type: 'success', value: undefined });
     });
+    privateNetworks.handleReadPolicy(() =>
+      Promise.resolve({ policy: this.policy, reconnected: false }),
+    );
     privateNetworks.handlePreviewImport((source) => Promise.resolve(this.previewImport(source)));
     privateNetworks.handleConfirmImport(({ draftId, routedPrefixes, splitDns }) => {
       const draft = this.draft;

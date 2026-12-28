@@ -41,6 +41,7 @@ import {
   ImportConfirmResult,
   ImportPreviewResult,
   LocalNetworkAccess,
+  LocalNetworkAccessReading,
   LocalNetworkStatus,
   ManualTunnelInput,
   PolicyChangeResult,
@@ -714,6 +715,10 @@ export class DaemonRpc extends GrpcClient<ManagementServiceClient> implements Pr
       this.isSupported(this.client.runDnsCheck, new grpcTypes.DnsCheckRequest()),
     ]);
     return { importTunnel, deleteTunnel, ping, dnsCheck };
+  }
+
+  public async getLocalNetworkAccess(): Promise<LocalNetworkAccessReading> {
+    return (await this.getSettings()).localNetworkAccess ?? 'unreadable';
   }
 
   public async setLocalNetworkAccess(policy: LocalNetworkAccess): Promise<PolicyChangeResult> {
