@@ -90,9 +90,6 @@ core/preferences.h:change  # for the pages with the settings of the app
 core/grouped-text.cpp:afterBackspace  # for the account number field, which comes next
 core/grouped-text.cpp:afterDelete  # as afterBackspace
 core/grouped-text.cpp:afterTyping  # as afterBackspace
-core/list-keys.cpp:dropdownStep  # for the dropdown, which comes next
-core/list-keys.cpp:menuPlacement  # for the dropdown
-core/list-keys.cpp:scrolledToShow  # for the scroll area, which comes next
 core/field-rows.cpp:splitRanges  # for the pages of private networks
 core/field-rows.cpp:paste  # called by QML
 core/field-rows.cpp:setDescribe  # for the pages of private networks

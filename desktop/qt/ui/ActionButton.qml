@@ -14,6 +14,8 @@ BaseButton {
     // At the right end, where the spinner is while it is busy.
     property string iconName: ""
     property bool busy: false
+    // On a dialog, which has the color that a button has elsewhere.
+    property bool raised: false
 
     readonly property bool outlined: kind === ActionButton.Cancel || kind === ActionButton.OutlinedDanger
     readonly property color ink: !enabled ? Theme.value
@@ -75,10 +77,10 @@ BaseButton {
 
     background: Rectangle {
         radius: 24
-        color: !root.enabled ? Theme.edge
+        color: !root.enabled ? (root.raised ? Theme.optionHover : Theme.edge)
             : root.kind === ActionButton.Main ? (root.hovered ? Theme.hatYellowDark : Theme.hatYellow)
             : root.kind === ActionButton.Destructive ? (root.hovered ? Theme.nosePinkDark : Theme.nosePink)
-            : root.kind === ActionButton.Secondary ? (root.hovered ? Theme.menuEdge : Theme.edge)
+            : root.kind === ActionButton.Secondary ? (root.hovered ? Theme.menuEdge : root.raised ? Theme.optionHover : Theme.edge)
             : root.hovered ? Theme.menuPanel : "transparent"
         border.width: root.outlined ? 1 : 0
         border.color: root.kind === ActionButton.OutlinedDanger ? Theme.nosePink : Theme.controlOutline
