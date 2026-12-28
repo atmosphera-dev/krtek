@@ -239,7 +239,9 @@ describe('Split DNS editor', () => {
   });
 
   it('should not take incomplete settings for saved ones', () => {
-    const stored = { ...policy, splitDns: { enabled: false, suffixes: ['home.'] } };
+    // Without a rule or a tunnel nothing is filled in for the user.
+    const splitDns = { enabled: false, suffixes: ['home.'] };
+    const stored = localNetworkAccess({ splitDns });
     const opened = openSplitDnsEditor(stored);
     const respelled = { ...opened, draft: { ...opened.draft, domains: rows('HOME') } };
     expect(prepareSplitDns(stored, respelled)).toMatchObject({ type: 'problem' });
