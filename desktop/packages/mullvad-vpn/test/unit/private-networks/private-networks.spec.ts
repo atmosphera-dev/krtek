@@ -197,15 +197,58 @@ describe('Status of one daemon connection', () => {
 
 describe('Settings read for a change that was not saved', () => {
   const lost = () => Promise.reject(new Error('No connection'));
-  const read = () => call('handleReadPolicy', undefined);
+  const read = (connection?: number) => call('handleReadPolicy', { connection });
+
+  const connect = async (privateNetworks: PrivateNetworks) => {
+    await privateNetworks.onDaemonConnected();
+    privateNetworks.onDaemonReady();
+  };
 
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
   it('should come from the daemon at once when it is there', async () => {
     const policy = localNetworkAccess();
-    create({ getLocalNetworkAccess: () => Promise.resolve(policy) });
-    expect(await read()).toEqual({ policy, reconnected: false });
+    const refused = { type: 'error', error: 'conflict' } as const;
+    const { privateNetworks } = create({
+      getLocalNetworkAccess: () => Promise.resolve(policy),
+      setLocalNetworkAccess: () => Promise.resolve(refused),
+      deleteTunnel: () => Promise.resolve(refused),
+    });
+    await connect(privateNetworks);
+    for (const send of ['handleSetPolicy', 'handleDeleteTunnel']) {
+      const sent = (await call(send, undefined)) as { connection: number };
+      expect(sent).toMatchObject(refused);
+      expect(await read(sent.connection)).toEqual({ policy, reconnected: false });
+    }
+  });
+
+  it('should tell that the daemon was away, also when it is back already', async () => {
+    const policy = localNetworkAccess();
+    const { privateNetworks } = create({
+      getLocalNetworkAccess: () => Promise.resolve(policy),
+      setLocalNetworkAccess: () => Promise.resolve({ type: 'error', error: 'failed' }),
+    });
+    await connect(privateNetworks);
+    const { connection } = (await call('handleSetPolicy', policy)) as { connection: number };
+    privateNetworks.onDaemonDisconnected();
+    await connect(privateNetworks);
+    expect(await read(connection)).toEqual({ policy, reconnected: true });
+  });
+
+  it('should wait until the renderer knows that the daemon is back', async () => {
+    const policy = localNetworkAccess();
+    const { privateNetworks } = create({
+      getLocalNetworkAccess: () => Promise.resolve(policy),
+    });
+    const answered = vi.fn();
+    void read(0).then(answered);
+    await privateNetworks.onDaemonConnected();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answered).not.toHaveBeenCalled();
+    privateNetworks.onDaemonReady();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toHaveBeenCalledWith({ policy, reconnected: true });
   });
 
   it('should be read again when the daemon is back', async () => {
@@ -216,12 +259,14 @@ describe('Settings read for a change that was not saved', () => {
       .mockImplementationOnce(lost)
       .mockResolvedValue(policy);
     const { privateNetworks } = create({ getLocalNetworkAccess });
-    const newest = read();
+    await connect(privateNetworks);
+    // The connection is lost, and the app hasn't noticed yet.
+    const newest = read(1);
     await vi.advanceTimersByTimeAsync(daemonReturnTimeout / 2);
-    privateNetworks.onDaemonReady();
+    await connect(privateNetworks);
     // Gone again before it could answer.
     await vi.advanceTimersByTimeAsync(1);
-    privateNetworks.onDaemonReady();
+    await connect(privateNetworks);
     expect(await newest).toEqual({ policy, reconnected: true });
     privateNetworks.onDaemonReady();
     expect(getLocalNetworkAccess).toHaveBeenCalledTimes(3);
@@ -229,8 +274,8 @@ describe('Settings read for a change that was not saved', () => {
 
   it('should be missing when the daemon stays away or never answers', async () => {
     for (const getLocalNetworkAccess of [lost, () => new Promise<never>(() => {})]) {
-      create({ getLocalNetworkAccess });
-      const newest = read();
+      await connect(create({ getLocalNetworkAccess }).privateNetworks);
+      const newest = read(1);
       await vi.advanceTimersByTimeAsync(daemonReturnTimeout);
       expect(await newest).toEqual({ reconnected: false });
     }

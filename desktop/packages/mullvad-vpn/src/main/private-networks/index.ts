@@ -11,6 +11,7 @@ import {
   PingProbe,
   PrivateNetworkState,
   PrivateNetworkSupport,
+  SentOver,
   Support,
   ToolError,
   ToolRouteResult,
@@ -32,6 +33,7 @@ export default class PrivateNetworks {
   private stateValue: PrivateNetworkState = { support: unknownSupport };
   private connection = 0;
   private learned: Partial<PrivateNetworkSupport> = {};
+  private isReady = false;
   private waitingForDaemon = new Set<() => void>();
 
   public constructor(
@@ -47,9 +49,13 @@ export default class PrivateNetworks {
 
   public registerIpcListeners() {
     const { privateNetworks, tools } = IpcMainEventChannel;
-    privateNetworks.handleSetPolicy((policy) => this.rpc.setLocalNetworkAccess(policy));
-    privateNetworks.handleDeleteTunnel((snapshot) => this.rpc.deleteTunnel(snapshot));
-    privateNetworks.handleReadPolicy(() => this.readPolicy());
+    privateNetworks.handleSetPolicy((policy) =>
+      this.sentOver(() => this.rpc.setLocalNetworkAccess(policy)),
+    );
+    privateNetworks.handleDeleteTunnel((snapshot) =>
+      this.sentOver(() => this.rpc.deleteTunnel(snapshot)),
+    );
+    privateNetworks.handleReadPolicy((change) => this.readPolicy(change));
     privateNetworks.handlePreviewImport((source) => this.previewImport(source));
     privateNetworks.handleConfirmImport((confirmation) => this.confirmImport(confirmation));
     privateNetworks.handleCancelImport((draftId) => this.rpc.cancelImport(draftId));
@@ -81,7 +87,8 @@ export default class PrivateNetworks {
 
   /** Call once the renderer knows that the daemon is there and has its settings. */
   public onDaemonReady = () => {
-    this.waitingForDaemon.forEach((readAgain) => readAgain());
+    this.isReady = true;
+    this.waitingForDaemon.forEach((read) => read());
   };
 
   public onDaemonDisconnected = () => {
@@ -106,6 +113,7 @@ export default class PrivateNetworks {
 
   private reset(): number {
     this.connection += 1;
+    this.isReady = false;
     this.learned = {};
     this.stateValue = { support: unknownSupport };
     this.notify(this.stateValue);
@@ -117,24 +125,33 @@ export default class PrivateNetworks {
     this.notify(this.stateValue);
   }
 
-  /** Asks the daemon for its settings, and once more whenever it comes back. */
-  private readPolicy(): Promise<NewestPolicy> {
+  private async sentOver<R>(send: () => Promise<R>): Promise<R & SentOver> {
+    const connection = this.connection;
+    return { ...(await send()), connection };
+  }
+
+  /**
+   * Asks the daemon for its settings, and again whenever it comes back. The answer waits until the
+   * renderer knows that the daemon is there, because a page may close as soon as it has the answer.
+   */
+  private readPolicy({ connection }: SentOver): Promise<NewestPolicy> {
     return new Promise((resolve) => {
       const finish = (newest: NewestPolicy) => {
         clearTimeout(timeout);
-        this.waitingForDaemon.delete(readAgain);
+        this.waitingForDaemon.delete(read);
         resolve(newest);
       };
-      const read = async (reconnected: boolean) => {
-        const policy = await this.rpc.getLocalNetworkAccess().catch(() => undefined);
-        if (policy !== undefined) {
-          finish({ policy, reconnected });
+      const read = async () => {
+        const policy = this.isReady
+          ? await this.rpc.getLocalNetworkAccess().catch(() => undefined)
+          : undefined;
+        if (policy !== undefined && this.isReady) {
+          finish({ policy, reconnected: connection !== this.connection });
         }
       };
-      const readAgain = () => void read(true);
       const timeout = setTimeout(() => finish({ reconnected: false }), daemonReturnTimeout);
-      this.waitingForDaemon.add(readAgain);
-      void read(false);
+      this.waitingForDaemon.add(read);
+      void read();
     });
   }
 

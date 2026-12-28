@@ -7,6 +7,7 @@ import { ConditionsDraft, conditionsProblem } from './conditions';
 import {
   defaultSplitDns,
   hasSplitDnsSettings,
+  isSameTunnel,
   policyProblem,
   sameRule,
   TunnelChange,
@@ -64,17 +65,17 @@ export function prepareSwitch(
     : { type: 'problem', problem: 'invalid-rule' };
 }
 
-/** `tunnelId` is the tunnel that the switch was shown for. */
+/** `shown` is the tunnel that the switch belonged to. */
 export function prepareTunnelSwitch(
   policy: LocalNetworkAccess,
-  tunnelId: string,
+  shown: WireGuardTunnel,
   tunnelChange: TunnelChange,
 ): PreparedChange {
-  if (tunnelOf(policy)?.id === tunnelId) {
+  if (isSameTunnel(tunnelOf(policy), shown)) {
     return prepareSwitch(policy, (policy) => withTunnel(policy, tunnelChange) ?? policy);
   }
-  // Without any tunnel WireGuard is as good as turned off.
-  return policy.tunnels.length === 0 && tunnelChange.enabled === false
+  // Another tunnel is left alone. WireGuard is as good as turned off if that one is off too.
+  return tunnelChange.enabled === false && policy.tunnels.every(({ enabled }) => !enabled)
     ? { type: 'unchanged' }
     : { type: 'problem', problem: 'save-failed' };
 }
@@ -90,17 +91,17 @@ export function prepareSplitDnsSwitch(
 }
 
 /**
- * The user confirmed to delete this tunnel, whatever has been changed in it since. Another one in
- * its place is a `conflict`.
+ * The user confirmed to delete this tunnel, whatever has been switched or edited in it since.
+ * Another one in its place is a `conflict`, also after an import that kept the ID.
  */
 export function prepareTunnelDeletion(
   policy: LocalNetworkAccess,
-  tunnelId: string,
+  confirmed: WireGuardTunnel,
 ): PreparedChange<'conflict'> {
   if (policy.tunnels.length === 0) {
     return { type: 'unchanged' };
   }
-  return tunnelOf(policy)?.id === tunnelId
+  return isSameTunnel(tunnelOf(policy), confirmed)
     ? { type: 'change', policy }
     : { type: 'problem', problem: 'conflict' };
 }
@@ -116,9 +117,11 @@ export function prepareRanges(
   const tunnel = tunnelOf(policy);
   if (tunnel === undefined) {
     return { type: 'problem', problem: 'save-failed' };
+  } else if (!isSameTunnel(tunnel, shown)) {
+    return conflict;
   } else if (sameRanges(routedPrefixes, tunnel.routedPrefixes)) {
     return { type: 'unchanged' };
-  } else if (tunnel.id !== shown.id || !sameRanges(tunnel.routedPrefixes, shown.routedPrefixes)) {
+  } else if (!sameRanges(tunnel.routedPrefixes, shown.routedPrefixes)) {
     return conflict;
   } else if (problem) {
     return { type: 'problem', problem };
@@ -139,12 +142,11 @@ export function prepareConditions(
     return { type: 'problem', problem };
   } else if (tunnel === undefined) {
     return { type: 'problem', problem: 'save-failed' };
+  } else if (!isSameTunnel(tunnel, shownTunnel)) {
+    return conflict;
   } else if (sameValue(tunnel.conditions, draft.conditions)) {
     return { type: 'unchanged' };
-  } else if (
-    tunnel.id !== shownTunnel?.id ||
-    !sameValue(tunnel.conditions, shownTunnel.conditions)
-  ) {
+  } else if (!sameValue(tunnel.conditions, shownTunnel?.conditions)) {
     return conflict;
   }
   return change(withTunnel(policy, { conditions: draft.conditions }) ?? policy);
@@ -237,8 +239,14 @@ export function prepareSplitDns(
   if (candidate === undefined) {
     return conflict;
   }
+  // Settings that are saved while turned off have to be complete as well.
+  const problem = splitDnsProblem(
+    { ...state.draft, enabled: true },
+    candidate.rules,
+    tunnelOf(candidate),
+  );
   const changed = withSplitDns(candidate, state.draft);
-  if (sameValue(changed, policy)) {
+  if (!problem && sameValue(changed, policy)) {
     return { type: 'unchanged' };
   }
   const stored = splitDnsDraftFrom(policy.splitDns);
@@ -246,12 +254,6 @@ export function prepareSplitDns(
   if (!sameSplitDnsDraft(stored, expected)) {
     return conflict;
   }
-  // Settings that are saved while turned off have to be complete as well.
-  const problem = splitDnsProblem(
-    { ...state.draft, enabled: true },
-    candidate.rules,
-    tunnelOf(candidate),
-  );
   return problem || !changed
     ? { type: 'problem', problem: problem ?? 'split-dns-incomplete' }
     : { type: 'change', policy: changed };

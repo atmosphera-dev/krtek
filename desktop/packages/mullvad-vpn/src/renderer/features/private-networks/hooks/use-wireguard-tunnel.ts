@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-import { DeleteTunnelError } from '../../../../shared/private-networks/types';
+import { DeleteTunnelError, WireGuardTunnel } from '../../../../shared/private-networks/types';
 import { useAppContext } from '../../../context';
 import { useSelector } from '../../../redux/store';
 import { makeChange } from '../utils/make-change';
@@ -38,18 +38,17 @@ export function useWireGuardTunnel() {
   const now = useNow(status?.state.type === 'connected');
 
   const tunnel = policy && tunnelOf(policy);
-  const tunnelId = tunnel?.id;
   const busy = saving || deleting;
   const canChange = condition === 'ready' && tunnel !== undefined && !busy;
 
   const change = useCallback(
     async (tunnelChange: TunnelChange) => {
       setDeleteError(undefined);
-      return policy && tunnelId !== undefined
-        ? save(policy, (policy) => prepareTunnelSwitch(policy, tunnelId, tunnelChange))
+      return policy && tunnel
+        ? save(policy, (policy) => prepareTunnelSwitch(policy, tunnel, tunnelChange))
         : false;
     },
-    [policy, tunnelId, save],
+    [policy, tunnel, save],
   );
   const setEnabled = useCallback((enabled: boolean) => change({ enabled }), [change]);
   const setRouteThroughMullvad = useCallback(
@@ -62,7 +61,7 @@ export function useWireGuardTunnel() {
    * daemon deletes keys that are left behind when it starts again.
    */
   const deleteTunnel = useCallback(
-    async (confirmedId: string): Promise<boolean> => {
+    async (confirmed: WireGuardTunnel): Promise<boolean> => {
       if (!policy) {
         return false;
       }
@@ -72,9 +71,9 @@ export function useWireGuardTunnel() {
       try {
         const outcome = await makeChange(
           policy,
-          (policy) => prepareTunnelDeletion(policy, confirmedId),
+          (policy) => prepareTunnelDeletion(policy, confirmed),
           ({ snapshot }) => privateNetworks.deleteTunnel(snapshot),
-          () => privateNetworks.readPolicy(),
+          (change) => privateNetworks.readPolicy(change),
         );
         if (outcome.type !== 'success') {
           setDeleteError(outcome.type === 'problem' ? outcome.problem : outcome.error);
@@ -108,6 +107,8 @@ export function useWireGuardTunnel() {
     /** Whether `setEnabled` can do something. */
     canSwitch: canChange && canSwitchTunnel(tunnel, status?.state),
     busy,
+    /** There is another tunnel now, so the question about deleting has to be asked again. */
+    mustAskAgain: deleteError === 'conflict',
     errorText: deleteError ? deleteTunnelErrorText(deleteError) : problem && problemText(problem),
     /** `unsupported` is normal for now: dim the button and show `unsupportedText`. */
     importSupport: support.importTunnel,

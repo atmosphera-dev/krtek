@@ -113,6 +113,11 @@ export function tunnelOf(policy: LocalNetworkAccess): WireGuardTunnel | undefine
   return policy.tunnels.length === 1 ? policy.tunnels[0] : undefined;
 }
 
+/** Not when it was imported again: that can be another server, and has other keys. */
+export function isSameTunnel(a?: WireGuardTunnel, b?: WireGuardTunnel): boolean {
+  return a !== undefined && a.id === b?.id && a.importId === b.importId;
+}
+
 export type TunnelChange = Partial<
   Pick<WireGuardTunnel, 'enabled' | 'routeThroughMullvad' | 'routedPrefixes' | 'conditions'>
 >;

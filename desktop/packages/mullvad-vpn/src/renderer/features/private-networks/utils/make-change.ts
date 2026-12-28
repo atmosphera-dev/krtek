@@ -4,6 +4,7 @@ import {
   NewestPolicy,
   PolicyChangeError,
   Result,
+  SentOver,
 } from '../../../../shared/private-networks/types';
 import { PreparedChange } from './prepared-change';
 
@@ -30,8 +31,8 @@ const maxRepeats = 3;
 export async function makeChange<P, E extends SaveError>(
   shown: LocalNetworkAccess,
   prepare: (policy: LocalNetworkAccess) => PreparedChange<P>,
-  save: (policy: LocalNetworkAccess) => Promise<Result<void, E>>,
-  readPolicy: () => Promise<NewestPolicy>,
+  save: (policy: LocalNetworkAccess) => Promise<Result<void, E> & SentOver>,
+  readPolicy: (change: SentOver) => Promise<NewestPolicy>,
 ): Promise<ChangeOutcome<P, E>> {
   let policy = shown;
   let conflicts = 0;
@@ -52,7 +53,7 @@ export async function makeChange<P, E extends SaveError>(
       return { type: 'error', error: result.error as Exclude<E, 'conflict'>, away: false };
     }
 
-    const newest = await readPolicy();
+    const newest = await readPolicy({ connection: result.connection });
     if (newest.policy === undefined || newest.policy === 'unreadable') {
       return { type: 'error', error: 'failed', away: newest.policy === undefined };
     }
@@ -66,10 +67,8 @@ export async function makeChange<P, E extends SaveError>(
       canRepeat = newest.reconnected && !wasLost;
       wasLost = true;
     }
-    if (!canRepeat) {
-      return prepare(policy).type === 'unchanged'
-        ? { type: 'success' }
-        : { type: 'error', error: 'failed', away: false };
+    if (!canRepeat && prepare(policy).type === 'change') {
+      return { type: 'error', error: 'failed', away: false };
     }
   }
 }

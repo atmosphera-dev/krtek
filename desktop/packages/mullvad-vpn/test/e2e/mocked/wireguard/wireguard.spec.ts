@@ -35,6 +35,7 @@ const onCable: CurrentNetwork = { transport: 'ethernet', addresses: ['192.168.1.
 
 const tunnel: WireGuardTunnel = {
   id: '00000000-0000-0000-0000-000000000001',
+  importId: 'first-import',
   enabled: true,
   routeThroughMullvad: false,
   routedPrefixes: ['192.168.0.0/16'],
@@ -540,6 +541,27 @@ test.describe('WireGuard', () => {
       await savePolicy({ tunnels: [{ ...tunnel, enabled: false, routedPrefixes: [] }] });
       // The first answer is about settings that the page has not seen yet.
       await dialog().getByRole('button', { name: 'Delete' }).click();
+      await expect(heading('Add WireGuard tunnel')).toBeVisible();
+    });
+
+    test('Should ask again when the tunnel was imported again while asking', async () => {
+      await openDetails();
+      await button('Delete').click();
+      await savePolicy({
+        tunnels: [{ ...tunnel, importId: 'second-import', endpointHost: 'other.example.net' }],
+      });
+      const remove = dialog().getByRole('button', { name: 'Delete' });
+      await remove.click();
+      await expect(dialog().getByRole('alert')).toContainText(
+        'The WireGuard tunnel or local settings changed.',
+      );
+      // This only asks the question about the tunnel that is there now.
+      await remove.click();
+      await expect(dialog().getByRole('alert')).toHaveCount(0);
+      await expect(dialog()).toContainText('This removes the WireGuard tunnel configuration');
+      const { settings } = await readState();
+      expect((settings.localNetworkAccess as LocalNetworkAccess).tunnels).toHaveLength(1);
+      await remove.click();
       await expect(heading('Add WireGuard tunnel')).toBeVisible();
     });
 

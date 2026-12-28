@@ -7,6 +7,7 @@ type RendererWindow = { ipc: typeof IpcRendererEventChannel };
 
 export const tunnel: WireGuardTunnel = {
   id: '00000000-0000-0000-0000-00000000000a',
+  importId: 'first-import',
   enabled: false,
   routeThroughMullvad: false,
   routedPrefixes: ['192.168.0.0/16'],
