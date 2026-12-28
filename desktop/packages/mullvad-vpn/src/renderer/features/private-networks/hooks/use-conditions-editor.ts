@@ -38,7 +38,12 @@ export function useConditionsEditor(opened: LocalNetworkAccess) {
   const { policy } = useLocalNetworkAccess();
   const status = useSelector((state) => state.privateNetworks.wireGuardStatus);
   const observesNetworks = useObservesNetworks();
-  const { saving, problem, save: savePolicy, clearProblem } = usePolicyChange();
+  const {
+    saving,
+    problem,
+    save: savePolicy,
+    clearProblem,
+  } = usePolicyChange({ keepsEntries: true });
   const [shown, setShown] = useState(opened);
   const shownConditions = tunnelOf(shown)?.conditions ?? noConditions;
   const [draft, setDraft] = useState(() => conditionsDraft(shownConditions));

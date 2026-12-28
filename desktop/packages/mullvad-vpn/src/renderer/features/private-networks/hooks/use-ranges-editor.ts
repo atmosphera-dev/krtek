@@ -13,7 +13,12 @@ import { usePolicyChange } from './use-policy-change';
 /** "Edit routed ranges". Later changes to `tunnel` don't touch what the user is editing. */
 export function useRangesEditor(tunnel: WireGuardTunnel) {
   const { policy } = useLocalNetworkAccess();
-  const { saving, problem, save: savePolicy, clearProblem } = usePolicyChange();
+  const {
+    saving,
+    problem,
+    save: savePolicy,
+    clearProblem,
+  } = usePolicyChange({ keepsEntries: true });
   const [shown, setShown] = useState(tunnel);
   const [ranges, setRows] = useState(() => tunnel.routedPrefixes.map(createRow));
 

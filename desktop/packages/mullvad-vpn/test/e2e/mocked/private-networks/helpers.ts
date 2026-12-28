@@ -6,6 +6,7 @@ import {
   LocalNetworkAccess,
   LocalNetworkStatus,
   LocalRule,
+  NewestPolicy,
   PrivateNetworkState,
   WireGuardTunnel,
 } from '../../../../src/shared/private-networks/types';
@@ -117,18 +118,32 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     );
 
   /** The daemon gets the change and does not answer before `finishSaving`. */
-  const holdSaving = () =>
+  const holdSaving = () => holdCall(util.ipc.privateNetworks.setPolicy.eventKey);
+  const holdCall = (event: string) =>
     app.evaluate(({ ipcMain }, event) => {
       ipcMain.removeHandler(event);
       ipcMain.handle(
         event,
         () =>
           new Promise((resolve) => {
-            const answer = { type: 'success', value: { type: 'success' } };
-            Object.assign(globalThis, { finishSaving: () => resolve(answer) });
+            const finish = (value: unknown = { type: 'success' }) =>
+              resolve({ type: 'success', value });
+            Object.assign(globalThis, { finishSaving: finish });
           }),
       );
-    }, util.ipc.privateNetworks.setPolicy.eventKey);
+    }, event);
+
+  /** The daemon goes away with the next save, and the app waits for it until `endAbsence`. */
+  const loseDaemonDuringSave = async () => {
+    await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
+    await holdCall(util.ipc.privateNetworks.readPolicy.eventKey);
+  };
+  const endAbsence = (newest: NewestPolicy) =>
+    app.evaluate(
+      (_electron, newest) =>
+        (globalThis as unknown as { finishSaving: (value: unknown) => void }).finishSaving(newest),
+      newest,
+    );
   const finishSaving = () =>
     app.evaluate(() => (globalThis as unknown as { finishSaving: () => void }).finishSaving());
 
@@ -160,6 +175,8 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     open,
     holdSaving,
     finishSaving,
+    loseDaemonDuringSave,
+    endAbsence,
     setWindowSize,
     findCutOff,
   };

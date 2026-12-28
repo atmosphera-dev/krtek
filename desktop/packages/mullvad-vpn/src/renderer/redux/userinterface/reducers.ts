@@ -10,6 +10,8 @@ export interface IUserInterfaceReduxState {
   windowFocused: boolean;
   macOsScrollbarVisibility?: MacOsScrollbarVisibility;
   connectedToDaemon: boolean;
+  /** How many changes need the page to stay open while the daemon is away. */
+  keptPages: number;
   daemonStatus?: DaemonStatus;
   daemonAllowed?: boolean;
   serviceTurnedOff: boolean;
@@ -25,6 +27,7 @@ const initialState: IUserInterfaceReduxState = {
   windowFocused: false,
   macOsScrollbarVisibility: undefined,
   connectedToDaemon: false,
+  keptPages: 0,
   daemonAllowed: undefined,
   serviceTurnedOff: false,
   changelog: [],
@@ -55,6 +58,12 @@ export default function (
 
     case 'SET_CONNECTED_TO_DAEMON':
       return { ...state, connectedToDaemon: action.connectedToDaemon };
+
+    case 'KEEP_PAGE':
+      return { ...state, keptPages: state.keptPages + 1 };
+
+    case 'RELEASE_PAGE':
+      return { ...state, keptPages: state.keptPages - 1 };
 
     case 'SET_DAEMON_STATUS':
       return {

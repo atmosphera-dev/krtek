@@ -376,6 +376,42 @@ test.describe('Local network sharing', () => {
     ]);
   });
 
+  test('Should save a rule when the service is back', async () => {
+    await openList();
+    await rules().first().getByRole('button', { name: 'Edit' }).click();
+    await field('Name').fill('Den');
+    await helpers.loseDaemonDuringSave();
+    await button('Save rule').click();
+    await util.ipc.daemon.disconnected.notify();
+    await expect(page.locator('main')).toHaveAttribute('inert');
+    await expect(field('Name')).toHaveValue('Den');
+
+    // Saved before the service went away.
+    const policy = await helpers.readPolicy();
+    const saved = { ...policy, rules: [{ ...homeRule, name: 'Den' }, workshopRule, labRule] };
+    await util.ipc.daemon.connected.notify();
+    await helpers.endAbsence({ policy: saved, reconnected: true });
+    await util.expectRoute(RoutePath.localNetworkSharing);
+    await expect(rules()).toHaveCount(3);
+  });
+
+  test('Should keep what was typed when the service stays away', async () => {
+    await openList();
+    await rules().first().getByRole('button', { name: 'Edit' }).click();
+    await field('Name').fill('Den');
+    await helpers.loseDaemonDuringSave();
+    await button('Save rule').click();
+    await util.ipc.daemon.disconnected.notify();
+    await helpers.endAbsence({ reconnected: false });
+    await expect(page.getByRole('alert')).toHaveText('Could not save the rules. Try again.');
+    await expect(field('Name')).toHaveValue('Den');
+
+    // Without the page nothing keeps the app from the launch screen.
+    await button('Cancel').click();
+    await button('Discard').click();
+    await util.expectRoute(RoutePath.launch);
+  });
+
   test('Should not take changes or leave while it is saving', async () => {
     await helpers.open(NEW_RULE);
     await field('Name').fill('Home');

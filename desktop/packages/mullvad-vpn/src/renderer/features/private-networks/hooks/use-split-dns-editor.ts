@@ -24,7 +24,12 @@ export function useSplitDnsEditor(
 ) {
   const { policy: current } = useLocalNetworkAccess();
   const policy = current ?? opened;
-  const { saving, problem, save: savePolicy, clearProblem } = usePolicyChange();
+  const {
+    saving,
+    problem,
+    save: savePolicy,
+    clearProblem,
+  } = usePolicyChange({ keepsEntries: true });
   const [state, setState] = useState(() => {
     const state = openSplitDnsEditor(opened, options);
     return options?.draft ? { ...state, draft: options.draft } : state;
