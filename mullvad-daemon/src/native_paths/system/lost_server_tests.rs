@@ -41,7 +41,11 @@ struct Server {
 
 impl Server {
     fn start(key: &PrivateKey, client: &PrivateKey) -> Self {
-        let namespace = format!("krtek-lost-{}", uuid::Uuid::new_v4().simple());
+        // First, so that it also cleans up after a setup that fails.
+        let server = Self {
+            namespace: format!("krtek-lost-{}", uuid::Uuid::new_v4().simple()),
+        };
+        let namespace = &server.namespace;
         let (key, client) = (key.to_base64(), client.public_key().to_base64());
         must(&format!(
             "ip netns add {namespace}
@@ -58,7 +62,6 @@ impl Server {
                  add chain inet door in {{ type filter hook input priority 0; }}
                  add chain inet door out {{ type filter hook output priority 0; }}'"
         ));
-        let server = Self { namespace };
         server.set_away(false);
         server
     }
