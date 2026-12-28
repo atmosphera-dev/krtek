@@ -233,10 +233,16 @@ impl Worker {
         let firewall = self.firewall.restrict(plan);
         let routes = self.routing.restrict(plan).await;
         let rules = self.put_rules_first().await;
+        // Opens nothing. While the table is refused, the network still needs it for the internet.
+        let marks = reverse_path::respect_marks().map_err(Error::Setting);
+        if let Err(error) = &marks {
+            // The status only has room for the first error, and a block counts more.
+            log::warn!("This network may lose the internet: {}", describe(error));
+        }
         firewall?;
         routes?;
         rules?;
-        reverse_path::respect_marks().map_err(Error::Setting)?;
+        marks?;
         self.firewall.permit(plan)?;
         self.route(plan, Reason::NewPlan).await
     }

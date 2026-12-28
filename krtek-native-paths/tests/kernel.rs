@@ -991,6 +991,47 @@ fn routes_do_not_stop_a_socket_that_is_bound_to_an_interface() {
     });
 }
 
+/// The kernel's setting for packets that arrive can't be written. That stops no block, opens nothing,
+/// and is said.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_setting_that_can_not_be_written_is_reported_and_the_ranges_are_blocked() {
+    const SETTING: &str = "/proc/sys/net/ipv4/conf/all/src_valid_mark";
+    nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNS).unwrap();
+    in_namespace(async || {
+        sh(&format!(
+            "mount --make-rprivate /; echo 0 > {SETTING}
+             mount --bind {SETTING} {SETTING}; mount -o remount,bind,ro {SETTING}"
+        ));
+        let (paths, opened) = native_paths();
+        create_tunnel();
+        assert!(matches!(paths.apply(plan(1)).await, Err(Error::Setting(_))));
+        let status = paths.status().borrow().clone();
+        assert!(
+            matches!(
+                &status,
+                Status::NotApplied { reason: Some(reason), ranges_held: true, .. }
+                    if reason.contains("network setting")
+            ),
+            "{status:?}"
+        );
+        assert!(sh(&format!("nft list {TABLE}")).contains("192.168.50.0/24"));
+        assert!(is_unreachable("192.168.50.20") && is_unreachable("fd50:0:50::20"));
+        assert!(own_rules_are_first("-4") && own_rules_are_first("-6"));
+        assert!(!permits_tunnel());
+        let closed = |openings: &Openings| *openings == Openings::default();
+        assert!(opened.lock().unwrap().iter().all(closed));
+
+        sh(&format!("umount {SETTING}"));
+        wait_for("another try", || {
+            *paths.status().borrow() == applied(1, true)
+        })
+        .await;
+        assert_eq!(sh(&format!("cat {SETTING}")), "1");
+        assert!(permits_tunnel());
+    });
+}
+
 /// The routes can't be set, and there is a tunnel from an earlier plan.
 #[test]
 #[ignore = "needs root in a disposable machine"]
