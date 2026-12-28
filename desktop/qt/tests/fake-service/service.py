@@ -3,12 +3,12 @@
 import asyncio
 import ipaddress
 import re
-import time
 import uuid
 from pathlib import Path
 
 import grpc
 
+import clock
 import relays
 import scenes
 import wireguard
@@ -577,7 +577,7 @@ class Service:
                 return {"paused_by_condition": {"no_match": {}}}
         if tunnel.route_through_mullvad and not self.tunnel.HasField("connected"):
             return {"error": "WAITING_FOR_MULLVAD"}
-        return {"last_handshake_unix_seconds": int(time.time())}
+        return {"last_handshake_unix_seconds": int(clock.now().timestamp())}
 
     def GetHomeTunnelStatus(self, _request):
         return new("HomeTunnelStatus", {"revision": self.revision, "network": self._network(),

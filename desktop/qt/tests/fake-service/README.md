@@ -13,6 +13,8 @@ starts, so there is no generated code.
 ./self-test
 ```
 
+With `--now 2026-12-28T12:00:00Z` its clock stands still, so that pictures can be compared.
+
 The socket does not belong to root, so an app needs `--ignore-socket-uid-check`. The app looks for
 `/var/run/krtek`.
 

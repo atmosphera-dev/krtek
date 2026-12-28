@@ -12,6 +12,7 @@ import sys
 
 import grpc
 
+import clock
 import scenes
 from messages import calls, message_class, new, to_json, update
 from service import Refusal, Service, new_queue
@@ -198,10 +199,13 @@ async def main():
     parser.add_argument("socket", help="where to listen. Tests are heard at <socket>.control")
     parser.add_argument("--scene", default="logged-in", choices=scenes.names())
     parser.add_argument("--version", help="what to report as the version of the service")
+    parser.add_argument("--now", type=clock.parse,
+                        help="the time at which its clock stands still: 2026-12-28T12:00:00Z")
     parser.add_argument("--with-parent", action="store_true",
                         help="end when standard input is closed")
     arguments = parser.parse_args()
 
+    clock.stop_at(arguments.now)
     service = Service(arguments.version)
     service.show(arguments.scene)
     front = Front(service)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Checks what the tests of the app rely on, without a client: scenes, answers, compare and set."""
+import clock
 import scenes
 import service
 from messages import calls, message_class, new
@@ -76,8 +77,19 @@ def check_import():
     check(len(fake.policy.home_tunnels) == 1, "the tunnel is not saved")
 
 
+def check_clock():
+    clock.stop_at(clock.parse("2026-12-28T12:00:00Z"))
+    fake = Service()
+    fake.show("tunnel-connected")
+    check(fake.expiry == "2027-01-27T12:00:00Z", f"30 days from then is {fake.expiry}")
+    check(fake.GetHomeTunnelStatus(None).last_handshake_unix_seconds == 1798459200,
+          "the handshake is not at the time of the clock")
+    clock.stop_at(None)
+
+
 if __name__ == "__main__":
     check_scenes()
     check_answers()
     check_policy()
     check_import()
+    check_clock()

@@ -7,6 +7,7 @@ below it is what `control <socket> scenes` prints.
 """
 import datetime
 
+import clock
 from messages import new, update
 
 ACCOUNT = "1234123412341234"
@@ -34,7 +35,7 @@ def apply(name, service):
 
 
 def in_days(days):
-    moment = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=days)
+    moment = clock.now() + datetime.timedelta(days=days)
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
