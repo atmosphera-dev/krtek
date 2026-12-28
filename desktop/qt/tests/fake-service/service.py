@@ -83,6 +83,10 @@ class Service:
         self.is_performing_post_upgrade = False
         self.unknown_calls = set()
         self.wifi, self.unprotected = None, False
+        # What the tunnel does, if it isn't what follows from the settings.
+        self.tunnel_phase = None
+        # Why rules aren't used, by their id, if that isn't what follows either.
+        self.reasons = {}
         self.working_proxies = True
         self.draft = None
         self.current_method = self.settings.api_access_methods.direct
@@ -567,6 +571,8 @@ class Service:
         tunnel = self.policy.home_tunnels[0] if self.policy.home_tunnels else None
         if tunnel is None or not tunnel.enabled:
             return {"inactive": {}}
+        if self.tunnel_phase is not None:
+            return self.tunnel_phase
         conditions = tunnel.conditions
         if conditions.enabled:
             own = self.wifi.hex() if self.wifi is not None else None
@@ -585,7 +591,9 @@ class Service:
 
     def _rule_status(self, rule):
         reason = None
-        if not self.policy.enabled:
+        if rule.id in self.reasons:
+            reason = self.reasons[rule.id]
+        elif not self.policy.enabled:
             reason = "POLICY_OFF"
         elif not rule.enabled:
             reason = "RULE_OFF"
