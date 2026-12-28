@@ -77,14 +77,14 @@ pub const DIRECT_CARRIER_MARK: u32 = 0x6b76;
 /// One bit, which that table adds to the mark of the packets it permits. All others are blocked.
 pub const LOCAL_MARK_BIT: u32 = 0x1000_0000;
 
-/// Mullvad's routing table, where the outer packets go when they travel through Mullvad.
+/// The routing table of Krtek's tunnel to Mullvad, where the outer packets go when they travel through Mullvad.
 /// Equal to `mullvad_types::TUNNEL_TABLE_ID`; a test keeps it so.
-pub const MULLVAD_ROUTING_TABLE: u32 = 0x6d6f_6c65;
+pub const MULLVAD_ROUTING_TABLE: u32 = 0x306b;
 
-/// Mullvad puts these on the packets and on the connections of the apps that are excluded from it.
+/// Mullvad's code puts these on the packets and on the connections of the apps that are excluded from it.
 /// Equal to `mullvad_types::TUNNEL_FWMARK` and `talpid_core::split_tunnel::MARK`; a test keeps them
 /// so.
-pub const EXCLUDED_MARK: u32 = 0x6d6f_6c65;
+pub const EXCLUDED_MARK: u32 = 0x306b;
 pub const EXCLUDED_CONNECTION_MARK: u32 = 0xf41;
 
 /// Mullvad's numbers only exist on Linux, like the ones here.
@@ -101,6 +101,12 @@ mod tests {
         DNS_REDIRECTED_MARK,
         DIRECT_CARRIER_MARK,
     ];
+
+    /// What the Mullvad VPN app uses, which runs beside Krtek. The numbers in Mullvad's code were
+    /// changed, and could come back with a merge from upstream.
+    mod mullvad_vpn {
+        pub const TABLE_AND_MARK: u32 = 0x6d6f_6c65;
+    }
 
     const INTERFACES: [&str; 2] = [TUNNEL_INTERFACE, DNS_INTERFACE];
 
@@ -137,15 +143,26 @@ mod tests {
     }
 
     #[test]
+    fn no_number_is_one_of_the_mullvad_vpn_app() {
+        let in_mullvads_code = [mullvad_types::TUNNEL_TABLE_ID, mullvad_types::TUNNEL_FWMARK];
+        let own = MARKS.into_iter().chain([ROUTING_TABLE]);
+        for number in own.chain(in_mullvads_code) {
+            assert_ne!(number, mullvad_vpn::TABLE_AND_MARK);
+        }
+    }
+
+    #[test]
     fn routing_table_is_free() {
         // unspec, compat, default, main, local
         const SYSTEM: [u32; 5] = [0, 252, 253, 254, 255];
         const TAILSCALE: u32 = 52;
         // wg-quick takes the first free number from here on, for its table and its mark.
         const WG_QUICK: u32 = 51820;
-        assert!(!SYSTEM.contains(&ROUTING_TABLE));
-        assert_ne!(ROUTING_TABLE, TAILSCALE);
-        const { assert!(ROUTING_TABLE < WG_QUICK) };
+        for table in [ROUTING_TABLE, DNS_ROUTING_TABLE, MULLVAD_ROUTING_TABLE] {
+            assert!(!SYSTEM.contains(&table));
+            assert_ne!(table, TAILSCALE);
+            assert!(table < WG_QUICK);
+        }
     }
 
     #[test]
@@ -155,7 +172,7 @@ mod tests {
         const TAILSCALE_MASK: u32 = 0xff_0000;
         // Docker's swarm ingress counts up from here, one per published service.
         const DOCKER_SWARM: u32 = 0x100;
-        for mark in MARKS {
+        for mark in MARKS.into_iter().chain([EXCLUDED_MARK]) {
             assert!(mark < WG_QUICK);
             assert_eq!(mark & TAILSCALE_MASK, 0);
             assert!(mark > DOCKER_SWARM + 10_000);
@@ -168,7 +185,13 @@ mod tests {
         // Of packets that it masquerades or drops.
         const KUBERNETES: u32 = 0xc000;
         assert_eq!(LOCAL_MARK_BIT.count_ones(), 1);
-        let others = [mullvad_types::TUNNEL_FWMARK, TAILSCALE_MASK, KUBERNETES];
+        assert_eq!(EXCLUDED_MARK & KUBERNETES, 0);
+        let others = [
+            EXCLUDED_MARK,
+            mullvad_vpn::TABLE_AND_MARK,
+            TAILSCALE_MASK,
+            KUBERNETES,
+        ];
         for mark in MARKS.into_iter().chain(others) {
             assert_eq!(mark & LOCAL_MARK_BIT, 0, "{mark:x}");
         }

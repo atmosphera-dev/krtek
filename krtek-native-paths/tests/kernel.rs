@@ -50,7 +50,7 @@ fn system() -> String {
 fn mullvad_connects() {
     for family in ["-4", "-6"] {
         sh(&format!(
-            "ip {family} rule add not fwmark 0x6d6f6c65 table 0x6d6f6c65"
+            "ip {family} rule add not fwmark 0x306b table 0x306b"
         ));
         sh(&format!(
             "ip {family} rule add table main suppress_prefixlength 0"
@@ -215,7 +215,7 @@ fn own_rules_are_first(family: &str) -> bool {
     let rules = sh(&format!("ip {family} rule"));
     let own = [
         "fwmark 0x6b76 lookup main",
-        "fwmark 0x6b73 lookup 1836018789",
+        "fwmark 0x6b73 lookup 12395",
         "fwmark 0x6b75 lookup main",
         "fwmark 0x6b78 lookup 27512",
         "from all lookup 27506",
@@ -322,7 +322,7 @@ fn rules_come_before_mullvads_again() {
         for family in ["-4", "-6"] {
             let rules = sh(&format!("ip {family} rule"));
             let without_default = rules.find("suppress_prefixlength 0").unwrap();
-            assert!(without_default < rules.find("not from all fwmark 0x6d6f6c65").unwrap());
+            assert!(without_default < rules.find("not from all fwmark 0x306b").unwrap());
         }
     });
 }
@@ -1077,7 +1077,7 @@ fn the_routing_hook_leaves_no_gap_when_mullvad_connects() {
         for pause in 0..30 {
             routes.create_routing_rules(true).await.unwrap();
             assert!(are_first(), "{}", system());
-            assert!(sh("ip rule").contains("not from all fwmark 0x6d6f6c65"));
+            assert!(sh("ip rule").contains("not from all fwmark 0x306b"));
             tokio::time::sleep(Duration::from_millis(35 + pause)).await;
         }
         let status = paths.status();
@@ -1744,7 +1744,7 @@ fn a_router_with_a_public_address_can_say_what_is_too_big_for_a_local_range() {
         router.sh("ip route add 10.9.0.0/16 dev far");
         router.sh("ip route replace 192.168.50.0/24 dev lan src 192.0.2.80");
         sh("ip link add mullvad type dummy; ip link set mullvad up
-            ip route add default dev mullvad table 0x6d6f6c65
+            ip route add default dev mullvad table 0x306b
             sysctl -qw net.ipv4.conf.all.rp_filter=1 net.ipv4.conf.lan.rp_filter=1");
         mullvad_connects();
         let (paths, _) = native_paths();
