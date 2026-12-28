@@ -100,7 +100,7 @@ async fn status() -> Result<()> {
     let status = rpc.get_local_network_status().await?;
     let tunnel = rpc.get_home_tunnel_status().await?.state;
     let route = match policy.split_dns.home_resolver {
-        // Not every system can tell. No local rule is ever in use on the others.
+        // Not every system can tell.
         Some(server) if policy.split_dns.local_rule_id.is_some() => {
             let route = rpc.inspect_ping_route(server).await;
             route.ok().map(|route| route.kind())
@@ -122,15 +122,15 @@ enum LocalWay {
 }
 
 impl LocalWay {
-    /// `route` is the way that an app's packet to the server would take.
+    /// `route` is the way that an app's packet to the server would take. `None`: nobody can tell.
     fn of(policy: &LocalNetworkAccess, status: &LocalNetworkStatus, route: Option<Kind>) -> Self {
         let mut rules = status.rules.iter();
         let is_in_use = rules.any(|rule| {
             Some(rule.id) == policy.split_dns.local_rule_id && rule.state == RuleState::Forwarding
         });
         match (is_in_use, route) {
-            (true, Some(Kind::LocalWifiDirect)) => Self::Open,
-            (true, _) => Self::NotToServer,
+            (true, None | Some(Kind::LocalWifiDirect)) => Self::Open,
+            (true, Some(_)) => Self::NotToServer,
             (false, _) => Self::NotInUse,
         }
     }
@@ -170,7 +170,8 @@ fn describe(
     ) {
         (false, true) => no_tunnel.map(str::to_owned),
         (true, false) => local.problem().map(str::to_owned),
-        // One way is enough.
+        // While the rule is in use, there is no other way. Otherwise one of the two is enough.
+        (true, true) if local == LocalWay::NotToServer => local.problem().map(str::to_owned),
         (true, true) => {
             let problems = local.problem().zip(no_tunnel);
             problems.map(|(local, tunnel)| format!("{local} and {tunnel}"))
@@ -514,12 +515,16 @@ mod tests {
         let status = status(&policy, RuleState::Forwarding);
         let local = LocalWay::of(&policy, &status, Some(Kind::Blocked));
         assert_eq!(local, LocalWay::NotToServer);
-        let text = describe(&policy, &status, local, &HomeTunnelState::Connecting);
-        assert!(text.ends_with(
-            "The local rule does not lead to the server and WireGuard is not connected, so the \
-             domains are not found\n"
-        ));
-        let through_tunnel = describe(&policy, &status, local, &connected);
-        assert!(!through_tunnel.contains("not found"));
+        for way in [Way::Local, Way::Automatic] {
+            set_way(&mut policy, way, Some("Home")).unwrap();
+            for tunnel in [&HomeTunnelState::Connecting, &connected] {
+                let text = describe(&policy, &status, local, tunnel);
+                let warning = "The local rule does not lead to the server, so the domains are not \
+                               found\n";
+                assert!(text.ends_with(warning), "{way:?}: {text}");
+            }
+        }
+        // The daemon could not say.
+        assert_eq!(LocalWay::of(&policy, &status, None), LocalWay::Open);
     }
 }
