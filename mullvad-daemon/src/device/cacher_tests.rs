@@ -53,6 +53,12 @@ fn make_readable(path: &Path, content: Vec<u8>) {
 async fn the_login_is_there_after_a_restart_also_if_the_next_one_cannot_be_saved() {
     let (dir, state) = with_login().await;
     let path = dir.0.join(DEVICE_CACHE_FILENAME);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
     let (mut cacher, read) = DeviceCacher::open(&dir.0).await;
     assert!(read == state);
     storage::block_writes(&path);

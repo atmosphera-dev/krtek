@@ -177,7 +177,10 @@ pub(crate) mod tests {
     use super::*;
     #[cfg(unix)]
     use crate::settings::SettingsPersister;
-    use std::{fs, sync::Mutex};
+    use std::{
+        fs,
+        sync::{Arc, Mutex},
+    };
 
     pub(crate) struct TestDir(pub(crate) PathBuf);
 
@@ -265,9 +268,11 @@ pub(crate) mod tests {
         tokio::time::timeout(limit, saved).await.unwrap();
         assert_eq!(fs::read(file.path()).unwrap(), b"old");
 
+        // Long enough for the newer one to be first.
+        let interval = Duration::from_millis(500);
         file.replace_later(b"old".to_vec(), interval);
         file.replace(b"new".to_vec()).await.unwrap();
-        tokio::time::sleep(10 * interval).await;
+        tokio::time::sleep(3 * interval).await;
         file.release();
         assert_eq!(fs::read(file.path()).unwrap(), b"new");
     }
@@ -297,11 +302,13 @@ pub(crate) mod tests {
             std::thread::sleep(Duration::from_millis(100));
             fs::write(&path, "late").unwrap();
         });
-        let deletion = async {
+        // On another thread, since the change blocks this one.
+        let deletion = tokio::spawn(async move {
             has_started.await.unwrap();
             file.delete().await.unwrap();
-        };
-        tokio::join!(change, deletion);
+        });
+        change.await;
+        deletion.await.unwrap();
         assert!(!path.exists());
     }
 
@@ -310,19 +317,23 @@ pub(crate) mod tests {
     async fn a_change_waits_until_the_one_before_has_used_its_room() {
         let dir = TestDir::new();
         let settings_path = dir.0.join(SETTINGS_FILE);
-        let order = Mutex::new(vec![]);
+        let order = Arc::new(Mutex::new(vec![]));
         let (started, has_started) = tokio::sync::oneshot::channel();
         let first = storage::after_making_room(&settings_path, || {
             started.send(()).unwrap();
             std::thread::sleep(Duration::from_millis(100));
             order.lock().unwrap().push("first");
         });
-        let second = async {
+        // On another thread, since the first one blocks this one.
+        let mut file = dir.file("file");
+        let second_order = order.clone();
+        let second = tokio::spawn(async move {
             has_started.await.unwrap();
-            dir.file("file").replace(vec![1]).await.unwrap();
-            order.lock().unwrap().push("second");
-        };
-        tokio::join!(first, second);
+            file.replace(vec![1]).await.unwrap();
+            second_order.lock().unwrap().push("second");
+        });
+        first.await;
+        second.await.unwrap();
         assert_eq!(*order.lock().unwrap(), ["first", "second"]);
     }
 
@@ -389,7 +400,7 @@ pub(crate) mod tests {
         let mut login = dir.file("login");
         login.replace(vec![b'a'; 500]).await.unwrap();
         storage::tests::fill_disk(&everything.0, 0);
-        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(AtomicBool::new(false));
         let other = {
             let (stop, root) = (stop.clone(), everything.0.clone());
             std::thread::spawn(move || {
