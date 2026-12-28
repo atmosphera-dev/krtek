@@ -246,9 +246,14 @@ pub struct DnsCheck {
 impl DnsCheck {
     pub async fn run(self) -> DnsCheckResponse {
         let (a, aaaa) = tokio::join!(self.query(false), self.query(true));
-        DnsCheckResponse {
-            answers: vec![a, aaaa],
-        }
+        // One of them may have been answered before the change.
+        let answers = match are_same_ways(&self.ways, &self.shared.ways()) {
+            true => vec![a, aaaa],
+            false => [false, true]
+                .map(|ipv6| unanswered(ipv6, Outcome::Unavailable))
+                .into(),
+        };
+        DnsCheckResponse { answers }
     }
 
     async fn query(&self, ipv6: bool) -> DnsCheckAnswer {
