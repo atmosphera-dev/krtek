@@ -10,6 +10,7 @@ on:
       - desktop/qt/**
       - dist-assets/desktop-product-version.txt
       - mullvad-management-interface/proto/**
+      - mullvad-management-interface/testdata/**
   workflow_dispatch:
 
 concurrency:

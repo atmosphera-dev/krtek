@@ -23,6 +23,9 @@ endfunction()
 
 krtek_add_cpp_tests(core krtek-core)
 krtek_add_cpp_tests(service krtek-service krtek-rpc)
+# Messages that the tests of the service and of Android read too.
+target_compile_definitions(service-network-conversions
+    PRIVATE "SHARED_TESTDATA=\"${KRTEK_REPOSITORY}/mullvad-management-interface/testdata\"")
 krtek_add_cpp_tests(window krtek-app krtek-appplugin)
 
 krtek_add_executable(krtek-ui-tests ui/main.cpp)

@@ -1,0 +1,648 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "network-conversions.h"
+
+#include "private-networks/ip-range.h"
+#include "private-networks/wifi-name.h"
+
+#include <QCryptographicHash>
+#include <QUuid>
+
+#include <algorithm>
+
+namespace krtek::service {
+namespace {
+
+using namespace networks;
+
+// Stores what was read. False if it could not be read.
+template <typename To, typename From> bool take(To &to, std::optional<From> from) {
+    if (!from)
+        return false;
+    to = std::move(*from);
+    return true;
+}
+
+// In lower case. Nothing for what is no id: QUuid also accepts other spellings.
+std::optional<QString> readId(const QString &id) {
+    const QString normalized = QUuid::fromString(id).toString(QUuid::WithoutBraces);
+    return id.toLower() == normalized ? std::optional(normalized) : std::nullopt;
+}
+
+bool isLocalRange(const QString &range) {
+    return std::holds_alternative<Cidr>(parseLocalCidr(range));
+}
+bool isPrefix(const QString &text) {
+    return parsePrefix(text).has_value();
+}
+bool isIpv4Prefix(const QString &text) {
+    return normalizeIpv4Cidr(text).has_value();
+}
+bool isAddress(const QString &text) {
+    return normalizeAddress(text).has_value();
+}
+
+template <typename Names, typename Convert>
+std::optional<QList<WifiName>> readWifiNames(const Names &from, Convert convert) {
+    QList<WifiName> names;
+    for (const auto &each : from) {
+        const auto name = convert(each);
+        if (!name)
+            return {};
+        names << *name;
+    }
+    return names;
+}
+
+std::optional<LocalRule> readRule(const rpc::LocalBypassRule &from) {
+    LocalRule rule{.name = from.name(), .enabled = from.enabled(), .ranges = from.cidrs()};
+    const bool isReadable = take(rule.id, readId(from.id_proto())) &&
+                            std::ranges::all_of(rule.ranges, isLocalRange) &&
+                            take(rule.wifiNames, readWifiNames(from.ssidIds(), wifiNameFromBytes));
+    return isReadable ? std::optional(rule) : std::nullopt;
+}
+
+std::optional<SplitDnsPath> readPath(rpc::SplitDnsPathMode mode) {
+    switch (mode) {
+    case rpc::SplitDnsPathMode::SPLIT_DNS_PATH_MODE_LOCAL:
+        return SplitDnsPath::Local;
+    case rpc::SplitDnsPathMode::SPLIT_DNS_PATH_MODE_TUNNEL:
+        return SplitDnsPath::Tunnel;
+    case rpc::SplitDnsPathMode::SPLIT_DNS_PATH_MODE_AUTOMATIC:
+        return SplitDnsPath::Automatic;
+    }
+    return {};
+}
+
+rpc::SplitDnsPathMode writePath(SplitDnsPath path) {
+    switch (path) {
+    case SplitDnsPath::Local:
+        return rpc::SplitDnsPathMode::SPLIT_DNS_PATH_MODE_LOCAL;
+    case SplitDnsPath::Tunnel:
+        return rpc::SplitDnsPathMode::SPLIT_DNS_PATH_MODE_TUNNEL;
+    case SplitDnsPath::Automatic:
+        return rpc::SplitDnsPathMode::SPLIT_DNS_PATH_MODE_AUTOMATIC;
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+std::optional<SplitDns> readSplitDns(const rpc::SplitDnsPolicy &from) {
+    SplitDns splitDns{.enabled = from.enabled(), .suffixes = from.suffixes()};
+    if (from.hasHomeResolver()) {
+        splitDns.resolver = normalizeAddress(from.homeResolver());
+        if (!splitDns.resolver)
+            return {};
+    }
+    if (from.hasLocalRuleId()) {
+        splitDns.localRuleId = readId(from.localRuleId());
+        if (!splitDns.localRuleId)
+            return {};
+    }
+    if (from.hasHomeTunnel()) {
+        splitDns.tunnel = SplitDns::Tunnel{};
+        if (from.homeTunnel().hasProfileId()) {
+            splitDns.tunnel->id = readId(from.homeTunnel().profileId());
+            if (!splitDns.tunnel->id)
+                return {};
+        }
+    }
+    if (from.hasPathMode()) {
+        splitDns.path = readPath(from.pathMode());
+        if (!splitDns.path)
+            return {};
+    }
+    return splitDns;
+}
+
+std::optional<ConditionMode> readMode(rpc::HomeConditions::Mode mode) {
+    switch (mode) {
+    case rpc::HomeConditions::Mode::PAUSE_ON_MATCH:
+        return ConditionMode::PauseOnMatch;
+    case rpc::HomeConditions::Mode::CONNECT_ONLY_ON_MATCH:
+        return ConditionMode::ConnectOnlyOnMatch;
+    }
+    return {};
+}
+
+std::optional<Conditions> readConditions(const rpc::HomeConditions &from) {
+    Conditions conditions{.enabled = from.enabled(), .ranges = from.cidrs()};
+    const bool isReadable =
+        take(conditions.mode, readMode(from.mode())) &&
+        std::ranges::all_of(conditions.ranges, isIpv4Prefix) &&
+        take(conditions.wifiNames, readWifiNames(from.ssidHex(), wifiNameFromHex));
+    return isReadable ? std::optional(conditions) : std::nullopt;
+}
+
+// The service names the keys anew with each import. That name itself stays in here.
+QString importIdFor(const QString &secretRef) {
+    return QString::fromLatin1(
+        QCryptographicHash::hash(secretRef.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+std::optional<Tunnel> readTunnel(const rpc::HomeTunnel &from) {
+    constexpr uint largest = 0xffff;
+    constexpr qsizetype keyLength = 32;
+    Tunnel tunnel{
+        .enabled = from.enabled(),
+        .throughMullvad = from.routeThroughMullvad(),
+        .routedRanges = from.routedPrefixes(),
+        .allowedIps = from.peerAllowedIps(),
+        .addresses = from.addresses(),
+        .endpointHost = from.endpointHost(),
+        .endpointPort = from.endpointPort(),
+        .dnsServers = from.dnsServers(),
+        .amneziaWg = from.hasAmnezia(),
+    };
+    if (from.hasPersistentKeepalive())
+        tunnel.persistentKeepalive = from.persistentKeepalive();
+    if (from.hasMtu())
+        tunnel.mtu = from.mtu();
+    const auto secretRef = readId(from.secretRef());
+    const bool isReadable =
+        secretRef && take(tunnel.id, readId(from.id_proto())) &&
+        take(tunnel.conditions, readConditions(valueOf(from, &rpc::HomeTunnel::hasConditions,
+                                                       &rpc::HomeTunnel::conditions))) &&
+        std::ranges::all_of(tunnel.routedRanges, isPrefix) &&
+        std::ranges::all_of(tunnel.allowedIps, isPrefix) &&
+        std::ranges::all_of(tunnel.addresses, isPrefix) &&
+        std::ranges::all_of(tunnel.dnsServers, isAddress) &&
+        from.peerPublicKey().size() == keyLength && tunnel.endpointPort <= largest &&
+        tunnel.persistentKeepalive.value_or(0) <= largest && tunnel.mtu.value_or(0) <= largest;
+    if (!isReadable)
+        return {};
+    tunnel.importId = importIdFor(*secretRef);
+    return tunnel;
+}
+
+template <typename To, typename From, typename Convert>
+std::optional<QList<To>> readAll(const QList<From> &from, Convert convert) {
+    QList<To> all;
+    for (const auto &each : from) {
+        const auto converted = convert(each);
+        if (!converted)
+            return {};
+        all << *converted;
+    }
+    return all;
+}
+
+// The stored one with this id, to keep what the app doesn't know about it.
+template <typename Stored>
+std::optional<Stored> findStored(const QList<Stored> &all, const QString &id) {
+    const auto found = std::ranges::find_if(all, [&id](const Stored &stored) {
+        return stored.id_proto().compare(id, Qt::CaseInsensitive) == 0;
+    });
+    return found == all.end() ? std::nullopt : std::optional(*found);
+}
+
+rpc::LocalBypassRule writeRule(rpc::LocalBypassRule rule, const LocalRule &from) {
+    rule.setId_proto(from.id);
+    rule.setName(from.name);
+    rule.setEnabled(from.enabled);
+    rule.setCidrs(from.ranges);
+    QByteArrayList names;
+    for (const WifiName &name : from.wifiNames)
+        names << wifiNameBytes(name);
+    rule.setSsidIds(names);
+    return rule;
+}
+
+rpc::HomeConditions writeConditions(rpc::HomeConditions conditions, const Conditions &from) {
+    conditions.setEnabled(from.enabled);
+    conditions.setMode(from.mode == ConditionMode::PauseOnMatch
+                           ? rpc::HomeConditions::Mode::PAUSE_ON_MATCH
+                           : rpc::HomeConditions::Mode::CONNECT_ONLY_ON_MATCH);
+    conditions.setSsidHex(from.wifiNames);
+    conditions.setCidrs(from.ranges);
+    return conditions;
+}
+
+rpc::HomeTunnel writeTunnel(rpc::HomeTunnel tunnel, const Tunnel &from) {
+    tunnel.setEnabled(from.enabled);
+    tunnel.setRouteThroughMullvad(from.throughMullvad);
+    tunnel.setRoutedPrefixes(from.routedRanges);
+    tunnel.setConditions(writeConditions(
+        valueOf(tunnel, &rpc::HomeTunnel::hasConditions, &rpc::HomeTunnel::conditions),
+        from.conditions));
+    return tunnel;
+}
+
+rpc::SplitDnsPolicy writeSplitDns(rpc::SplitDnsPolicy splitDns, const SplitDns &from) {
+    splitDns.setEnabled(from.enabled);
+    splitDns.setSuffixes(from.suffixes);
+    splitDns.clearHomeResolver();
+    if (from.resolver)
+        splitDns.setHomeResolver(*from.resolver);
+    splitDns.clearLocalRuleId();
+    if (from.localRuleId)
+        splitDns.setLocalRuleId(*from.localRuleId);
+    auto tunnel =
+        valueOf(splitDns, &rpc::SplitDnsPolicy::hasHomeTunnel, &rpc::SplitDnsPolicy::homeTunnel);
+    splitDns.clearHomeTunnel();
+    if (from.tunnel) {
+        tunnel.clearProfileId();
+        if (from.tunnel->id)
+            tunnel.setProfileId(*from.tunnel->id);
+        splitDns.setHomeTunnel(tunnel);
+    }
+    splitDns.clearPathMode();
+    if (from.path)
+        splitDns.setPathMode(writePath(*from.path));
+    return splitDns;
+}
+
+std::optional<TunnelPhase> readStatusError(rpc::HomeTunnelStatus::Error error) {
+    using From = rpc::HomeTunnelStatus::Error;
+    switch (error) {
+    case From::CREDENTIALS_UNAVAILABLE:
+        return TunnelPhase::KeysUnavailable;
+    case From::CARRIER_FAILED:
+        return TunnelPhase::Failed;
+    case From::WAITING_FOR_MULLVAD:
+        return TunnelPhase::WaitingForMullvad;
+    case From::UNSPECIFIED:
+        break;
+    }
+    return {};
+}
+
+bool readPause(TunnelStatus &status, const rpc::HomeConditionPause &pause) {
+    status.phase = TunnelPhase::Paused;
+    if (pause.hasMatchingSsidHex()) {
+        status.pauseReason = PauseReason::Wifi;
+        return take(status.pauseMatch, wifiNameFromHex(pause.matchingSsidHex()));
+    }
+    if (pause.hasMatchingCidr()) {
+        status.pauseReason = PauseReason::Range;
+        status.pauseMatch = pause.matchingCidr();
+        return normalizeIpv4Cidr(status.pauseMatch) == status.pauseMatch;
+    }
+    status.pauseReason = pause.hasNoMatch() ? PauseReason::NoMatch : PauseReason::Unknown;
+    return pause.hasNoMatch() || pause.hasUnknown();
+}
+
+bool readPhase(TunnelStatus &status, const rpc::HomeTunnelStatus &from) {
+    // The last second that a date of the Electron app could hold.
+    constexpr qint64 latest = 8'640'000'000'000;
+    if (from.hasInactive()) {
+        status.phase = TunnelPhase::Inactive;
+    } else if (from.hasConnecting()) {
+        status.phase = TunnelPhase::Connecting;
+    } else if (from.hasWaitingForNetwork()) {
+        status.phase = TunnelPhase::WaitingForNetwork;
+    } else if (from.hasLastHandshakeUnixSeconds()) {
+        status.phase = TunnelPhase::Connected;
+        status.lastHandshake = from.lastHandshakeUnixSeconds();
+        return status.lastHandshake >= 1 && status.lastHandshake <= latest;
+    } else if (from.hasError()) {
+        return take(status.phase, readStatusError(from.error()));
+    } else if (from.hasPausedByCondition()) {
+        return readPause(status, from.pausedByCondition());
+    } else {
+        return false;
+    }
+    return true;
+}
+
+Transport readTransport(rpc::HomeConditionNetwork::Transport transport) {
+    using From = rpc::HomeConditionNetwork::Transport;
+    switch (transport) {
+    case From::WIFI:
+        return Transport::Wifi;
+    case From::ETHERNET:
+        return Transport::Ethernet;
+    case From::CELLULAR:
+        return Transport::Cellular;
+    case From::OTHER:
+        break;
+    }
+    return Transport::Other;
+}
+
+std::optional<CurrentNetwork> readNetwork(const rpc::HomeConditionNetwork &from) {
+    CurrentNetwork network{.transport = readTransport(from.transport()),
+                           .addresses = from.addresses()};
+    if (from.hasSsidHex()) {
+        network.wifiName = wifiNameFromHex(from.ssidHex());
+        if (!network.wifiName)
+            return {};
+    }
+    return std::ranges::all_of(network.addresses, isIpv4Prefix) ? std::optional(network)
+                                                                : std::nullopt;
+}
+
+// For enums with the same values in the same order as in the proto.
+template <typename To, typename From> std::optional<To> sameValue(From from, To last) {
+    const int value = int(from);
+    return value >= 0 && value <= int(last) ? std::optional(To(value)) : std::nullopt;
+}
+
+std::optional<ConnectedWifi> readConnectedWifi(const rpc::ConnectedWifi &from) {
+    if (from.hasSsid())
+        return wifiNameFromBytes(from.ssid());
+    if (from.hasUnknown())
+        return sameValue(from.unknown(), WifiUnknown::Pending);
+    return {};
+}
+
+std::optional<RuleStatus> readRuleStatus(const rpc::LocalRuleStatus &from) {
+    RuleStatus rule;
+    const bool isReadable = take(rule.id, readId(from.id_proto())) &&
+                            take(rule.phase, sameValue(from.state(), RulePhase::Forwarding)) &&
+                            // Exactly the inactive ones have a reason.
+                            from.hasReason() == (rule.phase == RulePhase::Inactive);
+    if (!isReadable)
+        return {};
+    if (from.hasReason() &&
+        !take(rule.reason, sameValue(from.reason(), RuleInactive::ObserverUnavailable)))
+        return {};
+    return rule;
+}
+
+ImportError readRefusal(const rpc::HomeImportRefusal &refusal) {
+    using From = rpc::HomeImportRefusal::Reason;
+    switch (refusal.reason()) {
+    case From::TOO_LARGE:
+        return {ImportProblem::InputTooLarge, {}};
+    case From::DAMAGED:
+        return {ImportProblem::LinkDamaged, {}};
+    case From::NEWER_FORMAT:
+        return {ImportProblem::LinkTooNew, {}};
+    case From::SUBSCRIPTION:
+        return {ImportProblem::SubscriptionLink, {}};
+    case From::ADMIN_LINK:
+        return {ImportProblem::AdminLink, {}};
+    case From::OTHER_PROTOCOL:
+        return {ImportProblem::UnsupportedProtocol, {}};
+    case From::AMBIGUOUS:
+        return {ImportProblem::SeveralConnections, {}};
+    case From::INCOMPLETE:
+        return {ImportProblem::NoClientConfiguration, {}};
+    case From::INVALID_FIELD:
+        if (!refusal.field().isEmpty())
+            return {ImportProblem::InvalidSetting, refusal.field()};
+        break;
+    case From::UNRECOGNIZED:
+        break;
+    }
+    return {ImportProblem::InvalidInput, {}};
+}
+
+ImportPreview readPreview(const rpc::HomeImportPreview &from) {
+    ImportPreview preview{
+        .draftId = from.draft().id_proto(),
+        .routedRanges = from.routedPrefixes(),
+        .allowedIps = from.peerAllowedIps(),
+        .addresses = from.addresses(),
+        .endpointHost = from.endpointHost(),
+        .endpointPort = from.endpointPort(),
+        .dnsServers = from.dnsServers(),
+        .dnsSearch = from.dnsSearch(),
+        .amneziaWg = from.amneziaWg(),
+    };
+    if (from.hasPersistentKeepalive())
+        preview.persistentKeepalive = from.persistentKeepalive();
+    if (from.hasMtu())
+        preview.mtu = from.mtu();
+    for (const auto &ignored : from.ignored())
+        preview.ignored << IgnoredSetting{
+            .section = ignored.section(), .key = ignored.key(), .line = ignored.line()};
+    return preview;
+}
+
+DnsAnswer readDnsAnswer(const rpc::DnsCheckAnswer &from) {
+    DnsAnswer answer{
+        .ipv6 = from.ipv6(),
+        .outcome = sameValue(from.outcome(), DnsOutcome::Blocked).value_or(DnsOutcome::Unavailable),
+        .addresses = from.addresses(),
+        .latencyMs = from.latencyMs(),
+        .route =
+            readRoute(valueOf(from, &rpc::DnsCheckAnswer::hasRoute, &rpc::DnsCheckAnswer::route)),
+    };
+    if (from.hasResponseCode())
+        answer.responseCode = from.responseCode();
+    // Nothing was asked, so no server may be shown as having been used.
+    if (from.hasServer() && answer.outcome != DnsOutcome::Blocked)
+        answer.server = from.server();
+    return answer;
+}
+
+} // namespace
+
+std::optional<Policy> readPolicy(const rpc::LocalNetworkAccess &from, quint64 snapshot) {
+    Policy policy{
+        .snapshot = snapshot,
+        .enabled = from.enabled(),
+        .skipLocalRulesForExcludedApps =
+            !from.hasSkipLocalRulesForExcludedApps() || from.skipLocalRulesForExcludedApps(),
+        .supportsSplitDnsPaths = from.supportsSplitDnsPathModes(),
+    };
+    const bool isReadable =
+        take(policy.rules, readAll<LocalRule>(from.rules(), readRule)) &&
+        take(policy.splitDns, readSplitDns(valueOf(from, &rpc::LocalNetworkAccess::hasSplitDns,
+                                                   &rpc::LocalNetworkAccess::splitDns))) &&
+        take(policy.tunnels, readAll<Tunnel>(from.homeTunnels(), readTunnel));
+    return isReadable ? std::optional(policy) : std::nullopt;
+}
+
+std::optional<rpc::LocalNetworkAccess> writePolicy(const rpc::LocalNetworkAccess &stored,
+                                                   const Policy &policy) {
+    rpc::LocalNetworkAccess changed = stored;
+    changed.setEnabled(policy.enabled);
+    changed.setSkipLocalRulesForExcludedApps(policy.skipLocalRulesForExcludedApps);
+    // Only the service says what it supports.
+    changed.setSupportsSplitDnsPathModes(false);
+    if (stored.hasSplitDns() || policy.splitDns != SplitDns{})
+        changed.setSplitDns(writeSplitDns(valueOf(stored, &rpc::LocalNetworkAccess::hasSplitDns,
+                                                  &rpc::LocalNetworkAccess::splitDns),
+                                          policy.splitDns));
+
+    QList<rpc::LocalBypassRule> rules;
+    for (const LocalRule &rule : policy.rules)
+        rules << writeRule(findStored(stored.rules(), rule.id).value_or(rpc::LocalBypassRule()),
+                           rule);
+    changed.setRules(rules);
+
+    QList<rpc::HomeTunnel> tunnels;
+    for (const Tunnel &tunnel : policy.tunnels) {
+        const auto storedTunnel = findStored(stored.homeTunnels(), tunnel.id);
+        if (!storedTunnel)
+            return {};
+        tunnels << writeTunnel(*storedTunnel, tunnel);
+    }
+    changed.setHomeTunnels(tunnels);
+    return changed;
+}
+
+std::optional<TunnelStatus> readTunnelStatus(const rpc::HomeTunnelStatus &from) {
+    TunnelStatus status{.revision = from.revision()};
+    if (status.revision == 0 || !readPhase(status, from))
+        return {};
+    if (from.hasNetwork()) {
+        status.network = readNetwork(from.network());
+        if (!status.network)
+            return {};
+    }
+    return status;
+}
+
+LocalStatus readLocalStatus(const rpc::LocalNetworkStatus &from) {
+    LocalStatus status{
+        .revision = from.revision(),
+        .observerAvailable = from.observerAvailable(),
+        .splitDns =
+            sameValue(from.splitDns(), SplitDnsState::Failed).value_or(SplitDnsState::NotReported),
+        .localGuard = sameValue(from.localGuard(), LocalGuard::SeveralCables)
+                          .value_or(LocalGuard::NotReported),
+    };
+    // Another reason is no less serious.
+    if (from.hasUnprotected())
+        status.unprotected = sameValue(from.unprotected(), Unprotected::VpnPermissionMissing)
+                                 .value_or(Unprotected::Interrupted);
+    const bool isReadable =
+        take(status.forwarding, sameValue(from.forwarding(), Forwarding::Failed)) &&
+        take(status.connectedWifi,
+             readConnectedWifi(valueOf(from, &rpc::LocalNetworkStatus::hasCurrentWifi,
+                                       &rpc::LocalNetworkStatus::currentWifi))) &&
+        take(status.rules, readAll<RuleStatus>(from.rules(), readRuleStatus));
+    return isReadable ? status : LocalStatus{.revision = from.revision()};
+}
+
+rpc::HomeImportRequest writeImportText(const QByteArray &utf8) {
+    rpc::HomeImportConfiguration configuration;
+    configuration.setUtf8(utf8);
+    rpc::HomeImportRequest request;
+    request.setConfiguration(configuration);
+    return request;
+}
+
+rpc::HomeImportRequest writeManualImport(const ManualTunnel &tunnel) {
+    rpc::HomeImportManual manual;
+    manual.setPrivateKey(tunnel.privateKey);
+    manual.setAddresses(tunnel.addresses);
+    manual.setDns(tunnel.dns);
+    manual.setMtu(tunnel.mtu);
+    manual.setPublicKey(tunnel.publicKey);
+    manual.setPresharedKey(tunnel.presharedKey);
+    manual.setAllowedIps(tunnel.allowedIps);
+    manual.setEndpoint(tunnel.endpoint);
+    manual.setKeepalive(tunnel.keepalive);
+    rpc::HomeImportRequest request;
+    request.setManual(manual);
+    return request;
+}
+
+rpc::HomeImportConfirm writeConfirmation(const ImportConfirmation &from) {
+    rpc::HomeImportDraft draft;
+    draft.setId_proto(from.draftId);
+    rpc::HomeImportConfirm confirmation;
+    confirmation.setDraft(draft);
+    if (from.routedRanges) {
+        rpc::HomeImportRoutes routes;
+        routes.setPrefixes(*from.routedRanges);
+        confirmation.setRoutes(routes);
+    }
+    if (from.splitDns)
+        confirmation.setSplitDns(writeSplitDns({}, *from.splitDns));
+    return confirmation;
+}
+
+Result<ImportPreview, ImportError> readImportResult(const rpc::HomeImportResult &result) {
+    if (result.hasRefusal())
+        return readRefusal(result.refusal());
+    if (result.hasDraft() && result.draft().hasDraft())
+        return readPreview(result.draft());
+    return ImportError{ImportProblem::Unexpected, {}};
+}
+
+Route readRoute(const rpc::ToolRouteInfo &from) {
+    Route route{
+        .kind = sameValue(from.kind(), RouteKind::SystemDns).value_or(RouteKind::Unknown),
+        .blockReason = sameValue(from.blockReason(), BlockReason::NotInAllowedIps)
+                           .value_or(BlockReason::Unspecified),
+        .captureEpoch = from.captureEpoch(),
+        .networkHandle = from.networkHandle(),
+    };
+    if (from.hasRange())
+        route.range = from.range();
+    if (from.hasRule())
+        route.rule = from.rule();
+    if (from.hasSuffix())
+        route.suffix = from.suffix();
+    if (from.hasRelay())
+        route.relay = from.relay();
+    if (from.hasInterfaceName())
+        route.interfaceName = from.interfaceName();
+    if (from.hasWifiName())
+        route.wifiName = from.wifiName();
+    if (from.hasTransport())
+        route.transport = from.transport();
+    return route;
+}
+
+QList<DnsAnswer> readDnsAnswers(const rpc::DnsCheckResponse &response) {
+    QList<DnsAnswer> answers;
+    for (const auto &answer : response.answers())
+        answers << readDnsAnswer(answer);
+    return answers;
+}
+
+PolicyError policyError(const CallError &error) {
+    switch (error.code) {
+    case StatusCode::Aborted:
+        return PolicyError::Conflict;
+    case StatusCode::InvalidArgument:
+        return PolicyError::Invalid;
+    case StatusCode::Unimplemented:
+        return PolicyError::Unsupported;
+    default:
+        return PolicyError::Failed;
+    }
+}
+
+DeleteTunnelError deleteTunnelError(const CallError &error) {
+    switch (error.code) {
+    case StatusCode::Aborted:
+        return DeleteTunnelError::Conflict;
+    case StatusCode::FailedPrecondition:
+        return DeleteTunnelError::InUseBySplitDns;
+    case StatusCode::Unimplemented:
+        return DeleteTunnelError::Unsupported;
+    default:
+        return DeleteTunnelError::Failed;
+    }
+}
+
+ImportError importError(const CallError &error) {
+    switch (error.code) {
+    case StatusCode::InvalidArgument:
+        return {ImportProblem::InvalidInput, {}};
+    case StatusCode::FailedPrecondition:
+        return {ImportProblem::PreviewExpired, {}};
+    case StatusCode::Aborted:
+        return {ImportProblem::PolicyChanged, {}};
+    case StatusCode::Unimplemented:
+        return {ImportProblem::Unsupported, {}};
+    case StatusCode::Unavailable:
+    case StatusCode::DeadlineExceeded:
+        return {ImportProblem::Unavailable, {}};
+    default:
+        return {ImportProblem::Unexpected, {}};
+    }
+}
+
+ToolError toolError(const CallError &error) {
+    return error.code == StatusCode::Unimplemented ? ToolError::Unsupported : ToolError::Failed;
+}
+
+Supported supportFromRefusal(const CallError &error) {
+    switch (error.code) {
+    case StatusCode::Unimplemented:
+        return Supported::No;
+    case StatusCode::InvalidArgument:
+        return Supported::Yes;
+    default:
+        return Supported::Unknown;
+    }
+}
+
+} // namespace krtek::service
