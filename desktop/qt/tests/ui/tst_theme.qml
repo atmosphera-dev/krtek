@@ -56,9 +56,24 @@ TestCase {
         compare(text.implicitHeight, data.look.lineHeight);
         text.text = "One\nTwo\nThree";
         compare(text.implicitHeight, 3 * data.look.lineHeight);
-        // In the middle of its line, like in a browser.
-        const above = text.topPadding + data.look.metrics.ascent;
-        const below = data.look.lineHeight - above;
-        fuzzyCompare(above - data.look.metrics.ascent, below - data.look.metrics.descent, 2);
+    }
+
+    // The baselines that Chromium has for the same fonts, sizes and lines.
+    function test_theLettersStandWhereABrowserPutsThem_data() {
+        return [
+            { tag: "status", baseline: 35 },
+            { tag: "wordmark", baseline: 25 },
+            { tag: "pageTitle", baseline: 23 },
+            { tag: "heading", baseline: 18 },
+            { tag: "title", baseline: 16 },
+            { tag: "text", baseline: 15 },
+            { tag: "small", baseline: 12 },
+            { tag: "noticeText", baseline: 13 }
+        ];
+    }
+
+    function test_theLettersStandWhereABrowserPutsThem(data) {
+        const text = createTemporaryObject(lines, test, { look: Theme[data.tag], text: "Hx" });
+        fuzzyCompare(text.baselineOffset, data.baseline, 0.02);
     }
 }

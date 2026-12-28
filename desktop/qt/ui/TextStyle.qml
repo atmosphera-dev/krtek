@@ -19,8 +19,11 @@ QtObject {
         features: equalDigits ? { tnum: 1 } : {}
     }, size % 1 === 0 ? { pixelSize: size } : { pointSize: size * 0.75 }))
 
-    // Qt puts the text at the top of its line. This much is needed above it to have it in the middle. Whole pixels keep the letters sharp.
-    readonly property real leading: Math.round((lineHeight - metrics.height) / 2)
+    // Qt puts the text at the top of its line. With this much above it, the letters stand where a browser
+    // puts them: in the middle, and on whole pixels.
+    readonly property int above: Math.round(metrics.ascent)
+    readonly property int below: Math.round(metrics.descent)
+    readonly property real leading: Math.floor((lineHeight - above - below) / 2) + above - metrics.ascent
 
     readonly property FontMetrics metrics: FontMetrics {
         font: root.font

@@ -40,6 +40,21 @@ up to 2.6 GB. With ccache it is compiled only when the protos change.
 QML only shows state and forwards what the user does. Files are found by folder, so a new one needs
 no change in CMake.
 
+## Controls
+
+`Krtek.Ui` has the theme and all controls. A control shows the value it is given and asks for another one
+with a signal. It knows neither the page nor the app. The sizes and colors are those of the Electron app.
+
+The gallery shows them in all their states:
+
+```sh
+build-dev/tests/krtek-gallery --list
+build-dev/tests/krtek-gallery --page Rows
+build-dev/tests/krtek-gallery --page Fields --size 640x480 --language pl --save fields.png
+```
+
+A page is a file `tests/ui/gallery/<Name>Page.qml`.
+
 ## Texts
 
 The texts and translations are those of `desktop/packages/mullvad-vpn/locales`. C++ writes
