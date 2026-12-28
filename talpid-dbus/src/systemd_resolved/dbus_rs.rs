@@ -103,6 +103,13 @@ pub struct DnsState {
     pub set_servers: Vec<IpAddr>,
 }
 
+impl DnsState {
+    /// Whether it has exactly these servers.
+    pub fn has_servers(&self, servers: &[IpAddr]) -> bool {
+        self.set_servers == servers
+    }
+}
+
 #[derive(Clone)]
 pub struct AsyncHandle {
     dbus_interface: SystemdResolved,

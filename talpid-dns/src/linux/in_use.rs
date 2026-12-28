@@ -103,7 +103,7 @@ pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswe
 
 /// Whether systemd-resolved manages DNS here.
 pub fn is_managed_by_resolved() -> bool {
-    systemd_resolved::SystemdResolved::new_connection().is_ok()
+    systemd_resolved::servers_in_use().is_ok()
 }
 
 /// Whom apps ask that don't use a DNS server of their own.

@@ -310,6 +310,21 @@ impl SystemdResolved {
             .map_err(Error::SetDomainsError)
     }
 
+    /// Whether the servers of an interface are asked for a name that nobody has a claim to.
+    pub fn set_default_route(&self, interface_index: u32, is_default: bool) -> Result<(), Error> {
+        let link_object_path = self.fetch_link(interface_index)?;
+        self.as_link_object(&link_object_path)?
+            .set_default_route(is_default)
+            .map_err(Error::DBusRpcError)
+    }
+
+    /// Forget what was learned about every server, such as that one only answers over TCP.
+    pub fn reset_server_features(&self) -> Result<(), Error> {
+        self.as_manager_object()?
+            .reset_server_features()
+            .map_err(Error::DBusRpcError)
+    }
+
     /// Returns the object path to the `org.freedesktop.resolve1.Link` object corresponding to the
     /// network interface index.
     fn fetch_link(&self, interface_index: u32) -> Result<OwnedObjectPath, Error> {
@@ -462,6 +477,25 @@ impl AsyncHandle {
         .map_err(Error::AsyncTaskError)?
     }
 
+    pub async fn set_default_route(
+        &self,
+        interface_index: u32,
+        is_default: bool,
+    ) -> Result<(), Error> {
+        let interface = self.dbus_interface.clone();
+        let set = move || interface.set_default_route(interface_index, is_default);
+        tokio::task::spawn_blocking(set)
+            .await
+            .map_err(Error::AsyncTaskError)?
+    }
+
+    pub async fn reset_server_features(&self) -> Result<(), Error> {
+        let interface = self.dbus_interface.clone();
+        tokio::task::spawn_blocking(move || interface.reset_server_features())
+            .await
+            .map_err(Error::AsyncTaskError)?
+    }
+
     pub async fn revert_link(&self, state: DnsState) -> Result<(), Error> {
         let mut interface = self.dbus_interface.clone();
         tokio::task::spawn_blocking(move || interface.revert_link(&state))
@@ -479,6 +513,14 @@ pub struct DnsState {
     pub interface_path: OwnedObjectPath,
     pub interface_index: u32,
     pub set_servers: Vec<LinkIpAddr>,
+}
+
+impl DnsState {
+    /// Whether it has exactly these servers.
+    pub fn has_servers(&self, servers: &[IpAddr]) -> bool {
+        let servers = servers.iter().copied().map(LinkIpAddr::from);
+        self.set_servers.iter().cloned().eq(servers)
+    }
 }
 
 /// The IP address representation that systemd-resolved communicates back and forth over DBUS.

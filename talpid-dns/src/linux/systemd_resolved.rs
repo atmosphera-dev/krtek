@@ -92,8 +92,8 @@ impl SystemdResolved {
         let default_route = self.dbus_interface.set_default_route(index, names.all);
         default_route.await?;
         // It would be without a server for a moment.
-        let known = self.dbus_interface.get_dns(index).await?.set_servers;
-        if known != servers {
+        let state = self.dbus_interface.get_dns(index).await?;
+        if !state.has_servers(servers) {
             let set = self.dbus_interface.set_dns(index, servers.to_vec());
             set.await?;
         } else if !had_claims {
