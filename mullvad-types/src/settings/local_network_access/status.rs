@@ -68,6 +68,18 @@ pub enum ConnectedWifi {
     Unknown(WifiUnknownReason),
 }
 
+/// Where the settings of this run came from.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SettingsSource {
+    /// The settings file, or a new installation.
+    #[default]
+    File,
+    /// The settings file could not be used, but its copy.
+    Copy,
+    /// Neither could be used.
+    Defaults,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LocalNetworkStatus {
     pub revision: u64,
@@ -78,6 +90,8 @@ pub struct LocalNetworkStatus {
     pub rules: Vec<LocalRuleStatus>,
     /// Concerns the WireGuard ranges as well, also while WireGuard is off.
     pub unprotected: Option<UnprotectedReason>,
+    /// Concerns all settings, not only these.
+    pub settings_source: SettingsSource,
 }
 
 pub fn rule_statuses(
@@ -179,6 +193,12 @@ impl LocalNetworkStatus {
         self
     }
 
+    /// Supplied by the owner of the settings.
+    pub fn with_settings_source(mut self, source: SettingsSource) -> Self {
+        self.settings_source = source;
+        self
+    }
+
     /// Revision is assigned only by the daemon's single publication owner.
     pub fn from_observation(
         policy: &LocalNetworkAccess,
@@ -193,6 +213,7 @@ impl LocalNetworkStatus {
             current_wifi: current_wifi(observation),
             rules: rule_statuses(policy, observation),
             unprotected: None,
+            settings_source: SettingsSource::default(),
         }
     }
 }

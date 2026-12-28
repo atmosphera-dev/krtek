@@ -172,12 +172,6 @@ pub enum Error {
     #[error("Version check failed")]
     VersionCheckError(#[source] version::Error),
 
-    #[error("Unable to load account history")]
-    LoadAccountHistory(#[source] account_history::Error),
-
-    #[error("Failed to start account manager")]
-    LoadAccountManager(#[source] device::Error),
-
     #[error("Failed to log in to account")]
     LoginError(#[source] device::Error),
 
@@ -1034,21 +1028,19 @@ impl Daemon {
                 .unwrap_or_default(),
             internal_event_tx.to_specialized_sender(),
         )
-        .await
-        .map_err(Error::LoadAccountManager)?;
+        .await;
 
         let account_history = account_history::AccountHistory::new(
             &config.settings_dir,
             data.device().map(|device| device.account_number.clone()),
         )
-        .await
-        .map_err(Error::LoadAccountHistory)?;
+        .await;
 
         let target_state = if settings.auto_connect {
             log::info!("Automatically connecting since auto-connect is turned on");
-            PersistentTargetState::new_secured(&config.cache_dir).await
+            PersistentTargetState::new_secured(&config.cache_dir, &config.settings_dir).await
         } else {
-            PersistentTargetState::new(&config.cache_dir).await
+            PersistentTargetState::new(&config.cache_dir, &config.settings_dir).await
         };
 
         #[cfg(any(target_os = "windows", target_os = "android", target_os = "macos"))]
@@ -1189,17 +1181,7 @@ impl Daemon {
 
         #[cfg(not(target_os = "android"))]
         let rollout = {
-            settings
-                .update(|settings| {
-                    settings
-                        .rollout_threshold_seed
-                        .get_or_insert_with(Rollout::seed);
-                })
-                .await
-                .map_err(Error::SettingsError)?;
-            let seed = settings
-                .rollout_threshold_seed
-                .expect("Rollout seed must have been initialized");
+            let seed = settings.rollout_seed().await;
             let version = mullvad_version::VERSION
                 .parse()
                 .expect("App version to be parsable");
@@ -1478,7 +1460,9 @@ impl Daemon {
                     if let Some(status) = status {
                         self.management_interface
                             .notifier()
-                            .notify_local_network_status(status);
+                            .notify_local_network_status(
+                                status.with_settings_source(self.settings.source()),
+                            );
                     }
                     self.refresh_local_network_status(false).await;
                 }
@@ -1554,7 +1538,7 @@ impl Daemon {
         if let Some(status) = status {
             self.management_interface
                 .notifier()
-                .notify_local_network_status(status);
+                .notify_local_network_status(status.with_settings_source(self.settings.source()));
         }
     }
 
@@ -1911,7 +1895,10 @@ impl Daemon {
                 // Reads never authorize a failed-owner restart or release retry.
                 Self::oneshot_send(
                     tx,
-                    self.local_network.status().clone(),
+                    self.local_network
+                        .status()
+                        .clone()
+                        .with_settings_source(self.settings.source()),
                     "local network status response",
                 );
             }
@@ -2146,6 +2133,7 @@ impl Daemon {
             }
             AccountEvent::Device(PrivateDeviceEvent::Logout) => {
                 log::info!("Disconnecting because account number was cleared");
+                self.settings.forget_damaged().await;
                 self.set_target_state(TargetState::Unsecured).await;
             }
             // If we're currently in a secured state, reconnect to make sure we immediately
@@ -3724,10 +3712,7 @@ impl Daemon {
 
     #[cfg(not(target_os = "android"))]
     async fn on_get_rollout_threshold(&mut self, reply: oneshot::Sender<f32>) {
-        let seed = match self.settings.rollout_threshold_seed {
-            Some(seed) => seed,
-            None => self.generate_and_set().await,
-        };
+        let seed = self.settings.rollout_seed().await;
         let _ = reply.send(Self::calculate_rollout_threshold(seed));
     }
 
