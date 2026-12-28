@@ -2095,6 +2095,10 @@ msgid "This list changed. Review and save again."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "This was also changed somewhere else. Your changes are still here. Save replaces the other change."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Turn on Location"
 msgstr ""
 

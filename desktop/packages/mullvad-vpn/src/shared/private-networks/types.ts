@@ -38,6 +38,8 @@ export interface WireGuardConditions {
 
 export interface WireGuardTunnel {
   id: string;
+  /** Another import gives another one, although the tunnel keeps its ID. */
+  readonly importId: string;
   enabled: boolean;
   routeThroughMullvad: boolean;
   routedPrefixes: string[];
@@ -175,11 +177,27 @@ export interface PrivateNetworkState {
 
 export type Result<T, E> = { type: 'success'; value: T } | { type: 'error'; error: E };
 
+export interface SentOver {
+  /** Names the connection to the daemon, to see later whether it is still the same one. */
+  connection?: number;
+}
+
 export type PolicyChangeError = 'conflict' | 'invalid' | 'unsupported' | 'failed';
-export type PolicyChangeResult = Result<void, PolicyChangeError>;
+export type PolicyChangeResult = Result<void, PolicyChangeError> & SentOver;
 
 export type DeleteTunnelError = 'conflict' | 'in-use-by-split-dns' | 'unsupported' | 'failed';
-export type DeleteTunnelResult = Result<void, DeleteTunnelError>;
+export type DeleteTunnelResult = Result<void, DeleteTunnelError> & SentOver;
+
+/** The settings as the daemon has them now, read to go on with a change that was not saved. */
+export interface NewestPolicy {
+  /** Missing if the daemon stayed away. */
+  policy?: LocalNetworkAccessReading;
+  /** The daemon was away since the change was sent and came back, so it may have been lost. */
+  reconnected: boolean;
+}
+
+/** How long a change waits for a daemon that went away. */
+export const daemonReturnTimeout = 10_000;
 
 /** The form in "Enter manually". Never store, log or put this in a route. */
 export interface ManualTunnelInput {

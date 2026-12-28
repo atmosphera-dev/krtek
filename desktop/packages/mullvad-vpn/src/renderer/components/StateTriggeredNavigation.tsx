@@ -4,7 +4,7 @@ import { useLocation } from 'react-router';
 import { RoutePath } from '../../shared/routes';
 import { useScheduler } from '../../shared/scheduler';
 import { getNextAccountRoute, getRedirect, isAccountRoute } from '../features/mullvad-access';
-import { getNavigationBase } from '../lib/functions/navigation-base';
+import { getBaseToOpen, getNavigationBase } from '../lib/functions/navigation-base';
 import { TransitionType, useHistory } from '../lib/history';
 import { useEffectEvent } from '../lib/utility-hooks';
 import { LoginState } from '../redux/account/reducers';
@@ -14,6 +14,7 @@ export default function StateTriggeredNavigation() {
   const history = useHistory();
 
   const connectedToDaemon = useSelector((state) => state.userInterface.connectedToDaemon);
+  const keepingPage = useSelector((state) => state.userInterface.keptPages > 0);
   const loginState = useSelector((state) => state.account.status);
 
   const delayScheduler = useScheduler();
@@ -79,11 +80,12 @@ export default function StateTriggeredNavigation() {
   });
 
   useEffect(() => {
-    if (nextBase !== prevBase.current) {
-      prevBase.current = nextBase;
-      navigate(nextBase);
+    const baseToOpen = getBaseToOpen(prevBase.current, nextBase, keepingPage);
+    if (baseToOpen) {
+      prevBase.current = baseToOpen;
+      navigate(baseToOpen);
     }
-  }, [nextBase]);
+  }, [nextBase, keepingPage]);
 
   useEffect(() => updateAccountRoute(loginState), [loginState]);
   useEffect(() => leaveUnavailableRoute(pathname), [pathname]);

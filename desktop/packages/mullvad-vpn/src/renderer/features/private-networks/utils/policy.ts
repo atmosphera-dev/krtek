@@ -113,6 +113,11 @@ export function tunnelOf(policy: LocalNetworkAccess): WireGuardTunnel | undefine
   return policy.tunnels.length === 1 ? policy.tunnels[0] : undefined;
 }
 
+/** Not when it was imported again: that can be another server, and has other keys. */
+export function isSameTunnel(a?: WireGuardTunnel, b?: WireGuardTunnel): boolean {
+  return a !== undefined && a.id === b?.id && a.importId === b.importId;
+}
+
 export type TunnelChange = Partial<
   Pick<WireGuardTunnel, 'enabled' | 'routeThroughMullvad' | 'routedPrefixes' | 'conditions'>
 >;
@@ -149,13 +154,23 @@ export function withRule(
   };
 }
 
-/** Undefined when the stored rule is no longer the one in the question to the user. */
+/** The daemon stores a range or a Wi-Fi name that a rule has twice only once. */
+export function sameRule(a: LocalRule | undefined, b: LocalRule | undefined): boolean {
+  const content = (rule?: LocalRule) =>
+    rule && {
+      ...rule,
+      cidrs: [...new Set(rule.cidrs)],
+      wifiNames: [...new Set(rule.wifiNames)],
+    };
+  return sameValue(content(a), content(b));
+}
+
+/** Undefined when there is no such rule. */
 export function withoutRule(
   policy: LocalNetworkAccess,
-  original: LocalRule,
+  id: string,
 ): LocalNetworkAccess | undefined {
-  const stored = policy.rules.find((stored) => stored.id === original.id);
-  return stored && sameValue(stored, original)
-    ? { ...policy, rules: policy.rules.filter((rule) => rule !== stored) }
+  return policy.rules.some((rule) => rule.id === id)
+    ? { ...policy, rules: policy.rules.filter((rule) => rule.id !== id) }
     : undefined;
 }

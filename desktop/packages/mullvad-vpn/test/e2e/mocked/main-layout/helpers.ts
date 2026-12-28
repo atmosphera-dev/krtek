@@ -86,6 +86,7 @@ const pausedOn = (name: string): WireGuardState => ({
 
 const savedTunnel: WireGuardTunnel = {
   id: '00000000-0000-0000-0000-000000000001',
+  importId: 'first-import',
   enabled: false,
   routeThroughMullvad: false,
   routedPrefixes,

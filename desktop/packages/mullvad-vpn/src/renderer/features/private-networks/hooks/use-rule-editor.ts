@@ -23,7 +23,12 @@ export function useRuleEditor(original?: LocalRule) {
   const connectedWifi = useSelector(
     (state) => state.privateNetworks.localNetworkStatus?.connectedWifi,
   );
-  const { saving, problem, save: savePolicy, clearProblem } = usePolicyChange();
+  const {
+    saving,
+    problem,
+    save: savePolicy,
+    clearProblem,
+  } = usePolicyChange({ keepsEntries: true });
   const [editor] = useState(() => new RuleEditor(original));
   const state = useObservable(editor);
   const { draft } = state;
@@ -46,7 +51,9 @@ export function useRuleEditor(original?: LocalRule) {
   /** Resolves to true when the editor can close. */
   const save = useCallback(async () => {
     const { draft, original } = editor.getState();
-    return policy ? savePolicy(prepareRule(policy, original, draft)) : false;
+    return policy
+      ? savePolicy(policy, (policy) => prepareRule(policy, original, draft), editor.rebase)
+      : false;
   }, [policy, editor, savePolicy]);
 
   const suggestion = problem === 'invalid-rule' ? suggestedRuleRange(draft) : undefined;

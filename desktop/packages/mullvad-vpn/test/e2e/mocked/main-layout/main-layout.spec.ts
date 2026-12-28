@@ -359,6 +359,7 @@ test.describe('Main layout', () => {
     await expect(slot.getByTestId('notificationTitle')).toHaveText('BLOCKING INTERNET');
 
     await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
+    await util.ipc.privateNetworks.readPolicy.handle({ reconnected: false });
     await page.getByRole('switch', { name: 'WireGuard' }).click();
     await expect(slot.getByTestId('title')).toHaveText('WireGuard');
     await expectInside(slot.getByRole('button', { name: 'Unblock' }), slot, 'WireGuard problem');
