@@ -5,7 +5,8 @@
 //! | `settings.json`          | The settings                                                       |
 //! | `settings.json.copy`     | The same once more. Only written from settings that were read or   |
 //! |                          | saved successfully                                                 |
-//! | `settings.json.damaged`  | The newest settings file that could not be used                    |
+//! | `settings.json.damaged`  | The newest settings file that could not be used. Only kept, never  |
+//! |                          | used again                                                         |
 //! | `settings.json.reserve`  | Room for a change when the disk is full                            |
 //! | `settings.json.forget`   | A note that the damaged file still has to be deleted               |
 //!
@@ -101,18 +102,10 @@ pub(super) async fn load(path: &Path) -> Loaded {
         Err(error) => error,
     };
     let copy_path = copy_path(path);
-    let mut copy = read_patiently(async || tokio::fs::read(&copy_path).await, &copy_path).await;
+    let copy = read_patiently(async || tokio::fs::read(&copy_path).await, &copy_path).await;
     let missing = is_missing(&error);
     // One that still has to be deleted doesn't count.
     let kept = exists(&damaged_path(path)) && !exists(&forget_path(path));
-    // A file that could not be read was moved away, and then Krtek was killed. It may be good.
-    if missing
-        && copy.is_err()
-        && kept
-        && let Ok(settings) = SettingsPersister::load_from_file(damaged_path(path)).await
-    {
-        copy = Ok((settings, false));
-    }
     // Without a settings file, the others tell that this is no new installation.
     let damaged = !missing || kept || copy.as_ref().is_err_and(|error| !is_missing(error));
     let unreadable = !missing && matches!(error, Error::ReadError(..));
@@ -367,7 +360,7 @@ fn reserve_size() -> u64 {
 /// Delete the kept damaged file, which may have what the user has deleted. If that does not work
 /// now, it is done at the next start.
 ///
-/// Tells whether the file is harmless now: deleted, emptied, or never used again.
+/// Tells whether it is deleted or empty, or will be at the next start.
 pub(super) async fn forget_damaged(path: &Path) -> bool {
     let files = lock().await;
     let path = path.to_owned();
@@ -404,7 +397,7 @@ fn empty(path: &Path) -> io::Result<bool> {
 pub(super) async fn delete(path: &Path) -> Result<(), Error> {
     let name = path.display().to_string();
     if !forget_damaged(path).await {
-        // It would be used if there were nothing else.
+        // It has what the user wants to be gone.
         let reason = io::Error::other("the damaged settings are still there");
         return Err(Error::DeleteError(name, reason));
     }
