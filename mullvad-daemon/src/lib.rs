@@ -1181,17 +1181,7 @@ impl Daemon {
 
         #[cfg(not(target_os = "android"))]
         let rollout = {
-            settings
-                .update(|settings| {
-                    settings
-                        .rollout_threshold_seed
-                        .get_or_insert_with(Rollout::seed);
-                })
-                .await
-                .map_err(Error::SettingsError)?;
-            let seed = settings
-                .rollout_threshold_seed
-                .expect("Rollout seed must have been initialized");
+            let seed = settings.rollout_seed().await;
             let version = mullvad_version::VERSION
                 .parse()
                 .expect("App version to be parsable");

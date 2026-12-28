@@ -372,6 +372,19 @@ async fn a_reset_also_replaces_a_file_that_is_readable_again() {
     assert!(file.is_file());
 }
 
+#[cfg(not(target_os = "android"))]
+#[tokio::test]
+async fn there_is_a_rollout_seed_also_if_it_cannot_be_saved() {
+    let dir = TestDir::new();
+    let mut settings = dir.load().await;
+    block_writes(&dir.file());
+    settings.rollout_seed().await;
+    assert_eq!(settings.rollout_threshold_seed, None);
+    unblock(&temporary_path(&dir.file()));
+    let seed = settings.rollout_seed().await;
+    assert_eq!(dir.load().await.rollout_seed().await, seed);
+}
+
 #[tokio::test]
 async fn a_reset_deletes_the_settings_everywhere() {
     let (dir, _) = TestDir::with_settings().await;

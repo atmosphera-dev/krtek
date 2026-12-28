@@ -189,7 +189,14 @@ impl SettingsPersister {
     ) -> Result<(), DeleteError> {
         let id = deletable_profile(&self.settings.local_network_access, expected)?;
         self.try_home_retirement(vault).await;
-        let mut pending = self.pending_retirements().await?;
+        let mut pending = match self.pending_retirements().await {
+            Err(error) if is_damaged(&error) => {
+                // Nobody could ever delete a tunnel again. Unknown keys stay.
+                log::error!("The note about deleted tunnels is damaged, starting a new one");
+                vec![]
+            }
+            pending => pending?,
+        };
         pending.push(id);
         self.save_retirements(&pending).await?;
         // First, so that it is also gone if this is interrupted. The journal
@@ -306,14 +313,16 @@ impl SettingsPersister {
         let damaged = tokio::fs::read(super::storage::damaged_path(&self.path))
             .await
             .unwrap_or_default();
-        let mut deleted = pending.iter().filter(|id| !installed.contains(id));
-        if deleted.any(|id| names(&damaged, *id)) && !self.forget_damaged().await {
-            return Err(Unavailable.into());
+        let mut named = pending.clone();
+        named.retain(|id| !installed.contains(id) && names(&damaged, *id));
+        if named.is_empty() || self.forget_damaged().await {
+            named.clear();
         }
         let mut failed = false;
         let mut left = pending.clone();
         left.retain(|id| {
-            let retired = !installed.contains(id) && vault.retire_profile(*id).is_ok();
+            let retired =
+                !installed.contains(id) && !named.contains(id) && vault.retire_profile(*id).is_ok();
             failed |= !retired && !installed.contains(id);
             !retired
         });
@@ -338,6 +347,11 @@ impl SettingsPersister {
             .await
             .map_err(|error| Error::WriteError(path.display().to_string(), error))
     }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn is_damaged(error: &Error) -> bool {
+    matches!(error, Error::ReadError(_, error) if error.kind() == std::io::ErrorKind::InvalidData)
 }
 
 /// Whether a file has this profile, also if the file is damaged.
@@ -1134,6 +1148,23 @@ mod tests {
             std::fs::write(settings.home_retirement_path(), damaged).unwrap();
             assert!(settings.pending_retirements().await.is_err());
         }
+    }
+
+    #[tokio::test]
+    async fn a_damaged_journal_does_not_keep_a_tunnel() {
+        let work = TestSettingsDir::new();
+        let mut settings = SettingsPersister::load(&work.0).await;
+        let vault = FakeVault::default();
+        let installed = install_profile(&mut settings, &vault).await;
+        std::fs::write(settings.home_retirement_path(), [1; 17]).unwrap();
+        let confirmed = settings.local_network_access.clone();
+        settings
+            .delete_home_tunnel(&vault, &confirmed)
+            .await
+            .unwrap();
+        assert!(settings.local_network_access.home_tunnels.is_empty());
+        assert!(vault.read(installed).is_err());
+        assert!(!settings.home_retirement_path().exists());
     }
 
     #[tokio::test]
