@@ -29,7 +29,8 @@ import { usePolicyChange } from './use-policy-change';
 /** The split DNS page while its editor is closed. */
 export function useSplitDns() {
   const { condition, conditionText, policy } = useLocalNetworkAccess();
-  const splitDnsState = useSelector((state) => state.privateNetworks.localNetworkStatus?.splitDns);
+  const localNetworkStatus = useSelector((state) => state.privateNetworks.localNetworkStatus);
+  const { splitDns: splitDnsState, blockedDns } = localNetworkStatus ?? {};
   const { saving, problem, save } = usePolicyChange();
 
   /** `needs-editor` means nothing was saved: open the editor with `turnOn`. */
@@ -75,9 +76,9 @@ export function useSplitDns() {
     saving,
     errorText: problem && problemText(problem),
     /** What the daemon says about it, unless it simply works. */
-    stateText: splitDnsStateText(splitDnsState),
-    needsAttention: splitDnsNeedsAttention(condition, splitDnsState),
-    rowText: splitDnsRowText(condition, splitDns?.enabled ?? false, splitDnsState),
+    stateText: splitDnsStateText(splitDnsState, blockedDns),
+    needsAttention: splitDnsNeedsAttention(condition, splitDnsState, blockedDns),
+    rowText: splitDnsRowText(condition, splitDns?.enabled ?? false, splitDnsState, blockedDns),
     domains: splitDns?.suffixes.map(domainText) ?? [],
     resolver: splitDns?.resolver,
     pathText: path && splitDnsPathText(path),

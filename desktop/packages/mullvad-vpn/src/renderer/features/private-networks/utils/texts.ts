@@ -2,6 +2,7 @@ import { sprintf } from 'sprintf-js';
 
 import { messages } from '../../../../shared/gettext';
 import {
+  BlockedDnsReason,
   CurrentNetwork,
   DeleteTunnelError,
   ImportError,
@@ -796,7 +797,10 @@ export function splitDnsUsedOnText(rule: LocalRule): string {
 }
 
 /** What keeps split DNS from being used, or undefined if nothing does. */
-export function splitDnsStateText(state?: SplitDnsState): string | undefined {
+export function splitDnsStateText(
+  state?: SplitDnsState,
+  blocked: BlockedDnsReason[] = [],
+): string | undefined {
   // New wording, the same as on the command line.
   switch (state) {
     case 'changing':
@@ -808,10 +812,42 @@ export function splitDnsStateText(state?: SplitDnsState): string | undefined {
       );
     case 'failed':
       return messages.pgettext('split-dns-feature', 'Failed, trying again. The log says why');
-    case 'off':
     case 'active':
+      return blocked.length > 0 ? blockedDnsText(blocked[0]) : undefined;
+    case 'off':
     case undefined:
       return undefined;
+  }
+}
+
+/** The command line also says which server it is. */
+function blockedDnsText(reason: BlockedDnsReason): string {
+  switch (reason.type) {
+    case 'same-domain':
+      return sprintf(
+        // TRANSLATORS: Available placeholders:
+        // TRANSLATORS: %(domain)s - a domain, for example "home.example"
+        messages.pgettext(
+          'split-dns-feature',
+          'On, but a DNS server is blocked: it is also set for %(domain)s',
+        ),
+        { domain: reason.domain },
+      );
+    case 'one-label':
+      return sprintf(
+        // TRANSLATORS: Available placeholders:
+        // TRANSLATORS: %(name)s - a name without a dot, for example "nas"
+        messages.pgettext(
+          'split-dns-feature',
+          'On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it "%(name)s"',
+        ),
+        { name: reason.entry },
+      );
+    case 'earlier-lookups':
+      return messages.pgettext(
+        'split-dns-feature',
+        'On, but a DNS server is blocked for two minutes: earlier lookups could still reach it',
+      );
   }
 }
 
@@ -828,8 +864,9 @@ export function splitDnsRowText(
   condition: PolicyCondition,
   enabled: boolean,
   state?: SplitDnsState,
+  blocked?: BlockedDnsReason[],
 ): string {
-  if (splitDnsNeedsAttention(condition, state)) {
+  if (splitDnsNeedsAttention(condition, state, blocked)) {
     return messages.pgettext('split-dns-feature', 'Needs attention');
   }
   return enabled

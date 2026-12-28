@@ -3,6 +3,7 @@ use super::{
     LocalNetworkAccess, SsidIdentity,
     eligibility::{NetworkObservation, PhysicalTransport, condition_readiness},
 };
+use std::{fmt, net::SocketAddr};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -111,6 +112,40 @@ pub struct LocalNetworkStatus {
     pub unprotected: Option<UnprotectedReason>,
     pub split_dns: SplitDnsState,
     pub local_guard: LocalGuard,
+    /// Only on Linux, where systemd-resolved asks several servers by itself.
+    pub blocked_dns: Vec<BlockedDnsServer>,
+}
+
+/// A DNS server that systemd-resolved may not ask, because it would get listed names there without
+/// Krtek seeing it. So names that only this server knows are not found.
+#[derive(Clone, Eq, PartialEq)]
+pub struct BlockedDnsServer {
+    pub address: SocketAddr,
+    /// The name of its connection. `None`: it is from the settings of systemd-resolved.
+    pub connection: Option<String>,
+    pub reason: BlockedDnsReason,
+}
+
+#[derive(Clone, Eq, PartialEq)]
+pub enum BlockedDnsReason {
+    /// It is also set for this domain, which is on the list or below an entry of it.
+    SameDomain(String),
+    /// `ResolveUnicastSingleLabel=yes` has this entry, a name without a dot, looked up everywhere.
+    OneLabel(String),
+    /// One of the two was true a moment ago, or systemd-resolved had lost the list. Lookups from that
+    /// time can go on for two minutes, or until it is restarted.
+    EarlierLookups,
+}
+
+/// Names and addresses stay out of logs.
+impl fmt::Debug for BlockedDnsServer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self.reason {
+            BlockedDnsReason::SameDomain(_) => "SameDomain(redacted)",
+            BlockedDnsReason::OneLabel(_) => "OneLabel(redacted)",
+            BlockedDnsReason::EarlierLookups => "EarlierLookups",
+        })
+    }
 }
 
 pub fn rule_statuses(
@@ -228,6 +263,7 @@ impl LocalNetworkStatus {
             unprotected: None,
             split_dns: SplitDnsState::default(),
             local_guard: LocalGuard::default(),
+            blocked_dns: vec![],
         }
     }
 }

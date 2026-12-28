@@ -391,6 +391,27 @@ describe('Local network status', () => {
     expect(read()[0]).toBe('interrupted');
   });
 
+  it('should read why DNS servers are blocked', () => {
+    const { Reason } = grpcTypes.BlockedDnsServer;
+    const wifi = new grpcTypes.ConnectedWifi();
+    wifi.setUnknown(grpcTypes.ConnectedWifi.UnknownReason.NOT_ON_WIFI);
+    const status = new grpcTypes.LocalNetworkStatus();
+    status.setCurrentWifi(wifi);
+    for (const reason of [Reason.SAME_DOMAIN, Reason.ONE_LABEL, Reason.EARLIER_LOOKUPS]) {
+      const server = new grpcTypes.BlockedDnsServer();
+      server.setAddress('192.0.2.1:853');
+      server.setReason(reason);
+      server.setDomain('nas');
+      status.addBlockedDns(server);
+    }
+    const sent = grpcTypes.LocalNetworkStatus.deserializeBinary(status.serializeBinary());
+    expect(convertFromLocalNetworkStatus(sent).blockedDns).toEqual([
+      { type: 'same-domain', domain: 'nas' },
+      { type: 'one-label', entry: 'nas' },
+      { type: 'earlier-lookups' },
+    ]);
+  });
+
   it('should keep the revision of a status that it does not understand', () => {
     const status = new grpcTypes.LocalNetworkStatus();
     status.setRevision(7);

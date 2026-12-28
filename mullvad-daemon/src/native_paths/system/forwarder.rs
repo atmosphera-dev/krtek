@@ -16,10 +16,10 @@ use krtek_native_paths::{
     Asker, DnsForwarder, DnsManager, DnsPlan, Networks, ResolvedGate, Upstream, ask, forget_dns,
     names::{DNS_ADDRESS, DNS_INTERFACE, DNS_MARKS, DNS_REDIRECTED_MARK},
 };
-use krtek_private_paths::Applied;
+use krtek_private_paths::{Applied, Plan};
 use mullvad_types::settings::local_network_access::{
     split_dns::{DnsLane, SuffixMatcher},
-    status::SplitDnsState,
+    status::{BlockedDnsServer, SplitDnsState},
 };
 use std::{
     io,
@@ -72,6 +72,11 @@ impl State {
     /// Where systemd-resolved may ask by itself.
     pub fn gate(&self, listed: &SuffixMatcher, networks: &Networks) -> Option<ResolvedGate> {
         self.claims.gate(listed, networks)
+    }
+
+    pub fn blocked_servers(&self, plan: &Plan, networks: &Networks) -> Vec<BlockedDnsServer> {
+        let listed = plan.dns.matcher.clone().unwrap_or_default();
+        self.claims.blocked_servers(&listed, networks)
     }
 
     /// Krtek is the system's DNS server.

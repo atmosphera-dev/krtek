@@ -160,7 +160,7 @@ talpid-macos = { path = "../talpid-macos" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 mullvad-update = { path = "../mullvad-update" }
-nix = { workspace = true, features = ["time"] }
+nix = { workspace = true, features = ["net", "time"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 nix = { workspace = true, features = ["sched"] }

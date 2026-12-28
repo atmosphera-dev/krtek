@@ -140,6 +140,12 @@ export type UnprotectedReason = 'interrupted' | 'other-vpn' | 'vpn-permission-mi
 
 export type SplitDnsState = 'off' | 'changing' | 'active' | 'port-in-use' | 'failed';
 
+/** Why systemd-resolved may not ask a DNS server. It would get names on the list there. */
+export type BlockedDnsReason =
+  | { type: 'same-domain'; domain: string }
+  | { type: 'one-label'; entry: string }
+  | { type: 'earlier-lookups' };
+
 /** What closes the local networks when this computer moves to another one. */
 export type LocalGuard = 'closed' | 'system' | 'best-effort' | 'several-cables';
 
@@ -154,6 +160,8 @@ export interface LocalNetworkStatus {
   /** Missing if the daemon does not report it, as the next one. */
   splitDns?: SplitDnsState;
   localGuard?: LocalGuard;
+  /** One for each blocked server. Only on Linux. */
+  blockedDns?: BlockedDnsReason[];
 }
 
 /** `unknown` until the daemon has answered. */

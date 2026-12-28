@@ -9,6 +9,7 @@ import {
   parsePrefix,
 } from '../../shared/private-networks/cidr';
 import {
+  BlockedDnsReason,
   ConnectedWifi,
   CurrentNetwork,
   DeleteTunnelError,
@@ -397,10 +398,26 @@ export function convertFromLocalNetworkStatus(
         : undefined,
       splitDns: splitDnsStates[status.getSplitDns()],
       localGuard: localGuards[status.getLocalGuard()],
+      blockedDns: status.getBlockedDnsList().map(convertFromBlockedDnsServer),
     };
   } catch {
     // The revision still counts, so that an older status can't replace this one.
     return unavailableLocalNetworkStatus(status.getRevision());
+  }
+}
+
+/** The command line also shows which server it is. */
+function convertFromBlockedDnsServer(server: grpcTypes.BlockedDnsServer): BlockedDnsReason {
+  const { Reason } = grpcTypes.BlockedDnsServer;
+  switch (server.getReason()) {
+    case Reason.SAME_DOMAIN:
+      return { type: 'same-domain', domain: server.getDomain() };
+    case Reason.ONE_LABEL:
+      return { type: 'one-label', entry: server.getDomain() };
+    case Reason.EARLIER_LOOKUPS:
+      return { type: 'earlier-lookups' };
+    default:
+      throw new Error('Unknown reason for a blocked DNS server');
   }
 }
 

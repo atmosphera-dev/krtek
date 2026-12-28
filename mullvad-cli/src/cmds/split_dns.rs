@@ -9,7 +9,7 @@ use mullvad_types::settings::local_network_access::{
         SplitDnsPathMode, SplitDnsPolicyError, SuffixMatcher, TunnelDnsAssociation,
         resolve_effective_split_dns_mode,
     },
-    status::{LocalNetworkStatus, RuleState, SplitDnsState},
+    status::{BlockedDnsReason, BlockedDnsServer, LocalNetworkStatus, RuleState, SplitDnsState},
 };
 use std::net::IpAddr;
 
@@ -163,6 +163,7 @@ fn describe(
         line("Through", &describe_way(policy, mode)),
     ]
     .concat();
+    text += &describe_blocked(&status.blocked_dns);
     let no_tunnel = (!is_connected).then_some("WireGuard is not connected");
     let missing = match (
         uses(SplitDnsPathMode::uses_local),
@@ -198,6 +199,38 @@ fn describe_state(state: SplitDnsState) -> &'static str {
         }
         SplitDnsState::Failed => "Failed, trying again. The log says why",
     }
+}
+
+/// For systemd-resolved. Other programs may use these servers.
+fn describe_blocked(servers: &[BlockedDnsServer]) -> String {
+    if servers.is_empty() {
+        return String::new();
+    }
+    let mut text: String = servers.iter().map(describe_blocked_server).collect();
+    text += "systemd-resolved can't ask a blocked server, so names that only this one knows are not \
+        found\n";
+    text
+}
+
+fn describe_blocked_server(server: &BlockedDnsServer) -> String {
+    let address = server.address;
+    let origin = match &server.connection {
+        Some(connection) => format!("{address} ({connection})"),
+        None => format!("{address} (resolved.conf)"),
+    };
+    let reason = match &server.reason {
+        BlockedDnsReason::SameDomain(domain) => {
+            format!("It is also set for {domain}, so it would get names of your domains")
+        }
+        BlockedDnsReason::OneLabel(entry) => format!(
+            "It would get the name \"{entry}\", because of ResolveUnicastSingleLabel=yes. Turn that \
+            off, or remove \"{entry}\" from your domains"
+        ),
+        BlockedDnsReason::EarlierLookups => "Lookups from a moment ago could still take names of \
+            your domains there. This ends after two minutes, or when you restart systemd-resolved"
+            .to_owned(),
+    };
+    line("Blocked server", &format!("{origin}. {reason}"))
 }
 
 fn describe_way(policy: &LocalNetworkAccess, mode: Option<SplitDnsPathMode>) -> String {
@@ -452,6 +485,34 @@ mod tests {
         assert!(find_rule(&policy, "Home").is_err());
         let id = policy.rules[1].id;
         assert_eq!(find_rule(&policy, &id.to_string()).unwrap().id, id);
+    }
+
+    #[test]
+    fn the_status_names_each_blocked_server_with_its_reason() {
+        assert_eq!(describe_blocked(&[]), "");
+        let server = |connection: Option<&str>, reason| BlockedDnsServer {
+            address: "192.0.2.1:853".parse().unwrap(),
+            connection: connection.map(str::to_owned),
+            reason,
+        };
+        let text = describe_blocked(&[
+            server(
+                Some("corp"),
+                BlockedDnsReason::SameDomain("lab.home".into()),
+            ),
+            server(None, BlockedDnsReason::OneLabel("nas".into())),
+            server(None, BlockedDnsReason::EarlierLookups),
+        ]);
+        let lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines.len(), 4);
+        assert!(
+            lines[0]
+                .starts_with("Blocked server:  192.0.2.1:853 (corp). It is also set for lab.home,")
+        );
+        assert!(lines[1].contains("(resolved.conf)") && lines[1].contains("\"nas\""));
+        assert!(lines[1].contains("ResolveUnicastSingleLabel=yes"));
+        assert!(lines[2].contains("restart systemd-resolved"));
+        assert!(lines[3].ends_with("are not found"));
     }
 
     #[test]

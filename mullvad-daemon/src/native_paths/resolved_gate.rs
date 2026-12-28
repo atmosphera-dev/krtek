@@ -7,7 +7,11 @@
 
 use hickory_proto::rr::Name;
 use krtek_native_paths::{ControlGroup, DnsManager, Networks, ResolvedGate, names::DNS_ADDRESS};
-use mullvad_types::settings::local_network_access::split_dns::SuffixMatcher;
+use mullvad_types::settings::local_network_access::{
+    split_dns::SuffixMatcher,
+    status::{BlockedDnsReason, BlockedDnsServer},
+};
+use nix::net::if_::if_indextoname;
 use std::{
     net::{IpAddr, SocketAddr},
     time::{Duration, Instant},
@@ -21,6 +25,8 @@ const ROOT: &str = ".";
 #[derive(Clone, PartialEq, Eq)]
 pub struct Conflict {
     pub server: SocketAddr,
+    /// Of its connection. Zero for the settings of systemd-resolved itself.
+    pub interface: u32,
     /// The forwarder does not see what goes there.
     pub is_hidden: bool,
     pub reason: Reason,
@@ -138,6 +144,43 @@ impl Claims {
         self.contested.iter().any(|one| one.server == server)
     }
 
+    /// What the user has to know: servers that systemd-resolved may not ask, although it would.
+    pub fn blocked_servers(
+        &self,
+        listed: &SuffixMatcher,
+        networks: &Networks,
+    ) -> Vec<BlockedDnsServer> {
+        let DnsManager::Resolved(resolved) = &networks.dns_manager else {
+            return vec![];
+        };
+        let conflicts = conflicts(listed, resolved).into_iter();
+        let conflicts = conflicts.filter(|conflict| conflict.is_hidden);
+        let mut blocked: Vec<_> = conflicts
+            .map(|conflict| BlockedDnsServer {
+                address: conflict.server,
+                connection: connection_name(conflict.interface),
+                reason: match conflict.reason {
+                    Reason::Claim { domain, .. } => BlockedDnsReason::SameDomain(domain),
+                    Reason::OneLabel { entry } => BlockedDnsReason::OneLabel(entry),
+                },
+            })
+            .collect();
+        for scope in resolved.scopes.iter().filter(|scope| !is_krteks(scope)) {
+            for endpoint in scope.endpoints.iter().filter(|one| !one.is_plain()) {
+                let address = endpoint.address;
+                let is_closed = self.missing.is_some() || self.is_contested(address);
+                if is_closed && blocked.iter().all(|known| known.address != address) {
+                    blocked.push(BlockedDnsServer {
+                        address,
+                        connection: connection_name(scope.interface),
+                        reason: BlockedDnsReason::EarlierLookups,
+                    });
+                }
+            }
+        }
+        blocked
+    }
+
     /// Where systemd-resolved may ask. `None`: something else manages DNS.
     pub fn gate(&self, listed: &SuffixMatcher, networks: &Networks) -> Option<ResolvedGate> {
         let resolved = match &networks.dns_manager {
@@ -200,6 +243,7 @@ pub fn conflicts(listed: &SuffixMatcher, resolved: &Resolved) -> Vec<Conflict> {
             let of_reason = reason.into_iter().flat_map(|reason| {
                 scope.endpoints.iter().map(move |endpoint| Conflict {
                     server: endpoint.address,
+                    interface: scope.interface,
                     is_hidden: !endpoint.is_plain(),
                     reason: reason.clone(),
                 })
@@ -207,6 +251,13 @@ pub fn conflicts(listed: &SuffixMatcher, resolved: &Resolved) -> Vec<Conflict> {
             of_reason.collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// `None` for the settings of systemd-resolved itself, and for a connection that has just gone.
+fn connection_name(interface: u32) -> Option<String> {
+    let name = if_indextoname(interface).ok()?.into_string().ok()?;
+    // Where there is none, this is no error.
+    (!name.is_empty()).then_some(name)
 }
 
 fn closest_claim(listed: &SuffixMatcher, scope: &Scope) -> Option<Reason> {
@@ -490,6 +541,8 @@ mod tests {
                 let gate = claims.gate(&list, &networks).unwrap();
                 assert_eq!(!gate.open_to.is_empty(), is_open, "{run}, {second}");
                 assert_eq!(claims.next_look().is_none(), is_open);
+                let blocked = claims.blocked_servers(&list, &networks);
+                assert_eq!(blocked.is_empty(), is_open);
             }
         }
         // The name is not on the list any more.
@@ -525,6 +578,47 @@ mod tests {
             claims.observe(&list, &networks, now);
             assert_eq!(is_open(&claims, &list, &networks), expected, "{run}");
         }
+    }
+
+    #[test]
+    fn a_server_from_the_settings_has_no_connection() {
+        assert_eq!(connection_name(0), None);
+        assert_eq!(connection_name(1).as_deref(), Some("lo"));
+        assert_eq!(connection_name(u32::MAX), None);
+    }
+
+    #[test]
+    fn the_user_hears_of_every_server_that_is_blocked_and_why() {
+        let list = listed(&["home.test"]);
+        let servers = [("192.0.2.1:853", true), ("192.0.2.1:53", false)];
+        let others = || {
+            vec![
+                scope(0, &["lab.home.test"], &servers),
+                scope(
+                    0,
+                    &["."],
+                    &[("192.0.2.2:5353", false), ("192.0.2.3:53", false)],
+                ),
+            ]
+        };
+        let networks = |own: &[&str]| managed_by(DnsManager::Resolved(resolved(own, others())));
+        let blocked = |claims: &Claims, networks: &Networks| -> Vec<_> {
+            let blocked = claims.blocked_servers(&list, networks).into_iter();
+            blocked
+                .map(|one| (one.address.to_string(), one.reason))
+                .collect()
+        };
+        let mut claims = Claims::left(&list);
+        let same = BlockedDnsReason::SameDomain("lab.home.test".to_owned());
+        let same = || ("192.0.2.1:853".to_owned(), same.clone());
+        assert!(blocked(&claims, &networks(&["home.test"])) == [same()]);
+        claims.observe(&list, &networks(&[]), Instant::now());
+        let lost = (
+            "192.0.2.2:5353".to_owned(),
+            BlockedDnsReason::EarlierLookups,
+        );
+        assert!(blocked(&claims, &networks(&["home.test"])) == [same(), lost]);
+        assert!(blocked(&claims, &managed_by(DnsManager::Other)).is_empty());
     }
 
     /// Somebody else may have the names instead, or systemd-resolved another run.

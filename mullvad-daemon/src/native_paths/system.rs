@@ -17,7 +17,7 @@ use krtek_private_paths::{
 };
 use mullvad_types::settings::local_network_access::{
     home_tunnel::HomeTunnelState,
-    status::{LocalGuard, SplitDnsState},
+    status::{BlockedDnsServer, LocalGuard, SplitDnsState},
 };
 use std::{
     io,
@@ -310,6 +310,14 @@ impl LinuxPaths {
         let mut state = self.shared.lock();
         state.excluded_apps = apps;
         self.shared.restrict_to_state(&mut state);
+    }
+
+    pub fn blocked_dns_servers(&self) -> Vec<BlockedDnsServer> {
+        let state = self.shared.lock();
+        match state.dns.is_redirecting() {
+            true => state.dns.blocked_servers(&state.plan, &state.networks),
+            false => vec![],
+        }
     }
 
     pub fn split_dns_state(&self) -> SplitDnsState {
