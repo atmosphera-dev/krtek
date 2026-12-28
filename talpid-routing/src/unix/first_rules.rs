@@ -348,7 +348,8 @@ mod test {
     fn mullvad_does_not_find_first_rules() {
         let [_, _, mullvad, _] = all_rules(MULLVAD, MULLVAD);
         let mut similar = mullvad.clone();
-        similar.attributes.push(RuleAttribute::FwMark(HOME));
+        let further = RuleAttribute::Iifname("lan".to_owned());
+        similar.attributes.push(further);
         let existing = vec![listed(similar.clone(), 32764), listed(mullvad, 32765)];
         let mullvads = existing[1].clone();
         assert_eq!(others(existing, &[similar]), [mullvads]);

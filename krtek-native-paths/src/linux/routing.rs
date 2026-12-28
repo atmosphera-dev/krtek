@@ -958,17 +958,20 @@ mod tests {
     }
 
     fn mullvads() -> [RuleMessage; 2] {
-        let mut marked = plain(MULLVAD_ROUTING_TABLE);
-        marked.header.flags = RuleFlags::Invert;
-        marked.attributes.extend([
-            RuleAttribute::FwMark(PAST_KRTEK_MARKS),
-            RuleAttribute::FwMask(PAST_KRTEK_MASK),
-        ]);
-        let mut without_default = plain(MAIN_TABLE);
+        let marked = |table| {
+            let mut rule = plain(table);
+            rule.header.flags = RuleFlags::Invert;
+            rule.attributes.extend([
+                RuleAttribute::FwMark(PAST_KRTEK_MARKS),
+                RuleAttribute::FwMask(PAST_KRTEK_MASK),
+            ]);
+            rule
+        };
+        let mut without_default = marked(MAIN_TABLE);
         without_default
             .attributes
             .push(RuleAttribute::SuppressPrefixLen(0));
-        [without_default, marked]
+        [without_default, marked(MULLVAD_ROUTING_TABLE)]
     }
 
     fn system(middle: &[RuleMessage]) -> Vec<RuleMessage> {

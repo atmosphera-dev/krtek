@@ -1115,6 +1115,23 @@ fn another_vpn_disconnects() {
     sh("ip link del vpn; nft delete table inet counting");
 }
 
+/// They look like Mullvad's. A crash of Krtek may have left its own, which are removed at the start.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn mullvads_code_does_not_remove_the_rules_of_another_vpn() {
+    in_namespace(async || {
+        another_vpn_connects();
+        let rules = || ["-4", "-6"].map(|family| sh(&format!("ip {family} rule")));
+        let before = rules();
+        let routes = with_mullvads_code().await.1;
+        assert_eq!(rules(), before, "at the start");
+        routes.create_routing_rules(true).await.unwrap();
+        assert_ne!(rules(), before);
+        routes.clear_routing_rules().await.unwrap();
+        assert_eq!(rules(), before, "at the end");
+    });
+}
+
 /// The other one puts its rules ahead of all others, too, and has the default route.
 #[test]
 #[ignore = "needs root in a disposable machine"]
