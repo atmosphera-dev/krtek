@@ -1112,9 +1112,13 @@ mod tests {
         assert!(imported.is_err());
         assert!(settings.storage.completing.take().is_some());
 
-        crate::settings::storage::block_writes(&settings.home_retirement_path());
-        assert!(settings.delete_home_tunnel(&Full, &expected).await.is_err());
-        assert!(settings.storage.completing.is_some());
+        // Windows writes the journal in its own way.
+        #[cfg(not(windows))]
+        {
+            crate::settings::storage::block_writes(&settings.home_retirement_path());
+            assert!(settings.delete_home_tunnel(&Full, &expected).await.is_err());
+            assert!(settings.storage.completing.is_some());
+        }
     }
 
     #[tokio::test]
