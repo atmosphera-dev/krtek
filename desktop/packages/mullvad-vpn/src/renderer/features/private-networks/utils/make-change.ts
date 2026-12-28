@@ -18,7 +18,7 @@ export type ChangeOutcome<P, E> =
   /** The daemon didn't take the change. `away` when it can't be reached at all. */
   | { type: 'error'; error: Exclude<E, 'conflict'> | 'failed'; away: boolean };
 
-const maxRepeats = 9;
+const maxRepeats = 3;
 
 /**
  * Makes one change to the settings, and makes it again in newer settings when they have moved on, or
