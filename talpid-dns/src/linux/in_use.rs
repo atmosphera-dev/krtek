@@ -79,8 +79,7 @@ pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswe
         return Err(NoAnswer::because(&error));
     }
     let module = env::var("TALPID_DNS_MODULE").unwrap_or_default();
-    let is_chosen = MODULES.contains(&module.as_str());
-    let may_use = |name: &str| !is_chosen || module == name;
+    let may_use = |name: &str| may_use(&module, name);
     let interfaces: Vec<_> = interfaces
         .iter()
         .filter_map(|index| Some((*index, if_indextoname(*index).ok()?.into_string().ok()?)))
@@ -101,9 +100,15 @@ pub fn dns_servers_in_use(interfaces: &[u32]) -> Result<DnsServersInUse, NoAnswe
     of_file()
 }
 
-/// Whether systemd-resolved manages DNS here.
+/// Whether `name` is what `TALPID_DNS_MODULE` says, if that chooses anything.
+fn may_use(module: &str, name: &str) -> bool {
+    !MODULES.contains(&module) || module == name
+}
+
+/// Whether systemd-resolved manages DNS here, and Mullvad's code uses it for that.
 pub fn is_managed_by_resolved() -> bool {
-    systemd_resolved::servers_in_use().is_ok()
+    let module = env::var("TALPID_DNS_MODULE").unwrap_or_default();
+    may_use(&module, "systemd") && systemd_resolved::servers_in_use().is_ok()
 }
 
 /// Whom apps ask that don't use a DNS server of their own.
@@ -271,6 +276,14 @@ fn servers_of(contents: Vec<u8>) -> Vec<IpAddr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_variable_chooses_one_module_or_none() {
+        assert!(may_use("systemd", "systemd") && !may_use("static-file", "systemd"));
+        for nothing in ["", "something-else"] {
+            assert!(may_use(nothing, "systemd") && may_use(nothing, "resolvconf"));
+        }
+    }
 
     #[test]
     fn a_record_belongs_to_the_interface_with_the_longest_fitting_name() {

@@ -2,8 +2,9 @@
 //! closest claim to a name, so a listed one can get to a server with the same or a closer claim than
 //! Krtek's.
 //!
-//! On port 53 the forwarder gets the question all the same. A server that is asked on another port or
-//! with encryption is refused as a whole, since nobody can see what it is asked for.
+//! On port 53 the forwarder gets the question all the same. A server that is asked on another port,
+//! with encryption or at an address of one link is refused as a whole, since nobody can see what it is
+//! asked for.
 
 use hickory_proto::rr::Name;
 use krtek_native_paths::{ControlGroup, DnsManager, Networks, ResolvedGate, names::DNS_ADDRESS};
@@ -166,7 +167,11 @@ impl Claims {
             })
             .collect();
         for scope in resolved.scopes.iter().filter(|scope| !is_krteks(scope)) {
-            for endpoint in scope.endpoints.iter().filter(|one| !one.is_plain()) {
+            for endpoint in scope
+                .endpoints
+                .iter()
+                .filter(|one| !one.can_be_redirected())
+            {
                 let address = endpoint.address;
                 let is_closed = self.missing.is_some() || self.is_contested(address);
                 if is_closed && blocked.iter().all(|known| known.address != address) {
@@ -222,8 +227,7 @@ impl Claims {
                 .collect(),
             closed_to: {
                 let contested = self.contested.iter().map(|one| one.server);
-                // The forwarder answers for the others.
-                contested.filter(|server| server.port() != 53).collect()
+                contested.collect()
             },
         })
     }
@@ -258,7 +262,7 @@ pub fn conflicts(listed: &SuffixMatcher, resolved: &Resolved) -> Vec<Conflict> {
                 scope.endpoints.iter().map(move |endpoint| Conflict {
                     server: endpoint.address,
                     interface: scope.interface,
-                    is_hidden: !endpoint.is_plain(),
+                    is_hidden: !endpoint.can_be_redirected(),
                     reason: reason.clone(),
                 })
             });
@@ -274,16 +278,63 @@ fn connection_name(interface: u32) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// Names below listed ones that others have a claim to. Only they would be asked for these, and if they
+/// are refused, nobody. With the same claim, Krtek is asked too.
+pub fn closer_claims(listed: &SuffixMatcher, networks: &Networks) -> Vec<String> {
+    let DnsManager::Resolved(resolved) = &networks.dns_manager else {
+        return vec![];
+    };
+    let entries = entries(listed);
+    let scopes = resolved.scopes.iter().filter(|scope| !is_krteks(scope));
+    let domains = scopes.flat_map(|scope| &scope.domains);
+    let domains = domains.map(|domain| without_dot(domain).to_ascii_lowercase());
+    let mut closer: Vec<_> = domains
+        .filter(|domain| !entries.contains(domain) && entry_for(listed, domain).is_some())
+        .collect();
+    closer.sort_unstable();
+    closer.dedup();
+    closer
+}
+
+/// The entry of the list that covers this domain.
+fn entry_for(listed: &SuffixMatcher, domain: &str) -> Option<String> {
+    let mut name = Name::from_utf8(domain).ok()?;
+    name.set_fqdn(true);
+    let entry = listed.matching_suffix(&name)?;
+    Some(without_dot(&entry).to_owned())
+}
+
 fn closest_claim(listed: &SuffixMatcher, scope: &Scope) -> Option<Reason> {
     scope.domains.iter().find_map(|domain| {
-        let mut name = Name::from_utf8(domain).ok()?;
-        name.set_fqdn(true);
-        let entry = listed.matching_suffix(&name)?;
         Some(Reason::Claim {
             domain: domain.clone(),
-            entry: without_dot(&entry).to_owned(),
+            entry: entry_for(listed, domain)?,
         })
     })
+}
+
+/// Whom systemd-resolved would ask for a name without Krtek: those with the closest claim, as far as
+/// they are asked on the usual port. Nobody, if there is no claim to it.
+pub fn servers_with_claim(name: &Name, resolved: &Resolved) -> Vec<IpAddr> {
+    let claim = |scope: &Scope| {
+        let domains = scope.domains.iter().filter_map(|domain| {
+            let mut domain = Name::from_utf8(domain).ok()?;
+            domain.set_fqdn(true);
+            domain.zone_of(name).then(|| domain.num_labels())
+        });
+        domains.max()
+    };
+    let scopes = resolved.scopes.iter().filter(|scope| !is_krteks(scope));
+    let claims: Vec<_> = scopes
+        .filter_map(|scope| Some((claim(scope)?, scope)))
+        .collect();
+    let closest = claims.iter().map(|(labels, _)| *labels).max();
+    let closest = claims.iter().filter(|(labels, _)| Some(*labels) == closest);
+    let endpoints = closest.flat_map(|(_, scope)| &scope.endpoints);
+    endpoints
+        .filter(|endpoint| endpoint.can_be_redirected())
+        .map(|endpoint| endpoint.address.ip())
+        .collect()
 }
 
 /// Whether systemd-resolved still has what Krtek has told it.
@@ -436,6 +487,40 @@ mod tests {
                 assert_eq!(hidden, [true, false]);
                 assert_eq!(open_to(&gate), ["192.0.2.2:5353"], "{claims:?}");
             }
+        }
+    }
+
+    #[test]
+    fn krtek_also_claims_what_others_have_below_a_listed_name() {
+        let others = vec![
+            scope(3, &["Lab.home.test", "corp.test"], &[]),
+            scope(
+                4,
+                &["home.test", ".", "a.lab.home.test", "lab.home.test."],
+                &[],
+            ),
+        ];
+        let networks = managed_by(DnsManager::Resolved(resolved(&["b.home.test"], others)));
+        let list = listed(&["home.test"]);
+        assert_eq!(
+            closer_claims(&list, &networks),
+            ["a.lab.home.test", "lab.home.test"]
+        );
+        assert!(closer_claims(&list, &managed_by(DnsManager::Other)).is_empty());
+    }
+
+    /// Many routers hand out such an address.
+    #[test]
+    fn a_server_that_is_bound_to_a_link_is_asked_directly_unless_it_has_a_claim() {
+        for (claims, expected) in [(&[][..], &["[fe80::1]:53"][..]), (&["home.test"], &[])] {
+            let others = vec![scope(3, claims, &[("[fe80::1]:53", false)])];
+            let state = resolved(&["home.test"], others);
+            let list = listed(&["home.test"]);
+            assert_eq!(conflicts(&list, &state).len(), claims.len());
+            let networks = managed_by(DnsManager::Resolved(state));
+            assert_eq!(open_to(&gate_of(&list, &networks).unwrap()), expected);
+            let blocked = Claims::left(&list).blocked_servers(&list, &networks);
+            assert_eq!(blocked.len(), claims.len());
         }
     }
 
@@ -656,6 +741,32 @@ mod tests {
         );
         state.run = None;
         assert_eq!(claims.gate(&list, &of(&state)).unwrap().run, None);
+    }
+
+    /// Such as that of the WireGuard server, which can't be asked at home.
+    #[test]
+    fn a_listed_name_can_be_looked_up_as_without_krtek() {
+        let others = vec![
+            scope(3, &["."], &[("192.0.2.1:53", false)]),
+            scope(4, &["example"], &[("192.0.2.2:53", false)]),
+            scope(
+                5,
+                &["corp.example"],
+                &[("192.0.2.3:853", true), ("192.0.2.3:53", false)],
+            ),
+            scope(6, &[], &[("192.0.2.4:53", false)]),
+        ];
+        let state = resolved(&["corp.example"], others);
+        for (name, server) in [
+            ("vpn.corp.example.", "192.0.2.3"),
+            ("www.example.", "192.0.2.2"),
+            ("www.test.", "192.0.2.1"),
+        ] {
+            let servers = servers_with_claim(&name.parse().unwrap(), &state);
+            assert_eq!(servers, [server.parse::<IpAddr>().unwrap()], "{name}");
+        }
+        let nobody = resolved(&["corp.example"], vec![]);
+        assert!(servers_with_claim(&"vpn.corp.example.".parse().unwrap(), &nobody).is_empty());
     }
 
     #[test]

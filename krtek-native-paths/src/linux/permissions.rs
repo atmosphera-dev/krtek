@@ -714,8 +714,10 @@ fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
     };
     let mut rules = vec![];
     // Whoever it asks on port 53, the question comes here first. No server has to be known for that.
+    // Only what is bound to one link can't be redirected.
     let own = Chain::OwnQueries;
     rules.push(rule(own, vec![forwarder()], Action::Accept));
+    rules.push(rule(own, vec![Match::To(on_one_link())], Action::Accept));
     for (family, forwarder) in everywhere() {
         let redirected = to_dns_in(own, family, &[of_it()], Action::Redirect(forwarder));
         rules.extend(redirected);
@@ -741,6 +743,7 @@ fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
     let redirected = Match::ConnectionMark(DNS_REDIRECTED_MARK);
     rules.push(rule(rest, vec![redirected], Action::Accept));
     rules.push(rule(rest, vec![forwarder()], Action::Accept));
+    rules.push(rule(rest, vec![Match::To(on_one_link())], Action::Accept));
     for (family, _) in everywhere() {
         rules.extend(to_dns_in(rest, family, &[of_it()], Action::Drop));
     }
@@ -766,6 +769,12 @@ fn resolved_rules(gate: &ResolvedGate) -> Vec<Rule> {
     // The control group can't be asked for here any more, and what is left has passed.
     rules.push(rule(Chain::Leaving, vec![], Action::Accept));
     rules
+}
+
+/// Addresses that are only valid on the link that a packet leaves on.
+fn on_one_link() -> IpNetwork {
+    let link_local = Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0);
+    IpNetwork::V6(Ipv6Network::new(link_local, 10).expect("a valid length"))
 }
 
 /// How systemd-resolved asks for names of neighbours, where no server is involved.

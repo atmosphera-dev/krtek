@@ -86,6 +86,18 @@ async fn ask_over_udp(server: SocketAddr) -> Vec<u8> {
     answer
 }
 
+/// The process that redirected has let go of everything, as after a kill.
+async fn redirection_has_ended() {
+    let table = format!("inet {DNS_REDIRECT_TABLE}");
+    for _ in 0..500 {
+        if !sh("nft list tables").contains(&table) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the redirection is still there");
+}
+
 /// Two questions on one connection.
 async fn ask_over_tcp(server: SocketAddr) -> [Vec<u8>; 2] {
     let mut stream = TcpStream::connect(server).await.unwrap();
@@ -680,9 +692,14 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
             user,
             run: Some(known.control_group()),
             refuses: false,
-            open_to: ["192.0.2.1:853", "192.0.2.1:53", "192.0.2.1:5300"]
-                .map(|server| server.parse().unwrap())
-                .into(),
+            open_to: [
+                "192.0.2.1:853",
+                "192.0.2.1:53",
+                "192.0.2.1:5300",
+                "[fe80::1]:53",
+            ]
+            .map(|server| server.parse().unwrap())
+            .into(),
             closed_to: vec!["192.0.2.3:5300".parse().unwrap()],
         });
         paths.apply(plan).await.unwrap();
@@ -719,14 +736,21 @@ fn systemd_resolved_asks_only_where_no_listed_name_can_go() {
                 assert!(!has_left(), "{server}");
             }
         }
+        // An address of one link is out of reach for the forwarder, so this is as with other ports.
+        for (service, server, expected) in [
+            (&known, "fe80::1%lan/53", true),
+            (&next, "fe80::1%lan/53", false),
+            (&known, "fe80::2%lan/53", false),
+        ] {
+            service.send(user, "udp", server);
+            assert_eq!(has_left(), expected, "{server} in {}", service.0);
+        }
         let table = sh("nft list ruleset");
         assert!(table.contains(&format!("inet {DNS_REDIRECT_TABLE}")));
 
         // It was killed.
         drop((paths, forwarder));
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let table = sh("nft list ruleset");
-        assert!(!table.contains(&format!("inet {DNS_REDIRECT_TABLE}")));
+        redirection_has_ended().await;
         for (service, user, server, expected) in [
             (&known, user, "192.0.2.1/53", true),
             (&known, user, "192.0.2.1/853", true),
@@ -795,7 +819,7 @@ fn a_question_that_is_repeated_does_not_go_on_to_the_old_server() {
         }
         assert_eq!(ask_over_udp(server).await, SERVFAIL, "on a new socket");
         drop((paths, forwarder));
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        redirection_has_ended().await;
         let _ = app.send(QUESTION).await;
         assert!(!has_left(), "after a kill");
     });
@@ -916,7 +940,7 @@ fn after_a_crash_nothing_leaves_and_then_the_networks_server_is_free() {
         sh(&format!("ip link add {DNS_INTERFACE} type dummy"));
         sh("ip addr add 192.0.0.53/32 dev lo scope host");
         sh("ip addr add fd6b:7274:656b::53/128 dev lo nodad");
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        redirection_has_ended().await;
         assert_eq!(tables(), [true, true]);
         let sent = || sh("ip -s link show lan | tail -1");
         let before = sent();
@@ -1017,7 +1041,7 @@ fn containers_may_use_the_forwarder_and_others_on_the_network_may_not() {
 
         // It is the rules that stop them. Nobody repairs the table any more.
         drop(paths);
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        redirection_has_ended().await;
         sh(&format!("nft flush chain inet {FIREWALL_TABLE} arriving"));
         assert!(neighbors.is_answered("stranger", &forwarder).await);
         // That redirection has ended with the process.

@@ -3,7 +3,7 @@
 use nix::unistd::User;
 use std::{
     fmt, fs, io,
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex, PoisonError},
@@ -61,9 +61,14 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-    /// Whoever looks at port 53 can read what is asked there.
-    pub fn is_plain(&self) -> bool {
-        !self.is_encrypted && self.address.port() == DNS_PORT
+    /// Whether questions can be taken on their way there: on the usual port, without encryption, and to
+    /// an address that is not bound to one link. The kernel delivers those only over their link.
+    pub fn can_be_redirected(&self) -> bool {
+        let is_on_one_link = match self.address.ip() {
+            IpAddr::V4(_) => false,
+            IpAddr::V6(address) => address.is_unicast_link_local(),
+        };
+        !self.is_encrypted && self.address.port() == DNS_PORT && !is_on_one_link
     }
 }
 
@@ -92,13 +97,14 @@ pub fn read() -> io::Result<Resolved> {
     let state = resolved_state::read().map_err(io::Error::other)?;
     let (user, run) = run_of(state.process)?;
     /// What was loaded at which time, for when the files say something else by now.
-    static LOADED: Mutex<Option<(u64, bool)>> = Mutex::new(None);
+    static LOADED: Mutex<Option<(u64, Loaded)>> = Mutex::new(None);
     let mut known = LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-    let known_one = known.filter(|(loaded, _)| Some(*loaded) == state.loaded);
-    let known_one = known_one.map(|(_, asks_all)| asks_all);
+    let known_one = known.as_ref();
+    let known_one = known_one.filter(|(loaded, _)| Some(*loaded) == state.loaded);
+    let known_one = known_one.map(|(_, known)| known);
     let configuration = Configuration::read(Path::new("/"), state.loaded, known_one);
-    if let (Some(loaded), true) = (state.loaded, configuration.is_loaded) {
-        *known = Some((loaded, configuration.asks_all_for_one_label));
+    if let (Some(loaded), Some(now)) = (state.loaded, &configuration.loaded) {
+        *known = Some((loaded, now.clone()));
     }
     drop(known);
     Ok(Resolved {
@@ -196,11 +202,19 @@ fn endpoints(server: SocketAddr, encryption: Encryption) -> Vec<Endpoint> {
 /// What the files say that systemd-resolved does not tell.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Configuration {
-    /// The files are those that systemd-resolved has read.
-    is_loaded: bool,
+    /// What systemd-resolved has read, if that is what is in the files.
+    loaded: Option<Loaded>,
     asks_all_for_one_label: bool,
     /// `Domains=`, if the files have changed since they were loaded.
     next_domains: Vec<String>,
+}
+
+/// What the files said when they were loaded.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Loaded {
+    asks_all_for_one_label: bool,
+    /// One that has gone leaves no trace in the others.
+    paths: Vec<PathBuf>,
 }
 
 /// Where the later ones replace files of the same name in the earlier ones.
@@ -214,33 +228,45 @@ const FILE: &str = "resolved.conf";
 const DROP_INS: &str = "resolved.conf.d";
 
 impl Configuration {
-    /// `loaded`: when systemd-resolved has read them, in microseconds. `known`: what they said then
-    /// about names with one label, if somebody has seen it.
-    fn read(root: &Path, loaded: Option<u64>, known: Option<bool>) -> Self {
-        let Ok((contents, changed)) = files(root) else {
+    /// `loaded`: when systemd-resolved has read them, in microseconds. `known`: what they said then, if
+    /// somebody has seen it.
+    fn read(root: &Path, loaded: Option<u64>, known: Option<&Loaded>) -> Self {
+        let Ok(files) = files(root) else {
             return Configuration {
                 asks_all_for_one_label: true,
                 ..Configuration::default()
             };
         };
-        let found = settings(contents.iter().map(String::as_str));
-        if loaded.is_some_and(|loaded| changed < loaded) {
+        let found = settings(files.contents.iter().map(String::as_str));
+        let is_older = loaded.is_some_and(|loaded| files.changed < loaded);
+        if is_older && known.is_none_or(|known| known.paths == files.paths) {
             return Configuration {
-                is_loaded: true,
+                loaded: Some(Loaded {
+                    asks_all_for_one_label: found.asks_all_for_one_label,
+                    paths: files.paths,
+                }),
                 next_domains: vec![],
                 ..found
             };
         }
         // Both can count: what it has loaded, and what it may load at any moment.
+        let was_loaded = known.is_none_or(|known| known.asks_all_for_one_label);
         Configuration {
-            asks_all_for_one_label: found.asks_all_for_one_label || known.unwrap_or(true),
+            asks_all_for_one_label: found.asks_all_for_one_label || was_loaded,
             ..found
         }
     }
 }
 
-/// The contents in the order in which they count, and when anything about them changed last.
-fn files(root: &Path) -> io::Result<(Vec<String>, u64)> {
+struct Files {
+    /// In the order in which they count.
+    paths: Vec<PathBuf>,
+    contents: Vec<String>,
+    /// When anything about them changed last, in microseconds.
+    changed: u64,
+}
+
+fn files(root: &Path) -> io::Result<Files> {
     let mut changed = 0;
     let mut look = |path: &Path| -> io::Result<bool> {
         match fs::metadata(path) {
@@ -256,6 +282,10 @@ fn files(root: &Path) -> io::Result<(Vec<String>, u64)> {
     let mut main = None;
     let mut drop_ins = std::collections::BTreeMap::new();
     for folder in FOLDERS.map(|folder| root.join(folder)) {
+        // It says when the main file has gone. In the one of `/run`, others come and go all the time.
+        if !folder.ends_with("run/systemd") {
+            look(&folder)?;
+        }
         let drop_in_folder = folder.join(DROP_INS);
         if look(&folder.join(FILE))? {
             main = Some(folder.join(FILE));
@@ -274,9 +304,13 @@ fn files(root: &Path) -> io::Result<(Vec<String>, u64)> {
     }
     let paths = main.into_iter().chain(drop_ins.into_values());
     // One that is a link to nowhere hides the others of that name.
-    let paths = paths.filter(|path| path.is_file());
-    let contents = paths.map(fs::read_to_string).collect::<io::Result<_>>()?;
-    Ok((contents, changed))
+    let paths: Vec<_> = paths.filter(|path| path.is_file()).collect();
+    let contents = paths.iter().map(fs::read_to_string);
+    Ok(Files {
+        contents: contents.collect::<io::Result<_>>()?,
+        paths,
+        changed,
+    })
 }
 
 fn settings<'a>(files: impl Iterator<Item = &'a str>) -> Configuration {
@@ -354,13 +388,20 @@ mod tests {
         let places = |scope: &Scope| -> Vec<_> {
             let endpoints = scope.endpoints.iter();
             endpoints
-                .map(|one| (one.address.to_string(), one.is_encrypted, one.is_plain()))
+                .map(|one| {
+                    (
+                        one.address.to_string(),
+                        one.is_encrypted,
+                        one.can_be_redirected(),
+                    )
+                })
                 .collect()
         };
         assert_eq!((global.interface, network.interface), (0, 3));
         assert!(network.is_new && !global.is_new);
         assert_eq!(global.domains, [".", "soon"]);
-        let at = |address: &str, is_encrypted, is_plain| (address.into(), is_encrypted, is_plain);
+        let at =
+            |address: &str, is_encrypted, is_visible| (address.into(), is_encrypted, is_visible);
         let expected = [
             at("192.0.2.1:853", true, false),
             at("192.0.2.1:53", false, true),
@@ -384,6 +425,23 @@ mod tests {
             let age = Duration::from_secs_f64(seconds);
             assert_eq!(is_recent(now - age, now), expected, "{seconds}");
             assert_eq!(is_recent(now + age, now), expected, "{seconds} ahead");
+        }
+    }
+
+    #[test]
+    fn only_a_plain_server_that_is_not_bound_to_a_link_can_be_redirected() {
+        for (address, is_encrypted, expected) in [
+            ("192.0.2.1:53", false, true),
+            ("[2001:db8::1]:53", false, true),
+            ("192.0.2.1:53", true, false),
+            ("192.0.2.1:5353", false, false),
+            ("[fe80::1]:53", false, false),
+        ] {
+            let endpoint = Endpoint {
+                address: address.parse().unwrap(),
+                is_encrypted,
+            };
+            assert_eq!(endpoint.can_be_redirected(), expected, "{address}");
         }
     }
 
@@ -423,11 +481,11 @@ mod tests {
             fs::write(path, text).unwrap();
         };
         let later = Some(u64::MAX);
-        let nothing = Configuration {
-            is_loaded: true,
-            ..Configuration::default()
+        let quiet = |found: Configuration| {
+            assert!(found.loaded.is_some() && found.next_domains.is_empty());
+            assert!(!found.asks_all_for_one_label);
         };
-        assert_eq!(Configuration::read(root, later, None), nothing);
+        quiet(Configuration::read(root, later, None));
         write("etc/systemd/resolved.conf", "[Resolve]\nDomains=main\n");
         write(
             "usr/lib/systemd/resolved.conf",
@@ -449,26 +507,36 @@ mod tests {
             "etc/systemd/resolved.conf.d/30.txt",
             "[Resolve]\nDomains=no\n",
         );
-        assert_eq!(Configuration::read(root, later, None), nothing);
+        quiet(Configuration::read(root, later, None));
         for loaded in [Some(1), None] {
             for (known, expected) in [(None, true), (Some(true), true), (Some(false), false)] {
-                let found = Configuration::read(root, loaded, known);
+                let was_loaded = known.map(|asks_all_for_one_label| Loaded {
+                    asks_all_for_one_label,
+                    paths: vec![],
+                });
+                let found = Configuration::read(root, loaded, was_loaded.as_ref());
                 assert_eq!(found.next_domains, ["main", "first", "instead"]);
                 assert_eq!(found.asks_all_for_one_label, expected, "{known:?}");
-                assert!(!found.is_loaded);
+                assert_eq!(found.loaded, None);
             }
         }
         write(
             "etc/systemd/resolved.conf.d/40.conf",
             "[Resolve]\nResolveUnicastSingleLabel=yes\n",
         );
-        let found = Configuration::read(root, later, Some(false));
+        let found = Configuration::read(root, later, None);
         assert!(found.asks_all_for_one_label && found.next_domains.is_empty());
-        let found = Configuration::read(root, Some(1), Some(false));
+        let said_no = Loaded::default();
+        let found = Configuration::read(root, Some(1), Some(&said_no));
         assert!(
             found.asks_all_for_one_label,
             "it may load that at any moment"
         );
+        // The others are older than the last loading, so only its path tells that it has gone.
+        let loaded = Configuration::read(root, later, None).loaded.unwrap();
+        fs::remove_file(root.join("etc/systemd/resolved.conf.d/40.conf")).unwrap();
+        let found = Configuration::read(root, later, Some(&loaded));
+        assert!(found.asks_all_for_one_label && found.loaded.is_none());
         fs::remove_dir_all(root).unwrap();
     }
 }

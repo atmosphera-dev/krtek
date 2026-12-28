@@ -76,8 +76,9 @@ impl super::DnsMonitorT for DnsMonitor {
         // Creating a new DNS monitor for each set, in case the system changed how it manages DNS.
         let mut inner = DnsMonitorHolder::new()?;
         if let Some(names) = &config.claimed {
+            // Kept also after an error, so that a reset takes back what was set until then.
+            let inner = self.inner.insert(inner);
             inner.claim(&self.handle, interface, servers, names)?;
-            self.inner = Some(inner);
         } else if !servers.is_empty() {
             inner.set(&self.handle, interface, servers)?;
             self.inner = Some(inner);

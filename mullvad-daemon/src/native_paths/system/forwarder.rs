@@ -3,7 +3,7 @@
 
 use super::{
     super::{
-        resolved_gate::{Claims, entries, is_in_place},
+        resolved_gate::{Claims, closer_claims, entries, is_in_place, servers_with_claim},
         split_dns::system_chooses,
     },
     Shared,
@@ -47,6 +47,8 @@ pub struct State {
     is_wanted: bool,
     /// What the system is to ask it for.
     names: ClaimedNames,
+    /// What it was last told, and has accepted.
+    names_in_place: ClaimedNames,
     /// What the one that turns it on and off was last told of both.
     was_told: (bool, ClaimedNames),
     /// Where redirected questions go. `Some(None)`: there is no forwarder, or not yet, so they get
@@ -126,8 +128,13 @@ impl State {
         }
     }
 
+    /// The system also asks for the names of the latest settings.
+    fn is_complete(&self) -> bool {
+        self.is_active && self.names == self.names_in_place
+    }
+
     pub fn applied(&self) -> Applied {
-        match (&self.problem, self.is_wanted, self.is_active) {
+        match (&self.problem, self.is_wanted, self.is_complete()) {
             (Some((_, problem)), _, _) => Applied::Failed(problem.clone()),
             (None, false, false) => Applied::Idle,
             (None, true, true) => Applied::Active,
@@ -140,13 +147,13 @@ impl State {
     ///
     /// `is_held_back`: a network has just changed, and its servers are still to be redirected.
     pub fn reported(&self, is_split: bool, is_held_back: bool) -> SplitDnsState {
-        match (&self.problem, is_split, self.is_active) {
+        match (&self.problem, is_split, self.is_complete()) {
             (Some((SplitDnsState::PortInUse, _)), false, _) => SplitDnsState::Off,
             (Some((SplitDnsState::PortInUse, _)), true, _) if is_held_back => {
                 SplitDnsState::Changing
             }
             (Some((state, _)), _, _) => *state,
-            (None, false, _) if self.is_active == self.is_wanted => SplitDnsState::Off,
+            (None, false, is_active) if is_active == self.is_wanted => SplitDnsState::Off,
             (None, true, true) => SplitDnsState::Active,
             (None, _, _) => SplitDnsState::Changing,
         }
@@ -191,8 +198,12 @@ impl super::State {
     /// only while systemd-resolved is not to choose for them.
     pub fn claimed_names(&self) -> ClaimedNames {
         let listed = self.plan.dns.matcher.iter();
+        let listed = listed.flat_map(|listed| {
+            let closer = closer_claims(listed, &self.networks);
+            entries(listed).into_iter().chain(closer)
+        });
         ClaimedNames {
-            listed: listed.flat_map(|listed| entries(listed)).collect(),
+            listed: listed.collect(),
             all: !system_chooses(&self.plan.dns, &self.networks),
         }
     }
@@ -366,12 +377,12 @@ impl Shared {
             tokio::time::sleep(RENEWAL_PAUSE).await;
             self.hooks.renew_forwarder().await;
         }
-        match self
-            .hooks
-            .set_forwarder(Some(system_forwarder(names)))
-            .await
-        {
-            Ok(true) => Ok(()),
+        let forwarder = system_forwarder(names.clone());
+        match self.hooks.set_forwarder(Some(forwarder)).await {
+            Ok(true) => {
+                self.lock().dns.names_in_place = names;
+                Ok(())
+            }
             Ok(false) => Err(Problem::TooEarly),
             Err(error) => Err(Problem::System(error)),
         }
@@ -430,7 +441,15 @@ impl Shared {
         let forwarder = state.dns.redirection.as_ref()?.as_ref()?;
         let plan = forwarder.borrow();
         let is_listed = plan.listed.lane_for_name(&name) == DnsLane::Home;
-        is_listed.then(|| (name, plan.other_servers.clone()))
+        let mut servers = match &state.networks.dns_manager {
+            DnsManager::Resolved(resolved) if plan.system_chooses => {
+                let claimed = servers_with_claim(&name, resolved).into_iter();
+                claimed.map(|server| plan.way_to(server)).collect()
+            }
+            _ => vec![],
+        };
+        servers.extend(plan.other_servers.iter().cloned());
+        is_listed.then_some((name, servers))
     }
 }
 
@@ -510,6 +529,22 @@ mod tests {
             state.want(is_wanted, names());
             assert!(state.has_forwarder());
         }
+    }
+
+    #[test]
+    fn it_is_changing_until_the_system_has_the_latest_names() {
+        let mut state = State::default();
+        let names = |name: &str| ClaimedNames {
+            listed: vec![name.to_owned()],
+            all: false,
+        };
+        state.want(true, names("home.test"));
+        (state.is_active, state.names_in_place) = (true, names("home.test"));
+        assert_eq!(state.reported(true, false), SplitDnsState::Active);
+        state.want(true, names("lab.test"));
+        assert_eq!(state.reported(true, false), SplitDnsState::Changing);
+        state.names_in_place = names("lab.test");
+        assert_eq!(state.reported(true, false), SplitDnsState::Active);
     }
 
     #[test]
