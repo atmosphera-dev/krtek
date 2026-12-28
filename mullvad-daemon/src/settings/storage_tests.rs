@@ -137,7 +137,7 @@ async fn every_saved_change_is_also_in_the_copy() {
         );
     }
     #[cfg(unix)]
-    for file in [copy_path(&file), reserve_path(&file)] {
+    for file in [copy_path(&file)].into_iter().chain(reserve_parts(&file)) {
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(
             fs::metadata(file).unwrap().permissions().mode() & 0o777,
@@ -378,10 +378,10 @@ async fn there_is_a_rollout_seed_also_if_it_cannot_be_saved() {
     let dir = TestDir::new();
     let mut settings = dir.load().await;
     block_writes(&dir.file());
-    settings.rollout_seed().await;
+    let seed = settings.rollout_seed().await;
     assert_eq!(settings.rollout_threshold_seed, None);
     unblock(&temporary_path(&dir.file()));
-    let seed = settings.rollout_seed().await;
+    assert_eq!(settings.rollout_seed().await, seed);
     assert_eq!(dir.load().await.rollout_seed().await, seed);
 }
 
@@ -503,7 +503,13 @@ async fn a_migration_to_unusable_settings_leaves_the_file_and_the_copy() {
 async fn unfinished_files_are_deleted_at_the_start() {
     let (dir, _) = TestDir::with_settings().await;
     let file = dir.file();
-    for path in [&file, &copy_path(&file)] {
+    let names = [
+        file.clone(),
+        copy_path(&file),
+        forget_path(&file),
+        damaged_path(&file),
+    ];
+    for path in &names {
         fs::write(temporary_path(path), "of a killed process").unwrap();
     }
     dir.load().await;
@@ -539,28 +545,29 @@ async fn a_save_that_fails_makes_the_copy_again() {
     let (dir, _) = TestDir::with_settings().await;
     let file = dir.file();
     let mut tries = 0;
-    let (result, complete) = with_settings(&file, true, || {
+    let (result, complete) = with_settings(&file, true, |_| {
         tries += 1;
         Err::<(), _>(io::ErrorKind::StorageFull.into())
     });
     assert!(result.is_err() && complete);
-    // At first, and twice for each of the two that were given up.
-    assert_eq!(tries, 5);
-    assert!(reserve_path(&file).exists());
+    // At first, and three times for each file that was given up.
+    assert_eq!(tries, 1 + 3 * (reserve_parts(&file).len() + 1));
+    assert!(reserve_parts(&file).iter().all(|part| part.exists()));
     assert_eq!(
         fs::read(copy_path(&file)).unwrap(),
         fs::read(&file).unwrap()
     );
 
     // Also after something else that found room, like the note about a deletion.
-    let (result, complete) = with_settings(&file, true, || {
+    let (result, complete) = with_settings(&file, true, |_| {
         if copy_path(&file).exists() {
             return Err(io::ErrorKind::StorageFull.into());
         }
         Ok(())
     });
     assert!(result.is_ok() && complete);
-    assert!(copy_path(&file).exists() && reserve_path(&file).exists());
+    assert!(copy_path(&file).exists());
+    assert!(reserve_parts(&file).iter().all(|part| part.exists()));
 
     let mut settings = dir.load().await;
     assert!(settings.storage.completing.is_none());
@@ -568,6 +575,34 @@ async fn a_save_that_fails_makes_the_copy_again() {
     let change = |settings: &mut Settings| settings.allow_lan = true;
     assert!(settings.update(change).await.is_err());
     assert!(settings.storage.completing.is_some());
+}
+
+#[tokio::test]
+async fn the_reserve_of_a_test_version_is_replaced() {
+    let (dir, _) = TestDir::with_settings().await;
+    let reserve = reserve_path(&dir.file());
+    fs::remove_dir_all(&reserve).unwrap();
+    fs::write(&reserve, "room").unwrap();
+    assert!(dir.load().await.storage.completing.is_none());
+    assert!(reserve.is_dir());
+}
+
+/// Another program may take what is given up before the change can use it.
+#[tokio::test]
+async fn a_change_gives_up_only_as_much_of_the_reserve_as_it_needs() {
+    let (dir, _) = TestDir::with_settings().await;
+    let file = dir.file();
+    let left = || {
+        let parts = reserve_parts(&file);
+        parts.iter().filter(|part| part.exists()).count()
+    };
+    let (result, complete) = with_settings(&file, true, |_| match left() {
+        2 => Err(io::ErrorKind::StorageFull.into()),
+        left => Ok(left),
+    });
+    assert_eq!(result.unwrap(), 1);
+    assert!(complete);
+    assert_eq!(left(), 2);
 }
 
 /// It may have what the user has deleted since.
@@ -597,9 +632,9 @@ async fn a_file_that_was_moved_away_is_never_used_again() {
 #[test]
 fn the_copy_is_only_given_up_while_the_settings_file_is_good() {
     let file = Path::new("settings.json");
-    let both = [reserve_path(file), copy_path(file)];
-    assert_eq!(spare(file, true), both);
-    assert_eq!(spare(file, false), both[..1]);
+    let reserve = reserve_parts(file);
+    assert_eq!(spare(file, false), reserve);
+    assert_eq!(spare(file, true), [reserve, vec![copy_path(file)]].concat());
 }
 
 #[tokio::test]
@@ -621,39 +656,42 @@ async fn a_migration_replaces_the_file_and_its_copy() {
     assert_eq!(settings.local_network_access, saved.local_network_access);
 }
 
+/// Take every block that is left.
+#[cfg(unix)]
+pub(crate) fn fill_disk(root: &Path, round: usize) {
+    use std::io::Write;
+
+    let mut size = 1 << 20;
+    let mut number = 0;
+    while size >= 512 {
+        number += 1;
+        let path = root.join(format!("filler-{round}-{number}"));
+        let written = fs::File::create(path).and_then(|mut file| {
+            file.write_all(&vec![0xa5; size])?;
+            file.sync_all()
+        });
+        match written {
+            Ok(()) => (),
+            Err(error) if mullvad_fs::full_disk::is_full(&error) => size /= 2,
+            Err(error) => panic!("{error}"),
+        }
+    }
+}
+
 /// Needs a small file system of its own, which it fills: `KRTEK_FULL_DISK` is a directory there.
 #[cfg(unix)]
 #[tokio::test]
 #[ignore = "needs a small file system"]
 async fn changes_are_saved_on_a_full_disk() {
-    use std::io::Write;
-
     let disk = PathBuf::from(std::env::var_os("KRTEK_FULL_DISK").unwrap());
     let everything = TestDir(disk.join(uuid::Uuid::new_v4().to_string()));
     fs::create_dir(&everything.0).unwrap();
     let root = &everything.0;
-    let fill = |round: usize| {
-        let mut size = 1 << 20;
-        let mut number = 0;
-        while size >= 512 {
-            number += 1;
-            let path = root.join(format!("filler-{round}-{number}"));
-            let written = fs::File::create(path).and_then(|mut file| {
-                file.write_all(&vec![0xa5; size])?;
-                file.sync_all()
-            });
-            match written {
-                Ok(()) => (),
-                Err(error) if mullvad_fs::full_disk::is_full(&error) => size /= 2,
-                Err(error) => panic!("{error}"),
-            }
-        }
-    };
     let dir = TestDir(root.join("settings"));
     fs::create_dir(&dir.0).unwrap();
     let mut settings = dir.load().await;
     for round in 0..40 {
-        fill(round);
+        fill_disk(root, round);
         // Longer and shorter by turns, and with the changes of other days between them.
         let rules = if round % 2 == 0 { 40 } else { 1 };
         let name = format!("Round {round}");

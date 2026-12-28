@@ -137,7 +137,9 @@ impl SettingsPersister {
         let next = import_candidate(current, expected, profile, split_dns)
             .map_err(|err| Error::UpdateFailed(Box::new(err)))?;
         let reference = CredentialRef::from(&next.home_tunnels[0]);
-        if let Err(error) = vault.stage(reference, credentials) {
+        // The vault doesn't tell why it failed, so there has to be room before.
+        let stage = || vault.stage(reference, credentials);
+        if let Err(error) = super::storage::after_making_room(&self.path, stage).await {
             // It may have used the room of the copy.
             self.complete_later(false);
             return Err(Error::UpdateFailed(Box::new(error)));
@@ -250,7 +252,10 @@ impl SettingsPersister {
         replace_home_file_durably(&path, bytes).await?;
         #[cfg(not(windows))]
         {
-            super::storage::save_note(&self.path, path, bytes).await?;
+            let access = mullvad_fs::full_disk::Access::Private;
+            super::storage::save_small_file(&self.path, path.clone(), bytes, access)
+                .await
+                .map_err(|error| Error::WriteError(path.display().to_string(), error))?;
             self.sync_home_settings_directory().await?;
         }
         Ok(())
@@ -1172,7 +1177,8 @@ mod tests {
         std::fs::copy(&settings.path, &damaged).unwrap();
         let files_with_the_server = || {
             let entries = std::fs::read_dir(&work.0).unwrap();
-            let files = entries.map(|entry| std::fs::read(entry.unwrap().path()).unwrap());
+            // One is the directory of the reserve.
+            let files = entries.flat_map(|entry| std::fs::read(entry.unwrap().path()));
             files
                 .filter(|bytes| String::from_utf8_lossy(bytes).contains("home.example"))
                 .count()
