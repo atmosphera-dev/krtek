@@ -20,8 +20,8 @@ pub use linux::{
     boot_block, clear, interface_for, restore_dns, watch_networks,
 };
 pub use networks::{
-    BootTime, Confirmed, Connection, InterfaceIndex, MacAddress, Network, Networks, Outlet, Route,
-    RouteKind, Transport, WifiConnection,
+    BootTime, Confirmed, Connection, EVERY_NAME, InterfaceIndex, MacAddress, Network, Networks,
+    Outlet, Route, RouteKind, Transport, Vpn, WifiConnection,
 };
 pub use plan::{
     AppGroup, Carrier, DnsRedirect, ExcludedApps, LocalPath, MullvadState, Path, PlanError,

@@ -1,5 +1,6 @@
-//! Sockets that can only reach a server on its own way. They are bound to its interface, so there
-//! is no other way out even if routes and firewall are wrong.
+//! Sockets that can only reach a server on its own way. Most are bound to its interface, so there is
+//! no other way out even if routes and firewall are wrong. The questions to a network's server are
+//! those that any app could ask, and go where the system sends them, also into another VPN.
 
 use crate::{
     dns::{Asker, Way},
@@ -43,7 +44,8 @@ impl Sockets {
             socket.set_mark(self.way.mark())?;
         }
         match &self.way {
-            Way::Network(interface) | Way::Local(interface) => bind_to(&socket, interface.0),
+            Way::Network(_) => Ok(()),
+            Way::Local(interface) => bind_to(&socket, interface.0),
             Way::WireGuard(name) | Way::Tunnel(name) => socket.bind_device(Some(name.as_bytes())),
         }
     }

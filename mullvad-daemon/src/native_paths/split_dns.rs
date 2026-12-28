@@ -1,11 +1,15 @@
 //! Whom the DNS forwarder asks for each name, and which servers' questions it gets instead. It is
 //! needed for split DNS, and on networks whose own DNS server is out of reach for apps.
 
+use hickory_proto::rr::Name;
 use krtek_native_paths::{
-    DnsPlan, DnsRedirect, InterfaceIndex, Networks, Path, RouteKind, SystemPlan, Upstream, Way,
+    DnsPlan, DnsRedirect, EVERY_NAME, InterfaceIndex, Networks, Path, RouteKind, SystemPlan,
+    Upstream, Vpn, Way,
 };
 use krtek_private_paths::{Dns, ListedPath, OtherDns, Plan, listed_path};
-use mullvad_types::settings::local_network_access::split_dns::SplitDnsPathMode;
+use mullvad_types::settings::local_network_access::split_dns::{
+    DnsLane, SplitDnsPathMode, SuffixMatcher,
+};
 use std::net::IpAddr;
 use talpid_core::private_paths::MullvadConnection;
 
@@ -23,7 +27,7 @@ pub fn dns_plan(
         listed_server: listed_server(&plan.dns, system),
         other_servers: match plan.dns.other {
             OtherDns::Nowhere => vec![],
-            OtherDns::System => networks_servers(networks),
+            OtherDns::System => systems_servers(networks),
             OtherDns::Mullvad => mullvad
                 .map(|connection| mullvads_servers(system, connection, networks))
                 .unwrap_or_default(),
@@ -79,7 +83,7 @@ fn on_local_network(dns: &Dns, system: &SystemPlan) -> Result<Upstream, NoLocalW
 /// has its address and goes somewhere else, perhaps into another network. Then only the forwarder can
 /// ask it.
 pub fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
-    let mut servers = networks_servers(networks).into_iter();
+    let mut servers = systems_servers(networks).into_iter();
     servers.any(|upstream| {
         let Way::Network(own) = upstream.way else {
             return false;
@@ -92,8 +96,9 @@ pub fn hides_dns_of_network(system: &SystemPlan, networks: &Networks) -> bool {
     })
 }
 
-/// Which servers no app reaches any more, while the forwarder asks those of `asks`. While Krtek is not
-/// the system's DNS server, that depends on knowing them all, so there are none where they are not.
+/// Which servers no app reaches any more, while the forwarder asks those of `asks`. That depends on
+/// knowing them all, so there are none where they are not: with Krtek as the system's DNS server only
+/// in a new VPN, and otherwise also in a new network.
 pub fn dns_redirect(
     asks: &DnsPlan,
     mullvad: Option<&MullvadConnection>,
@@ -104,6 +109,9 @@ pub fn dns_redirect(
         .list
         .iter()
         .flat_map(|network| &network.dns_servers);
+    let of_vpns = networks.vpns.iter();
+    let of_vpns = of_vpns.filter(|vpn| may_be_asked_for_listed_names(vpn, &asks.listed));
+    let of_networks = of_networks.chain(of_vpns.flat_map(|vpn| &vpn.dns_servers));
     // A server on this machine asks others itself. If those questions came back here, they would go
     // round in circles.
     let mut others = asks.other_servers.iter();
@@ -125,21 +133,45 @@ pub fn dns_redirect(
             .as_ref()
             .filter(|listed| matches!(listed.way, Way::WireGuard(_)))
             .map(|listed| listed.server),
-        networks: networks.list.iter().map(|one| one.interface).collect(),
-        only_over: match is_system_dns || asks_here {
-            true => None,
-            false => Some(networks.settled_outlets()),
+        networks: {
+            let vpns = networks.vpns.iter().map(|vpn| vpn.interface);
+            let list = networks.list.iter().map(|network| network.interface);
+            list.chain(vpns).collect()
+        },
+        only_over: match (asks_here, is_system_dns) {
+            (true, _) => None,
+            (false, true) => Some(networks.outlets_except_new_vpns()),
+            (false, false) => Some(networks.settled_outlets()),
         },
     }
 }
 
-/// As the system itself would ask: the user's own ones on this machine, or else those of the network
-/// it uses. If that one has none, or is not known, those of the others.
-fn networks_servers(networks: &Networks) -> Vec<Upstream> {
-    if !networks.own_dns_servers.is_empty() {
-        let servers = networks.own_dns_servers.iter().copied();
-        return servers.map(on_this_machine).collect();
-    }
+/// Whether the system could ask the servers of another VPN for a listed name. Not if it only asks
+/// them for names that have nothing to do with those, such as a company's. These questions are left
+/// alone, because nobody else can answer them.
+fn may_be_asked_for_listed_names(vpn: &Vpn, listed: &SuffixMatcher) -> bool {
+    let is_in = |names: &SuffixMatcher, one: &str| {
+        let one = Name::from_ascii(one);
+        one.map_or(true, |one| names.lane_for_name(&one) == DnsLane::Home)
+    };
+    let is_related = |domain: &String| {
+        let Ok(names) = SuffixMatcher::compile([domain.as_str()]) else {
+            return true;
+        };
+        let (own, others) = (names.canonical_entries(), listed.canonical_entries());
+        own.iter().any(|one| is_in(listed, one)) || others.iter().any(|one| is_in(&names, one))
+    };
+    let domains = &vpn.dns_domains;
+    domains.is_empty()
+        || domains
+            .iter()
+            .any(|one| one == EVERY_NAME || is_related(one))
+}
+
+/// As the system itself would ask: those of a VPN that wants every name, the user's own ones on this
+/// machine, those of the VPN that everything goes into, or else those of the network it uses. If that
+/// one has none, or is not known, those of the others.
+fn systems_servers(networks: &Networks) -> Vec<Upstream> {
     let of = |interface: InterfaceIndex, servers: &[IpAddr]| -> Vec<Upstream> {
         let way = Way::Network(interface);
         let upstream = |server: &IpAddr| Upstream {
@@ -148,6 +180,18 @@ fn networks_servers(networks: &Networks) -> Vec<Upstream> {
         };
         servers.iter().map(upstream).collect()
     };
+    let mut vpns = networks.vpns.iter();
+    if let Some(vpn) = vpns.find(|vpn| vpn.gets_every_name()) {
+        return of(vpn.interface, &vpn.dns_servers);
+    }
+    if !networks.own_dns_servers.is_empty() {
+        let servers = networks.own_dns_servers.iter().copied();
+        return servers.map(on_this_machine).collect();
+    }
+    let mut vpns = networks.vpns.iter();
+    if let Some(vpn) = vpns.find(|vpn| vpn.has_default_route && !vpn.dns_servers.is_empty()) {
+        return of(vpn.interface, &vpn.dns_servers);
+    }
     if let Some(network) = networks.selected()
         && !network.dns_servers.is_empty()
     {
@@ -491,8 +535,84 @@ mod tests {
         assert_eq!(asked(Automatic, b"home", turned_off), tunnel);
     }
 
+    /// With servers in a private range, as usual.
+    fn with_vpn(has_default_route: bool, domains: &[&str]) -> Networks {
+        let vpn = Vpn {
+            interface: InterfaceIndex(9),
+            has_default_route,
+            dns_servers: vec![ip("10.8.0.1")],
+            dns_domains: domains.iter().map(|one| (*one).to_owned()).collect(),
+        };
+        Networks {
+            vpns: vec![vpn],
+            ..two_networks()
+        }
+    }
+
     #[test]
-    fn questions_are_limited_to_known_networks_only_while_krtek_is_not_the_systems_server() {
+    fn other_names_go_to_the_vpn_that_the_system_would_ask() {
+        let mut case = Case::new();
+        let [vpn, network] = [via("10.8.0.1", on(9)), via("192.168.7.1", on(3))];
+        let own = via("127.0.0.1", tunnel("lo"));
+        for (has_default, domains, expected, with_own) in [
+            (true, &["."][..], &vpn, &vpn),
+            (false, &[".", "work.example"], &vpn, &vpn),
+            (true, &[], &vpn, &own),
+            (false, &[], &network, &own),
+            (false, &["work.example"], &network, &own),
+        ] {
+            case.networks = with_vpn(has_default, domains);
+            let asked = case.asks(OtherDns::System).other_servers;
+            assert!(asked == [expected.clone()], "{has_default} {domains:?}");
+            case.networks.own_dns_servers = vec![ip("127.0.0.1")];
+            let asked = case.asks(OtherDns::System).other_servers;
+            assert!(asked == [with_own.clone()], "{has_default} {domains:?}");
+        }
+        // Without a server of its own, everything stays with the network's.
+        case.networks = with_vpn(true, &["."]);
+        case.networks.vpns[0].dns_servers.clear();
+        assert!(case.asks(OtherDns::System).other_servers == [network]);
+    }
+
+    /// `home` is listed.
+    #[test]
+    fn no_vpn_is_asked_for_listed_names() {
+        let mut case = Case::new();
+        for (domains, is_redirected) in [
+            (&[][..], true),
+            (&["."], true),
+            (&["work.example"], false),
+            (&["work.example", "home"], true),
+            (&["nas.home"], true),
+            (&["athome"], false),
+            (&["not a name"], true),
+        ] {
+            case.networks = with_vpn(false, domains);
+            let asks = case.asks(OtherDns::System);
+            let redirect = dns_redirect(&asks, None, &case.networks, true);
+            let found = redirect.advertised.contains(&ip("10.8.0.1"));
+            assert_eq!(found, is_redirected, "{domains:?}");
+            assert_eq!(redirect.networks, [3, 4, 9].map(InterfaceIndex));
+        }
+        // The whole of a company, with a part of it at home.
+        case.policy.split_dns.suffixes = vec!["home.work.example".into()];
+        case.networks = with_vpn(false, &["work.example"]);
+        let asks = case.asks(OtherDns::System);
+        let redirect = dns_redirect(&asks, None, &case.networks, true);
+        assert!(redirect.advertised.contains(&ip("10.8.0.1")));
+    }
+
+    /// Only the forwarder reaches it then.
+    #[test]
+    fn a_vpns_dns_server_in_a_private_range_is_hidden_from_apps_too() {
+        let plan = plan(&home_policy(&["10.0.0.0/8"]), OtherDns::System);
+        let system = system_plan(1, &plan, None, None, &Mullvad::default(), None);
+        assert!(hides_dns_of_network(&system, &with_vpn(true, &["."])));
+        assert!(!hides_dns_of_network(&system, &with_vpn(false, &[])));
+    }
+
+    #[test]
+    fn questions_do_not_go_where_servers_are_not_known_yet() {
         let mut case = Case::new();
         let only_over = |case: &Case, is_system_dns| {
             let asks = case.asks(OtherDns::System);
@@ -500,10 +620,12 @@ mod tests {
         };
         let settled = case.networks.settled_outlets();
         assert_eq!(only_over(&case, false), Some(settled));
-        assert_eq!(only_over(&case, true), None);
+        let except_new = case.networks.outlets_except_new_vpns();
+        assert_eq!(only_over(&case, true), Some(except_new));
         // Its own questions would come back to it.
         case.networks.own_dns_servers = vec![ip("127.0.0.1")];
         assert_eq!(only_over(&case, false), None);
+        assert_eq!(only_over(&case, true), None);
     }
 
     /// The network that this machine is on has a range that is also at home.

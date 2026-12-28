@@ -484,6 +484,21 @@ pub fn servers_in_use() -> Result<Vec<(u32, IpAddr)>> {
     Ok(servers.collect())
 }
 
+/// The names that each interface's servers are asked for before all others, by the number of the
+/// interface. `.` is every name. Zero belongs to the whole system.
+pub fn domains_in_use() -> Result<Vec<(u32, String)>> {
+    let resolved = SystemdResolved::new_connection()?;
+    let domains: Vec<(i32, String, bool)> = resolved
+        .as_manager_object()
+        .get(MANAGER_INTERFACE, DNS_DOMAINS)
+        .map_err(Error::DBusRpcError)?;
+    let domains = domains.into_iter();
+    let domains = domains.filter_map(|(interface, domain, _only_for_routing)| {
+        Some((u32::try_from(interface).ok()?, domain))
+    });
+    Ok(domains.collect())
+}
+
 #[derive(Debug)]
 pub struct DnsServer {
     pub iface_index: i32,

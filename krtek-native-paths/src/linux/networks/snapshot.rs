@@ -5,8 +5,9 @@ use super::super::{
     routing::{MAIN_TABLE, ip, table_of_route},
     wifi::{WifiInterfaces, WifiUse},
 };
+use crate::names::INTERFACE_PREFIX;
 use crate::networks::{
-    InterfaceIndex, Network, Networks, Outlet, Route, RouteKind, Transport, WifiConnection,
+    InterfaceIndex, Network, Networks, Outlet, Route, RouteKind, Transport, Vpn, WifiConnection,
 };
 use ipnetwork::IpNetwork;
 use netlink_packet_route::{
@@ -71,16 +72,24 @@ impl Listed {
         };
         let hidden: Vec<_> = hidden.filter(|hidden| !is_listed(hidden)).collect();
         let selected = selected(&list, &hidden, &routes);
-        let others = self.links.iter().filter(|link| {
-            !is_listed(&InterfaceIndex(link.header.index)) && self.is_other_outlet(link, wifi)
-        });
-        let other_outlets = others.map(|link| Outlet {
-            interface: InterfaceIndex(link.header.index),
+        let index = |link: &LinkMessage| InterfaceIndex(link.header.index);
+        let others = self.links.iter();
+        let others = others.filter(|link| !is_listed(&index(link)) && !is_loopback(link));
+        let (others, unread): (Vec<_>, Vec<_>) =
+            others.partition(|link| self.is_other_outlet(link, wifi));
+        let other_outlets = others.iter().map(|link| Outlet {
+            interface: index(link),
             source: None,
         });
-        let other_outlets = other_outlets.collect();
+        let vpns = others.iter().filter(|link| can_be_vpn(link));
+        let vpns = vpns.map(|link| Vpn {
+            interface: index(link),
+            ..Vpn::default()
+        });
         Networks {
-            other_outlets,
+            other_outlets: other_outlets.collect(),
+            unread_links: unread.into_iter().map(index).collect(),
+            vpns: vpns.collect(),
             list,
             selected,
             // Read elsewhere.
@@ -97,8 +106,7 @@ impl Listed {
         let mut ports = self.links.iter();
         let has_cable =
             ports.any(|port| is_port_of(port, link.header.index) && can_be_network(port, wifi));
-        let is_loopback = link.header.flags.contains(LinkFlags::Loopback);
-        !is_loopback && !has_cable && !can_be_network(link, wifi)
+        !has_cable && !can_be_network(link, wifi)
     }
 
     /// Whether this machine is on its network through a bridge, as is usual with virtual machines.
@@ -129,6 +137,32 @@ impl Listed {
             _ => None,
         })
     }
+}
+
+fn is_loopback(link: &LinkMessage) -> bool {
+    link.header.flags.contains(LinkFlags::Loopback)
+}
+
+/// Whether another program may have made this outlet for a VPN. Not Krtek's own ones, and not those
+/// for containers and virtual machines.
+fn can_be_vpn(link: &LinkMessage) -> bool {
+    let is_krteks = link.attributes.iter().any(|attribute| match attribute {
+        LinkAttribute::IfName(name) => name.starts_with(INTERFACE_PREFIX),
+        _ => false,
+    });
+    let is_port = |attribute: &LinkAttribute| matches!(attribute, LinkAttribute::Controller(_));
+    let is_for_containers = matches!(
+        kind(link),
+        Some(
+            InfoKind::Bridge
+                | InfoKind::Veth
+                | InfoKind::MacVlan
+                | InfoKind::MacVtap
+                | InfoKind::IpVlan
+                | InfoKind::IpVtap
+        )
+    );
+    is_connected(link) && !is_krteks && !is_for_containers && !link.attributes.iter().any(is_port)
 }
 
 fn is_connected(link: &LinkMessage) -> bool {
@@ -935,6 +969,7 @@ mod tests {
             source: None,
         });
         assert_eq!(networks.other_outlets, others);
+        assert_eq!(networks.unread_links, [4, 8, 9].map(InterfaceIndex));
         networks.unsettled = vec![InterfaceIndex(3)];
         assert_eq!(networks.settled_outlets(), others);
 
@@ -946,6 +981,36 @@ mod tests {
             interface: InterfaceIndex(8),
             source: Some("192.168.2.5".parse().unwrap()),
         }));
+    }
+
+    #[test]
+    fn a_link_of_another_program_can_be_a_vpn() {
+        let named = |index, name: &str, kind| {
+            let mut link = link(index, Some(kind));
+            link.attributes.push(LinkAttribute::IfName(name.to_owned()));
+            link
+        };
+        let mut port = named(6, "tap0", InfoKind::Tun);
+        port.attributes.push(LinkAttribute::Controller(7));
+        let mut down = named(8, "tun1", InfoKind::Tun);
+        down.header.flags = LinkFlags::Up;
+        let mut loopback = named(1, "lo", InfoKind::Dummy);
+        loopback.header.flags |= LinkFlags::Loopback;
+        let links = vec![
+            loopback,
+            link(3, None),
+            named(4, "wg0", InfoKind::Wireguard),
+            named(5, "tun0", InfoKind::Tun),
+            port,
+            named(7, "br0", InfoKind::Bridge),
+            down,
+            named(9, "veth0", InfoKind::Veth),
+            named(10, "krtek-wg", InfoKind::Tun),
+            named(11, "krtek-mullvad", InfoKind::Wireguard),
+        ];
+        let found = networks(links, vec![]).vpns;
+        let found: Vec<_> = found.iter().map(|vpn| vpn.interface.0).collect();
+        assert_eq!(found, [4, 5]);
     }
 
     #[test]

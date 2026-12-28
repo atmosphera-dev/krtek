@@ -16,6 +16,9 @@ pub const DNS_FIREWALL_TABLE: &str = "krtek-private-dns";
 /// running process: the kernel removes it when that ends, however it ends.
 pub const LOCAL_FIREWALL_TABLE: &str = "krtek-private-local";
 
+/// All of Krtek's interfaces begin with this, also the one to Mullvad.
+pub const INTERFACE_PREFIX: &str = "krtek-";
+
 /// The home WireGuard interface.
 pub const TUNNEL_INTERFACE: &str = "krtek-wg";
 
@@ -256,5 +259,10 @@ mod tests {
     #[test]
     fn interface_name_fits() {
         assert!(INTERFACES.iter().all(|name| name.len() < 16));
+        assert!(
+            INTERFACES
+                .iter()
+                .all(|name| name.starts_with(INTERFACE_PREFIX))
+        );
     }
 }

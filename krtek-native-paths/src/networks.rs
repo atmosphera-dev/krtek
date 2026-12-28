@@ -6,7 +6,7 @@ use std::{fmt, net::IpAddr, time::Duration};
 
 /// The kernel's number of an interface. A name can be given to another interface, on another
 /// network. A number is not used again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct InterfaceIndex(pub u32);
 
 /// Every network there is, complete each time.
@@ -21,6 +21,10 @@ pub struct Networks {
     pub unsettled: Vec<InterfaceIndex>,
     /// Ways into something else than a network: tunnels, containers and virtual machines.
     pub other_outlets: Vec<Outlet>,
+    /// All other links. There may be DNS servers behind them of which nobody knows.
+    pub unread_links: Vec<InterfaceIndex>,
+    /// Links of other programs that may be a VPN. They are among the other outlets, too.
+    pub vpns: Vec<Vpn>,
     /// The guard was needed when they were read. Then a network without a count is one that the
     /// kernel can't guard. Without this, nobody has asked, and none should be opened yet: it would
     /// stay unguarded for as long as it is open.
@@ -37,8 +41,42 @@ impl fmt::Debug for Networks {
             .field("selected", &self.selected)
             .field("unsettled", &self.unsettled)
             .field("other_outlets", &self.other_outlets)
+            .field("unread_links", &self.unread_links)
+            .field("vpns", &self.vpns)
             .field("with_counts", &self.with_counts)
             .field("own_dns_server_count", &self.own_dns_servers.len())
+            .finish()
+    }
+}
+
+/// A link that is no network, and what its program has told the system about DNS.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Vpn {
+    pub interface: InterfaceIndex,
+    /// Packets that go past Krtek enter it if there is no closer route.
+    pub has_default_route: bool,
+    pub dns_servers: Vec<IpAddr>,
+    /// The names that the system asks them for, each with all names below. [`EVERY_NAME`] stands
+    /// for all there are. Empty: there is nothing special, or the system knows no such thing.
+    pub dns_domains: Vec<String>,
+}
+
+pub const EVERY_NAME: &str = ".";
+
+impl Vpn {
+    /// Whether the system asks its servers for every name, before all others.
+    pub fn gets_every_name(&self) -> bool {
+        !self.dns_servers.is_empty() && self.dns_domains.iter().any(|name| name == EVERY_NAME)
+    }
+}
+
+impl fmt::Debug for Vpn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Vpn")
+            .field("interface", &self.interface)
+            .field("has_default_route", &self.has_default_route)
+            .field("dns_server_count", &self.dns_servers.len())
+            .field("dns_domain_count", &self.dns_domains.len())
             .finish()
     }
 }
@@ -159,13 +197,36 @@ impl Networks {
         self.get(self.selected?)
     }
 
-    /// Every way except into a network whose DNS servers are not known for certain. A network that
-    /// nobody has looked at yet is not among them, and neither is a new address in a known one.
+    fn is_settled(&self, interface: InterfaceIndex) -> bool {
+        !self.unsettled.contains(&interface)
+    }
+
+    fn settled_other_outlets(&self) -> impl Iterator<Item = Outlet> + '_ {
+        let others = self.other_outlets.iter().copied();
+        others.filter(|outlet| self.is_settled(outlet.interface))
+    }
+
+    /// Every way except into a network or a VPN whose DNS servers are not known for certain. One
+    /// that nobody has looked at yet is not among them, and neither is a new address in a known
+    /// network.
     pub fn settled_outlets(&self) -> Vec<Outlet> {
-        let is_settled = |network: &&Network| !self.unsettled.contains(&network.interface);
-        let networks = self.list.iter().filter(is_settled);
+        let networks = self.list.iter();
+        let networks = networks.filter(|network| self.is_settled(network.interface));
         let outlets = networks.flat_map(Network::outlets);
-        outlets.chain(self.other_outlets.iter().copied()).collect()
+        outlets.chain(self.settled_other_outlets()).collect()
+    }
+
+    /// Every way except into a VPN whose DNS servers are not known for certain, or into a link that
+    /// nobody has looked at yet. That may be one, and the system asks a VPN for every name even if
+    /// it has another DNS server for them already.
+    pub fn outlets_except_new_vpns(&self) -> Vec<Outlet> {
+        let networks = self.list.iter().map(|network| network.interface);
+        let links = networks.chain(self.unread_links.iter().copied());
+        let outlets = links.map(|interface| Outlet {
+            interface,
+            source: None,
+        });
+        outlets.chain(self.settled_other_outlets()).collect()
     }
 }
 
@@ -317,6 +378,42 @@ mod tests {
         assert_eq!(networks.settled_outlets(), expected);
         networks.unsettled = vec![InterfaceIndex(3)];
         assert_eq!(networks.settled_outlets(), [tunnel]);
+        networks.unsettled = vec![InterfaceIndex(7)];
+        assert!(!networks.settled_outlets().contains(&tunnel));
+    }
+
+    #[test]
+    fn only_a_new_vpn_is_no_outlet_while_the_networks_do_not_matter() {
+        let from_any = |number| Outlet {
+            interface: InterfaceIndex(number),
+            source: None,
+        };
+        let mut networks = Networks {
+            list: vec![wifi()],
+            unread_links: vec![InterfaceIndex(5)],
+            other_outlets: vec![from_any(7), from_any(8)],
+            unsettled: vec![InterfaceIndex(3)],
+            ..Networks::default()
+        };
+        let all = [3, 5, 7, 8].map(from_any);
+        assert_eq!(networks.outlets_except_new_vpns(), all);
+        networks.unsettled.push(InterfaceIndex(7));
+        let others = [3, 5, 8].map(from_any);
+        assert_eq!(networks.outlets_except_new_vpns(), others);
+    }
+
+    #[test]
+    fn a_vpn_gets_every_name_only_with_a_server_for_them() {
+        let mut vpn = Vpn {
+            dns_domains: vec!["work.example".to_owned()],
+            dns_servers: vec!["10.8.0.1".parse().unwrap()],
+            ..Vpn::default()
+        };
+        assert!(!vpn.gets_every_name());
+        vpn.dns_domains.push(EVERY_NAME.to_owned());
+        assert!(vpn.gets_every_name());
+        vpn.dns_servers.clear();
+        assert!(!vpn.gets_every_name());
     }
 
     #[test]
@@ -327,6 +424,11 @@ mod tests {
             list: vec![network.clone()],
             other_outlets: network.outlets().collect(),
             own_dns_servers: vec!["127.0.0.77".parse().unwrap()],
+            vpns: vec![Vpn {
+                dns_servers: vec!["192.168.8.1".parse().unwrap()],
+                dns_domains: vec!["company.example".to_owned()],
+                ..Vpn::default()
+            }],
             ..Networks::default()
         };
         let text = format!(
@@ -337,7 +439,9 @@ mod tests {
             network.confirmed()
         );
         // The name as text and as a list of bytes.
-        for secret in ["HomeNet", "72, 111", "192.168", "127.0", "170", "aa"] {
+        for secret in [
+            "HomeNet", "72, 111", "192.168", "127.0", "170", "aa", "company",
+        ] {
             assert!(!text.to_lowercase().contains(&secret.to_lowercase()));
         }
     }

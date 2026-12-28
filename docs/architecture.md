@@ -199,8 +199,15 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
 `krtek-private-paths`).
 
 - **A name has one way or fails.** Each query is sent from a socket that is bound
-  to the interface of its way: the WireGuard tunnel, a local network, Mullvad's
-  tunnel, or the plain network. Nothing is tried elsewhere.
+  to the interface of its way: the WireGuard tunnel, a local network, or Mullvad's
+  tunnel. Only the question to a network's own server is not bound. It goes where the
+  system sends that of any app, so into another VPN that has the default route.
+- **Another VPN's DNS servers are asked as without Krtek**, for all names that are not
+  listed: when systemd-resolved sends every name there, or when the VPN has the default
+  route. Listed names never get there: apps' questions to these servers are redirected,
+  and none leaves into a new VPN until its servers have been read. A VPN that only wants
+  names of its own, such as a company's, goes on answering them, unless they overlap with
+  listed ones. Then the forwarder gets all questions to it, and these names may fail.
 - **The tunnel state machine owns system DNS**, as in upstream. `set_forwarder` in
   `talpid_core::private_paths` makes the forwarder the system's server in every
   state, and Mullvad's firewall then lets only Krtek's marks ask Mullvad's DNS
@@ -215,7 +222,7 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   that program asks a server of Mullvad or of a network is redirected. That depends on
   knowing the servers of every network, and those of a new one are known a moment later. So
   plain DNS leaves only from addresses in networks whose servers have been read, and into
-  tunnels, containers and virtual machines. All else goes to the forwarder, for about a
+  known tunnels, containers and virtual machines. All else goes to the forwarder, for about a
   second after a change, or longer if the system's DNS manager does not answer. With split
   DNS on, the status says "Changing" then. None of this applies while the system asks a DNS
   server of the user's own on this machine: its questions to other servers are left alone, or

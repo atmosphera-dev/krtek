@@ -443,6 +443,57 @@ fn beside_another_dns_server_nothing_is_asked_in_a_network_that_has_just_come() 
     });
 }
 
+/// Another VPN has the default route by its own rules, and a server on its own link.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_forwarder_asks_a_networks_server_the_way_of_any_app() {
+    in_namespace(async || {
+        join_network();
+        sh(
+            "ip link add vpn type dummy; ip link set vpn up; ip addr add 10.8.0.2/24 dev vpn
+            nft add table inet counting
+            nft 'add chain inet counting out { type filter hook postrouting priority 300; }'
+            nft 'add rule inet counting out oifname lan th dport 53 counter'
+            nft 'add rule inet counting out oifname vpn th dport 53 counter'",
+        );
+        // Whether any went into the network, and into the VPN.
+        let left = || {
+            let rules = sh("nft list table inet counting");
+            sh("nft reset rules table inet counting");
+            let counts = rules.lines().filter_map(|line| line.split_once("packets "));
+            let counts = counts.map(|(_, rest)| !rest.starts_with("0 "));
+            <[bool; 2]>::try_from(counts.collect::<Vec<_>>()).unwrap()
+        };
+        let forwarder = start_forwarder().await;
+        let paths = native_paths();
+        let mut redirect = redirecting(1, &["lan", "vpn"], "10.0.0.0/8");
+        let asked = ["10.8.0.1", "192.0.2.53"].map(|server| server.parse::<IpAddr>().unwrap());
+        redirect.dns.as_mut().unwrap().direct.extend(asked);
+        paths.apply(redirect).await.unwrap();
+        let ask = async |server: &str, interface: &str| {
+            forwarder.set_plan(DnsPlan {
+                other_servers: vec![Upstream {
+                    server: server.parse().unwrap(),
+                    way: Way::Network(index_of(interface)),
+                }],
+                ..DnsPlan::default()
+            });
+            // Nobody answers, and that takes long.
+            let asking = ask_over_udp(SYSTEM);
+            let _ = tokio::time::timeout(Duration::from_millis(500), asking).await;
+            left()
+        };
+        assert_eq!(ask("192.0.2.53", "lan").await, [true, false]);
+        assert_eq!(ask("10.8.0.1", "vpn").await, [false, true]);
+        sh("ip route add default dev vpn table 51820
+            ip rule add not fwmark 51820 table 51820
+            ip rule add table main suppress_prefixlength 0");
+        assert_eq!(ask("192.0.2.53", "lan").await, [false, true]);
+        assert_eq!(ask("192.168.1.1", "lan").await, [true, false]);
+        assert_eq!(ask("10.8.0.1", "vpn").await, [false, true]);
+    });
+}
+
 /// Any program can take the port of the forwarder first. It would get what apps ask, and could answer.
 #[test]
 #[ignore = "needs root in a disposable machine"]

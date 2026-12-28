@@ -50,8 +50,8 @@ pub struct Upstream {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Way {
-    /// This network, which advertises the server. Also when the server's address is in a private
-    /// range, since it is the network's own.
+    /// The way of any app without Krtek. This network or VPN hands out the server. Also when the
+    /// server's address is in a private range, since it is the network's own.
     Network(InterfaceIndex),
     /// This network, for as long as a Local rule is permitted on it.
     Local(InterfaceIndex),
