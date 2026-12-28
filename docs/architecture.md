@@ -206,7 +206,7 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   tunnel. Only the question to a network's own server is not bound. It goes where the
   system sends that of any app, so into another VPN that has the default route.
 - **With systemd-resolved, Krtek claims only the listed names** (`ClaimedNames` in
-  `talpid-dns`). Its link `krtek-dns` is no default route for DNS, so systemd-resolved
+  `talpid-dns`). Its link `krtek-names` is no default route for DNS, so systemd-resolved
   decides about all other names as without Krtek, also with another VPN or servers in
   `resolved.conf`. While Mullvad is on, the link claims every name, and the listed ones
   besides. Where something else manages DNS, the forwarder gets every name.
@@ -256,8 +256,9 @@ message is the code that Android uses (`krtek-dns`, and the verdicts in
   sent into another network by a Local rule: home and a cafe can have the same range. Apps
   can't reach the cafe's router then, and get no opening for it. The forwarder asks it for
   them, with no listed names. A server with any other private address is asked as always.
-- **After a crash**, and while an update replaces the service, `krtek-dns` and its claims stay
-  with systemd-resolved: listed names have no answer, and it goes on with all others. The link
+- **After a crash**, and while an update replaces the service, `krtek-names` and its claims stay
+  with systemd-resolved: listed names have no answer, and it goes on with all others. While Mullvad
+  is on, the link claims every name, so none has an answer then. The link
   is a dummy one, because a tunnel's link loses its carrier and its claims with the process.
   Apps that ask a network's DNS server directly are refused until the service is back, since
   nobody can tell what they ask for. Where something else manages DNS, the service runs

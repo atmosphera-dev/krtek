@@ -142,7 +142,8 @@ keep working. Two things follow from the way it chooses.
 
 A server that is asked over port 53 is no problem: Krtek sees each question, and sends those
 for your domains to your server. It can't look into questions to a server with encryption
-(`DNSOverTLS=`) or a port of its own. Such a server is **blocked** for systemd-resolved
+(`DNSOverTLS=`), with a port of its own, or with an address of one link (`fe80::`). Such a
+server is **blocked** for systemd-resolved
 while it would get names of your domains:
 
 | # | Why | What you can do |
@@ -163,7 +164,8 @@ such as a browser with its own secure DNS, are not concerned.
   Open), and Linux only repeats such a packet after a second. Krtek does not turn Fast Open
   off, because that would concern the whole system.
 - **While Krtek's service is not running after a crash**, your domains have no answer, and
-  all other lookups through systemd-resolved go on. Programs that ask your network's or your
+  all other lookups through systemd-resolved go on, unless Mullvad was on: then Krtek answers every
+  name, and none has an answer. Programs that ask your network's or your
   VPN's DNS server directly are refused, and so is a server on port 53 with a claim to your
   domains. This ends when the service is back, or when you turn split DNS off or remove Krtek.
 - **On, and new domains, count from the moment that the status says "On"**, which takes a
@@ -172,13 +174,14 @@ such as a browser with its own secure DNS, are not concerned.
 ## Known limits on Linux
 
 - **A server that systemd-resolved knows already gets one of your domains while everything
-  runs.** This needs a server with encryption or a port of its own. systemd-resolved uses the
+  runs.** This needs a server that Krtek can't look into, see above. systemd-resolved uses the
   new claim before anybody hears of it, so names of your domains can go there until Krtek has
-  noticed. Measured with 500 lookups a second and 100 changes: a gap each time, 32 ms in the
-  middle and 45 ms at most. A new connection, a new server and a
+  noticed. In the package tests that was up to about 0.1 s after each change to an encrypted
+  server, and nothing for one that only has a port of its own. A new connection, a new server and a
   restart of systemd-resolved have no such gap. The same goes for somebody who takes Krtek's
-  claim away by hand, with `resolvectl revert krtek-dns`.
+  claim away by hand, with `resolvectl revert krtek-names`. While Krtek's service is dead,
+  nobody notices such a change until it is back.
 - **A program can ask for one connection by name**, as `resolvectl query -i eth0` does. Then
-  systemd-resolved leaves out all claims. If that connection's DNS server uses encryption or a
-  port of its own, it gets the name, also one of your domains.
+  systemd-resolved leaves out all claims. If Krtek can't look into the questions to that
+  connection's DNS server, it gets the name, also one of your domains.
 - Programs with their own encrypted DNS skip split DNS, as everywhere.

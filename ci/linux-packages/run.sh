@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs, uses, updates and removes a package of Krtek on a real system in a container: alone, beside
-# another WireGuard VPN, and beside Mullvad VPN. Changes nothing outside of the container. Needs root, for the container.
+# Installs, uses, updates and removes a package of Krtek on a real system in a container: alone, with split
+# DNS, beside another WireGuard VPN, and beside Mullvad VPN. Changes nothing outside of the container. Needs root, for the container.
 #
 # Usage: run.sh <debian|fedora|arch> <package>
 set -euo pipefail
@@ -36,6 +36,7 @@ check alone
 podman restart --time 20 "$name" > /dev/null
 wait_for_boot
 check alone_after_reboot
+check split_dns
 check beside_vpn
 check beside_mullvad
 podman restart --time 20 "$name" > /dev/null
