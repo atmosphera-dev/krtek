@@ -68,4 +68,22 @@ core/catalog.cpp:styled  # for the texts of core
 core/catalog.cpp:text  # for the texts of core
 core/catalog.h:language  # for the page with the languages
 core/catalog.h:locale  # for dates and numbers
+core/navigation-guard.cpp:discard  # for the editors
+core/navigation-guard.cpp:keepEditing  # for the editors
+core/navigation-guard.cpp:leaveSaved  # for the editors
+core/navigation-rules.cpp:hasBackButton  # for the frame of the window
+core/navigation-rules.cpp:isBackKey  # for the frame of the window
+core/navigation.cpp:forget  # for the pages of the account
+core/navigation.cpp:keepPage  # for the editors
+core/navigation.cpp:openFromFrame  # for the frame of the window
+core/navigation.cpp:pop  # for the frame of the window
+core/navigation.cpp:popOrMain  # for the frame of the window
+core/navigation.cpp:rememberScrollPosition  # for the frame of the window
+core/navigation.cpp:rememberSection  # for the pages with sections that open
+core/navigation.cpp:setConnectedToDaemon  # for the client of the service
+core/navigation.cpp:setWindowHidden  # for the frame of the window
+core/navigation.cpp:transitionFinished  # for the frame of the window
+core/navigation.h:leaveGuard  # for the editors
+core/navigation.h:length  # for the frame of the window
+core/navigation.h:shown  # for the frame of the window
 core/preferences.h:change  # for the pages with the settings of the app
