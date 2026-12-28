@@ -373,7 +373,11 @@ pub(super) async fn forget_damaged(path: &Path) -> bool {
             return Ok(());
         };
         log::warn!("Could not delete the damaged settings, trying again later: {error}");
-        let emptied = empty(&damaged_path(&path));
+        let emptied = if cfg!(unix) {
+            empty(&damaged_path(&path))
+        } else {
+            Err(io::Error::other("it may be the settings file, too"))
+        };
         let noted = with_room(&[reserve_path(&path)], || {
             replace_file(&note, b"", Access::Private, None)
         });

@@ -640,6 +640,24 @@ impl SettingsPersister {
         .await
     }
 
+    /// The seed that decides when this installation gets an update. A new one is saved, but the
+    /// daemon also starts if that is not possible.
+    #[cfg(not(target_os = "android"))]
+    pub(crate) async fn rollout_seed(&mut self) -> u32 {
+        if let Some(seed) = self.settings.rollout_threshold_seed {
+            return seed;
+        }
+        let seed = mullvad_update::version::rollout::Rollout::seed();
+        let change = |settings: &mut Settings| settings.rollout_threshold_seed = Some(seed);
+        if let Err(error) = self.update(change).await {
+            log::warn!(
+                "{}",
+                error.display_chain_with_msg("Failed to save a new rollout seed")
+            );
+        }
+        seed
+    }
+
     /// Return a compact summary of important settings
     pub fn summary(&self) -> SettingsSummary<'_> {
         SettingsSummary {

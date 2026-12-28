@@ -72,10 +72,13 @@ pub fn replace_file(
 /// Give the file at `path` the name `kept` as well, so that it is never missing. Not every file
 /// system can do that, and Android forbids it. The file only has the new name then.
 fn keep(path: &Path, kept: &Path) -> io::Result<()> {
+    let link = temporary_path(kept);
     if path.is_file() {
-        ignore_missing(fs::remove_file(kept))?;
-        if fs::hard_link(path, kept).is_ok() {
-            return Ok(());
+        ignore_missing(fs::remove_file(&link))?;
+        if fs::hard_link(path, &link).is_ok() {
+            return fs::rename(&link, kept).inspect_err(|_| {
+                let _ = fs::remove_file(&link);
+            });
         }
     }
     fs::rename(path, kept)
