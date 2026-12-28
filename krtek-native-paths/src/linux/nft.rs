@@ -1,6 +1,6 @@
 //! The private paths' own nftables table: writing it, and noticing when others change it.
 
-use super::permissions::{Action, Chain, Match, Protocol, Rule};
+use super::permissions::{Action, Chain, IpFamily, Match, Protocol, Rule};
 use crate::{
     AppGroup,
     names::{
@@ -44,7 +44,9 @@ const CHAINS: [Chain; 6] = [
     Chain::Excluding,
     Chain::ExcludedSource,
 ];
-const DNS_CHAINS: [Chain; 5] = [
+const DNS_CHAINS: [Chain; 7] = [
+    Chain::AnswersBeforeOthers,
+    Chain::AnswersAfterOthers,
     Chain::OwnQueries,
     Chain::ForwardedQueries,
     Chain::Output,
@@ -63,6 +65,8 @@ impl Chain {
             Chain::ForwardedQueries => c"forwarded-queries",
             Chain::Excluding => c"excluding",
             Chain::ExcludedSource => c"excluded-source",
+            Chain::AnswersBeforeOthers => c"answers-before-others",
+            Chain::AnswersAfterOthers => c"answers-after-others",
         }
     }
 
@@ -76,6 +80,8 @@ impl Chain {
             Chain::ForwardedQueries => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_NAT_DST),
             Chain::Excluding => (nftnl::Hook::Out, libc::NF_IP_PRI_MANGLE),
             Chain::ExcludedSource => (nftnl::Hook::PostRouting, libc::NF_IP_PRI_NAT_SRC),
+            Chain::AnswersBeforeOthers => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_RAW - 10),
+            Chain::AnswersAfterOthers => (nftnl::Hook::PreRouting, libc::NF_IP_PRI_RAW + 10),
         }
     }
 
@@ -201,19 +207,20 @@ fn nft_rule<'a>(chain: &'a nftnl::Chain<'_>, rule: &Rule) -> io::Result<nftnl::R
             nft_rule.add_expr(&nft_expr!(bitwise mask !bit, xor bit));
             nft_rule.add_expr(&nft_expr!(meta mark set));
         }
+        Action::WriteSource(address) => {
+            let family = add_address(&mut nft_rule, address);
+            nft_rule.add_expr(&SourceAddress(family));
+        }
+        Action::WriteServerAsSource(family) => {
+            nft_rule.add_expr(&ConnectionKey::original_destination(family));
+            nft_rule.add_expr(&SourceAddress(family));
+        }
         Action::Redirect(address) => {
             nft_rule.add_expr(&nft_expr!(immediate data DNS_REDIRECTED_MARK));
             nft_rule.add_expr(&nft_expr!(ct mark set));
-            // The size of what is written has to be that of the address itself.
-            let family = match address {
-                IpAddr::V4(address) => {
-                    nft_rule.add_expr(&nft_expr!(immediate data address));
-                    ProtoFamily::Ipv4
-                }
-                IpAddr::V6(address) => {
-                    nft_rule.add_expr(&nft_expr!(immediate data address));
-                    ProtoFamily::Ipv6
-                }
+            let family = match add_address(&mut nft_rule, address) {
+                IpFamily::V4 => ProtoFamily::Ipv4,
+                IpFamily::V6 => ProtoFamily::Ipv6,
             };
             nft_rule.add_expr(&Immediate::new(DNS_REDIRECT_PORT.to_be(), Register::Reg2));
             nft_rule.add_expr(&Nat {
@@ -306,9 +313,11 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
         Match::Related => match_related(rule),
         Match::RelatedTo(range) => {
             match_related(rule);
-            rule.add_expr(&OriginalDestination {
-                is_ipv4: range.is_ipv4(),
-            });
+            let family = match range {
+                IpNetwork::V4(_) => IpFamily::V4,
+                IpNetwork::V6(_) => IpFamily::V6,
+            };
+            rule.add_expr(&ConnectionKey::original_destination(family));
             match range {
                 IpNetwork::V4(_) => rule.add_expr(&nft_expr!(bitwise mask range.mask(), xor 0u32)),
                 IpNetwork::V6(_) => {
@@ -343,6 +352,19 @@ fn add_match(rule: &mut nftnl::Rule<'_>, matching: &Match) -> io::Result<()> {
         Match::ConnectionMark(mark) => {
             rule.add_expr(&nft_expr!(ct mark));
             rule.add_expr(&nft_expr!(cmp == *mark));
+        }
+        Match::IsAnswer => {
+            const ANSWER: u8 = 1;
+            rule.add_expr(&ConnectionKey::DIRECTION);
+            rule.add_expr(&nft_expr!(cmp == ANSWER));
+        }
+        Match::Family(family) => {
+            let family = match family {
+                IpFamily::V4 => libc::NFPROTO_IPV4,
+                IpFamily::V6 => libc::NFPROTO_IPV6,
+            };
+            rule.add_expr(&nft_expr!(meta nfproto));
+            rule.add_expr(&nft_expr!(cmp == family as u8));
         }
         Match::ArrivingOn(interface) => {
             rule.add_expr(&nft_expr!(meta iif));
@@ -379,23 +401,38 @@ fn match_related(rule: &mut nftnl::Rule<'_>) {
     rule.add_expr(&nft_expr!(cmp != 0u32));
 }
 
-/// `ct original ip daddr` and `ct original ip6 daddr`, which nftnl has no expression for. A
-/// connection of the other family does not match. Mullvad's firewall has the same one, because it
-/// knows nothing of this crate.
-struct OriginalDestination {
-    is_ipv4: bool,
+/// What the kernel knows of a packet's connection and nftnl has no expression for. A connection of the
+/// other family does not match. Mullvad's firewall has the first one too, because it knows nothing of
+/// this crate.
+struct ConnectionKey {
+    /// Of `linux/netfilter/nf_tables.h`.
+    key: u32,
+    /// Of the connection, not of the packet.
+    direction: Option<u8>,
 }
 
-impl Expression for OriginalDestination {
-    fn to_expr(&self, _rule: &nftnl::Rule<'_>) -> NonNull<sys::nftnl_expr> {
-        /// Of `linux/netfilter/nf_tables.h`.
-        const DESTINATION_IPV4: u32 = 20;
-        const DESTINATION_IPV6: u32 = 22;
+impl ConnectionKey {
+    /// `ct direction`.
+    const DIRECTION: Self = ConnectionKey {
+        key: 1,
+        direction: None,
+    };
+
+    /// `ct original ip daddr` and `ct original ip6 daddr`.
+    fn original_destination(family: IpFamily) -> Self {
         const ORIGINAL: u8 = 0;
-        let key = match self.is_ipv4 {
-            true => DESTINATION_IPV4,
-            false => DESTINATION_IPV6,
-        };
+        ConnectionKey {
+            key: match family {
+                IpFamily::V4 => 20,
+                IpFamily::V6 => 22,
+            },
+            direction: Some(ORIGINAL),
+        }
+    }
+}
+
+impl Expression for ConnectionKey {
+    fn to_expr(&self, _rule: &nftnl::Rule<'_>) -> NonNull<sys::nftnl_expr> {
         // SAFETY: The name ends with a zero. The expression is a new one, and these are attributes
         // of its kind, with their types.
         unsafe {
@@ -407,9 +444,63 @@ impl Expression for OriginalDestination {
                 sys::NFTNL_EXPR_CT_DREG as u16,
                 sys::libc::NFT_REG_1 as u32,
             );
-            sys::nftnl_expr_set_u32(to, sys::NFTNL_EXPR_CT_KEY as u16, key);
-            sys::nftnl_expr_set_u8(to, sys::NFTNL_EXPR_CT_DIR as u16, ORIGINAL);
+            sys::nftnl_expr_set_u32(to, sys::NFTNL_EXPR_CT_KEY as u16, self.key);
+            if let Some(direction) = self.direction {
+                sys::nftnl_expr_set_u8(to, sys::NFTNL_EXPR_CT_DIR as u16, direction);
+            }
             expression
+        }
+    }
+}
+
+/// `ip saddr set` and `ip6 saddr set`, from the first register. nftnl can only read from a packet.
+struct SourceAddress(IpFamily);
+
+impl Expression for SourceAddress {
+    fn to_expr(&self, _rule: &nftnl::Rule<'_>) -> NonNull<sys::nftnl_expr> {
+        /// Of `linux/netfilter/nf_tables.h`.
+        const NETWORK_HEADER: u32 = 1;
+        const NO_CHECKSUM: u32 = 0;
+        const INTERNET_CHECKSUM: u32 = 1;
+        /// The checksum of UDP and TCP covers the addresses.
+        const OF_PSEUDO_HEADER: u32 = 1;
+        /// Where a header has its own checksum. IPv6 has none.
+        const CHECKSUM_IN_IPV4: u32 = 10;
+        let (offset, length, checksum, checksum_offset) = match self.0 {
+            IpFamily::V4 => (12, 4, INTERNET_CHECKSUM, CHECKSUM_IN_IPV4),
+            IpFamily::V6 => (8, 16, NO_CHECKSUM, 0),
+        };
+        // SAFETY: The name ends with a zero. The expression is a new one, and these are attributes
+        // of its kind, with their types.
+        unsafe {
+            let expression = sys::nftnl_expr_alloc(c"payload".as_ptr());
+            let expression = NonNull::new(expression).expect("memory for a firewall rule");
+            for (attribute, value) in [
+                (sys::NFTNL_EXPR_PAYLOAD_SREG, sys::libc::NFT_REG_1 as u32),
+                (sys::NFTNL_EXPR_PAYLOAD_BASE, NETWORK_HEADER),
+                (sys::NFTNL_EXPR_PAYLOAD_OFFSET, offset),
+                (sys::NFTNL_EXPR_PAYLOAD_LEN, length),
+                (sys::NFTNL_EXPR_PAYLOAD_CSUM_TYPE, checksum),
+                (sys::NFTNL_EXPR_PAYLOAD_CSUM_OFFSET, checksum_offset),
+                (sys::NFTNL_EXPR_PAYLOAD_FLAGS, OF_PSEUDO_HEADER),
+            ] {
+                sys::nftnl_expr_set_u32(expression.as_ptr(), attribute as u16, value);
+            }
+            expression
+        }
+    }
+}
+
+/// Into the first register. The size of what is written has to be that of the address itself.
+fn add_address(rule: &mut nftnl::Rule<'_>, address: IpAddr) -> IpFamily {
+    match address {
+        IpAddr::V4(address) => {
+            rule.add_expr(&nft_expr!(immediate data address));
+            IpFamily::V4
+        }
+        IpAddr::V6(address) => {
+            rule.add_expr(&nft_expr!(immediate data address));
+            IpFamily::V6
         }
     }
 }

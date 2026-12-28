@@ -587,6 +587,10 @@ fn a_redirected_question_ends_at_the_server_that_it_was_sent_to() {
             }],
             ..DnsPlan::default()
         });
+        // As `wg-quick` protects the address of its link.
+        sh("nft add table inet protection
+            nft 'add chain inet protection raw { type filter hook prerouting priority raw; }'
+            nft 'add rule inet protection raw iifname != vpn2 ip daddr 10.8.2.2 fib saddr type != local drop'");
         for (server, answer) in [(first, NO_SUCH_NAME), (second, KNOWN_NAME)] {
             let server = SocketAddr::new(server, 53);
             assert_eq!(ask_over_udp(server).await, answer, "{server}");

@@ -229,6 +229,7 @@ impl Permissions {
         if let Some(outlets) = &dns.only_over {
             rules.extend(outlet_rules(outlets));
         }
+        rules.extend(answer_rules());
         rules
     }
 
@@ -632,6 +633,37 @@ fn redirect_ranges() -> [IpNetwork; 2] {
     ]
 }
 
+/// The forwarder's answer to a redirected question seems to come from the server. For a question from
+/// the address of a VPN, that is a packet to this address which did not arrive through the VPN.
+/// `wg-quick` drops these, but not if they come from this machine, as this one does. So it says that
+/// for as long as others look at it.
+fn answer_rules() -> [Rule; 4] {
+    let answers = |family| {
+        vec![
+            Match::ArrivingFrom("lo".to_owned()),
+            Match::ConnectionMark(DNS_REDIRECTED_MARK),
+            Match::IsAnswer,
+            Match::Family(family),
+        ]
+    };
+    let before = |family, address| Rule {
+        chain: Chain::AnswersBeforeOthers,
+        matches: answers(family),
+        action: Action::WriteSource(address),
+    };
+    let after = |family| Rule {
+        chain: Chain::AnswersAfterOthers,
+        matches: answers(family),
+        action: Action::WriteServerAsSource(family),
+    };
+    [
+        before(IpFamily::V4, DNS_REDIRECT_ADDRESS4.into()),
+        before(IpFamily::V6, DNS_REDIRECT_ADDRESS6.into()),
+        after(IpFamily::V4),
+        after(IpFamily::V6),
+    ]
+}
+
 /// Whatever server a question is for, it leaves only over `outlets`. All others go to the forwarder,
 /// and there is no answer where that is not possible.
 fn outlet_rules(outlets: &[Outlet]) -> Vec<Rule> {
@@ -753,6 +785,10 @@ pub enum Chain {
     Excluding,
     /// The first packet of each connection, where it can get another source address.
     ExcludedSource,
+    /// Every packet that comes in, before anybody else looks at it.
+    AnswersBeforeOthers,
+    /// The same right after others have looked at it.
+    AnswersAfterOthers,
 }
 
 /// A rule applies when all of its matches do.
@@ -777,6 +813,9 @@ pub enum Match {
     /// This bit of the mark is set.
     MarkBit(u32),
     ConnectionMark(u32),
+    /// It goes in the other direction than the first packet of its connection.
+    IsAnswer,
+    Family(IpFamily),
     ArrivingOn(InterfaceIndex),
     ArrivingFrom(String),
     NotArrivingFrom(String),
@@ -809,6 +848,16 @@ pub enum Action {
     Exclude,
     /// Give it the source address of the interface that it leaves with.
     Masquerade,
+    /// Write this source address into the packet. Unlike all others here, nobody takes it back.
+    WriteSource(IpAddr),
+    /// The one of the server that the question of this answer was sent to.
+    WriteServerAsSource(IpFamily),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IpFamily {
+    V4,
+    V6,
 }
 
 impl Rule {
@@ -886,7 +935,12 @@ mod tests {
                 Match::To(range) => range.contains(to),
                 Match::ToPort(protocol, port) => *protocol == Protocol::Udp && packet.port == *port,
                 Match::NeighborDiscovery => false,
-                Match::FromRange(_) | Match::DhcpAnswer | Match::Related | Match::RelatedTo(_) => {
+                Match::FromRange(_)
+                | Match::DhcpAnswer
+                | Match::Related
+                | Match::RelatedTo(_)
+                | Match::IsAnswer
+                | Match::Family(_) => {
                     panic!("the packets here are on their way out")
                 }
                 Match::Mark(mark) => packet.mark == *mark,
@@ -1508,6 +1562,27 @@ mod tests {
         let between = with_dns(MullvadState::Off).restricted_to(&other);
         assert!(!passes(&between, ask));
         assert!(!passes(&down(), ask), "without split DNS");
+    }
+
+    #[test]
+    fn an_answer_gets_a_source_of_this_machine_and_the_servers_again() {
+        let rules = with_dns(MullvadState::Off).dns_rules();
+        let of = |chain| {
+            let rules = rules.iter().filter(move |rule| rule.chain == chain);
+            rules.map(|rule| {
+                assert!(rule.matches.contains(&Match::IsAnswer), "{rule:?}");
+                let mark = Match::ConnectionMark(DNS_REDIRECTED_MARK);
+                assert!(rule.matches.contains(&mark), "{rule:?}");
+                rule.action
+            })
+        };
+        let before = [
+            Action::WriteSource(DNS_REDIRECT_ADDRESS4.into()),
+            Action::WriteSource(DNS_REDIRECT_ADDRESS6.into()),
+        ];
+        assert_eq!(Vec::from_iter(of(Chain::AnswersBeforeOthers)), before);
+        let after = [IpFamily::V4, IpFamily::V6].map(Action::WriteServerAsSource);
+        assert_eq!(Vec::from_iter(of(Chain::AnswersAfterOthers)), after);
     }
 
     /// The kernel redirects only new connections.
