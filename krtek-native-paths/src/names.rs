@@ -29,7 +29,7 @@ pub const TUNNEL_INTERFACE: &str = "krtek-wg";
 
 /// The link of the DNS forwarder, for DNS managers that attach servers to a link. They only use one
 /// with an address, and this one has no other purpose.
-pub const DNS_INTERFACE: &str = "krtek-dns";
+pub const DNS_INTERFACE: &str = "krtek-names";
 pub const DNS_INTERFACE_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 54);
 
 /// The system's DNS server while there is a forwarder. A loopback address, because that is what

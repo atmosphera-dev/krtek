@@ -85,7 +85,7 @@ impl DnsForwarder {
         // First, because it fails beside another forwarder, whose link this must not touch.
         let redirected = Server::start(&addresses, Serves::Redirected, &plan).await;
         let redirected = redirected.map_err(Error::DnsServer)?;
-        let link = Link::create().map_err(Error::DnsLink)?;
+        let mut link = Link::create().map_err(Error::DnsLink)?;
         link.add_addresses().map_err(Error::DnsLink)?;
         Ok(DnsForwarder {
             plan,

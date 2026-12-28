@@ -5,13 +5,14 @@ use super::{
     guard::Guard,
     neighbours, networks, nft,
     owned_table::OwnedTable,
-    permissions::{Permissions, either},
+    permissions::{Permissions, Rule, either},
     reverse_path,
 };
 use crate::{Confirmed, InterfaceIndex, Openings, SystemPlan};
 use ipnetwork::IpNetwork;
 use std::{
     collections::HashSet,
+    io,
     sync::{Mutex, MutexGuard, PoisonError},
 };
 use talpid_types::net::ipnetwork_sub::IpNetworkSub;
@@ -507,27 +508,36 @@ impl State {
         self.answer_arp(permissions.private_ranges());
         self.permissions = Some(permissions);
         self.outdated = true;
-        // What is refused in the other table must have somewhere to go by then. So this one is there
-        // first, and goes last.
-        if !redirect_rules.is_empty() {
-            self.redirect
-                .set(&redirect_rules)
-                .map_err(Error::Firewall)?;
-        }
-        let port = nft::replace_table(&rules, dns_rules.as_deref()).map_err(|error| {
+        let port = self.write_tables(&rules, dns_rules.as_deref(), &redirect_rules);
+        let port = port.map_err(|error| {
             if self.is_touched {
                 self.held.clear();
             }
             Error::Firewall(error)
         })?;
         self.ports.insert(port);
-        if redirect_rules.is_empty() {
-            self.redirect.set(&[]).map_err(Error::Firewall)?;
-        }
         self.outdated = false;
         self.held = self.private_ranges().to_vec();
         self.is_touched = false;
         Ok(())
+    }
+
+    /// What is refused must have somewhere to go by then. So the redirection is there first, and goes
+    /// last.
+    fn write_tables(
+        &mut self,
+        rules: &[Rule],
+        dns_rules: Option<&[Rule]>,
+        redirect_rules: &[Rule],
+    ) -> io::Result<u32> {
+        if !redirect_rules.is_empty() {
+            self.redirect.set(redirect_rules)?;
+        }
+        let port = nft::replace_table(rules, dns_rules)?;
+        if redirect_rules.is_empty() {
+            self.redirect.set(&[])?;
+        }
+        Ok(port)
     }
 
     fn private_ranges(&self) -> &[IpNetwork] {

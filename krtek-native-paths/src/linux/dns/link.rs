@@ -33,6 +33,9 @@ pub fn redirect_addresses() -> Vec<IpAddr> {
 /// Removed when it is dropped.
 pub struct Link {
     addresses: Vec<IpAddr>,
+    /// Another process has left it, and nobody answers there yet. Then it stays, or the names that are
+    /// attached to it would go to others.
+    is_left: bool,
 }
 
 impl Link {
@@ -43,12 +46,12 @@ impl Link {
         let mut kernel = Connection::new(NETLINK_ROUTE)?;
         let link = LinkDummy::new(DNS_INTERFACE).build();
         let link = RouteNetlinkMessage::NewLink(link);
-        match kernel.request(link, NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL) {
-            Err(error) if error.raw_os_error() == Some(libc::EEXIST) => (),
-            result => drop(result?),
-        }
+        let is_left = match kernel.request(link, NLM_F_ACK | NLM_F_CREATE | NLM_F_EXCL) {
+            Err(error) if error.raw_os_error() == Some(libc::EEXIST) => true,
+            result => result.map(|_| false)?,
+        };
         // From here on it cleans up after itself, also after an error.
-        let link = Link { addresses };
+        let link = Link { addresses, is_left };
         remove_addresses()?;
         bring_up(&mut kernel, if_nametoindex(DNS_INTERFACE)?)?;
         Ok(link)
@@ -60,20 +63,23 @@ impl Link {
     }
 
     /// Only after the forwarder has its port there. Whoever else has that would get the queries.
-    pub fn add_addresses(&self) -> io::Result<()> {
+    pub fn add_addresses(&mut self) -> io::Result<()> {
         let mut kernel = Connection::new(NETLINK_ROUTE)?;
         let loopback = if_nametoindex(LOOPBACK)?;
         for address in &self.addresses {
             let address = for_this_machine_only(address_message(loopback, *address));
             add_address(&mut kernel, address)?;
         }
+        self.is_left = false;
         Ok(())
     }
 }
 
 impl Drop for Link {
     fn drop(&mut self) {
-        if let Err(error) = remove() {
+        if !self.is_left
+            && let Err(error) = remove()
+        {
             log::error!("Failed to remove the link of the DNS forwarder: {error}");
         }
     }

@@ -31,6 +31,8 @@ pub struct DnsServers {
     again: bool,
     /// Somebody has set something, and it is still to be read.
     is_outdated: bool,
+    /// When that was. What belongs to it may follow, also if no network is known.
+    set_at: Option<Instant>,
     interfaces: Vec<u32>,
     /// After a reading that has failed.
     not_before: Option<Instant>,
@@ -70,6 +72,7 @@ impl DnsServers {
     /// Somebody has set other servers, and it is not known for which network.
     pub fn were_set(&mut self, now: Instant) {
         self.is_outdated = true;
+        self.set_at = Some(now);
         let interfaces = self.interfaces.iter().copied().map(InterfaceIndex);
         self.unsettled = interfaces.map(|interface| (interface, now)).collect();
     }
@@ -83,7 +86,7 @@ impl DnsServers {
 
     /// When to call [`Self::start_reading`] again, if nothing changes.
     pub fn next_reading(&self, now: Instant) -> Option<Instant> {
-        let last = *self.unsettled.values().max()?;
+        let last = *self.unsettled.values().chain(&self.set_at).max()?;
         if self.reading.is_some() {
             return None;
         }
@@ -106,8 +109,9 @@ impl DnsServers {
         match servers {
             Ok(servers) => {
                 let since = reading.since;
-                self.unsettled
-                    .retain(|_, changed| since < *changed + SETTLING);
+                let is_open = |changed: &Instant| since < *changed + SETTLING;
+                self.unsettled.retain(|_, changed| is_open(changed));
+                self.set_at = self.set_at.filter(is_open);
                 self.known = Some(servers);
                 self.is_outdated = self.again;
             }
@@ -367,6 +371,26 @@ mod tests {
         assert!(Instant::now() > start + 10 * SETTLING);
         read(&mut servers).await;
         assert!(unsettled(&servers).is_empty());
+    }
+
+    /// Such as in a container.
+    #[tokio::test(start_paused = true)]
+    async fn servers_are_read_until_they_have_settled_also_without_a_network() {
+        let mut servers = DnsServers::default();
+        assert_eq!(servers.next_reading(Instant::now()), None);
+        let start = Instant::now();
+        servers.were_set(start);
+        let mut readings = vec![];
+        while let Some(next) = servers.next_reading(Instant::now()) {
+            tokio::time::sleep_until(next).await;
+            readings.push(next - start);
+            servers.reading = Some(Reading {
+                since: next,
+                servers: tokio::spawn(async { Ok(DnsServersInUse::default()) }),
+            });
+            servers.read().await;
+        }
+        assert_eq!(readings, READINGS);
     }
 
     #[test]
