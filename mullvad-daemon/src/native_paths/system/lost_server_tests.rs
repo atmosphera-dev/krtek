@@ -213,7 +213,10 @@ fn a_lost_server_is_asked_in_pauses_and_found_again() {
         );
         server.is_left_alone().await;
         server.set_away(false);
-        assert!(!server.is_asked_within(NOBODY_ASKS).await, "not a pause");
+        assert!(
+            !server.is_asked_within(FIRST_PAUSE).await,
+            "the second pause is not longer than the first"
+        );
         assert!(!client.is_connected());
         // Nobody uses the tunnel, so this is the next attempt.
         client.becomes(true, SECOND_PAUSE).await;
