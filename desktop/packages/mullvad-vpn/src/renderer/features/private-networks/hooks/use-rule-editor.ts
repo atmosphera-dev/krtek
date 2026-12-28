@@ -23,7 +23,12 @@ export function useRuleEditor(original?: LocalRule) {
   const connectedWifi = useSelector(
     (state) => state.privateNetworks.localNetworkStatus?.connectedWifi,
   );
-  const { saving, problem, save: savePolicy, clearProblem } = usePolicyChange();
+  const {
+    saving,
+    problem,
+    save: savePolicy,
+    clearProblem,
+  } = usePolicyChange({ keepsEntries: true });
   const [editor] = useState(() => new RuleEditor(original));
   const state = useObservable(editor);
   const { draft } = state;

@@ -75,7 +75,7 @@ export function EditorPage({
 
   const close = React.useCallback(() => leaveGuard.leave(onClose ?? back), [onClose, back]);
   const save = React.useCallback(async () => {
-    // Losing the daemon closes every page, and then there is nothing left to go back from.
+    // The page can be gone by now, and then there is nothing left to go back from.
     if (await onSave()) {
       leaveSaved(onSaved ?? back);
     }

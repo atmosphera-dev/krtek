@@ -15,6 +15,7 @@ import {
   tunnelScopeText,
   wireGuardStatusText,
 } from '../utils/texts';
+import { useKeepPage } from './use-keep-page';
 import { useLocalNetworkAccess } from './use-local-network-access';
 import { useNow } from './use-now';
 import { useObservesNetworks } from './use-observes-networks';
@@ -32,6 +33,7 @@ export function useWireGuardTunnel() {
   const support = useSelector((state) => state.privateNetworks.support);
   const { saving, problem, save, clearProblem } = usePolicyChange();
   const [deleting, setDeleting] = useState(false);
+  useKeepPage(deleting);
   const [deleteError, setDeleteError] = useState<DeleteTunnelError>();
   const now = useNow(status?.state.type === 'connected');
 

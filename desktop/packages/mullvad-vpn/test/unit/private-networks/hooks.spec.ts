@@ -32,6 +32,7 @@ import { createContainer } from '../react-environment';
 import {
   binaryName,
   burrow,
+  deferred,
   importPreview,
   localNetworkAccess,
   localRule,
@@ -225,6 +226,40 @@ describe('Hooks', () => {
       rules: newer.rules,
       splitDns: { suffixes: ['mine.'] },
     });
+  });
+
+  it('should keep a page open while a change waits for the daemon', async () => {
+    const isKept = () => store.getState().userInterface.keptPages > 0;
+    setPolicy(localNetworkAccess({ rules: [rule], tunnels: [tunnel] }));
+    app.privateNetworks.setPolicy.mockResolvedValue({ type: 'error', error: 'failed' });
+
+    const answer = deferred<NewestPolicy>();
+    app.privateNetworks.readPolicy.mockReturnValue(answer.promise);
+    const rules = render(useLocalRules);
+    let switching: Promise<boolean>;
+    await act(async () => {
+      switching = rules.current.setEnabled(true);
+      await Promise.resolve();
+    });
+    expect(rules.current.saving).toBe(true);
+    expect(isKept()).toBe(true);
+    await act(async () => {
+      answer.resolve({ reconnected: false });
+      await switching;
+    });
+    // There is nothing to lose on this page.
+    expect(rules.current.errorText).toBe('Could not save the rules. Try again.');
+    expect(isKept()).toBe(false);
+
+    app.privateNetworks.readPolicy.mockResolvedValue({ reconnected: false });
+    const editor = render(() => useRuleEditor(rule));
+    act(() => editor.current.update((draft) => ({ ...draft, name: 'Mine' })));
+    await act(() => editor.current.save());
+    expect(editor.current.errorText).toBe('Could not save the rules. Try again.');
+    act(() => editor.current.update((draft) => ({ ...draft, name: 'Mine too' })));
+    expect(isKept()).toBe(true);
+    act(() => root.render(null));
+    expect(isKept()).toBe(false);
   });
 
   it('should add an edited rule again that was deleted meanwhile', async () => {

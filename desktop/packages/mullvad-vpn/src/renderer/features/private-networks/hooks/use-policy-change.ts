@@ -5,6 +5,7 @@ import { useAppContext } from '../../../context';
 import { makeChange } from '../utils/make-change';
 import { PreparedChange } from '../utils/prepared-change';
 import { EditorProblem } from '../utils/texts';
+import { useKeepPage } from './use-keep-page';
 
 const changeProblems: Record<Exclude<PolicyChangeError, 'conflict'>, EditorProblem> = {
   invalid: 'invalid-rule',
@@ -12,12 +13,17 @@ const changeProblems: Record<Exclude<PolicyChangeError, 'conflict'>, EditorProbl
   failed: 'save-failed',
 };
 
-/** Saves one change at a time, see `makeChange`. */
-export function usePolicyChange() {
+/**
+ * Saves one change at a time, see `makeChange`. The page stays open meanwhile. With `keepsEntries`
+ * it also does when the daemon stays away, until the user closes it.
+ */
+export function usePolicyChange({ keepsEntries = false } = {}) {
   const { privateNetworks } = useAppContext();
   const busy = useRef(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<EditorProblem>();
+  const [isDaemonAway, setIsDaemonAway] = useState(false);
+  useKeepPage(saving || (keepsEntries && isDaemonAway));
 
   /**
    * Resolves to true if the settings are now as the user wanted. An editor gets the settings that
@@ -35,6 +41,7 @@ export function usePolicyChange() {
       busy.current = true;
       setSaving(true);
       setProblem(undefined);
+      setIsDaemonAway(false);
       try {
         const outcome = await makeChange(
           shown,
@@ -49,6 +56,7 @@ export function usePolicyChange() {
           }
         } else if (outcome.type === 'error') {
           setProblem(changeProblems[outcome.error]);
+          setIsDaemonAway(outcome.away);
         }
         return outcome.type === 'success';
       } catch {
