@@ -321,6 +321,57 @@ mod tests {
         }
     }
 
+    /// The app fills in the server from the preview. The user types the domain that it shows.
+    #[tokio::test]
+    async fn an_import_with_split_dns_sets_up_what_its_preview_shows() {
+        use crate::settings::{SettingsPersister, file_vault::FileVault, home_import};
+        use mullvad_types::settings::local_network_access::split_dns::SplitDnsPolicy;
+        let directory = std::env::temp_dir().join(format!("import-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let vault = FileVault::new(&directory);
+        let mut settings = SettingsPersister::load(&directory).await;
+        let configuration = "[Interface]\n\
+            PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\n\
+            Address = 10.50.0.2/32\nDNS = 192.168.50.53, home.example\n[Peer]\n\
+            PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\n\
+            AllowedIPs = 192.168.50.0/24\nEndpoint = 198.51.100.22:51820\n";
+        let draft = home_import::text(configuration.as_bytes()).unwrap();
+        let mut imports = home_import::Imports::default();
+        let preview = imports.preview(draft, &settings.local_network_access);
+        let preview = preview.unwrap();
+        assert_eq!(preview.profile.dns_servers, [ip(HOME_DNS)]);
+        assert_eq!(preview.dns_search, ["home.example"]);
+        let split_dns = SplitDnsPolicy {
+            suffixes: preview.dns_search,
+            home_resolver: preview.profile.dns_servers.first().copied(),
+            ..Default::default()
+        };
+        imports
+            .confirm(preview.id, None, Some(split_dns), &mut settings, &vault)
+            .await
+            .unwrap();
+
+        let saved = SettingsPersister::read_only(&directory).await;
+        std::fs::remove_dir_all(&directory).unwrap();
+        let mut case = Case {
+            policy: saved.local_network_access.clone(),
+            ..Case::new()
+        };
+        assert!(case.policy.split_dns.enabled && !case.policy.home_tunnels[0].enabled);
+        let nas = "nas.home.example.".parse().unwrap();
+        // The tunnel is off after an import, so listed names fail instead of leaving.
+        case.has_link = false;
+        let asks = case.asks(OtherDns::System);
+        assert!(asks.listed_server.is_none());
+        assert_eq!(asks.listed.lane_for_name(&nas), DnsLane::Home);
+        case.policy.home_tunnels[0].enabled = true;
+        case.has_link = true;
+        let asks = case.asks(OtherDns::System);
+        assert!(asks.listed_server == Some(via(HOME_DNS, Way::WireGuard("krtek-wg".into()))));
+        let elsewhere = "example.com.".parse().unwrap();
+        assert_eq!(asks.listed.lane_for_name(&elsewhere), DnsLane::Ordinary);
+    }
+
     #[test]
     fn listed_names_are_asked_in_the_tunnel_or_nowhere() {
         let mut case = Case::new();

@@ -1,7 +1,7 @@
 use super::wireguard::{change_policy, current_policy, line, list_or_none};
 use anyhow::{Context, Result, anyhow, bail};
 use clap::{Subcommand, ValueEnum};
-use mullvad_management_interface::MullvadProxyClient;
+use mullvad_management_interface::{MullvadProxyClient, types::tool_route_info::Kind};
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess,
     home_tunnel::HomeTunnelState,
@@ -99,13 +99,56 @@ async fn status() -> Result<()> {
     let policy = current_policy(&mut rpc).await?;
     let status = rpc.get_local_network_status().await?;
     let tunnel = rpc.get_home_tunnel_status().await?.state;
-    print!("{}", describe(&policy, &status, &tunnel));
+    let route = match policy.split_dns.home_resolver {
+        // Not every system can tell.
+        Some(server) if policy.split_dns.local_rule_id.is_some() => {
+            let route = rpc.inspect_ping_route(server).await;
+            route.ok().map(|route| route.kind())
+        }
+        _ => None,
+    };
+    let local = LocalWay::of(&policy, &status, route);
+    print!("{}", describe(&policy, &status, local, &tunnel));
     Ok(())
+}
+
+/// Whether the local rule of split DNS leads to its server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LocalWay {
+    Open,
+    /// The rule is in use, but not for this address. The system's own routes can refuse it.
+    NotToServer,
+    NotInUse,
+}
+
+impl LocalWay {
+    /// `route` is the way that an app's packet to the server would take. `None`: nobody can tell.
+    fn of(policy: &LocalNetworkAccess, status: &LocalNetworkStatus, route: Option<Kind>) -> Self {
+        let mut rules = status.rules.iter();
+        let is_in_use = rules.any(|rule| {
+            Some(rule.id) == policy.split_dns.local_rule_id && rule.state == RuleState::Forwarding
+        });
+        match (is_in_use, route) {
+            (true, None | Some(Kind::LocalWifiDirect)) => Self::Open,
+            (true, Some(_)) => Self::NotToServer,
+            (false, _) => Self::NotInUse,
+        }
+    }
+
+    /// `None` while it is open.
+    fn problem(self) -> Option<&'static str> {
+        match self {
+            Self::Open => None,
+            Self::NotToServer => Some("The local rule does not lead to the server"),
+            Self::NotInUse => Some("The local rule is not in use"),
+        }
+    }
 }
 
 fn describe(
     policy: &LocalNetworkAccess,
     status: &LocalNetworkStatus,
+    local: LocalWay,
     tunnel: &HomeTunnelState,
 ) -> String {
     let dns = &policy.split_dns;
@@ -113,9 +156,6 @@ fn describe(
     let server = dns.home_resolver.map(|server| server.to_string());
     let uses = |uses: fn(SplitDnsPathMode) -> bool| mode.is_some_and(uses);
     let is_connected = matches!(tunnel, HomeTunnelState::Connected { .. });
-    let mut rules = status.rules.iter();
-    let is_local =
-        rules.any(|rule| Some(rule.id) == dns.local_rule_id && rule.state == RuleState::Forwarding);
     let mut text = [
         line("Split DNS", describe_state(status.split_dns)),
         line("Domains", &list_or_none(&domains(policy))),
@@ -123,16 +163,23 @@ fn describe(
         line("Through", &describe_way(policy, mode)),
     ]
     .concat();
+    let no_tunnel = (!is_connected).then_some("WireGuard is not connected");
     let missing = match (
         uses(SplitDnsPathMode::uses_local),
         uses(SplitDnsPathMode::uses_tunnel),
     ) {
-        (false, true) if !is_connected => "WireGuard is not connected",
-        (true, false) if !is_local => "The local rule is not in use",
-        (true, true) if !is_local && !is_connected => {
-            "The local rule is not in use and WireGuard is not connected"
+        (false, true) => no_tunnel.map(str::to_owned),
+        (true, false) => local.problem().map(str::to_owned),
+        // While the rule is in use, there is no other way. Otherwise one of the two is enough.
+        (true, true) if local == LocalWay::NotToServer => local.problem().map(str::to_owned),
+        (true, true) => {
+            let problems = local.problem().zip(no_tunnel);
+            problems.map(|(local, tunnel)| format!("{local} and {tunnel}"))
         }
-        _ => return text,
+        (false, false) => None,
+    };
+    let Some(missing) = missing else {
+        return text;
     };
     if dns.enabled {
         text += &format!("{missing}, so the domains are not found\n");
@@ -427,7 +474,12 @@ mod tests {
         };
         let away = RuleState::Inactive(InactiveReason::DifferentWifi);
         assert_eq!(
-            describe(&policy, &status(&policy, away.clone()), &connected),
+            describe(
+                &policy,
+                &status(&policy, away.clone()),
+                LocalWay::NotInUse,
+                &connected
+            ),
             "Split DNS:       On\n\
              Domains:         corp.home\n\
              Server:          192.168.50.53\n\
@@ -453,9 +505,26 @@ mod tests {
                 true => &connected,
                 false => &HomeTunnelState::Connecting,
             };
-            let text = describe(&policy, &status(&policy, state), tunnel);
+            let status = status(&policy, state);
+            let local = LocalWay::of(&policy, &status, Some(Kind::LocalWifiDirect));
+            let text = describe(&policy, &status, local, tunnel);
             let is_missing = text.ends_with("so the domains are not found\n");
             assert_eq!(!is_missing, is_found, "{way:?}, {in_use}, {through_tunnel}");
         }
+        // The rule is in use, but the system refuses the server's address.
+        let status = status(&policy, RuleState::Forwarding);
+        let local = LocalWay::of(&policy, &status, Some(Kind::Blocked));
+        assert_eq!(local, LocalWay::NotToServer);
+        for way in [Way::Local, Way::Automatic] {
+            set_way(&mut policy, way, Some("Home")).unwrap();
+            for tunnel in [&HomeTunnelState::Connecting, &connected] {
+                let text = describe(&policy, &status, local, tunnel);
+                let warning = "The local rule does not lead to the server, so the domains are not \
+                               found\n";
+                assert!(text.ends_with(warning), "{way:?}: {text}");
+            }
+        }
+        // The daemon could not say.
+        assert_eq!(LocalWay::of(&policy, &status, None), LocalWay::Open);
     }
 }

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   convertFromDnsCheckAnswer,
   convertFromImportPreview,
+  convertFromImportResult,
   convertFromLocalNetworkAccess,
   convertFromLocalNetworkStatus,
   convertFromToolRoute,
@@ -22,7 +23,8 @@ import {
   convertToToolError,
 } from '../../../src/main/private-networks/grpc-conversions';
 import { PolicyStore } from '../../../src/main/private-networks/policy-store';
-import { LocalNetworkAccess } from '../../../src/shared/private-networks/types';
+import { importErrorText } from '../../../src/renderer/features/private-networks/utils/texts';
+import { ImportError, LocalNetworkAccess } from '../../../src/shared/private-networks/types';
 import { binaryName, burrow, ruleId, secretRef, tunnelId } from './fixtures';
 
 const publicKey = Uint8Array.from({ length: 32 }, () => 9);
@@ -364,6 +366,30 @@ describe('Local network status', () => {
     }
   });
 
+  it('should read what holds the ranges, split DNS and the local networks', () => {
+    const { UnprotectedReason, SplitDnsState, LocalGuard } = grpcTypes.LocalNetworkStatus;
+    const wifi = new grpcTypes.ConnectedWifi();
+    wifi.setUnknown(grpcTypes.ConnectedWifi.UnknownReason.NOT_ON_WIFI);
+    const status = new grpcTypes.LocalNetworkStatus();
+    status.setCurrentWifi(wifi);
+    const read = () => {
+      const sent = grpcTypes.LocalNetworkStatus.deserializeBinary(status.serializeBinary());
+      const { unprotected, splitDns, localGuard } = convertFromLocalNetworkStatus(sent);
+      return [unprotected, splitDns, localGuard];
+    };
+    expect(read()).toEqual([undefined, undefined, undefined]);
+    status.setUnprotected(UnprotectedReason.INTERRUPTED);
+    status.setSplitDns(SplitDnsState.SPLIT_DNS_PORT_IN_USE);
+    status.setLocalGuard(LocalGuard.LOCAL_GUARD_SEVERAL_CABLES);
+    expect(read()).toEqual(['interrupted', 'port-in-use', 'several-cables']);
+    status.setUnprotected(UnprotectedReason.VPN_PERMISSION_MISSING);
+    status.setSplitDns(SplitDnsState.SPLIT_DNS_FAILED);
+    status.setLocalGuard(LocalGuard.LOCAL_GUARD_CLOSED);
+    expect(read()).toEqual(['vpn-permission-missing', 'failed', 'closed']);
+    status.setUnprotected(99 as grpcTypes.LocalNetworkStatus.UnprotectedReason);
+    expect(read()[0]).toBe('interrupted');
+  });
+
   it('should keep the revision of a status that it does not understand', () => {
     const status = new grpcTypes.LocalNetworkStatus();
     status.setRevision(7);
@@ -428,6 +454,37 @@ describe('Imports', () => {
   });
 });
 
+describe('Refused imports', () => {
+  const { Reason } = grpcTypes.HomeImportRefusal;
+  const readRefusal = (reason: grpcTypes.HomeImportRefusal.Reason, field = '') => {
+    const refusal = new grpcTypes.HomeImportRefusal();
+    refusal.setReason(reason);
+    refusal.setField(field);
+    const result = new grpcTypes.HomeImportResult();
+    result.setRefusal(refusal);
+    try {
+      return convertFromImportResult(result);
+    } catch (error) {
+      return convertToImportError(error);
+    }
+  };
+
+  it('should have a text of its own for every reason', () => {
+    const texts = Object.values(Reason).map((reason) => {
+      const error = readRefusal(reason as grpcTypes.HomeImportRefusal.Reason, 'Jmin/Jmax');
+      return importErrorText(error as ImportError);
+    });
+    expect(texts).toHaveLength(10);
+    expect(new Set(texts).size).toBe(texts.length);
+    expect(texts[Reason.INVALID_FIELD]).toBe('Check Jmin/Jmax in your configuration.');
+  });
+
+  it('should not promise a name or a reason that it does not have', () => {
+    expect(readRefusal(Reason.INVALID_FIELD)).toBe('invalid-input');
+    expect(readRefusal(99 as grpcTypes.HomeImportRefusal.Reason)).toBe('invalid-input');
+  });
+});
+
 describe('Tools', () => {
   it('should read a route', () => {
     const route = new grpcTypes.ToolRouteInfo();
@@ -444,6 +501,15 @@ describe('Tools', () => {
       networkHandle: 89,
     });
     expect(convertFromToolRoute(undefined).kind).toBe('unknown');
+  });
+
+  it('should keep the name of every reason to block', () => {
+    for (const [name, reason] of Object.entries(grpcTypes.ToolRouteInfo.BlockReason)) {
+      const route = new grpcTypes.ToolRouteInfo();
+      route.setBlockReason(reason as grpcTypes.ToolRouteInfo.BlockReason);
+      const expected = name.replace('BLOCK_REASON_', '').toLowerCase().replaceAll('_', '-');
+      expect(convertFromToolRoute(route).blockReason).toBe(expected);
+    }
   });
 
   it('should never name a server for a question that was not sent', () => {

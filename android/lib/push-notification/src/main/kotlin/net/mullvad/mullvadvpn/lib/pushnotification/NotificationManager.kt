@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import net.mullvad.mullvadvpn.lib.model.Notification
 import net.mullvad.mullvadvpn.lib.model.NotificationUpdate
 import net.mullvad.mullvadvpn.lib.pushnotification.accountexpiry.toNotification
+import net.mullvad.mullvadvpn.lib.pushnotification.ranges.toNotification
 import net.mullvad.mullvadvpn.lib.pushnotification.tunnelstate.toNotification
 
 @OptIn(FlowPreview::class)
@@ -59,6 +60,7 @@ class NotificationManager(
     private fun Notification.toAndroidNotification(context: Context): android.app.Notification =
         when (this) {
             is Notification.Tunnel -> toNotification(context)
+            is Notification.RangesUnprotected -> toNotification(context)
             is Notification.AccountExpiry -> toNotification(context)
         }
 

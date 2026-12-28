@@ -26,6 +26,7 @@ import net.mullvad.mullvadvpn.lib.common.constant.VPN_SERVICE_CLASS
 import net.mullvad.mullvadvpn.lib.common.constant.connectAction
 import net.mullvad.mullvadvpn.lib.common.constant.disconnectAction
 import net.mullvad.mullvadvpn.lib.common.util.getSupportedPendingIntentFlags
+import net.mullvad.mullvadvpn.lib.common.util.hasVpnPermission
 import net.mullvad.mullvadvpn.lib.common.util.openAppIntent
 import net.mullvad.mullvadvpn.lib.common.util.prepareVpnSafe
 import net.mullvad.mullvadvpn.lib.grpc.GrpcConnectivityState
@@ -152,7 +153,7 @@ class MullvadTileService : TileService() {
                 mapToTileState(
                     tunnelState = tunnelState,
                     connectionState = connectionState,
-                    isSetup = isSetup(),
+                    isSetup = applicationContext.hasVpnPermission(),
                 )
             }
             .collect { updateTileState(it) }

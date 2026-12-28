@@ -33,10 +33,13 @@ import net.mullvad.mullvadvpn.lib.common.util.prepareVpnSafe
 import net.mullvad.mullvadvpn.lib.model.Prepared
 import net.mullvad.talpid.model.CreateTunResult
 import net.mullvad.talpid.model.LocalNetworkSnapshot
+import net.mullvad.talpid.model.NetworkState
+import net.mullvad.talpid.model.RouteInfo
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -79,11 +82,20 @@ class TalpidVpnServiceFrontendTest {
 
     @AfterEach fun cleanup() = unmockkAll()
 
-    private fun enableCaptureObservation() {
-        TalpidVpnService::class.java.getDeclaredField("captureRegistration").apply {
+    private fun setCaptureRegistration(registration: Long) =
+        TalpidVpnService::class.java.getDeclaredField("captureRegistration").run {
             isAccessible = true
-            setLong(service, 1L)
+            setLong(service, registration)
         }
+
+    /** The end of a Local only interface is reported to native code, which is not loaded here. */
+    private fun <T> withoutReports(open: () -> T): T {
+        setCaptureRegistration(0L)
+        return open().also { setCaptureRegistration(1L) }
+    }
+
+    private fun enableCaptureObservation() {
+        setCaptureRegistration(1L)
         val connectivity = mockk<ConnectivityManager>(relaxed = true)
         every { service.getSystemService(ConnectivityManager::class.java) } returns connectivity
         every { service.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) } returns
@@ -218,23 +230,8 @@ class TalpidVpnServiceFrontendTest {
         enableCaptureObservation()
         val listener = ConnectivityListener(mockk(), mockk())
         every { service getProperty "connectivityListener" } returns listener
-        @Suppress("UNCHECKED_CAST")
-        val state =
-            ConnectivityListener::class
-                .java
-                .getDeclaredField("_mutableNetworkState")
-                .apply {
-                    isAccessible = true
-                }
-                .get(listener)
-                as kotlinx.coroutines.flow.MutableStateFlow<net.mullvad.talpid.model.NetworkState?>
         fun stale() {
-            state.value =
-                net.mullvad.talpid.model.NetworkState(
-                    123,
-                    arrayListOf<net.mullvad.talpid.model.RouteInfo>(),
-                    arrayListOf(InetAddress.getByName("10.0.2.53")),
-                )
+            listener.report(123, InetAddress.getByName("10.0.2.53"))
             assertEquals(1, listener.currentDnsServers.size)
         }
         stale()
@@ -250,11 +247,86 @@ class TalpidVpnServiceFrontendTest {
         assertEquals(null, listener.currentDefaultNetworkState)
         assertTrue(listener.currentDnsServers.isEmpty())
         stale()
-        service.openLocalFrontend(741, arrayOf("10.0.2.2/32"))
+        withoutReports { service.openLocalFrontend(741, arrayOf("10.0.2.2/32")) }
         assertEquals(null, listener.currentDefaultNetworkState)
         stale()
         service.finishLocalFrontend(741)
         assertEquals(null, listener.currentDefaultNetworkState)
+    }
+
+    @Test
+    fun `should keep the reported network when a replaced or failed interface ends`() {
+        enableCaptureObservation()
+        val listener = ConnectivityListener(mockk(), mockk())
+        every { service getProperty "connectivityListener" } returns listener
+        val config =
+            TalpidVpnServiceFallbackDnsTest.baseTunConfig.copy(
+                dnsServers = arrayListOf(InetAddress.getByName("1.1.1.1"))
+            )
+        assertTrue(service.openSecuredFrontend(760, config).isOpen)
+        assertTrue(service.handoverSecuredFrontend(760, 761, config).result.isOpen)
+        val replaced = listener.report(761)
+        service.finishLocalFrontend(760)
+        assertSame(replaced, listener.currentDefaultNetworkState)
+
+        every { anyConstructed<VpnService.Builder>().establish() } returns null
+        assertFalse(service.handoverSecuredFrontend(761, 762, config).result.isOpen)
+        service.finishLocalFrontend(762)
+        assertSame(replaced, listener.currentDefaultNetworkState)
+
+        service.finishLocalFrontend(761)
+        assertEquals(null, listener.currentDefaultNetworkState)
+        val physical = listener.report(1)
+        assertFalse(service.openSecuredFrontend(763, config).isOpen)
+        assertSame(physical, listener.currentDefaultNetworkState)
+    }
+
+    @Test
+    fun `should keep what Android reports while it refuses an interface`() {
+        enableCaptureObservation()
+        val listener = ConnectivityListener(mockk(), mockk())
+        every { service getProperty "connectivityListener" } returns listener
+        val config =
+            TalpidVpnServiceFallbackDnsTest.baseTunConfig.copy(
+                dnsServers = arrayListOf(InetAddress.getByName("1.1.1.1"))
+            )
+        // Refuses an interface while Android reports another network, or none.
+        fun refused(reported: Long?, open: () -> CreateTunResult) {
+            listener.report(1)
+            var latest: NetworkState? = null
+            every { anyConstructed<VpnService.Builder>().establish() } answers
+                {
+                    latest = listener.report(reported)
+                    null
+                }
+            assertFalse(open().isOpen)
+            assertSame(latest, listener.currentDefaultNetworkState)
+        }
+        for ((generation, reported) in listOf(770L to 2L, 772L to null)) {
+            every { anyConstructed<VpnService.Builder>().establish() } returns
+                mockk<ParcelFileDescriptor>(relaxed = true)
+            assertTrue(service.openSecuredFrontend(generation, config).isOpen)
+            refused(reported) {
+                service.handoverSecuredFrontend(generation, generation + 1, config).result
+            }
+            service.finishLocalFrontend(generation + 1)
+            service.finishLocalFrontend(generation)
+        }
+        for ((generation, reported) in listOf(774L to 2L, 775L to null)) {
+            refused(reported) { service.openSecuredFrontend(generation, config) }
+        }
+    }
+
+    /** What Android's callback does. */
+    private fun ConnectivityListener.report(handle: Long?, vararg dns: InetAddress): NetworkState? {
+        val network = handle?.let { NetworkState(it, arrayListOf<RouteInfo>(), arrayListOf(*dns)) }
+        val reports =
+            ConnectivityListener::class.java.getDeclaredField("networkReports").run {
+                isAccessible = true
+                get(this@report) as NetworkReports
+            }
+        reports.report(network)
+        return network
     }
 
     @Test
@@ -286,7 +358,7 @@ class TalpidVpnServiceFrontendTest {
         )
         service.finishLocalFrontend(751)
         service.finishLocalFrontend(752)
-        service.openLocalFrontend(753, arrayOf("10.0.2.2/32"))
+        withoutReports { service.openLocalFrontend(753, arrayOf("10.0.2.2/32")) }
         verify(exactly = 2) {
             anyConstructed<VpnService.Builder>()
                 .addDnsServer(TalpidVpnService.FALLBACK_DUMMY_DNS_SERVER)
@@ -328,7 +400,10 @@ class TalpidVpnServiceFrontendTest {
                 dnsServers = arrayListOf(InetAddress.getByName("1.1.1.1")),
                 excludedPackages = ArrayList(excluded.toList()),
             )
-        assertEquals(CreateTunResult.Success(7), service.openLocalFrontend(201, routes, excluded))
+        assertEquals(
+            CreateTunResult.Success(7),
+            withoutReports { service.openLocalFrontend(201, routes, excluded) },
+        )
         assertEquals(
             CreateTunResult.Success(7),
             service.handoverSecuredFrontend(201, 202, config).result,
@@ -341,7 +416,7 @@ class TalpidVpnServiceFrontendTest {
         service.finishLocalFrontend(202)
         assertEquals(
             CreateTunResult.Success(7),
-            service.handoverLocalFrontend(203, 204, routes, excluded).result,
+            withoutReports { service.handoverLocalFrontend(203, 204, routes, excluded).result },
         )
         service.finishLocalFrontend(203)
         service.finishLocalFrontend(204)
@@ -525,6 +600,34 @@ class TalpidVpnServiceFrontendTest {
         assertTrue(service.foreground, "concurrent frontend was demoted after its promotion")
         service.demote { error("an active frontend must not be demoted") }
         service.finishLocalFrontend(1)
+    }
+
+    @Test
+    fun `should stay in the foreground while ranges wait for their interface`() {
+        val open = { generation: Long ->
+            assertEquals(
+                CreateTunResult.Success(7),
+                service.openLocalFrontend(generation, arrayOf("10.0.2.2/32")),
+            )
+        }
+        open(1)
+        service.setRangesWaiting(true)
+        service.finishLocalFrontend(1)
+        assertTrue(service.foreground, "lost, and to be set up again")
+        service.demote { error("ranges are still waiting") }
+        open(2)
+        service.setRangesWaiting(false)
+        assertTrue(service.foreground, "held again")
+        service.finishLocalFrontend(2)
+        assertFalse(service.foreground)
+
+        // Another app was the VPN from the start: there never was an interface.
+        service.setRangesWaiting(true)
+        service.setRangesWaiting(true)
+        assertTrue(service.foreground)
+        service.setRangesWaiting(false)
+        assertFalse(service.foreground)
+        assertEquals(listOf(true, true, true, false, true, false), service.changes)
     }
 
     @Test

@@ -17,6 +17,7 @@ import {
   ImportError,
   ImportPreview,
   LocalForwarding,
+  LocalGuard,
   LocalNetworkAccess,
   LocalNetworkAccessReading,
   LocalNetworkStatus,
@@ -28,11 +29,13 @@ import {
   PolicyChangeError,
   SplitDnsPath,
   SplitDnsPolicy,
+  SplitDnsState,
   Support,
   ToolBlockReason,
   ToolError,
   ToolRoute,
   ToolRouteKind,
+  UnprotectedReason,
   WifiUnknownReason,
   WireGuardConditions,
   WireGuardState,
@@ -387,6 +390,12 @@ export function convertFromLocalNetworkStatus(
         id: checkedId(rule.getId()),
         state: convertFromLocalRuleState(rule),
       })),
+      unprotected: status.hasUnprotected()
+        ? // Another reason is no less serious.
+          (unprotectedReasons[status.getUnprotected()!] ?? 'interrupted')
+        : undefined,
+      splitDns: splitDnsStates[status.getSplitDns()],
+      localGuard: localGuards[status.getLocalGuard()],
     };
   } catch {
     // The revision still counts, so that an older status can't replace this one.
@@ -411,6 +420,26 @@ const localForwarding: Array<LocalForwarding | undefined> = [
   'active',
   'paused',
   'failed',
+];
+const unprotectedReasons: Array<UnprotectedReason | undefined> = [
+  'interrupted',
+  'other-vpn',
+  'vpn-permission-missing',
+];
+const splitDnsStates: Array<SplitDnsState | undefined> = [
+  undefined,
+  'off',
+  'changing',
+  'active',
+  'port-in-use',
+  'failed',
+];
+const localGuards: Array<LocalGuard | undefined> = [
+  undefined,
+  'closed',
+  'system',
+  'best-effort',
+  'several-cables',
 ];
 const wifiUnknownReasons: Array<WifiUnknownReason | undefined> = [
   'permission-missing',
@@ -509,6 +538,49 @@ export function convertToImportConfirmation(
   return converted;
 }
 
+class ImportRefusedError extends Error {
+  public constructor(public readonly reason: ImportError) {
+    super('Import refused');
+  }
+}
+
+/** Throws the reason if the daemon refused. `convertToImportError` reads it. */
+export function convertFromImportResult(result: grpcTypes.HomeImportResult): ImportPreview {
+  const refusal = result.getRefusal();
+  if (refusal) {
+    throw new ImportRefusedError(convertFromImportRefusal(refusal));
+  }
+  return convertFromImportPreview(required(result.getDraft()));
+}
+
+function convertFromImportRefusal(refusal: grpcTypes.HomeImportRefusal): ImportError {
+  const { Reason } = grpcTypes.HomeImportRefusal;
+  switch (refusal.getReason()) {
+    case Reason.TOO_LARGE:
+      return 'input-too-large';
+    case Reason.DAMAGED:
+      return 'link-damaged';
+    case Reason.NEWER_FORMAT:
+      return 'link-too-new';
+    case Reason.SUBSCRIPTION:
+      return 'subscription-link';
+    case Reason.ADMIN_LINK:
+      return 'admin-link';
+    case Reason.OTHER_PROTOCOL:
+      return 'unsupported-protocol';
+    case Reason.AMBIGUOUS:
+      return 'several-connections';
+    case Reason.INCOMPLETE:
+      return 'no-client-configuration';
+    case Reason.INVALID_FIELD:
+      return refusal.getField()
+        ? { type: 'invalid-setting', name: refusal.getField() }
+        : 'invalid-input';
+    default:
+      return 'invalid-input';
+  }
+}
+
 export function convertFromImportPreview(preview: grpcTypes.HomeImportPreview): ImportPreview {
   return {
     draftId: required(preview.getDraft()).getId(),
@@ -552,6 +624,7 @@ const toolBlockReasons: Array<ToolBlockReason | undefined> = [
   'mullvad-blocked',
   'split-dns-unavailable',
   'private-dns',
+  'not-in-allowed-ips',
 ];
 const dnsCheckOutcomes: Array<DnsCheckAnswer['outcome'] | undefined> = [
   'unavailable',
@@ -624,6 +697,9 @@ export function convertToDeleteTunnelError(error: unknown): DeleteTunnelError {
 }
 
 export function convertToImportError(error: unknown): ImportError {
+  if (error instanceof ImportRefusedError) {
+    return error.reason;
+  }
   switch (statusCode(error)) {
     case grpc.status.INVALID_ARGUMENT:
       return 'invalid-input';

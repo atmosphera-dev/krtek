@@ -45,6 +45,7 @@ private fun ToolRouteInfo.BlockReason.toToolBlockReason(): ToolBlockReason =
         ToolRouteInfo.BlockReason.MULLVAD_BLOCKED -> ToolBlockReason.MULLVAD_BLOCKED
         ToolRouteInfo.BlockReason.SPLIT_DNS_UNAVAILABLE -> ToolBlockReason.SPLIT_DNS_UNAVAILABLE
         ToolRouteInfo.BlockReason.PRIVATE_DNS -> ToolBlockReason.PRIVATE_DNS
+        ToolRouteInfo.BlockReason.NOT_IN_ALLOWED_IPS -> ToolBlockReason.NOT_IN_ALLOWED_IPS
     }
 
 internal fun WireAnswer.toDnsCheckAnswer(): DnsCheckAnswer =

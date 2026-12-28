@@ -8,12 +8,14 @@ mod changes;
 mod credentials;
 mod decision;
 mod dns;
+pub mod holding;
 pub mod import;
 mod intent;
 mod pause;
 mod phase;
 mod plan;
 mod ranges;
+mod recovery;
 mod status;
 mod table;
 pub mod tools;
@@ -22,7 +24,9 @@ mod wireguard_status;
 #[cfg(test)]
 mod fixtures;
 
-pub use changes::{DeletionRefusal, deletable_profile, import_candidate, replace_policy};
+pub use changes::{
+    DeletionRefusal, deletable_profile, import_candidate, replace_policy, switched_on,
+};
 pub use credentials::{CredentialRef, Credentials, Unavailable, Vault};
 pub use decision::{Destination, PathInputs, is_reserved};
 pub use dns::{
@@ -35,5 +39,6 @@ pub use plan::{
     WireGuardSpec,
 };
 pub use ranges::{needs_policy_observation, private_capture_routes};
+pub use recovery::Recovery;
 pub use status::{OwnerState, availability, publish_status};
 pub use table::{Delivery, Live, LocalWay, Ranges};

@@ -878,9 +878,117 @@ fn a_failed_restriction_is_tried_again_without_a_plan() {
             )
         };
         wait_for("the reason", || failed(&paths.status().borrow())).await;
+        // Only Mullvad's table can't be changed.
+        let status = paths.status().borrow().clone();
+        assert!(matches!(
+            status,
+            Status::NotApplied {
+                ranges_held: true,
+                ..
+            }
+        ));
         *broken.lock().unwrap() = false;
         wait_for("another try", || !failed(&paths.status().borrow())).await;
         assert!(sh(&format!("nft list {TABLE}")).contains("192.168.50.0/24"));
+    });
+}
+
+/// Another program that has the table for itself, until this is dropped. The kernel then refuses
+/// every change, and removes the table with its owner.
+struct TableOwner(std::process::Child);
+
+impl TableOwner {
+    fn new() -> Self {
+        use std::{io::Write, process::Stdio};
+        let mut nft = Command::new("nft")
+            .arg("-i")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let name = TABLE.trim_start_matches("table ");
+        // One line is one transaction, so the crate can't put its table back in between.
+        let commands = format!("delete table {name}; add table {name} {{ flags owner; }}\n");
+        let stdin = nft.stdin.as_mut().unwrap();
+        stdin.write_all(commands.as_bytes()).unwrap();
+        Self(nft)
+    }
+}
+
+impl Drop for TableOwner {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn the_status_says_when_the_ranges_can_not_be_blocked() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        let is_open = || {
+            let status = paths.status().borrow().clone();
+            matches!(
+                status,
+                Status::NotApplied {
+                    reason: Some(_),
+                    ranges_held: false,
+                    ..
+                }
+            )
+        };
+        paths.apply(plan(1).blocked()).await.unwrap();
+        let owner = TableOwner::new();
+        wait_for("the ranges to be open", is_open).await;
+        assert!(!sh(&format!("nft list {TABLE}")).contains("192.168.50.0/24"));
+        // It stays so while it is tried again, also for another plan.
+        paths.restrict(&plan(2).blocked()).unwrap_err();
+        for _ in 0..50 {
+            let status = paths.status().borrow().clone();
+            assert!(
+                matches!(
+                    status,
+                    Status::NotApplied {
+                        ranges_held: false,
+                        ..
+                    }
+                ),
+                "{status:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+        drop(owner);
+        wait_for("the ranges to be blocked", || !is_open()).await;
+        paths.apply(plan(2).blocked()).await.unwrap();
+        assert_eq!(*paths.status().borrow(), applied(2, false));
+        assert!(sh(&format!("nft list {TABLE}")).contains("192.168.50.0/24"));
+    });
+}
+
+/// Why the routes alone do not count as holding the ranges.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn routes_do_not_stop_a_socket_that_is_bound_to_an_interface() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths.apply(plan(1).blocked()).await.unwrap();
+        sh(&format!("nft delete {TABLE}"));
+        // The runtime has only this thread, so nobody puts the table back meanwhile.
+        for (any, private) in [
+            ("0.0.0.0:0", "192.168.60.20:9"),
+            ("[::]:0", "[fd50:0:50::20]:9"),
+        ] {
+            let socket = std::net::UdpSocket::bind(any).unwrap();
+            assert!(socket.send_to(b"x", private).is_err(), "{private}");
+            nix::sys::socket::setsockopt(
+                &socket,
+                nix::sys::socket::sockopt::BindToDevice,
+                &"lan".into(),
+            )
+            .unwrap();
+            socket.send_to(b"x", private).expect(private);
+        }
     });
 }
 

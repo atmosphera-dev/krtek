@@ -19,6 +19,12 @@ sealed interface InAppNotification {
         override val priority: Long = 1007
     }
 
+    /** Below Mullvad's errors, but above "blocked", which is not true without an interface. */
+    data class RangesUnprotected(val reason: UnprotectedReason) : InAppNotification {
+        override val statusLevel = StatusLevel.Error
+        override val priority: Long = 1005
+    }
+
     data class TunnelStateError(val error: ErrorState) : InAppNotification {
         override val statusLevel =
             if (error.cause is ErrorStateCause.IsOffline) {
@@ -26,7 +32,7 @@ sealed interface InAppNotification {
             } else {
                 StatusLevel.Error
             }
-        override val priority: Long = 1005
+        override val priority: Long = 1006
     }
 
     data object Android16UpgradeWarning : InAppNotification {

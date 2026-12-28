@@ -529,6 +529,99 @@ async fn home_nested_hostname_handshake_payload_and_small_mtu() {
 }
 
 #[tokio::test]
+async fn home_nested_retirement_spares_mullvad_traffic_and_the_next_attempt() {
+    use hickory_proto::{
+        op::{Message, Query},
+        rr::{Name, RecordType},
+    };
+    use talpid_lan_forwarder::{Flow, Transport, packet as wire_packet};
+
+    let Fixture {
+        broker,
+        capture,
+        ordinary,
+        _request,
+    } = attachment().await;
+    let config = config();
+    let resolver = SocketAddr::new("192.0.2.53".parse().unwrap(), 53);
+    let app = SocketAddr::new(config.tunnel_ipv4().unwrap().into(), 40000);
+    let mut settings = home(&config, None);
+    settings.route_through_mullvad = true;
+    settings.endpoint_port = 51820;
+    let _connected = ordinary
+        .control
+        .mullvad_candidate()
+        .connected(vec![resolver.ip()])
+        .unwrap();
+    let (wire, stop_peer, mut seen) = nested_peer(
+        &broker,
+        ordinary,
+        &mut settings,
+        "[2001:db8::20]:51820".parse().unwrap(),
+        resolver.ip(),
+    )
+    .await;
+    let peer_key = settings.public_key.clone();
+
+    // An app's own traffic through Mullvad: a DNS query which that side answers.
+    let ask = |id: u16| {
+        let mut query = Message::query();
+        query.metadata.id = id;
+        query.add_query(Query::query(
+            Name::from_ascii("home.example.").unwrap(),
+            RecordType::AAAA,
+        ));
+        let flow = Flow {
+            source: resolver,
+            destination: app,
+            transport: Transport::Udp,
+        };
+        let bytes = wire_packet::udp_reply(flow, &query.to_vec().unwrap()).unwrap();
+        capture.try_send(&bytes).unwrap();
+    };
+    let answered = async |id: u16| {
+        let bytes = capture_bytes(&capture).await;
+        let reply = wire_packet::parse(&bytes).unwrap();
+        assert_eq!((reply.flow.source, reply.flow.destination), (resolver, app));
+        assert_eq!(Message::from_vec(reply.payload).unwrap().metadata.id, id);
+    };
+
+    let feed = HomeNetworkFeed::default();
+    for round in 0..3 {
+        let mut settings = home(&config, None);
+        settings.route_through_mullvad = true;
+        settings.endpoint_port = 51820;
+        settings.public_key = peer_key.clone();
+        let owner = HomeRoaming::spawn(
+            broker.clone(),
+            settings,
+            feed.subscribe(),
+            NoPhysicalNetwork,
+        );
+        started(&owner).await;
+        let request = packet(&config, false, 17, b"through Home", false, false);
+        capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
+        assert_eq!(
+            observed(&mut seen).await,
+            packet(&config, false, 17, b"through Home", true, false)
+        );
+        assert_eq!(capture_bytes(&capture).await, application_reply(&request));
+
+        ask(3 * round);
+        owner.revoke();
+        ask(3 * round + 1);
+        owner.stop().await.unwrap();
+        ask(3 * round + 2);
+        for id in 3 * round..3 * round + 3 {
+            answered(id).await;
+        }
+    }
+    wire.abort();
+    assert!(wire.await.unwrap_err().is_cancelled());
+    stop_peer.await;
+}
+
+#[tokio::test]
 async fn home_tunnel_roaming_joins_setup_re_resolves_and_retires_old_output() {
     let Fixture {
         broker,
@@ -697,7 +790,54 @@ async fn home_tunnel_delete_revokes_running_attempt_and_joins_carrier() {
 }
 
 #[tokio::test]
-async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() {
+async fn a_restarted_server_is_asked_where_it_was_last_heard() {
+    let config = config();
+    let settings = home(&config, None);
+    let server = PeerConfig {
+        public_key: settings.private_key.public_key(),
+        allowed_ips: settings.allowed_ips.clone(),
+        endpoint: "[::1]:9".parse().unwrap(),
+        psk: None,
+        constant_packet_size: false,
+    };
+    let peer = |keepalive| home_carrier::home_peer(&server, keepalive, None);
+    let (udp, _to_peer, mut asked) = peer_udp();
+    let (output, input) = mpsc::channel(32);
+    let (observed, _observations) = mpsc::channel(32);
+    let mut device = DeviceBuilder::new()
+        .with_udp(udp)
+        .with_private_key(StaticSecret::from(settings.private_key.to_bytes()))
+        .with_peer(peer(None))
+        .with_ip_pair(
+            RemoteSend {
+                output,
+                observed,
+                gateway: Ipv4Addr::UNSPECIFIED,
+                reply_errors: true,
+            },
+            RemoteReceive(input),
+        )
+        .build()
+        .await
+        .unwrap();
+    // The engine moves on when the server answers from another address.
+    let moved: SocketAddr = "[::1]:10".parse().unwrap();
+    let key = peer(None).public_key;
+    device
+        .modify_peer(&key, |peer| peer.set_endpoint(Some(moved)))
+        .await
+        .unwrap();
+    assert!(home_carrier::restart_peer(&device, peer(Some(25))).await);
+    let (request, destination) = tokio::time::timeout(TIMEOUT, asked.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((request.len(), destination), (148, moved));
+    device.stop().await;
+}
+
+#[tokio::test]
+async fn home_tunnel_roaming_asks_for_a_handshake_by_itself() {
     for keepalive in [None, Some(1)] {
         let first = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let port = first.local_addr().unwrap().port();
@@ -706,7 +846,7 @@ async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() 
             .unwrap();
         let Fixture {
             broker,
-            capture,
+            capture: _capture,
             _request,
             ..
         } = attachment().await;
@@ -730,15 +870,6 @@ async fn home_tunnel_roaming_fresh_on_wire_handshake_and_configured_keepalive() 
             step(&mut steps, Step::Resolve(token)).await;
             step(&mut steps, Step::Prepare(token)).await;
             started(&owner).await;
-            if keepalive.is_none() {
-                assert!(
-                    tokio::time::timeout(Duration::from_millis(400), peer.recv_from(&mut frame))
-                        .await
-                        .is_err()
-                );
-                let request = packet(&config, false, 17, b"demand", false, false);
-                capture.try_send_to(RelayTargetId::HOME, &request).unwrap();
-            }
             let (size, _) = tokio::time::timeout(TIMEOUT, peer.recv_from(&mut frame))
                 .await
                 .unwrap()

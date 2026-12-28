@@ -306,6 +306,7 @@ mod tests {
             mtu: None,
             dns_servers: vec![],
             secret_ref: Uuid::from_u128(21),
+            amnezia: None,
         };
         let mut dns = policy(&local);
         let rules = &[local];

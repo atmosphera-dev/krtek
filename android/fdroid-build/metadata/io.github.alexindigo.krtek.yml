@@ -18,9 +18,9 @@ Repo: https://github.com/atmosphera-dev/krtek.git
 Binaries: https://github.com/atmosphera-dev/krtek/releases/download/v%v/Krtek-%v.apk
 
 Builds:
-  - versionName: '0.1.0'
-    versionCode: 10090
-    commit: v0.1.0
+  - versionName: '0.1.1'
+    versionCode: 10190
+    commit: v0.1.1
     timeout: 10800
     subdir: android/app
     sudo:
@@ -55,5 +55,5 @@ AllowedAPKSigningKeys: 93375f9a0b9519d89b6523063b6a94521a9a2aad91c057d1813f2e75f
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
 UpdateCheckData: dist-assets/android-version-code.txt|(\d+)|dist-assets/android-version-name.txt|(.+)
-CurrentVersion: '0.1.0'
-CurrentVersionCode: 10090
+CurrentVersion: '0.1.1'
+CurrentVersionCode: 10190

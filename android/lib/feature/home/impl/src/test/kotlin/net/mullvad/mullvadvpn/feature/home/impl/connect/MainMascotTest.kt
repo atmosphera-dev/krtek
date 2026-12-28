@@ -15,6 +15,7 @@ import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Dis
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Disconnecting
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Error
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Paused
+import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.Unprotected
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.WaitingForMullvad
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MainConnectionStatus.WaitingForNetwork
 import net.mullvad.mullvadvpn.feature.home.impl.connect.MascotImage.Both
@@ -68,6 +69,7 @@ class MainMascotTest {
                 WaitingForMullvad to (off to off),
                 WaitingForNetwork to (off to off),
                 Paused to (off to off),
+                Unprotected to (off to off),
                 Connecting to (off to connected),
                 Connected to (connected to connected),
                 Blocked to (blocked to blocked),
@@ -86,6 +88,7 @@ class MainMascotTest {
                 WaitingForMullvad to (2 to 2),
                 WaitingForNetwork to (0 to 0),
                 Paused to (0 to 0),
+                Unprotected to (0 to 0),
             )
         for (mullvad in MainConnectionStatus.entries) {
             val (established, destination) = mullvadRows.getValue(mullvad)

@@ -8,6 +8,10 @@ data class HomeTunnelStatus(
     val network: HomeConditionNetwork? = null,
 )
 
+/** A tunnel that has to be imported again can be turned off, but not on. */
+fun HomeTunnel.canBeSwitched(state: HomeTunnelState?): Boolean =
+    enabled || state != HomeTunnelState.CredentialsUnavailable
+
 sealed interface HomeTunnelState {
     data object Inactive : HomeTunnelState
 

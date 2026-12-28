@@ -1,7 +1,7 @@
 //! Daemon-owned delivery decisions and joined frontend reconciliation.
 use crate::local_network::observation::network_observation;
 pub use krtek_private_paths::{OwnerState, availability};
-use krtek_private_paths::{PathInputs, is_reserved};
+use krtek_private_paths::{PathInputs, holding::Interface, is_reserved};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess,
     eligibility::{NetworkLease, NetworkObservation},
@@ -28,8 +28,14 @@ use talpid_netstack::buffer_budget::BufferBudget;
 #[cfg(test)]
 use talpid_tunnel::packet_attachment::AttachmentMode;
 use talpid_tunnel::packet_attachment::{AttachmentBroker, PendingCaptureRequest};
-use talpid_tunnel::tun_provider::transport::{ROUTER_IPV4, ROUTER_IPV6};
-use talpid_types::relay_flow::{RelayBufferAllocator, RelayBufferReservation};
+use talpid_tunnel::tun_provider::{
+    ConfigurationPurpose,
+    transport::{ROUTER_IPV4, ROUTER_IPV6},
+};
+use talpid_types::{
+    capture_network::{SetUpBlock, SetUpChanges},
+    relay_flow::{RelayBufferAllocator, RelayBufferReservation},
+};
 use tokio::sync::watch;
 
 /// One root per runtime, retained across frontend replacements. Other regions
@@ -910,6 +916,13 @@ pub trait FrontendFactory: Send + Sync {
     fn platform_changes(&self) -> Option<watch::Receiver<bool>> {
         None
     }
+    fn set_ranges_waiting(&self, _waiting: bool) {}
+    fn set_up_block(&self) -> Option<SetUpBlock> {
+        None
+    }
+    fn set_up_changes(&self) -> Option<watch::Receiver<SetUpChanges>> {
+        None
+    }
     fn start(
         &self,
         config: DeliveryConfig,
@@ -1014,25 +1027,20 @@ impl DeliveryConfig {
                 )
             }
             Self::ManagedHome { base, reserved } => {
-                use talpid_tunnel::tun_provider::managed_home_dns::ManagedHomeDnsProjection;
-
                 let mut authority = base.authority(broker);
-                let projection = match &**base {
-                    Self::Partial(partial) => {
-                        ManagedHomeDnsProjection::from_partial(partial, reserved)
-                    }
-                    full => ManagedHomeDnsProjection::from_full(
-                        full.router_config().expect("full capture profile"),
-                        reserved,
-                    ),
-                };
-                if let Ok(projection) = projection {
-                    authority.managed_home_alias = Some(projection.alias);
-                    authority.reserved.push(projection.alias.into());
+                if let Some(alias) = managed_home_dns(base, reserved) {
+                    authority.managed_home_alias = Some(alias);
+                    authority.reserved.push(alias.into());
                 }
                 authority
             }
         }
+    }
+
+    /// Whether it asks for Krtek's own DNS address, but nothing is left for one.
+    pub(super) fn lacks_dns_address(&self) -> bool {
+        matches!(self, Self::ManagedHome { base, reserved }
+            if managed_home_dns(base, reserved).is_none())
     }
 
     fn compatible(&self, other: &Self, broker: &AttachmentBroker) -> bool {
@@ -1095,6 +1103,21 @@ impl DeliveryConfig {
             Self::ManagedHome { .. } => unreachable!(),
         })
     }
+}
+
+/// Krtek's own DNS address in this interface, the same that its frontend chooses.
+fn managed_home_dns(base: &DeliveryConfig, reserved: &[ipnetwork::IpNetwork]) -> Option<IpAddr> {
+    use talpid_tunnel::tun_provider::managed_home_dns::ManagedHomeDnsProjection;
+    let projection = match base {
+        DeliveryConfig::Partial(partial) => {
+            ManagedHomeDnsProjection::from_partial(partial, reserved)
+        }
+        full => ManagedHomeDnsProjection::from_full(
+            full.router_config().expect("full capture profile"),
+            reserved,
+        ),
+    };
+    projection.ok().map(|projection| projection.alias)
 }
 
 pub struct Delivery<F: FrontendFactory> {
@@ -1189,6 +1212,19 @@ impl<F: FrontendFactory> Delivery<F> {
         }
     }
 
+    /// Mullvad's state machine itself asks for a blocking interface or a new one. It does so only
+    /// once its transport has ended, and publishes its next state only once it has an answer. So
+    /// the request must end the wait for that transport, for every configuration still held.
+    pub fn state_machine_request_joins_transport(&self) {
+        if self
+            .broker
+            .pending_request()
+            .is_some_and(|request| request.purpose() != ConfigurationPurpose::Target)
+        {
+            self.transport_joined();
+        }
+    }
+
     fn retain_release(&mut self, config: &DeliveryConfig) -> io::Result<()> {
         let applied = self
             .applied
@@ -1251,6 +1287,33 @@ impl<F: FrontendFactory> Delivery<F> {
         }
     }
 
+    pub fn set_ranges_waiting(&self, waiting: bool) {
+        self.factory.set_ranges_waiting(waiting);
+    }
+
+    pub fn set_up_block(&self) -> Option<SetUpBlock> {
+        self.factory.set_up_block()
+    }
+
+    pub fn interface(&self, wanted: &DeliveryConfig) -> Interface {
+        let applied = self.applied.as_ref();
+        if self.pending.is_some() {
+            Interface::Pending
+        } else if !self.ready() {
+            if self.failed() {
+                Interface::Gone
+            } else {
+                Interface::Absent
+            }
+        } else if applied.is_some_and(|applied| applied.same_capture(wanted)) {
+            Interface::Held
+        } else if self.failed() {
+            Interface::Rejected
+        } else {
+            Interface::Earlier
+        }
+    }
+
     pub fn has_owner(&self) -> bool {
         // Terminal and unreleased owners still exclude every replacement/Connect.
         self.owner.is_some()
@@ -1265,6 +1328,7 @@ impl<F: FrontendFactory> Delivery<F> {
     ) -> ForwardingAvailability {
         availability(
             self.factory.supported(),
+            !policy.announced_routes().is_empty(),
             policy.enabled,
             !policy.announced_routes().is_empty(),
             self.ready()
@@ -1413,15 +1477,17 @@ impl<F: FrontendFactory> Delivery<F> {
         self.failed_establishment = None;
         self.handover_failed = false;
         let retry_allowed = external_retry && self.can_retry_release();
-        let healthy = self
-            .owner
-            .as_ref()
-            .is_some_and(|owner| owner.state() == OwnerState::Running);
+        // An owner reports a failed set-up before it has cleaned up and says so.
+        let healthy = self.owner_ready
+            && self
+                .owner
+                .as_ref()
+                .is_some_and(|owner| owner.state() == OwnerState::Running);
         let same = wanted
             .as_ref()
             .zip(self.applied.as_ref())
             .is_some_and(|(a, b)| a.same_capture(b));
-        if healthy && self.owner_ready {
+        if healthy {
             let compatible = wanted
                 .as_ref()
                 .zip(self.applied.as_ref())

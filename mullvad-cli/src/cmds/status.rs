@@ -7,6 +7,7 @@ use mullvad_types::{device::DeviceState, states::TunnelState};
 use serde::Serialize;
 use std::fmt::Debug;
 
+use super::local_network::describe_unprotected;
 use crate::format;
 
 #[derive(Subcommand, Debug, PartialEq)]
@@ -272,6 +273,7 @@ fn print_local_network_summary(status: &LocalNetworkStatus) {
             "unavailable"
         }
     );
+    print!("{}", describe_unprotected(status.unprotected));
 }
 
 /// Print the given value as debug or JSON output based on the provided arguments.

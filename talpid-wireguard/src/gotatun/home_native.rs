@@ -16,6 +16,7 @@ use std::{
 
 use gotatun::{
     device::{Device, DeviceBuilder},
+    tun::{IpRecv, IpSend},
     x25519::{PublicKey, StaticSecret},
 };
 use talpid_types::{
@@ -24,23 +25,24 @@ use talpid_types::{
     relay_flow::RelaySources,
 };
 use tokio::sync::{Notify, watch};
+use tunnel_obfuscation::amnezia::Codec;
 
 use self::{
     interface::{Interface, InterfaceError, InterfaceReceive, InterfaceSend},
-    requests::{NotesRequests, Requests, Server},
     socket::{InsideMullvad, OneSocket, OuterSocket, Permission},
     underlay::{Underlay, Underlays},
 };
 use super::{
     SourceFilter,
     home_carrier::{
-        HandshakeClock, HomeCarrierStatus, HomeRoamingConfig, WireUdp, home_peer, prepare,
+        HandshakeClock, HomeCarrierStatus, HomeDeviceConfig, HomeRoamingConfig, WireUdp, home_peer,
+        prepare,
+        requests::{NotesRequests, Requests, is_silent},
         resolve_endpoint,
     },
 };
 
 mod interface;
-mod requests;
 mod socket;
 mod underlay;
 
@@ -50,6 +52,8 @@ mod underlay;
 const STALE_HANDSHAKE: Duration = Duration::from_secs(135);
 const LOOKUP_INTERVAL: Duration = Duration::from_secs(60);
 const LONGEST_RETRY: Duration = Duration::from_secs(30);
+/// The engine stops asking after 90 seconds, and only starts again with a packet to send.
+const GIVEN_UP_AFTER: Duration = Duration::from_secs(90);
 /// Without a persistent keepalive the engine sends nothing by itself, not even the request for
 /// the first handshake. It gets this one, in seconds, until the server has answered.
 const KEEPALIVE_UNTIL_ANSWERED: u16 = 25;
@@ -208,11 +212,8 @@ impl Drop for HomeNative {
     }
 }
 
-type HomeDevice = Device<(
-    NotesRequests<WireUdp<OneSocket>>,
-    InterfaceSend,
-    SourceFilter<InterfaceReceive>,
-)>;
+type DeviceOver<S, R> = Device<(NotesRequests<WireUdp<OneSocket>>, S, R)>;
+type HomeDevice = DeviceOver<InterfaceSend, SourceFilter<InterfaceReceive>>;
 
 struct Connection {
     device: HomeDevice,
@@ -255,6 +256,26 @@ enum End {
     /// An input changed, or the engine has to stop.
     Changed,
     Failed,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Server {
+    /// Nothing says that it is gone. It may not have been asked for a long time.
+    Answers,
+    IsSilent,
+    /// It is silent, and the engine no longer asks.
+    IsGivenUp,
+}
+
+impl Server {
+    /// `waiting` tells how long a request has been without an answer.
+    fn after(waiting: Option<Duration>) -> Self {
+        match waiting {
+            Some(waiting) if waiting >= GIVEN_UP_AFTER => Self::IsGivenUp,
+            waiting if is_silent(waiting) => Self::IsSilent,
+            _ => Self::Answers,
+        }
+    }
 }
 
 /// Everything that ends a connection from the outside.
@@ -495,23 +516,9 @@ impl<S: HomeSystem> Worker<S> {
 
         let config = self.config.resolved(outer.endpoint, assigned, mtu);
         let interface = self.interface.as_ref().expect("opened above");
-        let requests = Requests::default();
-        let device = DeviceBuilder::new()
-            .with_private_key(StaticSecret::from(config.private_key.to_bytes()))
-            .with_peer(home_peer(
-                &config.peer,
-                keepalive_until_answered(config.keepalive),
-                config.timer_params,
-            ))
-            .with_udp(NotesRequests {
-                inner: WireUdp::new(OneSocket::new(socket, permission.clone()), codec),
-                requests: requests.clone(),
-            })
-            .with_ip_pair(
-                interface.sender(),
-                SourceFilter::new(interface.receiver(), assigned.ipv4, assigned.ipv6),
-            )
-            .build()
+        let receiver = SourceFilter::new(interface.receiver(), assigned.ipv4, assigned.ipv6);
+        let socket = OneSocket::new(socket, permission.clone());
+        let (device, requests) = start_device(config, codec, socket, interface.sender(), receiver)
             .await
             .map_err(ConnectError::Device)?;
         Ok(Connection {
@@ -624,7 +631,8 @@ impl<S: HomeSystem> Worker<S> {
                 return (End::Changed, handshake.is_some());
             }
             let offline = now.is_none();
-            let server = connection.requests.server(Instant::now());
+            let requests = &connection.requests;
+            let server = Server::after(requests.waiting(requests.now()));
             if server == Server::IsGivenUp && !offline {
                 log::info!("The WireGuard server does not answer, starting again");
                 return (End::Changed, handshake.is_some());
@@ -650,6 +658,33 @@ impl<S: HomeSystem> Worker<S> {
             }
         }
     }
+}
+
+/// Start WireGuard over `socket`. With a `codec`, everything it sends is AmneziaWG, from the first
+/// handshake on.
+async fn start_device<S: IpSend, R: IpRecv>(
+    config: HomeDeviceConfig,
+    codec: Option<Arc<Codec>>,
+    socket: OneSocket,
+    send: S,
+    receive: R,
+) -> Result<(DeviceOver<S, R>, Requests), gotatun::device::Error> {
+    let requests = Requests::new();
+    let device = DeviceBuilder::new()
+        .with_private_key(StaticSecret::from(config.private_key.to_bytes()))
+        .with_peer(home_peer(
+            &config.peer,
+            keepalive_until_answered(config.keepalive),
+            config.timer_params,
+        ))
+        .with_udp(NotesRequests {
+            inner: WireUdp::new(socket, codec),
+            requests: requests.clone(),
+        })
+        .with_ip_pair(send, receive)
+        .build()
+        .await?;
+    Ok((device, requests))
 }
 
 /// The result of a running lookup. Waits forever if there is none.

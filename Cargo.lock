@@ -3125,10 +3125,14 @@ name = "krtek-private-paths"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "flate2",
  "hickory-proto",
  "ipnetwork",
  "mullvad-types",
+ "proptest",
+ "serde",
  "serde_json",
+ "talpid-types",
  "thiserror 2.0.19",
  "tokio",
  "uuid",
@@ -6453,6 +6457,7 @@ dependencies = [
  "talpid-net",
  "talpid-netstack",
  "talpid-routing",
+ "talpid-time",
  "talpid-tunnel",
  "talpid-tunnel-config-client",
  "talpid-types",

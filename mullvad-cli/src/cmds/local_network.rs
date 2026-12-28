@@ -10,7 +10,10 @@ use clap::Subcommand;
 use mullvad_management_interface::MullvadProxyClient;
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalCidr, LocalNetworkAccess, PolicyError,
-    status::{ForwardingAvailability, InactiveReason, LocalGuard, LocalNetworkStatus, RuleState},
+    status::{
+        ForwardingAvailability, InactiveReason, LocalGuard, LocalNetworkStatus, RuleState,
+        UnprotectedReason,
+    },
 };
 
 #[derive(Subcommand, Debug)]
@@ -185,6 +188,7 @@ fn describe(policy: &LocalNetworkAccess, status: &LocalNetworkStatus) -> String 
         (true, _) => "On",
     };
     let mut text = line("Local rules", state);
+    text += describe_unprotected(status.unprotected);
     text += describe_guard(status.local_guard);
     text += &format!("Excluded apps skip local rules: {skip}\n");
     for rule in &policy.rules {
@@ -202,6 +206,17 @@ fn describe(policy: &LocalNetworkAccess, status: &LocalNetworkStatus) -> String 
         text += &line("  ID", &rule.id.to_string());
     }
     text
+}
+
+/// Android has words of its own, about its VPN interface.
+pub(super) fn describe_unprotected(reason: Option<UnprotectedReason>) -> &'static str {
+    match reason {
+        None => "",
+        Some(_) => {
+            "Not protected: the system refused the firewall rules that block your WireGuard and \
+             local ranges. Until they are in place, traffic can go out directly. The log says why\n"
+        }
+    }
 }
 
 /// Only what the user has to know. Where the system does it, nothing is missing.
@@ -348,5 +363,10 @@ mod tests {
             let text = describe(&policy, &status);
             assert_eq!(text.contains("\nBest effort: "), is_said, "{guard:?}");
         }
+        let says_unprotected =
+            |status: &LocalNetworkStatus| describe(&policy, status).contains("\nNot protected: ");
+        assert!(!says_unprotected(&status));
+        status.unprotected = Some(UnprotectedReason::Interrupted);
+        assert!(says_unprotected(&status));
     }
 }

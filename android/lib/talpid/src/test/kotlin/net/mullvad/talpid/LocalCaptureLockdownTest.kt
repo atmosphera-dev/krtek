@@ -107,6 +107,19 @@ class LocalCaptureLockdownTest {
     }
 
     @Test
+    fun `should report a changed setting but not the app's own establishment`() {
+        var changes = 0
+        val changed =
+            VpnLockdownObserver(resolver, mockk(relaxed = true), { false }, {}, {}, { changes++ })
+        changed.start()
+        changed.refresh()
+        assertEquals(0, changes)
+        changed.onChange(false)
+        assertEquals(1, changes)
+        changed.close()
+    }
+
+    @Test
     fun `should resample on successful handover but not failed establish`() {
         observer.start()
         assertTrue(open(1).isOpen)

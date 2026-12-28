@@ -314,12 +314,12 @@ impl MullvadProxyClient {
         Ok(self.0.run_dns_check(request).await?.into_inner())
     }
 
-    /// Have the daemon read a WireGuard configuration. It is saved by
-    /// [`Self::confirm_home_import`].
+    /// Have the daemon read a WireGuard configuration. It answers with a draft, which is saved by
+    /// [`Self::confirm_home_import`], or with the reason why it can't be imported.
     pub async fn preview_home_import(
         &mut self,
         configuration: Vec<u8>,
-    ) -> Result<types::HomeImportPreview> {
+    ) -> Result<types::HomeImportResult> {
         use types::home_import_request::Source;
         let configuration = types::HomeImportConfiguration {
             utf8: configuration,

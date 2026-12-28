@@ -1,10 +1,11 @@
+use chacha20poly1305::{KeyInit as _, XChaCha20Poly1305, aead::AeadInPlace as _};
 use rand::{SeedableRng as _, rngs::SmallRng};
 use talpid_types::net::amnezia::{Headers, Junk, Padding, SignaturePacket};
 
 use super::*;
 use crate::amnezia::tests::{
-    FIXTURE_HEADER_KEY, Fixture, all_headers_config, fixture_config, random_datagrams,
-    reference_vectors, wg_packet,
+    FIXTURE_HEADER_KEY, Fixture, all_headers_config, ambiguous_configs, first_fit, fixture_config,
+    random_datagrams, reference_vectors, unwrap_first_fit, wg_packet,
 };
 
 const OWN_PUBLIC: [u8; 32] = [0x39; 32];
@@ -58,7 +59,10 @@ fn wrapped_fixture(codec: &Codec, fixture: &Fixture, now: Instant) -> BytesMut {
 
 fn encoded_body(codec: &Codec, fixture: &Fixture, now: Instant) -> BytesMut {
     let mut packet = wrapped_fixture(codec, fixture, now);
-    assert_eq!(fixture_framing().unwrap(&mut packet), Some(fixture.kind));
+    assert_eq!(
+        unwrap_first_fit(&fixture_framing(), &mut packet),
+        Some(fixture.kind)
+    );
     packet
 }
 
@@ -293,8 +297,9 @@ fn arbitrary_datagrams_with_any_header_only_pass_as_data() {
             codec.encode(&mut wg_packet(Kind::Initiation, 148)).unwrap();
             let mut reached = Vec::new();
             for mut packet in random_datagrams(&mut rng) {
-                let kind = framing.unwrap(&mut packet.clone());
-                assert_eq!(codec.decode(&mut packet), kind == Some(Kind::Data));
+                let kind = first_fit(&framing, &packet);
+                let fits_data = framing.fits(Kind::Data, &packet, &framing.header_mask(&packet));
+                assert_eq!(codec.decode(&mut packet), fits_data);
                 if let Some(kind) = kind
                     && !reached.contains(&kind)
                 {
@@ -307,10 +312,232 @@ fn arbitrary_datagrams_with_any_header_only_pass_as_data() {
             // No random reply was authenticated, so the next handshake has no mac2.
             let mut next = wg_packet(Kind::Initiation, 148);
             codec.encode(&mut next).unwrap();
-            assert_eq!(framing.unwrap(&mut next), Some(Kind::Initiation));
+            assert_eq!(
+                unwrap_first_fit(&framing, &mut next),
+                Some(Kind::Initiation)
+            );
             assert_eq!(mac2(&next), &[0; MAC_LEN]);
         }
     }
+}
+
+/// A client and a server for each ambiguous configuration, with and without a header key.
+fn ambiguous_peers(random_trailers: bool) -> impl Iterator<Item = (AmneziaConfig, Codec, Codec)> {
+    ambiguous_configs(random_trailers)
+        .into_iter()
+        .flat_map(|config| {
+            [None, HeaderProtectionKey::new(FIXTURE_HEADER_KEY)].map(|key| {
+                let client = codec(config.clone(), key.clone(), false);
+                let server = codec(config.clone(), key, true);
+                (config.clone(), client, server)
+            })
+        })
+}
+
+/// A packet with random content and valid MACs, before and after encoding.
+fn sent_packet(
+    sender: &Codec,
+    kind: Kind,
+    len: usize,
+    now: Instant,
+    rng: &mut SmallRng,
+) -> (BytesMut, BytesMut) {
+    let mut plain = wg_packet(kind, len);
+    rng.fill(&mut plain[4..]);
+    if kind != Kind::Data {
+        wireguard::write_mac1(&mut plain, &sender.peer_mac1_key);
+        wireguard::write_mac2(&mut plain, None);
+    }
+    let mut wire = plain.clone();
+    sender.encode_at(&mut wire, now, UNIX_EPOCH, rng).unwrap();
+    (plain, wire)
+}
+
+/// The encoded reply of `server` to the last handshake that `client` sent.
+fn cookie_reply(
+    server: &Codec,
+    client: &Codec,
+    cookie: [u8; MAC_LEN],
+    rng: &mut SmallRng,
+) -> BytesMut {
+    let handshake = client.handshake.lock().unwrap();
+    let sent = handshake.last_sent.as_ref().unwrap();
+    let mut nonce = [0; 24];
+    rng.fill(&mut nonce);
+    let mut sealed = cookie;
+    let tag = XChaCha20Poly1305::new((&client.peer_cookie_key).into())
+        .encrypt_in_place_detached((&nonce).into(), &sent.mac1, &mut sealed)
+        .unwrap();
+    let mut packet = wg_packet(Kind::Cookie, 64);
+    packet[4..8].copy_from_slice(&sent.index.to_le_bytes());
+    packet[8..32].copy_from_slice(&nonce);
+    packet[32..48].copy_from_slice(&sealed);
+    packet[48..].copy_from_slice(&tag);
+    server.framing.choose_header(Kind::Cookie, &mut packet, rng);
+    server.framing.wrap(Kind::Cookie, &mut packet, rng);
+    packet
+}
+
+fn current_cookie(codec: &Codec, now: Instant) -> Option<[u8; MAC_LEN]> {
+    codec.handshake.lock().unwrap().cookie_at(now).copied()
+}
+
+#[test]
+fn data_that_looks_like_a_handshake_arrives_with_trailers() {
+    const PACKETS: usize = 10_000;
+    let mut rng = SmallRng::seed_from_u64(40);
+    let now = Instant::now();
+    let mut lost = Vec::new();
+    for (_, client, server) in ambiguous_peers(true) {
+        // Cookie replies are only looked at after a handshake was sent.
+        sent_packet(&client, Kind::Initiation, 148, now, &mut rng);
+        let arrived = (0..PACKETS)
+            .filter(|_| {
+                let len = rng.random_range(32..=1500);
+                let (plain, mut wire) = sent_packet(&server, Kind::Data, len, now, &mut rng);
+                client.decode_at(&mut wire, now) && wire == plain
+            })
+            .count();
+        lost.push(PACKETS - arrived);
+    }
+    assert_eq!(lost, [0; 4], "lost data packets of {PACKETS} each");
+}
+
+#[test]
+fn data_with_the_exact_size_and_header_of_a_handshake_arrives_without_trailers() {
+    const PACKETS: usize = 500;
+    let mut rng = SmallRng::seed_from_u64(41);
+    let now = Instant::now();
+    let mut lost = Vec::new();
+    for (config, client, server) in ambiguous_peers(false) {
+        sent_packet(&client, Kind::Initiation, 148, now, &mut rng);
+        for (kind, wire_len) in [
+            (Kind::Initiation, config.padding.init + 148),
+            (Kind::Response, config.padding.response + 92),
+            (Kind::Cookie, config.padding.cookie + 64),
+        ] {
+            let mut similar = 0;
+            let mut arrived = 0;
+            for _ in 0..PACKETS {
+                let len = wire_len - config.padding.transport;
+                let (plain, mut wire) = sent_packet(&server, Kind::Data, len, now, &mut rng);
+                assert_eq!(wire.len(), wire_len);
+                similar += usize::from(first_fit(&client.framing, &wire) == Some(kind));
+                arrived += usize::from(client.decode_at(&mut wire, now) && wire == plain);
+            }
+            assert!(
+                similar > PACKETS / 5,
+                "{kind:?}: only {similar} are similar"
+            );
+            lost.push(PACKETS - arrived);
+        }
+    }
+    assert_eq!(lost, [0; 12], "lost data packets of {PACKETS} each");
+}
+
+#[test]
+fn data_with_the_header_and_index_of_a_cookie_reply_arrives() {
+    let mut rng = SmallRng::seed_from_u64(42);
+    let now = Instant::now();
+    let [_, config] = ambiguous_configs(false);
+    // Without a header key the content of the packet decides what it looks like.
+    let client = codec(config.clone(), None, false);
+    sent_packet(&client, Kind::Initiation, 148, now, &mut rng);
+    let index = client
+        .handshake
+        .lock()
+        .unwrap()
+        .last_sent
+        .as_ref()
+        .unwrap()
+        .index;
+    let data = config.padding.transport;
+    let cookie = config.padding.cookie;
+    let mut wire = BytesMut::zeroed(cookie + 64);
+    rng.fill(&mut wire[..]);
+    wire[data..data + 4].copy_from_slice(&config.headers.transport.end().to_le_bytes());
+    wire[cookie..cookie + 4].copy_from_slice(&config.headers.cookie.end().to_le_bytes());
+    wire[cookie + 4..cookie + 8].copy_from_slice(&index.to_le_bytes());
+    let mut plain = BytesMut::from(&wire[data..]);
+    Kind::Data.restore_header(&mut plain);
+
+    assert!(client.decode_at(&mut wire, now));
+    assert_eq!(wire, plain);
+    assert_eq!(current_cookie(&client, now), None);
+}
+
+#[test]
+fn handshakes_that_look_like_another_kind_are_taken() {
+    let mut rng = SmallRng::seed_from_u64(43);
+    let now = Instant::now();
+    for trailers in [false, true] {
+        for (_, client, server) in ambiguous_peers(trailers) {
+            for round in 0..200u8 {
+                for (kind, len, sender, receiver) in [
+                    (Kind::Response, 92, &server, &client),
+                    (Kind::Initiation, 148, &server, &client),
+                    (Kind::Initiation, 148, &client, &server),
+                ] {
+                    let (plain, mut wire) = sent_packet(sender, kind, len, now, &mut rng);
+                    assert!(receiver.decode_at(&mut wire, now), "{kind:?}");
+                    assert_eq!(wire, plain, "{kind:?}");
+                }
+                let cookie = [round; MAC_LEN];
+                let mut reply = cookie_reply(&server, &client, cookie, &mut rng);
+                assert!(!client.decode_at(&mut reply, now));
+                assert_eq!(current_cookie(&client, now), Some(cookie));
+                client.handshake.lock().unwrap().cookie = None;
+            }
+        }
+    }
+}
+
+#[test]
+fn damaged_handshakes_are_dropped_unchanged() {
+    let mut rng = SmallRng::seed_from_u64(44);
+    let now = Instant::now();
+    for trailers in [false, true] {
+        for (config, client, server) in ambiguous_peers(trailers) {
+            for _ in 0..200 {
+                let (_, response) = sent_packet(&server, Kind::Response, 92, now, &mut rng);
+                let (_, initiation) = sent_packet(&client, Kind::Initiation, 148, now, &mut rng);
+                let reply = cookie_reply(&server, &client, [1; MAC_LEN], &mut rng);
+                for (receiver, padding, wire) in [
+                    (&client, config.padding.response, response),
+                    (&server, config.padding.init, initiation),
+                    (&client, config.padding.cookie, reply),
+                ] {
+                    let mut damaged = wire;
+                    damaged[padding + 12] ^= 1;
+                    let mut packet = damaged.clone();
+                    if receiver.decode_at(&mut packet, now) {
+                        // Only WireGuard can tell that this is not a data packet.
+                        assert!(config.headers == all_headers_config(trailers).headers);
+                        assert_eq!(Kind::from_wireguard(&packet), Some(Kind::Data));
+                    } else {
+                        assert_eq!(packet, damaged);
+                    }
+                }
+                assert_eq!(current_cookie(&client, now), None);
+            }
+        }
+    }
+}
+
+#[test]
+fn repeated_cookie_reply_does_not_extend_its_lifetime() {
+    let fixtures = reference_vectors();
+    let codec = fixture_codec(false);
+    let seen = Instant::now();
+    let _ = wrapped_fixture(&codec, &fixtures[0], seen);
+    let reply = BytesMut::from(fixtures[2].wire.as_slice());
+    assert!(!codec.decode_at(&mut reply.clone(), seen));
+    assert!(current_cookie(&codec, seen).is_some());
+
+    let later = seen + COOKIE_LIFETIME / 2;
+    assert!(!codec.decode_at(&mut reply.clone(), later));
+    assert!(current_cookie(&codec, later).is_some());
+    assert_eq!(current_cookie(&codec, seen + COOKIE_LIFETIME), None);
 }
 
 #[test]

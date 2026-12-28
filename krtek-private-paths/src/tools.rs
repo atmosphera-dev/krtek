@@ -15,6 +15,8 @@ pub enum BlockReason {
     WireGuardOff,
     WaitingForMullvad,
     WireGuardUnavailable,
+    /// In a routed range, but the tunnel can't carry it: the server's AllowedIPs leave it out.
+    NotInAllowedIps,
     /// A listed name has no path.
     SplitDnsUnavailable,
     /// Android Private DNS is on.
@@ -83,6 +85,18 @@ pub fn ping_verdict(
     } else {
         captured
     };
+    let lane = match lane {
+        // The engine drops it, whatever state the tunnel is in.
+        PingLane::WireGuard
+        | PingLane::Blocked(
+            BlockReason::WireGuardOff
+            | BlockReason::WaitingForMullvad
+            | BlockReason::WireGuardUnavailable,
+        ) if in_wireguard_range && !tunnel_carries(policy, destination) => {
+            PingLane::Blocked(BlockReason::NotInAllowedIps)
+        }
+        lane => lane,
+    };
     PingVerdict {
         lane,
         before_capture,
@@ -93,12 +107,25 @@ pub fn ping_verdict(
                     BlockReason::WireGuardOff
                         | BlockReason::WaitingForMullvad
                         | BlockReason::WireGuardUnavailable
+                        | BlockReason::NotInAllowedIps
                 )
         ),
         shows_rule: lane == PingLane::Local,
         shows_relay: lane == PingLane::Mullvad
             || lane == PingLane::WireGuard && through_mullvad(policy),
     }
+}
+
+/// Does a packet that no private path takes leave past the VPN?
+///
+/// Android gives an app its VPN as the active network even for what the VPN has
+/// no route for. Another app's VPN says nothing about the way.
+pub fn passes_vpn(
+    physical_is_active: bool,
+    own_vpn_is_active: impl FnOnce() -> bool,
+    captured: bool,
+) -> bool {
+    !captured && (physical_is_active || own_vpn_is_active())
 }
 
 /// Private DNS hides every question, and a listed name never takes the
@@ -168,6 +195,15 @@ pub fn wireguard_range(policy: &LocalNetworkAccess, destination: IpAddr) -> Opti
         .max_by_key(|range| range.prefix())
 }
 
+/// Whether the server's AllowedIPs have this destination.
+fn tunnel_carries(policy: &LocalNetworkAccess, destination: IpAddr) -> bool {
+    policy
+        .home_tunnels
+        .iter()
+        .flat_map(|home| &home.peer_allowed_ips)
+        .any(|range| range.contains(destination))
+}
+
 /// The name of the Local rule for this destination, if there is only one.
 pub fn only_rule_name(policy: &LocalNetworkAccess, destination: IpAddr) -> Option<String> {
     let mut rules = policy.matching_rules(destination);
@@ -192,12 +228,27 @@ mod tests {
         address.parse().unwrap()
     }
 
+    #[test]
+    fn only_a_known_network_without_a_route_into_the_vpn_is_direct() {
+        for (physical, own_vpn, captured, expected) in [
+            (true, None, false, true),
+            (false, Some(true), false, true),
+            (false, Some(false), false, false),
+            (true, None, true, false),
+            (false, None, true, false),
+        ] {
+            let own_vpn = || own_vpn.unwrap_or_else(unasked);
+            assert_eq!(passes_vpn(physical, own_vpn, captured), expected);
+        }
+    }
+
     fn policy() -> LocalNetworkAccess {
         let mut profile = home_profile(true);
         profile.routed_prefixes = vec![
             "10.0.0.0/8".parse().unwrap(),
             "10.0.2.0/24".parse().unwrap(),
         ];
+        profile.peer_allowed_ips = vec!["10.0.0.0/16".parse().unwrap()];
         LocalNetworkAccess {
             home_tunnels: vec![profile],
             ..Default::default()
@@ -238,6 +289,55 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn what_the_tunnel_can_not_carry_is_blocked_in_every_state() {
+        use BlockReason::*;
+        let mut policy = policy();
+        let ping = |policy: &LocalNetworkAccess, captured, address, ready| {
+            let off = || WireGuardOff;
+            ping_verdict(captured, policy, ip(address), ready, off, unasked, unasked)
+        };
+        let blocked = PingVerdict {
+            lane: PingLane::Blocked(NotInAllowedIps),
+            before_capture: false,
+            shows_range: true,
+            shows_rule: false,
+            shows_relay: false,
+        };
+        for through in [false, true] {
+            policy.home_tunnels[0].route_through_mullvad = through;
+            for captured in [
+                PingLane::WireGuard,
+                PingLane::Blocked(WireGuardOff),
+                PingLane::Blocked(WaitingForMullvad),
+                PingLane::Blocked(WireGuardUnavailable),
+            ] {
+                assert_eq!(ping(&policy, captured, "10.1.0.1", true), blocked);
+                assert_eq!(ping(&policy, captured, "10.0.2.2", true).lane, captured);
+            }
+        }
+        assert_eq!(
+            ping(&policy, PingLane::Unknown, "10.1.0.1", false),
+            PingVerdict {
+                before_capture: true,
+                ..blocked
+            }
+        );
+        // Neither another path nor an address outside of the ranges depends on the tunnel.
+        assert_eq!(
+            ping(&policy, PingLane::Local, "10.1.0.1", true).lane,
+            PingLane::Local
+        );
+        let outside = PingLane::Blocked(WireGuardOff);
+        assert_eq!(ping(&policy, outside, "192.0.2.1", true).lane, outside);
+        // Everything, as in most configurations.
+        policy.home_tunnels[0].peer_allowed_ips = vec!["0.0.0.0/0".parse().unwrap()];
+        assert_eq!(
+            ping(&policy, PingLane::WireGuard, "10.1.0.1", true).lane,
+            PingLane::WireGuard
+        );
     }
 
     #[test]

@@ -1,18 +1,25 @@
-//! Parse WireGuard configurations and the manual form. Nothing here acts on them.
+//! Parse WireGuard configurations, Amnezia's links and the manual form. Nothing here acts on them.
+
+mod link;
 
 use crate::Credentials;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ipnetwork::IpNetwork;
-use mullvad_types::settings::local_network_access::home_tunnel::HomeTunnel;
+use mullvad_types::settings::local_network_access::home_tunnel::{HomeAmnezia, HomeTunnel};
 use std::{
     collections::HashSet,
     net::{IpAddr, Ipv6Addr},
     str,
 };
+use talpid_types::net::amnezia::{
+    ConfigError, HeaderProtectionKey, Parameter, ParameterReader, TextError, parse_range,
+};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
 const MAX_INPUT_BYTES: usize = 64 * 1024;
+/// Amnezia leaves these in the configurations it shares when it has no servers to fill in.
+const DNS_PLACEHOLDERS: [&str; 2] = ["$PRIMARY_DNS", "$SECONDARY_DNS"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Section {
@@ -45,10 +52,53 @@ pub enum ImportError {
     Field { field: &'static str, line: usize },
     #[error("duplicate {field} at line {line}")]
     Duplicate { field: &'static str, line: usize },
+    #[error("invalid AmneziaWG settings: {0}")]
+    Amnezia(#[from] ConfigError),
     #[error("invalid Home route; default routes are not permitted")]
     Route,
     #[error("Home policy is invalid or collides with Local policy")]
     Policy,
+    #[error("link refused: {0:?}")]
+    Link(Refusal),
+}
+
+/// Why a configuration cannot be imported, in the terms the user is told.
+/// It names a setting at most, and never holds anything from the input.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    /// Not a configuration, or one without the usual structure.
+    Unrecognized,
+    TooLarge,
+    /// A link that is cut off or changed.
+    Damaged,
+    NewerFormat,
+    Subscription,
+    /// A link that carries access to the server itself.
+    AdminLink,
+    OtherProtocol,
+    Ambiguous,
+    /// A link without a client configuration.
+    Incomplete,
+    InvalidField(&'static str),
+}
+
+impl From<&ImportError> for Refusal {
+    fn from(error: &ImportError) -> Self {
+        match error {
+            ImportError::TooLarge => Self::TooLarge,
+            ImportError::Missing(field)
+            | ImportError::Field { field, .. }
+            | ImportError::Duplicate { field, .. } => Self::InvalidField(field),
+            ImportError::Amnezia(error) => Self::InvalidField(error.field()),
+            ImportError::Link(refusal) => *refusal,
+            // The last two only concern the review of an imported tunnel.
+            ImportError::Encoding
+            | ImportError::Structure(_)
+            | ImportError::Sections
+            | ImportError::Route
+            | ImportError::Policy => Self::Unrecognized,
+        }
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -78,6 +128,7 @@ enum Field {
     Address,
     Dns,
     Mtu,
+    HeaderProtectionKey,
     PublicKey,
     PresharedKey,
     AllowedIps,
@@ -89,7 +140,7 @@ impl Field {
     fn lookup(section: Section, key: &str) -> Option<Self> {
         use Field::*;
         let fields: &[Self] = match section {
-            Section::Interface => &[PrivateKey, Address, Dns, Mtu],
+            Section::Interface => &[PrivateKey, Address, Dns, Mtu, HeaderProtectionKey],
             Section::Peer => &[PublicKey, PresharedKey, AllowedIps, Endpoint, Keepalive],
         };
         fields
@@ -104,6 +155,7 @@ impl Field {
             Self::Address => "Address",
             Self::Dns => "DNS",
             Self::Mtu => "MTU",
+            Self::HeaderProtectionKey => "HeaderProtectionKey",
             Self::PublicKey => "PublicKey",
             Self::PresharedKey => "PresharedKey",
             Self::AllowedIps => "AllowedIPs",
@@ -120,15 +172,37 @@ struct Fields {
     dns_servers: Vec<IpAddr>,
     dns_search: Vec<String>,
     mtu: Option<u16>,
+    header_key: Option<Zeroizing<[u8; 32]>>,
+    amnezia: ParameterReader,
     public_key: Option<[u8; 32]>,
     preshared_key: Option<Zeroizing<[u8; 32]>>,
     allowed_ips: Vec<IpNetwork>,
     endpoint: Option<(String, u16)>,
     keepalive: Option<u16>,
     ignored: Vec<IgnoredDirective>,
+    defaults: Defaults,
+}
+
+/// What a link adds to its configuration.
+#[derive(Default)]
+struct Defaults {
+    /// The servers that [`DNS_PLACEHOLDERS`] stand for, in the same order.
+    dns: [Option<IpAddr>; 2],
+    /// Used if the configuration has none.
+    mtu: Option<String>,
+}
+
+impl Defaults {
+    /// What a part of the DNS list stands for: `None` if it is not a placeholder, and
+    /// `Some(None)` if nothing is known for it.
+    fn dns_for(&self, part: &str) -> Option<Option<IpAddr>> {
+        let index = DNS_PLACEHOLDERS.iter().position(|name| *name == part)?;
+        Some(self.dns[index])
+    }
 }
 
 impl Fields {
+    /// An empty value counts as a missing line.
     fn insert(&mut self, field: Field, value: &str, line: usize) -> Result<(), ImportError> {
         let invalid = || ImportError::Field {
             field: field.name(),
@@ -139,6 +213,9 @@ impl Fields {
             line,
         };
         let value = value.trim();
+        if value.is_empty() {
+            return Ok(());
+        }
         match field {
             Field::PrivateKey if self.private_key.is_none() => {
                 self.private_key = Some(decode_key(value).ok_or_else(invalid)?);
@@ -150,20 +227,21 @@ impl Fields {
                 self.preshared_key = Some(decode_key(value).ok_or_else(invalid)?);
             }
             Field::Address => {
-                for addr in value.split(',') {
-                    self.addresses
-                        .push(prefix(addr.trim()).ok_or_else(invalid)?);
+                for addr in list(value) {
+                    self.addresses.push(prefix(addr).ok_or_else(invalid)?);
                 }
             }
             Field::AllowedIps => {
-                for addr in value.split(',') {
-                    let network = prefix(addr.trim()).ok_or_else(invalid)?;
+                for addr in list(value) {
+                    let network = prefix(addr).ok_or_else(invalid)?;
                     self.allowed_ips.push(canonical(network));
                 }
             }
             Field::Dns => {
-                for part in value.split(',').map(str::trim) {
-                    if let Ok(ip) = part.parse() {
+                for part in list(value) {
+                    if let Some(server) = self.defaults.dns_for(part) {
+                        self.dns_servers.extend(server);
+                    } else if let Ok(ip) = part.parse() {
                         self.dns_servers.push(ip);
                     } else if hostname(part) {
                         self.dns_search
@@ -185,19 +263,47 @@ impl Fields {
                         .ok_or_else(invalid)?,
                 );
             }
+            Field::HeaderProtectionKey if self.header_key.is_none() => {
+                self.header_key = Some(decode_key(value).ok_or_else(invalid)?);
+            }
             Field::Keepalive if self.keepalive.is_none() => {
-                self.keepalive = Some(if value.eq_ignore_ascii_case("off") {
-                    0
-                } else {
-                    value.parse().map_err(|_| invalid())?
-                });
+                self.keepalive = Some(keepalive(value).ok_or_else(invalid)?);
             }
             _ => return Err(duplicate()),
         }
         Ok(())
     }
 
+    /// Read an AmneziaWG setting. In `[Peer]` it is an error: ignoring it would import a tunnel
+    /// that speaks another protocol than its server.
+    fn insert_amnezia(
+        &mut self,
+        parameter: Parameter,
+        section: Section,
+        value: &str,
+        line: usize,
+    ) -> Result<(), ImportError> {
+        if section != Section::Interface {
+            return Err(ImportError::Field {
+                field: parameter.name(),
+                line,
+            });
+        }
+        self.amnezia
+            .read(parameter, value)
+            .map_err(|error| match error {
+                TextError::Invalid(field) => ImportError::Field { field, line },
+                TextError::Duplicate(field) => ImportError::Duplicate { field, line },
+                TextError::Line(_) => ImportError::Structure(line),
+            })
+    }
+
     fn finish(mut self) -> Result<Draft, ImportError> {
+        if self.mtu.is_none()
+            && let Some(mtu) = self.defaults.mtu.take()
+        {
+            self.insert(Field::Mtu, &mtu, 0)?;
+        }
         let private_key = self.private_key.ok_or(ImportError::Missing("PrivateKey"))?;
         let peer_public_key = self.public_key.ok_or(ImportError::Missing("PublicKey"))?;
         let (endpoint_host, endpoint_port) =
@@ -212,6 +318,18 @@ impl Fields {
         dedup(&mut self.allowed_ips);
         dedup(&mut self.dns_servers);
         dedup(&mut self.dns_search);
+        let header_key = self
+            .header_key
+            .and_then(|key| HeaderProtectionKey::new(*key));
+        let config = self.amnezia.finish();
+        config.validate(header_key.is_some())?;
+        let amnezia = HomeAmnezia::new(&config, header_key.is_some());
+        let preshared_key = self.preshared_key.as_deref();
+        let credentials = if amnezia.is_some() {
+            Credentials::for_amnezia(&private_key, preshared_key, header_key.as_ref())
+        } else {
+            Credentials::new(&private_key, preshared_key)
+        };
         Ok(Draft {
             profile: HomeTunnel {
                 id: Uuid::nil(),
@@ -233,10 +351,11 @@ impl Fields {
                 mtu: self.mtu,
                 dns_servers: self.dns_servers,
                 secret_ref: Uuid::nil(),
+                amnezia,
             },
             dns_search: self.dns_search,
             ignored: self.ignored,
-            credentials: Credentials::new(&private_key, self.preshared_key.as_deref()),
+            credentials,
         })
     }
 }
@@ -252,6 +371,26 @@ fn decode_key(value: &str) -> Option<Zeroizing<[u8; 32]>> {
     let mut key = Zeroizing::new([0; 32]);
     key.copy_from_slice(&scratch[..32]);
     Some(key)
+}
+
+/// The entries of a comma-separated list, without empty ones.
+fn list(value: &str) -> impl Iterator<Item = &str> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+}
+
+/// Seconds between keepalives. Krtek sends them at a fixed pace, so a range gives its lower end,
+/// or the upper one if the lower is zero, which would turn them off.
+fn keepalive(value: &str) -> Option<u16> {
+    if let Ok(seconds) = value.parse() {
+        return Some(seconds);
+    }
+    let range = parse_range(value)?;
+    let lower = u16::try_from(*range.start()).ok()?;
+    let upper = u16::try_from(*range.end()).ok()?;
+    Some(if lower == 0 { upper } else { lower })
 }
 
 fn prefix(value: &str) -> Option<IpNetwork> {
@@ -313,7 +452,43 @@ pub fn text(bytes: &[u8]) -> Result<Draft, ImportError> {
     bounded(bytes.len())?;
     let input = str::from_utf8(bytes).map_err(|_| ImportError::Encoding)?;
     let input = input.strip_prefix('\u{feff}').unwrap_or(input);
-    let mut fields = Fields::default();
+    let Some(link) = link::read(input).map_err(ImportError::Link)? else {
+        return configuration(input, Defaults::default());
+    };
+    bounded(link.config.len())?;
+    configuration(&link.config, link.defaults).map_err(|error| match error {
+        ImportError::Field { line, .. } if is_open(&link.config, line) => {
+            ImportError::Link(Refusal::Incomplete)
+        }
+        error => error,
+    })
+}
+
+/// Whether the line of an error has an open variable. Line 0 stands for no line.
+fn is_open(config: &str, line: usize) -> bool {
+    line.checked_sub(1)
+        .and_then(|index| config.lines().nth(index))
+        .is_some_and(has_open_variable)
+}
+
+/// Whether a line still has a variable of Amnezia's templates that nothing fills in.
+fn has_open_variable(line: &str) -> bool {
+    let data = line.split_once('#').map_or(line, |(data, _)| data);
+    data.split('$').skip(1).any(|rest| {
+        let end = rest
+            .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        let known = |placeholder: &&str| placeholder.strip_prefix('$') == Some(name);
+        !name.is_empty() && !DNS_PLACEHOLDERS.iter().any(known)
+    })
+}
+
+fn configuration(input: &str, defaults: Defaults) -> Result<Draft, ImportError> {
+    let mut fields = Fields {
+        defaults,
+        ..Fields::default()
+    };
     let mut section = None;
     for (index, raw) in input.lines().enumerate() {
         let number = index + 1;
@@ -343,6 +518,13 @@ pub fn text(bytes: &[u8]) -> Result<Draft, ImportError> {
         }
         if let Some(field) = Field::lookup(scope, key) {
             fields.insert(field, value, number)?;
+        } else if let Some(parameter) = Parameter::lookup(key) {
+            fields.insert_amnezia(parameter, scope, value, number)?;
+        } else if key.eq_ignore_ascii_case(Field::HeaderProtectionKey.name()) {
+            return Err(ImportError::Field {
+                field: Field::HeaderProtectionKey.name(),
+                line: number,
+            });
         } else {
             fields.ignored.push(IgnoredDirective {
                 section: scope,
@@ -372,9 +554,7 @@ pub fn manual(input: Manual<'_>) -> Result<Draft, ImportError> {
     bounded(entries.iter().map(|(_, value)| value.len()).sum())?;
     let mut fields = Fields::default();
     for (field, value) in entries {
-        if !value.trim().is_empty() {
-            fields.insert(field, value, 0)?;
-        }
+        fields.insert(field, value, 0)?;
     }
     fields.finish()
 }
