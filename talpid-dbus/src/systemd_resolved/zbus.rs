@@ -25,6 +25,12 @@ trait ResolveManager {
     fn dns(&self) -> Result<Vec<DnsServer>, zbus::Error>;
 
     /// ```dbus
+    /// readonly a(isb) Domains = [...];
+    /// ```
+    #[zbus(property)]
+    fn domains(&self) -> Result<Vec<(i32, String, bool)>, zbus::Error>;
+
+    /// ```dbus
     /// GetLink(in i ifindex, out o path);
     /// ```
     fn get_link(&self, ifindex: i32) -> Result<OwnedObjectPath, zbus::Error>;
@@ -384,6 +390,18 @@ pub fn servers_in_use() -> Result<Vec<(u32, IpAddr)>, Error> {
         Some((interface, IpAddr::try_from(server.address).ok()?))
     });
     Ok(servers.collect())
+}
+
+/// The names that each interface's servers are asked for before all others, by the number of the
+/// interface. `.` is every name. Zero belongs to the whole system.
+pub fn domains_in_use() -> Result<Vec<(u32, String)>, Error> {
+    let resolved = SystemdResolved::new()?;
+    let domains = resolved.as_manager_object()?.domains();
+    let domains = domains.map_err(Error::NoSystemdResolved)?.into_iter();
+    let domains = domains.filter_map(|(interface, domain, _only_for_routing)| {
+        Some((u32::try_from(interface).ok()?, domain))
+    });
+    Ok(domains.collect())
 }
 
 // TODO: nuke when the whole module is converted to async-first.

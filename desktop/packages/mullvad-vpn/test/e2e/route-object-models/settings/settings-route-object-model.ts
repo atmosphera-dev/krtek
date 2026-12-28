@@ -25,6 +25,16 @@ export class SettingsRouteObjectModel {
     await this.utils.expectRoute(RoutePath.vpnSettings);
   }
 
+  async gotoAutoConnect() {
+    await this.selectors.autoConnectButton().click();
+    await this.utils.expectRoute(RoutePath.autoConnect);
+  }
+
+  async gotoLocalNetworkSharing() {
+    await this.selectors.localNetworkSharingButton().click();
+    await this.utils.expectRoute(RoutePath.localNetworkSharing);
+  }
+
   async gotoMultihopSettings() {
     await this.selectors.multihopSettingsButton().click();
     await this.utils.expectRoute(RoutePath.multihopSettings);

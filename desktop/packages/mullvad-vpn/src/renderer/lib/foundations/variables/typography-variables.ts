@@ -110,11 +110,12 @@ export const typography: Record<Typography, TypographyProperties> = {
     fontSize: FontSizes.small,
     lineHeight: LineHeights.small,
   },
+  // What rows, options and buttons are called.
   bodySmallSemibold: {
     fontFamily: Fonts.body,
     fontWeight: FontWeights.semiBold,
-    fontSize: FontSizes.small,
-    lineHeight: LineHeights.small,
+    fontSize: FontSizes.medium,
+    lineHeight: LineHeights.medium,
   },
   labelTiny: {
     fontFamily: Fonts.label,

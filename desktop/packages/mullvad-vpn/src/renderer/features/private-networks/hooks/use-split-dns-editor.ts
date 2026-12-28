@@ -16,16 +16,19 @@ import { usePolicyChange } from './use-policy-change';
 
 /**
  * The split DNS editor. `opened` are the settings when it opened. The fields themselves are the
- * same as in a WireGuard import: draw both with `splitDnsFields`.
+ * same as in a WireGuard import: draw both with `splitDnsFields`. A `draft` continues an earlier edit.
  */
 export function useSplitDnsEditor(
   opened: LocalNetworkAccess,
-  options?: { turnOn?: boolean; stagedRule?: LocalRule },
+  options?: { turnOn?: boolean; stagedRule?: LocalRule; draft?: SplitDnsDraft },
 ) {
   const { policy: current } = useLocalNetworkAccess();
   const policy = current ?? opened;
   const { saving, problem, save: savePolicy, clearProblem } = usePolicyChange();
-  const [state, setState] = useState(() => openSplitDnsEditor(opened, options));
+  const [state, setState] = useState(() => {
+    const state = openSplitDnsEditor(opened, options);
+    return options?.draft ? { ...state, draft: options.draft } : state;
+  });
 
   /** Takes the functions in utils/split-dns-draft.ts, such as `selectPath`. */
   const update = useCallback(

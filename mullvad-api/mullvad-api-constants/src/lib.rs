@@ -1,11 +1,11 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 pub mod env {
-    pub const API_HOST_VAR: &str = "MULLVAD_API_HOST";
-    pub const API_ADDR_VAR: &str = "MULLVAD_API_ADDR";
-    pub const API_FORCE_DIRECT_VAR: &str = "MULLVAD_API_FORCE_DIRECT";
-    pub const DISABLE_TLS_VAR: &str = "MULLVAD_API_DISABLE_TLS";
-    pub const SIGSUM_TRUSTED_PUBKEYS_VAR: &str = "MULLVAD_SIGSUM_TRUSTED_PUBKEYS";
+    pub const API_HOST_VAR: &str = "KRTEK_API_HOST";
+    pub const API_ADDR_VAR: &str = "KRTEK_API_ADDR";
+    pub const API_FORCE_DIRECT_VAR: &str = "KRTEK_API_FORCE_DIRECT";
+    pub const DISABLE_TLS_VAR: &str = "KRTEK_API_DISABLE_TLS";
+    pub const SIGSUM_TRUSTED_PUBKEYS_VAR: &str = "KRTEK_SIGSUM_TRUSTED_PUBKEYS";
 }
 
 pub const API_HOST_DEFAULT: &str = "api.mullvad.net";

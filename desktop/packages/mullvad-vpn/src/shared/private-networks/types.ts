@@ -50,6 +50,8 @@ export interface WireGuardTunnel {
   readonly dnsServers: string[];
   readonly persistentKeepalive?: number;
   readonly mtu?: number;
+  /** AmneziaWG instead of plain WireGuard. Its settings stay in the main process. */
+  readonly amneziaWg: boolean;
 }
 
 export interface LocalNetworkAccess {
@@ -209,6 +211,7 @@ export interface ImportPreview {
   mtu?: number;
   dnsServers: string[];
   dnsSearch: string[];
+  amneziaWg: boolean;
   ignored: Array<{ section: string; key: string; line: number }>;
 }
 

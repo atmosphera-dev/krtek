@@ -84,7 +84,7 @@ pub fn connection(generation: u64) -> MullvadConnection {
     MullvadConnection {
         generation,
         tunnel: TunnelMetadata {
-            interface: "wg0-mullvad".into(),
+            interface: "krtek-mullvad".into(),
             dummy_dns: None,
             ips: vec!["10.64.0.2".parse().unwrap()],
             ipv4_gateway: "10.64.0.1".parse().unwrap(),

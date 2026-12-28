@@ -5,6 +5,7 @@ import {
   CurrentNetwork,
   DeleteTunnelError,
   ImportError,
+  LocalGuard,
   LocalNetworkAccess,
   LocalNetworkStatus,
   LocalRule,
@@ -12,6 +13,7 @@ import {
   LocalRuleState,
   PauseReason,
   SplitDnsPath,
+  SplitDnsState,
   WifiUnknownReason,
   WireGuardState,
   WireGuardStatus,
@@ -19,8 +21,8 @@ import {
 } from '../../../../shared/private-networks/types';
 import { wifiNameText } from '../../../../shared/private-networks/wifi-name';
 import { ConditionEntryProblem, ConditionsPreview, ConditionsProblem } from './conditions';
-import { PolicyCondition } from './policy';
-import { RangeProblem } from './ranges';
+import { PolicyCondition, splitDnsNeedsAttention } from './policy';
+import { RangeProblem, rangesOutside } from './ranges';
 import { SplitDnsProblem } from './split-dns-draft';
 import { domainText, normalizeDomain } from './split-dns-policy';
 
@@ -169,10 +171,7 @@ export function importErrorText(error: ImportError): string {
         'Check your WireGuard configuration and try again.',
       );
     case 'input-too-large':
-      return messages.pgettext(
-        'wireguard-tunnel-feature',
-        'This WireGuard configuration is too large.',
-      );
+      return messages.pgettext('wireguard-tunnel-feature', 'This configuration is too large.');
     case 'link-damaged':
       return messages.pgettext(
         'wireguard-tunnel-feature',
@@ -211,7 +210,7 @@ export function importErrorText(error: ImportError): string {
     case 'file-unreadable':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'Couldn’t read the configuration file. Choose a .conf file and try again.',
+        'Couldn’t read the file. Choose a .conf or .vpn file.',
       );
     case 'preview-expired':
       return messages.pgettext(
@@ -295,18 +294,77 @@ export function wireGuardStatusText(
   tunnel: WireGuardTunnel,
   status: WireGuardStatus | undefined,
   now: number,
+  observesNetworks = true,
+  isUnprotected = false,
 ): string {
   if (!tunnel.enabled) {
-    return messages.pgettext('wireguard-tunnel-feature', 'Off');
+    // A tunnel that has to be imported again says so while it is off, too.
+    return status?.state.type === 'keys-unavailable'
+      ? stateText(status.state)
+      : messages.pgettext('wireguard-tunnel-feature', 'Off');
+  } else if (isUnprotected) {
+    return messages.pgettext('wireguard-tunnel-feature', 'Not protected');
   }
   switch (status?.state.type) {
     case 'connected':
       return handshakeText(now - status.state.lastHandshake);
     case 'paused':
       return pausedText(status.state.reason, status.network);
+    case 'waiting-for-network':
+      return observesNetworks
+        ? stateText(status.state)
+        : // New wording.
+          messages.pgettext(
+            'wireguard-tunnel-feature',
+            'Waiting. Conditions are not available yet.',
+          );
     default:
       return stateText(status?.state);
   }
+}
+
+/** What the switch does to the ranges of the tunnel. They are only blocked while that works. */
+export function tunnelScopeText(isUnprotected: boolean): string {
+  return isUnprotected
+    ? // New wording: Android has its longer text here, which would move the buttons below.
+      messages.pgettext(
+        'wireguard-tunnel-feature',
+        'Not protected: traffic to these ranges can go out directly.',
+      )
+    : messages.pgettext(
+        'wireguard-tunnel-feature',
+        'If the WireGuard tunnel is off or unavailable, its traffic is blocked.',
+      );
+}
+
+/** Why WireGuard and local ranges are not blocked. On computers there is only one reason. */
+export function unprotectedText(): string {
+  // New wording: Android's reasons are about its VPN interface.
+  return messages.pgettext(
+    'local-network-rules-feature',
+    'The system refused Krtek’s firewall rules. Until they are in place, traffic to your WireGuard and local ranges can go out directly.',
+  );
+}
+
+const MAX_BLOCKED_RANGES = 4;
+
+/** What a tunnel can't carry of its ranges, or undefined if it carries all of them. */
+export function blockedRangesText(ranges: string[], allowedIps: string[]): string | undefined {
+  const blocked = rangesOutside(ranges, allowedIps);
+  // The rest of a large range can be in many pieces.
+  const shown = blocked.slice(0, MAX_BLOCKED_RANGES);
+  return blocked.length === 0
+    ? undefined
+    : sprintf(
+        // New wording.
+        // TRANSLATORS: Available placeholders:
+        // TRANSLATORS: %(ranges)s - one or more address ranges, such as "192.168.1.0/24"
+        messages.pgettext(
+          'wireguard-tunnel-feature',
+          'Not in the Allowed IPs of the tunnel, so only blocked: %(ranges)s',
+        ),
+        { ranges: shown.concat(blocked.length > shown.length ? ['...'] : []).join(', ') },
+      );
 }
 
 // The states that read the same everywhere.
@@ -481,6 +539,9 @@ export function forwardingText(
   policy: LocalNetworkAccess,
   status?: LocalNetworkStatus,
 ): string | undefined {
+  if (status?.unprotected !== undefined) {
+    return unprotectedText();
+  }
   switch (status?.forwarding) {
     case undefined:
       return undefined;
@@ -509,6 +570,31 @@ export function forwardingText(
   }
 }
 
+/**
+ * What the user has to know about leaving a local network. Empty if there is nothing, and undefined
+ * if this daemon never says.
+ */
+export function localGuardText(guard?: LocalGuard): string | undefined {
+  // New wording, the same as on the command line.
+  switch (guard) {
+    case undefined:
+      return undefined;
+    case 'closed':
+    case 'system':
+      return '';
+    case 'best-effort':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Best effort: this system can’t tell at once when it is on another network',
+      );
+    case 'several-cables':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Best effort: with several cables, one that is moved is not noticed',
+      );
+  }
+}
+
 function forwardingOffText(policy: LocalNetworkAccess): string {
   if (!policy.enabled) {
     return messages.pgettext(
@@ -526,17 +612,24 @@ function forwardingOffText(policy: LocalNetworkAccess): string {
   return messages.pgettext('local-network-rules-feature', 'Local delivery is off.');
 }
 
-/** The body of "Enable local network rules?". Android adds how the phone handles the rest. */
+/** The body of "Enable local network rules?", in paragraphs. */
 export function enableRulesText(status?: LocalNetworkStatus): string {
-  return status === undefined || status.forwarding === 'not-available'
-    ? messages.pgettext(
-        'local-network-rules-feature',
-        'You can add rules now. Local forwarding is not available in this version yet.',
-      )
-    : messages.pgettext(
-        'local-network-rules-feature',
-        'Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect.',
-      );
+  if (status === undefined || status.forwarding === 'not-available') {
+    return messages.pgettext(
+      'local-network-rules-feature',
+      'You can add rules now. Local forwarding is not available in this version yet.',
+    );
+  }
+  const delivery = messages.pgettext(
+    'local-network-rules-feature',
+    'Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect.',
+  );
+  // New wording: Android names its own "Block connections without VPN".
+  const rest = messages.pgettext(
+    'local-network-rules-feature',
+    'While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off.',
+  );
+  return `${delivery}\n\n${rest}`;
 }
 
 export function ruleStateText(state?: LocalRuleState): string {
@@ -702,6 +795,26 @@ export function splitDnsUsedOnText(rule: LocalRule): string {
       );
 }
 
+/** What keeps split DNS from being used, or undefined if nothing does. */
+export function splitDnsStateText(state?: SplitDnsState): string | undefined {
+  // New wording, the same as on the command line.
+  switch (state) {
+    case 'changing':
+      return messages.pgettext('split-dns-feature', 'Changing');
+    case 'port-in-use':
+      return messages.pgettext(
+        'split-dns-feature',
+        'On, but another DNS server on this computer uses port 53, so system DNS is unchanged',
+      );
+    case 'failed':
+      return messages.pgettext('split-dns-feature', 'Failed, trying again. The log says why');
+    case 'off':
+    case 'active':
+    case undefined:
+      return undefined;
+  }
+}
+
 /** On the split DNS page, where the settings can be repaired. Other pages can't be edited. */
 export function splitDnsRepairText(): string {
   return messages.pgettext(
@@ -711,8 +824,12 @@ export function splitDnsRepairText(): string {
 }
 
 /** The value of the "Split DNS" rows in the WireGuard page and in Settings. */
-export function splitDnsRowText(condition: PolicyCondition, enabled: boolean): string {
-  if (condition === 'unreadable' || condition === 'split-dns-invalid') {
+export function splitDnsRowText(
+  condition: PolicyCondition,
+  enabled: boolean,
+  state?: SplitDnsState,
+): string {
+  if (splitDnsNeedsAttention(condition, state)) {
     return messages.pgettext('split-dns-feature', 'Needs attention');
   }
   return enabled

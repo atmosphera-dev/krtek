@@ -38,13 +38,13 @@ pub enum Error {
 
 /// Of a DNS server on this machine. Such a record comes before those of other interfaces, and
 /// resolvconf then uses no other server.
-pub const LOCAL_RECORD: &str = "lo.mullvad";
+pub const LOCAL_RECORD: &str = "lo.krtek";
 
 fn record_name(interface: &str, servers: &[IpAddr]) -> String {
     if !servers.is_empty() && servers.iter().all(IpAddr::is_loopback) {
         return LOCAL_RECORD.to_owned();
     }
-    format!("{interface}.mullvad")
+    format!("{interface}.krtek")
 }
 
 pub struct Resolvconf {
@@ -225,7 +225,10 @@ mod tests {
             vec![ip("10.64.0.1")],
             vec![ip("127.0.10.53"), ip("10.64.0.1")],
         ] {
-            assert_eq!(record_name("wg0-mullvad", &servers), "wg0-mullvad.mullvad");
+            assert_eq!(
+                record_name("krtek-mullvad", &servers),
+                "krtek-mullvad.krtek"
+            );
         }
         assert_eq!(record_name("krtek-dns", &[ip("127.0.10.53")]), LOCAL_RECORD);
     }

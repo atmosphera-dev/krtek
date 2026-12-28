@@ -1,0 +1,6 @@
+FROM docker.io/library/archlinux:latest
+RUN pacman --sync --refresh --sysupgrade --noconfirm --needed \
+    alsa-lib curl dbus diffutils gtk3 iproute2 iputils libnotify nftables nss procps-ng python \
+    wireguard-tools
+# Not installed yet: that is a part of the test.
+RUN pacman --sync --noconfirm --downloadonly mullvad-vpn-daemon

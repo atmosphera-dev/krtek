@@ -60,6 +60,9 @@ pub struct DnsServersInUse {
     pub of_interfaces: Vec<(u32, IpAddr)>,
     /// Those that are not known to belong to an interface.
     pub of_system: Vec<IpAddr>,
+    /// The number of an interface, and a name whose subdomains are looked up at its servers before
+    /// all others. `.` is every name. Only systemd-resolved has something like that.
+    pub domains: Vec<(u32, String)>,
 }
 
 /// The servers that `interfaces` have, and those of the whole system. Asks the same program that
@@ -113,6 +116,11 @@ fn of_systemd_resolved(interfaces: &[(u32, String)]) -> Result<Option<DnsServers
             found.of_interfaces.push((index, server));
         }
     }
+    let is_wanted = |index: u32| interfaces.iter().any(|(wanted, _)| *wanted == index);
+    let domains = systemd_resolved::domains_in_use();
+    let domains = domains.map_err(|error| NoAnswer::because(&error))?;
+    let domains = domains.into_iter().filter(|(index, _)| is_wanted(*index));
+    found.domains = domains.collect();
     Ok(Some(found))
 }
 
@@ -224,19 +232,23 @@ fn of_file() -> Result<DnsServersInUse, NoAnswer> {
     Ok(DnsServersInUse {
         of_interfaces: vec![],
         of_system: contents.map(servers_of).unwrap_or_default(),
+        domains: vec![],
     })
 }
 
 /// A record has the name of its interface, often followed by the program that made it, as in
-/// `eth0.dhcp`. The name can contain dots itself.
+/// `eth0.dhcp`. The name can contain dots itself. `wg-quick` writes something in front of it, as in
+/// `tun.wg0`.
 fn owner_of_record(record: &str, interfaces: &[(u32, String)]) -> Option<u32> {
     let is_owner = |name: &str| {
         let rest = record.strip_prefix(name);
         rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
     };
     let owners = interfaces.iter().filter(|(_, name)| is_owner(name));
-    let (index, _) = owners.max_by_key(|(_, name)| name.len())?;
-    Some(*index)
+    match owners.max_by_key(|(_, name)| name.len()) {
+        Some((index, _)) => Some(*index),
+        None => owner_of_record(record.split_once('.')?.1, interfaces),
+    }
 }
 
 fn servers_of(contents: Vec<u8>) -> Vec<IpAddr> {
@@ -260,7 +272,10 @@ mod tests {
             ("eth0.50.dhcp", Some(2)),
             ("wlan0.ra", Some(4)),
             ("wlan01", None),
+            ("tun.wlan0", Some(4)),
+            ("lo.eth0.5", Some(3)),
             ("wg0-mullvad.mullvad", None),
+            ("krtek-mullvad.krtek", None),
             ("NetworkManager", None),
         ] {
             assert_eq!(owner_of_record(record, &interfaces), owner, "{record}");

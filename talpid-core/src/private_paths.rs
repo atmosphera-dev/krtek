@@ -105,7 +105,7 @@ mod test {
 
     fn tunnel() -> TunnelMetadata {
         TunnelMetadata {
-            interface: "wg0-mullvad".to_owned(),
+            interface: "krtek-mullvad".to_owned(),
             dummy_dns: None,
             ips: vec![[10, 64, 0, 2].into()],
             ipv4_gateway: GATEWAY,

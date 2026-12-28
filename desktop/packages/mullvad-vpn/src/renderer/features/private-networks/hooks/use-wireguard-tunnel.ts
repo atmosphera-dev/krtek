@@ -3,24 +3,31 @@ import { useCallback, useState } from 'react';
 import { DeleteTunnelError } from '../../../../shared/private-networks/types';
 import { useAppContext } from '../../../context';
 import { useSelector } from '../../../redux/store';
-import { TunnelChange, tunnelOf } from '../utils/policy';
+import { canSwitchTunnel, TunnelChange, tunnelOf } from '../utils/policy';
 import { prepareTunnelSwitch } from '../utils/prepared-change';
 import {
+  blockedRangesText,
   conditionsRow,
   deleteTunnelErrorText,
   problemText,
   splitDnsRowText,
+  tunnelScopeText,
   wireGuardStatusText,
 } from '../utils/texts';
 import { useLocalNetworkAccess } from './use-local-network-access';
 import { useNow } from './use-now';
+import { useObservesNetworks } from './use-observes-networks';
 import { usePolicyChange } from './use-policy-change';
+import { useRangesUnprotected } from './use-ranges-unprotected';
 
 /** The WireGuard rows of the main window and of Settings, and the WireGuard page. */
 export function useWireGuardTunnel() {
   const { privateNetworks } = useAppContext();
   const { condition, conditionText, policy } = useLocalNetworkAccess();
   const status = useSelector((state) => state.privateNetworks.wireGuardStatus);
+  const splitDnsState = useSelector((state) => state.privateNetworks.localNetworkStatus?.splitDns);
+  const observesNetworks = useObservesNetworks();
+  const isUnprotected = useRangesUnprotected();
   const support = useSelector((state) => state.privateNetworks.support);
   const { saving, problem, save, clearProblem } = usePolicyChange();
   const [deleting, setDeleting] = useState(false);
@@ -29,6 +36,7 @@ export function useWireGuardTunnel() {
 
   const tunnel = policy && tunnelOf(policy);
   const busy = saving || deleting;
+  const canChange = condition === 'ready' && tunnel !== undefined && !busy;
 
   const change = useCallback(
     async (tunnelChange: TunnelChange) => {
@@ -70,10 +78,16 @@ export function useWireGuardTunnel() {
     /** Missing means that a tunnel can be added, once `condition` is no longer `loading`. */
     tunnel,
     status,
-    statusText: tunnel && wireGuardStatusText(tunnel, status, now),
+    statusText: tunnel && wireGuardStatusText(tunnel, status, now, observesNetworks, isUnprotected),
+    isUnprotected,
+    scopeText: tunnelScopeText(isUnprotected),
+    /** Some of the ranges are only blocked, whatever the tunnel does. */
+    blockedRangesText: tunnel && blockedRangesText(tunnel.routedPrefixes, tunnel.peerAllowedIps),
     conditionsRow: tunnel && conditionsRow(tunnel, status),
-    splitDnsText: splitDnsRowText(condition, policy?.splitDns.enabled ?? false),
-    canChange: condition === 'ready' && tunnel !== undefined && !busy,
+    splitDnsText: splitDnsRowText(condition, policy?.splitDns.enabled ?? false, splitDnsState),
+    canChange,
+    /** Whether `setEnabled` can do something. */
+    canSwitch: canChange && canSwitchTunnel(tunnel, status?.state),
     busy,
     errorText: deleteError ? deleteTunnelErrorText(deleteError) : problem && problemText(problem),
     /** `unsupported` is normal for now: dim the button and show `unsupportedText`. */

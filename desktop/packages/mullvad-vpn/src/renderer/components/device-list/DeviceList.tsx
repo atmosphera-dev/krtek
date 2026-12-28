@@ -22,7 +22,7 @@ const StyledAnimatedListItem = styled(StyledAnimatedListItemRoot)`
   }
   // If preceded by another item, remove the top border radius
   ${StyledAnimatedListItemRoot} + & {
-    margin-top: 1px;
+    margin-top: -1px;
     ${StyledListItemItem} {
       border-top-left-radius: 0;
       border-top-right-radius: 0;

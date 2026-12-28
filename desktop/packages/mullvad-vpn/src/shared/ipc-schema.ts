@@ -10,6 +10,7 @@ import {
   AccountNumber,
   CustomListError,
   CustomProxy,
+  DeleteAccountResult,
   DeviceEvent,
   DeviceState,
   DisconnectSource,
@@ -85,7 +86,7 @@ export interface IAppStateSnapshot {
   settings: ISettings;
   isPerformingPostUpgrade: boolean;
   daemonAllowed?: boolean;
-  mullvadRunning?: boolean;
+  serviceTurnedOff?: boolean;
   deviceState?: DeviceState;
   relayList?: IRelayListWithEndpointData;
   currentVersion: ICurrentAppVersionInfo;
@@ -164,7 +165,7 @@ export const ipcSchema = {
   daemon: {
     isPerformingPostUpgrade: notifyRenderer<boolean>(),
     daemonAllowed: notifyRenderer<boolean>(),
-    mullvadRunning: notifyRenderer<boolean>(),
+    serviceTurnedOff: notifyRenderer<boolean>(),
     connected: notifyRenderer<void>(),
     disconnected: notifyRenderer<void>(),
     prepareRestart: send<boolean>(),
@@ -252,6 +253,7 @@ export const ipcSchema = {
     create: invoke<void, string>(),
     login: invoke<AccountNumber, AccountDataError | undefined>(),
     logout: invoke<LogoutSource, void>(),
+    delete: invoke<AccountNumber, DeleteAccountResult>(),
     getWwwAuthToken: invoke<void, string>(),
     submitVoucher: invoke<string, VoucherResponse>(),
     updateData: send<void>(),

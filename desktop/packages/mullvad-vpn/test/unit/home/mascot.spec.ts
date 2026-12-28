@@ -27,6 +27,7 @@ const statuses: ConnectionStatus[] = [
   'waiting-for-mullvad',
   'waiting-for-network',
   'paused',
+  'unprotected',
 ];
 
 const settled = (name: MascotName) => ({ established: name, destination: name });
@@ -47,6 +48,7 @@ describe('Mascot', () => {
       'waiting-for-mullvad': [off, off],
       'waiting-for-network': [off, off],
       paused: [off, off],
+      unprotected: [off, off],
       connecting: [off, connected],
       connected: [connected, connected],
       blocked: [frozen, frozen],
@@ -64,6 +66,7 @@ describe('Mascot', () => {
       'waiting-for-mullvad': [2, 2],
       'waiting-for-network': [0, 0],
       paused: [0, 0],
+      unprotected: [0, 0],
     };
 
     for (const mullvad of statuses) {

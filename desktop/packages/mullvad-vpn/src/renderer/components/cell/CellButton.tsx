@@ -14,10 +14,10 @@ interface IStyledCellButtonProps extends React.HTMLAttributes<HTMLButtonElement>
 const StyledCellButton = styled(Row)<IStyledCellButtonProps>((props) => {
   const backgroundColor = props.$selected
     ? colors.green
-    : props.$containedInSection
-      ? colors.blue40
-      : colors.blue;
-  const backgroundColorHover = props.$selected ? colors.green : colors.blue80;
+    : `var(--cell-background, ${props.$containedInSection ? colors.blue40 : colors.blue})`;
+  const backgroundColorHover = props.$selected
+    ? colors.green
+    : `var(--cell-hover, ${colors.blue80})`;
 
   return {
     paddingRight: spacings.medium,

@@ -50,6 +50,8 @@ export class FakePrivateNetworks {
         forwarding: this.policy.enabled ? 'active' : 'off',
         connectedWifi: { type: 'known', wifiName },
         rules: this.policy.rules.map((rule) => ({ id: rule.id, state: this.ruleState(rule) })),
+        splitDns: this.policy.splitDns.enabled ? 'active' : 'off',
+        localGuard: this.policy.enabled ? 'system' : 'closed',
       },
       support: {
         importTunnel: 'supported',
@@ -165,6 +167,7 @@ export class FakePrivateNetworks {
       endpointPort: 51820,
       dnsServers: ['10.8.0.1'],
       dnsSearch: [],
+      amneziaWg: source.type === 'text' && /^\s*Jc\s*=/m.test(source.text),
       ignored: [],
     };
     this.draft = { preview, snapshot: this.policy.snapshot };

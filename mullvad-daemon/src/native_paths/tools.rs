@@ -15,8 +15,8 @@ use crate::{
 use hickory_proto::rr::Name;
 use krtek_dns::{attempts::retryable, transport::ExchangeError};
 use krtek_native_paths::{
-    Asker, InterfaceIndex, Networks, Path, Transport, Upstream, Way, ask, interface_for,
-    names::TUNNEL_INTERFACE,
+    Asker, InterfaceIndex, Networks, Path, ServersOfLink, Transport, Upstream, Way, ask,
+    first_positive, interface_for, is_positive, names::TUNNEL_INTERFACE,
 };
 use krtek_private_paths::{
     Applied,
@@ -246,9 +246,14 @@ pub struct DnsCheck {
 impl DnsCheck {
     pub async fn run(self) -> DnsCheckResponse {
         let (a, aaaa) = tokio::join!(self.query(false), self.query(true));
-        DnsCheckResponse {
-            answers: vec![a, aaaa],
-        }
+        // One of them may have been answered before the change.
+        let answers = match are_same_ways(&self.ways, &self.shared.ways()) {
+            true => vec![a, aaaa],
+            false => [false, true]
+                .map(|ipv6| unanswered(ipv6, Outcome::Unavailable))
+                .into(),
+        };
+        DnsCheckResponse { answers }
     }
 
     async fn query(&self, ipv6: bool) -> DnsCheckAnswer {
@@ -270,13 +275,20 @@ impl DnsCheck {
             let ways = self.shared.ways();
             ways.asks.listed.matching_suffix(&self.domain) == self.suffix
                 && self.upstreams(&ways) == upstreams
-                && are_same_connections(&self.ways.networks, &ways.networks)
+                && are_same_ways(&self.ways, &ways)
         };
         let exchange = |upstream| {
             let question = dns_question(self.domain.clone(), ipv6);
             bounded_dns_exchange(PROBE_TIMEOUT, is_current, ask(asker, upstream, question))
         };
-        let last = ask_in_order(&upstreams, exchange).await;
+        // As the forwarder does it.
+        let links = upstreams.iter();
+        let links = links.map(|servers| ask_in_order(servers, &exchange));
+        let last = first_positive(links, |last| {
+            let last = last.as_ref();
+            last.is_some_and(|(_, _, result)| is_positive(result))
+        });
+        let last = last.await.flatten();
         let Some((upstream, elapsed, result)) = last.filter(|_| is_current()) else {
             return unanswered(ipv6, Outcome::Unavailable);
         };
@@ -285,14 +297,15 @@ impl DnsCheck {
     }
 
     /// The servers for the name, as `ways` are.
-    fn upstreams(&self, ways: &Ways) -> Vec<Upstream> {
+    fn upstreams(&self, ways: &Ways) -> Vec<ServersOfLink> {
         match self.lane {
             // Without the forwarder, apps get no answer either.
             QuestionLane::Split if ways.is_redirecting => {
-                ways.asks.listed_server.iter().cloned().collect()
+                let listed = ways.asks.listed_server.iter().cloned();
+                listed.map(|server| vec![server]).collect()
             }
             QuestionLane::Split | QuestionLane::Blocked(_) => vec![],
-            QuestionLane::Mullvad | QuestionLane::Direct => ways.asks.other_servers.clone(),
+            QuestionLane::Mullvad | QuestionLane::Direct => ways.asks.servers_for(&self.domain),
         }
     }
 
@@ -320,6 +333,13 @@ impl DnsCheck {
         add_network(&mut route, &self.ways, carrier);
         route
     }
+}
+
+/// Also another connection of Mullvad can have the same DNS servers and the same interface. The
+/// answer would be shown with the relay of the first.
+fn are_same_ways(before: &Ways, now: &Ways) -> bool {
+    before.connection_number() == now.connection_number()
+        && are_same_connections(&before.networks, &now.networks)
 }
 
 /// Another network can have the same DNS server on the same interface.
@@ -415,6 +435,19 @@ mod tests {
             asks: Default::default(),
             is_redirecting: false,
         }
+    }
+
+    #[test]
+    fn a_dns_check_ends_when_mullvad_connects_again() {
+        let before = ways(Path::WireGuard, true);
+        let mut now = ways(Path::WireGuard, true);
+        assert!(are_same_ways(&before, &now));
+        now.connection.as_mut().unwrap().generation += 1;
+        assert!(!are_same_ways(&before, &now));
+        assert!(!are_same_ways(&before, &ways(Path::WireGuard, false)));
+        let mut moved = ways(Path::WireGuard, true);
+        moved.networks.selected = None;
+        assert!(!are_same_ways(&before, &moved));
     }
 
     fn lane(

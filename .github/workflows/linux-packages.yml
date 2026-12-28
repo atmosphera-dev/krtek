@@ -1,0 +1,133 @@
+---
+name: Linux packages - Build, install and remove
+on:
+  pull_request:
+    paths:
+      - .github/workflows/linux-packages.yml
+      - build.sh
+      - building/linux-container-image.txt
+      - ci/linux-packages/**
+      - desktop/packages/mullvad-vpn/tasks/**
+      - dist-assets/linux/**
+      - krtek-native-paths/src/linux/**
+      - mullvad-daemon/src/early_boot_firewall.rs
+      - mullvad-daemon/src/main.rs
+      - mullvad-setup/**
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions: {}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Read the build container's image
+        id: image
+        run: echo "image=$(cat ./building/linux-container-image.txt)" >> "$GITHUB_OUTPUT"
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+
+  build:
+    name: Build deb and rpm
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    container:
+      image: ${{ needs.prepare.outputs.image }}
+    steps:
+      # Fix for HOME path overridden by GH runners when building in containers, see:
+      # https://github.com/actions/runner/issues/863
+      - name: Fix HOME path
+        run: echo "HOME=/root" >> $GITHUB_ENV
+
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Checkout submodules
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init --depth=1 dist-assets/binaries
+
+      - name: Build
+        run: ./build.sh --optimize
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: linux-packages
+          path: |
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+          retention-days: 7
+
+  build-arch:
+    name: Build Arch package
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Download the packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          name: linux-packages
+          path: dist
+
+      # makepkg refuses to run as root.
+      - name: Build
+        run: |
+          chmod 777 dist
+          docker run --rm --volume "$PWD:/krtek" docker.io/library/archlinux:base-devel bash -c '
+            useradd --create-home builder
+            su builder -c "/krtek/dist-assets/linux/arch/build.sh /krtek/dist/*_amd64.deb /krtek/dist"'
+
+      - name: Upload the package
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: arch-package
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    name: Install and remove
+    needs: build-arch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distribution: debian
+            package: '*_amd64.deb'
+          - distribution: fedora
+            package: '*_x86_64.rpm'
+          - distribution: arch
+            package: '*.pkg.tar.zst'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Download the packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Install, use, update and remove
+        env:
+          DISTRIBUTION: ${{ matrix.distribution }}
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          # shellcheck disable=SC2086 # The pattern names one file.
+          sudo ci/linux-packages/run.sh "$DISTRIBUTION" dist/$PACKAGE

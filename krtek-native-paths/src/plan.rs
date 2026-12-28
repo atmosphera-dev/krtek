@@ -42,7 +42,7 @@ pub enum AppGroup {
 /// the server itself, over a connection from before, is refused.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct DnsRedirect {
-    /// The servers that Mullvad and every network hand out.
+    /// The servers that Mullvad, every network and other VPNs hand out.
     pub advertised: Vec<IpAddr>,
     /// Those of them that the forwarder asks over the plain network. It may do so also when
     /// they are in a private range.
@@ -50,11 +50,11 @@ pub struct DnsRedirect {
     /// The one that the forwarder asks for listed names, only inside the tunnel of the plan. For
     /// everybody else its address is like any other, private only if it is in a private range.
     pub tunnel_server: Option<IpAddr>,
-    /// Every network. Containers and virtual machines may use the forwarder, but nobody who comes
-    /// from there.
+    /// Every network and VPN. Containers and virtual machines may use the forwarder, but nobody who
+    /// comes from there.
     pub networks: Vec<InterfaceIndex>,
-    /// Only for a system that asks other servers than Krtek's. Then a question may be for a server
-    /// that nobody knows of yet, and those that leave any other way go to the forwarder, too.
+    /// A question may be for a server that nobody knows of yet. Those that leave any other way go to
+    /// the forwarder, too.
     pub only_over: Option<Vec<Outlet>>,
 }
 
@@ -380,7 +380,7 @@ mod tests {
             Some(tunnel(direct)),
         );
         right.mullvad = MullvadState::Connected {
-            interface: "wg0-mullvad".to_owned(),
+            interface: "krtek-mullvad".to_owned(),
         };
         assert_eq!(right.clone().checked(), (right.clone(), Ok(())));
 
@@ -544,7 +544,7 @@ mod tests {
         for name in ["", "a-name-of-16-chr", "a/b", "a b", "..", "a\0b"] {
             assert!(!is_interface_name(name), "{name:?}");
         }
-        for name in ["krtek-wg", "wg0-mullvad", "a-name-of-15-ch"] {
+        for name in ["krtek-wg", "krtek-mullvad", "a-name-of-15-ch"] {
             assert!(is_interface_name(name), "{name:?}");
         }
     }

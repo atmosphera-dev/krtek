@@ -21,19 +21,6 @@ export class VpnSettingsRouteObjectModel extends NavigationObjectModel {
     await this.utils.expectRoute(RoutePath.antiCensorship);
   }
 
-  getAutoConnectSwitch() {
-    return this.selectors.autoConnectSwitch();
-  }
-
-  async setAutoConnectSwitch(enable: boolean) {
-    const autoConnectSwitch = this.getAutoConnectSwitch();
-    const checked = await autoConnectSwitch.isChecked();
-
-    if ((enable && !checked) || (!enable && checked)) {
-      await autoConnectSwitch.click();
-    }
-  }
-
   getLaunchAppOnStartupSwitch() {
     return this.selectors.launchAppOnStartupSwitch();
   }
@@ -43,19 +30,6 @@ export class VpnSettingsRouteObjectModel extends NavigationObjectModel {
     const checked = await launchAppOnStartupSwitch.isChecked();
     if ((enable && !checked) || (!enable && checked)) {
       await launchAppOnStartupSwitch.click();
-    }
-  }
-
-  getLanSwitch() {
-    return this.selectors.lanSwitch();
-  }
-
-  async setLanSwitch(enabled: boolean) {
-    const lanSwitch = this.getLanSwitch();
-    const checked = await lanSwitch.isChecked();
-
-    if ((enabled && !checked) || (!enabled && checked)) {
-      await lanSwitch.click();
     }
   }
 }

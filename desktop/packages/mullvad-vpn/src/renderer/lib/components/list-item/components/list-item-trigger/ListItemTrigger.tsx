@@ -23,14 +23,14 @@ export const StyledListItemTrigger = styled.button<{ disabled?: boolean }>`
       return css`
         &:hover {
           ${StyledListItemItem} {
-            background-color: ${colors.whiteOnBlue10};
+            background-color: var(--hover-color);
           }
           ${StyledListItemTrailingAction} {
-            background-color: ${colors.whiteOnBlue10};
+            background-color: var(--hover-color);
           }
           ~ ${StyledListItemTrailingActions} {
             & > ${StyledListItemTrailingAction}:not(:last-child) {
-              background-color: ${colors.whiteOnBlue10};
+              background-color: var(--hover-color);
             }
           }
         }

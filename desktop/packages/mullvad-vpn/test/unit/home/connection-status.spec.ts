@@ -105,6 +105,22 @@ describe('Connection status', () => {
     expect(getTrafficNote('disconnected', paused, false)).toBeUndefined();
   });
 
+  it('should never call unprotected ranges connected, connecting or disconnected', () => {
+    for (const carrier of ['connected', 'connecting', 'inactive', undefined] as const) {
+      const status = getWireGuardStatus(true, carrier, true);
+      expect(status).toBe('unprotected');
+      expect(getHeadline('disconnected', status, true)).toBe('unprotected');
+      expect(getConnectionNames('disconnected', status)).toBeUndefined();
+      expect(getTrafficNote('disconnected', status, false)).toBeUndefined();
+      expect(getMascot('disconnected', status).destination).toBe('disconnected');
+      const off = getWireGuardStatus(false, carrier, true);
+      expect(off).toBe('disconnected');
+      expect(getHeadline('disconnected', off, true)).toBe('unprotected');
+    }
+    expect(getHeadline('connecting', 'disconnected', true)).toBe('connecting');
+    expect(getHeadline('connected', 'disconnected', true)).toBe('connected');
+  });
+
   it('should explain other traffic only for WireGuard alone and a known lockdown setting', () => {
     expect(getTrafficNote('disconnected', 'connected', false)).toBe('direct');
     expect(getTrafficNote('disconnected', 'connected', true)).toBe('lockdown');
@@ -126,6 +142,7 @@ describe('Connection status', () => {
       'waiting-for-mullvad': 'negative',
       'waiting-for-network': 'muted',
       paused: 'paused',
+      unprotected: 'negative',
     };
 
     for (const [status, tone] of Object.entries(tones)) {

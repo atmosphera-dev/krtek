@@ -3538,6 +3538,7 @@ dependencies = [
  "nix 0.31.3",
  "serde",
  "serde_json",
+ "talpid-cgroup",
  "talpid-types",
  "thiserror 2.0.19",
  "tokio",

@@ -21,6 +21,7 @@ const REFUSED: u32 = 5;
 /// Nothing is sent to an address that is blocked. The way is looked up before and after each
 /// packet, so that a reply is only shown for the way it really took.
 pub async fn ping(host: String, count: u32) -> Result<()> {
+    #[cfg(target_os = "linux")]
     if is_excluded(&std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default()) {
         bail!("This shows the way of apps that are not excluded. Run it without krtek-exclude.");
     }
@@ -72,9 +73,10 @@ pub async fn dns_check(domain: String) -> Result<()> {
 
 /// Whether this program was started as an excluded app, from the control groups that it is in. Its
 /// packets take another way then than the one that is looked up.
+#[cfg(target_os = "linux")]
 fn is_excluded(groups: &str) -> bool {
     let mut parts = groups.lines().flat_map(|group| group.split('/'));
-    parts.any(|part| part == "mullvad-exclusions")
+    parts.any(|part| part == talpid_cgroup::SPLIT_TUNNEL_CGROUP_NAME)
 }
 
 fn first_address(response: &DnsCheckResponse) -> Option<IpAddr> {
@@ -280,15 +282,20 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn an_excluded_program_is_known_by_its_control_groups() {
         for excluded in [
-            "1:net_cls:/mullvad-exclusions\n0::/user.slice\n",
-            "0::/mullvad-exclusions\n",
+            "1:net_cls:/krtek-exclusions\n0::/user.slice\n",
+            "0::/krtek-exclusions\n",
         ] {
             assert!(is_excluded(excluded), "{excluded}");
         }
-        for other in ["", "1:net_cls:/\n0::/user.slice/mullvad-exclusions-2\n"] {
+        // The second one is an app that is excluded from the Mullvad VPN app.
+        for other in [
+            "",
+            "1:net_cls:/mullvad-exclusions\n0::/krtek-exclusions-2\n",
+        ] {
             assert!(!is_excluded(other), "{other}");
         }
     }

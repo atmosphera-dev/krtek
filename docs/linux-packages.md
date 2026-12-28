@@ -1,0 +1,38 @@
+# Linux packages
+
+`build.sh` makes the packages for Debian and Fedora. The one for Arch is made from the Debian
+package:
+
+    dist-assets/linux/arch/build.sh dist/Krtek-<version>_amd64.deb dist
+
+## What installing does
+
+| | |
+|---|---|
+| Debian, Fedora | Krtek's services are enabled and started |
+| Arch | They stay off, as usual there. The package and the app show the command that turns them on |
+
+    sudo systemctl enable --now krtek-daemon
+
+It also enables `krtek-early-boot-blocking.service`.
+
+It makes no difference whether another VPN is installed, also not Mullvad's own app. Until something is
+set up in Krtek, its running service changes nothing for others: no firewall rule, route, DNS server or
+other service.
+
+An update restarts the daemon if it was running, and otherwise leaves the services as they are. Private
+ranges stay blocked meanwhile, also when the daemon doesn't answer.
+
+Removing the package takes back Krtek's own firewall rules, routes and DNS settings, and removes the
+device from the Mullvad account, but only if the daemon has ever run. Settings and keys stay, except on
+Fedora and with `apt purge`.
+
+## Tests
+
+`ci/linux-packages/run.sh` checks all this with a real package in a container with systemd: alone with a
+WireGuard server, beside another VPN with the default route, beside the real Mullvad VPN with Lockdown
+mode, with updates, reboots and removal.
+The workflow `linux-packages.yml` builds the packages and runs it for Debian, Fedora and Arch. It needs
+root for the container, so run it by hand only on a machine for tests:
+
+    sudo ci/linux-packages/run.sh arch dist/krtek-bin-<version>-1-x86_64.pkg.tar.zst

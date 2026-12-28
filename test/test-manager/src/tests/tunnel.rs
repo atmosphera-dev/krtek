@@ -604,7 +604,7 @@ pub async fn test_establish_tunnel_without_api(
     // 2
     rpc.stop_mullvad_daemon().await?;
     // 3
-    let borked_env = [("MULLVAD_API_ADDR", "1.3.3.7:421")];
+    let borked_env = [("KRTEK_API_ADDR", "1.3.3.7:421")];
     // 4
     log::debug!("Restarting the daemon with the following overrides: {borked_env:?}");
     let mut mullvad_client =

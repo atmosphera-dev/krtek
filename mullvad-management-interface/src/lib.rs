@@ -30,7 +30,7 @@ pub use types::{RelaySelectorService, RelaySelectorServiceClient, RelaySelectorS
 use std::sync::LazyLock;
 #[cfg(unix)]
 static MULLVAD_MANAGEMENT_SOCKET_GROUP: LazyLock<Option<String>> =
-    LazyLock::new(|| env::var("MULLVAD_MANAGEMENT_SOCKET_GROUP").ok());
+    LazyLock::new(|| env::var("KRTEK_MANAGEMENT_SOCKET_GROUP").ok());
 
 pub const API_ACCESS_METHOD_EXISTS_DETAILS: &[u8] = b"api_access_method_exists";
 pub const CUSTOM_LIST_LIST_NOT_FOUND_DETAILS: &[u8] = b"custom_list_list_not_found";

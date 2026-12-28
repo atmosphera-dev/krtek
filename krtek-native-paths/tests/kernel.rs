@@ -13,9 +13,15 @@ use krtek_native_paths::{
     names::{DNS_TUNNEL_MARK, NESTED_CARRIER_MARK},
     watch_networks,
 };
+use socket2::{Domain, Protocol, Socket, Type};
 use std::{
+    io::Read,
+    net::{IpAddr, SocketAddr},
     process::Command,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 use talpid_core::{
@@ -50,7 +56,7 @@ fn system() -> String {
 fn mullvad_connects() {
     for family in ["-4", "-6"] {
         sh(&format!(
-            "ip {family} rule add not fwmark 0x6d6f6c65 table 0x6d6f6c65"
+            "ip {family} rule add not fwmark 0x3068/0xfffffffc table 0x306b"
         ));
         sh(&format!(
             "ip {family} rule add table main suppress_prefixlength 0"
@@ -214,11 +220,9 @@ fn applied(revision: u64, tunnel_ready: bool) -> Status {
 fn own_rules_are_first(family: &str) -> bool {
     let rules = sh(&format!("ip {family} rule"));
     let own = [
-        "fwmark 0x6b76 lookup main",
-        "fwmark 0x6b73 lookup 1836018789",
-        "fwmark 0x6b75 lookup main",
+        "fwmark 0x6b73 lookup 12395",
         "fwmark 0x6b78 lookup 27512",
-        "from all lookup 27506",
+        "not from all fwmark 0x3068/0xfffffffc lookup 27506",
     ];
     let place = |rule: &str| {
         let mut places = rules
@@ -228,7 +232,7 @@ fn own_rules_are_first(family: &str) -> bool {
         let first = places.next().map(|(place, _)| place);
         first.filter(|_| places.next().is_none())
     };
-    own.map(place) == [1, 2, 3, 4, 5].map(Some)
+    own.map(place) == [1, 2, 3].map(Some)
 }
 
 #[test]
@@ -322,7 +326,8 @@ fn rules_come_before_mullvads_again() {
         for family in ["-4", "-6"] {
             let rules = sh(&format!("ip {family} rule"));
             let without_default = rules.find("suppress_prefixlength 0").unwrap();
-            assert!(without_default < rules.find("not from all fwmark 0x6d6f6c65").unwrap());
+            let mullvads = "not from all fwmark 0x3068/0xfffffffc lookup 12395";
+            assert!(without_default < rules.find(mullvads).unwrap());
         }
     });
 }
@@ -393,7 +398,7 @@ fn rules_stay_where_they_are_however_often_they_are_put_back() {
         paths.apply(plan(1)).await.unwrap();
         let right = sh("ip -4 rule; ip -6 rule");
         for _ in 0..5 {
-            sh("ip -4 rule del fwmark 0x6b76; ip -6 rule del table 0x6b72");
+            sh("ip -4 rule del fwmark 0x6b73; ip -6 rule del table 0x6b72");
             wait_for("the rules", || sh("ip -4 rule; ip -6 rule") == right).await;
         }
         // Another program at a place of its own.
@@ -402,8 +407,8 @@ fn rules_stay_where_they_are_however_often_they_are_put_back() {
         sh("ip -4 rule del priority 5210");
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(*paths.status().borrow(), applied(1, false));
-        // Five own rules, and the three of every system.
-        assert_eq!(sh("ip -4 rule").lines().count(), 8);
+        // Three own rules, and the three of every system.
+        assert_eq!(sh("ip -4 rule").lines().count(), 6);
     });
 }
 
@@ -687,7 +692,7 @@ fn a_rule_that_only_looks_like_ours_does_not_count() {
                 let mut into_table = rules.lines().filter(|rule| rule.contains("lookup 27506"));
                 into_table
                     .next()
-                    .is_some_and(|rule| rule.ends_with("from all lookup 27506"))
+                    .is_some_and(|rule| rule.contains("not from all fwmark 0x3068/0xfffffffc"))
             })
             .await;
             sh(&format!("ip -4 rule del {lookalike} table 0x6b72"));
@@ -992,6 +997,47 @@ fn routes_do_not_stop_a_socket_that_is_bound_to_an_interface() {
     });
 }
 
+/// The kernel's setting for packets that arrive can't be written. That stops no block, opens nothing,
+/// and is said.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_setting_that_can_not_be_written_is_reported_and_the_ranges_are_blocked() {
+    const SETTING: &str = "/proc/sys/net/ipv4/conf/all/src_valid_mark";
+    nix::sched::unshare(nix::sched::CloneFlags::CLONE_NEWNS).unwrap();
+    in_namespace(async || {
+        sh(&format!(
+            "mount --make-rprivate /; echo 0 > {SETTING}
+             mount --bind {SETTING} {SETTING}; mount -o remount,bind,ro {SETTING}"
+        ));
+        let (paths, opened) = native_paths();
+        create_tunnel();
+        assert!(matches!(paths.apply(plan(1)).await, Err(Error::Setting(_))));
+        let status = paths.status().borrow().clone();
+        assert!(
+            matches!(
+                &status,
+                Status::NotApplied { reason: Some(reason), ranges_held: true, .. }
+                    if reason.contains("network setting")
+            ),
+            "{status:?}"
+        );
+        assert!(sh(&format!("nft list {TABLE}")).contains("192.168.50.0/24"));
+        assert!(is_unreachable("192.168.50.20") && is_unreachable("fd50:0:50::20"));
+        assert!(own_rules_are_first("-4") && own_rules_are_first("-6"));
+        assert!(!permits_tunnel());
+        let closed = |openings: &Openings| *openings == Openings::default();
+        assert!(opened.lock().unwrap().iter().all(closed));
+
+        sh(&format!("umount {SETTING}"));
+        wait_for("another try", || {
+            *paths.status().borrow() == applied(1, true)
+        })
+        .await;
+        assert_eq!(sh(&format!("cat {SETTING}")), "1");
+        assert!(permits_tunnel());
+    });
+}
+
 /// The routes can't be set, and there is a tunnel from an earlier plan.
 #[test]
 #[ignore = "needs root in a disposable machine"]
@@ -1060,9 +1106,121 @@ fn a_plan_after_a_flush_opens_mullvads_firewall_again() {
 
 fn has_own_rules() -> bool {
     let rules = sh("ip -4 rule; ip -6 rule");
-    ["0x6b76", "0x6b73", "0x6b75", "0x6b78", "27506"]
+    ["0x6b73", "0x6b78", "27506"]
         .iter()
         .any(|own| rules.contains(own))
+}
+
+/// The WireGuard server is not reached through Mullvad unless the user wants that.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn what_goes_past_krtek_does_not_enter_its_tunnel_to_mullvad() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        sh("ip link add mullvad type dummy; ip link set mullvad up
+            ip addr add 10.64.0.2/32 dev mullvad
+            ip route add default dev mullvad table 0x306b");
+        mullvad_connects();
+        wait_for("the rules", || own_rules_are_first("-4")).await;
+        for (mark, link) in [
+            (0, "dev mullvad"),
+            (NESTED_CARRIER_MARK, "dev mullvad"),
+            (0x306a, "dev lan"),
+            (0x306b, "dev lan"),
+        ] {
+            let found = way(&format!("203.0.113.9 mark {mark}"));
+            assert!(found.contains(link), "{mark:x}: {found}");
+        }
+    });
+}
+
+/// What `wg-quick` does for a tunnel with the default route, each time it connects.
+fn another_vpn_connects() {
+    sh("ip link add vpn type dummy; ip link set vpn up; ip addr add 10.77.0.2/32 dev vpn
+        ip -6 addr add fd77::2/128 dev vpn nodad
+        ip -4 route add default dev vpn table 51820; ip -6 route add default dev vpn table 51820
+        nft add table inet counting
+        nft 'add chain inet counting out { type filter hook postrouting priority 300; }'
+        nft add rule inet counting out oifname vpn ip daddr { 192.168.50.0/24, 192.168.60.0/24 } counter
+        nft add rule inet counting out oifname vpn ip6 daddr fd50::/16 counter");
+    for family in ["-4", "-6"] {
+        sh(&format!(
+            "ip {family} rule add not fwmark 51820 table 51820
+            ip {family} rule add table main suppress_prefixlength 0"
+        ));
+    }
+}
+
+fn another_vpn_disconnects() {
+    for family in ["-4", "-6"] {
+        sh(&format!(
+            "ip {family} rule del table 51820
+            ip {family} rule del table main suppress_prefixlength 0"
+        ));
+    }
+    sh("ip link del vpn; nft delete table inet counting");
+}
+
+/// They look like Mullvad's. A crash of Krtek may have left its own, which are removed at the start.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn mullvads_code_does_not_remove_the_rules_of_another_vpn() {
+    in_namespace(async || {
+        another_vpn_connects();
+        let rules = || ["-4", "-6"].map(|family| sh(&format!("ip {family} rule")));
+        let before = rules();
+        let routes = with_mullvads_code().await.1;
+        assert_eq!(rules(), before, "at the start");
+        routes.create_routing_rules(true).await.unwrap();
+        assert_ne!(rules(), before);
+        routes.clear_routing_rules().await.unwrap();
+        assert_eq!(rules(), before, "at the end");
+    });
+}
+
+/// The other one puts its rules ahead of all others, too, and has the default route.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn another_vpn_gets_what_any_app_sends_and_nothing_for_a_private_range() {
+    in_namespace(async || {
+        let (paths, _) = native_paths();
+        create_tunnel();
+        paths.apply(plan(1)).await.unwrap();
+        // Without a mark, and with those of the tunnel's own packets and of excluded apps.
+        let ways =
+            |address: &str| [0, 0x306a, 0x306b].map(|mark| way(&format!("{address} mark {mark}")));
+        for _ in 0..20 {
+            another_vpn_connects();
+            // Some of them before Krtek has noticed.
+            sh("for i in $(seq 20); do
+                    for to in 192.168.50.9 192.168.60.9 fd50:0:50::9; do
+                        timeout 1 bash -c \"echo > /dev/udp/$to/7\"
+                    done
+                done 2> /dev/null; true");
+            wait_for("the rules", || {
+                own_rules_are_first("-4") && own_rules_are_first("-6")
+            })
+            .await;
+            for server in ["203.0.113.9", "2001:db8:f00::9"] {
+                for found in ways(server) {
+                    assert!(found.contains("dev vpn"), "{server}: {found}");
+                }
+            }
+            assert!(
+                way("192.168.50.9").contains(HOME),
+                "{}",
+                way("192.168.50.9")
+            );
+            assert!(is_unreachable("192.168.60.9"));
+            let counted = sh("nft list table inet counting");
+            assert_eq!(counted.matches("packets 0 ").count(), 2, "{counted}");
+            another_vpn_disconnects();
+        }
+        for found in ways("203.0.113.9") {
+            assert!(found.contains("dev lan"), "{found}");
+        }
+    });
 }
 
 /// Mullvad puts its rules ahead of all others each time it connects.
@@ -1077,7 +1235,8 @@ fn the_routing_hook_leaves_no_gap_when_mullvad_connects() {
         for pause in 0..30 {
             routes.create_routing_rules(true).await.unwrap();
             assert!(are_first(), "{}", system());
-            assert!(sh("ip rule").contains("not from all fwmark 0x6d6f6c65"));
+            let mullvads = "not from all fwmark 0x3068/0xfffffffc lookup 12395";
+            assert!(sh("ip rule").contains(mullvads));
             tokio::time::sleep(Duration::from_millis(35 + pause)).await;
         }
         let status = paths.status();
@@ -1195,7 +1354,7 @@ fn a_failed_routing_hook_blocks_and_does_not_stop_a_removal() {
 #[test]
 #[ignore = "needs root in a disposable machine"]
 fn the_own_table_blocks_while_mullvads_interface_is_missing() {
-    const MULLVAD: &str = "wg0-mullvad";
+    const MULLVAD: &str = "krtek-mullvad";
     in_namespace(async || {
         let (paths, _routes, mut firewall) = with_mullvads_code().await;
         sh(&format!("ip tuntap add {MULLVAD} mode tun"));
@@ -1227,7 +1386,7 @@ fn the_own_table_blocks_while_mullvads_interface_is_missing() {
         let is_open_in_mullvad =
             |rule: &str| sh("nft list table inet krtek").contains(&format!("{rule} accept"));
         // Everything may enter Mullvad's own tunnel, so that needs no opening for the carrier.
-        let (tunnel, carrier) = ("oifname \"krtek-wg\"", "meta mark 0x00006b76");
+        let (tunnel, carrier) = ("oifname \"krtek-wg\"", "meta mark 0x0000306a");
         assert!(is_open_in_mullvad(tunnel) && permits_tunnel());
 
         sh(&format!("ip link del {MULLVAD}"));
@@ -1264,7 +1423,7 @@ fn a_rejected_plan_blocks_and_does_not_stop_the_next_one() {
         let mut impossible = plan(1);
         impossible.tunnel.as_mut().unwrap().interface = "krtek\0wg".to_owned();
         impossible.mullvad = MullvadState::Connected {
-            interface: "wg0-mullvad".to_owned(),
+            interface: "krtek-mullvad".to_owned(),
         };
         assert!(matches!(paths.restrict(&impossible), Err(Error::Plan(_))));
         assert!(matches!(paths.apply(impossible).await, Err(Error::Plan(_))));
@@ -1744,7 +1903,7 @@ fn a_router_with_a_public_address_can_say_what_is_too_big_for_a_local_range() {
         router.sh("ip route add 10.9.0.0/16 dev far");
         router.sh("ip route replace 192.168.50.0/24 dev lan src 192.0.2.80");
         sh("ip link add mullvad type dummy; ip link set mullvad up
-            ip route add default dev mullvad table 0x6d6f6c65
+            ip route add default dev mullvad table 0x306b
             sysctl -qw net.ipv4.conf.all.rp_filter=1 net.ipv4.conf.lan.rp_filter=1");
         mullvad_connects();
         let (paths, _) = native_paths();
@@ -1763,4 +1922,469 @@ fn a_router_with_a_public_address_can_say_what_is_too_big_for_a_local_range() {
         assert_eq!(*paths.status().borrow(), best_effort(1));
         assert!(router.tells_the_size("10.9.0.7"), "{}", system());
     });
+}
+
+/// A range that is private here and that the network has too, with a device of a stranger in it.
+struct SameRange {
+    ranges: [&'static str; 2],
+    strangers: [&'static str; 2],
+}
+
+/// The network of a cafe that uses the same addresses as the one at home.
+const HOME_RANGE: SameRange = SameRange {
+    ranges: ["192.168.50.0/24", "fd50:0:50::/64"],
+    strangers: ["192.168.50.1", "fd50:0:50::1"],
+};
+
+/// Behind the router. The router says that the addresses are its own when it is asked for their
+/// hardware address, as any device of the network could.
+const PUBLIC_RANGE: SameRange = SameRange {
+    ranges: ["198.51.100.0/24", "2001:db8:50::/64"],
+    strangers: ["198.51.100.1", "2001:db8:50::1"],
+};
+
+/// How an app sends. The number is the port, and the one that a ping has.
+const ORDINARY: u16 = 7;
+const BOUND_TO_LAN: u16 = 8;
+
+const KINDS: [&str; 3] = ["udp", "tcp", "ping"];
+
+fn open_socket(address: SocketAddr, kind: &str) -> Socket {
+    let (kind, protocol) = match (kind, address.is_ipv4()) {
+        ("udp", _) => (Type::DGRAM, Protocol::UDP),
+        ("tcp", _) => (Type::STREAM, Protocol::TCP),
+        (_, true) => (Type::RAW, Protocol::ICMPV4),
+        (_, false) => (Type::RAW, Protocol::ICMPV6),
+    };
+    let socket = Socket::new(Domain::for_address(address), kind, Some(protocol)).unwrap();
+    if address.port() == BOUND_TO_LAN {
+        socket.bind_device(Some(b"lan")).unwrap();
+    }
+    socket
+}
+
+/// Sends one packet of this kind. It may be refused, which is what most of these tests want.
+fn send_as_app(socket: &Socket, address: SocketAddr, kind: &str) {
+    let _ = match kind {
+        "udp" => socket.send_to(b"test", &address.into()).map(drop),
+        "tcp" => socket
+            .set_nonblocking(true)
+            .and_then(|()| socket.connect(&address.into())),
+        _ => socket
+            .send_to(&ping_as(address), &without_port(address).into())
+            .map(drop),
+    };
+}
+
+/// A question for an answer, with the port as its number.
+fn ping_as(address: SocketAddr) -> [u8; 8] {
+    let question: u8 = if address.is_ipv4() { 8 } else { 128 };
+    let number = address.port();
+    // The kernel fills it in for IPv6.
+    let checksum = !(u16::from_be_bytes([question, 0]) + number);
+    let [sum, sum_low] = checksum.to_be_bytes();
+    let [high, low] = number.to_be_bytes();
+    [question, 0, sum, sum_low, high, low, 0, 0]
+}
+
+/// The port of a raw socket's address would be a protocol.
+fn without_port(address: SocketAddr) -> SocketAddr {
+    SocketAddr::new(address.ip(), 0)
+}
+
+/// Whether the stranger answers what an app sends to it.
+fn is_answered(address: SocketAddr, kind: &str) -> bool {
+    let mut socket = open_socket(address, kind);
+    let limit = Duration::from_secs(2);
+    socket.set_read_timeout(Some(limit)).unwrap();
+    if kind == "tcp" {
+        return socket.connect_timeout(&address.into(), limit).is_ok();
+    }
+    send_as_app(&socket, address, kind);
+    let mut packet = [0; 64];
+    while let Ok(length) = socket.read(&mut packet) {
+        // A raw socket gets everything of its protocol.
+        if kind == "udp" || is_answer_to_ping(&packet[..length], address) {
+            return true;
+        }
+    }
+    false
+}
+
+/// IPv4 gives the header along.
+fn is_answer_to_ping(packet: &[u8], address: SocketAddr) -> bool {
+    let (header, answer) = if address.is_ipv4() { (20, 0) } else { (0, 129) };
+    let message = packet.get(header..).unwrap_or_default();
+    message.first() == Some(&answer) && message.get(4..6) == Some(&address.port().to_be_bytes())
+}
+
+/// Runs `work` again and again on a thread of its own, until this is dropped.
+struct AllTheTime(Arc<AtomicBool>, Option<std::thread::JoinHandle<()>>);
+
+impl AllTheTime {
+    fn new(mut work: impl FnMut() + Send + 'static) -> Self {
+        let is_over = Arc::new(AtomicBool::new(false));
+        let ends = is_over.clone();
+        let thread = std::thread::spawn(move || {
+            while !ends.load(Ordering::Relaxed) {
+                work();
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        });
+        AllTheTime(is_over, Some(thread))
+    }
+}
+
+impl Drop for AllTheTime {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+        let ended = self.1.take().unwrap().join();
+        // Nothing arrives from an app that has stopped, which would prove nothing.
+        assert!(ended.is_ok() || std::thread::panicking(), "it ended early");
+    }
+}
+
+/// The router with the stranger's devices, which answer, and an app that sends to them all the time.
+struct SameRangeNetwork {
+    /// Ends before the router does.
+    _app: AllTheTime,
+    _answers: AllTheTime,
+    router: Router,
+    range: SameRange,
+}
+
+/// What has arrived at the strangers, for each address: first anything at all, then each kind from
+/// ordinary programs, then each from those that are bound to the interface.
+type Arrived = [[u64; 7]; 2];
+
+impl SameRangeNetwork {
+    fn new(range: SameRange) -> Self {
+        let router = Router::new();
+        sh("ip -6 addr add fd50:0:50::100/64 dev lan nodad
+            ip -6 route add default via fd50:0:50::1 dev lan");
+        router.sh("ip -6 addr add fd50:0:50::1/64 dev lan nodad");
+        for stranger in PUBLIC_RANGE.strangers {
+            router.sh(&format!("ip addr add {stranger} dev lo"));
+        }
+        router.count_for(&range);
+        let answers = router.answer_as(range.strangers);
+        // The control: each packet that must not arrive later is answered now.
+        for address in addresses_of(range.strangers) {
+            for kind in KINDS {
+                assert!(is_answered(address, kind), "{kind} to {address}");
+            }
+        }
+        sh("nft add table inet counting
+            nft 'add chain inet counting out { type filter hook postrouting priority 300; }'");
+        for (family, range) in ["ip", "ip6"].into_iter().zip(range.ranges) {
+            sh(&format!(
+                "nft add rule inet counting out oifname {HOME} {family} daddr {range} counter"
+            ));
+        }
+        let network = SameRangeNetwork {
+            _app: send_all_the_time(range.strangers),
+            _answers: answers,
+            router,
+            range,
+        };
+        let all = network.arrives_within(Duration::from_millis(300));
+        assert!(all.iter().flatten().all(|count| *count > 0), "{all:?}");
+        network
+    }
+
+    fn arrived(&self) -> Arrived {
+        let mut counts = counts_of(&self.router.sh("nft list chain netdev same in")).into_iter();
+        std::array::from_fn(|_| std::array::from_fn(|_| counts.next().unwrap()))
+    }
+
+    /// Blocks the thread, so nothing in this process can put anything back meanwhile.
+    fn arrives_within(&self, time: Duration) -> Arrived {
+        let before = self.arrived();
+        std::thread::sleep(time);
+        arrived_since(before, self.arrived())
+    }
+
+    /// The internet, also when the kernel checks strictly or loosely where a packet comes from.
+    fn other_addresses_work(&self) {
+        for check in [1, 2] {
+            sh(&format!("sysctl -qw net.ipv4.conf.lan.rp_filter={check}"));
+            assert!(self.router.answers(), "rp_filter {check}\n{}", system());
+        }
+    }
+
+    /// Switches WireGuard on and off, and takes its interface away and brings it back. `look` is
+    /// called after each change with the plan's number and whether there is an interface for it.
+    async fn use_wireguard(
+        &self,
+        paths: &NativePaths,
+        first_revision: u64,
+        look: impl AsyncFn(u64, bool),
+    ) {
+        for revision in [first_revision, first_revision + 2] {
+            // Where this fails, the test looks at what comes of it.
+            let _ = paths.apply(self.plan(revision).blocked()).await;
+            look(revision, false).await;
+            let on = revision + 1;
+            let _ = paths.apply(self.plan(on)).await;
+            look(on, false).await;
+            create_tunnel();
+            look(on, true).await;
+            sh(&format!("ip link del {HOME}"));
+            look(on, false).await;
+            create_tunnel();
+            look(on, true).await;
+            let _ = paths.apply(self.plan(on + 1).blocked()).await;
+            sh(&format!("ip link del {HOME}"));
+        }
+    }
+
+    /// [`Self::use_wireguard`] while everything works: nothing arrives, and what ordinary programs
+    /// send goes into the tunnel as soon as there is one.
+    async fn is_not_reached_while_wireguard_is_used(&self, paths: &NativePaths, first: u64) {
+        paths.apply(self.plan(first).blocked()).await.unwrap();
+        let before = self.arrived();
+        self.use_wireguard(paths, first, async |revision, has_interface| {
+            let expected = applied(revision, has_interface);
+            wait_for("the plan", || *paths.status().borrow() == expected).await;
+            let tunnel = entered_tunnel();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let entered = entered_tunnel();
+            let entered = [0, 1].map(|family| entered[family] > tunnel[family]);
+            assert_eq!(entered, [has_interface; 2], "{expected:?}");
+            assert_eq!(
+                arrived_since(before, self.arrived()),
+                NOTHING,
+                "{expected:?}"
+            );
+            self.other_addresses_work();
+        })
+        .await;
+        assert_eq!(arrived_since(before, self.arrived()), NOTHING);
+    }
+
+    /// `plan` of the other tests, with the private ranges of this one and a server elsewhere.
+    fn plan(&self, revision: u64) -> SystemPlan {
+        let path = |range: &str| (range.parse().unwrap(), Path::WireGuard);
+        let mut plan = plan(revision);
+        plan.paths = self.range.ranges.map(path).into();
+        plan.tunnel.as_mut().unwrap().carrier = Carrier::Direct {
+            endpoint: "192.0.2.80:51820".parse().unwrap(),
+        };
+        plan
+    }
+}
+
+const NOTHING: Arrived = [[0; 7]; 2];
+
+/// Of what has arrived for one address: from ordinary programs, and from those that are bound to
+/// the interface.
+fn by_sender(arrived: [u64; 7]) -> ([u64; 3], [u64; 3]) {
+    let [_, udp, tcp, ping, bound @ ..] = arrived;
+    ([udp, tcp, ping], bound)
+}
+
+fn counts_of(table: &str) -> Vec<u64> {
+    let counts = table.split("counter packets ").skip(1);
+    let number = |text: &str| text.split_whitespace().next().unwrap().parse().unwrap();
+    counts.map(number).collect()
+}
+
+/// Packets for the ranges, of both families.
+fn entered_tunnel() -> Vec<u64> {
+    counts_of(&sh("nft list chain inet counting out"))
+}
+
+fn arrived_since(before: Arrived, now: Arrived) -> Arrived {
+    std::array::from_fn(|family| {
+        std::array::from_fn(|count| now[family][count] - before[family][count])
+    })
+}
+
+/// Each with the port of an ordinary program and of one that is bound to the interface.
+fn addresses_of(strangers: [&str; 2]) -> impl Iterator<Item = SocketAddr> + use<> {
+    let strangers = strangers.map(|stranger| stranger.parse::<IpAddr>().unwrap());
+    let with_ports = |stranger| [ORDINARY, BOUND_TO_LAN].map(|port| (stranger, port).into());
+    strangers.into_iter().flat_map(with_ports)
+}
+
+/// With new sockets, and with one from before, which may remember its way.
+fn send_all_the_time(strangers: [&str; 2]) -> AllTheTime {
+    let addresses: Vec<_> = addresses_of(strangers).collect();
+    let from_before = addresses.iter().map(|address| {
+        let socket = open_socket(*address, "udp");
+        socket.connect(&(*address).into()).unwrap();
+        socket
+    });
+    let from_before: Vec<_> = from_before.collect();
+    AllTheTime::new(move || {
+        for (address, from_before) in addresses.iter().zip(&from_before) {
+            let _ = from_before.send(b"test");
+            for kind in KINDS {
+                send_as_app(&open_socket(*address, kind), *address, kind);
+            }
+        }
+    })
+}
+
+impl Router {
+    /// Everything that arrives for the ranges, and what an app sends to the strangers there.
+    fn count_for(&self, range: &SameRange) {
+        self.sh("nft add table netdev same");
+        self.sh(
+            "nft 'add chain netdev same in { type filter hook ingress device lan priority 1; }'",
+        );
+        let count = |rule: &str| self.sh(&format!("nft add rule netdev same in {rule} counter"));
+        for ((family, icmp), (range, stranger)) in [("ip", "icmp"), ("ip6", "icmpv6")]
+            .into_iter()
+            .zip(range.ranges.into_iter().zip(range.strangers))
+        {
+            count(&format!("{family} daddr {range}"));
+            for number in [ORDINARY, BOUND_TO_LAN] {
+                for kind in [
+                    format!("udp dport {number}"),
+                    format!("tcp dport {number}"),
+                    format!("{icmp} type echo-request {icmp} id {number}"),
+                ] {
+                    count(&format!("{family} daddr {stranger} {kind}"));
+                }
+            }
+        }
+    }
+
+    /// The kernel answers a ping by itself.
+    fn answer_as(&self, strangers: [&str; 2]) -> AllTheTime {
+        let namespace = std::fs::File::open(format!("/run/netns/{}", self.0)).unwrap();
+        let addresses: Vec<_> = addresses_of(strangers).collect();
+        let listen = move || {
+            nix::sched::setns(namespace, nix::sched::CloneFlags::CLONE_NEWNET).unwrap();
+            let listen = |address: &SocketAddr| {
+                let udp = std::net::UdpSocket::bind(address).unwrap();
+                let tcp = std::net::TcpListener::bind(address).unwrap();
+                udp.set_nonblocking(true).unwrap();
+                tcp.set_nonblocking(true).unwrap();
+                (udp, tcp)
+            };
+            addresses.iter().map(listen).collect::<Vec<_>>()
+        };
+        let sockets = std::thread::spawn(listen).join().unwrap();
+        AllTheTime::new(move || {
+            for (udp, tcp) in &sockets {
+                while let Ok((length, from)) = udp.recv_from(&mut [0; 64]) {
+                    let _ = udp.send_to(&[0; 64][..length], from);
+                }
+                while tcp.accept().is_ok() {}
+            }
+        })
+    }
+}
+
+/// Another network has the range that is private here, such as that of a cafe. What is meant for home
+/// goes into the tunnel or nowhere, and never to a stranger who happens to have the address.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn strangers_in_the_same_range_are_not_reached_whatever_wireguard_does() {
+    for range in [HOME_RANGE, PUBLIC_RANGE] {
+        in_namespace(async || {
+            let network = SameRangeNetwork::new(range);
+            let (paths, _) = native_paths();
+            network
+                .is_not_reached_while_wireguard_is_used(&paths, 1)
+                .await;
+        });
+    }
+}
+
+/// Only the routes are left then, and they are no second block: see
+/// [`routes_do_not_stop_a_socket_that_is_bound_to_an_interface`]. For IPv4 such a program asks the
+/// network itself for the address, so it only gets to a public one that somebody there claims to have.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn without_the_firewall_table_only_programs_bound_to_the_interface_reach_strangers() {
+    for range in [HOME_RANGE, PUBLIC_RANGE] {
+        in_namespace(async || {
+            let network = SameRangeNetwork::new(range);
+            sh(&format!("nft add {TABLE}"));
+            let owner = TableOwner::new();
+            wait_for("the other program", || {
+                sh(&format!("nft list {TABLE}")).contains("flags owner")
+            })
+            .await;
+            let (paths, _) = native_paths();
+            let first = network.plan(1).blocked();
+            assert!(matches!(paths.apply(first).await, Err(Error::Firewall(_))));
+            let before = network.arrived();
+            let ordinary_is_stopped = || {
+                for arrived in arrived_since(before, network.arrived()) {
+                    assert_eq!(by_sender(arrived).0, [0; 3], "ordinary programs");
+                }
+            };
+            network
+                .use_wireguard(&paths, 1, async |expected, _| {
+                    wait_for("the ranges to be open", || {
+                        let status = paths.status().borrow().clone();
+                        matches!(
+                            status,
+                            Status::NotApplied { revision, reason: Some(_), ranges_held: false }
+                                if revision == expected
+                        )
+                    })
+                    .await;
+                    for arrived in network.arrives_within(Duration::from_millis(300)) {
+                        let bound = by_sender(arrived).1;
+                        assert!(bound.iter().all(|count| *count > 0), "{bound:?}");
+                    }
+                    ordinary_is_stopped();
+                    network.other_addresses_work();
+                })
+                .await;
+
+            // The other program is gone, and nobody makes another plan.
+            drop(owner);
+            wait_for("the plan", || *paths.status().borrow() == applied(5, false)).await;
+            ordinary_is_stopped();
+            let closed = network.arrives_within(Duration::from_millis(300));
+            assert_eq!(closed, NOTHING);
+            network
+                .is_not_reached_while_wireguard_is_used(&paths, 6)
+                .await;
+        });
+    }
+}
+
+/// The other way round the firewall table is enough, whoever sends.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn without_the_routes_strangers_in_the_same_range_are_not_reached() {
+    for range in [HOME_RANGE, PUBLIC_RANGE] {
+        in_namespace(async || {
+            let network = SameRangeNetwork::new(range);
+            let (paths, _) = native_paths();
+            create_tunnel();
+            let strangers = network.range.strangers;
+            let lead_to = |link: &str| strangers.iter().all(|one| way(one).contains(link));
+            let are_blocked = || strangers.iter().all(|one| is_unreachable(one));
+            for (plan, has_tunnel) in [(network.plan(1).blocked(), false), (network.plan(2), true)]
+            {
+                let revision = plan.revision;
+                paths.apply(plan).await.unwrap();
+                let before = network.arrived();
+                for what in ["route flush", "rule del"] {
+                    sh(&format!("ip {what} table 27506; ip -6 {what} table 27506"));
+                    assert!(lead_to("dev lan"), "{}", system());
+                    assert_eq!(network.arrives_within(Duration::from_millis(300)), NOTHING);
+                    network.other_addresses_work();
+                    // Until here nobody else had a turn.
+                    assert!(lead_to("dev lan"), "{}", system());
+                    wait_for(what, || match has_tunnel {
+                        true => lead_to(HOME),
+                        false => are_blocked(),
+                    })
+                    .await;
+                    let status = applied(revision, has_tunnel);
+                    wait_for("the plan", || *paths.status().borrow() == status).await;
+                    assert_eq!(arrived_since(before, network.arrived()), NOTHING, "{what}");
+                }
+            }
+        });
+    }
 }

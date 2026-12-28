@@ -157,7 +157,7 @@ async fn test_custom_access_methods_gui(
     //
     // API overrides have to be nullified before proceeding with this test. This
     // is accomplished by setting the env variable
-    // `MULLVAD_API_FORCE_DIRECT=false` and restarting the daemon.
+    // `KRTEK_API_FORCE_DIRECT=false` and restarting the daemon.
 
     let mut env = helpers::get_app_env().await?;
     env.insert(env::API_FORCE_DIRECT_VAR.to_string(), "0".to_string());

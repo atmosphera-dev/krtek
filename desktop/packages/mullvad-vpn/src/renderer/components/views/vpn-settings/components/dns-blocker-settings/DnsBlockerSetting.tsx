@@ -12,6 +12,7 @@ import {
 } from '../../../../../features/dns/components';
 import { useDns } from '../../../../../features/dns/hooks';
 import { AccordionProps } from '../../../../../lib/components/accordion';
+import { FlexColumn } from '../../../../../lib/components/flex-column';
 import { ListItemProps } from '../../../../../lib/components/list-item';
 import { formatHtml } from '../../../../../lib/html-formatter';
 import { Info } from '../../../../info';
@@ -31,7 +32,7 @@ export function DnsBlockerSettings({ position, ...props }: DnsBlockerSettingsPro
   const customDnsFeatureName = messages.pgettext('vpn-settings-view', 'Use custom DNS server');
 
   return (
-    <>
+    <FlexColumn>
       <SettingsAccordion
         accordionId="dns-blocker-setting"
         anchorId="dns-blocker-setting"
@@ -89,7 +90,7 @@ export function DnsBlockerSettings({ position, ...props }: DnsBlockerSettingsPro
           </SettingsAccordion.Content>
         </SettingsAccordion.Container>
       </SettingsAccordion>
-      {dns.state === 'custom' && <CustomDnsEnabledFooter />}
-    </>
+      <CustomDnsEnabledFooter customDnsEnabled={dns.state === 'custom'} />
+    </FlexColumn>
   );
 }

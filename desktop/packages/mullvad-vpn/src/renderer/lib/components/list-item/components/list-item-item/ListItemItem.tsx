@@ -1,7 +1,7 @@
 import React from 'react';
 import styled, { css, RuleSet } from 'styled-components';
 
-import { Radius } from '../../../../foundations';
+import { colors, Radius } from '../../../../foundations';
 import { Checkbox } from '../../../checkbox';
 import { FlexRow } from '../../../flex-row';
 import { useListItemAnimation, useListItemBackgroundColor } from '../../hooks';
@@ -29,7 +29,8 @@ export const StyledListItemItem = styled(FlexRow)<{
     return css`
       --background-color: ${$backgroundColor};
 
-      min-height: 48px;
+      min-height: 56px;
+      border: 1px solid ${colors.edge};
       grid-template-columns: 1fr auto;
       background-color: var(--background-color);
       border-radius: ${Radius.radius16};
@@ -55,7 +56,7 @@ function ListItemItem({ children, ...props }: ListItemItemProps) {
       flexGrow={1}
       gap="small"
       $paddingLeft={paddingLeft}
-      padding={{ vertical: 'small' }}
+      padding={{ vertical: 'tiny' }}
       $backgroundColor={backgroundColor}
       $animation={contextAnimation === 'flash' ? animation : undefined}
       {...props}>

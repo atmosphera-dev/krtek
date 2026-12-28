@@ -23,6 +23,7 @@ import {
   problemText,
 } from '../utils/texts';
 import { useLocalNetworkAccess } from './use-local-network-access';
+import { useObservesNetworks } from './use-observes-networks';
 import { usePolicyChange } from './use-policy-change';
 
 const noConditions: WireGuardConditions = {
@@ -36,6 +37,7 @@ const noConditions: WireGuardConditions = {
 export function useConditionsEditor(opened: LocalNetworkAccess) {
   const { policy } = useLocalNetworkAccess();
   const status = useSelector((state) => state.privateNetworks.wireGuardStatus);
+  const observesNetworks = useObservesNetworks();
   const { saving, problem, save: savePolicy, clearProblem } = usePolicyChange();
   const [shown] = useState(opened);
   const shownConditions = tunnelOf(shown)?.conditions ?? noConditions;
@@ -76,22 +78,23 @@ export function useConditionsEditor(opened: LocalNetworkAccess) {
     dirty: hasPendingEntry(draft) || !sameValue(draft.conditions, shownConditions),
     canSave: draftProblem === undefined && !saving,
     saving,
-    // Android has one text for every failed save on this page, and names what to correct.
+    // Otherwise as on Android: one text for every failed save on this page, and what to correct.
     errorText: problem
-      ? problemText('conditions-save-failed')
+      ? problemText(problem === 'unsupported' ? problem : 'conditions-save-failed')
       : draftProblem && problemText(draftProblem),
     wifiProblemText: draft.wifiProblem && problemText(draft.wifiProblem),
     cidrProblemText: draft.cidrProblem && problemText(draft.cidrProblem),
-    networkText: currentNetworkText(network),
+    networkText: observesNetworks ? currentNetworkText(network) : problemText('unsupported'),
     liveText:
       tunnel &&
       liveConditionsText(tunnel, status?.state, previewConditions(tunnel.conditions, network)),
     /** Only while there is a change to save. Keep its line reserved. */
     futureText:
-      tunnel?.enabled && changed && draftProblem === undefined
+      observesNetworks && tunnel?.enabled && changed && draftProblem === undefined
         ? futureConditionsText(previewConditions(draft.conditions, network), tunnel, status?.state)
         : undefined,
     /** Missing hides nothing: dim "Add current Wi-Fi" and "Add current subnet" instead. */
+    currentWifi: wifiName,
     currentWifiText: wifiName && wifiNameText(wifiName),
     currentSubnet: subnet,
     update,

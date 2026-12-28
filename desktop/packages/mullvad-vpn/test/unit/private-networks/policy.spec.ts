@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canSwitchTunnel,
   policyCondition,
   policyProblem,
+  splitDnsNeedsAttention,
   withoutRule,
   withRule,
   withTunnel,
@@ -55,6 +57,24 @@ describe('Local network settings', () => {
     expect(policyCondition(localNetworkAccess({ tunnels, splitDns }))).toBe('invalid');
     expect(policyCondition(localNetworkAccess({ splitDns }))).toBe('split-dns-invalid');
     expect(policyCondition(localNetworkAccess({ splitDns, rules: [rule, rule] }))).toBe('invalid');
+  });
+
+  it('should ask for attention when split DNS is not what was set up', () => {
+    for (const state of ['off', 'changing', 'active', undefined] as const) {
+      expect(splitDnsNeedsAttention('ready', state)).toBe(false);
+      expect(splitDnsNeedsAttention('split-dns-invalid', state)).toBe(true);
+      expect(splitDnsNeedsAttention('unreadable', state)).toBe(true);
+    }
+    expect(splitDnsNeedsAttention('ready', 'port-in-use')).toBe(true);
+    expect(splitDnsNeedsAttention('ready', 'failed')).toBe(true);
+  });
+
+  it('should not turn on a tunnel that has lost its keys', () => {
+    expect(canSwitchTunnel({ enabled: false }, { type: 'keys-unavailable' })).toBe(false);
+    expect(canSwitchTunnel({ enabled: true }, { type: 'keys-unavailable' })).toBe(true);
+    for (const state of [{ type: 'inactive' }, { type: 'failed' }, undefined] as const) {
+      expect(canSwitchTunnel({ enabled: false }, state)).toBe(true);
+    }
   });
 
   it('should change only what was asked of the tunnel', () => {

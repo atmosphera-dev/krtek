@@ -267,7 +267,7 @@ mod test {
     use super::*;
     use std::net::Ipv4Addr;
 
-    const TUNNEL: &str = "wg0-mullvad";
+    const TUNNEL: &str = "krtek-mullvad";
     const GATEWAY: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 64, 0, 1));
     const CUSTOM: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53));
 

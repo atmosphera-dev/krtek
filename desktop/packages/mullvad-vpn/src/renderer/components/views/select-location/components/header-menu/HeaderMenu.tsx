@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react';
+import styled from 'styled-components';
 
 import { messages } from '../../../../../../shared/gettext';
 import { RoutePath } from '../../../../../../shared/routes';
@@ -9,6 +10,13 @@ import { useMultihop } from '../../../../../features/multihop/hooks';
 import { Menu, type MenuProps } from '../../../../../lib/components/menu';
 import { useHistory } from '../../../../../lib/history';
 import { useSelectLocationViewContext } from '../../SelectLocationViewContext';
+
+// Opens from the bar at the top, so it can use the whole height below that.
+const StyledMenuPopup = styled(Menu.Popup)`
+  && {
+    max-height: calc(100vh - 64px);
+  }
+`;
 
 export type HeaderMenuProps = MenuProps;
 
@@ -51,7 +59,7 @@ export function HeaderMenu({ onOpenChange, ...props }: HeaderMenuProps) {
   return (
     <>
       <Menu onOpenChange={onOpenChange} {...props}>
-        <Menu.Popup>
+        <StyledMenuPopup>
           <Menu.Option>
             <Menu.Option.Trigger onClick={navigateToFilter}>
               <Menu.Option.Item>
@@ -135,7 +143,7 @@ export function HeaderMenu({ onOpenChange, ...props }: HeaderMenuProps) {
               </Menu.Option.Item>
             </Menu.Option.Trigger>
           </Menu.Option>
-        </Menu.Popup>
+        </StyledMenuPopup>
       </Menu>
       <DisableRecentsDialog
         open={disableRecentsDialogOpen}

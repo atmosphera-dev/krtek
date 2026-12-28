@@ -163,8 +163,8 @@ export default class AppRenderer {
       this.reduxActions.userInterface.setDaemonAllowed(daemonAllowed);
     });
 
-    IpcRendererEventChannel.daemon.listenMullvadRunning((mullvadRunning) => {
-      this.reduxActions.userInterface.setMullvadRunning(mullvadRunning);
+    IpcRendererEventChannel.daemon.listenServiceTurnedOff((serviceTurnedOff) => {
+      this.reduxActions.userInterface.setServiceTurnedOff(serviceTurnedOff);
     });
 
     IpcRendererEventChannel.account.listen((newAccountData?: IAccountData) => {
@@ -341,8 +341,8 @@ export default class AppRenderer {
       this.reduxActions.privateNetworks.updatePrivateNetworkState(initialState.privateNetworks);
     }
 
-    if (initialState.mullvadRunning !== undefined) {
-      this.reduxActions.userInterface.setMullvadRunning(initialState.mullvadRunning);
+    if (initialState.serviceTurnedOff !== undefined) {
+      this.reduxActions.userInterface.setServiceTurnedOff(initialState.serviceTurnedOff);
     }
 
     if (initialState.deviceState) {
@@ -598,6 +598,9 @@ export default class AppRenderer {
       return false;
     }
   };
+
+  public deleteAccount = (accountNumber: AccountNumber) =>
+    IpcRendererEventChannel.account.delete(accountNumber);
 
   // Returns whether the old session has ended. Traffic stays blocked as long as it hasn't.
   public leaveRevokedDevice = async (): Promise<boolean> => {
