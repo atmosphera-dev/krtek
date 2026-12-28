@@ -7,6 +7,7 @@ import {
   ImportConfirmResult,
   ImportPreviewResult,
   LocalNetworkAccess,
+  LocalNetworkAccessReading,
   LocalNetworkStatus,
   ManualTunnelInput,
   PolicyChangeResult,
@@ -23,6 +24,7 @@ export interface PrivateNetworksRpc {
   getWireGuardStatus(): Promise<WireGuardStatus | undefined>;
   getLocalNetworkStatus(): Promise<LocalNetworkStatus>;
   getSupport(): Promise<PrivateNetworkSupport>;
+  getLocalNetworkAccess(): Promise<LocalNetworkAccessReading>;
   setLocalNetworkAccess(policy: LocalNetworkAccess): Promise<PolicyChangeResult>;
   deleteTunnel(snapshot: string): Promise<DeleteTunnelResult>;
   previewImport(request: grpcTypes.HomeImportRequest): Promise<ImportPreviewResult>;

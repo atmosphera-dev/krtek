@@ -31,6 +31,7 @@ export function localRule(change: Partial<LocalRule> = {}): LocalRule {
 export function wireGuardTunnel(change: Partial<WireGuardTunnel> = {}): WireGuardTunnel {
   return {
     id: tunnelId,
+    importId: 'first-import',
     enabled: true,
     routeThroughMullvad: false,
     routedPrefixes: ['10.0.0.0/24'],

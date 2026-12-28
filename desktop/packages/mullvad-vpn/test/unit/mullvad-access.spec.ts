@@ -6,7 +6,7 @@ import {
   getRedirect,
   isAccountRoute,
 } from '../../src/renderer/features/mullvad-access/mullvad-access';
-import { getNavigationBase } from '../../src/renderer/lib/functions/navigation-base';
+import { getBaseToOpen, getNavigationBase } from '../../src/renderer/lib/functions/navigation-base';
 import { LoginState } from '../../src/renderer/redux/account/reducers';
 import { RoutePath } from '../../src/shared/routes';
 
@@ -46,6 +46,17 @@ describe('Navigation base', () => {
   it('should only depend on the connection to the daemon', () => {
     expect(getNavigationBase(true)).toBe(RoutePath.main);
     expect(getNavigationBase(false)).toBe(RoutePath.launch);
+  });
+
+  it('should be opened when it changes, but not over a page that is kept', () => {
+    const { main, launch } = RoutePath;
+    expect(getBaseToOpen(main, launch, false)).toBe(launch);
+    expect(getBaseToOpen(launch, main, false)).toBe(main);
+    expect(getBaseToOpen(main, launch, true)).toBeUndefined();
+    // Nothing is kept on the launch screen, and the daemon being back always counts.
+    expect(getBaseToOpen(launch, launch, true)).toBeUndefined();
+    expect(getBaseToOpen(launch, main, true)).toBe(main);
+    expect(getBaseToOpen(main, main, true)).toBeUndefined();
   });
 });
 

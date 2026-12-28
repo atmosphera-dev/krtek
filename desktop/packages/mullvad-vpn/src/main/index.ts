@@ -729,6 +729,7 @@ class ApplicationMain
     // again before this if-statement is reached.
     if (this.daemonRpc.isConnected) {
       IpcMainEventChannel.daemon.notifyConnected?.();
+      this.privateNetworks.onDaemonReady();
     }
 
     if (firstDaemonConnection) {

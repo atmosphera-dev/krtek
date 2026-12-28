@@ -6,6 +6,7 @@ import {
   LocalNetworkAccess,
   LocalNetworkStatus,
   LocalRule,
+  NewestPolicy,
   PrivateNetworkState,
   WireGuardTunnel,
 } from '../../../../src/shared/private-networks/types';
@@ -40,6 +41,7 @@ export const labRule: LocalRule = {
 };
 export const tunnel: WireGuardTunnel = {
   id: 'b0b28095-1f34-48e9-b432-7844a81d7ca5',
+  importId: 'first-import',
   enabled: true,
   routeThroughMullvad: false,
   routedPrefixes: ['192.168.0.0/16'],
@@ -88,19 +90,68 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
     await util.expectRoute(path);
   };
 
+  /**
+   * The same between clicking and saving: the next save finds newer settings that the page hasn't
+   * been told about.
+   */
+  const changePolicyDuringSave = (change: Partial<LocalNetworkAccess>) =>
+    app.evaluate(
+      ({ ipcMain }, { saveEvent, readEvent, change }) => {
+        type Handler = (event: unknown, argument?: unknown) => Promise<unknown>;
+        // Electron has no public way to get at a handler.
+        const internals = ipcMain as unknown as Record<string, Map<string, Handler>>;
+        const handlers = internals['_invokeHandlers'];
+        const save = handlers.get(saveEvent)!;
+        handlers.set(saveEvent, async (event, policy) => {
+          handlers.set(saveEvent, save);
+          const { value } = (await handlers.get(readEvent)!(event)) as {
+            value: { policy: object };
+          };
+          await save(event, { ...value.policy, ...change });
+          return save(event, policy);
+        });
+      },
+      {
+        saveEvent: util.ipc.privateNetworks.setPolicy.eventKey,
+        readEvent: util.ipc.privateNetworks.readPolicy.eventKey,
+        change,
+      },
+    );
+
   /** The daemon gets the change and does not answer before `finishSaving`. */
-  const holdSaving = () =>
+  const holdSaving = () => holdCall(util.ipc.privateNetworks.setPolicy.eventKey);
+  const holdCall = (event: string) =>
     app.evaluate(({ ipcMain }, event) => {
       ipcMain.removeHandler(event);
       ipcMain.handle(
         event,
         () =>
           new Promise((resolve) => {
-            const answer = { type: 'success', value: { type: 'success' } };
-            Object.assign(globalThis, { finishSaving: () => resolve(answer) });
+            const finish = (value: unknown = { type: 'success' }) =>
+              resolve({ type: 'success', value });
+            Object.assign(globalThis, { finishSaving: finish });
           }),
       );
-    }, util.ipc.privateNetworks.setPolicy.eventKey);
+    }, event);
+
+  /** The daemon goes away with the next save, and the app waits for it until `endAbsence`. */
+  const loseDaemonDuringSave = async () => {
+    await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
+    await holdCall(util.ipc.privateNetworks.readPolicy.eventKey);
+  };
+  const endAbsence = (newest: NewestPolicy) =>
+    app.evaluate(
+      (_electron, newest) =>
+        (globalThis as unknown as { finishSaving: (value: unknown) => void }).finishSaving(newest),
+      newest,
+    );
+  /** The daemon tells its settings, without a change by the app. */
+  const showSettings = async (localNetworkAccess: LocalNetworkAccess) => {
+    const settings = await page.evaluate(
+      () => (window as unknown as RendererWindow).ipc.state.get().settings,
+    );
+    await util.ipc.settings[''].notify({ ...settings, localNetworkAccess });
+  };
   const finishSaving = () =>
     app.evaluate(() => (globalThis as unknown as { finishSaving: () => void }).finishSaving());
 
@@ -127,10 +178,14 @@ export const createHelpers = (app: ElectronApplication, page: Page, util: Mocked
   return {
     readPolicy,
     changePolicy,
+    changePolicyDuringSave,
     changeStatus,
     open,
     holdSaving,
     finishSaving,
+    loseDaemonDuringSave,
+    endAbsence,
+    showSettings,
     setWindowSize,
     findCutOff,
   };
