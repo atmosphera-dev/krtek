@@ -83,6 +83,8 @@ private:
     };
 
     bool begin();
+    // Tells about a change. False if somebody who heard of it has cancelled the import.
+    bool announce();
     void send(const ImportContents &contents);
     void await(const ImportCalls::Answer<ImportPreview> &answer);
     void takePreview(const Result<ImportPreview, ImportError> &result);
