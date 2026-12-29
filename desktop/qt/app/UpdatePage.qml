@@ -10,8 +10,10 @@ PageFrame {
 
     title: Tr.now.text("app-upgrade-view", "Update available")
 
+    // As high as its lines, although the letters of this size need a little more.
     UiText {
         Layout.fillWidth: true
+        Layout.preferredHeight: lineCount * look.lineHeight
         look: Theme.bigTitle
         text: root.title
         wrapMode: Text.Wrap

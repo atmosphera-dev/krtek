@@ -248,6 +248,14 @@ private slots:
         QVERIFY(app.has(u"You are using the latest version"_s));
         QVERIFY(app.has(u"Latest version: "_s + app.session.versions.current()));
         QVERIFY(!app.isEnabled(u"Download & install"_s));
+        // The large title is as high as its line, whatever Qt makes of its letters.
+        auto titles = app.items(u"UiText"_s);
+        titles.removeIf([](const QQuickItem *item) {
+            return item->property("text").toString() != u"Update available" ||
+                   item->property("font").value<QFont>().pixelSize() != 26;
+        });
+        QCOMPARE(titles.size(), 1);
+        QCOMPARE(titles.first()->height(), 32.0);
 
         AppForTests old(u"upgrade-available"_s);
         waitForUpdate(old);
