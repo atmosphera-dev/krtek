@@ -190,10 +190,14 @@ describe('Import', () => {
     expect(await session.confirm(policy)).toBe(false);
     expect(session.getState()).toMatchObject({ failure: 'unavailable', saving: false });
     expect(canSaveImport(session.getState(), policy)).toBe(true);
+    // Saving again replaces the other change.
     calls.confirmImport.mockResolvedValueOnce({ type: 'error', error: 'policy-changed' });
     await session.confirm(policy);
+    expect(canSaveImport(session.getState(), policy)).toBe(true);
+    calls.confirmImport.mockResolvedValueOnce({ type: 'error', error: 'preview-expired' });
+    await session.confirm(policy);
     expect(canSaveImport(session.getState(), policy)).toBe(false);
-    expect(calls.confirmImport).toHaveBeenCalledTimes(2);
+    expect(calls.confirmImport).toHaveBeenCalledTimes(3);
   });
 
   it('should report an unsupported daemon like any other answer', async () => {

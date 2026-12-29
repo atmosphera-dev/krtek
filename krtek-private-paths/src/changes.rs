@@ -65,6 +65,24 @@ fn allows_policy_update(current: &[HomeTunnel], next: &[HomeTunnel], compared: b
     }
 }
 
+/// Whether an import would replace something that has changed since the user reviewed it. Turning the
+/// tunnel on or off is no such change, and other settings are not touched by an import.
+pub fn import_replaces_a_change(
+    reviewed: &LocalNetworkAccess,
+    current: &LocalNetworkAccess,
+    replaces_split_dns: bool,
+) -> bool {
+    let tunnels = |policy: &LocalNetworkAccess| -> Vec<HomeTunnel> {
+        let off = |tunnel: &HomeTunnel| HomeTunnel {
+            enabled: false,
+            ..tunnel.clone()
+        };
+        policy.home_tunnels.iter().map(off).collect()
+    };
+    tunnels(reviewed) != tunnels(current)
+        || (replaces_split_dns && reviewed.split_dns != current.split_dns)
+}
+
 /// The policy after importing a tunnel, and turning on split DNS through it if
 /// asked to.
 pub fn import_candidate(
@@ -91,7 +109,7 @@ pub fn import_candidate(
         next.split_dns = dns;
     }
     next.home_tunnels = vec![profile];
-    next.validate()?;
+    next.validate_replacement(current)?;
     Ok(next)
 }
 
@@ -198,7 +216,7 @@ mod tests {
     }
 
     #[test]
-    fn a_tunnel_with_unreadable_settings_can_only_be_left_off() {
+    fn a_tunnel_with_unreadable_settings_can_only_be_left_or_turned_off() {
         let mut saved = with_tunnel();
         saved.home_tunnels[0].enabled = true;
         saved.home_tunnels[0].amnezia = Some(HomeAmnezia {
@@ -220,14 +238,17 @@ mod tests {
             );
         }
 
-        for current in [&saved, &off] {
-            let mut on = saved.clone();
-            on.enabled = true;
-            assert_eq!(
-                replace_policy(current, on, Some(current)),
-                Err(home_tunnel::PolicyError::InvalidAmnezia.into())
-            );
-        }
+        let mut on = saved.clone();
+        on.enabled = true;
+        // It doesn't run anyway, and doesn't lock the rest.
+        assert_eq!(
+            replace_policy(&saved, on.clone(), Some(&saved)),
+            Ok(on.clone())
+        );
+        assert_eq!(
+            replace_policy(&off, on, Some(&off)),
+            Err(home_tunnel::PolicyError::InvalidAmnezia.into())
+        );
         let mut other = off.clone();
         other.home_tunnels[0].amnezia.as_mut().unwrap().parameters = "Later = 2".into();
         assert_eq!(
@@ -297,6 +318,52 @@ mod tests {
             import_candidate(&current, &empty, imported, None),
             Err(PolicyError::Conflict)
         );
+    }
+
+    #[test]
+    fn a_damaged_rule_does_not_keep_a_tunnel_from_being_imported() {
+        use mullvad_types::settings::local_network_access::LocalBypassRule;
+        let current = LocalNetworkAccess {
+            rules: vec![LocalBypassRule {
+                id: Uuid::from_u128(7),
+                name: "n".repeat(65),
+                enabled: true,
+                cidrs: vec!["10.7.0.0/16".parse().unwrap()],
+                ssid_ids: vec![],
+            }],
+            ..Default::default()
+        };
+        assert!(current.validate().is_err());
+        let next = import_candidate(&current, &current, home_profile(false), None).unwrap();
+        assert_eq!(next.rules, current.rules);
+        assert_eq!(next.home_tunnels.len(), 1);
+    }
+
+    #[test]
+    fn an_import_only_minds_changes_of_what_it_replaces() {
+        let reviewed = with_tunnel();
+        let changed = |change: &dyn Fn(&mut LocalNetworkAccess), split_dns| {
+            let mut current = reviewed.clone();
+            change(&mut current);
+            import_replaces_a_change(&reviewed, &current, split_dns)
+        };
+        for split_dns in [false, true] {
+            assert!(!changed(&|_| (), split_dns));
+            assert!(!changed(&|policy| policy.enabled = true, split_dns));
+            let turn_on = |policy: &mut LocalNetworkAccess| policy.home_tunnels[0].enabled = true;
+            assert!(!changed(&turn_on, split_dns));
+            assert!(changed(&|policy| policy.home_tunnels.clear(), split_dns));
+            let other_ranges = |policy: &mut LocalNetworkAccess| {
+                policy.home_tunnels[0].routed_prefixes.clear();
+            };
+            assert!(changed(&other_ranges, split_dns));
+            assert_eq!(
+                changed(&|policy| policy.split_dns = dns(), split_dns),
+                split_dns
+            );
+        }
+        let nothing = LocalNetworkAccess::default();
+        assert!(import_replaces_a_change(&nothing, &reviewed, false));
     }
 
     #[test]

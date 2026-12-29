@@ -8,8 +8,9 @@
 #![cfg(target_os = "linux")]
 
 use krtek_native_paths::{
-    Carrier, Confirmed, Error, Guard, LocalGuard, LocalPath, MullvadState, NativePaths, Networks,
-    Openings, Path, Status, SystemPlan, Tunnel, boot_block, clear,
+    Carrier, Confirmed, Error, Guard, LocalGuard, LocalOpening, LocalOpenings, LocalPath,
+    MullvadState, NativePaths, Networks, Openings, Path, Status, SystemPlan, Tunnel, boot_block,
+    clear,
     names::{DNS_TUNNEL_MARK, NESTED_CARRIER_MARK},
     watch_networks,
 };
@@ -31,6 +32,9 @@ use talpid_core::{
 use talpid_dns::DnsConfig;
 use talpid_routing::RouteManagerHandle;
 use talpid_tunnel::TunnelMetadata;
+use talpid_types::net::{
+    AllowedClients, AllowedEndpoint, AllowedTunnelTraffic, Endpoint, TransportProtocol,
+};
 
 const HOME: &str = "krtek-wg";
 const TABLE: &str = "table inet krtek-private";
@@ -256,6 +260,50 @@ fn everything_is_gone_after_clear() {
         sh(&format!("ip link del {HOME}"));
         assert_eq!(system(), before);
         assert_ne!(with_tunnel, "");
+    });
+}
+
+/// The first test builds had these. An update keeps what is blocked, and so the rules.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn an_update_leaves_no_rule_of_an_earlier_version() {
+    in_namespace(async || {
+        let before = system();
+        let leave_rules = || {
+            for family in ["-4", "-6"] {
+                for (place, rule) in [
+                    "fwmark 0x6b76 lookup main",
+                    "fwmark 0x6b73 lookup 1836018789",
+                    "fwmark 0x6b75 lookup main",
+                    "fwmark 0x6b78 lookup 27512",
+                    "lookup 27506",
+                ]
+                .iter()
+                .enumerate()
+                {
+                    let place = 32760 + place;
+                    sh(&format!("ip {family} rule add {rule} priority {place}"));
+                }
+            }
+        };
+        leave_rules();
+        let (paths, _) = native_paths();
+        paths.apply(plan(1)).await.unwrap();
+        for family in ["-4", "-6"] {
+            assert!(own_rules_are_first(family));
+            let rules = sh(&format!("ip {family} rule"));
+            assert_eq!(rules.matches("lookup 27506").count(), 1, "{rules}");
+            assert!(!rules.contains("0x6b75") && !rules.contains("0x6b76"));
+        }
+        assert!(is_unreachable("192.168.60.20"));
+        assert!(!is_unreachable("192.168.60.20 mark 0x3069"));
+        paths.clear().await.unwrap();
+        assert_eq!(system(), before);
+
+        // It may also be off, or be removed.
+        leave_rules();
+        paths.apply(SystemPlan::off(2)).await.unwrap();
+        assert_eq!(system(), before);
     });
 }
 
@@ -903,7 +951,7 @@ fn a_failed_restriction_is_tried_again_without_a_plan() {
 struct TableOwner(std::process::Child);
 
 impl TableOwner {
-    fn new() -> Self {
+    fn new(table: &str) -> Self {
         use std::{io::Write, process::Stdio};
         let mut nft = Command::new("nft")
             .arg("-i")
@@ -911,7 +959,7 @@ impl TableOwner {
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
-        let name = TABLE.trim_start_matches("table ");
+        let name = table.trim_start_matches("table ");
         // One line is one transaction, so the crate can't put its table back in between.
         let commands = format!("delete table {name}; add table {name} {{ flags owner; }}\n");
         let stdin = nft.stdin.as_mut().unwrap();
@@ -944,7 +992,7 @@ fn the_status_says_when_the_ranges_can_not_be_blocked() {
             )
         };
         paths.apply(plan(1).blocked()).await.unwrap();
-        let owner = TableOwner::new();
+        let owner = TableOwner::new(TABLE);
         wait_for("the ranges to be open", is_open).await;
         assert!(!sh(&format!("nft list {TABLE}")).contains("192.168.50.0/24"));
         // It stays so while it is tried again, also for another plan.
@@ -1773,6 +1821,211 @@ fn mullvads_firewall_opens_a_local_range_but_not_for_dns() {
     });
 }
 
+/// The allowed maximum: 64 rules with 32 ranges.
+const MOST_RANGES: u16 = 64 * 32;
+
+/// So many ranges of the network on `lan`, half of them IPv6.
+fn many_openings(count: u16) -> Openings {
+    let interface = nix::net::if_::if_nametoindex("lan").unwrap();
+    let ranges = (0..count).map(|number| {
+        let [high, low] = (number / 2).to_be_bytes();
+        LocalOpening {
+            interface,
+            range: match number % 2 {
+                0 => format!("10.{high}.{low}.0/24"),
+                _ => format!("2001:db8:2:{:x}::/64", number / 2),
+            }
+            .parse()
+            .unwrap(),
+        }
+    });
+    Openings {
+        local: LocalOpenings {
+            ranges: ranges.collect(),
+            dns_fwmark: DNS_TUNNEL_MARK,
+        },
+        ..Openings::default()
+    }
+}
+
+/// Every policy that Mullvad's state machine sets, in the order of a connection.
+fn mullvads_policies(interface: &str) -> [(&'static str, FirewallPolicy); 5] {
+    let server = AllowedEndpoint {
+        endpoint: Endpoint::new([198, 51, 100, 9], 443, TransportProtocol::Tcp),
+        clients: AllowedClients::All,
+    };
+    let gateway = "10.64.0.1".parse().unwrap();
+    let blocked = |allowed_endpoint| FirewallPolicy::Blocked {
+        allow_lan: false,
+        allowed_endpoint,
+    };
+    [
+        ("startup", blocked(None)),
+        (
+            "connecting",
+            FirewallPolicy::Connecting {
+                peer_endpoints: vec![server.clone()],
+                tunnel: None,
+                allow_lan: false,
+                allowed_endpoint: server.clone(),
+                allowed_tunnel_traffic: AllowedTunnelTraffic::None,
+            },
+        ),
+        (
+            "connected",
+            FirewallPolicy::Connected {
+                peer_endpoints: vec![server.clone()],
+                tunnel: TunnelMetadata {
+                    interface: interface.to_owned(),
+                    dummy_dns: None,
+                    ips: vec!["10.64.0.2".parse().unwrap()],
+                    ipv4_gateway: gateway,
+                    ipv6_gateway: None,
+                },
+                allow_lan: false,
+                dns_config: DnsConfig::default().resolve(&[gateway.into()]),
+            },
+        ),
+        (
+            "disconnecting",
+            FirewallPolicy::Disconnecting { allow_lan: false },
+        ),
+        ("lockdown or error", blocked(Some(server))),
+    ]
+}
+
+/// What the kernel has, not what somebody claims.
+fn assert_only_ranges_are_open(count: u16, state: &str) {
+    for outside in ["192.0.2.80", "2001:db8:ffff::80", "192.168.1.20"] {
+        assert_eq!(sent(outside, 7), 0, "{outside}, {state}, {count} ranges");
+    }
+    let [high, low] = (count.saturating_sub(1) / 2).to_be_bytes();
+    let last = format!("10.{high}.{low}.20");
+    let last_ipv6 = format!("2001:db8:2:{:x}::20", (count / 2).saturating_sub(1));
+    for (address, least) in [(last, 1), (last_ipv6, 2)] {
+        let expected = if count >= least { 3 } else { 0 };
+        assert_eq!(sent(&address, 7), expected, "{address}, {state}, {count}");
+        assert_eq!(sent(&address, 53), 0, "{address}, {state}, {count}");
+    }
+}
+
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn mullvad_blocks_in_every_state_with_any_number_of_local_ranges() {
+    const MULLVAD: &str = "krtek-mullvad";
+    in_namespace(async || {
+        sh(&format!(
+            "ip tuntap add {MULLVAD} mode tun && ip link set {MULLVAD} up"
+        ));
+        let (_paths, _routes, mut firewall) = with_mullvads_code().await;
+        let openings = firewall.openings();
+        let status = openings.status();
+        let policies = || mullvads_policies(MULLVAD);
+        for count in [0, 1, 32, 33, 40, 48, 64, 256, MOST_RANGES] {
+            openings.set(many_openings(count)).unwrap();
+            // From no table to each state, as lockdown mode does it, and back.
+            for (state, policy) in policies() {
+                firewall.apply_policy(policy).unwrap();
+                assert!(status.borrow().is_there && !status.borrow().is_behind);
+                assert_only_ranges_are_open(count, state);
+                firewall.reset_policy().unwrap();
+                assert!(!status.borrow().is_there);
+            }
+            // From each state to each other one.
+            for (before, first) in policies() {
+                for (after, second) in policies() {
+                    firewall.apply_policy(first.clone()).unwrap();
+                    firewall.apply_policy(second).unwrap();
+                    let is_open = sent("192.0.2.80", 7) + sent("2001:db8:ffff::80", 7);
+                    assert_eq!(is_open, 0, "{before} to {after}, {count} ranges");
+                }
+            }
+            // More and fewer ranges while it is on.
+            for (state, policy) in policies() {
+                firewall.apply_policy(policy).unwrap();
+                for other in [MOST_RANGES, 0, count] {
+                    openings.set(many_openings(other)).unwrap();
+                    assert_only_ranges_are_open(other, state);
+                }
+            }
+            firewall.reset_policy().unwrap();
+        }
+    });
+}
+
+/// Whichever table is left when the next one is refused, for example the one of a connection when
+/// lockdown mode should block: what may go out of the tunnel is the same.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn every_table_that_is_left_after_a_refusal_blocks() {
+    const MULLVAD: &str = "krtek-mullvad";
+    in_namespace(async || {
+        sh(&format!(
+            "ip tuntap add {MULLVAD} mode tun && ip link set {MULLVAD} up"
+        ));
+        let (_paths, _routes, mut firewall) = with_mullvads_code().await;
+        let openings = firewall.openings();
+        openings.set(many_openings(64)).unwrap();
+        for (state, policy) in mullvads_policies(MULLVAD) {
+            firewall.apply_policy(policy).unwrap();
+            let [_, _, (_, refused), ..] = mullvads_policies("no-interface");
+            assert!(firewall.apply_policy(refused).is_err());
+            let status = *openings.status().borrow();
+            assert!(status.is_there && status.is_behind, "{state}");
+            assert_only_ranges_are_open(64, state);
+        }
+    });
+}
+
+/// With an interface that is gone, the kernel takes no part of the policy. What was there stays.
+#[test]
+#[ignore = "needs root in a disposable machine"]
+fn a_refused_change_leaves_mullvads_block_and_is_known() {
+    in_namespace(async || {
+        sh("ip tuntap add krtek-mullvad mode tun && ip link set krtek-mullvad up");
+        let (_paths, _routes, mut firewall) = with_mullvads_code().await;
+        let openings = firewall.openings();
+        let status = openings.status();
+        openings.set(many_openings(64)).unwrap();
+        let [(_, startup), _, (_, connected), ..] = mullvads_policies("krtek-mullvad");
+        sh("ip link del krtek-mullvad");
+
+        assert!(firewall.apply_policy(connected.clone()).is_err());
+        assert!(!status.borrow().is_there && status.borrow().is_behind);
+        assert!(
+            sent("192.0.2.80", 7) > 0,
+            "nothing is blocked, and that is known"
+        );
+        sh("ip tuntap add krtek-mullvad mode tun && ip link set krtek-mullvad up");
+        openings.try_again().unwrap();
+        assert!(status.borrow().is_there && !status.borrow().is_behind);
+        assert_only_ranges_are_open(64, "tried again");
+
+        firewall.apply_policy(startup).unwrap();
+        sh("ip link del krtek-mullvad");
+        assert!(firewall.apply_policy(connected).is_err());
+        assert!(status.borrow().is_there && status.borrow().is_behind);
+        assert_only_ranges_are_open(64, "refused");
+
+        // Another program has replaced the table, and only that is there now.
+        let [(_, startup), .., (_, lockdown)] = mullvads_policies("krtek-mullvad");
+        openings.set(Openings::default()).unwrap_err();
+        firewall.apply_policy(startup).unwrap();
+        let owner = TableOwner::new("table inet krtek");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(firewall.apply_policy(lockdown).is_err());
+        assert!(!status.borrow().is_there && status.borrow().is_behind);
+        assert!(
+            sent("192.0.2.80", 7) > 0,
+            "nothing is blocked, and that is known"
+        );
+        drop(owner);
+        openings.try_again().unwrap();
+        assert!(status.borrow().is_there && !status.borrow().is_behind);
+        assert_only_ranges_are_open(0, "tried again");
+    });
+}
+
 /// A router with the internet behind it, on a network that has a private range. It asks for hardware
 /// addresses with its own address, as it does for packets that it only passes on.
 struct Router(String);
@@ -2304,7 +2557,7 @@ fn without_the_firewall_table_only_programs_bound_to_the_interface_reach_strange
         in_namespace(async || {
             let network = SameRangeNetwork::new(range);
             sh(&format!("nft add {TABLE}"));
-            let owner = TableOwner::new();
+            let owner = TableOwner::new(TABLE);
             wait_for("the other program", || {
                 sh(&format!("nft list {TABLE}")).contains("flags owner")
             })

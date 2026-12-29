@@ -1,5 +1,6 @@
-//! Krtek's hook in the main table, the one Mullvad's code writes: what private paths need open is part of every policy, in the
-//! same transaction. Rules that are added from outside disappear with the next policy.
+//! Krtek's hook in the main table, the one Mullvad's code writes: what private paths need open is
+//! part of every policy, in the same transaction. Rules that are added from outside disappear with
+//! the next policy.
 
 use super::*;
 use crate::private_paths::Forwarder;
@@ -11,6 +12,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use talpid_types::net::openings::{CarrierOpening, LocalOpening, LocalOpenings, Openings};
+use tokio::sync::watch;
 
 /// What leaves for the ranges of the networks that this machine is on.
 const LOCAL_CHAIN_NAME: &CStr = c"private-local";
@@ -19,56 +21,125 @@ const LOCAL_CHAIN_NAME: &CStr = c"private-local";
 ///
 /// The owner changes them at any time, without waiting for the tunnel state machine.
 #[derive(Clone, Default)]
-pub struct SharedOpenings(Arc<Mutex<State>>);
+pub struct SharedOpenings(Arc<Shared>);
+
+#[derive(Default)]
+struct Shared {
+    state: Mutex<State>,
+    status: watch::Sender<TableStatus>,
+}
+
+/// Whether Mullvad's table is what it should be. Everybody who claims that something is blocked has
+/// to ask here.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct TableStatus {
+    /// The kernel has a table, so nothing passes that no policy permits.
+    pub is_there: bool,
+    /// The kernel has refused the last change, or a part of it: [`SharedOpenings::try_again`].
+    pub is_behind: bool,
+}
 
 #[derive(Default)]
 struct State {
     openings: Openings,
     forwarder: Option<Forwarder>,
-    /// The policy in the kernel, and the firewall that made it. `None` while there is no table.
-    in_force: Option<(Firewall, FirewallPolicy)>,
+    /// The last policy that was asked for, and the firewall that did. `None`: there should be no
+    /// table.
+    wanted: Option<(Firewall, FirewallPolicy)>,
+    /// The table that was written last, if it was not removed.
+    table: Option<u64>,
+    status: TableStatus,
+    kernel: Kernel,
+}
+
+/// Replaced in tests.
+#[derive(Clone, Copy)]
+struct Kernel {
+    send: fn(&FinalizedBatch) -> Result<()>,
+    table: fn() -> Result<u64>,
+}
+
+impl Default for Kernel {
+    fn default() -> Self {
+        Self {
+            send: Firewall::send_and_process,
+            table: Firewall::verify_table,
+        }
+    }
+}
+
+/// How much of a policy is in place.
+enum Sent {
+    Everything,
+    /// The kernel has refused the rest, and no local range is open.
+    WithoutLocal(Error),
 }
 
 impl SharedOpenings {
-    /// Replace all openings, and apply the current policy again if there is one.
+    /// Replace all openings, and apply the current policy again if there is one. If there should be
+    /// none but the table could not be removed, that is tried again.
     ///
-    /// When this returns `Ok`, openings that are no longer listed are gone. After an error the
-    /// previous table is still there. The next policy has the new openings in any case.
+    /// When this returns `Ok`, openings that are no longer listed are gone. After an error no local
+    /// range is open, or the previous table is still there. The next policy has the new openings in
+    /// any case.
     ///
     /// Blocks for the duration of one netfilter transaction.
     pub fn set(&self, openings: Openings) -> Result<()> {
-        let mut state = self.lock();
-        state.openings = openings;
-        state.send_again()
+        self.change(|state| {
+            state.openings = openings;
+            state.send_everything()
+        })
     }
 
     /// The same for the DNS forwarder. While there is one, it alone may ask Mullvad's DNS servers.
     pub(crate) fn set_forwarder(&self, forwarder: Option<Forwarder>) -> Result<()> {
-        let mut state = self.lock();
-        state.forwarder = forwarder;
-        state.send_again()
+        self.change(|state| {
+            state.forwarder = forwarder;
+            state.send_everything()
+        })
     }
 
-    /// Send `policy` to the kernel, with the openings.
+    /// Send `policy` to the kernel, with the openings. It is more important than they are: if the
+    /// kernel only takes it without the local ones, they stay closed, and this is no error.
     pub(super) fn apply(&self, firewall: &Firewall, policy: &FirewallPolicy) -> Result<()> {
-        let mut state = self.lock();
-        state.send(firewall, policy)?;
-        state.in_force = Some((firewall.detached(), policy.clone()));
-        Ok(())
+        self.change(|state| {
+            state.wanted = Some((firewall.detached(), policy.clone()));
+            state.send().map(|_| ())
+        })
     }
 
     /// Send a batch that removes the table. The openings stay for the next policy.
     pub(super) fn remove_policy(&self, batch: &FinalizedBatch) -> Result<()> {
         // Locked meanwhile, or `set` could bring the table back.
+        self.change(|state| {
+            state.wanted = None;
+            state.remove(batch)
+        })
+    }
+
+    /// Follow whether the table is there and complete. Also told when a try has changed nothing.
+    pub fn status(&self) -> watch::Receiver<TableStatus> {
+        self.0.status.subscribe()
+    }
+
+    /// Bring the table to what was asked for last, if the kernel had refused that.
+    pub fn try_again(&self) -> Result<()> {
+        self.change(|state| match state.status.is_behind {
+            false => Ok(()),
+            true => state.send_everything(),
+        })
+    }
+
+    fn change(&self, change: impl FnOnce(&mut State) -> Result<()>) -> Result<()> {
         let mut state = self.lock();
-        Firewall::send_and_process(batch)?;
-        state.in_force = None;
-        Ok(())
+        let result = change(&mut state);
+        self.0.status.send_replace(state.status);
+        result
     }
 
     /// Mullvad's firewall must not fail because a user of the openings panicked.
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -92,18 +163,66 @@ impl Firewall {
 }
 
 impl State {
-    fn send_again(&self) -> Result<()> {
-        match &self.in_force {
-            Some((firewall, policy)) => self.send(firewall, policy),
-            None => Ok(()),
+    fn send_everything(&mut self) -> Result<()> {
+        match self.send()? {
+            Sent::Everything => Ok(()),
+            Sent::WithoutLocal(error) => Err(error),
         }
     }
 
-    fn send(&self, firewall: &Firewall, policy: &FirewallPolicy) -> Result<()> {
-        let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
-        let forwarder = self.forwarder.as_ref();
-        let batch = generate(&table, firewall, policy, &self.openings, forwarder)?;
-        Firewall::send_and_process(&batch)
+    fn send(&mut self) -> Result<Sent> {
+        let Some((firewall, policy)) = &self.wanted else {
+            // Old openings are only gone together with the table.
+            if self.status.is_behind {
+                self.remove(&Firewall::removal())?;
+            }
+            return Ok(Sent::Everything);
+        };
+        let send = |openings: &Openings| {
+            let table = Table::new(TABLE_NAME, ProtoFamily::Inet);
+            let forwarder = self.forwarder.as_ref();
+            let batch = generate(&table, firewall, policy, openings, forwarder)?;
+            (self.kernel.send)(&batch)
+        };
+        let mut sent = send(&self.openings).map(|()| Sent::Everything);
+        if let Err(error) = sent {
+            let closed = Openings {
+                local: LocalOpenings::default(),
+                ..self.openings.clone()
+            };
+            sent = match closed == self.openings {
+                true => Err(error),
+                false => send(&closed).map(|()| {
+                    log::error!("The firewall was refused with the local ranges, closing them");
+                    Sent::WithoutLocal(error)
+                }),
+            };
+        }
+        self.status.is_behind = !matches!(sent, Ok(Sent::Everything));
+        if sent.is_err() {
+            self.look_for_table();
+            return sent;
+        }
+        let table = (self.kernel.table)();
+        self.table = table.as_ref().ok().copied();
+        self.status.is_there = table.is_ok();
+        self.status.is_behind |= table.is_err();
+        table.and(sent)
+    }
+
+    /// A refused change leaves the table that was there, unless somebody else has replaced it.
+    fn look_for_table(&mut self) {
+        self.status.is_there = self.table.is_some() && (self.kernel.table)().ok() == self.table;
+    }
+
+    fn remove(&mut self, batch: &FinalizedBatch) -> Result<()> {
+        let removed = (self.kernel.send)(batch);
+        self.status.is_behind = removed.is_err();
+        match removed {
+            Ok(()) => (self.table, self.status.is_there) = (None, false),
+            Err(_) => self.look_for_table(),
+        }
+        removed
     }
 }
 
@@ -391,6 +510,7 @@ mod test {
         Forwarder {
             interface: "krtek-dns".to_owned(),
             address: [127, 0, 10, 53].into(),
+            names: Default::default(),
             marks: vec![0x6b74, 0x6b73],
             connection_mark: 0x6b75,
         }
@@ -577,7 +697,8 @@ mod test {
         let firewall = firewall();
         firewall.openings.set(direct()).unwrap();
         assert_eq!(firewall.openings.lock().openings, direct());
-        assert!(firewall.openings.lock().in_force.is_none());
+        assert!(firewall.openings.lock().wanted.is_none());
+        assert_eq!(*firewall.openings.status().borrow(), TableStatus::default());
     }
 
     #[test]
@@ -588,5 +709,121 @@ mod test {
         assert!(!Arc::ptr_eq(&copy.openings.0, &firewall.openings.0));
         assert_eq!(copy.openings.lock().openings, Openings::default());
         assert_eq!(copy.fwmark, firewall.fwmark);
+    }
+
+    fn with_kernel(send: fn(&FinalizedBatch) -> Result<()>) -> Firewall {
+        let firewall = firewall();
+        firewall.openings.lock().kernel = Kernel {
+            send,
+            table: || Ok(1),
+        };
+        firewall
+    }
+
+    fn refusal() -> Error {
+        Error::NetlinkSendError(std::io::Error::from_raw_os_error(libc::ENOBUFS))
+    }
+
+    /// As with a policy, but not with the chain for local ranges.
+    fn only_without_local(batch: &FinalizedBatch) -> Result<()> {
+        match describe(batch).contains("private-local") {
+            true => Err(refusal()),
+            false => Ok(()),
+        }
+    }
+
+    const IN_PLACE: TableStatus = TableStatus {
+        is_there: true,
+        is_behind: false,
+    };
+
+    #[test]
+    fn a_policy_is_in_place_even_if_the_local_ranges_are_refused() {
+        let [policy, _] = policies();
+        let mut firewall = with_kernel(only_without_local);
+        let status = firewall.openings.status();
+        // Nothing to block yet.
+        firewall.openings.set(local()).unwrap();
+        assert_eq!(*status.borrow(), TableStatus::default());
+        // The state machine has its block, and the owner of the ranges learns that they are closed.
+        firewall.openings.apply(&firewall, &policy).unwrap();
+        let closed = TableStatus {
+            is_there: true,
+            is_behind: true,
+        };
+        assert_eq!(*status.borrow(), closed);
+        assert!(firewall.openings.set(local()).is_err());
+        assert!(firewall.openings.try_again().is_err());
+        assert_eq!(*status.borrow(), closed);
+
+        firewall.openings.lock().kernel.send = |_| Ok(());
+        firewall.openings.try_again().unwrap();
+        assert_eq!(*status.borrow(), IN_PLACE);
+        firewall.reset_policy().unwrap();
+        assert_eq!(*status.borrow(), TableStatus::default());
+    }
+
+    #[test]
+    fn a_refused_block_is_known_and_tried_again() {
+        let [policy, other] = policies();
+        let mut firewall = with_kernel(|_| Err(refusal()));
+        let status = firewall.openings.status();
+        for openings in [Openings::default(), local()] {
+            firewall.openings.set(openings).ok();
+            assert!(firewall.openings.apply(&firewall, &policy).is_err());
+            let refused = TableStatus {
+                is_there: false,
+                is_behind: true,
+            };
+            assert_eq!(*status.borrow(), refused);
+            assert!(firewall.openings.try_again().is_err());
+            assert_eq!(*status.borrow(), refused);
+        }
+        firewall.openings.lock().kernel.send = |_| Ok(());
+        firewall.openings.try_again().unwrap();
+        assert_eq!(*status.borrow(), IN_PLACE);
+
+        // The table from before stays, also when it should go.
+        firewall.openings.lock().kernel.send = |_| Err(refusal());
+        let behind = TableStatus {
+            is_there: true,
+            is_behind: true,
+        };
+        assert!(firewall.openings.apply(&firewall, &other).is_err());
+        assert_eq!(*status.borrow(), behind);
+        assert!(firewall.reset_policy().is_err());
+        assert_eq!(*status.borrow(), behind);
+        // Nobody may believe that the openings in it are gone.
+        assert!(firewall.openings.set(Openings::default()).is_err());
+        assert_eq!(*status.borrow(), behind);
+        firewall.openings.lock().kernel.send = |_| Ok(());
+        firewall.openings.try_again().unwrap();
+        assert_eq!(*status.borrow(), TableStatus::default());
+    }
+
+    #[test]
+    fn a_table_that_is_not_there_is_no_block() {
+        let [policy, _] = policies();
+        let firewall = with_kernel(|_| Ok(()));
+        firewall.openings.lock().kernel.table = || Err(Error::NetfilterTableNotSetError);
+        assert!(firewall.openings.apply(&firewall, &policy).is_err());
+        let status = *firewall.openings.status().borrow();
+        assert!(!status.is_there && status.is_behind);
+
+        // Another program has replaced it, and lets nobody change it.
+        for table in [|| Ok(2), || Err(Error::NetfilterTableNotSetError)] {
+            let mut firewall = with_kernel(|_| Ok(()));
+            firewall.openings.apply(&firewall, &policy).unwrap();
+            assert_eq!(*firewall.openings.status().borrow(), IN_PLACE);
+            firewall.openings.lock().kernel = Kernel {
+                send: |_| Err(refusal()),
+                table,
+            };
+            assert!(firewall.openings.apply(&firewall, &policy).is_err());
+            assert!(!firewall.openings.status().borrow().is_there);
+            assert!(firewall.reset_policy().is_err());
+            let status = *firewall.openings.status().borrow();
+            assert!(!status.is_there && status.is_behind);
+        }
     }
 }

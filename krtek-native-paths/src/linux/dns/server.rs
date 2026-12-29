@@ -1,7 +1,7 @@
 //! The sockets that apps ask.
 
-use super::upstream::Sockets;
-use crate::dns::{Asker, DnsPlan, Upstream, answer};
+use super::{origin, upstream::Sockets};
+use crate::dns::{Asker, DnsPlan, SentTo, Upstream, answer};
 use futures::StreamExt;
 use hickory_net::{runtime::iocompat::AsyncIoTokioAsStd, tcp, xfer::DnsStreamHandle};
 use hickory_proto::op::SerialMessage;
@@ -29,6 +29,33 @@ const PAUSE: Duration = Duration::from_millis(100);
 const BIND_ATTEMPTS: u32 = 50;
 const BIND_PAUSE: Duration = Duration::from_millis(20);
 
+/// Whose questions arrive at an address.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Serves {
+    /// Those that were sent to it.
+    Everybody,
+    /// Those that the firewall has sent there.
+    Redirected,
+}
+
+impl Serves {
+    /// `here`: where it has arrived.
+    fn sent_to(self, here: SocketAddr, origin: impl FnOnce() -> io::Result<SocketAddr>) -> SentTo {
+        if self == Serves::Everybody {
+            return SentTo::Forwarder;
+        }
+        match origin() {
+            // Somebody has asked there directly.
+            Ok(origin) if origin == here => SentTo::Forwarder,
+            Ok(origin) => SentTo::Server(origin),
+            Err(error) => {
+                log::debug!("It is not known to whom a DNS question was sent: {error}");
+                SentTo::Unknown
+            }
+        }
+    }
+}
+
 /// Stops when it is dropped.
 pub struct Server(#[expect(dead_code, reason = "owns the tasks")] JoinSet<()>);
 
@@ -36,6 +63,7 @@ impl Server {
     /// Returns once every address answers. The system may get the addresses after that.
     pub async fn start(
         addresses: &[SocketAddr],
+        serves: Serves,
         plan: &watch::Sender<DnsPlan>,
     ) -> io::Result<Self> {
         let mut tasks = JoinSet::new();
@@ -44,8 +72,17 @@ impl Server {
         for address in addresses.iter().copied() {
             let udp = bind(|| bind_udp(address)).await?;
             let tcp = bind(|| bind_tcp(address)).await?;
-            tasks.spawn(serve_udp(udp, plan.subscribe(), questions.clone()));
-            tasks.spawn(serve_tcp(tcp, plan.subscribe(), connections.clone()));
+            let sent_to =
+                move |client| serves.sent_to(address, || origin::of_datagram(client, address));
+            tasks.spawn(serve_udp(udp, plan.subscribe(), questions.clone(), sent_to));
+            let sent_to =
+                move |stream: &TcpStream| serves.sent_to(address, || origin::of_connection(stream));
+            tasks.spawn(serve_tcp(
+                tcp,
+                plan.subscribe(),
+                connections.clone(),
+                sent_to,
+            ));
         }
         Ok(Server(tasks))
     }
@@ -103,7 +140,12 @@ pub fn connect_as(asker: Asker, upstream: &Upstream) -> (Sockets, SocketAddr) {
     (Sockets { way, asker }, upstream.endpoint())
 }
 
-async fn serve_udp(socket: UdpSocket, plan: watch::Receiver<DnsPlan>, limit: Arc<Semaphore>) {
+async fn serve_udp(
+    socket: UdpSocket,
+    plan: watch::Receiver<DnsPlan>,
+    limit: Arc<Semaphore>,
+    sent_to: impl Fn(SocketAddr) -> SentTo,
+) {
     let socket = Arc::new(socket);
     // The answers end together with this.
     let mut answers = JoinSet::new();
@@ -119,10 +161,11 @@ async fn serve_udp(socket: UdpSocket, plan: watch::Receiver<DnsPlan>, limit: Arc
             }
         };
         let question = buffer[..length].to_vec();
+        let sent_to = sent_to(client);
         let (socket, plan) = (socket.clone(), plan.clone());
         answers.spawn(async move {
             let _place = place;
-            if let Some(answer) = answer(plan, Protocol::Udp, &question, connect).await {
+            if let Some(answer) = answer(plan, Protocol::Udp, &question, sent_to, connect).await {
                 // The client may be gone, or may not take an answer of this size. It asks again.
                 let _ = socket.send_to(&answer, client).await;
             }
@@ -130,16 +173,22 @@ async fn serve_udp(socket: UdpSocket, plan: watch::Receiver<DnsPlan>, limit: Arc
     }
 }
 
-async fn serve_tcp(server: TcpListener, plan: watch::Receiver<DnsPlan>, limit: Arc<Semaphore>) {
+async fn serve_tcp(
+    server: TcpListener,
+    plan: watch::Receiver<DnsPlan>,
+    limit: Arc<Semaphore>,
+    sent_to: impl Fn(&TcpStream) -> SentTo,
+) {
     let mut connections = JoinSet::new();
     while let Ok(place) = limit.clone().acquire_owned().await {
         while connections.try_join_next().is_some() {}
         match server.accept().await {
             Ok((stream, client)) => {
                 let plan = plan.clone();
+                let sent_to = sent_to(&stream);
                 connections.spawn(async move {
                     let _place = place;
-                    serve_connection(stream, client, plan).await;
+                    serve_connection(stream, client, sent_to, plan).await;
                 });
             }
             Err(error) => {
@@ -151,12 +200,18 @@ async fn serve_tcp(server: TcpListener, plan: watch::Receiver<DnsPlan>, limit: A
 }
 
 /// One question after the other, each with a decision of its own.
-async fn serve_connection(stream: TcpStream, client: SocketAddr, plan: watch::Receiver<DnsPlan>) {
+async fn serve_connection(
+    stream: TcpStream,
+    client: SocketAddr,
+    sent_to: SentTo,
+    plan: watch::Receiver<DnsPlan>,
+) {
     let (mut questions, mut answers) =
         tcp::TcpStream::from_stream(AsyncIoTokioAsStd(stream), client);
     // Waiting for the next question also sends the previous answer.
     while let Ok(Some(Ok(question))) = timeout(IDLE, questions.next()).await {
-        let answer = answer(plan.clone(), Protocol::Tcp, question.bytes(), connect).await;
+        let bytes = question.bytes();
+        let answer = answer(plan.clone(), Protocol::Tcp, bytes, sent_to, connect).await;
         let Some(answer) = answer else {
             return;
         };

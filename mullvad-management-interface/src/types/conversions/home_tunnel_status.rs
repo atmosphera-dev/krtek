@@ -2,8 +2,8 @@ use super::FromProtobufTypeError;
 use crate::types::{self as proto, home_tunnel_status as wire};
 use mullvad_types::settings::local_network_access::SsidIdentity;
 use mullvad_types::settings::local_network_access::home_tunnel::{
-    HomeConditionNetwork, HomeConditionTransport, HomePauseReason, HomeTunnelState,
-    HomeTunnelStatus,
+    HomeConditionNetwork, HomeConditionTransport, HomePauseReason, HomeTunnelProblem,
+    HomeTunnelState, HomeTunnelStatus,
 };
 
 impl From<HomeTunnelStatus> for proto::HomeTunnelStatus {
@@ -30,8 +30,40 @@ impl From<HomeTunnelStatus> for proto::HomeTunnelStatus {
             revision: status.revision,
             state: Some(state),
             network: status.network.map(Into::into),
+            problem: status
+                .problem
+                .map_or(wire::Problem::NoProblem, Into::into)
+                .into(),
         }
     }
+}
+
+impl From<HomeTunnelProblem> for wire::Problem {
+    fn from(problem: HomeTunnelProblem) -> Self {
+        match problem {
+            HomeTunnelProblem::KeysUnreadable => Self::KeysUnreadable,
+            HomeTunnelProblem::ServerNotFound => Self::ServerNotFound,
+            HomeTunnelProblem::NoNetwork => Self::NoNetwork,
+            HomeTunnelProblem::NoAnswer => Self::NoAnswer,
+            HomeTunnelProblem::SystemRefused => Self::SystemRefused,
+            HomeTunnelProblem::ConfigurationUnusable => Self::ConfigurationUnusable,
+            HomeTunnelProblem::MullvadNotConnected => Self::MullvadNotConnected,
+        }
+    }
+}
+
+/// One that only a newer service knows is none.
+fn problem(problem: i32) -> Option<HomeTunnelProblem> {
+    Some(match wire::Problem::try_from(problem).unwrap_or_default() {
+        wire::Problem::NoProblem => return None,
+        wire::Problem::KeysUnreadable => HomeTunnelProblem::KeysUnreadable,
+        wire::Problem::ServerNotFound => HomeTunnelProblem::ServerNotFound,
+        wire::Problem::NoNetwork => HomeTunnelProblem::NoNetwork,
+        wire::Problem::NoAnswer => HomeTunnelProblem::NoAnswer,
+        wire::Problem::SystemRefused => HomeTunnelProblem::SystemRefused,
+        wire::Problem::ConfigurationUnusable => HomeTunnelProblem::ConfigurationUnusable,
+        wire::Problem::MullvadNotConnected => HomeTunnelProblem::MullvadNotConnected,
+    })
 }
 
 impl TryFrom<proto::HomeTunnelStatus> for HomeTunnelStatus {
@@ -68,6 +100,7 @@ impl TryFrom<proto::HomeTunnelStatus> for HomeTunnelStatus {
         Ok(Self {
             revision: status.revision,
             state,
+            problem: problem(status.problem),
             network: status
                 .network
                 .map(HomeConditionNetwork::try_from)
@@ -189,6 +222,7 @@ mod tests {
             let status = HomeTunnelStatus {
                 revision: u64::MAX,
                 state,
+                problem: None,
                 network: Some(HomeConditionNetwork {
                     transport: HomeConditionTransport::Wifi,
                     ssid: SsidIdentity::from_bytes(b"Home Wi-Fi".to_vec()),
@@ -199,6 +233,32 @@ mod tests {
                 HomeTunnelStatus::try_from(proto::HomeTunnelStatus::from(status.clone())).unwrap(),
                 status
             );
+        }
+    }
+
+    #[test]
+    fn a_problem_that_is_not_known_here_is_left_out() {
+        use HomeTunnelProblem::*;
+        for known in [
+            None,
+            Some(KeysUnreadable),
+            Some(ServerNotFound),
+            Some(NoNetwork),
+            Some(NoAnswer),
+            Some(SystemRefused),
+            Some(ConfigurationUnusable),
+            Some(MullvadNotConnected),
+        ] {
+            let status = HomeTunnelStatus {
+                revision: 1,
+                state: HomeTunnelState::Connecting,
+                problem: known,
+                network: None,
+            };
+            let mut sent = proto::HomeTunnelStatus::from(status.clone());
+            assert_eq!(HomeTunnelStatus::try_from(sent.clone()).unwrap(), status);
+            sent.problem = 99;
+            assert_eq!(HomeTunnelStatus::try_from(sent).unwrap().problem, None);
         }
     }
 
@@ -222,7 +282,7 @@ mod tests {
                 HomeTunnelStatus::try_from(proto::HomeTunnelStatus {
                     revision,
                     state,
-                    network: None
+                    ..Default::default()
                 })
                 .is_err()
             );

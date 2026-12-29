@@ -117,10 +117,75 @@ impl Credentials {
 #[error("Home tunnel credentials unavailable")]
 pub struct Unavailable;
 
+/// Why keys were not stored.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum StoreError {
+    #[error("There is no room for the keys")]
+    Full,
+    #[error("The keys can't be stored")]
+    Unknown,
+    #[error("The keys can't be written")]
+    NotWritable,
+}
+
+/// Why stored keys can't be used.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum KeyError {
+    #[error("The keys are gone")]
+    Missing,
+    /// They are there, and they are not the keys of this tunnel, or not complete.
+    #[error("The keys are damaged")]
+    Damaged,
+    /// They may be there. Another try can help.
+    #[error("The keys can't be read now")]
+    Unreadable,
+}
+
+/// What was read is of no use.
+impl From<Unavailable> for KeyError {
+    fn from(_: Unavailable) -> Self {
+        Self::Damaged
+    }
+}
+
+impl From<KeyError> for Unavailable {
+    fn from(_: KeyError) -> Self {
+        Self
+    }
+}
+
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub struct CredentialRef {
     pub profile: Uuid,
     pub secret: Uuid,
+}
+
+impl CredentialRef {
+    /// How Android's key store names it.
+    pub fn label(&self) -> String {
+        format!("{}/{}", self.profile, self.secret)
+    }
+
+    /// The labels of the keys that are used, of those in `stored`. One per line. Fails if one is
+    /// no label, since it is not known then what would be deleted.
+    pub fn used_labels(
+        stored: &str,
+        is_used: &dyn Fn(Self) -> bool,
+    ) -> Result<String, Unavailable> {
+        let mut used = vec![];
+        for label in stored.lines() {
+            let (profile, secret) = label.split_once('/').ok_or(Unavailable)?;
+            let id = |text: &str| text.parse().map_err(|_| Unavailable);
+            let key = Self {
+                profile: id(profile)?,
+                secret: id(secret)?,
+            };
+            if is_used(key) {
+                used.push(key.label());
+            }
+        }
+        Ok(used.join("\n"))
+    }
 }
 
 impl From<&HomeTunnel> for CredentialRef {
@@ -133,17 +198,35 @@ impl From<&HomeTunnel> for CredentialRef {
 }
 
 pub trait Vault: Send + Sync {
-    fn stage(&self, reference: CredentialRef, credentials: &Credentials)
-    -> Result<(), Unavailable>;
-    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable>;
+    fn stage(&self, reference: CredentialRef, credentials: &Credentials) -> Result<(), StoreError>;
+    fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError>;
     fn discard(&self, reference: CredentialRef);
     /// Durably remove all credential revisions of a deleted profile. Idempotent.
     fn retire_profile(&self, profile: Uuid) -> Result<(), Unavailable>;
+    /// Durably delete every key that is not used, and what is left of keys that were not stored
+    /// completely. Never at the same time as `stage`.
+    fn delete_unused(&self, is_used: &dyn Fn(CredentialRef) -> bool) -> Result<(), Unavailable>;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_labels_of_used_keys_are_kept() {
+        let key = |secret| CredentialRef {
+            profile: Uuid::from_u128(1),
+            secret: Uuid::from_u128(secret),
+        };
+        let labels = |secrets: &[u128]| {
+            let labels: Vec<_> = secrets.iter().map(|secret| key(*secret).label()).collect();
+            labels.join("\n")
+        };
+        let used = CredentialRef::used_labels(&labels(&[1, 2, 3]), &|found| found != key(2));
+        assert_eq!(used.unwrap(), labels(&[1, 3]));
+        assert_eq!(CredentialRef::used_labels("", &|_| true).unwrap(), "");
+        assert!(CredentialRef::used_labels("something else", &|_| true).is_err());
+    }
 
     #[test]
     fn stored_keys_are_read_back_and_malformed_ones_refused() {

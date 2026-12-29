@@ -3,7 +3,10 @@
 //! They must differ from each other, from Mullvad's, and from what Tailscale, Docker and
 //! wg-quick use. The tests below hold the values they were compared with.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::{
+    net::{Ipv4Addr, Ipv6Addr},
+    ops::RangeInclusive,
+};
 
 /// The nftables table of the private paths. `krtek` is the main firewall table.
 pub const FIREWALL_TABLE: &str = "krtek-private";
@@ -11,6 +14,11 @@ pub const FIREWALL_TABLE: &str = "krtek-private";
 /// The nftables table that redirects DNS queries to the forwarder. Without a forwarder they would
 /// be lost, so this one can be removed by itself.
 pub const DNS_FIREWALL_TABLE: &str = "krtek-private-dns";
+
+/// The nftables table that sends questions to the DNS forwarder. It belongs to the running process,
+/// since nobody answers after that. What must not get out until there is another one is refused by the
+/// table above.
+pub const DNS_REDIRECT_TABLE: &str = "krtek-private-redirect";
 
 /// The nftables table that says which packets are for a permitted local network. It belongs to the
 /// running process: the kernel removes it when that ends, however it ends.
@@ -24,7 +32,7 @@ pub const TUNNEL_INTERFACE: &str = "krtek-wg";
 
 /// The link of the DNS forwarder, for DNS managers that attach servers to a link. They only use one
 /// with an address, and this one has no other purpose.
-pub const DNS_INTERFACE: &str = "krtek-dns";
+pub const DNS_INTERFACE: &str = "krtek-names";
 pub const DNS_INTERFACE_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 54);
 
 /// The system's DNS server while there is a forwarder. A loopback address, because that is what
@@ -46,6 +54,9 @@ pub const DNS_REDIRECT_PORT: u16 = 0x6b72;
 
 /// The routing table that holds the private ranges.
 pub const ROUTING_TABLE: u32 = 0x6b72;
+
+/// The marks and tables that nobody but Krtek uses, also those that only earlier versions had.
+pub const OWN_NUMBERS: RangeInclusive<u32> = 0x6b70..=0x6b7f;
 
 /// On the home tunnel's outer socket when it goes through Mullvad.
 pub const NESTED_CARRIER_MARK: u32 = 0x6b73;
@@ -235,7 +246,12 @@ mod tests {
             "docker-bridges",
             "firewalld",
         ];
-        for own in [FIREWALL_TABLE, DNS_FIREWALL_TABLE, LOCAL_FIREWALL_TABLE] {
+        for own in [
+            FIREWALL_TABLE,
+            DNS_FIREWALL_TABLE,
+            DNS_REDIRECT_TABLE,
+            LOCAL_FIREWALL_TABLE,
+        ] {
             assert!(!tables.contains(&own));
             // wg-quick names its table after the interface.
             assert!(!own.starts_with("wg-quick-"));

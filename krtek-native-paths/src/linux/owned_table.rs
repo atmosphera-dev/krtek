@@ -1,18 +1,20 @@
-//! The table without which no packet gets into a local network. It belongs to this process: when
-//! that ends, also when it is killed, the kernel removes the table with the process's sockets.
+//! Tables that belong to this process: when that ends, also when it is killed, the kernel removes them
+//! with the process's sockets.
 //!
-//! The guard ends with the process too, but it must not end first: whoever moves this machine to
-//! another network in that moment would find the old one still open. See [`Socket`].
+//! Without the first one, no packet gets into a local network. The guard ends with the process too,
+//! but it must not end first: whoever moves this machine to another network in that moment would find
+//! the old one still open. See [`Socket`]. An accept in one table can't undo a block in another one. So
+//! this table only marks what is permitted, and the private paths' own table lets nothing into a local
+//! network without that.
 //!
-//! An accept in one table can't undo a block in another one. So this table only marks what is
-//! permitted, and the private paths' own table lets nothing into a local network without that.
+//! The second one sends questions to the DNS forwarder, which ends with the process.
 
 use super::{
-    nft::{BEFORE_OTHERS, add_chains, batch_for, send_over},
+    nft::{BEFORE_OTHERS, REDIRECT_CHAINS, add_chains},
     permissions::{Chain, Rule},
 };
-use crate::names::LOCAL_FIREWALL_TABLE;
-use nftnl::{MsgType, NlMsg, ProtoFamily, Table};
+use crate::names::{DNS_REDIRECT_TABLE, LOCAL_FIREWALL_TABLE};
+use nftnl::{Batch, MsgType, NlMsg, ProtoFamily, Table};
 use nix::{
     fcntl::{FcntlArg, fcntl},
     sys::{
@@ -26,8 +28,11 @@ use std::{
     os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
 };
 
-#[derive(Default)]
-pub struct LocalTable {
+pub struct OwnedTable {
+    name: &'static str,
+    chains: &'static [Chain],
+    /// How many steps earlier than usual a packet comes there.
+    before: i32,
     /// The owner of the table. `None`: there is no table.
     socket: Option<Socket>,
 }
@@ -84,7 +89,26 @@ fn high_number(limit: u64) -> RawFd {
     limit.min(HIGHEST).saturating_sub(LEFT_ABOVE) as RawFd
 }
 
-impl LocalTable {
+impl OwnedTable {
+    /// Right before the table that asks for the mark.
+    pub fn for_local_networks() -> Self {
+        OwnedTable {
+            name: LOCAL_FIREWALL_TABLE,
+            chains: &[Chain::Output, Chain::Forward, Chain::Leaving],
+            before: BEFORE_OTHERS + 1,
+            socket: None,
+        }
+    }
+
+    pub fn for_dns() -> Self {
+        OwnedTable {
+            name: DNS_REDIRECT_TABLE,
+            chains: &REDIRECT_CHAINS,
+            before: 0,
+            socket: None,
+        }
+    }
+
     /// Replace the content in one transaction. Without rules the table goes away, which needs no
     /// transaction. It is also gone after an error.
     pub fn set(&mut self, rules: &[Rule]) -> io::Result<()> {
@@ -97,26 +121,24 @@ impl LocalTable {
             Some(socket) => socket,
             None => Socket::new()?,
         };
-        let name = CString::new(LOCAL_FIREWALL_TABLE)?;
+        let name = CString::new(self.name)?;
         let table = Table::new(&name, ProtoFamily::Inet);
-        let owned = OwnedTable(name);
-        let mut batch = batch_for(rules.len());
+        let owned = TableMessage(name);
+        let mut batch = Batch::new();
         batch.add(&owned, MsgType::Add);
         batch.add(&owned, MsgType::Del);
         batch.add(&owned, MsgType::Add);
-        let chains = [Chain::Output, Chain::Forward, Chain::Leaving];
-        // Right before the table that asks for the mark.
-        add_chains(&mut batch, &table, &chains, rules, BEFORE_OTHERS + 1)?;
-        send_over(&socket.socket, &batch.finalize())?;
+        add_chains(&mut batch, &table, self.chains, rules, self.before)?;
+        krtek_netfilter::send_over(&socket.socket, &batch.finalize())?;
         self.socket = Some(socket);
         Ok(())
     }
 }
 
 /// The message for a table that belongs to the socket it comes from. Linux 5.12 and later.
-struct OwnedTable(CString);
+struct TableMessage(CString);
 
-impl OwnedTable {
+impl TableMessage {
     fn message(&self, sequence: u32, kind: MsgType) -> Vec<u8> {
         const SUBSYSTEM: u16 = libc::NFNL_SUBSYS_NFTABLES as u16;
         const NAME: u16 = 1;
@@ -148,7 +170,7 @@ impl OwnedTable {
 }
 
 // SAFETY: The message is a few dozen bytes long.
-unsafe impl NlMsg for OwnedTable {
+unsafe impl NlMsg for TableMessage {
     unsafe fn write(&self, buffer: *mut c_void, sequence: u32, kind: MsgType) {
         let message = self.message(sequence, kind);
         // SAFETY: The caller has room for the largest message there is.
@@ -162,7 +184,7 @@ mod tests {
 
     #[test]
     fn the_message_says_whose_table_it_is() {
-        let table = OwnedTable(CString::new("abcd").unwrap());
+        let table = TableMessage(CString::new("abcd").unwrap());
         let message = table.message(7, MsgType::Add);
         assert_eq!(message.len(), 40);
         assert_eq!(message[..4], 40u32.to_ne_bytes());

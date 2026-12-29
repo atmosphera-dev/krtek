@@ -16,6 +16,7 @@ hickory-net = { workspace = true }
 hickory-proto = { workspace = true }
 inotify = "0.10"
 krtek-dns = { path = "../krtek-dns" }
+krtek-netfilter = { path = "../krtek-netfilter" }
 krtek-private-paths = { path = "../krtek-private-paths" }
 libc = "0.2"
 log = { workspace = true }

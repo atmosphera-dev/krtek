@@ -3,6 +3,7 @@ use super::{
     LocalNetworkAccess, SsidIdentity,
     eligibility::{NetworkObservation, PhysicalTransport, condition_readiness},
 };
+use std::{fmt, net::SocketAddr};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -99,6 +100,18 @@ pub enum ConnectedWifi {
     Unknown(WifiUnknownReason),
 }
 
+/// Where the settings of this run came from.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SettingsSource {
+    /// The settings file, or a new installation.
+    #[default]
+    File,
+    /// The settings file could not be used, but its copy.
+    Copy,
+    /// Neither could be used.
+    Defaults,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LocalNetworkStatus {
     pub revision: u64,
@@ -111,6 +124,42 @@ pub struct LocalNetworkStatus {
     pub unprotected: Option<UnprotectedReason>,
     pub split_dns: SplitDnsState,
     pub local_guard: LocalGuard,
+    /// Concerns all settings, not only these.
+    pub settings_source: SettingsSource,
+    /// Only on Linux, where systemd-resolved asks several servers by itself.
+    pub blocked_dns: Vec<BlockedDnsServer>,
+}
+
+/// A DNS server that systemd-resolved may not ask, because it would get listed names there without
+/// Krtek seeing it. So names that only this server knows are not found.
+#[derive(Clone, Eq, PartialEq)]
+pub struct BlockedDnsServer {
+    pub address: SocketAddr,
+    /// The name of its connection. `None`: it is from the settings of systemd-resolved.
+    pub connection: Option<String>,
+    pub reason: BlockedDnsReason,
+}
+
+#[derive(Clone, Eq, PartialEq)]
+pub enum BlockedDnsReason {
+    /// It is also set for this domain, which is on the list or below an entry of it.
+    SameDomain(String),
+    /// `ResolveUnicastSingleLabel=yes` has this entry, a name without a dot, looked up everywhere.
+    OneLabel(String),
+    /// One of the two was true a moment ago, or systemd-resolved had lost the list. Lookups from that
+    /// time can go on for two minutes, or until it is restarted.
+    EarlierLookups,
+}
+
+/// Names and addresses stay out of logs.
+impl fmt::Debug for BlockedDnsServer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self.reason {
+            BlockedDnsReason::SameDomain(_) => "SameDomain(redacted)",
+            BlockedDnsReason::OneLabel(_) => "OneLabel(redacted)",
+            BlockedDnsReason::EarlierLookups => "EarlierLookups",
+        })
+    }
 }
 
 pub fn rule_statuses(
@@ -120,10 +169,11 @@ pub fn rule_statuses(
     policy
         .rules
         .iter()
-        .map(|rule| {
+        .enumerate()
+        .map(|(index, rule)| {
             let readiness = if !policy.enabled {
                 Err(InactiveReason::PolicyOff)
-            } else if !rule.enabled {
+            } else if !rule.enabled || policy.rule_fault(index).is_some() {
                 Err(InactiveReason::RuleOff)
             } else {
                 observation
@@ -212,6 +262,12 @@ impl LocalNetworkStatus {
         self
     }
 
+    /// Supplied by the owner of the settings.
+    pub fn with_settings_source(mut self, source: SettingsSource) -> Self {
+        self.settings_source = source;
+        self
+    }
+
     /// Revision is assigned only by the daemon's single publication owner.
     pub fn from_observation(
         policy: &LocalNetworkAccess,
@@ -228,6 +284,8 @@ impl LocalNetworkStatus {
             unprotected: None,
             split_dns: SplitDnsState::default(),
             local_guard: LocalGuard::default(),
+            settings_source: SettingsSource::default(),
+            blocked_dns: vec![],
         }
     }
 }
@@ -297,6 +355,21 @@ mod tests {
     }
     fn inactive(reason: InactiveReason) -> RuleState {
         RuleState::Inactive(reason)
+    }
+
+    #[test]
+    fn a_damaged_rule_is_shown_as_off_and_the_other_as_it_is() {
+        let mut policy = policy(false);
+        let mut damaged = policy.rules[0].clone();
+        damaged.id = Uuid::from_u128(1);
+        damaged.name = "n".repeat(65);
+        policy.rules.push(damaged);
+        let state = |rule: &LocalRuleStatus| rule.state.clone();
+        let states: Vec<_> = rule_statuses(&policy, None).iter().map(state).collect();
+        assert_eq!(
+            states,
+            [InactiveReason::ObserverUnavailable, InactiveReason::RuleOff].map(RuleState::Inactive)
+        );
     }
 
     #[test]

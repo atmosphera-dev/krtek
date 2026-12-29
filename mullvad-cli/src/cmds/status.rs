@@ -5,7 +5,7 @@ use mullvad_management_interface::{MullvadProxyClient, client::DaemonEvent};
 use mullvad_types::settings::local_network_access::status::LocalNetworkStatus;
 use mullvad_types::{device::DeviceState, states::TunnelState};
 use serde::Serialize;
-use std::fmt::Debug;
+use std::{fmt::Debug, time::Duration};
 
 use super::local_network::describe_unprotected;
 use crate::format;
@@ -95,20 +95,38 @@ impl Status {
     }
 }
 
+const LOCKDOWN_REFUSED: &str = "Lockdown mode is on, but the system refused the firewall, so \
+                                nothing is blocked. Krtek keeps trying";
+
+/// The daemon only says "locked down" if there is a block.
+async fn is_lockdown_refused(rpc: &mut MullvadProxyClient) -> bool {
+    // It may have been turned on or off just now.
+    is_lockdown_missing(rpc).await && {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        is_lockdown_missing(rpc).await
+    }
+}
+
+async fn is_lockdown_missing(rpc: &mut MullvadProxyClient) -> bool {
+    let state = rpc.get_tunnel_state().await;
+    let is_open = matches!(
+        state,
+        Ok(TunnelState::Disconnected {
+            locked_down: false,
+            ..
+        })
+    );
+    is_open
+        && rpc
+            .get_settings()
+            .await
+            .is_ok_and(|settings| settings.lockdown_mode)
+}
+
 pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;
-    let state = rpc.get_tunnel_state().await?;
-    let device = rpc.get_device().await?;
-
-    print_account_logged_out(&state, &device);
-
-    if !print_debug_or_json(&args, "New tunnel state", &state)? {
-        format::print_state(&state, None, args.verbose);
-    }
-
-    let explicit_local = cmd == Some(Status::Local);
     let mut event_rpc = rpc.clone();
-    let (event_stream, local_configured) = subscribe_then_snapshot(
+    let (event_stream, state) = subscribe_then_snapshot(
         async {
             if cmd == Some(Status::Listen) {
                 Ok(Some(event_rpc.events_listen().await?))
@@ -116,18 +134,29 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
                 Ok(None)
             }
         },
-        async {
-            if args.json || args.debug {
-                false
-            } else {
-                rpc.get_settings()
-                    .await
-                    .ok()
-                    .is_some_and(|settings| local_policy_configured(&settings.local_network_access))
-            }
-        },
+        rpc.get_tunnel_state(),
     )
     .await?;
+    let state = state?;
+    let device = rpc.get_device().await?;
+
+    print_account_logged_out(&state, &device);
+
+    let is_text = !print_debug_or_json(&args, "New tunnel state", &state)?;
+    if is_text {
+        format::print_state(&state, None, args.verbose);
+    }
+
+    let explicit_local = cmd == Some(Status::Local);
+    let local_configured = !args.json
+        && !args.debug
+        && rpc
+            .get_settings()
+            .await
+            .is_ok_and(|settings| local_policy_configured(&settings.local_network_access));
+    if is_text && is_lockdown_refused(&mut rpc).await {
+        println!("{LOCKDOWN_REFUSED}");
+    }
     if let Some(status) = local_network_snapshot(
         &args,
         local_configured,

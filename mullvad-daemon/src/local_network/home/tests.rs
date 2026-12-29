@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     local_delivery::DeliveryBuffers,
     local_network::ensure_home_worker,
-    settings::home_tunnel::{CredentialRef, Unavailable},
+    settings::home_tunnel::{CredentialRef, KeyError, StoreError, Unavailable},
 };
 use futures::FutureExt;
 use mullvad_types::settings::local_network_access::{
@@ -91,10 +91,10 @@ impl World {
 }
 
 impl Vault for World {
-    fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), Unavailable> {
+    fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), StoreError> {
         panic!("the policy never writes keys")
     }
-    fn read(&self, reference: CredentialRef) -> Result<Credentials, Unavailable> {
+    fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {
         let keys = *self.keys.lock().unwrap();
         let gate = self.read_gate.lock().unwrap().take();
         self.record(Read(reference.secret.as_u128()));
@@ -103,7 +103,7 @@ impl Vault for World {
         }
         match keys {
             Keys::Available => Ok(Credentials::new(&[7; 32], None)),
-            Keys::Missing => Err(Unavailable),
+            Keys::Missing => Err(KeyError::Missing),
             Keys::Broken => panic!("test key store failure"),
         }
     }
@@ -112,6 +112,9 @@ impl Vault for World {
     }
     fn retire_profile(&self, _: Uuid) -> Result<(), Unavailable> {
         panic!("the policy never retires keys")
+    }
+    fn delete_unused(&self, _: &dyn Fn(CredentialRef) -> bool) -> Result<(), Unavailable> {
+        panic!("the policy never deletes keys")
     }
 }
 
@@ -477,13 +480,21 @@ fn home_policy_commit_restarts_only_for_the_enabled_tunnel_and_its_resolver() {
         rules: vec![rule.clone()],
         ..enabled(1)
     };
-    // Same tunnel as the step before it, so only validity can restart it.
-    let invalid_rule = {
+    // The same tunnel as in the step before them.
+    let damaged_rule = {
         let mut policy = LocalNetworkAccess {
             rules: vec![rule.clone()],
             ..enabled(2)
         };
         policy.rules[0].cidrs.clear();
+        assert!(policy.validate().is_err());
+        policy
+    };
+    let damaged_tunnel = {
+        let mut policy = enabled(2);
+        policy.home_tunnels[0]
+            .routed_prefixes
+            .push("::/0".parse().unwrap());
         assert!(policy.validate().is_err());
         policy
     };
@@ -502,8 +513,9 @@ fn home_policy_commit_restarts_only_for_the_enabled_tunnel_and_its_resolver() {
         ("DNS by Local rule only", &dns_by_rule, RESTART),
         ("DNS off", &enabled(1), NOTHING),
         ("new key", &enabled(2), RESTART),
-        ("invalid policy counts as off", &invalid_rule, RESTART),
-        ("still invalid", &invalid_rule, NOTHING),
+        ("a damaged rule", &damaged_rule, NOTHING),
+        ("a damaged tunnel counts as off", &damaged_tunnel, RESTART),
+        ("still damaged", &damaged_tunnel, NOTHING),
         ("valid again", &enabled(2), RESTART),
         ("off", &disabled(2), RESTART),
         ("removed while off", &removed, STATUS_ONLY),

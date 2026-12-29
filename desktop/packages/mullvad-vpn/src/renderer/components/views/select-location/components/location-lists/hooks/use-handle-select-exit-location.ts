@@ -1,7 +1,7 @@
 import React from 'react';
 
 import { RoutePath } from '../../../../../../../shared/routes';
-import { useAppContext } from '../../../../../../context';
+import { useMullvadAction } from '../../../../../../features/home/MullvadActionContext';
 import { useRelayLocations } from '../../../../../../features/locations/hooks';
 import type { AnyLocation } from '../../../../../../features/locations/types';
 import { TransitionType, useHistory } from '../../../../../../lib/history';
@@ -9,7 +9,7 @@ import { TransitionType, useHistory } from '../../../../../../lib/history';
 export function useHandleSelectExitLocation() {
   const { selectExitRelayLocation } = useRelayLocations();
   const history = useHistory();
-  const { connectTunnel } = useAppContext();
+  const { runMullvad } = useMullvadAction();
 
   const handleSelectExitLocation = React.useCallback(
     async (location: AnyLocation) => {
@@ -17,9 +17,9 @@ export function useHandleSelectExitLocation() {
         transition: TransitionType.dismiss,
       });
       await selectExitRelayLocation(location.details);
-      await connectTunnel();
+      await runMullvad('connect');
     },
-    [connectTunnel, history, selectExitRelayLocation],
+    [history, runMullvad, selectExitRelayLocation],
   );
 
   return handleSelectExitLocation;

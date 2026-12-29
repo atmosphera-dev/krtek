@@ -9,6 +9,7 @@ import {
   parsePrefix,
 } from '../../shared/private-networks/cidr';
 import {
+  BlockedDnsReason,
   ConnectedWifi,
   CurrentNetwork,
   DeleteTunnelError,
@@ -27,6 +28,8 @@ import {
   ManualTunnelInput,
   PauseReason,
   PolicyChangeError,
+  SaveProblem,
+  SettingFault,
   SplitDnsPath,
   SplitDnsPolicy,
   SplitDnsState,
@@ -38,6 +41,7 @@ import {
   UnprotectedReason,
   WifiUnknownReason,
   WireGuardConditions,
+  WireGuardProblem,
   WireGuardState,
   WireGuardStatus,
   WireGuardTunnel,
@@ -301,6 +305,7 @@ export function convertFromWireGuardStatus(
     return {
       revision: status.getRevision(),
       state: convertFromWireGuardState(status),
+      problem: wireGuardProblems[status.getProblem()],
       network: network && convertFromCurrentNetwork(network),
     };
   } catch {
@@ -399,24 +404,52 @@ export function convertFromLocalNetworkStatus(
         : undefined,
       splitDns: splitDnsStates[status.getSplitDns()],
       localGuard: localGuards[status.getLocalGuard()],
+      blockedDns: status.getBlockedDnsList().map(convertFromBlockedDnsServer),
     };
   } catch {
     // The revision still counts, so that an older status can't replace this one.
-    return unavailableLocalNetworkStatus(status.getRevision());
+    return unreadableLocalNetworkStatus(status.getRevision());
   }
 }
 
-export function unavailableLocalNetworkStatus(revision: number): LocalNetworkStatus {
+/** The command line also shows which server it is. */
+function convertFromBlockedDnsServer(server: grpcTypes.BlockedDnsServer): BlockedDnsReason {
+  const { Reason } = grpcTypes.BlockedDnsServer;
+  switch (server.getReason()) {
+    case Reason.SAME_DOMAIN:
+      return { type: 'same-domain', domain: server.getDomain() };
+    case Reason.ONE_LABEL:
+      return { type: 'one-label', entry: server.getDomain() };
+    case Reason.EARLIER_LOOKUPS:
+      return { type: 'earlier-lookups' };
+    default:
+      throw new Error('Unknown reason for a blocked DNS server');
+  }
+}
+
+function unreadableLocalNetworkStatus(revision: number): LocalNetworkStatus {
   return {
     revision,
     observerAvailable: false,
-    forwarding: 'not-available',
+    forwarding: 'unknown',
     connectedWifi: { type: 'unknown', reason: 'pending' },
     rules: [],
   };
 }
 
 // Lists in the order of the numbers in management_interface.proto.
+// A problem that only a newer daemon knows is none.
+const wireGuardProblems: Array<WireGuardProblem | undefined> = [
+  undefined,
+  'keys-unreadable',
+  'server-not-found',
+  'no-network',
+  'no-answer',
+  'system-refused',
+  'configuration-unusable',
+  'mullvad-not-connected',
+];
+const settingFaults: Array<SettingFault | undefined> = ['wrong', 'missing', 'twice'];
 const localForwarding: Array<LocalForwarding | undefined> = [
   'not-available',
   'off',
@@ -577,7 +610,11 @@ function convertFromImportRefusal(refusal: grpcTypes.HomeImportRefusal): ImportE
       return 'no-client-configuration';
     case Reason.INVALID_FIELD:
       return refusal.getField()
-        ? { type: 'invalid-setting', name: refusal.getField() }
+        ? {
+            type: 'invalid-setting',
+            name: refusal.getField(),
+            fault: settingFaults[refusal.getFault()] ?? 'wrong',
+          }
         : 'invalid-input';
     default:
       return 'invalid-input';
@@ -674,7 +711,25 @@ function statusCode(error: unknown): grpc.status | undefined {
   return (error as Partial<grpc.ServiceError> | undefined)?.code;
 }
 
+// The words in `mullvad-management-interface/src/lib.rs`.
+const saveProblems: Partial<Record<string, SaveProblem>> = {
+  not_saved_disk_full: 'disk-full',
+  not_saved_disk_not_writable: 'disk-not-writable',
+  range_used_twice: 'range-used-twice',
+};
+
+/** The reason that the daemon has put beside the code. */
+function saveProblem(error: unknown): SaveProblem | undefined {
+  const metadata = (error as Partial<grpc.ServiceError> | undefined)?.metadata;
+  const details = metadata?.get('grpc-status-details-bin')[0];
+  return details === undefined ? undefined : saveProblems[details.toString()];
+}
+
 export function convertToPolicyChangeError(error: unknown): PolicyChangeError {
+  const problem = saveProblem(error);
+  if (problem) {
+    return problem;
+  }
   switch (statusCode(error)) {
     case grpc.status.ABORTED:
       return 'conflict';
@@ -688,6 +743,10 @@ export function convertToPolicyChangeError(error: unknown): PolicyChangeError {
 }
 
 export function convertToDeleteTunnelError(error: unknown): DeleteTunnelError {
+  const problem = saveProblem(error);
+  if (problem) {
+    return problem;
+  }
   switch (statusCode(error)) {
     case grpc.status.ABORTED:
       return 'conflict';
@@ -703,6 +762,10 @@ export function convertToDeleteTunnelError(error: unknown): DeleteTunnelError {
 export function convertToImportError(error: unknown): ImportError {
   if (error instanceof ImportRefusedError) {
     return error.reason;
+  }
+  const problem = saveProblem(error);
+  if (problem) {
+    return problem;
   }
   switch (statusCode(error)) {
     case grpc.status.INVALID_ARGUMENT:

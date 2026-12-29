@@ -1,4 +1,4 @@
-use super::*;
+use super::{super::Fault, *};
 use crate::import::{Draft, ImportError, MAX_INPUT_BYTES, text};
 use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
 use flate2::{Compression, write::ZlibEncoder};
@@ -191,7 +191,10 @@ fn dns_and_mtu_of_a_link_only_fill_gaps() {
         }))
     };
     assert_eq!(imported(&with_mtu("")).profile.mtu, None);
-    assert_eq!(refusal(&with_mtu("20")), Refusal::InvalidField("MTU"));
+    assert_eq!(
+        refusal(&with_mtu("20")),
+        Refusal::InvalidField("MTU", Fault::Wrong)
+    );
 }
 
 #[test]
@@ -241,7 +244,7 @@ fn each_kind_of_link_has_its_reason() {
         (several(many.collect(), ""), Refusal::TooLarge),
         (
             several(vec![awg(&config.replace("Jc = 4", "Jc = 4711"))], ""),
-            Refusal::InvalidField("Jc"),
+            Refusal::InvalidField("Jc", Fault::Wrong),
         ),
         (several(vec![awg("hello")], ""), Refusal::Unrecognized),
         (
@@ -582,7 +585,7 @@ fn an_open_variable_only_matters_in_the_setting_that_failed() {
         let config = config.replace("[Peer]\n", &format!("{lines}[Peer]\n"));
         refusal(&exported(&connection_json(name, &config)))
     };
-    let mtu = Refusal::InvalidField("MTU");
+    let mtu = Refusal::InvalidField("MTU", Fault::Wrong);
     for elsewhere in ["PostUp = echo $HOME\n", "# $HOME\n"] {
         assert_eq!(refused(&format!("{elsewhere}MTU = 20\n")), mtu);
         assert_eq!(refused(&format!("MTU = 20\n{elsewhere}")), mtu);

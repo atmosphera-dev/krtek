@@ -47,15 +47,66 @@ pub struct DnsRedirect {
     /// Those of them that the forwarder asks over the plain network. It may do so also when
     /// they are in a private range.
     pub direct: Vec<IpAddr>,
+    /// The forwarder also asks any other server that a question was sent to, but none in a private
+    /// range.
+    pub asks_any: bool,
     /// The one that the forwarder asks for listed names, only inside the tunnel of the plan. For
     /// everybody else its address is like any other, private only if it is in a private range.
     pub tunnel_server: Option<IpAddr>,
+    /// Nothing about DNS is known yet, and an earlier process has left its refusals. They stay as they
+    /// are until then, and nothing else of this counts.
+    pub is_left: bool,
+    /// There is a forwarder. Without one nothing is redirected, and what would be is refused.
+    pub is_answered: bool,
+    /// While systemd-resolved decides whom to ask. `None`: something else does.
+    pub resolved: Option<ResolvedGate>,
     /// Every network and VPN. Containers and virtual machines may use the forwarder, but nobody who
     /// comes from there.
     pub networks: Vec<InterfaceIndex>,
     /// A question may be for a server that nobody knows of yet. Those that leave any other way go to
     /// the forwarder, too.
     pub only_over: Option<Vec<Outlet>>,
+}
+
+/// Where systemd-resolved may ask by itself. It is not enough to know who has a claim to the listed
+/// names. That can change at any moment, and it uses the new one before anybody hears of it. So by
+/// default it may ask nobody.
+///
+/// Its questions on port 53 go to the forwarder as long as there is one. This says who else gets
+/// them when that was killed.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ResolvedGate {
+    /// The user that it runs as.
+    pub user: u32,
+    /// The one run of it that is known to ask Krtek for the listed names. `None`: none is.
+    pub run: Option<ControlGroup>,
+    /// The sender hears at once that it can't ask. Otherwise it goes on trying, and may get through
+    /// once something is open.
+    pub refuses: bool,
+    /// Those that have no claim to a listed name.
+    pub open_to: Vec<SocketAddr>,
+    /// Those with one, or that have just had one. It hears at once that it can't ask them.
+    pub closed_to: Vec<SocketAddr>,
+}
+
+/// A directory of the second version of control groups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ControlGroup {
+    pub number: u64,
+    /// How far below the root it is.
+    pub level: u32,
+}
+
+/// Addresses stay out of logs.
+impl std::fmt::Debug for ResolvedGate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ResolvedGate")
+            .field("run", &self.run)
+            .field("refuses", &self.refuses)
+            .field("open_to_count", &self.open_to.len())
+            .field("closed_to_count", &self.closed_to.len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// Where a private range goes. It never goes anywhere else.
@@ -315,6 +366,10 @@ impl std::fmt::Debug for DnsRedirect {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DnsRedirect")
             .field("advertised_count", &self.advertised.len())
+            .field("asks_any", &self.asks_any)
+            .field("is_left", &self.is_left)
+            .field("is_answered", &self.is_answered)
+            .field("resolved", &self.resolved)
             .field("direct_count", &self.direct.len())
             .field("has_tunnel_server", &self.tunnel_server.is_some())
             .field("networks", &self.networks)
@@ -591,6 +646,10 @@ mod tests {
     fn debug_output_does_not_tell_dns_servers() {
         let redirect = DnsRedirect {
             advertised: vec!["192.168.7.1".parse().unwrap()],
+            asks_any: false,
+            is_left: false,
+            is_answered: true,
+            resolved: None,
             direct: vec!["192.168.7.1".parse().unwrap()],
             tunnel_server: Some("192.168.7.1".parse().unwrap()),
             networks: vec![InterfaceIndex(3)],

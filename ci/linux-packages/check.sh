@@ -301,6 +301,9 @@ function alone {
     expect "the settings are the same" cmp /etc/krtek/settings.json "$state/settings.json"
     expect "it connects again" within 20 is_connected
 
+    start_while_running
+    off_with_lockdown_mode
+
     systemctl kill --signal=SIGSTOP krtek-daemon
     packets=$(packets_outside install_krtek)
     [[ $packets == 0 ]] || fail "nothing gets out when the daemon hangs, but $packets packets did"
@@ -314,14 +317,98 @@ function alone {
     systemctl enable krtek-daemon > /dev/null 2>&1
 }
 
+# Damages the settings. After that there is every file that Krtek saves settings in.
+function damage_settings {
+    local settings=/etc/krtek/settings.json
+    systemctl stop krtek-daemon
+    echo damaged > "$settings"
+    systemctl start krtek-daemon
+    expect "the daemon runs with damaged settings" within 30 is_running
+    expect "the tunnel connects with the copy of them" within 30 is_connected
+    expect "home answers" within 10 reaches_home
+    expect "the damaged file is kept" grep damaged "$settings.damaged"
+    expect "there are good settings and a copy again" within 10 cmp "$settings" "$settings.copy"
+    expect "and room for a full disk" within 10 test -s "$settings.reserve/01"
+}
+
+# Only what was killed while it saved leaves these behind.
+function interrupt_saving {
+    local file
+    for file in settings.json settings.json.copy settings.json.damaged device.json; do
+        echo interrupted > "/etc/krtek/$file.new"
+    done
+    touch /etc/krtek/settings.json.forget
+}
+
+function has_no_files {
+    [[ ! -e /etc/krtek && ! -e /var/cache/krtek && ! -e /var/log/krtek ]]
+}
+
+# The block for the startup of the system is a unit of its own, which these commands start as well.
+function start_while_running {
+    local pid
+    pid=$(daemon_pid)
+    systemctl start krtek-daemon
+    systemctl enable --now krtek-daemon > /dev/null 2>&1
+    systemctl disable krtek-daemon > /dev/null 2>&1
+    systemctl enable --now krtek-daemon > /dev/null 2>&1
+    expect "starting and enabling it again doesn't block the internet" \
+        curl --fail --silent --output /dev/null --max-time 5 https://github.com
+    expect "nor home" within 10 reaches_home
+    expect "and it is still the same daemon" test "$(daemon_pid)" == "$pid"
+}
+
+function says_that_it_is_off {
+    ! krtek status 2> "$state/said" && grep 'systemctl enable --now krtek-daemon' "$state/said"
+}
+
+# Lockdown mode goes on blocking then, so there has to be a reason for the user.
+function off_with_lockdown_mode {
+    systemctl stop krtek-daemon
+    expect "the command line says that the service is off" says_that_it_is_off
+    expect_not "and nothing of Lockdown mode" grep 'Lockdown mode' "$state/said"
+    systemctl start krtek-daemon
+    within 30 is_running
+    krtek lockdown-mode set on > /dev/null
+    systemctl stop krtek-daemon
+    expect_not "Lockdown mode blocks the internet without the service" \
+        curl --fail --silent --output /dev/null --max-time 5 https://github.com
+    expect "the service is still said to be off" says_that_it_is_off
+    expect "and that this can be the reason" grep 'krtek lockdown-mode set off' "$state/said"
+    systemctl start krtek-daemon
+    within 30 is_running
+    krtek lockdown-mode set off > /dev/null
+    expect "what it says to do unblocks the internet" within 10 \
+        curl --fail --silent --output /dev/null --max-time 5 https://github.com
+    expect "it connects as before" within 30 is_connected
+}
+
+function blocked_the_startup {
+    journalctl --boot --no-pager --unit krtek-early-boot-blocking | grep 'Applying firewall policy: Blocked'
+}
+
 function alone_after_reboot {
     local packets
     expect "the daemon runs after a reboot" within 30 is_running
+    expect "the network was blocked until then" blocked_the_startup
     start_home
     expect "the tunnel connects by itself" within 60 is_connected
     expect "home answers" within 10 reaches_home
+    damage_settings
+    systemctl stop krtek-daemon
+    interrupt_saving
     expect "it can be removed" remove_krtek
     expect "nothing is left" leaves_nothing
+    case $distribution in
+        debian)
+            expect "its settings stay" test -s /etc/krtek/settings.json
+            expect "they can be deleted" dpkg --purge krtek
+            expect "every file is gone" has_no_files
+            ;;
+        fedora) expect "every file is gone" has_no_files ;;
+        # Deletes no settings, and says where they are.
+        arch) expect "its settings stay" test -s /etc/krtek/settings.json ;;
+    esac
     # Which also shows that the counting above works.
     packets=$(packets_outside true)
     [[ $packets -gt 0 ]] || fail "the ranges are free again"
@@ -449,5 +536,8 @@ function beside_mullvad_after_reboot {
     expect_same "removing Krtek changes nothing" rebooted removed
     expect "Mullvad VPN still blocks the internet" is_offline
 }
+
+# shellcheck source=split-dns.sh
+source /test/split-dns.sh
 
 "$2"

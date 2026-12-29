@@ -17,6 +17,8 @@ export default class TunnelStateHandler {
   // it get's the new state from the daemon. The latest state from the daemon is saved as fallback
   // if the assumed state isn't reached.
   private tunnelStateFallback?: TunnelState;
+  // Tells the latest assumption from earlier ones.
+  private expectation = 0;
   // Scheduler for discarding the assumed next state.
   private tunnelStateFallbackScheduler = new Scheduler();
 
@@ -38,20 +40,33 @@ export default class TunnelStateHandler {
   // The timeout is needed to move out of the "predicted" state in case an actual state is never
   // emitted.
   public expectNextTunnelState(state: 'connecting' | 'disconnecting') {
-    this.tunnelStateFallback = this.tunnelState;
+    this.assume(state);
+    this.scheduleFallback();
+  }
 
-    this.setTunnelState(
-      state === 'disconnecting'
-        ? { state, details: 'nothing' as const, location: this.lastKnownDisconnectedLocation }
-        : { state, featureIndicators: undefined },
-    );
-
-    this.tunnelStateFallbackScheduler.schedule(() => {
-      if (this.tunnelStateFallback) {
-        this.setTunnelState(this.tunnelStateFallback);
-        this.tunnelStateFallback = undefined;
+  /**
+   * The same for a request. The state is assumed for as long as that takes, and its failure takes it
+   * back at once.
+   */
+  public async expectAfter(
+    state: 'connecting' | 'disconnecting',
+    request: () => Promise<void>,
+  ): Promise<void> {
+    this.assume(state);
+    const { expectation } = this;
+    try {
+      await request();
+      if (this.tunnelStateFallback && expectation === this.expectation) {
+        this.scheduleFallback();
       }
-    }, 3000);
+    } catch (error) {
+      const before = this.tunnelStateFallback;
+      if (before && expectation === this.expectation) {
+        this.resetFallback();
+        this.setTunnelState(before);
+      }
+      throw error;
+    }
   }
 
   public handleNewTunnelState(newState: TunnelState) {
@@ -90,6 +105,28 @@ export default class TunnelStateHandler {
 
   public allowDisconnect(connectToDaemon: boolean) {
     return disconnectEnabled(connectToDaemon, this.tunnelState.state);
+  }
+
+  private assume(state: 'connecting' | 'disconnecting') {
+    this.expectation += 1;
+    this.tunnelStateFallbackScheduler.cancel();
+    // If something was assumed already, the last real state is still the one to go back to.
+    this.tunnelStateFallback ??= this.tunnelState;
+
+    this.setTunnelState(
+      state === 'disconnecting'
+        ? { state, details: 'nothing' as const, location: this.lastKnownDisconnectedLocation }
+        : { state, featureIndicators: undefined },
+    );
+  }
+
+  private scheduleFallback() {
+    this.tunnelStateFallbackScheduler.schedule(() => {
+      if (this.tunnelStateFallback) {
+        this.setTunnelState(this.tunnelStateFallback);
+        this.tunnelStateFallback = undefined;
+      }
+    }, 3000);
   }
 
   private setTunnelState(newState: TunnelState) {
