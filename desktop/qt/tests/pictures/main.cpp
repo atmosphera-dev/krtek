@@ -132,8 +132,10 @@ void takeLaunchPictures(const QDir &folder, const QString &only) {
 QHash<QString, qreal> readScrolls(const QString &path) {
     QHash<QString, qreal> scrolls;
     QFile file(path);
-    if (path.isEmpty() || !file.open(QIODevice::ReadOnly))
+    if (path.isEmpty())
         return scrolls;
+    if (!file.open(QIODevice::ReadOnly))
+        qFatal("%ls can't be read", qUtf16Printable(path));
     for (const QByteArray &line : file.readAll().split('\n')) {
         const auto parts = line.split('\t');
         if (parts.size() == 2)
