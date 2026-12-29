@@ -7,17 +7,21 @@ QtObject {
 
     property bool display: false
     property int weight: Font.Normal
-    required property real size
+    // Qt has no fractions of a pixel for fonts.
+    required property int size
     required property real lineHeight
     property bool equalDigits: false
+    property real letterSpacing: 0
 
-    readonly property font font: Qt.font(Object.assign({
+    readonly property font font: Qt.font({
         family: display ? "Fraunces" : "Atkinson Hyperlegible Next",
         weight: weight,
+        pixelSize: size,
+        letterSpacing: letterSpacing,
         // The look of the display font, drawn for its size.
         variableAxes: display ? { SOFT: 100, WONK: 1, opsz: size, wght: weight } : { wght: weight },
         features: equalDigits ? { tnum: 1 } : {}
-    }, size % 1 === 0 ? { pixelSize: size } : { pointSize: size * 0.75 }))
+    })
 
     // Qt puts the text at the top of its line. With this much above it, the letters stand where a browser
     // puts them: in the middle, and on whole pixels.

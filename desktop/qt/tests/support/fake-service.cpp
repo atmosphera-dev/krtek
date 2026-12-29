@@ -25,9 +25,11 @@ FakeService::~FakeService() {
         kill();
 }
 
-void FakeService::start(const QString &scene) {
-    m_process.start(QStringLiteral(FAKE_SERVICE),
-                    {m_socket, u"--with-parent"_s, u"--scene"_s, scene});
+void FakeService::start(const QString &scene, const QDateTime &now) {
+    QStringList arguments{m_socket, u"--with-parent"_s, u"--scene"_s, scene};
+    if (now.isValid())
+        arguments << u"--now"_s << now.toUTC().toString(Qt::ISODate);
+    m_process.start(QStringLiteral(FAKE_SERVICE), arguments);
     if (!m_process.waitForReadyRead(patience) || m_process.readLine() != "ready\n")
         qFatal("The fake service does not start");
 }

@@ -26,8 +26,10 @@ app::SessionOptions sessionOptions(const FakeService &service, const AppForTests
     return {.client = optionsFor(service),
             .serviceCommand = options.serviceCommand,
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
-            .clock = options.clock,
+            .clock = options.now.isValid() ? [now = options.now] { return now; } : options.clock,
             .resetDelay = options.resetDelay,
+            .loginResultTime = options.loginResultTime,
+            .leastVoucherTime = std::chrono::milliseconds(0),
             .isDevelopment = false};
 }
 
@@ -70,7 +72,7 @@ AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
     ui::installFonts();
     QAccessible::setActive(true);
     if (options.startService)
-        service.start(options.scene);
+        service.start(options.scene, options.now);
     // Tests in the same program have the same file.
     preferences.change([&](auto &values) {
         values = {};
@@ -124,8 +126,10 @@ void AppForTests::showScene(const QString &name) {
     if (!QTest::qWaitFor(hasArrived, patience))
         qFatal("The scene %ls does not arrive", qUtf16Printable(name));
     // Mullvad's answer about the time is on its way.
-    if (session.account.isLoggedIn())
-        waitFor(session.client.getExpiry(session.service.device().accountNumber));
+    if (session.account.isLoggedIn()) {
+        session.account.readTimeAgain();
+        ::waitFor(session.client.getExpiry(session.account.number()));
+    }
     QTest::qWait(0);
     // Layouts are done before the next frame.
     window.grabWindow();
@@ -148,8 +152,11 @@ QList<QAccessibleInterface *> AppForTests::everything() {
 
 QAccessibleInterface *AppForTests::find(const QString &name, QAccessible::Role role) {
     for (auto *control : everything()) {
+        // Qt has no name for a field that hides what is typed, so there it is in the description.
+        const auto kind =
+            control->state().passwordEdit ? QAccessible::Description : QAccessible::Name;
         // A group can have the name of what is in it.
-        if (control->text(QAccessible::Name) == name &&
+        if (control->text(kind) == name &&
             (role == QAccessible::NoRole ? control->role() != QAccessible::Grouping
                                          : control->role() == role))
             return control;
@@ -171,8 +178,21 @@ bool AppForTests::has(const QString &name, QAccessible::Role role) {
     return find(name, role) != nullptr;
 }
 
+void AppForTests::waitFor(const QString &name) {
+    if (!QTest::qWaitFor([&] { return has(name); }, patience))
+        control(name);
+}
+
 bool AppForTests::isEnabled(const QString &name) {
     return control(name)->isEnabled();
+}
+
+bool AppForTests::isChecked(const QString &name) {
+    const auto state =
+        QAccessible::queryAccessibleInterface(control(name, QAccessible::CheckBox))->state();
+    if (!state.checkable)
+        qFatal("%ls is neither on nor off", qUtf16Printable(name));
+    return state.checked;
 }
 
 QString AppForTests::description(const QString &name) {
@@ -208,6 +228,16 @@ void AppForTests::click(const QString &name, QAccessible::Role role) {
 void AppForTests::click(QQuickItem *item) {
     const QPointF middle(item->width() / 2, item->height() / 2);
     QTest::mouseClick(&window, Qt::LeftButton, {}, item->mapToScene(middle).toPoint());
+}
+
+void AppForTests::type(const QString &text) {
+    for (const QChar character : text)
+        QTest::keyClick(&window, character.toLatin1());
+}
+
+void AppForTests::fill(const QString &field, const QString &text) {
+    click(field, QAccessible::EditableText);
+    type(text);
 }
 
 void AppForTests::press(Qt::Key key, Qt::KeyboardModifiers modifiers) {

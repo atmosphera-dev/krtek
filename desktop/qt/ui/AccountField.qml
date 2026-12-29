@@ -9,6 +9,8 @@ FocusScope {
     required property string label
     property string value: ""
     property bool numberHidden: false
+    // The number can be hidden also while it can't be changed.
+    property bool canType: true
     property bool invalid: false
     property string hint: ""
 
@@ -47,6 +49,8 @@ FocusScope {
 
             RowLayout {
                 anchors.fill: parent
+                anchors.topMargin: 1
+                anchors.bottomMargin: 1
                 anchors.leftMargin: 17
                 anchors.rightMargin: 17
                 spacing: 12
@@ -57,7 +61,8 @@ FocusScope {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     focus: true
-                    opacity: root.enabled ? 1 : 0.6
+                    enabled: root.canType
+                    opacity: enabled ? 1 : 0.6
                     look: length > 0 ? Theme.accountNumber : Theme.accountPlaceholder
                     label: root.label
                     hint: root.hint

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Pictures of the real window for the eye, each of a scene of the fake service. See DEVELOPMENT.md.
+// Pictures of the real window for the eye, each of a scene of the fake service, and next to each a file with
+// the place and look of everything in it. See DEVELOPMENT.md.
+#include "account-pictures.h"
 #include "app-for-tests.h"
+#include "measure.h"
 
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QTimeZone>
 
 using namespace Qt::StringLiterals;
 
@@ -63,8 +69,23 @@ const QList<Picture> pictures{
 
 const QList<QSize> sizes{{800, 640}, {640, 480}};
 
-QString fileName(const QString &name, const QSize &size) {
-    return u"%1_%2x%3.png"_s.arg(name).arg(size.width()).arg(size.height());
+// Every run is at this moment, as the pictures of the Electron app are.
+const QDateTime now(QDate(2026, 12, 28), QTime(12, 0), QTimeZone::UTC);
+
+QString baseName(const QString &name, const QSize &size) {
+    return u"%1_%2x%3"_s.arg(name).arg(size.width()).arg(size.height());
+}
+
+// Answers of the service can still be on their way.
+void waitUntilStill(QQuickWindow &window) {
+    QJsonObject last;
+    for (int same = 0; same < 5; ++same) {
+        QTest::qWait(50);
+        const auto next = measure(window);
+        if (next != last)
+            same = 0;
+        last = next;
+    }
 }
 
 // Those whose name starts with `only`.
@@ -77,8 +98,12 @@ void save(AppForTests &app, const QDir &folder, const QString &name, const QSize
     // The mouse of the desktop may be somewhere on the page.
     QEvent leave(QEvent::Leave);
     QCoreApplication::sendEvent(&app.window, &leave);
-    QTest::qWait(50);
-    if (!app.window.grabWindow().save(folder.filePath(fileName(name, size))))
+    waitUntilStill(app.window);
+    const QString base = folder.filePath(baseName(name, size));
+    const QByteArray measurements = QJsonDocument(measure(app.window)).toJson();
+    QFile file(base + ".json"_L1);
+    if (!app.window.grabWindow().save(base + ".png"_L1) || !file.open(QIODevice::WriteOnly) ||
+        file.write(measurements) != measurements.size())
         qFatal("%ls can't be saved", qUtf16Printable(name));
 }
 
@@ -89,7 +114,7 @@ void takeLaunchPictures(const QDir &folder, const QString &only) {
         const QString dialog = answer == u"active" ? u"dialog-launch"_s : name;
         if (!isWanted(name, only) && !isWanted(dialog, only))
             continue;
-        AppForTests app({.startService = false, .serviceCommand = {u"echo"_s, answer}});
+        AppForTests app({.startService = false, .serviceCommand = {u"echo"_s, answer}, .now = now});
         QTest::qWait(300);
         if (isWanted(name, only)) {
             for (const auto &size : sizes)
@@ -117,11 +142,21 @@ int main(int argc, char **argv) {
     for (const auto &picture : pictures) {
         if (!isWanted(picture.name, only))
             continue;
-        AppForTests app(picture.scene);
+        AppForTests app({.scene = picture.scene, .now = now});
         for (const auto &name : picture.presses) {
             app.click(name);
             QTest::qWait(300);
         }
+        for (const auto &size : sizes)
+            save(app, folder, picture.name, size);
+        QTextStream(stdout) << picture.name << Qt::endl;
+    }
+    for (const auto &picture : accountPictures()) {
+        if (!isWanted(picture.name, only))
+            continue;
+        AppForTests app(
+            {.scene = picture.scene, .now = now, .loginResultTime = std::chrono::hours(1)});
+        picture.steps(app);
         for (const auto &size : sizes)
             save(app, folder, picture.name, size);
         QTextStream(stdout) << picture.name << Qt::endl;

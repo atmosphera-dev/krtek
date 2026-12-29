@@ -11,6 +11,8 @@ Rectangle {
     property bool hovered: false
     property bool pressed: false
 
+    // The line is a part of the row, so what is in the row starts below it.
+    readonly property int lineHeight: place.first || place.outlined ? 0 : 1
     readonly property int corner: Theme.radius - (place.outlined ? 0 : 1)
 
     // The user has asked for this row on another page.
@@ -34,9 +36,8 @@ Rectangle {
     Rectangle {
         anchors.top: parent.top
         width: parent.width
-        height: 1
+        height: root.lineHeight
         color: Theme.edge
-        visible: !root.place.first && !root.place.outlined
     }
 
     Rectangle {

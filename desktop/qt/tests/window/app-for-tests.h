@@ -26,7 +26,10 @@ public:
         bool changesSeen = true;
         QStringList serviceCommand{QStringLiteral("echo"), QStringLiteral("active")};
         krtek::app::Account::Clock clock = &QDateTime::currentDateTimeUtc;
+        // The clocks of the app and the service stand still at this moment.
+        QDateTime now{};
         std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
+        std::chrono::milliseconds loginResultTime{0};
         std::function<void(krtek::PreferenceValues &)> preferences{};
     };
     explicit AppForTests(const Options &options);
@@ -59,7 +62,11 @@ public:
     // The shown control with this name. Without one the test ends with a list of what is there.
     QQuickItem *control(const QString &name, QAccessible::Role role = QAccessible::NoRole);
     bool has(const QString &name, QAccessible::Role role = QAccessible::NoRole);
+    // Until something with this name is shown.
+    void waitFor(const QString &name);
     bool isEnabled(const QString &name);
+    // A switch or a checkbox, as a screen reader hears it.
+    bool isChecked(const QString &name);
     // What is said about it besides its name, for example the state of a connection.
     QString description(const QString &name);
     // An item without a name for screen readers.
@@ -69,6 +76,10 @@ public:
 
     void click(const QString &name, QAccessible::Role role = QAccessible::NoRole);
     void click(QQuickItem *item);
+    // Into what has the focus.
+    void type(const QString &text);
+    // Clicks a field and types into it.
+    void fill(const QString &field, const QString &text);
     void press(Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
     // The name of what has the focus.
     QString focusName() const;

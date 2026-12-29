@@ -50,6 +50,8 @@ Page {
                 Layout.fillWidth: true
                 look: Theme.pageTitle
                 text: root.title
+                // Tab goes on from here into the page. Without this it would start over in the window.
+                activeFocusOnTab: activeFocus
                 Accessible.role: Accessible.Heading
                 Accessible.name: text
                 Accessible.focusable: true

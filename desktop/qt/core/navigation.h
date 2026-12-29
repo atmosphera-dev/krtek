@@ -55,6 +55,8 @@ public:
 
     // For when the page can't stay, for example without the service. Doesn't ask.
     void reset(Route route, PageTransition transition = PageTransition::None);
+    // The same, but the user can go back from it to `below`.
+    void resetAbove(Route below, Route route, const QVariantMap &arguments = {});
     // Takes pages out of what the user can go back to. The current one always stays.
     void forget(const std::function<bool(Route)> &isForgotten);
 

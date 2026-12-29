@@ -9,8 +9,8 @@ IconButton {
     visible: notice.sideAction !== Words.Nothing
     iconName: ["icon-info-circle", "icon-external", "icon-info-circle", "icon-cross-circle"][notice.sideAction]
     text: notice.sideActionText
-    iconSize: 16
-    reach: 8
+    iconSize: 18
+    reach: 7
     color: Theme.value
     hoverColor: Theme.ink
 }

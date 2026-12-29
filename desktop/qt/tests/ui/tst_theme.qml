@@ -14,6 +14,12 @@ TestCase {
         UiText {}
     }
 
+    Component {
+        id: selectableLines
+
+        SelectableText {}
+    }
+
     function cleanup() {
         Theme.windowSize = Qt.size(Theme.windowWidth, Theme.windowHeight);
         Theme.reducedMotion = false;
@@ -38,6 +44,47 @@ TestCase {
         compare(Theme.compact, data.compact);
         compare(Theme.titleBarHeight, data.compact ? 52 : 64);
         compare(Theme.noticeHeight, data.compact ? 164 : 172);
+    }
+
+    // Two kinds of text of Qt, which put letters at different places by themselves.
+    function test_aTextToSelectLooksLikeAnyOther() {
+        const look = { look: Theme.strongText, text: "One Hxg\nTwo", width: 100 };
+        const plain = createTemporaryObject(lines, test, look);
+        const selectable = createTemporaryObject(selectableLines, test, look);
+        compare(selectable.implicitHeight, plain.implicitHeight);
+        verify(grabImage(selectable).equals(grabImage(plain)));
+        selectable.text = plain.text = "Three";
+        compare(selectable.implicitHeight, plain.implicitHeight);
+        verify(grabImage(selectable).equals(grabImage(plain)));
+    }
+
+    Component {
+        id: bullets
+
+        BulletList { width: 200; look: Theme.body; texts: ["One", "Two"] }
+    }
+
+    Component {
+        id: steady
+
+        SteadyText { width: 100; shown: 0; texts: ["Short", "A text that needs more than one line"] }
+    }
+
+    function test_aListHasOnePointForEachSentence() {
+        const list = createTemporaryObject(bullets, test);
+        tryCompare(list, "implicitHeight", 2 * Theme.body.lineHeight);
+        list.texts = ["One", "Two", "Three"];
+        tryCompare(list, "implicitHeight", 3 * Theme.body.lineHeight);
+    }
+
+    function test_aSteadyTextHasRoomForTheLongest() {
+        const text = createTemporaryObject(steady, test);
+        const height = text.implicitHeight;
+        verify(height > Theme.text.lineHeight);
+        compare([text.children[0].opacity, text.children[1].opacity], [1, 0]);
+        text.shown = 1;
+        compare([text.children[0].opacity, text.children[1].opacity], [0, 1]);
+        compare(text.implicitHeight, height);
     }
 
     function test_nothingMovesWithReducedMotion() {

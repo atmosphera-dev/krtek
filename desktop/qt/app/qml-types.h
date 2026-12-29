@@ -2,6 +2,11 @@
 // The values of core that the controllers give to QML.
 #pragma once
 
+#include "account/account-page.h"
+#include "account/add-time-page.h"
+#include "account/delete-account.h"
+#include "account/login-page.h"
+#include "account/voucher-page.h"
 #include "home/connection-details.h"
 #include "home/frame.h"
 #include "home/main-page.h"
@@ -57,6 +62,36 @@ struct MainPageForQml {
 struct ConnectionDetailsForQml {
     Q_GADGET
     QML_FOREIGN(krtek::home::ConnectionDetails)
+    QML_ANONYMOUS
+};
+
+struct LoginPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::account::LoginPage)
+    QML_ANONYMOUS
+};
+
+struct AccountPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::account::AccountPage)
+    QML_ANONYMOUS
+};
+
+struct AddTimePageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::account::AddTimePage)
+    QML_ANONYMOUS
+};
+
+struct VoucherPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::account::VoucherPage)
+    QML_ANONYMOUS
+};
+
+struct DeletionWarningForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::account::DeletionWarning)
     QML_ANONYMOUS
 };
 

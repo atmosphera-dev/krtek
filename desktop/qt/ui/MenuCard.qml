@@ -7,6 +7,8 @@ T.Popup {
     id: root
 
     property real gap: 8
+    property real shadowBlur: 20
+    property real shadowOpacity: 1
     readonly property bool above: place.above
     readonly property real room: place.room
 
@@ -32,6 +34,8 @@ T.Popup {
 
         SoftShadow {
             z: -1
+            blur: root.shadowBlur
+            opacity: root.shadowOpacity
             anchors.fill: parent
             anchors.margins: -blur
             anchors.topMargin: root.above ? -blur - 8 : -blur + 8

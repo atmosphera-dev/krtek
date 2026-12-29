@@ -15,9 +15,9 @@ BaseRow {
     rightPadding: 17
     implicitHeight: Math.max(Theme.rowHeight, implicitContentHeight + 10)
     RovingStop.selected: false
+    holdsState: true
+    checked: on
     Accessible.role: Accessible.CheckBox
-    Accessible.checkable: true
-    Accessible.checked: on
     onClicked: changeRequested(!on)
     // Without this, Qt 6.8 sets a property instead of pressing it.
     Accessible.onToggleAction: click()

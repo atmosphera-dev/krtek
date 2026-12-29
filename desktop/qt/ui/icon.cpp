@@ -53,9 +53,10 @@ void Icon::setColor(const QColor &color) {
 QImage Icon::draw(QSize pixels, qreal) const {
     QImage image(pixels, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
-    const auto folder = m_glyph == "spinner"_L1          ? "images/"_L1
-                        : m_glyph.startsWith("icon-"_L1) ? "icons/"_L1
-                                                         : "icons/material/"_L1;
+    const bool hasOwnColors = m_glyph == "positive"_L1 || m_glyph == "negative"_L1;
+    const auto folder = hasOwnColors || m_glyph == "spinner"_L1 ? "images/"_L1
+                        : m_glyph.startsWith("icon-"_L1)        ? "icons/"_L1
+                                                                : "icons/material/"_L1;
     QSvgRenderer drawing(readIcon(":/krtek/"_L1 + folder + m_glyph + ".svg"_L1));
     if (!drawing.isValid()) {
         qWarning("There is no icon \"%s\"", qPrintable(m_glyph));
@@ -64,6 +65,8 @@ QImage Icon::draw(QSize pixels, qreal) const {
     drawing.setAspectRatioMode(Qt::KeepAspectRatio);
     QPainter painter(&image);
     drawing.render(&painter);
+    if (hasOwnColors)
+        return image;
     painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
     painter.fillRect(image.rect(), m_color);
     return image;

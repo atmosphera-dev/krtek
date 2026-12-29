@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "frame-controller.h"
 
+#include "account/account-routes.h"
 #include "private-networks/editor-texts.h"
 
 namespace krtek::app {
@@ -66,7 +67,11 @@ bool FrameController::showsBack() const {
 }
 
 void FrameController::goBack() {
-    if (hasBackButton(m_session.navigation.current().route))
+    const Route current = m_session.navigation.current().route;
+    // Leads back to the login by itself.
+    if (current == Route::TooManyDevices)
+        m_session.account.cancelLogin();
+    else if (hasBackButton(current))
         m_session.navigation.popOrMain();
 }
 
@@ -95,7 +100,7 @@ void FrameController::openAccount() {
 }
 
 void FrameController::openLogin() {
-    m_session.navigation.openFromFrame(Route::Login, {Route::TooManyDevices});
+    m_session.navigation.openFromFrame(Route::Login, account::loginRoutes);
 }
 
 void FrameController::unblockAndLogIn() {
@@ -115,16 +120,17 @@ void FrameController::leaveRemovedDevice() {
     m_isLeaving = true;
     update();
     const quint64 openPage = m_session.navigation.current().id;
-    m_session.account.logOutRemovedDevice().then(this, [this, openPage](bool isLoggedOut) {
-        m_isLeaving = false;
-        if (isLoggedOut) {
-            m_session.connection.disconnectTunnel(tunnel::DisconnectSource::DeviceRevoked);
-            // Whatever the user has opened in the meantime stays open.
-            if (m_session.navigation.current().id == openPage)
-                openLogin();
-        }
-        update();
-    });
+    m_session.account.logOut(account::LogoutSource::DeviceRevoked)
+        .then(this, [this, openPage](bool isLoggedOut) {
+            m_isLeaving = false;
+            if (isLoggedOut) {
+                m_session.connection.disconnectTunnel(tunnel::DisconnectSource::DeviceRevoked);
+                // Whatever the user has opened in the meantime stays open.
+                if (m_session.navigation.current().id == openPage)
+                    openLogin();
+            }
+            update();
+        });
 }
 
 void FrameController::doNoticeAction() {
@@ -135,7 +141,7 @@ void FrameController::doNoticeAction() {
         leaveRemovedDevice();
         break;
     case home::NoticeAction::AddTime:
-        m_session.navigation.openFromFrame(Route::Expired, {Route::RedeemVoucher});
+        m_session.navigation.openFromFrame(Route::Expired, account::addTimeRoutes);
         break;
     case home::NoticeAction::Unblock:
         m_session.connection.unblock();
