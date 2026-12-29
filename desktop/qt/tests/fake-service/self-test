@@ -111,6 +111,17 @@ def check_paused_route():
           f"a paused tunnel gives {route}")
 
 
+def check_capture():
+    """What a call answers now, for later. It is only asked once, because that can change something."""
+    server = program.Front(Service())
+    server.service.show("connected")
+    given = lambda call: asyncio.run(server.faults.meet(call))  # noqa: E731
+    server.do_capture("DisconnectTunnel", seconds=0)
+    check(given("DisconnectTunnel").value, "the answer is the one to a second call")
+    server.do_capture("UpdateDevice", seconds=0)
+    check(given("UpdateDevice") is not None, "a call without content in its answer is not captured")
+
+
 def check_two_hops():
     """The only relay for both hops stays the entry."""
     relay_list = Service().GetRelayLocations(None)
@@ -122,6 +133,16 @@ def check_two_hops():
         predicate = new("Predicate", {context: hops})
         given = relays.partition(predicate, relay_list, [])
         check(len(given.matches) == matches, f"{len(given.matches)} relays fit as {context}")
+    # A relay that doesn't fit anyway is no conflict.
+    entry, other = [each for each in relays.all_relays(relay_list)
+                    if each.location.city_code == "mma"][:2]
+    city = {"country": entry.location.country_code, "city": entry.location.city_code}
+    hops = {"entry": {"general_constraints": {"location": {"location": {**city, "hostname": entry.hostname}}}},
+            "exit": {"location": {"location": city}}}
+    given = relays.partition(new("Predicate", {"entry": hops}), relay_list, [])
+    why = {each.relay.hostname: each.why for each in given.discards}
+    check(why[other.hostname].location and not why[other.hostname].conflict_with_other_hop,
+          "a relay in another place is a conflict")
 
 
 async def check_freeze():
@@ -154,7 +175,8 @@ def check_method_names():
     add = lambda name: fake.AddApiAccessMethod(  # noqa: E731
         new("NewAccessMethodSetting", {"name": name, "access_method": {"custom": {}}}))
     check(refused(Code.ALREADY_EXISTS, add, "Remote"), "a name is used twice")
-    check(not refused(Code.ALREADY_EXISTS, add, "Direct"), "a built-in name is refused")
+    # The service doesn't mind a built-in name, and any refusal ends this.
+    add("Direct")
 
 
 if __name__ == "__main__":
@@ -164,6 +186,7 @@ if __name__ == "__main__":
     check_import()
     check_endpoint()
     check_paused_route()
+    check_capture()
     check_two_hops()
     asyncio.run(check_freeze())
     check_clock()
