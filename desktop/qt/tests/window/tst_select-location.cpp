@@ -531,13 +531,22 @@ private slots:
         QCOMPARE(app.session.locationChoice.hop(), Hop::Exit);
     }
 
+    void startsAtTheChosenServerThatComesLate() {
+        // More often than the app asks before the page opens.
+        AppForTests app({.scene = u"many-servers"_s, .prepareService = [](FakeService &service) {
+                             service.holdNext(u"PartitionRelays"_s, 20);
+                         }});
+        openLocations(app);
+        QCOMPARE(rows(app).last(), u"All locations"_s);
+        app.service.release(u"PartitionRelays"_s);
+        app.waitFor(u"Connect to c30-t2-wg-003"_s);
+        checkThatTheChosenServerIsInTheMiddle(app);
+    }
+
     void startsAtTheChosenServer() {
         AppForTests app(u"many-servers"_s);
         open(app);
-        const auto *chosen = app.control(u"Connect to c30-t2-wg-003"_s);
-        const auto *list = view(app);
-        const qreal middle = chosen->mapToItem(list, QPointF(0, chosen->height() / 2)).y();
-        QVERIFY2(qAbs(middle - list->height() / 2) < 30, qPrintable(QString::number(middle)));
+        checkThatTheChosenServerIsInTheMiddle(app);
         QCOMPARE(app.focusName(), u"Search locations or servers"_s);
         // Only what can be seen, and a bit more.
         QVERIFY2(rows(app).size() < 30, qPrintable(QString::number(rows(app).size())));
@@ -744,6 +753,13 @@ private slots:
     }
 
 private:
+    static void checkThatTheChosenServerIsInTheMiddle(AppForTests &app) {
+        const auto *chosen = app.control(u"Connect to c30-t2-wg-003"_s);
+        const auto *list = view(app);
+        const qreal middle = chosen->mapToItem(list, QPointF(0, chosen->height() / 2)).y();
+        QVERIFY2(qAbs(middle - list->height() / 2) < 30, qPrintable(QString::number(middle)));
+    }
+
     static void chooseMultihop(AppForTests &app) {
         change(app, {{u"relay_settings"_s,
                       QJsonObject{{u"normal"_s,

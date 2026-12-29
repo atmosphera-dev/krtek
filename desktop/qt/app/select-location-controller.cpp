@@ -64,6 +64,10 @@ void SelectLocationController::update() {
     updateMenu();
     emit changed();
     emit dialogChanged();
+    if (m_waitsForChosen && m_shown.chosen >= 0) {
+        m_waitsForChosen = false;
+        emit middleRequested(m_shown.chosen);
+    }
 }
 
 int SelectLocationController::rowOf(const QString &key) const {
@@ -91,7 +95,10 @@ void SelectLocationController::showStart() {
 }
 
 void SelectLocationController::scrollToStart() {
-    if (const auto position = m_scroll.of(hop()))
+    const auto position = m_scroll.of(hop());
+    m_waitsForChosen = !position && !hasRecents() &&
+                       m_session.matchingServers.answerFor(hop()) == relays::Partitions();
+    if (position)
         emit positionRequested(rowOf(position->row), position->hidden);
     else if (m_shown.chosen >= 0 && !hasRecents())
         emit middleRequested(m_shown.chosen);
@@ -105,6 +112,8 @@ void SelectLocationController::rememberPosition(int row, qreal hidden) {
         return;
     const locations::ListPosition position{
         row >= 0 && row < m_shown.rows.size() ? m_shown.rows.at(row).key : QString(), hidden};
+    if (row >= 0)
+        m_waitsForChosen = false;
     m_scroll.remember(hop(), position);
     m_session.locationChoice.leftAt = {m_pageId, position};
 }

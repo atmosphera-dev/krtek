@@ -162,6 +162,8 @@ private:
     locations::OpenPlaces m_open;
     locations::ScrollMemory m_scroll;
     bool m_isStarted = false;
+    // The page has opened before the servers were there, and the user has not scrolled since.
+    bool m_waitsForChosen = false;
     QSet<QString> m_busy;
     locations::LocationRows m_shown;
     RowsOf<locations::LocationRow> m_rows;
