@@ -27,12 +27,12 @@ EditorPage {
         enabled: !root.conditionsLocked
         choices: [
             {
-                value: Networks.PauseOnMatch,
+                value: Networks.ConditionMode.PauseOnMatch,
                 title: Tr.now.text("wireguard-tunnel-feature", "Pause on matching networks"),
                 help: Tr.now.text("wireguard-tunnel-feature", "Pause WireGuard here and connect everywhere else.")
             },
             {
-                value: Networks.ConnectOnlyOnMatch,
+                value: Networks.ConditionMode.ConnectOnlyOnMatch,
                 title: Tr.now.text("wireguard-tunnel-feature", "Connect only on matching networks"),
                 help: Tr.now.text("wireguard-tunnel-feature", "Run WireGuard only on a matching Wi-Fi or IP range.")
             }

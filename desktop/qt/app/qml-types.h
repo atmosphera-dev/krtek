@@ -107,7 +107,7 @@ struct PageSlideForQml {
     QML_VALUE_TYPE(pageSlide)
 };
 
-// The enums of krtek::networks, as `Networks.Review`.
+// The enums of krtek::networks, as `Networks.WireGuardStep.Review`.
 struct NetworksForQml {
     Q_GADGET
     QML_FOREIGN_NAMESPACE(krtek::networks)

@@ -12,20 +12,20 @@ EditorPage {
     required property SplitDnsController controller
 
     editor: controller
-    title: controller.step === Networks.Rule
+    title: controller.step === Networks.SplitDnsStep.Rule
         ? (controller.isNewRule ? Tr.now.text("local-network-rules-feature", "Add rule") : Tr.now.text("local-network-rules-feature", "Edit rule"))
-        : controller.step === Networks.Editor && !controller.turnsOn ? Tr.now.text("split-dns-feature", "Edit Split DNS")
+        : controller.step === Networks.SplitDnsStep.Editor && !controller.turnsOn ? Tr.now.text("split-dns-feature", "Edit Split DNS")
         : Tr.now.text("split-dns-feature", "Split DNS")
-    hasFooter: controller.step === Networks.Editor || controller.step === Networks.Rule
-    saveText: controller.step === Networks.Rule ? Tr.now.text("", "Next") : Tr.now.text("split-dns-feature", "Save")
+    hasFooter: controller.step === Networks.SplitDnsStep.Editor || controller.step === Networks.SplitDnsStep.Rule
+    saveText: controller.step === Networks.SplitDnsStep.Rule ? Tr.now.text("", "Next") : Tr.now.text("split-dns-feature", "Save")
 
     Loader {
         Layout.fillWidth: true
-        sourceComponent: root.controller.step === Networks.Summary ? summary
-            : root.controller.step === Networks.Editor ? fields
-            : root.controller.step === Networks.Rule ? rule
-            : root.controller.step === Networks.NeedsConnection ? setup
-            : root.controller.step === Networks.Unavailable ? unavailable
+        sourceComponent: root.controller.step === Networks.SplitDnsStep.Summary ? summary
+            : root.controller.step === Networks.SplitDnsStep.Editor ? fields
+            : root.controller.step === Networks.SplitDnsStep.Rule ? rule
+            : root.controller.step === Networks.SplitDnsStep.NeedsConnection ? setup
+            : root.controller.step === Networks.SplitDnsStep.Unavailable ? unavailable
             : null
         // A step opens like a page.
         onLoaded: {

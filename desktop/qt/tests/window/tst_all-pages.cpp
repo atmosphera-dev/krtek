@@ -4,6 +4,7 @@
 #include "page-kinds.h"
 
 #include <QMetaEnum>
+#include <QRegularExpression>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
@@ -74,6 +75,9 @@ class AllPagesTest : public QObject {
     Q_OBJECT
 
 private slots:
+    // Then a page may compare with the value of another enum.
+    void init() { QTest::failOnWarning(QRegularExpression(u"name clash"_s)); }
+
     void changesEveryTextWithTheLanguage_data() {
         QTest::addColumn<QString>("scene");
         for (const char *scene : {"both-connected", "logged-out", "out-of-time", "split-dns",

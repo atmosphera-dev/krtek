@@ -26,13 +26,13 @@ EditorPage {
         id: content
 
         Layout.fillWidth: true
-        sourceComponent: root.controller.step === Networks.Tunnel ? tunnel
-            : root.controller.step === Networks.Choices ? choices
-            : root.controller.step === Networks.Unavailable ? unavailable
-            : root.controller.step === Networks.Paste ? paste
-            : root.controller.step === Networks.File ? file
-            : root.controller.step === Networks.Manual ? manual
-            : root.controller.step === Networks.Review ? review
+        sourceComponent: root.controller.step === Networks.WireGuardStep.Tunnel ? tunnel
+            : root.controller.step === Networks.WireGuardStep.Choices ? choices
+            : root.controller.step === Networks.WireGuardStep.Unavailable ? unavailable
+            : root.controller.step === Networks.WireGuardStep.Paste ? paste
+            : root.controller.step === Networks.WireGuardStep.File ? file
+            : root.controller.step === Networks.WireGuardStep.Manual ? manual
+            : root.controller.step === Networks.WireGuardStep.Review ? review
             : null
         // A step opens like a page.
         onLoaded: {

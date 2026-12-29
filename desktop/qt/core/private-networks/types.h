@@ -13,6 +13,8 @@
 
 namespace krtek::networks {
 Q_NAMESPACE
+// QML has to say which enum it means: several of them have an "Unavailable" or a "Tunnel".
+Q_CLASSINFO("RegisterEnumClassesUnscoped", "false")
 
 // The exact bytes of a Wi-Fi name as lowercase hex.
 using WifiName = QString;
