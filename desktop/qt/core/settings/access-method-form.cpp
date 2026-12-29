@@ -58,6 +58,8 @@ void fill(ProxyFields &fields, const Socks5Local &proxy) {
     fields.port = portText(proxy.remotePort);
     fields.localPort = portText(proxy.localPort);
     fields.usesUdp = proxy.remoteProtocol == tunnel::Protocol::Udp;
+    if (proxy.remoteProtocol == tunnel::Protocol::Unknown)
+        fields.unknownProtocol = proxy.unknownProtocol;
 }
 
 ProxyFields fieldsOf(const AccessMethod &method) {
@@ -99,6 +101,12 @@ QList<ProxyField> neededFields(const ProxyFields &fields) {
     Q_UNREACHABLE_RETURN({});
 }
 
+tunnel::Protocol protocolOf(const ProxyFields &fields) {
+    if (!fields.knowsProtocol())
+        return tunnel::Protocol::Unknown;
+    return fields.usesUdp ? tunnel::Protocol::Udp : tunnel::Protocol::Tcp;
+}
+
 Proxy proxyOf(const ProxyFields &fields) {
     switch (fields.type) {
     case ProxyType::Shadowsocks:
@@ -116,9 +124,9 @@ Proxy proxyOf(const ProxyFields &fields) {
     case ProxyType::Socks5Local:
         return Socks5Local{.remoteIp = settings::withoutLeadingZeros(fields.address),
                            .remotePort = fields.port.toUInt(),
-                           .remoteProtocol =
-                               fields.usesUdp ? tunnel::Protocol::Udp : tunnel::Protocol::Tcp,
-                           .localPort = fields.localPort.toUInt()};
+                           .remoteProtocol = protocolOf(fields),
+                           .localPort = fields.localPort.toUInt(),
+                           .unknownProtocol = fields.unknownProtocol.value_or(0)};
     }
     Q_UNREACHABLE_RETURN({});
 }
@@ -143,6 +151,13 @@ void AccessMethodForm::setCiphers(const QStringList &ciphers) {
         m_fields.cipher = first;
 }
 
+// Somebody else can take a name, or give it back, while the page is open.
+void AccessMethodForm::setUsedNames(const QStringList &names) {
+    m_usedNames = names;
+    if (hasProblem(ProxyField::Name) != isWrong(ProxyField::Name))
+        check(ProxyField::Name);
+}
+
 bool AccessMethodForm::isValid(ProxyField field) const {
     switch (field) {
     case ProxyField::Name:
@@ -160,13 +175,20 @@ bool AccessMethodForm::isValid(ProxyField field) const {
     Q_UNREACHABLE_RETURN(false);
 }
 
+bool AccessMethodForm::hasProblem(ProxyField field) const {
+    return !(m_fields.*memberOf(field)).isEmpty() && !isValid(field);
+}
+
+void AccessMethodForm::check(ProxyField field) {
+    m_wrong.removeAll(field);
+    if (hasProblem(field))
+        m_wrong << field;
+}
+
 void AccessMethodForm::type(ProxyField field, const QString &text) {
     const bool isNumber = field == ProxyField::Port || field == ProxyField::LocalPort;
-    QString &value = m_fields.*memberOf(field);
-    value = isNumber ? typedPort(text) : text;
-    m_wrong.removeAll(field);
-    if (!value.isEmpty() && !isValid(field))
-        m_wrong << field;
+    m_fields.*memberOf(field) = isNumber ? typedPort(text) : text;
+    check(field);
     keepIfFilled();
 }
 
@@ -178,6 +200,9 @@ void AccessMethodForm::setType(ProxyType type) {
     fields.name = m_fields.name;
     m_fields = fields;
     m_wrong.removeIf([](ProxyField field) { return field != ProxyField::Name; });
+    // What comes back can be wrong as it was before.
+    for (const auto field : neededFields(m_fields))
+        check(field);
     setCiphers(m_ciphers);
 }
 
@@ -193,6 +218,7 @@ void AccessMethodForm::setHasLogin(bool hasLogin) {
 
 void AccessMethodForm::setUsesUdp(bool usesUdp) {
     m_fields.usesUdp = usesUdp;
+    m_fields.unknownProtocol.reset();
     keepIfFilled();
 }
 

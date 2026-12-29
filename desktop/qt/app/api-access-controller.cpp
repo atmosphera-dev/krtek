@@ -50,8 +50,15 @@ void ApiAccessController::askToDelete(const QString &id) {
     m_askedId = id;
     m_question = m_session.catalog.text(translatable("api-access-methods-view", "Delete %(name)s?"),
                                         TextArguments(QVariantMap{{u"name"_s, method->name}}));
-    m_deletesInUse = id == m_session.service.currentAccessMethod().id;
     m_asks = true;
+    lookWhetherItIsInUse();
+}
+
+// It can come into use while the user reads the question.
+void ApiAccessController::lookWhetherItIsInUse() {
+    if (!m_asks)
+        return;
+    m_deletesInUse = m_askedId == m_session.service.currentAccessMethod().id;
     emit changed();
 }
 
@@ -72,6 +79,7 @@ void ApiAccessController::update() {
     m_methods.setRows(settings::accessMethodRows(m_session.service.settings().accessMethods,
                                                  m_session.service.currentAccessMethod().id, tests,
                                                  m_session.catalog));
+    lookWhetherItIsInUse();
 }
 
 } // namespace krtek::app

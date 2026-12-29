@@ -9,8 +9,11 @@ OverridesImport::OverridesImport(MullvadSettings &settings, QObject *parent)
     : QObject(parent), m_settings(settings) {}
 
 void OverridesImport::setText(const QString &text) {
-    m_text = text;
     m_isSubmitted = false;
+    if (text == m_text)
+        return;
+    m_text = text;
+    emit textChanged();
 }
 
 void OverridesImport::submit() {
@@ -24,7 +27,7 @@ bool OverridesImport::takeSubmitted() {
 OverridesImport::Saved OverridesImport::importText() {
     return m_settings.importOverrides(m_text).then(this, [this, sent = m_text](bool worked) {
         if (worked && m_text == sent)
-            m_text.clear();
+            setText({});
         return worked;
     });
 }

@@ -189,6 +189,20 @@ private slots:
         QCOMPARE(methods(app).custom.size(), 2);
     }
 
+    void saysWhenTheAskedMethodComesIntoUse() {
+        AppForTests app(u"api-methods"_s);
+        openApiAccess(app);
+        app.service.holdNext(u"TestApiAccessMethodById"_s);
+        choose(app, u"Remote"_s, u"Use"_s);
+        choose(app, u"Remote"_s, u"Delete"_s);
+        app.waitFor(u"Delete Remote?"_s);
+        const auto inUse = u"The in use API access method will change."_s;
+        QVERIFY(!app.has(inUse));
+        app.release(u"TestApiAccessMethodById"_s);
+        app.waitFor(inUse);
+        QVERIFY(app.has(u"Delete Remote?"_s));
+    }
+
     void addsAMethod() {
         AppForTests app;
         openNewMethod(app);

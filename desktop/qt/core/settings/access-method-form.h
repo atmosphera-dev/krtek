@@ -33,6 +33,7 @@ struct ProxyFields {
     Q_PROPERTY(QString username MEMBER username)
     Q_PROPERTY(QString localPort MEMBER localPort)
     Q_PROPERTY(bool usesUdp MEMBER usesUdp)
+    Q_PROPERTY(bool knowsProtocol READ knowsProtocol)
 
 public:
     QString name{};
@@ -45,6 +46,10 @@ public:
     QString username{};    // the same
     QString localPort{};   // with Socks5Local
     bool usesUdp = false;  // the same
+    // Neither UDP nor TCP, from a newer service. It stays until the user chooses one of them.
+    std::optional<int> unknownProtocol{};
+
+    bool knowsProtocol() const { return !unknownProtocol; }
 
     bool operator==(const ProxyFields &) const = default;
 };
@@ -59,7 +64,7 @@ public:
     // They can come later than the page. The first one is taken then, which is no change by the user.
     void setCiphers(const QStringList &ciphers);
     // Names of other methods of the user.
-    void setUsedNames(const QStringList &names) { m_usedNames = names; }
+    void setUsedNames(const QStringList &names);
 
     void type(ProxyField field, const QString &text);
     // The fields of another type start again with what was filled in the last time.
@@ -78,6 +83,9 @@ public:
 
 private:
     bool isValid(ProxyField field) const;
+    // An empty field is not wrong, only not filled in.
+    bool hasProblem(ProxyField field) const;
+    void check(ProxyField field);
     // Everything of the proxy that has to be there is there. It can be wrong.
     bool isFilled() const;
     void keepIfFilled();

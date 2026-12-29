@@ -142,11 +142,14 @@ private slots:
     void showsTheLogs() {
         const AppsForTests programs;
         programs.addProgram(u"krtek-problem-report"_s,
-                            "echo \"$4 $5\" >>\"$APPS_FOR_TESTS/collected\"\n"
+                            "echo \"$# $1 $2\" >>\"$APPS_FOR_TESTS/collected\"\n"
                             "while [ -e \"$APPS_FOR_TESTS/wait\" ]; do sleep 0.05; done\n"
-                            "echo Logs >\"$3\"\n");
+                            "cat \"$APPS_FOR_TESTS/logs\" >\"$3\"\n");
         programs.add(u"wait"_s, " ");
         AppForTests app;
+        const auto number = app.session.account.savedNumber().toLatin1();
+        QVERIFY(!number.isEmpty());
+        programs.add(u"logs"_s, "Logged in as " + number + '\n');
         open(app, Route::ProblemReport);
         app.fill(messageField, message);
         click(app, logsButton);
@@ -158,13 +161,13 @@ private slots:
         QCOMPARE(app.openedLinks.size(), 1);
         QFile file(app.openedLinks.first().toLocalFile());
         QVERIFY(file.open(QFile::ReadOnly));
-        QCOMPARE(file.readAll(), "Logs\n");
-        // The same file again, without the number of the account in it.
+        QCOMPARE(file.readAll(), "Logged in as [REDACTED]\n");
+        // The same file again.
         click(app, logsButton);
         QCOMPARE(app.openedLinks.size(), 2);
         QCOMPARE(app.openedLinks[1], app.openedLinks[0]);
-        QCOMPARE(programs.read(u"collected"_s),
-                 "--redact " + app.session.account.savedNumber().toLatin1() + '\n');
+        // Once, and without the number of the account.
+        QCOMPARE(programs.read(u"collected"_s), "3 collect --output\n");
     }
 
     // X-13: the old app says nothing.

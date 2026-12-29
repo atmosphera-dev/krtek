@@ -92,6 +92,11 @@ FocusScope {
             }
             // The height of the text follows a little later.
             onCursorRectangleChanged: Qt.callLater(area.show, typedLine)
+            // With the focus all of the field was shown, which can be longer than the box.
+            onActiveFocusChanged: {
+                if (activeFocus)
+                    Qt.callLater(area.show, typedLine);
+            }
 
             LineText {
                 x: input.leftPadding

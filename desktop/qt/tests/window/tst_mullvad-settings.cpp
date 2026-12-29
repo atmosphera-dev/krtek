@@ -55,6 +55,28 @@ private slots:
         QTRY_VERIFY(app.session.service.settings().tunnelOptions.daita);
     }
 
+    void usesTheWayToTheApiThatWasChosenLast() {
+        SessionForTests app(u"api-methods"_s);
+        auto &settings = app.session.mullvadSettings;
+        const auto &methods = app.session.service.settings().accessMethods;
+        app.service.takeCalls();
+        app.service.holdNext(u"TestApiAccessMethodById"_s);
+        const auto first = settings.useAccessMethod(methods.bridges.id);
+        QStringList calls;
+        QTRY_VERIFY((calls << app.service.takeCalls()).contains(u"TestApiAccessMethodById"_s));
+        const auto last = settings.useAccessMethod(methods.custom.first().id);
+        QTRY_COMPARE(app.session.service.currentAccessMethod().id, methods.custom.first().id);
+        QVERIFY(last.result() && !first.isFinished());
+        // The test of the first one ends after that.
+        app.service.release(u"TestApiAccessMethodById"_s);
+        QTRY_VERIFY(first.isFinished());
+        QVERIFY(first.result());
+        const auto next = settings.setMtu(1300);
+        QTRY_VERIFY(next.isFinished());
+        QCOMPARE(app.service.takeCalls().count(u"SetApiAccessMethod"_s), 1);
+        QCOMPARE(app.session.service.currentAccessMethod().id, methods.custom.first().id);
+    }
+
     void keepsTheRestOfTheServerChoice() {
         SessionForTests app(u"multihop"_s);
         const auto before = std::get<RelayChoice>(app.session.service.settings().relay);

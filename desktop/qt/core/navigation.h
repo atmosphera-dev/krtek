@@ -23,8 +23,8 @@ struct PageEntry {
     // Different for each page that was ever opened, also for the same route.
     quint64 id = 0;
     PageTransition transition = PageTransition::None;
-    // How the user left it, for when they come back.
-    qreal scrollPosition = 0;
+    // How the user left it, for when they come back. A page that was never scrolled has no position.
+    std::optional<qreal> scrollPosition;
     QHash<QString, bool> openSections;
 };
 

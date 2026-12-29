@@ -54,6 +54,7 @@ private:
     void update();
     void showNotice(desktop::AppNotice notice, const QString &name = {});
     void start(const std::optional<QStringList> &command);
+    void sayNotStarted();
 
     Session &m_session;
     desktop::SplitTunnelingState m_input;
@@ -63,6 +64,8 @@ private:
     bool m_showsDialog = false;
     desktop::AppDialog m_dialog;
     std::optional<QStringList> m_askedCommand;
+    // An app has not started while the dialog was about something else. The dialog says so next.
+    bool m_hasFailedMeanwhile = false;
 };
 
 } // namespace krtek::app

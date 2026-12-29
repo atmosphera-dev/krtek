@@ -34,7 +34,7 @@ public:
     QFuture<bool> testAccessMethod(const QString &id);
     QFuture<bool> testProxy(const settings::Proxy &proxy);
     // Tests it first, and gives whether it can be reached. Only then it is used, also when nobody waits for
-    // the result any more.
+    // the result any more. If the user chooses another one meanwhile, that one counts.
     QFuture<bool> useAccessMethod(const QString &id);
     // Adds it if it has no id. Otherwise it stays on or off as it is. Gives what was wrong, if anything.
     QFuture<std::optional<settings::NameError>>
@@ -64,6 +64,8 @@ private:
 
     service::DaemonClient &m_client;
     QFuture<void> m_last = QtFuture::makeReadyVoidFuture();
+    // How often the user has chosen a way to the API. Only the last choice counts.
+    int m_uses = 0;
 };
 
 } // namespace krtek::app

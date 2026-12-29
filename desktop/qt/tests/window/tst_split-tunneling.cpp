@@ -186,6 +186,34 @@ private slots:
         waitUntilClosed(app, browserWarning);
     }
 
+    void keepsAQuestionWhenAnotherAppDoesNotStart() {
+        const AppsForTests apps;
+        addApps(apps);
+        apps.addProgram(u"krtek-exclude"_s,
+                        "echo \"$1\" >>\"$APPS_FOR_TESTS/started\"\n"
+                        "while [ -e \"$APPS_FOR_TESTS/wait\" ]; do sleep 0.05; done\n"
+                        "echo \"$1\" >>\"$APPS_FOR_TESTS/ended\"\n"
+                        "exit 1\n");
+        apps.add(u"wait"_s, " ");
+        AppForTests app;
+        openPageWithApps(app);
+        click(app, u"Missing"_s);
+        QCOMPARE(apps.waitForStarted(), "missing\n");
+        click(app, u"Browser"_s);
+        app.waitFor(browserWarning);
+        QFile::remove(apps.path(u"wait"_s));
+        QTRY_COMPARE(apps.read(u"ended"_s), "missing\n");
+        // Long enough for the app to hear of it.
+        QTest::qWait(300);
+        QVERIFY(app.has(browserWarning) && app.has(u"Launch"_s));
+        // It is said once the user has answered.
+        click(app, u"Cancel"_s);
+        app.waitFor(notStarted);
+        click(app, u"Close"_s);
+        waitUntilClosed(app, notStarted);
+        QCOMPARE(apps.takeStarted(), "");
+    }
+
     void refusesAnAppThatStartsElsewhere() {
         const AppsForTests apps;
         addApps(apps);
