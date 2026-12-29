@@ -56,7 +56,7 @@ impl Vault for AndroidVault {
             result.map(|_| ())
         });
         // Android's vault doesn't tell why.
-        stored.map_err(|_| StoreError::NotWritable)
+        stored.map_err(|_| StoreError::Unknown)
     }
 
     fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {

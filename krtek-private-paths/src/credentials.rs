@@ -122,6 +122,8 @@ pub struct Unavailable;
 pub enum StoreError {
     #[error("There is no room for the keys")]
     Full,
+    #[error("The keys can't be stored")]
+    Unknown,
     #[error("The keys can't be written")]
     NotWritable,
 }

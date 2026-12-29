@@ -285,6 +285,7 @@ export type ImportError =
   | { type: 'invalid-setting'; name: string; fault: SettingFault }
   | 'file-unreadable'
   | 'no-qr-code'
+  | 'picture-too-large'
   | SaveProblem
   | 'preview-expired'
   | 'policy-changed'

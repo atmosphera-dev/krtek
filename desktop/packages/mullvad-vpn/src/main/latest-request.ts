@@ -45,12 +45,21 @@ export class LatestRequest {
   }
 }
 
-/** Assumes the next state once for all attempts, or it would go back and forth. */
+/**
+ * Assumes the next state once for all attempts, or it would go back and forth. Nothing more is sent
+ * once `isAllowed` is false, for example after a logout.
+ */
 export function sendExpecting(
   requests: LatestRequest,
   tunnelState: TunnelStateHandler,
   state: 'connecting' | 'disconnecting',
   request: () => Promise<void>,
+  isAllowed: () => boolean = () => true,
 ): Promise<void> {
-  return tunnelState.expectAfter(state, () => requests.send(request));
+  const send = async () => {
+    if (isAllowed()) {
+      await request();
+    }
+  };
+  return tunnelState.expectAfter(state, () => requests.send(send));
 }

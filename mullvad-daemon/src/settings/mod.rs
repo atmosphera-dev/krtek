@@ -118,6 +118,7 @@ impl Error {
             Self::UpdateFailed(error) => match error.downcast_ref::<StoreError>() {
                 Some(StoreError::Full) => Some(FULL),
                 Some(StoreError::NotWritable) => Some(NOT_WRITABLE),
+                Some(StoreError::Unknown) => None,
                 None => matches!(
                     error.downcast_ref::<PolicyError>(),
                     Some(PolicyError::HomeTunnel(
@@ -936,7 +937,11 @@ mod test {
             let status = Status::from(error);
             assert_eq!((status.code(), status.details()), (code, details));
         }
-        for (error, details) in [(StoreError::Full, FULL), (StoreError::NotWritable, LOCKED)] {
+        for (error, details) in [
+            (StoreError::Full, FULL),
+            (StoreError::NotWritable, LOCKED),
+            (StoreError::Unknown, b""),
+        ] {
             let status = Status::from(Error::UpdateFailed(Box::new(error)));
             assert_eq!((status.code(), status.details()), (Code::Internal, details));
         }

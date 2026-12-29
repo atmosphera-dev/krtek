@@ -104,6 +104,12 @@ describe('Changes to settings that changed in the meantime', () => {
     expect(prepareRule(saved, rule, editedRule)).toEqual(unchanged);
     expect(prepareRule(saved, undefined, editedRule)).toEqual(unchanged);
     expect(prepareRuleDeletion({ ...policy, rules: [] }, rule)).toEqual(unchanged);
+    // Nothing may look as if it worked when nobody knows which one is meant.
+    const twins = [
+      { ...rule, name: 'A' },
+      { ...rule, name: 'B' },
+    ];
+    expect(prepareRuleDeletion({ ...policy, rules: twins }, rule)).toEqual(conflict);
     expect(prepareTunnelDeletion({ ...policy, tunnels: [] }, tunnel)).toEqual(unchanged);
   });
 

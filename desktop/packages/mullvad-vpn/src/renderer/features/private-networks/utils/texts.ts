@@ -25,6 +25,7 @@ import {
 } from '../../../../shared/private-networks/types';
 import { wifiNameText } from '../../../../shared/private-networks/wifi-name';
 import { ConditionEntryProblem, ConditionsPreview, ConditionsProblem } from './conditions';
+import { PolicyProblem } from './policy';
 import { PolicyCondition, splitDnsNeedsAttention } from './policy';
 import { RangeProblem, rangesOutside } from './ranges';
 import { SplitDnsProblem } from './split-dns-draft';
@@ -235,6 +236,8 @@ export function importErrorText(error: ImportError): string {
         'wireguard-tunnel-feature',
         'This link has no connection to import.',
       );
+    case 'picture-too-large':
+      return messages.pgettext('wireguard-tunnel-feature', 'This picture is too large.');
     case 'file-unreadable':
       return messages.pgettext('wireguard-tunnel-feature', 'This file can’t be opened.');
     case 'no-qr-code':
@@ -724,11 +727,10 @@ export function enableRulesText(status?: LocalNetworkStatus): string {
 }
 
 /** In place of the state of a rule, on one line. */
-export function damagedRuleText(): string {
-  return messages.pgettext(
-    'local-network-rules-feature',
-    'Damaged, so it is off. Edit or delete it.',
-  );
+export function damagedRuleText(problem?: PolicyProblem): string {
+  return problem === 'duplicate-rule'
+    ? messages.pgettext('local-network-rules-feature', 'Damaged, so it is off. Delete it.')
+    : messages.pgettext('local-network-rules-feature', 'Damaged, so it is off. Edit or delete it.');
 }
 
 export function ruleStateText(state?: LocalRuleState): string {

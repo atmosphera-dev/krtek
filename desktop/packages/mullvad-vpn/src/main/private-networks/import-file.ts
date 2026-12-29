@@ -33,7 +33,7 @@ export async function readImportFile(
         : { type: 'success', value: Uint8Array.from(contents) };
     }
     if (contents.length > MAX_PICTURE_BYTES) {
-      return { type: 'error', error: 'input-too-large' };
+      return { type: 'error', error: 'picture-too-large' };
     }
     const configuration = readQrCode(contents);
     return configuration === undefined

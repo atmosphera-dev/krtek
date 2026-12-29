@@ -5,8 +5,6 @@ import {
   canSwitchTunnel,
   policyCondition,
   policyProblem,
-  ruleKey,
-  ruleWithKey,
   sameRule,
   splitDnsNeedsAttention,
   storedRuleProblem,
@@ -99,25 +97,18 @@ describe('Local network settings', () => {
     expect(policyProblem({ ...saved, rules: [rule, rule, rule] }, copied)).toBe('duplicate-rule');
   });
 
-  it('should edit the rule that was clicked when two have the same ID', () => {
+  it('should mean the first of two rules with one ID', () => {
+    const edited = { ...rule, name: 'Edited' };
+    for (const twin of [{ ...rule, name: 'Twin' }, rule]) {
+      const saved = localNetworkAccess({ rules: [rule, twin, other] });
+      const changed = withRule(saved, rule, edited)!;
+      expect(changed.rules).toEqual([edited, twin, other]);
+      expect(policyProblem(changed, saved)).toBeUndefined();
+      expect(withoutRule(saved, twin)!.rules).toEqual([rule, other]);
+    }
     const twin = { ...rule, name: 'Twin' };
-    const saved = localNetworkAccess({ rules: [rule, twin, other] });
-    const keys = saved.rules.map((_, index) => ruleKey(saved.rules, index));
-    expect(keys).toEqual([rule.id, `${rule.id}.1`, other.id]);
-    expect(keys.map((key) => ruleWithKey(saved.rules, key))).toEqual(saved.rules);
-    expect(ruleWithKey(saved.rules, `${rule.id}.2`)).toBeUndefined();
-
-    const first = withRule(saved, rule, { ...rule, name: 'First' })!;
-    expect(first.rules).toEqual([{ ...rule, name: 'First' }, twin, other]);
-    expect(policyProblem(first, saved)).toBeUndefined();
-    // With an ID of its own the second is no longer damaged.
-    const second = withRule(saved, twin, { ...twin, name: 'Second' })!;
-    expect(second.rules).toEqual([
-      rule,
-      { ...twin, id: expect.any(String), name: 'Second' },
-      other,
-    ]);
-    expect(policyProblem(second)).toBeUndefined();
+    const saved = localNetworkAccess({ rules: [rule, twin] });
+    expect(withRule(saved, twin, { ...twin, name: 'Edited' })).toBeUndefined();
   });
 
   it('should know a tunnel that a damaged setting keeps off', () => {

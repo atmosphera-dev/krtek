@@ -176,7 +176,12 @@ export function prepareRule(
 
 /** The user confirmed to delete this rule, whatever has been changed in it since. */
 export function prepareRuleDeletion(policy: LocalNetworkAccess, rule: LocalRule): PreparedChange {
-  return prepareSwitch(policy, (policy) => withoutRule(policy, rule) ?? policy);
+  const changed = withoutRule(policy, rule);
+  // Of two with one ID, none looks like the one that was shown.
+  if (!changed && policy.rules.some(({ id }) => id === rule.id)) {
+    return conflict;
+  }
+  return prepareSwitch(policy, (policy) => changed ?? policy);
 }
 
 export interface SplitDnsEditorState {
