@@ -115,6 +115,8 @@ private slots:
         QTest::newRow("no language of the system is translated")
             << system << QStringList{u"hu-HU"_s, u"hu"_s} << u"en"_s << u"hu-HU"_s;
         QTest::newRow("no system language") << system << QStringList() << u"en"_s << u"en"_s;
+        QTest::newRow("system without a language")
+            << system << QStringList{u"C"_s} << u"en"_s << u"en"_s;
         QTest::newRow("Norwegian") << system << QStringList{u"no"_s} << u"nb"_s << u"no"_s;
         QTest::newRow("Hong Kong")
             << system << QStringList{u"zh-Hant-HK"_s} << u"zh-TW"_s << u"zh-Hant-HK"_s;

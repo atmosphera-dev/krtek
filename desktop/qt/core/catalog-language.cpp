@@ -41,13 +41,13 @@ QString folderFor(const QString &locale, const QStringList &available) {
 
 const QList<Language> &languages() {
     static const QList<Language> all{
-        {u"da"_s, u"Dansk"_s},       {u"de"_s, u"Deutsch"_s},     {u"en"_s, u"English"_s},
-        {u"es"_s, u"Español"_s},     {u"fi"_s, u"Suomi"_s},       {u"fr"_s, u"Français"_s},
-        {u"it"_s, u"Italiano"_s},    {u"ja"_s, u"日本語"_s},      {u"ko"_s, u"한국어"_s},
-        {u"my"_s, u"မြန်မာဘာသာ"_s},   {u"nl"_s, u"Nederlands"_s},  {u"nb"_s, u"Norsk"_s},
-        {u"pl"_s, u"Polski"_s},      {u"pt"_s, u"Português"_s},   {u"ru"_s, u"Русский"_s},
-        {u"sv"_s, u"Svenska"_s},     {u"th"_s, u"ภาษาไทย"_s},     {u"tr"_s, u"Türkçe"_s},
-        {u"zh-CN"_s, u"简体中文"_s}, {u"zh-TW"_s, u"繁體中文"_s}, {u"uk"_s, u"Українська"_s},
+        {u"da"_s, u"Dansk"_s},      {u"de"_s, u"Deutsch"_s},     {u"en"_s, u"English"_s},
+        {u"es"_s, u"Español"_s},    {u"fr"_s, u"Français"_s},    {u"it"_s, u"Italiano"_s},
+        {u"nl"_s, u"Nederlands"_s}, {u"nb"_s, u"Norsk"_s},       {u"pl"_s, u"Polski"_s},
+        {u"pt"_s, u"Português"_s},  {u"fi"_s, u"Suomi"_s},       {u"sv"_s, u"Svenska"_s},
+        {u"tr"_s, u"Türkçe"_s},     {u"ru"_s, u"Русский"_s},     {u"uk"_s, u"Українська"_s},
+        {u"th"_s, u"ภาษาไทย"_s},    {u"my"_s, u"မြန်မာဘာသာ"_s},   {u"ko"_s, u"한국어"_s},
+        {u"ja"_s, u"日本語"_s},     {u"zh-CN"_s, u"简体中文"_s}, {u"zh-TW"_s, u"繁體中文"_s},
     };
     return all;
 }
@@ -55,7 +55,9 @@ const QList<Language> &languages() {
 ChosenLanguage chooseLanguage(const QString &preferred, const QStringList &system,
                               const QStringList &available) {
     const bool followsSystem = preferred == QLatin1StringView(systemLanguage);
-    const QStringList wanted = followsSystem ? system : QStringList{preferred};
+    QStringList wanted = followsSystem ? system : QStringList{preferred};
+    // What a system without a language has. It is no way to write a date either.
+    wanted.removeAll(u"C"_s);
     for (const auto &locale : wanted) {
         const QString folder = folderFor(locale, available);
         if (!folder.isEmpty())

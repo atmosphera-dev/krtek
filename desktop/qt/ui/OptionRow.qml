@@ -7,6 +7,8 @@ BaseRow {
 
     property bool selected: false
     property string subtitle: ""
+    // Without this every row has the same height, whatever the width is.
+    property bool wraps: true
 
     level: 1
     leftPadding: 33
@@ -21,6 +23,7 @@ BaseRow {
     contentItem: OptionLabel {
         text: root.text
         subtitle: root.subtitle
+        wraps: root.wraps
         selected: root.selected
         opacity: root.enabled ? 1 : 0.4
     }

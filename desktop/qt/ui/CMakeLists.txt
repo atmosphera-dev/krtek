@@ -29,6 +29,6 @@ krtek_add_assets(fonts fonts Fraunces.ttf OpenSans-*.ttf NotoSans*.ttf)
 file(GLOB weights CONFIGURE_DEPENDS fonts/*.ttf)
 qt_add_resources(krtek-ui krtek-weights PREFIX /krtek/fonts BASE fonts FILES ${weights})
 krtek_add_assets(icons icons *.svg material/*.svg)
-krtek_add_assets(images images spinner.svg positive.svg negative.svg
+krtek_add_assets(images images spinner.svg positive.svg negative.svg icon-language.svg
     daita-off-illustration.svg daita-on-illustration.svg multihop-illustration.svg)
 krtek_add_assets(mascot images/mascot *.webp)

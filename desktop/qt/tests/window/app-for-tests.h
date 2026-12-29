@@ -34,6 +34,8 @@ public:
         std::chrono::milliseconds apiResultTime = std::chrono::minutes(2);
         std::chrono::milliseconds apiReachableTime{0};
         std::function<void(krtek::PreferenceValues &)> preferences{};
+        QString version = krtek::productVersion();
+        QString changes = krtek::app::Versions::writtenChanges();
     };
     explicit AppForTests(const Options &options);
     explicit AppForTests(const QString &scene = QStringLiteral("logged-in"));

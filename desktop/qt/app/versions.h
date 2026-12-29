@@ -11,9 +11,13 @@ class Versions : public QObject {
     Q_OBJECT
 
 public:
-    Versions(service::ServiceState &service, Preferences &preferences, QObject *parent = nullptr);
+    // `changes` is the text about this version, as it is written for a release.
+    Versions(service::ServiceState &service, Preferences &preferences, const QString &version,
+             const QString &changes, QObject *parent = nullptr);
+    // What is in the program.
+    static QString writtenChanges();
 
-    QString current() const;
+    const QString &current() const { return m_current; }
     // The service is of the same version. Also true as long as nobody knows.
     bool isConsistent() const;
     const versions::VersionInfo &info() const { return m_service.versionInfo(); }
@@ -33,6 +37,7 @@ private:
 
     service::ServiceState &m_service;
     Preferences &m_preferences;
+    const QString m_current;
     const QStringList m_changelog;
 };
 

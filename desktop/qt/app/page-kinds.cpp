@@ -5,10 +5,12 @@
 #include "account-controller.h"
 #include "active-features-controller.h"
 #include "api-access-controller.h"
+#include "app-info-controller.h"
 #include "auto-connect-controller.h"
 #include "add-time-controller.h"
 #include "connection-details-controller.h"
 #include "delete-account-controller.h"
+#include "interface-controller.h"
 #include "launch-controller.h"
 #include "login-controller.h"
 #include "main-controller.h"
@@ -95,6 +97,14 @@ PageKind pageKind(Route route) {
         return page<ApiAccessController>(u"ApiAccessPage.qml"_s);
     case Route::EditApiAccessMethods:
         return pageAbout<AccessMethodController>(u"AccessMethodPage.qml"_s);
+    case Route::UserInterfaceSettings:
+        return page<InterfaceController>(u"InterfacePage.qml"_s);
+    case Route::SelectLanguage:
+        return page<InterfaceController>(u"LanguagePage.qml"_s);
+    case Route::AppInfo:
+        return page<AppInfoController>(u"AppInfoPage.qml"_s);
+    case Route::Changelog:
+        return page<AppInfoController>(u"ChangelogPage.qml"_s);
     case Route::SettingsImport:
         return page<OverridesController>(u"OverridesPage.qml"_s);
     case Route::SettingsTextImport:

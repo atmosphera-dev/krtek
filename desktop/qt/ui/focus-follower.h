@@ -21,6 +21,8 @@ public:
 
     // As little as needed to see all of the item, with some space around it.
     Q_INVOKABLE void show(QQuickItem *item);
+    // As far as there is something to scroll.
+    Q_INVOKABLE void showInMiddle(QQuickItem *item);
 
 signals:
     void viewChanged();
@@ -28,6 +30,7 @@ signals:
 private:
     void watch(QQuickWindow *window);
     void onFocusChanged();
+    void scrollTo(qreal position);
 
     QPointer<QQuickItem> m_view;
     QMetaObject::Connection m_connection;

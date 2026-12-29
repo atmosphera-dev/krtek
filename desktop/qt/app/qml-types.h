@@ -18,6 +18,7 @@
 #include "private-networks/tunnel-page.h"
 #include "row-list.h"
 #include "settings/access-method-form.h"
+#include "settings/app-info-page.h"
 #include "settings/obfuscation-pages.h"
 #include "settings/overrides-page.h"
 #include "settings/vpn-page.h"
@@ -208,6 +209,12 @@ struct PortPageForQml {
 struct OverridesPageForQml {
     Q_GADGET
     QML_FOREIGN(krtek::settings::OverridesPage)
+    QML_ANONYMOUS
+};
+
+struct AppInfoPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::settings::AppInfoPage)
     QML_ANONYMOUS
 };
 

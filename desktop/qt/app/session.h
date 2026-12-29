@@ -37,6 +37,8 @@ struct SessionOptions {
     std::chrono::milliseconds apiResultTime = std::chrono::seconds(5);
     // Then a method that works is saved.
     std::chrono::milliseconds apiReachableTime = std::chrono::milliseconds(1500);
+    QString version = productVersion();
+    QString changes = Versions::writtenChanges();
     // Then the app never connects by itself.
     bool isDevelopment = versions::isDevelopment(productVersion());
 };

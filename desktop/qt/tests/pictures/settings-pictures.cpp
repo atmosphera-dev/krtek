@@ -184,6 +184,42 @@ std::function<void(App &)> testedMethod(bool isReachable, bool isAnswered = true
     };
 }
 
+void openInterface(App &app) {
+    openSettings(app);
+    press(app, u"User interface settings"_s);
+    app.waitFor(u"Notifications"_s);
+}
+
+void openLanguages(App &app) {
+    openInterface(app);
+    app.click(u"Language"_s);
+    app.waitFor(u"Deutsch"_s);
+    QTest::qWait(300);
+}
+
+void openAppInfo(App &app) {
+    openSettings(app);
+    press(app, u"App info"_s);
+    app.waitFor(u"Beta program"_s);
+}
+
+// The service comes back with another version.
+void restartAs(App &app, const QString &version) {
+    app.service.control(u"set"_s, {{u"name"_s, u"version"_s}, {u"value"_s, version}});
+    app.session.client.giveUp(u"a picture"_s);
+    app.session.client.open();
+    QTest::qWait(1000);
+}
+
+void openChanges(App &app) {
+    openAppInfo(app);
+    app.click(u"What’s new"_s);
+    app.waitFor(u"2026.5"_s);
+    QTest::qWait(300);
+}
+
+const auto inGerman = [](PreferenceValues &values) { values.preferredLocale = u"de"_s; };
+
 std::function<void(App &)> explained(const std::function<void(App &)> &steps, int number) {
     return [steps, number](App &app) {
         steps(app);
@@ -429,6 +465,61 @@ const QList<PagePicture> &settingsPictures() {
              app.waitFor(u"Failed to open method"_s);
              QTest::qWait(300);
          }},
+        {u"S45_default"_s, u"logged-in"_s, openInterface},
+        {.name = u"S45_all-on"_s,
+         .scene = u"logged-in"_s,
+         .steps = openInterface,
+         .preferences =
+             [](PreferenceValues &values) {
+                 values.monochromaticIcon = true;
+                 values.enableSystemNotifications = false;
+             }},
+        {u"S46_default"_s, u"logged-in"_s, openLanguages},
+        {u"S46_default-part2"_s, u"logged-in"_s, openLanguages, part(2)},
+        {u"S46_default-part3"_s, u"logged-in"_s, openLanguages, part(3)},
+        {u"S46_german"_s, u"logged-in"_s,
+         [](App &app) {
+             openLanguages(app);
+             app.click(u"Deutsch"_s);
+             QTest::qWait(500);
+         }},
+        {.name = u"S46_main-in-german"_s,
+         .scene = u"connected"_s,
+         .steps = [](App &) {},
+         .preferences = inGerman},
+        {.name = u"S46_settings-in-german"_s,
+         .scene = u"connected"_s,
+         .steps =
+             [](App &app) {
+                 app.click(u"Einstellungen"_s, QAccessible::Button);
+                 QTest::qWait(500);
+             },
+         .preferences = inGerman},
+        {u"S47_default"_s, u"logged-in"_s, openAppInfo},
+        {u"S47_update"_s, u"upgrade-available"_s, openAppInfo},
+        {u"S47_beta-program"_s, u"logged-in"_s,
+         [](App &app) {
+             openAppInfo(app);
+             app.click(u"Beta program"_s, QAccessible::CheckBox);
+             QTest::qWait(300);
+         }},
+        {.name = u"S47_beta-version"_s,
+         .scene = u"logged-in"_s,
+         .steps =
+             [](App &app) {
+                 restartAs(app, u"2026.5-beta1"_s);
+                 app.preferences.change(
+                     [](auto &values) { values.changelogDisplayedForVersion = {}; });
+                 openAppInfo(app);
+             },
+         .version = u"2026.5-beta1"_s},
+        {u"S47_out-of-sync"_s, u"logged-in"_s,
+         [](App &app) {
+             restartAs(app, u"2026.4"_s);
+             openAppInfo(app);
+         }},
+        {u"S48_default"_s, u"logged-in"_s, openChanges},
+        {.name = u"S48_no-changes"_s, .scene = u"logged-in"_s, .steps = openChanges, .changes = {}},
     };
     return all;
 }

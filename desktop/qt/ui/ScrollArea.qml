@@ -20,6 +20,10 @@ Item {
         follower.show(item);
     }
 
+    function showInMiddle(item: Item) {
+        follower.showInMiddle(item);
+    }
+
     implicitHeight: contentHeight
 
     Flickable {

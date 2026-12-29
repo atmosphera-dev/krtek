@@ -3,6 +3,7 @@
 
 #include "app-info.h"
 #include "fonts.h"
+#include "keep-language.h"
 
 #include <QTemporaryDir>
 
@@ -35,6 +36,8 @@ app::SessionOptions sessionOptions(const FakeService &service, const AppForTests
             .leastApiTestTime = std::chrono::milliseconds(0),
             .apiResultTime = options.apiResultTime,
             .apiReachableTime = options.apiReachableTime,
+            .version = options.version,
+            .changes = options.changes,
             .isDevelopment = false};
 }
 
@@ -82,7 +85,7 @@ AppForTests::Prepared::Prepared(const Options &options, FakeService &service,
     preferences.change([&](auto &values) {
         values = {};
         if (options.changesSeen)
-            values.changelogDisplayedForVersion = versions::shownVersion(productVersion());
+            values.changelogDisplayedForVersion = versions::shownVersion(options.version);
         if (options.preferences)
             options.preferences(values);
     });
@@ -92,6 +95,7 @@ AppForTests::AppForTests(const Options &options)
     : prepared(options, service, preferences),
       session(catalog, preferences, sessionOptions(service, options, openedLinks, timesEnded)),
       mainWindow(session), window(*mainWindow.window()) {
+    app::keepChosenLanguage(catalog, preferences);
     QAccessible::installUpdateHandler(listen);
     announcements.clear();
     mainWindow.setReducedMotion(true);

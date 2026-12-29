@@ -11,4 +11,8 @@ struct PagePicture {
     std::function<void(AppForTests &)> steps;
     // Again for each size of the window, for example to scroll.
     std::function<void(AppForTests &)> atEachSize = [](AppForTests &) {};
+    // As in the pictures of the Electron app, which is a release.
+    QString version = QStringLiteral("2026.5");
+    QString changes = krtek::app::Versions::writtenChanges();
+    std::function<void(krtek::PreferenceValues &)> preferences{};
 };

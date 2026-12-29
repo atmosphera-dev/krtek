@@ -29,6 +29,72 @@ ControlCase {
         }
     }
 
+    Component {
+        id: longLists
+
+        PageFrame {
+            property alias rows: rows
+            width: 400
+            height: 500
+            title: "Languages"
+
+            OptionList {
+                label: "Languages"
+
+                Repeater {
+                    id: rows
+
+                    model: 20
+                    OptionRow { wraps: false; text: "A row with a text that takes two lines or more without any width" }
+                }
+            }
+        }
+    }
+
+    function test_aLongListOpensInTheMiddle_data() {
+        return [{ tag: "in the middle", row: 10, y: 0 }, { tag: "first", row: 0, y: 1 }, { tag: "last", row: 19, y: -1 }];
+    }
+
+    function test_aLongListOpensInTheMiddle(data) {
+        // Before anything is drawn, as when a page opens.
+        const page = createTemporaryObject(longLists, test);
+        const row = page.rows.itemAt(data.row);
+        page.middleItem = row;
+        page.goTo("");
+        const area = page.scrollArea;
+        const end = area.contentHeight - area.height;
+        const middle = row.mapToItem(area, 0, row.height / 2).y;
+        if (data.y === 0)
+            fuzzyCompare(middle, area.height / 2, 1);
+        else
+            compare(area.contentY, data.y > 0 ? 0 : end);
+        // The user goes on from there, and comes back to it.
+        area.contentY = 7;
+        page.goTo("");
+        compare(area.contentY, 7);
+        waitForRendering(page);
+        area.contentY = 0;
+        page.goTo("");
+        if (data.y === 0)
+            fuzzyCompare(row.mapToItem(area, 0, row.height / 2).y, area.height / 2, 1);
+    }
+
+    function test_aTextBetweenRowsIsNoRow() {
+        const rows = make(notedRows).switches;
+        compare(rows.map(row => [row.background.topLeftRadius > 0, row.background.bottomLeftRadius > 0]), [[true, true]]);
+    }
+
+    Component {
+        id: notedRows
+
+        SettingRows {
+            readonly property var switches: [row]
+            width: 300
+            SwitchRow { id: row; title: "Beta"; on: false }
+            Note { text: "About it" }
+        }
+    }
+
     Component { id: areas; ScrollArea { width: 100; height: 100 } }
 
     function test_aPixelTooMuchIsNotScrolled_data() {

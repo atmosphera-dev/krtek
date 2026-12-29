@@ -20,7 +20,8 @@ Session::Session(const Catalog &catalog, Preferences &preferences, SessionOption
       wireGuard(service, policySaver), networkCalls(client, service, options.pingProgram),
       home(service, account, connection, wireGuard),
       quit(service, connection, policySaver, options.endApp),
-      startUp(client, service, preferences, autostart), versions(service, preferences),
+      startUp(client, service, preferences, autostart),
+      versions(service, preferences, options.version, options.changes),
       links(client, QDBusConnection::sessionBus(), options.openLink),
       fileChooser(QDBusConnection::sessionBus()), serviceSwitch(options.serviceCommand),
       options(std::move(options)) {

@@ -16,7 +16,6 @@ service/daemon-client-settings.cpp:partitionRelays           # for the page with
 service/daemon-client-settings.cpp:setEnableRecents          # for the page with the servers
 service/daemon-client-settings.cpp:updateCustomList          # for the page with the servers
 service/service-state.h:lossWasPlanned                       # for the notifications of the desktop
-core/catalog-language.cpp:languages  # for the page with the languages
 core/navigation-guard.cpp:discard  # for the editors
 core/navigation-guard.cpp:keepEditing  # for the editors
 core/navigation.cpp:pop  # for the editors

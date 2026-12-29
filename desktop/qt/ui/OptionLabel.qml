@@ -9,6 +9,11 @@ Item {
     required property string text
     property string subtitle: ""
     property bool selected: false
+    property bool wraps: true
+
+    property real markRoom: selected ? 32 : 0
+
+    Behavior on markRoom { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutQuad } }
 
     implicitWidth: texts.implicitWidth + 32
     implicitHeight: texts.implicitHeight
@@ -30,12 +35,10 @@ Item {
 
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
-        width: root.width - (root.selected ? 32 : 0)
+        width: root.width - root.markRoom
         title: root.text
         titleColor: root.selected && root.enabled ? Theme.hatYellow : Theme.ink
         subtitle: root.subtitle
-        wraps: true
-
-        Behavior on width { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutQuad } }
+        wraps: root.wraps
     }
 }
