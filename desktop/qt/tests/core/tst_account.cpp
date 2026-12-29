@@ -202,7 +202,15 @@ private slots:
         QCOMPARE(timeAfter(added, added.expiry, now).state, TimeState::Normal);
         QCOMPARE(timeAfter(timeAfter({}, now.addDays(1), now), now.addDays(30), now).state,
                  TimeState::Normal);
-        QCOMPARE(timeAfter(over, {}, now), AccountTime());
+        // While it is read again, it isn't known, but nobody forgets that it was over.
+        const auto unknown = timeAfter(over, {}, now);
+        QVERIFY(!unknown.expiry);
+        QCOMPARE(unknown.state, TimeState::Normal);
+        QCOMPARE(timeAfter(unknown, now.addDays(30), now).state, TimeState::Added);
+        QCOMPARE(timeAfter(timeAfter(unknown, {}, now), now.addDays(30), now).state,
+                 TimeState::Added);
+        QCOMPARE(timeAfter(unknown, over.expiry, now.addDays(-2)).state, TimeState::Normal);
+        QCOMPARE(timeAfter(timeAfter({}, {}, now), now.addDays(30), now).state, TimeState::Normal);
     }
 
     void theServiceDecidesWhoIsLoggedIn() {

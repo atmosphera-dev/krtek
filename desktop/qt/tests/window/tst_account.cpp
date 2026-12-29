@@ -262,6 +262,18 @@ private slots:
         QCOMPARE(app.service.takeCalls().count(u"GetAccountData"_s), 1);
     }
 
+    // While it is read again, nobody forgets that it was over.
+    void goesOnWhenSomebodyHasPaidElsewhere() {
+        AppForTests app(u"out-of-time"_s);
+        QTRY_COMPARE(app.session.account.access(), home::Access::OutOfTime);
+        app.session.navigation.push(Route::Expired);
+        QTRY_COMPARE(app.route(), Route::Expired);
+        setExpiry(app, 30);
+        waitFor(app.session.client.connectTunnel());
+        QTRY_COMPARE(app.route(), Route::TimeAdded);
+        QCOMPARE(app.session.account.timeState(), TimeState::Added);
+    }
+
     void readsTheTimeOnlyWhenItIsOld() {
         QDateTime now = QDateTime::currentDateTimeUtc();
         AppForTests app({.clock = [&now] { return now; }});
