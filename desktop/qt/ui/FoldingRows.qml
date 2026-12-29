@@ -11,10 +11,9 @@ Item {
     property real shownHeight: expanded ? content.implicitHeight : 0
 
     Layout.fillWidth: true
-    // A layout takes an implicit height of 0 for a missing one, and keeps the height that was there.
-    Layout.preferredHeight: shownHeight
     implicitWidth: content.implicitWidth
     implicitHeight: shownHeight
+    // Not its height: a layout keeps the one that was there when the implicit height becomes 0.
     visible: expanded || shownHeight > 0
     clip: shownHeight < content.implicitHeight
 

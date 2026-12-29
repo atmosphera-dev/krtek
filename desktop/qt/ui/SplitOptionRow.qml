@@ -50,8 +50,7 @@ FocusScope {
             Accessible.selectable: true
             Accessible.selected: root.selected
             onClicked: root.chosen()
-            Keys.onRightPressed: event => {
-                event.accepted = root.opens;
+            Keys.onRightPressed: {
                 if (root.opens)
                     open.forceActiveFocus(Qt.TabFocusReason);
             }
