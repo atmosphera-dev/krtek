@@ -3,6 +3,7 @@
 
 #include "daemon-client.h"
 
+#include <array>
 #include <functional>
 
 namespace krtek::service {
@@ -88,6 +89,10 @@ private:
 
     template <typename Value, typename Take>
     Step step(const QString &name, DaemonClient::Answer<Value> (DaemonClient::*ask)(), Take take);
+    template <typename Event, typename Value, typename Take>
+    Step stepUnlessTold(const QString &name, DaemonClient::Answer<Value> (DaemonClient::*ask)(),
+                        Take take);
+    template <typename Event> quint64 &eventsOf();
     QList<Step> startSteps();
     void run(QList<Step> steps);
 
@@ -121,6 +126,8 @@ private:
     bool m_lossWasPlanned = false;
     bool m_wasConnected = false;
     bool m_hasAskedForPostUpgrade = false;
+    // How many events of each kind have come.
+    std::array<quint64, std::variant_size_v<DaemonEvent>> m_events{};
 
     tunnel::State m_tunnelState;
     account::DeviceState m_device;

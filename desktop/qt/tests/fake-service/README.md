@@ -44,6 +44,7 @@ question: `{"do": "fail", "call": "GetSettings", "code": "UNAVAILABLE"}`. The an
 | `answer` | `call` `type` `value` `times` | The next calls get this message |
 | `hold`, `release` | `call` `times` | The next calls wait until they are released |
 | `delay` | `call` `seconds` `times` | The next calls take longer |
+| `capture` | `call` `seconds` | The next call gets the answer of now, but later or when it is released. Only for calls without content |
 | `freeze`, `thaw` | | Nothing is answered or sent |
 | `end_streams`, `kill` | | Ends the events, or all of it as a crash |
 | `calls` | | The calls and requests since the last question |

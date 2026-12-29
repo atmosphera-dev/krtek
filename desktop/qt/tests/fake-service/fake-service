@@ -124,6 +124,13 @@ class Front:
     def do_answer(self, call, type, value, times=1):  # pylint: disable=redefined-builtin
         self.faults.plan(call, times, answer=new(type, value))
 
+    def do_capture(self, call, seconds=None):
+        method = getattr(self.service, call)
+        given = type(method(None))()
+        given.CopyFrom(method(None))
+        wait = {"hold": True} if seconds is None else {"seconds": seconds}
+        self.faults.plan(call, 1, answer=given, **wait)
+
     def do_delay(self, call, seconds, times=1):
         self.faults.plan(call, times, seconds=seconds)
 
