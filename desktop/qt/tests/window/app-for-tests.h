@@ -42,6 +42,8 @@ public:
     krtek::Preferences preferences;
     krtek::Catalog catalog;
     QList<QUrl> openedLinks;
+    // How often the app wanted to end.
+    int timesEnded = 0;
     const struct Prepared {
         Prepared(const Options &options, FakeService &service, krtek::Preferences &preferences);
     } prepared;

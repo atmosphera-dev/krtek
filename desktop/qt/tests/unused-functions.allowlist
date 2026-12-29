@@ -18,7 +18,6 @@ service/service-state.h:currentAccessMethod                  # for the pages abo
 service/service-state.h:shadowsocksCiphers                   # for the pages about API access
 service/daemon-client-settings.cpp:applyJsonSettings         # for the settings pages
 service/daemon-client-settings.cpp:clearRelayOverrides       # for the settings pages
-service/daemon-client-settings.cpp:setAutoConnect            # for the settings pages
 service/daemon-client-settings.cpp:setDaita                  # for the settings pages
 service/daemon-client-settings.cpp:setDnsOptions             # for the settings pages
 service/daemon-client-settings.cpp:setEnableIpv6             # for the settings pages

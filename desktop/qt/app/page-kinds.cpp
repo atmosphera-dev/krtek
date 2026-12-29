@@ -3,6 +3,7 @@
 
 #include "account-controller.h"
 #include "active-features-controller.h"
+#include "auto-connect-controller.h"
 #include "add-time-controller.h"
 #include "connection-details-controller.h"
 #include "delete-account-controller.h"
@@ -11,6 +12,7 @@
 #include "main-controller.h"
 #include "manage-devices-controller.h"
 #include "placeholder-controller.h"
+#include "settings-controller.h"
 #include "too-many-devices-controller.h"
 
 using namespace Qt::StringLiterals;
@@ -66,6 +68,10 @@ PageKind pageKind(Route route) {
         return pageAbout<TimeAddedController>(u"TimeAddedPage.qml"_s);
     case Route::SetupFinished:
         return page<SetupFinishedController>(u"SetupFinishedPage.qml"_s);
+    case Route::Settings:
+        return page<SettingsController>(u"SettingsPage.qml"_s);
+    case Route::AutoConnect:
+        return page<AutoConnectController>(u"AutoConnectPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);

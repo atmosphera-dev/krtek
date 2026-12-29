@@ -4,6 +4,7 @@
 #include "account-pictures.h"
 #include "app-for-tests.h"
 #include "measure.h"
+#include "settings-pictures.h"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -64,7 +65,6 @@ const QList<Picture> pictures{
     {u"features-none"_s, u"connected-without-features"_s, {u"Active features"_s}},
     {u"details"_s, u"connected-with-features"_s, {u"Connection details"_s}},
     {u"details-connecting"_s, u"connecting"_s, {u"Connection details"_s}},
-    {u"page-placeholder"_s, u"logged-in"_s, {u"Settings"_s}},
 };
 
 const QList<QSize> sizes{{800, 640}, {640, 480}};
@@ -151,14 +151,17 @@ int main(int argc, char **argv) {
             save(app, folder, picture.name, size);
         QTextStream(stdout) << picture.name << Qt::endl;
     }
-    for (const auto &picture : accountPictures()) {
+    for (const auto &picture : accountPictures() + settingsPictures()) {
         if (!isWanted(picture.name, only))
             continue;
         AppForTests app(
             {.scene = picture.scene, .now = now, .loginResultTime = std::chrono::hours(1)});
         picture.steps(app);
-        for (const auto &size : sizes)
+        for (const auto &size : sizes) {
+            app.resize(size);
+            picture.atEachSize(app);
             save(app, folder, picture.name, size);
+        }
         QTextStream(stdout) << picture.name << Qt::endl;
     }
     takeLaunchPictures(folder, only);

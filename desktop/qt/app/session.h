@@ -7,7 +7,9 @@
 #include "home.h"
 #include "links.h"
 #include "network-calls.h"
+#include "quit.h"
 #include "service-switch.h"
+#include "start-up.h"
 #include "versions.h"
 
 namespace krtek::app {
@@ -17,6 +19,7 @@ struct SessionOptions {
     // Asks whether the service is turned off.
     QStringList serviceCommand = ServiceSwitch::systemctl;
     Links::Fallback openLink = Links::xdgOpen;
+    Quit::EndApp endApp = &QCoreApplication::quit;
     QString pingProgram = QStringLiteral("ping");
     Account::Clock clock = &QDateTime::currentDateTimeUtc;
     // Hidden for so long, the window goes back to its first page.
@@ -47,6 +50,9 @@ struct Session {
     WireGuard wireGuard;
     NetworkCalls networkCalls;
     Home home;
+    Quit quit;
+    AutostartStandIn autostart;
+    StartUp startUp;
     Versions versions;
     Links links;
     FileChooser fileChooser;

@@ -74,7 +74,8 @@ krtek_add_test(gallery "${CMAKE_CURRENT_SOURCE_DIR}/check-gallery" $<TARGET_FILE
 
 # The pages of the app, each in a scene of the fake service. See DEVELOPMENT.md.
 krtek_add_executable(krtek-pictures pictures/main.cpp pictures/account-pictures.cpp
-    pictures/account-pictures.h pictures/measure.cpp pictures/measure.h)
+    pictures/account-pictures.h pictures/measure.cpp pictures/measure.h pictures/page-picture.h
+    pictures/settings-pictures.cpp pictures/settings-pictures.h)
 target_link_libraries(krtek-pictures PRIVATE krtek-window-test-support krtek-app krtek-appplugin)
 
 krtek_add_test(program "${CMAKE_CURRENT_SOURCE_DIR}/check-program" $<TARGET_FILE:krtek-gui>

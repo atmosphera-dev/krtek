@@ -16,6 +16,7 @@ app::SessionOptions optionsWith(const FakeService &service, const QString &pingP
     return {.client = optionsFor(service),
             .serviceCommand = {u"true"_s},
             .openLink = [](const QUrl &) {},
+            .endApp = [] {},
             .pingProgram = pingProgram,
             .isDevelopment = false};
 }
