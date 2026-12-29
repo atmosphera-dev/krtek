@@ -26,6 +26,10 @@ Window {
         anchors.fill: parent
         anchors.margins: 16
         source: window.page
+        onStatusChanged: {
+            if (status === Loader.Error)
+                Qt.exit(1);
+        }
         focus: true
     }
 }

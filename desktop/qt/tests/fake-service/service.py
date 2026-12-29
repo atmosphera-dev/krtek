@@ -457,7 +457,9 @@ class Service:
         raise Refusal(Code.UNKNOWN, "Cannot find method")
 
     def _check_method_name(self, name, own_id=None):
-        if any(each.name == name and each.id.value != own_id for each in self._methods()):
+        """As the service does it, which doesn't compare with the built-in methods."""
+        custom = self.settings.api_access_methods.custom
+        if any(each.name == name and each.id.value != own_id for each in custom):
             raise Refusal(Code.ALREADY_EXISTS, "Access method with name already exists",
                           b"api_access_method_exists")
 
@@ -679,6 +681,10 @@ class Service:
         if self.draft is None or self.draft[0] != draft_id:
             raise Refusal(Code.FAILED_PRECONDITION, "Home draft is no longer pending")
         _, expected, values = self.draft
+        # The draft stays, for another try.
+        if any(ipaddress.ip_interface(each).network.prefixlen == 0
+               for each in request.routes.prefixes):
+            raise Refusal(Code.INVALID_ARGUMENT, "Invalid route")
         self.draft = None
         if expected != comparable(self.policy):
             raise Refusal(Code.ABORTED, "Local or Home policy changed; preview again")
@@ -709,6 +715,8 @@ class Service:
                          if address in ipaddress.ip_interface(text).network), None)
         for tunnel in self.policy.home_tunnels:
             prefix = is_inside(tunnel.routed_prefixes) if tunnel.enabled else None
+            if prefix and self.GetHomeTunnelStatus(None).HasField("paused_by_condition"):
+                return {"kind": "BLOCKED", "block_reason": "WIREGUARD_UNAVAILABLE"}
             if prefix:
                 return {"kind": "WIREGUARD_TUNNEL", "range": prefix, "interface_name": "wg-krtek"}
         for rule in self.policy.rules:

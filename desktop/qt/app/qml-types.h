@@ -11,7 +11,12 @@
 #include "home/frame.h"
 #include "home/main-page.h"
 #include "home/notice-content.h"
+#include "navigation-guard.h"
 #include "navigation-rules.h"
+#include "private-networks/rules-page.h"
+#include "private-networks/split-dns-page.h"
+#include "private-networks/tunnel-page.h"
+#include "tools/tool-pages.h"
 
 #include <qqmlregistration.h>
 
@@ -100,6 +105,80 @@ struct PageSlideForQml {
     Q_GADGET
     QML_FOREIGN(krtek::PageSlide)
     QML_VALUE_TYPE(pageSlide)
+};
+
+// The enums of krtek::networks, as `Networks.Review`.
+struct NetworksForQml {
+    Q_GADGET
+    QML_FOREIGN_NAMESPACE(krtek::networks)
+    QML_NAMED_ELEMENT(Networks)
+};
+
+struct LeaveQuestionForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::LeaveQuestion)
+    QML_NAMED_ELEMENT(LeaveQuestion)
+    QML_UNCREATABLE("C++ makes it")
+};
+
+struct TunnelPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::networks::TunnelPage)
+    QML_ANONYMOUS
+};
+
+struct ReviewPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::networks::ReviewPage)
+    QML_ANONYMOUS
+};
+
+struct ConditionsPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::networks::ConditionsPage)
+    QML_ANONYMOUS
+};
+
+struct RulesPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::networks::RulesPage)
+    QML_ANONYMOUS
+};
+
+struct RulePageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::networks::RulePage)
+    QML_ANONYMOUS
+};
+
+struct SplitDnsPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::networks::SplitDnsPage)
+    QML_ANONYMOUS
+};
+
+struct SplitDnsFieldsForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::networks::SplitDnsFields)
+    QML_ANONYMOUS
+};
+
+struct PingPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::tools::PingPage)
+    QML_ANONYMOUS
+};
+
+struct DnsCheckPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::tools::DnsCheckPage)
+    QML_ANONYMOUS
+};
+
+struct DetailForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::tools::Detail)
+    QML_ANONYMOUS
 };
 
 } // namespace krtek::app

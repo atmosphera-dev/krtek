@@ -2,6 +2,7 @@
 #pragma once
 
 #include "policy-saver.h"
+#include "private-networks/policy-rules.h"
 
 namespace krtek::app {
 
@@ -20,21 +21,25 @@ public:
     // Traffic to WireGuard and local ranges can go out directly, although it should not.
     bool isUnprotected() const;
 
+    // False while there is nothing to change, or while a change is being saved.
+    bool canChange() const;
+    // The same for turning it on or off. A tunnel without its keys can't be turned on.
     bool canSwitch() const;
     void switchTo(bool on);
+    void setThroughMullvad(bool on);
     // Why the last change was not saved. It goes away again by itself.
-    const std::optional<networks::PolicyError> &problem() const { return m_problem; }
+    const networks::MaybeProblem &problem() const { return m_problem; }
 
 signals:
     void changed();
 
 private:
-    void onFinished(const networks::PolicyChange &change);
-    void setProblem(const std::optional<networks::PolicyError> &problem);
+    void save(const networks::TunnelChange &change);
+    void setProblem(const networks::MaybeProblem &problem);
 
     const service::ServiceState &m_service;
     PolicySaver &m_saver;
-    std::optional<networks::PolicyError> m_problem;
+    networks::MaybeProblem m_problem;
     QTimer m_problemTimer;
 };
 

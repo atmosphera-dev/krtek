@@ -102,6 +102,17 @@ QString formatWords(const QList<int> &words) {
     return texts.join(u':');
 }
 
+bool cidrCovers(const Cidr &outer, const Cidr &inner) {
+    return outer.prefix <= inner.prefix && cidrContains(outer, inner.address);
+}
+
+std::array<Cidr, 2> halvesOf(const Cidr &cidr) {
+    Cidr lower{.address = cidr.address, .prefix = cidr.prefix + 1};
+    Cidr upper = lower;
+    upper.address[cidr.prefix / 8] |= quint8(0x80 >> (cidr.prefix % 8));
+    return {lower, upper};
+}
+
 } // namespace
 
 std::optional<Address> parseAddress(QStringView text) {
@@ -141,6 +152,22 @@ Cidr networkContaining(const Address &address, int prefix) {
 bool cidrContains(const Cidr &cidr, const Address &address) {
     return cidr.address.size() == address.size() &&
            networkContaining(address, cidr.prefix).address == cidr.address;
+}
+
+QList<Cidr> subtractCidrs(const Cidr &cidr, const QList<Cidr> &others) {
+    QList<Cidr> inside;
+    for (const Cidr &other : others) {
+        if (cidrCovers(other, cidr))
+            return {};
+        if (cidrCovers(cidr, other))
+            inside << other;
+    }
+    if (inside.isEmpty())
+        return {cidr};
+    QList<Cidr> left;
+    for (const Cidr &half : halvesOf(cidr))
+        left << subtractCidrs(half, inside);
+    return left;
 }
 
 std::optional<Cidr> parsePrefix(QStringView text) {

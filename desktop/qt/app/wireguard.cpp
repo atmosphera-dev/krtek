@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "wireguard.h"
 
-#include "private-networks/tunnel-switch.h"
+#include "private-networks/prepared-change.h"
 
 namespace krtek::app {
 
@@ -30,32 +30,36 @@ bool WireGuard::isUnprotected() const {
     return local && local->unprotected;
 }
 
+bool WireGuard::canChange() const {
+    const auto &policy = m_service.settings().privateNetworks;
+    return tunnel() && !m_saver.isSaving() && !networks::policyFault(*policy);
+}
+
 bool WireGuard::canSwitch() const {
-    const auto current = tunnel();
-    return current && !m_saver.isSaving() && networks::canSwitchTunnel(*current, status());
+    return canChange() && networks::canSwitchTunnel(*tunnel(), status());
 }
 
 void WireGuard::switchTo(bool on) {
-    if (!canSwitch())
-        return;
+    if (canSwitch())
+        save({.enabled = on});
+}
+
+void WireGuard::setThroughMullvad(bool on) {
+    if (canChange())
+        save({.throughMullvad = on});
+}
+
+void WireGuard::save(const networks::TunnelChange &change) {
     setProblem({});
     m_saver.save(
         *m_service.settings().privateNetworks,
-        [shown = *tunnel(), on](const networks::Policy &policy) {
-            return networks::prepareTunnelSwitch(policy, shown, on);
+        [shown = *tunnel(), change](const networks::Policy &policy) {
+            return networks::prepareTunnelSwitch(policy, shown, change);
         },
-        [this](const networks::PolicyChange &change) { onFinished(change); });
+        [this](const networks::PolicyChange &change) { setProblem(change.problem()); });
 }
 
-void WireGuard::onFinished(const networks::PolicyChange &change) {
-    using Step = networks::PolicyChange::Step;
-    if (change.next() == Step::Success)
-        setProblem({});
-    else
-        setProblem(change.next() == Step::Error ? change.error() : networks::PolicyError::Failed);
-}
-
-void WireGuard::setProblem(const std::optional<networks::PolicyError> &problem) {
+void WireGuard::setProblem(const networks::MaybeProblem &problem) {
     if (problem)
         m_problemTimer.start();
     if (m_problem == problem)

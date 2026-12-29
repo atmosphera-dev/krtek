@@ -29,9 +29,27 @@ private slots:
                                  "b\0",
                                  7)),
                  u"a\ufffd\ufffdb\ufffd"_s);
+        // All characters that change the direction: U+061C, U+200E and F, U+202A to E, U+2066 to 9.
+        for (const QChar character : u"\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e"
+                                     u"\u2066\u2067\u2068\u2069"_s)
+            QCOMPARE(text(QString(character).toUtf8()), u"\ufffd"_s);
         QCOMPARE(text("\xef\xbb\xbf"
                       "A"),
                  u"\ufeffA"_s);
+    }
+
+    void takesTypedTextExactly() {
+        QCOMPARE(wifiNameFromText(u"A "_s), u"4120"_s);
+        QVERIFY(!wifiNameFromText({}));
+        QVERIFY(!wifiNameFromText(u"\u8239"_s.repeated(11)));
+        const QString misleading = u"a\n\u202eb"_s + QChar(u'\0');
+        QCOMPARE(wifiNameExactText(*wifiNameFromText(misleading)), misleading);
+        QCOMPARE(wifiNameExactText(u"efbbbf41"_s), u"\ufeffA"_s);
+        QVERIFY(!wifiNameExactText(u"00ff4120"_s));
+        QVERIFY(wifiNameFromText(u"\U0001f600"_s));
+        // Half a character can't be encoded.
+        QVERIFY(!wifiNameFromText(u"a"_s + QChar(0xd800)));
+        QVERIFY(!wifiNameFromText(QChar(0xd800) + u"a"_s));
     }
 
     void refusesNamesThatAreTooShortOrTooLong() {

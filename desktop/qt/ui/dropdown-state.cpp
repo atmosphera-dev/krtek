@@ -33,10 +33,12 @@ int DropdownState::highlighted() const {
     return highlightedOption(m_highlighted, count());
 }
 
-bool DropdownState::press(int key) {
+bool DropdownState::press(int key, bool isRepeated) {
     const auto step = dropdownStep(static_cast<Qt::Key>(key), m_isOpen, highlighted(), count());
     if (!step)
         return false;
+    if (isRepeated && step->action != DropdownAction::Highlight)
+        return true;
     switch (step->action) {
     case DropdownAction::Open:
         show();

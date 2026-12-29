@@ -9,6 +9,11 @@
 #include <QQuickItem>
 #include <QTest>
 
+// Lets this program look for its settings in a temporary folder.
+struct FoldersForTests {
+    FoldersForTests();
+};
+
 // The window of the app, connected to a fake service. Controls are found as a screen reader finds them:
 // by their name. So every control that a test uses has one.
 class AppForTests {
@@ -31,6 +36,8 @@ public:
     explicit AppForTests(const QString &scene = QStringLiteral("logged-in"));
     ~AppForTests();
 
+    // Has to come before anything that looks for its settings.
+    const FoldersForTests folders;
     FakeService service;
     krtek::Preferences preferences;
     krtek::Catalog catalog;

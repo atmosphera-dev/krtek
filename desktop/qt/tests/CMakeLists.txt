@@ -35,16 +35,22 @@ target_compile_definitions(krtek-test-support
 target_link_libraries(krtek-test-support PUBLIC Qt6::Network PRIVATE krtek-options)
 
 krtek_add_cpp_tests(core krtek-core)
+# Names of domains that the tests of the service and of Android read too.
+target_compile_definitions(core-split-dns
+    PRIVATE "SPLIT_DNS_NAMES=\"${KRTEK_REPOSITORY}/test/fixtures/split_dns_names.json\"")
 krtek_add_cpp_tests(service krtek-service krtek-rpc krtek-test-support)
 # Messages that the tests of the service and of Android read too.
 target_compile_definitions(service-network-conversions
     PRIVATE "SHARED_TESTDATA=\"${KRTEK_REPOSITORY}/mullvad-management-interface/testdata\"")
 krtek_add_cpp_tests(ui krtek-ui krtek-uiplugin)
-add_library(krtek-window-test-support STATIC window/app-for-tests.cpp window/app-for-tests.h)
+add_library(krtek-window-test-support STATIC window/app-for-tests.cpp window/app-for-tests.h
+    window/session-for-tests.cpp window/session-for-tests.h)
 target_include_directories(krtek-window-test-support INTERFACE window)
 target_link_libraries(krtek-window-test-support PUBLIC krtek-test-support krtek-app Qt6::Test
     PRIVATE krtek-options)
 krtek_add_cpp_tests(window krtek-window-test-support krtek-app krtek-appplugin)
+# Draws the QR code that it reads.
+target_link_libraries(window-wireguard-pages PRIVATE ZXing::ZXing)
 
 # Needs the installed service, so it is built here and run by hand.
 krtek_add_executable(check-real-service real-service/check-real-service.cpp)
@@ -64,6 +70,7 @@ krtek_add_executable(krtek-gallery ui/gallery/main.cpp)
 target_link_libraries(krtek-gallery PRIVATE krtek-ui krtek-uiplugin)
 target_compile_definitions(krtek-gallery PRIVATE
     KRTEK_GALLERY="${CMAKE_CURRENT_SOURCE_DIR}/ui/gallery")
+krtek_add_test(gallery "${CMAKE_CURRENT_SOURCE_DIR}/check-gallery" $<TARGET_FILE:krtek-gallery>)
 
 # The pages of the app, each in a scene of the fake service. See DEVELOPMENT.md.
 krtek_add_executable(krtek-pictures pictures/main.cpp pictures/account-pictures.cpp
@@ -71,7 +78,7 @@ krtek_add_executable(krtek-pictures pictures/main.cpp pictures/account-pictures.
 target_link_libraries(krtek-pictures PRIVATE krtek-window-test-support krtek-app krtek-appplugin)
 
 krtek_add_test(program "${CMAKE_CURRENT_SOURCE_DIR}/check-program" $<TARGET_FILE:krtek-gui>
-    "${KRTEK_REPOSITORY}/dist-assets/desktop-product-version.txt")
+    "${KRTEK_VERSION}")
 
 # Checks of the sources, and of the checks themselves.
 krtek_add_test(sources-product-version

@@ -125,9 +125,11 @@ ControlCase {
         next.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Return);
         compare(carousel.current, 1);
+        compare(carousel.implicitHeight, height, "all slides are as high as the highest");
         verify(previous.enabled);
         keyClick(Qt.Key_Right);
         compare(carousel.current, 2);
+        compare(carousel.implicitHeight, height);
         verify(!next.enabled);
         verify(carousel.activeFocus, "the keys still work");
         keyClick(Qt.Key_Right);
@@ -138,7 +140,7 @@ ControlCase {
         compare(dots.map(dot => dot.Accessible.name), ["Go to slide 1", "Go to slide 2", "Go to slide 3"]);
         mouseClick(dots[0]);
         compare(carousel.current, 0);
-        compare(carousel.implicitHeight, height, "all slides are as high as the highest");
+        compare(carousel.implicitHeight, height);
         verifySameLine([...dots, previous, next]);
     }
 }

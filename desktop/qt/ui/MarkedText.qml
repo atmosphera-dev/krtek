@@ -21,7 +21,11 @@ UiText {
     Accessible.role: hasLink ? Accessible.Link : Accessible.StaticText
     Accessible.name: spokenText
     Accessible.description: hasLink ? linkName : ""
-    Accessible.onPressAction: linkActivated("a")
+    Accessible.onPressAction: {
+        if (hasLink)
+            linkActivated("a");
+    }
+    Keys.enabled: hasLink
     Keys.onReturnPressed: linkActivated("a")
     Keys.onEnterPressed: linkActivated("a")
     Keys.onSpacePressed: linkActivated("a")

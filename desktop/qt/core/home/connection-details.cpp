@@ -134,8 +134,11 @@ std::optional<tunnel::Location> placeAfter(const std::optional<tunnel::Location>
 QString selectedLocationName(const settings::Settings &settings,
                              const QList<relays::Country> &countries, const Catalog &catalog) {
     const auto *choice = std::get_if<settings::RelayChoice>(&settings.relay);
-    if (!choice)
+    if (std::holds_alternative<settings::CustomRelay>(settings.relay))
         return catalog.text(translatable("", "Custom"));
+    // This version can't read what is selected.
+    if (!choice)
+        return unknownPlace(catalog);
     if (!choice->location)
         return catalog.text(translatable("", "Automatic"));
     if (!choice->location->customList.isEmpty())

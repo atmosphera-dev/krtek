@@ -70,6 +70,23 @@ ControlCase {
         compare(action.count, 1);
     }
 
+    function test_aLinkThatIsGoneCanNotBePressed() {
+        const box = make(notice, { title: "Blocking", marked: true, text: "<a href=\"a\">Lockdown mode</a>" });
+        const link = spy(box, "linkActivated");
+        const message = parts(box, "MarkedText")[0];
+        message.forceActiveFocus(Qt.TabFocusReason);
+        box.text = "Connected";
+        verify(message.activeFocus);
+        for (const key of [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space])
+            keyClick(key);
+        message.Accessible.pressAction();
+        compare(link.count, 0);
+        box.text = "<a href=\"a\">Lockdown mode</a>";
+        keyClick(Qt.Key_Space);
+        message.Accessible.pressAction();
+        compare(link.count, 2);
+    }
+
     function test_textFromOutsideIsNotRead() {
         const box = make(notice, { title: "<b>Bold</b>", text: "<a href=\"a\">Link</a>" });
         const message = parts(box, "MarkedText")[0];

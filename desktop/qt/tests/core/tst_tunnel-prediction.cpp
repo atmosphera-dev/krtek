@@ -44,6 +44,15 @@ private slots:
         QTRY_COMPARE(prediction.state().phase, Phase::Disconnected);
     }
 
+    void goesBackToARealStateAfterTwoClicks() {
+        TunnelPrediction prediction(nullptr, std::chrono::milliseconds(1));
+        prediction.take({.phase = Phase::Connected});
+        prediction.expectDisconnecting();
+        prediction.expectConnecting();
+        QCOMPARE(prediction.state().phase, Phase::Connecting);
+        QTRY_COMPARE(prediction.state().phase, Phase::Connected);
+    }
+
     void expectsNothingWithoutTheService() {
         TunnelPrediction prediction(nullptr, std::chrono::milliseconds(1));
         prediction.expectConnecting();

@@ -20,6 +20,8 @@ BaseButton {
     checked: on
     Accessible.role: Accessible.CheckBox
     onClicked: changeRequested(!on)
+    // Without this, Qt 6.8 sets a property instead of pressing it.
+    Accessible.onToggleAction: click()
 
     contentItem: RowLayout {
         spacing: root.gap

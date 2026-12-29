@@ -20,8 +20,14 @@ DEFINITIONS = {"core/catalog-message.h"}
 NOT_TRANSLATED = {"Krtek", "Mullvad", "WireGuard", "XXXX-XXXX-XXXX-XXXX"}
 
 STRING = re.compile(r'"((?:\\.|[^"\\\n])*)"')
-COMMENT_OR_STRING = re.compile(r'"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*.*?\*/', re.DOTALL)
-SHOWN = re.compile(r'\b(text|title|subtitle|label|placeholder\w*|name|description)\s*:\s*' + STRING.pattern)
+# QML has both kinds of quotes. In C++ the other one is for single letters.
+QML_STRING = re.compile(r'''(?:"((?:\\.|[^"\\\n])*)"|'((?:\\.|[^'\\\n])*)')''')
+COMMENT = r"//[^\n]*|/\*.*?\*/"
+SHOWN = re.compile(r"\b(?:text|title|subtitle|label|placeholder\w*|name|description)\s*:")
+TRANSLATED = re.compile(r"\bTr\s*\.\s*now\s*\.\s*\w+\s*\((?:\s*[,+]?\s*" + QML_STRING.pattern + ")*")
+COMPARED = re.compile(r"[=!]==?\s*$")
+# At the end of a line or at the start of the next one: the value isn't complete yet.
+GOES_ON = tuple("?:+&|=<>(,.")
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
 
 
@@ -52,20 +58,28 @@ def read_po(source):
     return texts
 
 
-def without_comments(source):
-    def blank(match):
-        text = match.group()
-        return text if text.startswith('"') else re.sub(r"[^\n]", " ", text)
-    return COMMENT_OR_STRING.sub(blank, source)
+def blank(match):
+    return re.sub(r"[^\n]", " ", match.group())
 
 
-def written_out(source, position, count, joint):
+def content(match):
+    """What is between the quotes, of either kind."""
+    return unescaped(next(group for group in match.groups() if group is not None))
+
+
+def without_comments(source, string):
+    def blank_comment(match):
+        return match.group() if match.group().startswith(('"', "'")) else blank(match)
+    return re.sub(f"{string.pattern}|{COMMENT}", blank_comment, source, flags=re.DOTALL)
+
+
+def written_out(source, position, count, string, joint):
     """The first `count` arguments, or None when one of them isn't a plain text."""
     arguments = []
     for number in range(count):
         parts = []
-        while match := re.compile(r"\s*" + (joint if parts else "") + STRING.pattern).match(source, position):
-            parts.append(unescaped(match.group(1)))
+        while match := re.compile(r"\s*" + (joint if parts else "") + string.pattern).match(source, position):
+            parts.append(content(match))
             position = match.end()
         end = re.compile(r"\s*,").match(source, position)
         if not parts or (not end and number < count - 1):
@@ -79,20 +93,49 @@ def written_out(source, position, count, joint):
 
 def used_texts(source, is_qml):
     """Yields the line and the text, or None for one that is not written out."""
-    code = without_comments(source)
+    string = QML_STRING if is_qml else STRING
+    code = without_comments(source, string)
     for call, count in (QML if is_qml else CPP).items():
         for match in re.finditer(call + r"\s*\(", code):
-            arguments = written_out(code, match.end(), count, r"\+\s*" if is_qml else "")
+            arguments = written_out(code, match.end(), count, string, r"\+\s*" if is_qml else "")
             yield (code.count("\n", 0, match.start()) + 1,
                    arguments and (*arguments, *[None] * (3 - count)))
 
 
+def end_of_value(code, position):
+    """Where the value of a property ends: with its line, unless something is still open there."""
+    depth, last = 0, ":"
+    while position < len(code):
+        letter = code[position]
+        if text := QML_STRING.match(code, position):
+            position, last = text.end(), letter
+            continue
+        if letter in "([{":
+            depth += 1
+        elif letter in ")]}":
+            depth -= 1
+        ends = letter in ";," or (letter == "\n" and last not in GOES_ON
+                                  and not code[position:].lstrip().startswith(GOES_ON))
+        if depth < 0 or (depth == 0 and ends):
+            break
+        last = last if letter.isspace() else letter
+        position += 1
+    return position
+
+
 def untranslated(source):
     """Texts in QML that are shown as they are."""
-    code = without_comments(source)
-    for match in SHOWN.finditer(code):
-        if re.search(r"[A-Za-z]{2}", match.group(2)) and match.group(2) not in NOT_TRANSLATED:
-            yield code.count("\n", 0, match.start()) + 1, match.group(2)
+    code = TRANSLATED.sub(blank, without_comments(source, QML_STRING))
+    found = {}
+    for shown_value in SHOWN.finditer(code):
+        end = end_of_value(code, shown_value.end())
+        for match in QML_STRING.finditer(code, shown_value.end(), end):
+            text = content(match)
+            is_compared = COMPARED.search(code, 0, match.start())
+            if re.search(r"[A-Za-z]{2}", text) and text not in NOT_TRANSLATED and not is_compared:
+                found[match.start()] = text
+    for position, text in sorted(found.items()):
+        yield code.count("\n", 0, position) + 1, text
 
 
 def read_new_texts(path):
@@ -152,8 +195,19 @@ def self_test():
     assert texts('text: Tr.now.styled("a", "b") + Tr.now.plural("", "c", "d", 2)', True) == [
         ("a", "b", None), ("", "c", "d")]
     assert texts('Tr.now.text("a", on ? "b" : "c")', True) == [None]
-    assert [text for _, text in untranslated(
-        'title: "Krtek"; text: "Hello"; name: "x"; // text: "No"\nstate: "on"')] == ["Hello"]
+    assert texts("text: Tr.now.text('', 'Can' + \"cel\")", True) == [("", "Cancel", None)]
+
+    def shown_as_they_are(source):
+        return [text for _, text in untranslated(source)]
+
+    assert shown_as_they_are(
+        'title: "Krtek"; text: "Hello"; name: "x"; // text: "No"\nstate: "on"') == ["Hello"]
+    assert shown_as_they_are("text: 'Hello'") == ["Hello"]
+    assert shown_as_they_are('text: ("Hello")\nstate: "on"') == ["Hello"]
+    assert shown_as_they_are('text: on ? "Hello" : Tr.now.text("a", "b" + "cd")') == ["Hello"]
+    assert shown_as_they_are('text: on\n    ? "Hello"\n    : "Bye"\nstate: "on"') == ["Hello", "Bye"]
+    assert shown_as_they_are('text: { return "Hello" }') == ["Hello"]
+    assert not shown_as_they_are('text: state === "on" ? page.text : ""\nstate: "off"')
 
 
 if __name__ == "__main__":

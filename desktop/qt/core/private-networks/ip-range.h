@@ -40,6 +40,8 @@ QString formatCidr(const Cidr &cidr);
 
 Cidr networkContaining(const Address &address, int prefix);
 bool cidrContains(const Cidr &cidr, const Address &address);
+// What is left of a network without the others, in as few networks as possible.
+QList<Cidr> subtractCidrs(const Cidr &cidr, const QList<Cidr> &others);
 
 // An address with a prefix length. Host bits are kept.
 std::optional<Cidr> parsePrefix(QStringView text);

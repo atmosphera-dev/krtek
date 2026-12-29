@@ -44,6 +44,8 @@ def _endpoint(text):
     host, _, port = text.rpartition(":")
     if not host or not 0 < int(port) <= 0xffff:
         raise ValueError
+    if host.startswith("["):
+        host = str(ipaddress.IPv6Address(host.strip("[]")))
     return host, int(port)
 
 

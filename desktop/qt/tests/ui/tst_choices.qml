@@ -175,6 +175,26 @@ ControlCase {
         compare(chosen.signalArguments[1][0], "9999");
     }
 
+    Component { id: numbers; IntValidator { bottom: 0; top: 100 } }
+    Component { id: percent; InputOptionRow { width: 360; text: "Percent"; value: "50" } }
+
+    function test_aValidatorDecidesTooWhatIsValid() {
+        const row = make(percent);
+        row.validator = createTemporaryObject(numbers, test);
+        const chosen = spy(row, "chosen");
+        const field = parts(row, "SmallField")[0];
+        verify(row.valid);
+        row.focusInput();
+        field.selectAll();
+        for (const digit of "999")
+            keyClick(digit);
+        verify(!row.valid && field.invalid);
+        mouseClick(row, 60, 28);
+        compare(chosen.count, 0);
+        test.forceActiveFocus();
+        compare(field.text, "50");
+    }
+
     // The cases of wireguard-port.spec.ts.
     function test_aWrongValueGoesBackToTheLastValidOne() {
         const page = make(stacks);

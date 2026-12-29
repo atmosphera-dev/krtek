@@ -127,6 +127,24 @@ private slots:
         QTRY_VERIFY(!app.isChecked(u"WireGuard"_s));
     }
 
+    // Both are actions that a screen reader finds on a switch.
+    void aScreenReaderCanSwitch() {
+        AppForTests app(u"tunnel-saved"_s);
+        bool on = false;
+        for (const auto &action : {QAccessibleActionInterface::toggleAction(),
+                                   QAccessibleActionInterface::pressAction()}) {
+            auto *control = app.control(u"WireGuard"_s, QAccessible::CheckBox);
+            auto *actions = QAccessible::queryAccessibleInterface(control)->actionInterface();
+            QVERIFY2(actions->actionNames().contains(action), qPrintable(action));
+            app.service.takeCalls();
+            actions->doAction(action);
+            on = !on;
+            QTRY_COMPARE(app.isChecked(u"WireGuard"_s), on);
+            QTRY_VERIFY(app.isEnabled(u"WireGuard"_s));
+            QCOMPARE(app.service.takeCalls().count(u"SetLocalNetworkAccess"_s), 1);
+        }
+    }
+
     // One change at a time: the switch can't be used until the service has answered.
     void waitsForTheServiceBeforeTheNextChange() {
         AppForTests app(u"tunnel-saved"_s);

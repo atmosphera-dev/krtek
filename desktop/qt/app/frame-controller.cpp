@@ -2,7 +2,7 @@
 #include "frame-controller.h"
 
 #include "account/account-routes.h"
-#include "private-networks/tunnel-texts.h"
+#include "private-networks/editor-texts.h"
 
 namespace krtek::app {
 
@@ -30,13 +30,12 @@ void FrameController::update() {
                                    .expiry = m_session.account.expiry(),
                                    .now = m_session.account.now()},
                                   catalog);
-    m_notice = home::noticeContent(
-        {.state = state,
-         .wireGuardProblem = problem ? networks::policyErrorText(*problem, catalog) : QString(),
-         .notification = home::appNotice(appNoticeInput(), catalog),
-         .unblock = m_session.connection.unblockAction(),
-         .busy = m_isLeaving || m_session.connection.isUnblocking()},
-        catalog);
+    m_notice = home::noticeContent({.state = state,
+                                    .wireGuardProblem = networks::problemText(problem, catalog),
+                                    .notification = home::appNotice(appNoticeInput(), catalog),
+                                    .unblock = m_session.connection.unblockAction(),
+                                    .busy = m_isLeaving || m_session.connection.isUnblocking()},
+                                   catalog);
     m_hasUpdate = m_session.versions.info().suggested.has_value();
     // A dialog closes when its reason is gone.
     m_asksToUnblock = m_asksToUnblock && state.access == home::Access::DeviceRemoved;

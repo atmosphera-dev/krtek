@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// What is said about the WireGuard tunnel. The wording is that of Android.
 #pragma once
 
 #include "catalog.h"
+#include "private-networks/conditions.h"
 #include "private-networks/types.h"
+
+#include <QDateTime>
 
 namespace krtek::networks {
 
@@ -12,7 +16,43 @@ QString pausedText(const std::optional<TunnelStatus> &status, const Catalog &cat
 // Why WireGuard and local ranges are not blocked. On computers there is only one reason.
 QString unprotectedText(const Catalog &catalog);
 
-// Why a change of the settings was not saved.
-QString policyErrorText(PolicyError error, const Catalog &catalog);
+// What the service can tell besides the status of the tunnel.
+struct TunnelSurroundings {
+    QDateTime now{};
+    // False when this service can't tell which network the computer is on.
+    bool observesNetworks = true;
+    bool isUnprotected = false;
+};
+// The line under "Use WireGuard tunnel".
+QString tunnelStatusText(const Tunnel &tunnel, const std::optional<TunnelStatus> &status,
+                         const TunnelSurroundings &surroundings, const Catalog &catalog);
+
+// What the switch does to the ranges of the tunnel. They are only blocked while that works.
+QString tunnelScopeText(bool isUnprotected, const Catalog &catalog);
+
+// What a tunnel can't carry of its ranges, or empty if it carries all of them.
+QString blockedRangesText(const QStringList &ranges, const QStringList &allowedIps,
+                          const Catalog &catalog);
+
+// The value of the row "Auto-switch conditions".
+QString conditionsText(const Tunnel &tunnel, const std::optional<TunnelStatus> &status,
+                       const Catalog &catalog);
+// Whether that value is the pause, which is drawn in green.
+bool isPausedByConditions(const Tunnel &tunnel, const std::optional<TunnelStatus> &status);
+
+QString currentNetworkText(const std::optional<CurrentNetwork> &network, const Catalog &catalog);
+// What WireGuard does right now, with the saved conditions.
+QString liveConditionsText(const Tunnel &tunnel, const std::optional<TunnelStatus> &status,
+                           const ConditionsPreview &saved, const Catalog &catalog);
+// What saving the changed conditions would do on this network.
+QString futureConditionsText(const ConditionsPreview &future, const Tunnel &tunnel,
+                             const std::optional<TunnelStatus> &status, const Catalog &catalog);
+
+QString deleteTunnelErrorText(DeleteTunnelError error, const Catalog &catalog);
+
+// The names of the protocols are the same in every language.
+QString protocolName(bool amneziaWg);
+// Several values in one row, or that there are none.
+QString valuesText(const QStringList &values, const Catalog &catalog);
 
 } // namespace krtek::networks

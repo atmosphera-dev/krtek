@@ -119,6 +119,38 @@ private slots:
         QCOMPARE(lost.size(), 0); // nobody has seen it connected
     }
 
+    // An answer from before a change can arrive after the event that tells about the change.
+    void keepsWhatAnEventHasToldSinceTheQuestion() {
+        m_service->start(u"logged-in"_s);
+        for (const auto &call : {u"GetTunnelState"_s, u"GetDevice"_s, u"GetLocalNetworkStatus"_s})
+            m_service->control(u"capture"_s, {{u"call"_s, call}});
+        m_client->open();
+        waitForCall(*m_service, u"GetTunnelState"_s);
+        m_service->showScene(u"logged-out-tunnel-connected"_s);
+        QTRY_COMPARE(m_state->networks().tunnel->phase, networks::TunnelPhase::Connected);
+        QTRY_VERIFY(m_state->networks().local);
+        const auto local = m_state->networks().local;
+        const QJsonObject offline{{u"error_state"_s, QJsonObject{{u"cause"_s, u"IS_OFFLINE"_s}}}};
+        m_service->control(
+            u"event"_s,
+            {{u"value"_s, QJsonObject{{u"tunnel_state"_s, QJsonObject{{u"error"_s, offline}}}}}});
+        QTRY_COMPARE(m_state->tunnelState().phase, tunnel::Phase::Error);
+        m_service->release(u"GetLocalNetworkStatus"_s);
+        m_service->release(u"GetTunnelState"_s);
+        waitForCall(*m_service, u"GetDevice"_s);
+        QCOMPARE(m_state->tunnelState().phase, tunnel::Phase::Error);
+        m_service->control(
+            u"event"_s,
+            {{u"value"_s,
+              QJsonObject{{u"device"_s, QJsonObject{{u"new_state"_s,
+                                                     QJsonObject{{u"state"_s, u"REVOKED"_s}}}}}}}});
+        QTRY_COMPARE(m_state->device().login, account::Login::Revoked);
+        m_service->release(u"GetDevice"_s);
+        QTRY_COMPARE(m_state->contact(), Contact::Connected);
+        QCOMPARE(m_state->device().login, account::Login::Revoked);
+        QCOMPARE(m_state->networks().local, local);
+    }
+
     void goesOnWithoutSplitTunneling() {
         m_service->start();
         m_service->failNext(u"SplitTunnelIsSupported"_s, u"UNKNOWN"_s);
@@ -250,6 +282,19 @@ private slots:
         QTRY_VERIFY(closed.size() >= 4);
         QCOMPARE(m_state->contact(), Contact::Lost);
         QCOMPARE(m_state->lossWasPlanned(), false);
+        QCOMPARE(lost, (QList<QVariantList>{{true}, {false}}));
+    }
+
+    // It answers again, but not to everything.
+    void tellsWhenTheServiceFailsAfterTheSleep() {
+        connectTo(u"connected"_s);
+        QSignalSpy lost(m_state.get(), &ServiceState::contactLost);
+        m_client->close();
+        m_service->failNext(u"GetSettings"_s, u"UNAVAILABLE"_s, u"busy"_s);
+        QTest::ignoreMessage(QtWarningMsg,
+                             QRegularExpression(u"^No connection to the service: .*busy$"_s));
+        m_client->open();
+        QTRY_COMPARE(m_state->contact(), Contact::Connected);
         QCOMPARE(lost, (QList<QVariantList>{{true}, {false}}));
     }
 
