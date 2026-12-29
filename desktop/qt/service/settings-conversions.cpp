@@ -45,18 +45,24 @@ settings::RelaySettings readRelaySettings(const rpc::RelaySettings &from) {
     const auto wireguard = valueOf(normal, &rpc::NormalRelaySettings::hasWireguardConstraints,
                                    &rpc::NormalRelaySettings::wireguardConstraints);
     const auto ownership = readOwnership(normal.ownership());
+    const auto entryOwnership = readOwnership(wireguard.entryOwnership());
     const auto multihop = readMultihop(wireguard.multihop());
-    if (!ownership || !multihop)
+    const auto location = valueOf(normal, &rpc::NormalRelaySettings::hasLocation,
+                                  &rpc::NormalRelaySettings::location);
+    const auto entryLocation = valueOf(wireguard, &rpc::WireguardConstraints::hasEntryLocation,
+                                       &rpc::WireguardConstraints::entryLocation);
+    if (!ownership || !entryOwnership || !multihop || !isKnownLocation(location) ||
+        !isKnownLocation(entryLocation))
         return {};
     settings::RelayChoice choice{
-        .location = readLocation(valueOf(normal, &rpc::NormalRelaySettings::hasLocation,
-                                         &rpc::NormalRelaySettings::location)),
-        .entryLocation =
-            readLocation(valueOf(wireguard, &rpc::WireguardConstraints::hasEntryLocation,
-                                 &rpc::WireguardConstraints::entryLocation)),
+        .location = readLocation(location),
+        .entryLocation = readLocation(entryLocation),
         .providers = normal.providers(),
         .ownership = *ownership,
         .multihop = *multihop,
+        .allowedIps = wireguard.allowedIps(),
+        .entryProviders = wireguard.entryProviders(),
+        .entryOwnership = *entryOwnership,
     };
     if (wireguard.hasIpVersion()) {
         choice.ipVersion = readIpVersion(wireguard.ipVersion());
@@ -305,9 +311,13 @@ rpc::RelaySettings writeRelayChoice(const settings::RelayChoice &choice) {
         wireguard.setIpVersion(writeIpVersion(*choice.ipVersion));
     if (choice.entryLocation)
         wireguard.setEntryLocation(writeLocation(choice.entryLocation));
+    wireguard.setAllowedIps(choice.allowedIps);
+    wireguard.setEntryProviders(choice.entryProviders);
+    wireguard.setEntryOwnership(writeOwnership(choice.entryOwnership));
 
     rpc::NormalRelaySettings normal;
-    normal.setLocation(writeLocation(choice.location));
+    if (choice.location)
+        normal.setLocation(writeLocation(choice.location));
     normal.setWireguardConstraints(wireguard);
     normal.setProviders(choice.providers);
     normal.setOwnership(writeOwnership(choice.ownership));

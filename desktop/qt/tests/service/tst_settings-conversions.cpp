@@ -40,6 +40,9 @@ const settings::RelayChoice choice{
     .ownership = relays::Ownership::MullvadOwned,
     .multihop = settings::Multihop::Always,
     .ipVersion = relays::IpVersion::V6,
+    .allowedIps = {u"192.0.2.0/24"_s},
+    .entryProviders = {u"M247"_s},
+    .entryOwnership = relays::Ownership::Rented,
 };
 
 } // namespace
@@ -134,6 +137,9 @@ private slots:
             from.setRelaySettings(writeRelayChoice(each));
             QCOMPARE(read(from).relay, settings::RelaySettings(each));
         }
+        // "Any" is a field that isn't there.
+        QVERIFY(!writeRelayChoice({}).normal().hasLocation());
+        QVERIFY(!writeRelayChoice({}).normal().wireguardConstraints().hasEntryLocation());
         for (const auto multihop : {settings::Multihop::WhenNeeded, settings::Multihop::Never}) {
             auto from = leastSettings();
             from.setRelaySettings(writeRelayChoice({.multihop = multihop}));
@@ -166,6 +172,24 @@ private slots:
                      normal.setWireguardConstraints(constraints);
                  }),
                  0u);
+        QCOMPARE(readWith([](auto &normal) {
+                     auto constraints = normal.wireguardConstraints();
+                     constraints.setEntryOwnership(rpc::Ownership(9));
+                     normal.setWireguardConstraints(constraints);
+                 }),
+                 0u);
+        // A choice of a kind that is field 9 of a newer version.
+        rpc::LocationConstraint newer;
+        QProtobufSerializer serializer;
+        QVERIFY(newer.deserialize(&serializer, QByteArray("\x4a\x01x", 3)));
+        QCOMPARE(readWith([&](auto &normal) { normal.setLocation(newer); }), 0u);
+        QCOMPARE(readWith([&](auto &normal) {
+                     auto constraints = normal.wireguardConstraints();
+                     constraints.setEntryLocation(newer);
+                     normal.setWireguardConstraints(constraints);
+                 }),
+                 0u);
+        QCOMPARE(readWith([](auto &normal) { normal.setLocation(rpc::LocationConstraint()); }), 1u);
     }
 
     void namesACustomServerWithoutItsKey() {

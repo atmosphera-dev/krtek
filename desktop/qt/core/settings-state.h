@@ -28,6 +28,10 @@ public:
     relays::Ownership ownership = relays::Ownership::Any;
     Multihop multihop = Multihop::WhenNeeded;
     std::optional<relays::IpVersion> ipVersion{}; // missing: any
+    // Only the command line changes these. They are here so that a change in the app keeps them.
+    QStringList allowedIps{};     // empty: all
+    QStringList entryProviders{}; // empty: all
+    relays::Ownership entryOwnership = relays::Ownership::Any;
 
     bool operator==(const RelayChoice &) const = default;
 };
