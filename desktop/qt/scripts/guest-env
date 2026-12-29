@@ -12,9 +12,11 @@ if [[ "${KRTEK_QT_ALLOW_HOST:-0}" != 1 ]] && ! inside_guest; then
     echo "Builds and tests need a virtual machine or a container (KRTEK_QT_ALLOW_HOST=1 overrides)." >&2
     exit 2
 fi
-# For the builds of the other scripts. ccache is a choice of the machine, not of the project.
+# For the builds of the other scripts. Functions and lines are enough to find where something failed. All
+# debug information would be in each of the test programs. ccache is a choice of the machine, not of the
+# project.
 # shellcheck disable=SC2034 # The other scripts use it.
-local_options=()
+local_options=(-DCMAKE_CXX_FLAGS_DEBUG=-g1)
 if command -v ccache >/dev/null; then
     local_options+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 fi
