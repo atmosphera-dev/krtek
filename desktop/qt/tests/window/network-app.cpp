@@ -70,6 +70,20 @@ QQuickItem *ancestor(QQuickItem *item, const QString &type) {
 
 } // namespace
 
+NetworkApp::NetworkApp(const QString &scene) : NetworkApp(Options{.scene = scene}) {}
+
+NetworkApp::NetworkApp(const Options &options) : AppForTests(options) {
+    const auto knowsTheService = [this] {
+        using enum networks::Supported;
+        const auto &support = session.service.networks().support;
+        return support.importTunnel != Unknown && support.deleteTunnel != Unknown &&
+               support.ping != Unknown && support.dnsCheck != Unknown;
+    };
+    if (!QTest::qWaitFor(knowsTheService, patience))
+        qFatal("The app doesn't know what the service can do");
+    service.takeCalls();
+}
+
 void NetworkApp::open(const QStringList &names) {
     for (const auto &name : names) {
         const auto before = route();
@@ -80,6 +94,32 @@ void NetworkApp::open(const QStringList &names) {
                              patience))
             qFatal("%ls opens no page", qUtf16Printable(name));
     }
+}
+
+void NetworkApp::open(Route page) {
+    session.navigation.push(page);
+    if (!QTest::qWaitFor([&] { return route() == page && items(u"Page"_s).size() == 1; }, patience))
+        qFatal("The page does not open");
+    window.grabWindow();
+}
+
+QList<QQuickItem *> NetworkApp::options() {
+    window.grabWindow();
+    QList<QQuickItem *> found;
+    for (auto *item : shownIn(window.contentItem())) {
+        auto *control = QAccessible::queryAccessibleInterface(item);
+        if (control && control->role() == QAccessible::ListItem && control->state().selectable)
+            found << item;
+    }
+    return found;
+}
+
+void NetworkApp::choose(const QString &option) {
+    for (auto *item : options()) {
+        if (QAccessible::queryAccessibleInterface(item)->text(QAccessible::Name) == option)
+            return click(item);
+    }
+    qFatal("There is no %ls to choose", qUtf16Printable(option));
 }
 
 QQuickItem *NetworkApp::page() {
@@ -125,6 +165,22 @@ QQuickItem *NetworkApp::scrollArea() {
 void NetworkApp::scroll(qreal contentY) {
     scrollArea()->setProperty("contentY", contentY);
     window.grabWindow();
+}
+
+qreal NetworkApp::scrolled() {
+    return scrollArea()->property("contentY").toReal();
+}
+
+void NetworkApp::scrollToText(const QString &text) {
+    auto *area = scrollArea();
+    for (const auto *item : shownIn(page())) {
+        if (!item->inherits("QQuickText") || !item->property("text").toString().startsWith(text))
+            continue;
+        const qreal middle = item->mapRectToItem(area, item->boundingRect()).center().y();
+        const qreal last = area->property("contentHeight").toReal() - area->height();
+        return scroll(qBound(0.0, scrolled() + middle - area->height() / 2, last));
+    }
+    qFatal("%ls is not on the page", qUtf16Printable(text));
 }
 
 bool NetworkApp::scrollOn() {

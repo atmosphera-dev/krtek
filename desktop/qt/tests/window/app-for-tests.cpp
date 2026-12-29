@@ -24,6 +24,7 @@ app::SessionOptions sessionOptions(const FakeService &service, const AppForTests
     return {.client = optionsFor(service),
             .serviceCommand = options.serviceCommand,
             .openLink = [&openedLinks](const QUrl &url) { openedLinks << url; },
+            .pingProgram = options.pingProgram,
             .clock = options.now.isValid() ? [now = options.now] { return now; } : options.clock,
             .resetDelay = options.resetDelay,
             .isDevelopment = false};

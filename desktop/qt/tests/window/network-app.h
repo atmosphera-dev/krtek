@@ -9,10 +9,15 @@
 // clicks is scrolled to first.
 class NetworkApp : public AppForTests {
 public:
-    using AppForTests::AppForTests;
+    // Opens once the app has found out what the service can do. It asks for that with the same calls that a
+    // test holds back or counts.
+    explicit NetworkApp(const Options &options);
+    explicit NetworkApp(const QString &scene = QStringLiteral("logged-in"));
 
     // From the main page or the gear to the page behind these names.
     void open(const QStringList &names);
+    // A page that is reached from the settings.
+    void open(krtek::Route page);
     // The control with this name on the page. The one with this number, if there are several.
     QQuickItem *onPage(const QString &name, int number = 1);
     void push(const QString &name, int number = 1);
@@ -23,8 +28,15 @@ public:
     bool isOn(const QString &name);
 
     void scroll(qreal contentY);
+    qreal scrolled();
+    // Until this text is in the middle.
+    void scrollToText(const QString &text);
     // By most of what is seen of the page. False at its end.
     bool scrollOn();
+
+    // What can be chosen in the menu that is open.
+    QList<QQuickItem *> options();
+    void choose(const QString &option);
 
     // The dialog that is open, as one text. Empty without one.
     QString dialogText();

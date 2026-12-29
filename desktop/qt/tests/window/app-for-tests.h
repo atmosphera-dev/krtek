@@ -25,6 +25,7 @@ public:
         QDateTime now{};
         std::chrono::milliseconds resetDelay = std::chrono::minutes(2);
         std::function<void(krtek::PreferenceValues &)> preferences{};
+        QString pingProgram = QStringLiteral("false");
     };
     explicit AppForTests(const Options &options);
     explicit AppForTests(const QString &scene = QStringLiteral("logged-in"));
