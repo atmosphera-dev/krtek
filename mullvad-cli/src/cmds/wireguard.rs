@@ -2,7 +2,7 @@ use super::{BooleanOption, local_network::describe_unprotected, receive_confirma
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
 use ipnetwork::{IpNetwork, Ipv4Network};
-use mullvad_management_interface::{MullvadProxyClient, types};
+use mullvad_management_interface::{Code, Error as RpcError, MullvadProxyClient, types};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, SsidIdentity,
     home_tunnel::{
@@ -161,10 +161,12 @@ impl Consent {
 
 /// The part of the daemon that an import needs.
 trait Importer {
-    /// From here on the daemon refuses the import if its settings change.
+    /// From here on the daemon notices when the tunnel changes.
     async fn preview(&mut self, configuration: Vec<u8>) -> Result<types::HomeImportPreview>;
     async fn policy(&mut self) -> Result<LocalNetworkAccess>;
-    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()>;
+    /// False if the tunnel has changed since the preview, or since this was false. Nothing is
+    /// replaced then.
+    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<bool>;
     async fn cancel(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()>;
 }
 
@@ -182,8 +184,12 @@ impl Importer for MullvadProxyClient {
         current_policy(self).await
     }
 
-    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()> {
-        Ok(self.confirm_home_import(draft).await?)
+    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<bool> {
+        match self.confirm_home_import(draft).await {
+            Ok(()) => Ok(true),
+            Err(RpcError::Rpc(status)) if status.code() == Code::Aborted => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 
     async fn cancel(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()> {
@@ -196,27 +202,38 @@ impl Importer for MullvadProxyClient {
 
 /// Returns whether the tunnel was imported.
 ///
-/// What is replaced is looked up after the preview. The daemon only accepts the import if nothing
-/// has changed since the preview, so the consent is for the very tunnel that is replaced.
+/// What is replaced is looked up after the preview. The daemon refuses the import once if the tunnel
+/// has changed since, and then this asks again. So nothing is replaced that the user has not heard of.
 async fn import_into(
     daemon: &mut impl Importer,
     configuration: Vec<u8>,
-    consent_to_replace: impl AsyncFnOnce() -> Result<bool>,
+    consent_to_replace: impl AsyncFn() -> Result<bool>,
 ) -> Result<bool> {
     let preview = daemon.preview(configuration).await?;
     print!("{}", describe_import(&preview));
-    let policy = daemon.policy().await?;
-    let consent = match policy.home_tunnels.is_empty() {
-        true => Ok(true),
-        false => consent_to_replace().await,
-    };
-    if !matches!(consent, Ok(true)) {
+    let result = confirm_import(daemon, &preview.draft, consent_to_replace).await;
+    if !matches!(result, Ok(true)) {
         // The daemon would keep the keys of the draft in memory.
         daemon.cancel(preview.draft).await?;
-        return consent;
     }
-    daemon.confirm(preview.draft).await?;
-    Ok(true)
+    result
+}
+
+async fn confirm_import(
+    daemon: &mut impl Importer,
+    draft: &Option<types::HomeImportDraft>,
+    consent_to_replace: impl AsyncFn() -> Result<bool>,
+) -> Result<bool> {
+    loop {
+        let policy = daemon.policy().await?;
+        if !policy.home_tunnels.is_empty() && !consent_to_replace().await? {
+            return Ok(false);
+        }
+        if daemon.confirm(draft.clone()).await? {
+            return Ok(true);
+        }
+        println!("The WireGuard tunnel was changed meanwhile");
+    }
 }
 
 /// Errors name the file, never its content.
@@ -645,6 +662,7 @@ mod tests {
     use super::*;
     use crate::Cli;
     use clap::Parser;
+    use std::cell::Cell;
 
     fn parse(arguments: &str) -> Result<Wireguard, clap::Error> {
         let arguments = ["krtek", "wireguard"]
@@ -828,13 +846,16 @@ mod tests {
             Ok(self.saved.clone())
         }
 
-        async fn confirm(&mut self, _: Option<types::HomeImportDraft>) -> Result<()> {
+        async fn confirm(&mut self, _: Option<types::HomeImportDraft>) -> Result<bool> {
             self.call();
-            ensure!(self.expected.take() == Some(self.saved.clone()), "changed");
+            if self.expected.replace(self.saved.clone()) != Some(self.saved.clone()) {
+                return Ok(false);
+            }
+            self.expected = None;
             let mut imported = tunnel();
             imported.endpoint_host = "imported.example".into();
             self.saved = policy(Some(imported));
-            Ok(())
+            Ok(true)
         }
 
         async fn cancel(&mut self, _: Option<types::HomeImportDraft>) -> Result<()> {
@@ -846,12 +867,12 @@ mod tests {
 
     /// Returns what the import said, and whether it asked.
     async fn import_with(daemon: &mut Daemon, consent: bool) -> (Result<bool>, bool) {
-        let mut asked = false;
+        let asked = Cell::new(false);
         let result = import_into(daemon, vec![], async || {
-            asked = true;
+            asked.set(true);
             Ok(consent)
         });
-        (result.await, asked)
+        (result.await, asked.get())
     }
 
     #[tokio::test]
@@ -863,8 +884,16 @@ mod tests {
             };
             let (result, asked) = import_with(&mut daemon, false).await;
             assert!(!matches!(result, Ok(true)), "before call {import_at}");
-            assert_eq!(asked, import_at < 2, "before call {import_at}");
-            assert!(daemon.saved == policy(Some(tunnel())));
+            assert!(asked, "before call {import_at}");
+            assert!(daemon.saved == policy(Some(tunnel())) && daemon.expected.is_none());
+
+            let mut daemon = Daemon {
+                import_at: Some(import_at),
+                ..Default::default()
+            };
+            let (result, asked) = import_with(&mut daemon, true).await;
+            assert!(result.unwrap() && asked, "before call {import_at}");
+            assert!(daemon.saved != policy(Some(tunnel())));
         }
     }
 

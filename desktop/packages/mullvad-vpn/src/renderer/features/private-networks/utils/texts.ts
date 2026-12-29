@@ -246,11 +246,9 @@ export function importErrorText(error: ImportError): string {
         'wireguard-tunnel-feature',
         'This review expired. Cancel and import the configuration again.',
       );
+    // The daemon keeps the import, and saves it if that is asked for again.
     case 'policy-changed':
-      return messages.pgettext(
-        'local-network-rules-feature',
-        'This list changed. Review and save again.',
-      );
+      return problemText('conflict');
     case 'unsupported':
     case 'disk-full':
     case 'disk-not-writable':

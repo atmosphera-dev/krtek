@@ -173,11 +173,11 @@ impl ManagementService for ManagementServiceImpl {
         {
             let domain = crate::tools::dns_probe_name(&_request.into_inner().domain)
                 .map_err(|_| Status::invalid_argument("Expected a DNS domain name"))?;
-            let (tx, rx) = tokio::sync::oneshot::channel();
-            self.send_command_to_daemon(DaemonCommand::RunDnsCheck(tx, domain))?;
-            rx.await
-                .map(Response::new)
-                .map_err(|_| Status::unavailable("DNS check unavailable"))
+            let answers = self.check_dns(domain.clone()).await?;
+            #[cfg(target_os = "linux")]
+            let answers =
+                crate::tools::ask_after_change(answers, || self.check_dns(domain.clone())).await?;
+            Ok(Response::new(answers))
         }
     }
 
@@ -1582,6 +1582,17 @@ impl ManagementServiceImpl {
 
     async fn wait_for_result<T>(&self, rx: oneshot::Receiver<T>) -> Result<T, Status> {
         rx.await.map_err(|_| Status::internal("sender was dropped"))
+    }
+
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    async fn check_dns(
+        &self,
+        domain: hickory_proto::rr::Name,
+    ) -> Result<types::DnsCheckResponse, Status> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.send_command_to_daemon(DaemonCommand::RunDnsCheck(tx, domain))?;
+        rx.await
+            .map_err(|_| Status::unavailable("DNS check unavailable"))
     }
 }
 

@@ -1468,6 +1468,7 @@ impl Daemon {
             Home,
             Network,
             Try,
+            ImportTooOld,
             Firewall,
             TryFirewall,
         }
@@ -1478,6 +1479,10 @@ impl Daemon {
                 let other_network = Some(self.local_network.other_network_notifier());
                 #[cfg(not(target_os = "linux"))]
                 let other_network: Option<Arc<tokio::sync::Notify>> = None;
+                #[cfg(any(target_os = "android", target_os = "linux"))]
+                let import_too_old = self.home_imports.is_too_old();
+                #[cfg(not(any(target_os = "android", target_os = "linux")))]
+                let import_too_old = std::future::pending::<()>();
                 #[cfg(target_os = "linux")]
                 let (firewall, firewall_try) = self.firewall.changed_or_due();
                 #[cfg(not(target_os = "linux"))]
@@ -1502,6 +1507,7 @@ impl Daemon {
                         }
                     } => Wake::Network,
                     _ = self.keep_trying.is_due() => Wake::Try,
+                    _ = import_too_old => Wake::ImportTooOld,
                     _ = firewall => Wake::Firewall,
                     _ = firewall_try => Wake::TryFirewall,
                 }
@@ -1524,6 +1530,10 @@ impl Daemon {
                 }
                 Wake::Network => self.keep_trying.start_over(tokio::time::Instant::now()),
                 Wake::Try => self.try_mullvad_again(),
+                Wake::ImportTooOld => {
+                    #[cfg(any(target_os = "android", target_os = "linux"))]
+                    self.home_imports.forget();
+                }
                 Wake::Firewall => {
                     #[cfg(target_os = "linux")]
                     self.firewall_changed();
