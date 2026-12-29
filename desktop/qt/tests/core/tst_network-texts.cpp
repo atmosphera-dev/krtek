@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// From test/unit/private-networks/texts.spec.ts, and what is said about an import in
+// wireguard/wireguard-screens.spec.ts.
+#include "network-fixtures.h"
+#include "private-networks/editor-texts.h"
+#include "private-networks/import-texts.h"
+#include "private-networks/rule-texts.h"
+#include "private-networks/split-dns-texts.h"
+#include "private-networks/tunnel-texts.h"
+
+#include <QMetaEnum>
+#include <QRegularExpression>
+#include <QSet>
+#include <QTest>
+
+using namespace Qt::StringLiterals;
+using namespace krtek;
+using namespace krtek::networks;
+using namespace krtek::networks::fixtures;
+
+namespace {
+
+const Catalog catalog;
+const CurrentNetwork wifi{
+    .transport = Transport::Wifi, .wifiName = burrow, .addresses = {u"192.168.1.23/24"_s}};
+const CurrentNetwork ethernet{.transport = Transport::Ethernet,
+                              .addresses = {u"192.168.1.40/24"_s}};
+const Tunnel tunnel = with(wireGuardTunnel(), [](auto &tunnel) {
+    tunnel.conditions = {.enabled = true, .wifiNames = {burrow}, .ranges = {u"10.20.0.0/24"_s}};
+});
+const Tunnel tunnelOff = with(tunnel, [](auto &tunnel) { tunnel.enabled = false; });
+const TunnelStatus paused{
+    .phase = TunnelPhase::Paused, .pauseReason = PauseReason::Wifi, .pauseMatch = burrow};
+const TunnelStatus connected{.phase = TunnelPhase::Connected, .lastHandshake = 1};
+const LocalRule rule = localRule();
+
+QString statusText(const Tunnel &tunnel, const std::optional<TunnelStatus> &status,
+                   const TunnelSurroundings &surroundings = {
+                       .now = QDateTime::fromSecsSinceEpoch(0)}) {
+    return tunnelStatusText(tunnel, status, surroundings, catalog);
+}
+
+LocalStatus localStatus(Forwarding forwarding) {
+    return {.revision = 1, .observerAvailable = true, .forwarding = forwarding};
+}
+
+// Each value of an enum has a text of its own, except those that `shared` counts.
+template <typename Value, typename Text> void checkTexts(Text text, int shared = 0) {
+    const auto values = QMetaEnum::fromType<Value>();
+    QSet<QString> texts;
+    for (int i = 0; i < values.keyCount(); ++i) {
+        const QString said = text(Value(values.value(i)));
+        QVERIFY2(!said.isEmpty(), values.key(i));
+        texts << said;
+    }
+    QCOMPARE(texts.size(), values.keyCount() - shared);
+}
+
+} // namespace
+
+class NetworkTextsTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    void describesTheTunnelAsInTheMocks() {
+        const auto after = [](qint64 seconds) {
+            return statusText(tunnel, connected,
+                              {.now = QDateTime::fromSecsSinceEpoch(1 + seconds)});
+        };
+        QCOMPARE(after(7), u"Connected. Last handshake 7 s ago"_s);
+        QCOMPARE(after(119), u"Connected. Last handshake 1 min ago"_s);
+        QCOMPARE(after(7200), u"Connected. Last handshake 2 h ago"_s);
+        // The clocks are the same, but a second can start in between.
+        QCOMPARE(after(-1), u"Connected. Last handshake 0 s ago"_s);
+        QCOMPARE(statusText(tunnel, paused), u"Paused on Burrow"_s);
+        QCOMPARE(statusText(tunnel, TunnelStatus{.phase = TunnelPhase::WaitingForMullvad}),
+                 u"Waiting for Mullvad"_s);
+        QCOMPARE(statusText(tunnelOff, paused), u"Off"_s);
+        const TunnelStatus damaged{.phase = TunnelPhase::KeysUnavailable};
+        for (const Tunnel &each : {tunnel, tunnelOff})
+            QCOMPARE(statusText(each, damaged),
+                     u"Tunnel keys are unavailable. Import the configuration again."_s);
+        QCOMPARE(statusText(tunnel, {}), u"WireGuard tunnel status is unavailable."_s);
+    }
+
+    void saysWhyItWaitsWhenTheServiceKnowsNoNetworks() {
+        const TunnelStatus waiting{.phase = TunnelPhase::WaitingForNetwork};
+        QCOMPARE(statusText(tunnel, waiting), u"Waiting for network"_s);
+        QCOMPARE(statusText(tunnel, waiting, {.observesNetworks = false}),
+                 u"Waiting. Conditions are not available yet."_s);
+    }
+
+    void doesNotCallATunnelConnectedWhileItsRangesAreNotProtected() {
+        QCOMPARE(statusText(tunnel, connected, {.isUnprotected = true}), u"Not protected"_s);
+        QCOMPARE(statusText(tunnelOff, connected, {.isUnprotected = true}), u"Off"_s);
+        QVERIFY(tunnelScopeText(false, catalog).endsWith(u"its traffic is blocked."_s));
+        QVERIFY(tunnelScopeText(true, catalog).startsWith(u"Not protected"_s));
+    }
+
+    void namesTheRangesThatAreOnlyBlocked() {
+        const auto text = [](const QStringList &ranges) {
+            return blockedRangesText(ranges, {u"192.168.0.0/16"_s, u"fd60::/64"_s}, catalog);
+        };
+        QCOMPARE(text({u"192.168.50.0/24"_s}), QString());
+        QCOMPARE(
+            text({u"192.168.50.0/24"_s, u"10.1.0.0/16"_s, u"fd50::/64"_s}),
+            u"Not in the Allowed IPs of the tunnel, so only blocked: 10.1.0.0/16, fd50::/64"_s);
+        // 48 pieces are left of it.
+        static const QRegularExpression fourAndMore(u": (\\S+, ){4}\\.\\.\\.$"_s);
+        QVERIFY(text({u"fd60::/16"_s}).contains(fourAndMore));
+    }
+
+    void namesWhatItIsPausedOn() {
+        const auto text = [](const TunnelStatus &status) { return pausedText(status, catalog); };
+        TunnelStatus status{.phase = TunnelPhase::Paused};
+        QCOMPARE(text(status), u"Paused on this network"_s);
+        status.pauseReason = PauseReason::NoMatch;
+        status.network = ethernet;
+        QCOMPARE(text(status), u"Paused on this network"_s);
+        status.network = CurrentNetwork{.transport = Transport::Cellular};
+        QCOMPARE(text(status), u"Paused on cellular"_s);
+        status.network = wifi;
+        QCOMPARE(text(status), u"Paused on Burrow"_s);
+        status.pauseReason = PauseReason::Range;
+        status.pauseMatch = u"10.20.0.0/24"_s;
+        QCOMPARE(text(status), u"Paused on 10.20.0.0/24"_s);
+        QCOMPARE(text(connected), QString());
+        QCOMPARE(pausedText({}, catalog), QString());
+    }
+
+    void summarizesTheConditions() {
+        const auto text = [](const Tunnel &tunnel, const TunnelStatus &status) {
+            return conditionsText(tunnel, status, catalog);
+        };
+        const TunnelStatus connecting{.phase = TunnelPhase::Connecting};
+        QCOMPARE(text(tunnel, connected), u"Active / 2 conditions"_s);
+        QVERIFY(!isPausedByConditions(tunnel, connected));
+        QCOMPARE(text(tunnel, paused), u"Paused on Burrow"_s);
+        QVERIFY(isPausedByConditions(tunnel, paused));
+        QCOMPARE(text(tunnel, connecting), u"2 conditions"_s);
+        QCOMPARE(text(tunnelOff, paused), u"WireGuard off"_s);
+        QVERIFY(!isPausedByConditions(tunnelOff, paused));
+        const auto without = with(tunnel, [](auto &tunnel) { tunnel.conditions.enabled = false; });
+        QCOMPARE(text(without, paused), u"Off"_s);
+        const auto one = with(tunnel, [](auto &tunnel) { tunnel.conditions.ranges.clear(); });
+        QCOMPARE(text(one, connecting), u"1 condition"_s);
+    }
+
+    void tellsWhatHappensOnThisNetworkNowAndAfterSaving() {
+        QCOMPARE(currentNetworkText(wifi, catalog), u"Currently on Burrow (192.168.1.23/24)"_s);
+        QCOMPARE(currentNetworkText(ethernet, catalog),
+                 u"Currently on Ethernet (192.168.1.40/24)"_s);
+        QCOMPARE(currentNetworkText(CurrentNetwork(), catalog), u"Currently on this network"_s);
+        QCOMPARE(currentNetworkText({}, catalog), u"Waiting for network"_s);
+        const auto onWifi = previewConditions(tunnel.conditions, wifi);
+        const auto onEthernet = previewConditions(tunnel.conditions, ethernet);
+        QCOMPARE(liveConditionsText(tunnel, paused, onWifi, catalog), u"WireGuard paused"_s);
+        QCOMPARE(liveConditionsText(tunnel, connected, onEthernet, catalog),
+                 u"No match / WireGuard active"_s);
+        QCOMPARE(liveConditionsText(tunnelOff, {}, {.match = NetworkMatch::Unknown}, catalog),
+                 u"Could not check this network / WireGuard off"_s);
+        const auto future = [](const ConditionsPreview &preview, const Tunnel &tunnel,
+                               TunnelPhase phase = TunnelPhase::Inactive) {
+            return futureConditionsText(preview, tunnel, TunnelStatus{.phase = phase}, catalog);
+        };
+        QCOMPARE(future(onWifi, tunnel), u"After saving: WireGuard will pause"_s);
+        QCOMPARE(future(onEthernet, tunnel), u"After saving: WireGuard will connect"_s);
+        QCOMPARE(future(onEthernet, tunnel, TunnelPhase::WaitingForMullvad),
+                 u"After saving: Waiting for Mullvad"_s);
+        const auto inside = with(tunnel, [](auto &tunnel) { tunnel.throughMullvad = true; });
+        QCOMPARE(future(onEthernet, inside),
+                 u"After saving: WireGuard can connect through Mullvad"_s);
+    }
+
+    void saysWhatIsMissingBeforeRulesCanWork() {
+        const auto off = [](const Policy &policy) {
+            return forwardingText(policy, localStatus(Forwarding::Off), catalog);
+        };
+        const auto on = [](const QList<LocalRule> &rules) {
+            return with(policyWith(rules), [](auto &policy) { policy.enabled = true; });
+        };
+        QVERIFY(off(policyWith({rule})).startsWith(u"Local delivery is off. Turn on"_s));
+        QCOMPARE(off(on({})), u"Add a rule to start local delivery."_s);
+        QCOMPARE(off(on({with(rule, [](auto &rule) { rule.enabled = false; })})),
+                 u"Enable a rule to start local delivery."_s);
+        QCOMPARE(off(on({rule})), u"Local delivery is off."_s);
+    }
+
+    void promisesNothingThatTheServiceHasNotReported() {
+        const auto policy = policyWith({rule});
+        const auto none = localStatus(Forwarding::NotAvailable);
+        const QString unavailable = u"Local forwarding is not available in this version yet."_s;
+        QCOMPARE(forwardingText(policy, {}, catalog), QString());
+        QCOMPARE(forwardingText(policy, none, catalog), unavailable);
+        QVERIFY(enableRulesText(none, catalog).contains(unavailable));
+        QVERIFY(enableRulesText({}, catalog).contains(unavailable));
+        const QString promise = enableRulesText(localStatus(Forwarding::Off), catalog);
+        QVERIFY(promise.startsWith(u"Krtek delivers "_s));
+        QVERIFY(promise.contains(u"\n\nWhile Mullvad is disconnected"_s));
+        QCOMPARE(ruleStateText({}, catalog), u"Waiting for rule status"_s);
+        QCOMPARE(ruleStateText(RuleStatus{.phase = RulePhase::Forwarding}, catalog),
+                 u"Forwarding"_s);
+        checkTexts<RuleInactive>([](RuleInactive reason) {
+            return ruleStateText(RuleStatus{.reason = reason}, catalog);
+        });
+    }
+
+    void saysWhenLeavingANetworkIsOnlyNoticedAfterwards() {
+        for (const auto guard : {LocalGuard::NotReported, LocalGuard::Closed, LocalGuard::System})
+            QCOMPARE(localGuardText(guard, catalog), QString());
+        QVERIFY(localGuardText(LocalGuard::BestEffort, catalog)
+                    .startsWith(u"Best effort: this system"_s));
+        QVERIFY(localGuardText(LocalGuard::SeveralCables, catalog)
+                    .startsWith(u"Best effort: with several cables"_s));
+    }
+
+    void saysFirstThatRangesAreNotProtected() {
+        using enum Forwarding;
+        for (const auto forwarding : {NotAvailable, Off, Active, Paused, Failed}) {
+            LocalStatus status = localStatus(forwarding);
+            status.unprotected = Unprotected::Interrupted;
+            QCOMPARE(forwardingText(policyWith({rule}), status, catalog), unprotectedText(catalog));
+        }
+    }
+
+    void labelsARuleByItsNameAndNetwork() {
+        QCOMPARE(ruleLabel(rule, catalog), u"Home - Wi-Fi: Burrow"_s);
+        const LocalRule anywhere;
+        QCOMPARE(ruleLabel(anywhere, catalog), u"Unnamed rule - Any Wi-Fi or wired network"_s);
+        QCOMPARE(splitDnsUsedOnText(rule, catalog), u"Used on Wi-Fi: Burrow"_s);
+        QCOMPARE(splitDnsUsedOnText(anywhere, catalog), u"Used on any Wi-Fi or wired network"_s);
+    }
+
+    void saysWhatKeepsSplitDnsFromBeingUsed() {
+        using enum SplitDnsState;
+        QVERIFY(splitDnsStateText(PortInUse, catalog)
+                    .endsWith(u"uses port 53, so system DNS is unchanged"_s));
+        QVERIFY(splitDnsStateText(SplitDnsState::Failed, catalog)
+                    .startsWith(u"Failed, trying again"_s));
+        QCOMPARE(splitDnsStateText(Changing, catalog), u"Changing"_s);
+        for (const auto state : {Off, Active, NotReported})
+            QCOMPARE(splitDnsStateText(state, catalog), QString());
+        const auto row = [](PolicyCondition condition, bool on, SplitDnsState state) {
+            return splitDnsRowText(condition, on, state, catalog);
+        };
+        QCOMPARE(row(PolicyCondition::SplitDnsInvalid, true, NotReported), u"Needs attention"_s);
+        QCOMPARE(row(PolicyCondition::Ready, true, SplitDnsState::Failed), u"Needs attention"_s);
+        QCOMPARE(row(PolicyCondition::Ready, true, Active), u"On"_s);
+        QCOMPARE(row(PolicyCondition::Ready, false, Off), u"Off"_s);
+    }
+
+    void helpsWithTheFieldsOfSplitDns() {
+        QCOMPARE(domainHelp(QString(), catalog), u"Includes subdomains, like nas.home.arpa."_s);
+        QCOMPARE(domainHelp(u"Lan"_s, catalog), u"Includes subdomains, like nas.lan."_s);
+        QCOMPARE(domainHelp(u"a b"_s, catalog), QString());
+        QCOMPARE(splitDnsPathHelp(SplitDnsPath::Automatic, rule, catalog),
+                 u"Use the local network at home and WireGuard when away."_s);
+        QCOMPARE(splitDnsPathHelp(SplitDnsPath::Automatic, LocalRule(), catalog),
+                 u"Use this rule wherever it applies, otherwise use WireGuard."_s);
+        checkTexts<SplitDnsPath>([](auto path) { return splitDnsPathText(path, catalog); });
+        QCOMPARE(localRuleNoteText(LocalRuleNote::None, catalog), QString());
+        QCOMPARE(localRuleNoteText(LocalRuleNote::RuleOff, catalog), u"This local rule is off."_s);
+    }
+
+    void hasATextForEveryProblem() {
+        checkTexts<EditorProblem>([](auto problem) { return problemText(problem, catalog); });
+        QCOMPARE(problemText(MaybeProblem(), catalog), QString());
+        checkTexts<DeleteTunnelError>(
+            [](auto error) { return deleteTunnelErrorText(error, catalog); });
+        // 16 reasons, 15 texts.
+        checkTexts<ImportProblem>(
+            [](auto problem) { return importErrorText({.problem = problem}, catalog); }, 1);
+        QCOMPARE(importErrorText({ImportProblem::InvalidSetting, u"MTU"_s}, catalog),
+                 u"Check MTU in your configuration."_s);
+        using enum PolicyCondition;
+        QCOMPARE(policyConditionText(Loading, catalog), QString());
+        QCOMPARE(policyConditionText(Ready, catalog), QString());
+        QVERIFY(policyConditionText(Unreadable, catalog).contains(u"could not be read"_s));
+        QVERIFY(
+            policyConditionText(SplitDnsInvalid, catalog).contains(u"Editing is unavailable"_s));
+    }
+
+    void doesNotAdviseToTryAgainWhenTheImportIsGone() {
+        const auto text = [](ImportProblem problem) {
+            return importSaveErrorText({.problem = problem}, catalog);
+        };
+        const QString expired =
+            u"This review expired. Cancel and import the configuration again."_s;
+        QCOMPARE(text(ImportProblem::PreviewExpired), expired);
+        QCOMPARE(text(ImportProblem::PolicyChanged), expired);
+        QVERIFY(text(ImportProblem::Unexpected).endsWith(u"Review them and try again."_s));
+        QCOMPARE(text(ImportProblem::Unsupported), u"This is not available in this version yet."_s);
+    }
+
+    void showsWhatWasImported() {
+        QCOMPARE(endpointText(u"vpn.example.net"_s, 1), u"vpn.example.net:1"_s);
+        QCOMPARE(endpointText(u"2001:db8::1"_s, 1), u"[2001:db8::1]:1"_s);
+        QCOMPARE(endpointText(u"[2001:db8::1]"_s, 1), u"[2001:db8::1]:1"_s);
+        QCOMPARE(protocolName(false), u"WireGuard"_s);
+        QCOMPARE(protocolName(true), u"AmneziaWG"_s);
+        QCOMPARE(valuesText({u"a"_s, u"b"_s}, catalog), u"a, b"_s);
+        QCOMPARE(valuesText({}, catalog), u"None"_s);
+        QCOMPARE(ignoredSettings({{u"Interface"_s, u"Table"_s, 0},
+                                  {u"Interface"_s, u"PostUp"_s, 1},
+                                  {u"Interface"_s, u"PostUp"_s, 2}}),
+                 (QStringList{u"Table"_s, u"PostUp"_s}));
+    }
+};
+
+QTEST_APPLESS_MAIN(NetworkTextsTest)
+#include "tst_network-texts.moc"

@@ -25,16 +25,26 @@ QByteArray wifiNameBytes(const WifiName &name) {
     return QByteArray::fromHex(name.toLatin1());
 }
 
-QString wifiNameText(const WifiName &name) {
-    static const QRegularExpression unsafe(
-        u"[\\p{Cc}\\x{2028}\\x{2029}\\x{200e}\\x{200f}\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]"_s,
-        QRegularExpression::UseUnicodePropertiesOption);
+std::optional<WifiName> wifiNameFromText(const QString &text) {
+    QStringEncoder encoder(QStringEncoder::Utf8, QStringEncoder::Flag::Stateless);
+    const QByteArray bytes = encoder(text);
+    return encoder.hasError() ? std::nullopt : wifiNameFromBytes(bytes);
+}
+
+std::optional<QString> wifiNameExactText(const WifiName &name) {
     // A byte order mark is part of the name.
     QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless |
                                                      QStringDecoder::Flag::ConvertInitialBom);
     const QString text = decoder(wifiNameBytes(name));
-    QString shown = decoder.hasError() ? name : text;
-    return shown.replace(unsafe, QString(QChar::ReplacementCharacter));
+    return decoder.hasError() ? std::nullopt : std::optional(text);
+}
+
+QString wifiNameText(const WifiName &name) {
+    static const QRegularExpression unsafe(
+        u"[\\p{Cc}\\x{2028}\\x{2029}\\x{200e}\\x{200f}\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]"_s,
+        QRegularExpression::UseUnicodePropertiesOption);
+    return wifiNameExactText(name).value_or(name).replace(unsafe,
+                                                          QString(QChar::ReplacementCharacter));
 }
 
 } // namespace krtek::networks

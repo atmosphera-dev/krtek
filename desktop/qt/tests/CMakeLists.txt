@@ -35,6 +35,9 @@ target_compile_definitions(krtek-test-support
 target_link_libraries(krtek-test-support PUBLIC Qt6::Network PRIVATE krtek-options)
 
 krtek_add_cpp_tests(core krtek-core)
+# Names of domains that the tests of the service and of Android read too.
+target_compile_definitions(core-split-dns
+    PRIVATE "SPLIT_DNS_NAMES=\"${KRTEK_REPOSITORY}/test/fixtures/split_dns_names.json\"")
 krtek_add_cpp_tests(service krtek-service krtek-rpc krtek-test-support)
 # Messages that the tests of the service and of Android read too.
 target_compile_definitions(service-network-conversions

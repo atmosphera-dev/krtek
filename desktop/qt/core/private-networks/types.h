@@ -462,4 +462,38 @@ public:
 enum class ToolError { Unsupported, Failed };
 Q_ENUM_NS(ToolError)
 
+// Everything that can go wrong in an editor of the private networks, or with a switch.
+enum class EditorProblem {
+    Conflict,
+    InvalidRule,
+    SaveFailed,
+    Unsupported,
+    ConditionsSaveFailed,
+    // Routed ranges
+    RangeInvalid,
+    DefaultRoute,
+    RangeDuplicate,
+    RangeIsLocal,
+    // Conditions of the tunnel
+    WifiNameInvalid,
+    ConditionRangeInvalid,
+    Duplicate,
+    PendingEntry,
+    NoCondition,
+    // Split DNS
+    SplitDnsIncomplete,
+    InvalidDomain,
+    DuplicateDomain,
+    MissingDomain,
+    InvalidResolver,
+    ConflictingPaths,
+    MissingTunnel,
+    TunnelCannotReachResolver,
+    MissingLocalRule,
+    ResolverNotCovered,
+};
+Q_ENUM_NS(EditorProblem)
+
+using MaybeProblem = std::optional<EditorProblem>;
+
 } // namespace krtek::networks

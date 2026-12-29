@@ -26,6 +26,7 @@ void PolicyChange::prepareIn(const Policy &policy) {
         break;
     case PreparedChange::Kind::Refused:
         m_next = Step::Refused;
+        m_refusal = prepared.problem;
         break;
     }
 }
@@ -55,6 +56,25 @@ void PolicyChange::read(const NewestPolicy &newest) {
     prepareIn(*newest.policy);
     if (m_next == Step::Save && !canRepeat)
         fail(PolicyError::Failed);
+}
+
+MaybeProblem PolicyChange::problem() const {
+    switch (m_next) {
+    case Step::Save:
+    case Step::Read:
+    case Step::Success:
+        return {};
+    case Step::Conflict:
+        return EditorProblem::Conflict;
+    case Step::Refused:
+        return m_refusal;
+    case Step::Error:
+        break;
+    }
+    if (m_error == PolicyError::Invalid)
+        return EditorProblem::InvalidRule;
+    return m_error == PolicyError::Unsupported ? EditorProblem::Unsupported
+                                               : EditorProblem::SaveFailed;
 }
 
 void PolicyChange::fail(PolicyError error, bool isServiceAway) {

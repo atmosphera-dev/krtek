@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// From test/unit/private-networks/make-change.spec.ts, and the switch in prepared-change.spec.ts and
-// policy.spec.ts.
+// From test/unit/private-networks/make-change.spec.ts.
 #include "private-networks/policy-change.h"
-#include "private-networks/tunnel-switch.h"
-#include "private-networks/tunnel-texts.h"
+#include "private-networks/prepared-change.h"
 
 #include <QTest>
 
@@ -79,7 +77,7 @@ struct TestService {
 };
 
 PreparedChange turnOff(const Policy &policy) {
-    return prepareTunnelSwitch(policy, tunnel, false);
+    return prepareTunnelSwitch(policy, tunnel, {.enabled = false});
 }
 
 // An editor of the ranges, which must not save over those of somebody else.
@@ -252,51 +250,28 @@ private slots:
         QCOMPARE(service.saves.size(), 1);
     }
 
-    void onlySwitchesTheTunnelThatWasShown() {
-        const auto withTunnel = [](const Tunnel &other) {
-            Policy policy = shown;
-            policy.tunnels = {other};
-            return policy;
+    // Only what went wrong has something to say.
+    void namesWhatToTellTheUser() {
+        const auto problemOf = [](PreparedChange::Kind kind) {
+            return PolicyChange(shown,
+                                [kind](const Policy &) {
+                                    return PreparedChange{.kind = kind,
+                                                          .problem = EditorProblem::DefaultRoute};
+                                })
+                .problem();
         };
-        Tunnel other = tunnel;
-        other.importId = u"second-import"_s;
-        QCOMPARE(prepareTunnelSwitch(withTunnel(other), tunnel, false).kind, Kind::Refused);
-        QCOMPARE(prepareTunnelSwitch(withTunnel(other), tunnel, true).kind, Kind::Refused);
-        other.enabled = false;
-        // WireGuard is as good as turned off.
-        QCOMPARE(prepareTunnelSwitch(withTunnel(other), tunnel, false).kind, Kind::Unchanged);
-        QCOMPARE(prepareTunnelSwitch({}, tunnel, false).kind, Kind::Unchanged);
-        QCOMPARE(prepareTunnelSwitch({}, tunnel, true).kind, Kind::Refused);
-        QCOMPARE(prepareTunnelSwitch(shown, tunnel, true).kind, Kind::Unchanged);
-    }
-
-    void aTunnelWithoutKeysCanOnlyBeTurnedOff() {
-        const TunnelStatus lost{.phase = TunnelPhase::KeysUnavailable};
-        Tunnel off = tunnel;
-        off.enabled = false;
-        QVERIFY(canSwitchTunnel(tunnel, lost));
-        QVERIFY(!canSwitchTunnel(off, lost));
-        QVERIFY(canSwitchTunnel(off, TunnelStatus()));
-        QVERIFY(canSwitchTunnel(off, {}));
-    }
-
-    void saysWhatAPauseIsAbout() {
-        const Catalog catalog;
-        const auto text = [&](const TunnelStatus &status) { return pausedText(status, catalog); };
-        TunnelStatus status{.phase = TunnelPhase::Paused};
-        QCOMPARE(text(status), u"Paused on this network"_s);
-        status.network = CurrentNetwork{.transport = Transport::Cellular};
-        QCOMPARE(text(status), u"Paused on cellular"_s);
-        status.network->wifiName = u"41"_s;
-        QCOMPARE(text(status), u"Paused on A"_s);
-        status.pauseReason = PauseReason::Range;
-        status.pauseMatch = u"10.0.0.0/8"_s;
-        QCOMPARE(text(status), u"Paused on 10.0.0.0/8"_s);
-        status.phase = TunnelPhase::Connected;
-        QCOMPARE(text(status), QString());
-        QCOMPARE(pausedText({}, catalog), QString());
-        QCOMPARE(policyErrorText(PolicyError::Failed, catalog),
-                 u"Could not save the rules. Try again."_s);
+        QCOMPARE(problemOf(Kind::Unchanged), MaybeProblem());
+        QCOMPARE(problemOf(Kind::Change), MaybeProblem());
+        QCOMPARE(problemOf(Kind::Conflict), EditorProblem::Conflict);
+        QCOMPARE(problemOf(Kind::Refused), EditorProblem::DefaultRoute);
+        const auto problemAfter = [](PolicyError error) {
+            TestService service;
+            service.trouble = {[error](const Policy &) { return std::optional(error); }};
+            return service.make(turnOff).problem();
+        };
+        QCOMPARE(problemAfter(PolicyError::Invalid), EditorProblem::InvalidRule);
+        QCOMPARE(problemAfter(PolicyError::Unsupported), EditorProblem::Unsupported);
+        QCOMPARE(problemAfter(PolicyError::Failed), EditorProblem::SaveFailed);
     }
 };
 
