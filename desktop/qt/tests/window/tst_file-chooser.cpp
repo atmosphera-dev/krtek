@@ -80,6 +80,10 @@ private slots:
         filters.beginArray();
         filters.beginStructure();
         filters >> kind >> pattern;
+        filters.endStructure();
+        filters.endArray();
+        filters.endStructure();
+        filters.endArray();
         QCOMPARE(name, u"Settings"_s);
         QCOMPARE(kind, 0u); // a pattern, and no MIME type
         QCOMPARE(pattern, u"*.json"_s);

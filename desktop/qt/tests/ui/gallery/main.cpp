@@ -12,6 +12,8 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include <optional>
+
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -51,7 +53,8 @@ int main(int argc, char **argv) {
     krtek::ui::installFonts();
     krtek::Catalog catalog;
     catalog.setLanguage(options.value(u"language"_s));
-    QQmlApplicationEngine engine;
+    std::optional<QQmlApplicationEngine> owner(std::in_place);
+    auto &engine = *owner;
     engine.singletonInstance<krtek::ui::Tr *>("Krtek.Ui", "Tr")->setCatalog(&catalog);
     engine.singletonInstance<QObject *>("Krtek.Ui", "Theme")
         ->setProperty("reducedMotion", options.isSet(u"reduced-motion"_s));
@@ -68,5 +71,9 @@ int main(int argc, char **argv) {
             QCoreApplication::exit(window->grabWindow().save(options.value(u"save"_s)) ? 0 : 1);
         });
     }
-    return QGuiApplication::exec();
+    const int result = QGuiApplication::exec();
+    // An open dialog leaves its background to the event loop, which has ended.
+    owner.reset();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    return result;
 }
