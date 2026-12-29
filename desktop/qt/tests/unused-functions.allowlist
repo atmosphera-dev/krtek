@@ -23,5 +23,19 @@ core/navigation.h:length  # for the tests
 core/field-rows.cpp:paste  # called by QML
 core/field-rows.h:canAdd  # called by QML
 core/private-networks/policy-rules.cpp:policyCondition  # used in a header
-core/private-networks/prepared-change.cpp:isChanged  # used in a header
 core/private-networks/rule-draft.cpp:sameRuleDraft  # used in a header
+core/locations/custom-lists.cpp:findList  # for the page with the servers
+core/locations/custom-lists.cpp:withPlaceAdded  # for the page with the servers
+core/locations/custom-lists.cpp:withPlaceRemoved  # for the page with the servers
+core/locations/hop.cpp:withMultihop  # for the page with the servers
+core/locations/hop.cpp:withPlace  # for the page with the servers
+core/locations/hop.cpp:withPlaceOrSwapped  # for the page with the servers
+core/locations/location-rows.cpp:locationRows  # for the page with the servers
+core/locations/places.cpp:chosenPlaces  # for the page with the servers
+core/locations/places.cpp:countryPlaces  # for the page with the servers
+core/locations/places.cpp:listPlaces  # for the page with the servers
+core/locations/places.cpp:recentPlaces  # for the page with the servers
+core/locations/server-filter.cpp:filterChips  # for the page with the servers
+core/locations/server-filter.cpp:withoutFilter  # for the page with the servers
+core/locations/server-questions.cpp:listedServers  # for the page with the servers
+core/locations/server-questions.cpp:questionFor  # for the page with the servers
