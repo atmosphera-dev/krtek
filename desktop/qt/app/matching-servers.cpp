@@ -52,9 +52,13 @@ void MatchingServers::askAgain() {
 void MatchingServers::askFor(Hop hop) {
     auto &state = m_hops[size_t(hop)];
     const auto question = locations::questionFor(hop, m_service.settings());
-    if (!question || state.asked == question)
+    if (!question)
+        return;
+    const auto lists = locations::listsIn(*question, m_service.settings());
+    if (state.asked == question && state.lists == lists)
         return;
     state.asked = question;
+    state.lists = lists;
     state.retry.stop();
     const auto number = ++state.number;
     m_client.partitionRelays(*question).then(

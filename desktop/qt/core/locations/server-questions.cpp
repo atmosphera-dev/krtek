@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "locations/server-questions.h"
 
+#include "locations/custom-lists.h"
 #include "settings/settings-texts.h"
 
 namespace krtek::locations {
 namespace {
-
-// The service can't be asked about a custom list.
-relays::LocationChoice withoutLists(const relays::LocationChoice &place) {
-    return place && place->customList.isEmpty() ? place : std::nullopt;
-}
 
 relays::ExitQuery anywhereFor(Hop hop, const settings::RelayChoice &choice) {
     const auto filter = filterFor(hop, choice);
@@ -38,13 +34,13 @@ std::optional<relays::Query> questionFor(Hop hop, const settings::Settings &sett
         if (hop == Hop::Entry) {
             query.kind = QueryKind::MultihopEntry;
             query.entry.general = anywhereFor(Hop::Entry, choice);
-            query.exit.location = withoutLists(choice.location);
+            query.exit.location = choice.location;
         } else {
             query.kind = QueryKind::MultihopExit;
             // An entry that the service picks by itself has no filter.
             query.entry.general =
                 choice.entryLocation ? anywhereFor(Hop::Entry, choice) : relays::ExitQuery();
-            query.entry.general.location = withoutLists(choice.entryLocation);
+            query.entry.general.location = choice.entryLocation;
         }
         return query;
     }
@@ -53,6 +49,27 @@ std::optional<relays::Query> questionFor(Hop hop, const settings::Settings &sett
     query.kind = choice.multihop == settings::Multihop::WhenNeeded ? QueryKind::AutoHop
                                                                    : QueryKind::SingleHop;
     return query;
+}
+
+QList<relays::CustomList> listsIn(const relays::Query &question,
+                                  const settings::Settings &settings) {
+    QList<relays::CustomList> lists;
+    for (const auto &place : {question.entry.general.location, question.exit.location}) {
+        if (!place)
+            continue;
+        if (const auto *list = findList(settings.customLists, place->customList))
+            lists << *list;
+    }
+    return lists;
+}
+
+QSet<QString> takenServers(const relays::Partitions &answer) {
+    QSet<QString> names;
+    for (const auto &discard : answer.discards) {
+        if (discard.conflictWithOtherHop)
+            names << discard.hostname;
+    }
+    return names;
 }
 
 QSet<QString> listedServers(const relays::Partitions &answer, settings::Multihop multihop) {

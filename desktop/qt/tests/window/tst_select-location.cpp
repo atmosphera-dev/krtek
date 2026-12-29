@@ -147,6 +147,32 @@ private slots:
         QTRY_COMPARE(choice(app).location, berlin1);
     }
 
+    void marksTheOnlyServerInTheListOfTheOtherHop() {
+        AppForTests app(u"multihop"_s);
+        auto &settings = app.session.mullvadSettings;
+        const auto lists = [&app] { return app.session.service.settings().customLists; };
+        auto berlin2 = berlin1;
+        berlin2.hostname = u"de-ber-wg-002"_s;
+        waitFor(settings.createList({.name = u"Mine"_s, .locations = {berlin2}}));
+        QTRY_COMPARE(lists().size(), 1);
+        const auto id = lists().first().id;
+        waitFor(settings.changeRelays([id](RelayChoice newest) {
+            newest.entryLocation = LocationId{.customList = id};
+            return newest;
+        }));
+        open(app, {u"Germany"_s, u"Berlin"_s});
+        app.waitFor(u"Connect to de-ber-wg-002 (Entry)"_s);
+        QVERIFY(!app.isEnabled(u"Connect to de-ber-wg-002 (Entry)"_s));
+        QVERIFY(app.isEnabled(u"Connect to de-ber-wg-001"_s));
+        // Another server is in the list now.
+        waitFor(settings.changeList(id, [](relays::CustomList newest) {
+            newest.locations = {berlin1};
+            return newest;
+        }));
+        app.waitFor(u"Connect to de-ber-wg-001 (Entry)"_s);
+        QVERIFY(app.isEnabled(u"Connect to de-ber-wg-002"_s));
+    }
+
     void swapsTheHopsFromTheMenu() {
         AppForTests app(u"multihop"_s);
         open(app);

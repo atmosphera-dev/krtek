@@ -84,9 +84,8 @@ Place serverPlace(const relays::Relay &relay, const relays::LocationId &city,
                   const Chosen &chosen) {
     Place place{.id = city, .name = relay.hostname};
     place.id.hostname = relay.hostname;
-    place.off = !relay.active              ? Off::Inactive
-                : chosen.other == place.id ? chosen.otherReason
-                                           : Off::No;
+    const bool isTaken = chosen.other == place.id || chosen.taken.contains(relay.hostname);
+    place.off = !relay.active ? Off::Inactive : isTaken ? chosen.otherReason : Off::No;
     place.isChosen = chosen.own == place.id;
     return place;
 }
@@ -114,8 +113,7 @@ Chosen chosenPlaces(Hop hop, const settings::RelayChoice &choice) {
         return chosen;
     const auto otherHop = hop == Hop::Entry ? Hop::Exit : Hop::Entry;
     chosen.other = chosenFor(otherHop, choice);
-    if (chosen.other)
-        chosen.otherReason = otherHop == Hop::Entry ? Off::Entry : Off::Exit;
+    chosen.otherReason = otherHop == Hop::Entry ? Off::Entry : Off::Exit;
     return chosen;
 }
 

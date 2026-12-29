@@ -34,7 +34,8 @@ void SelectLocationController::update() {
     const auto &settings = stored();
     const auto choice = settings::relayChoiceOf(settings.relay);
     const auto &answer = m_session.matchingServers.answerFor(hop());
-    const auto chosen = locations::chosenPlaces(hop(), choice);
+    auto chosen = locations::chosenPlaces(hop(), choice);
+    chosen.taken = locations::takenServers(answer);
     forgetGone();
 
     const auto countries = locations::countryPlaces(

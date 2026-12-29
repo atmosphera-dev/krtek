@@ -87,10 +87,26 @@ private slots:
         QCOMPARE(questionFor(Hop::Entry, settings)->entry.general.providers, QStringList{u"B"_s});
     }
 
-    void takesAListAsAnyPlace() {
-        const auto settings = settingsWith(Multihop::Always, list, list);
-        QCOMPARE(questionFor(Hop::Entry, settings)->exit.location, std::nullopt);
-        QCOMPARE(questionFor(Hop::Exit, settings)->entry.general.location, std::nullopt);
+    // The old app took a list as any place. The service knows what is in it.
+    void asksWithTheListOfTheOtherHop() {
+        auto settings = settingsWith(Multihop::Always, list, list);
+        settings.customLists = {{.id = u"2"_s}, {.id = u"1"_s, .locations = {berlin}}};
+        const auto entry = questionFor(Hop::Entry, settings);
+        const auto exit = questionFor(Hop::Exit, settings);
+        QCOMPARE(entry->exit.location, list);
+        QCOMPARE(exit->entry.general.location, list);
+        for (const auto &question : {entry, exit})
+            QCOMPARE(listsIn(*question, settings), QList{settings.customLists.last()});
+        const auto withoutList = settingsWith(Multihop::Always);
+        QVERIFY(listsIn(*questionFor(Hop::Exit, withoutList), settings).isEmpty());
+    }
+
+    void knowsTheServersThatTheOtherHopNeeds() {
+        const relays::Partitions answer{
+            .matches = {{.hostname = u"fits"_s}},
+            .discards = {{.hostname = u"off"_s, .inactive = true},
+                         {.hostname = u"other-hop"_s, .conflictWithOtherHop = true}}};
+        QCOMPARE(takenServers(answer), QSet<QString>{u"other-hop"_s});
     }
 
     void asksWithTheDefaultsForAServerOfTheUsersOwn() {

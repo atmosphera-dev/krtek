@@ -32,6 +32,7 @@ private:
     static constexpr std::chrono::milliseconds longestPause{30000};
     struct OfHop {
         std::optional<relays::Query> asked{};
+        QList<relays::CustomList> lists{}; // that the question names
         quint64 number = 0;
         relays::Partitions answer{};
         QTimer retry{};
