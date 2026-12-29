@@ -5,7 +5,7 @@ use mullvad_management_interface::{MullvadProxyClient, client::DaemonEvent};
 use mullvad_types::settings::local_network_access::status::LocalNetworkStatus;
 use mullvad_types::{device::DeviceState, states::TunnelState};
 use serde::Serialize;
-use std::fmt::Debug;
+use std::{fmt::Debug, time::Duration};
 
 use super::local_network::describe_unprotected;
 use crate::format;
@@ -95,6 +95,31 @@ impl Status {
     }
 }
 
+const LOCKDOWN_REFUSED: &str = "Lockdown mode is on, but the system refused the firewall, so \
+                                nothing is blocked. Krtek keeps trying";
+
+/// The daemon only says "locked down" if there is a block.
+async fn is_lockdown_refused(rpc: &mut MullvadProxyClient, state: &TunnelState) -> bool {
+    let is_open = |state: &TunnelState| {
+        matches!(
+            state,
+            TunnelState::Disconnected {
+                locked_down: false,
+                ..
+            }
+        )
+    };
+    let settings = rpc.get_settings().await;
+    if !is_open(state) || !settings.is_ok_and(|settings| settings.lockdown_mode) {
+        return false;
+    }
+    // It may have been turned on just now.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    rpc.get_tunnel_state()
+        .await
+        .is_ok_and(|state| is_open(&state))
+}
+
 pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
     let mut rpc = MullvadProxyClient::new().await?;
     let state = rpc.get_tunnel_state().await?;
@@ -104,6 +129,9 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
 
     if !print_debug_or_json(&args, "New tunnel state", &state)? {
         format::print_state(&state, None, args.verbose);
+        if is_lockdown_refused(&mut rpc, &state).await {
+            println!("{LOCKDOWN_REFUSED}");
+        }
     }
 
     let explicit_local = cmd == Some(Status::Local);

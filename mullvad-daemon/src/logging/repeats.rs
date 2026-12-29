@@ -18,8 +18,9 @@ use tracing_subscriber::layer::{Context, Layer};
 const REMINDER: Duration = Duration::from_secs(10 * 60);
 
 /// Everything that a try goes through, and what comes after it.
-const PARTS: [&str; 4] = [
+const PARTS: [&str; 5] = [
     "mullvad_daemon",
+    "mullvad_daemon::lockdown",
     "talpid_core::firewall",
     "talpid_core::tunnel_state_machine",
     "talpid_dns",
@@ -185,12 +186,14 @@ mod tests {
             let try_with = |port: u16| {
                 tracing::info!(target: "talpid_core::firewall", "Connecting to 10.0.0.1:{port}");
                 tracing::error!(target: "mullvad_daemon", "FAILED TO BLOCK");
+                tracing::error!(target: "mullvad_daemon::lockdown", "Refused");
                 tracing::info!(target: "mullvad_daemon::settings", "Saved");
                 tracing::info!(target: "talpid_wireguard", "Handshake");
             };
             let all = [
                 "Connecting to 10.0.0.1:5",
                 "FAILED TO BLOCK",
+                "Refused",
                 "Saved",
                 "Handshake",
             ];
@@ -206,12 +209,12 @@ mod tests {
                 try_with(port);
                 // Said again after every failure.
                 assert_eq!(repeats.leave_out(true), None);
-                assert_eq!(output.take(), all[2..]);
+                assert_eq!(output.take(), all[3..]);
             }
             tracing::error!(target: "mullvad_daemon", "FAILED TO BLOCK, but differently");
             assert_eq!(output.take(), ["FAILED TO BLOCK, but differently"]);
 
-            assert_eq!(repeats.leave_out(false), Some(6));
+            assert_eq!(repeats.leave_out(false), Some(9));
             assert_eq!(repeats.leave_out(false), None);
             try_with(5);
             assert_eq!(output.take(), all);

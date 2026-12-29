@@ -403,6 +403,12 @@ error: first after one second, and never later than five seconds after the last 
 it lasts. Such a try starts no tunnel, since the firewall comes first. The log has each line of these
 tries once, and again every ten minutes (`logging::repeats`).
 
+In the disconnected state, the state machine says that Lockdown mode blocks because of the setting,
+also if the system has refused the firewall. On Linux the daemon therefore asks the one who writes
+the table (`SharedOpenings::status`) and only says "locked down" if the table is there. While the
+system refuses it, the daemon (`lockdown`) tries again after the same pauses, and `krtek status` says
+so.
+
 #### State machine inputs
 
 There are two types of inputs that the tunnel state machine reacts to. The first one is commands sent

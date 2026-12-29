@@ -62,6 +62,16 @@ impl KeepTrying {
         self.next = pauses.following.next().map(|pause| now + pause);
     }
 
+    /// For something else that is refused while it should block. Reports of more failures don't put
+    /// the next try off.
+    pub fn while_unblocked(&mut self, is_needed: bool, now: Instant) {
+        if !is_needed {
+            self.stop();
+        } else if self.next.is_none() {
+            self.wait(UNBLOCKED, now);
+        }
+    }
+
     /// The settings or the network are not the same any more, so the next try may help. It never
     /// comes later because of that.
     pub fn start_over(&mut self, now: Instant) {
@@ -216,6 +226,28 @@ mod tests {
         assert_eq!(pause(&mut trying, &leaking, now), Some(1));
         assert_eq!(pause(&mut trying, &leaking, now), Some(2));
         assert_eq!(pauses(&mut trying, 2), [5, 10]);
+    }
+
+    #[test]
+    fn a_refused_block_is_tried_every_five_seconds_however_often_it_is_reported() {
+        let now = Instant::now();
+        let mut trying = KeepTrying::default();
+        let pauses: Vec<_> = (0..100)
+            .map(|_| {
+                trying.pause_until_failure();
+                trying.while_unblocked(true, now);
+                let next = trying.next.unwrap();
+                trying.while_unblocked(true, now + Duration::from_millis(500));
+                assert_eq!(trying.next, Some(next));
+                (next - now).as_secs()
+            })
+            .collect();
+        assert_eq!(pauses[..5], [1, 2, 4, 5, 5]);
+        assert!(pauses[5..].iter().all(|pause| *pause == 5));
+        trying.while_unblocked(false, now);
+        assert_eq!(trying.next, None);
+        trying.while_unblocked(true, now);
+        assert_eq!(trying.next, Some(now + UNBLOCKED.0));
     }
 
     #[test]
