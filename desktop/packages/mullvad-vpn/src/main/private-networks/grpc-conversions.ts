@@ -404,7 +404,7 @@ export function convertFromLocalNetworkStatus(
     };
   } catch {
     // The revision still counts, so that an older status can't replace this one.
-    return unavailableLocalNetworkStatus(status.getRevision());
+    return unreadableLocalNetworkStatus(status.getRevision());
   }
 }
 
@@ -423,11 +423,11 @@ function convertFromBlockedDnsServer(server: grpcTypes.BlockedDnsServer): Blocke
   }
 }
 
-export function unavailableLocalNetworkStatus(revision: number): LocalNetworkStatus {
+function unreadableLocalNetworkStatus(revision: number): LocalNetworkStatus {
   return {
     revision,
     observerAvailable: false,
-    forwarding: 'not-available',
+    forwarding: 'unknown',
     connectedWifi: { type: 'unknown', reason: 'pending' },
     rules: [],
   };

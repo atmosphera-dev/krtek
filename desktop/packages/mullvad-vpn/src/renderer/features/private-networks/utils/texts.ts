@@ -392,10 +392,7 @@ function stateText(state?: WireGuardState): string {
         'Tunnel keys are unavailable. Import the configuration again.',
       );
     default:
-      return messages.pgettext(
-        'wireguard-tunnel-feature',
-        'WireGuard tunnel status is unavailable.',
-      );
+      return messages.pgettext('wireguard-tunnel-feature', 'Connecting...');
   }
 }
 
@@ -405,6 +402,7 @@ function handshakeText(elapsed: number): string {
   const hours = Math.floor(minutes / 60);
   if (hours > 0) {
     return sprintf(
+    // The daemon starts it, or has not answered yet and is asked again.
       messages.pgettext('wireguard-tunnel-feature', 'Connected. Last handshake %(hours)d h ago'),
       { hours },
     );
@@ -563,6 +561,7 @@ export function forwardingText(
         'Local rules are ready, even while Mullvad connects or cannot connect. Traffic is delivered only when a rule’s conditions are met and the local network is available.',
       );
     case 'paused':
+    case 'unknown':
       return messages.pgettext(
         'local-network-rules-feature',
         'Local delivery is paused. Connect or disconnect Mullvad to resume.',
@@ -619,7 +618,7 @@ function forwardingOffText(policy: LocalNetworkAccess): string {
 
 /** The body of "Enable local network rules?", in paragraphs. */
 export function enableRulesText(status?: LocalNetworkStatus): string {
-  if (status === undefined || status.forwarding === 'not-available') {
+  if (status?.forwarding === 'not-available') {
     return messages.pgettext(
       'local-network-rules-feature',
       'You can add rules now. Local forwarding is not available in this version yet.',

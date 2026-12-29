@@ -105,7 +105,8 @@ export interface WireGuardStatus {
   network?: CurrentNetwork;
 }
 
-export type LocalForwarding = 'not-available' | 'off' | 'active' | 'paused' | 'failed';
+/** 'unknown' if the app can't read what the daemon says. */
+export type LocalForwarding = 'unknown' | 'not-available' | 'off' | 'active' | 'paused' | 'failed';
 
 export type WifiUnknownReason =
   | 'permission-missing'

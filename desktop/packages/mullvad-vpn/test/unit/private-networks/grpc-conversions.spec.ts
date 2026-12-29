@@ -433,7 +433,7 @@ describe('Local network status', () => {
     expect(convertFromLocalNetworkStatus(status)).toEqual({
       revision: 7,
       observerAvailable: false,
-      forwarding: 'not-available',
+      forwarding: 'unknown',
       connectedWifi: { type: 'unknown', reason: 'pending' },
       rules: [],
     });

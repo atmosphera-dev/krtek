@@ -97,9 +97,9 @@ describe('WireGuard texts', () => {
         'Tunnel keys are unavailable. Import the configuration again.',
       );
     }
-    expect(wireGuardStatusText(tunnel, undefined, 0)).toBe(
-      'WireGuard tunnel status is unavailable.',
-    );
+    expect(text({ type: 'connecting' })).toBe('Connecting...');
+    // The daemon is asked again.
+    expect(wireGuardStatusText(tunnel, undefined, 0)).toBe('Connecting...');
   });
 
   it('should say why it waits when the daemon knows no networks', () => {
@@ -198,9 +198,10 @@ describe('Local network texts', () => {
   it('should not promise anything that the daemon has not reported', () => {
     const unavailable = 'Local forwarding is not available in this version yet.';
     expect(forwardingText(policy, undefined)).toBeUndefined();
+    expect(forwardingText(policy, status('unknown'))).toBeUndefined();
+    expect(enableRulesText(undefined)).not.toContain(unavailable);
     expect(forwardingText(policy, status('not-available'))).toBe(unavailable);
     expect(enableRulesText(status('not-available'))).toContain(unavailable);
-    expect(enableRulesText(undefined)).toContain(unavailable);
     expect(enableRulesText(status('off'))).toMatch(
       /^Krtek delivers .*\n\nWhile Mullvad is disconnected/,
     );
@@ -220,7 +221,14 @@ describe('Local network texts', () => {
   });
 
   it('should say first that ranges are not protected', () => {
-    for (const forwarding of ['not-available', 'off', 'active', 'paused', 'failed'] as const) {
+    for (const forwarding of [
+      'unknown',
+      'not-available',
+      'off',
+      'active',
+      'paused',
+      'failed',
+    ] as const) {
       const unprotected = { ...status(forwarding), unprotected: 'interrupted' } as const;
       expect(forwardingText(policy, unprotected)).toBe(unprotectedText());
       expect(forwardingText({ ...policy, enabled: false }, unprotected)).toBe(unprotectedText());
