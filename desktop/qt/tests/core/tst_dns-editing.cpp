@@ -174,11 +174,12 @@ private slots:
         dns.edit(0);
         dns.submit(u"8.8.8.8"_s);
         dns.edit(1);
-        dns.save();
+        dns.submit(u"8.8.4.4"_s);
+        QCOMPARE(dns.changes.size(), 2);
+        dns.finishNext();
         dns.setOptions(dns.stored);
         QVERIFY(dns.rows().at(1).isEdited);
-        dns.submit(u"8.8.4.4"_s);
-        dns.save();
+        dns.finishNext();
         QVERIFY(!dns.rows().at(1).isEdited);
         QCOMPARE(dns.stored.addresses, (QStringList{u"8.8.8.8"_s, u"8.8.4.4"_s}));
     }
