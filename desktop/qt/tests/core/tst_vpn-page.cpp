@@ -21,7 +21,8 @@ private slots:
              {u"193.138.218.74"_s, u"1.1.1.1"_s, u"001.1.01.1"_s, u"0:1:2:3:4:5:6:7"_s,
               u"00:11:22:33:44:55:66:77"_s, u"000:111:222:333:444:555:666:777"_s,
               u"0000:1111:2222:3333:4444:5555:6666:7777"_s, u"ffff::"_s, u"::ff:2233"_s,
-              u"1:2:3:4::5:6:7:8"_s})
+              u"1:2:3:4::5:6:7:8"_s, u"::ffff:193.138.218.74"_s, u"64:ff9b::192.0.2.1"_s,
+              u"1:2:3:4:5:6:1.2.3.4"_s})
             QVERIFY2(addressKind(text) == AddressKind::Public, qPrintable(text));
         for (const auto &text : {u""_s,
                                  u"127.0.0.0.1"_s,
@@ -43,6 +44,11 @@ private slots:
                                  u"13245:11:22:33:44:55:66:77"_s,
                                  u"::1g"_s,
                                  u"gg:11:22:33:44:55:66:77:88"_s,
+                                 u"::ffff:192.0.2"_s,
+                                 u"::ffff:192.0.2.256"_s,
+                                 u"::ffff:192.0.02.1"_s,
+                                 u"1:2:3:4:5:6:7:1.2.3.4"_s,
+                                 u"1.2.3.4::"_s,
                                  u"nonsense"_s})
             QVERIFY2(addressKind(text) == AddressKind::Invalid, qPrintable(text));
     }
@@ -51,7 +57,8 @@ private slots:
         for (const auto &text :
              {u"10.0.0.0"_s, u"10.255.255.255"_s, u"172.16.0.0"_s, u"172.31.255.255"_s,
               u"192.168.0.0"_s, u"192.168.255.255"_s, u"169.254.3.4"_s, u"127.0.0.1"_s, u"::1"_s,
-              u"fe80::1"_s, u"febf::"_s, u"fc00::"_s, u"fdff::1"_s})
+              u"fe80::1"_s, u"febf::"_s, u"fc00::"_s, u"fdff::1"_s, u"::ffff:192.168.0.1"_s,
+              u"::ffff:7f00:1"_s})
             QVERIFY2(addressKind(text) == AddressKind::Local, qPrintable(text));
         for (const auto &text :
              {u"9.255.255.255"_s, u"11.0.0.0"_s, u"172.15.0.0"_s, u"172.15.255.255"_s,

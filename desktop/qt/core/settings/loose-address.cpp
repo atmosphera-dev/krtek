@@ -57,6 +57,27 @@ std::optional<Groups> v6Groups(const QString &text) {
     return parts.size() == 8 ? numbers(parts, digits, 16, 0xffff) : std::nullopt;
 }
 
+// The end of an IPv6 address can be written as an IPv4 one, there without zeros in front of a number.
+QString withoutV4End(const QString &text) {
+    const auto start = text.lastIndexOf(u':') + 1;
+    const QString end = text.sliced(start);
+    const auto groups = start > 0 ? v4Groups(end) : std::nullopt;
+    if (!groups || u"%1.%2.%3.%4"_s.arg(groups->at(0))
+                           .arg(groups->at(1))
+                           .arg(groups->at(2))
+                           .arg(groups->at(3)) != end)
+        return text;
+    return text.first(start) + QString::number(groups->at(0) << 8 | groups->at(1), 16) + u':' +
+           QString::number(groups->at(2) << 8 | groups->at(3), 16);
+}
+
+// The IPv4 address that an IPv6 one of ::ffff:0:0/96 stands for.
+std::optional<Groups> mappedV4(const Groups &v6) {
+    if (v6.first(6) != Groups{0, 0, 0, 0, 0, 0xffff})
+        return {};
+    return Groups{v6[6] >> 8, v6[6] & 0xff, v6[7] >> 8, v6[7] & 0xff};
+}
+
 bool isIn(const Range &range, const Groups &groups, int bits) {
     for (int i = 0; i * bits < range.prefix; ++i) {
         const int rest = bits - qMin(range.prefix - i * bits, bits);
@@ -69,8 +90,10 @@ bool isIn(const Range &range, const Groups &groups, int bits) {
 } // namespace
 
 AddressKind addressKind(const QString &text) {
-    const auto v4 = v4Groups(text);
-    const auto v6 = v4 ? std::nullopt : v6Groups(text);
+    auto v4 = v4Groups(text);
+    const auto v6 = v4 ? std::nullopt : v6Groups(withoutV4End(text));
+    if (v6)
+        v4 = mappedV4(*v6);
     if (!v4 && !v6)
         return AddressKind::Invalid;
     const bool isLocal = std::ranges::any_of(v4 ? localV4 : localV6, [&](const Range &range) {
