@@ -1,7 +1,7 @@
 use super::{FirewallArguments, FirewallPolicy};
 use crate::split_tunnel;
 use ipnetwork::IpNetwork;
-use krtek_netfilter::Life;
+use krtek_netfilter::{Life, TableInKernel};
 use nftnl::{
     Batch, Chain, FinalizedBatch, ProtoFamily, Rule, Table,
     expr::{self, IcmpCode, Payload, RejectionType, Verdict},
@@ -21,6 +21,7 @@ use talpid_types::net::{
     TransportProtocol,
 };
 
+mod kept;
 mod openings;
 #[cfg(test)]
 mod policy_test;
@@ -210,16 +211,12 @@ impl Firewall {
             .map_err(Error::NetlinkSendError)
     }
 
-    /// The number of Mullvad's table.
-    fn verify_table() -> Result<u64> {
-        let handle = krtek_netfilter::table_handle(TABLE_NAME).map_err(Error::NetlinkRecvError)?;
-        handle.ok_or_else(|| {
-            log::error!(
-                "Expected '{}' netfilter table to be set, but it is not",
-                TABLE_NAME.to_string_lossy()
-            );
-            Error::NetfilterTableNotSetError
-        })
+    /// Mullvad's table, as the kernel has it.
+    fn verify_table() -> Result<TableInKernel> {
+        let table = krtek_netfilter::table_in_kernel(TABLE_NAME);
+        table
+            .map_err(Error::NetlinkRecvError)?
+            .ok_or(Error::NetfilterTableNotSetError)
     }
 }
 

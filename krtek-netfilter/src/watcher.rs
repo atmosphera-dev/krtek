@@ -8,7 +8,11 @@ use nix::sys::socket::{setsockopt, sockopt};
 use std::{
     io,
     os::fd::{AsRawFd, BorrowedFd},
+    time::Duration,
 };
+
+/// Between two repairs, so that two programs that both insist do not fill the CPU.
+pub const REPAIR_PAUSE: Duration = Duration::from_millis(100);
 
 /// Hears about every change to the firewall of this system.
 ///

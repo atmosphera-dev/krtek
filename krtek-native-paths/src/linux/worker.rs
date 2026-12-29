@@ -12,7 +12,7 @@ use crate::{
     names::{DNS_FIREWALL_TABLE, FIREWALL_TABLE},
 };
 use futures::{StreamExt, channel::mpsc::UnboundedReceiver as MessageReceiver, future::BoxFuture};
-use krtek_netfilter::Watcher;
+use krtek_netfilter::{REPAIR_PAUSE, Watcher};
 use netlink_packet_core::{NetlinkMessage, NetlinkPayload};
 use netlink_packet_route::{RouteNetlinkMessage, rule::RuleMessage};
 use rtnetlink::{MulticastGroup, sys::SocketAddr};
@@ -33,8 +33,6 @@ const GROUPS: [MulticastGroup; 8] = [
     MulticastGroup::Ipv6Rule,
 ];
 
-/// Between two repairs, so that two programs that both insist do not fill the CPU.
-const REPAIR_PAUSE: Duration = Duration::from_millis(100);
 /// After a change to the routing rules. The hook in Mullvad's code takes them away and puts them
 /// back each time Mullvad connects, which is no reason to report anything. The firewall blocks
 /// meanwhile.

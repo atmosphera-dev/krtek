@@ -5,7 +5,7 @@
 
 use crate::keep_trying::KeepTrying;
 use talpid_core::private_paths::{SharedOpenings, TableStatus};
-use tokio::{sync::watch, time::Instant};
+use tokio::{sync::watch, task::AbortHandle, time::Instant};
 
 pub struct Firewall {
     table: SharedOpenings,
@@ -13,6 +13,16 @@ pub struct Firewall {
     /// The disconnected state should block everything.
     lockdown: bool,
     trying: KeepTrying,
+    /// Puts the table back when another program changes it.
+    keeper: Option<AbortHandle>,
+}
+
+impl Drop for Firewall {
+    fn drop(&mut self) {
+        if let Some(keeper) = &self.keeper {
+            keeper.abort();
+        }
+    }
 }
 
 impl Firewall {
@@ -20,11 +30,19 @@ impl Firewall {
         let mut status = table.status();
         // It may have changed before anybody looked.
         status.mark_changed();
+        let keeper = match table.keep() {
+            Ok(keep) => Some(tokio::spawn(keep).abort_handle()),
+            Err(error) => {
+                log::error!("Changes to the firewall by others are not noticed: {error}");
+                None
+            }
+        };
         Self {
             table,
             status,
             lockdown,
             trying: KeepTrying::default(),
+            keeper,
         }
     }
 
@@ -94,11 +112,12 @@ mod tests {
         TableStatus {
             is_there,
             is_behind,
+            is_taken: false,
         }
     }
 
-    #[test]
-    fn a_block_is_only_claimed_if_it_is_there() {
+    #[tokio::test]
+    async fn a_block_is_only_claimed_if_it_is_there() {
         for (lockdown, status, is_locked_down, is_refused) in [
             (true, table(true, false), true, false),
             // Without the local ranges, or the one from before.
