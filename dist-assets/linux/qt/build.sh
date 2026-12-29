@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the package with the Qt app for the distribution that this runs on: Debian. The
+# Makes the package with the Qt app for the distribution that this runs on: Debian or Fedora. The
 # app gets built here, everything else comes from `build.sh --service-files` of the same commit.
 # docs/linux-packages.md has the packages that this needs.
 #
@@ -80,6 +80,27 @@ function build_debian {
     set_modification_times "$root"
     dpkg-deb --root-owner-group -Zxz --build "$root" \
         "$result/Krtek-${product_version}_$(dpkg --print-architecture).deb"
+}
+
+function build_fedora {
+    local script
+    mkdir "$work/maintainer-scripts"
+    for script in before-install after-install before-remove after-remove; do
+        "$SCRIPT_DIR/maintainer-script.sh" "$script" > "$work/maintainer-scripts/$script.sh"
+    done
+    # rpm doesn't allow dashes in a version. This is how the package with the Electron app does it.
+    rpmbuild -bb --define "_topdir $work/rpm" --define "_rpmdir $work" \
+        --define "_build_name_fmt krtek.rpm" \
+        --define "krtek_version ${linux_version//-/_}" \
+        --define "krtek_product_version $product_version" \
+        --define "krtek_date $(LC_ALL=C date --utc --date "@$SOURCE_DATE_EPOCH" '+%a %b %d %Y')" \
+        --define "krtek_scripts $SCRIPT_DIR" \
+        --define "krtek_app_build $app_build" \
+        --define "krtek_service_files $service_files" \
+        --define "krtek_maintainer_scripts $work/maintainer-scripts" \
+        --define "krtek_license $REPO_DIR/LICENSE.md" \
+        "$SCRIPT_DIR/fedora/krtek.spec"
+    mv "$work/krtek.rpm" "$result/Krtek-${product_version}_$(uname -m).rpm"
 }
 
 check_version
