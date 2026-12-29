@@ -1,0 +1,12 @@
+base-devel
+git
+cmake
+ninja
+ccache
+clang
+cppcheck
+python
+dbus
+qt6-base
+qt6-declarative
+qt6-grpc

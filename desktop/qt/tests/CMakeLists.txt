@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Every file tests/<library>/tst_<name> is a test, named <library>-<name>.
+find_package(Qt6 6.8 REQUIRED COMPONENTS Test QuickTest)
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+
+# Each test has a home, a runtime folder and a session bus of its own, and draws in memory.
+function(krtek_add_test name)
+    add_test(NAME ${name} COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/test-env" ${ARGN})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 60
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+endfunction()
+
+function(krtek_add_cpp_tests folder)
+    file(GLOB files CONFIGURE_DEPENDS "${folder}/tst_*.cpp")
+    foreach(file IN LISTS files)
+        get_filename_component(unit "${file}" NAME_WE)
+        string(REPLACE "tst_" "${folder}-" name "${unit}")
+        krtek_add_executable(${name} "${file}")
+        target_link_libraries(${name} PRIVATE Qt6::Test ${ARGN})
+        krtek_add_test(${name} $<TARGET_FILE:${name}>)
+    endforeach()
+endfunction()
+
+krtek_add_cpp_tests(core krtek-core)
+krtek_add_cpp_tests(service krtek-service krtek-rpc)
+krtek_add_cpp_tests(window krtek-app krtek-appplugin)
+
+krtek_add_executable(krtek-ui-tests ui/main.cpp)
+target_link_libraries(krtek-ui-tests PRIVATE Qt6::QuickTest krtek-ui krtek-uiplugin)
+file(GLOB files CONFIGURE_DEPENDS ui/tst_*.qml)
+foreach(file IN LISTS files)
+    get_filename_component(unit "${file}" NAME_WE)
+    string(REPLACE "tst_" "ui-" name "${unit}")
+    krtek_add_test(${name} $<TARGET_FILE:krtek-ui-tests> -input "${file}")
+endforeach()
+
+krtek_add_test(program "${CMAKE_CURRENT_SOURCE_DIR}/check-program" $<TARGET_FILE:krtek-gui>
+    "${KRTEK_REPOSITORY}/dist-assets/desktop-product-version.txt")
+
+# Checks of the sources, and of the checks themselves.
+krtek_add_test(sources-product-version
+    "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-product-version.cmake")
+foreach(check IN ITEMS qml-is-ui-only unused-functions)
+    set(command "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check-${check}.py")
+    krtek_add_test(sources-${check} ${command} "${PROJECT_SOURCE_DIR}")
+    krtek_add_test(sources-${check}-self-test ${command} --self-test)
+endforeach()
+krtek_add_test(test-env-self-test "${CMAKE_CURRENT_SOURCE_DIR}/check-test-env"
+    $<TARGET_FILE:krtek-ui-tests>)

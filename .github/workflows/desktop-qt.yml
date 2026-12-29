@@ -1,0 +1,70 @@
+---
+name: Desktop Qt app - Build and test
+on:
+  pull_request:
+    paths:
+      - .github/workflows/desktop-qt.yml
+      - desktop/packages/mullvad-vpn/assets/**
+      - desktop/packages/mullvad-vpn/changes.txt
+      - desktop/packages/mullvad-vpn/locales/**
+      - desktop/qt/**
+      - dist-assets/desktop-product-version.txt
+      - mullvad-management-interface/proto/**
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions: {}
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distribution: debian
+            image: docker.io/library/debian:trixie
+            install: apt-get install --yes --no-install-recommends
+          - distribution: fedora
+            image: docker.io/library/fedora:latest
+            install: dnf install --assumeyes
+          - distribution: arch
+            image: docker.io/library/archlinux:base-devel
+            install: pacman -Syu --noconfirm --needed
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DISTRIBUTION: ${{ matrix.distribution }}
+      INSTALL: ${{ matrix.install }}
+    steps:
+      # Fix for HOME path overridden by GH runners when building in containers, see:
+      # https://github.com/actions/runner/issues/863
+      - name: Fix HOME path
+        run: echo "HOME=/root" >> "$GITHUB_ENV"
+
+      - name: Install git
+        run: |
+          if [[ $DISTRIBUTION == debian ]]; then
+            apt-get update
+          fi
+          $INSTALL git tar
+
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+
+      - name: Install packages
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # shellcheck disable=SC2046 # One package per line.
+          $INSTALL $(cat "desktop/qt/scripts/packages/$DISTRIBUTION")
+
+      - name: Build and test
+        run: desktop/qt/scripts/run-ci-local

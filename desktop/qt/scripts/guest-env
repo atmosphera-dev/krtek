@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Sourced by the other scripts. Builds and tests belong in a virtual machine or a container.
+set -euo pipefail
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+inside_guest() {
+    [[ -e /.dockerenv || -e /run/.containerenv ]] || systemd-detect-virt --quiet
+}
+
+if [[ "${KRTEK_QT_ALLOW_HOST:-0}" != 1 ]] && ! inside_guest; then
+    echo "Builds and tests need a virtual machine or a container (KRTEK_QT_ALLOW_HOST=1 overrides)." >&2
+    exit 2
+fi
+# On the disk, not in /tmp, which can be memory.
+export TMPDIR="$PROJECT_DIR/.test-tmp"
+mkdir -p "$TMPDIR"
+cd "$PROJECT_DIR"

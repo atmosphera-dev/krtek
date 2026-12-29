@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Starts the real program: its answers without a window, and a cold start until the first picture.
+set -euo pipefail
+program=$1
+version=$(cat "$2")
+
+# No display is needed for these.
+answer=$(QT_QPA_PLATFORM=none "$program" --version)
+[[ $answer == "$version" || $answer =~ ^"$version"-dev-[0-9a-f]{6}$ ]] || {
+    echo "Version is '$answer', not '$version'" >&2
+    exit 1
+}
+QT_QPA_PLATFORM=none "$program" --help | grep -Fx '    --version           Print the app version'
+
+# With an empty cache, as after the installation. test-env looks at the messages.
+timeout 30 "$program" --quit-after-load

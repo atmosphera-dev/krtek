@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds with sanitizers and runs all tests: scripts/run-sanitizers address
+# shellcheck source=SCRIPTDIR/guest-env
+source "$(dirname "${BASH_SOURCE[0]}")/guest-env"
+
+if [[ $# -ne 1 || "$1" != address ]]; then
+    echo "Usage: scripts/run-sanitizers address" >&2
+    exit 2
+fi
+cmake -S . -B build-address -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+    -DKRTEK_SANITIZE=address
+cmake --build build-address
+export ASAN_OPTIONS=halt_on_error=1:detect_leaks=1
+export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+KRTEK_QT_BUILD=build-address scripts/run-tests

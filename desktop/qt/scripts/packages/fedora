@@ -1,0 +1,13 @@
+gcc-c++
+git
+cmake
+ninja-build
+ccache
+clang-tools-extra
+cppcheck
+python3
+dbus-daemon
+findutils
+qt6-qtbase-devel
+qt6-qtdeclarative-devel
+qt6-qtgrpc-devel
