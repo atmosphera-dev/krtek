@@ -234,6 +234,37 @@ private slots:
         QTRY_COMPARE(options(app).mtu, 1300u);
     }
 
+    void savesTheLastMtuAfterAnOlderOneHasFailed() {
+        AppForTests app;
+        openVpnSettings(app);
+        auto *field = app.control(u"MTU"_s, QAccessible::EditableText);
+        field->forceActiveFocus(Qt::TabFocusReason);
+        const auto choose = [&](const QString &mtu) {
+            while (!field->property("text").toString().isEmpty())
+                app.press(Qt::Key_Backspace);
+            app.type(mtu);
+            app.press(Qt::Key_Return);
+        };
+        // Both wait for another change. The first one fails then, and the second one takes some time.
+        app.service.holdNext(u"SetEnableIpv6"_s);
+        app.session.mullvadSettings.setEnableIpv6(true);
+        waitForCall(app.service, u"SetEnableIpv6"_s);
+        app.service.failNext(u"SetWireguardMtu"_s, u"INTERNAL"_s);
+        app.service.holdNext(u"SetWireguardMtu"_s);
+        choose(u"1300"_s);
+        choose(u"1420"_s);
+        app.service.release(u"SetEnableIpv6"_s);
+        int sent = 0;
+        QVERIFY(QTest::qWaitFor([&] {
+            sent += int(app.service.takeCalls().count(u"SetWireguardMtu"_s));
+            return sent == 2;
+        }));
+        choose({});
+        app.service.release(u"SetWireguardMtu"_s);
+        waitForCall(app.service, u"SetWireguardMtu"_s);
+        QTRY_COMPARE(options(app).mtu, 0u);
+    }
+
     void switchesDaita() {
         AppForTests app;
         openSettings(app);
