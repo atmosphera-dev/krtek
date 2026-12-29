@@ -3,15 +3,10 @@
 
 use std::time::Duration;
 
-use talpid_time::Instant;
-
 use crate::gotatun::home_carrier::{
     patience::{Patience, Step},
     requests::is_silent,
 };
-
-/// More than a timer can be late.
-const SHORTEST_SLEEP: Duration = Duration::from_secs(2);
 
 /// What a connection sees, once a second.
 #[derive(Clone, Copy, Debug)]
@@ -94,32 +89,6 @@ impl Search {
     pub(super) fn is_silent(&self) -> bool {
         self.silent
     }
-}
-
-/// Notices that the system has slept. Only one of the two clocks goes on meanwhile.
-pub(super) struct SleepWatch {
-    all: Instant,
-    awake: std::time::Instant,
-}
-
-impl SleepWatch {
-    pub(super) fn start() -> Self {
-        Self {
-            all: Instant::now(),
-            awake: std::time::Instant::now(),
-        }
-    }
-
-    /// Since the last time that this was asked.
-    pub(super) fn has_slept(&mut self) -> bool {
-        let last = std::mem::replace(self, Self::start());
-        let all = self.all.duration_since(last.all);
-        was_asleep(all, self.awake.duration_since(last.awake))
-    }
-}
-
-fn was_asleep(all: Duration, awake: Duration) -> bool {
-    all.saturating_sub(awake) >= SHORTEST_SLEEP
 }
 
 #[cfg(test)]
@@ -298,14 +267,5 @@ mod tests {
         assert_eq!(search.next(seen(902, Some(1))), Next::Wait);
         // The search begins with that request.
         assert_eq!(search.next(seen(991, Some(90))), Next::BeQuiet);
-    }
-
-    #[test]
-    fn only_a_clock_that_stood_still_means_sleep() {
-        assert!(!was_asleep(seconds(1), seconds(1)));
-        assert!(!was_asleep(seconds(60), seconds(60)), "only late");
-        assert!(!was_asleep(seconds(1), seconds(2)));
-        assert!(was_asleep(seconds(3), seconds(1)));
-        assert!(!SleepWatch::start().has_slept());
     }
 }
