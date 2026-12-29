@@ -48,6 +48,7 @@ private slots:
         for (const QString &text : {u"first"_s, u"second"_s, u"third"_s}) {
             LogFile log(folder);
             QVERIFY(log.isOpen());
+            QCOMPARE(log.problem(), QString());
             log.write(text);
             log.write(u"end \u00e9"_s);
         }

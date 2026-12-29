@@ -78,7 +78,8 @@ LogFile::LogFile(const QString &folder) {
     backUpLog(path);
     m_file.setFileName(path);
     // Each line has to be there also if the app crashes after it.
-    m_file.open(QFile::WriteOnly | QFile::Truncate | QFile::Unbuffered);
+    if (!m_file.open(QFile::WriteOnly | QFile::Truncate | QFile::Unbuffered))
+        m_problem = m_file.errorString();
 }
 
 void LogFile::write(const QString &line) {
