@@ -18,6 +18,8 @@ LeaveQuestion::LeaveQuestion(LeaveGuard &guard, QObject *parent)
 void LeaveQuestion::setState(bool dirty, bool saving) {
     m_isSaving = saving;
     protect(dirty || saving);
+    if (saving)
+        setLeave(nullptr);
 }
 
 void LeaveQuestion::keepEditing() {
