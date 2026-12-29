@@ -469,6 +469,13 @@ describe('Hooks', () => {
     const { rules } = render(useLocalRules).current;
     expect(rules.map(({ canEdit }) => canEdit)).toEqual([true, false]);
     expect(rules[1].stateText).toBe('Damaged, so it is off. Delete it.');
+
+    // Also behind more rules than there can be.
+    const id = (index: number) => `00000000-0000-0000-0001-${`${index}`.padStart(12, '0')}`;
+    const many = Array.from({ length: 64 }, (_, index) => localRule({ id: id(index) }));
+    setPolicy(localNetworkAccess({ rules: [...many, many[0]] }));
+    const last = render(useLocalRules).current.rules[64];
+    expect(last).toMatchObject({ canEdit: false, stateText: rules[1].stateText });
   });
 
   it('should list, change and delete local rules', async () => {

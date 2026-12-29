@@ -106,6 +106,12 @@ describe('Local network settings', () => {
       expect(policyProblem(changed, saved)).toBeUndefined();
       expect(withoutRule(saved, twin)!.rules).toEqual([rule, other]);
     }
+    // The one that was shown goes, not one that only means the same.
+    const repeated = { ...rule, cidrs: Array.from({ length: 33 }, () => rule.cidrs[0]) };
+    const similar = localNetworkAccess({ rules: [rule, repeated] });
+    expect(withoutRule(similar, { ...rule })!.rules).toEqual([repeated]);
+    expect(withoutRule(similar, { ...repeated })!.rules).toEqual([rule]);
+
     const twin = { ...rule, name: 'Twin' };
     const saved = localNetworkAccess({ rules: [rule, twin] });
     expect(withRule(saved, twin, { ...twin, name: 'Edited' })).toBeUndefined();

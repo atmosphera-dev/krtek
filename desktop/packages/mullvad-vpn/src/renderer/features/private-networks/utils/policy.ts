@@ -66,12 +66,17 @@ export function isSplitDnsDamaged({ splitDns, rules, tunnels }: LocalNetworkAcce
   return splitDnsPolicyProblem(splitDns, rules, tunnels) !== undefined;
 }
 
+/** Only in a damaged file. The ID means the first rule with it, so this one can only be deleted. */
+export function hasEarlierId(rules: LocalRule[], index: number): boolean {
+  return rules.findIndex(({ id }) => id === rules[index].id) < index;
+}
+
 /** What is wrong with a saved rule. The daemon keeps it off, and blocks its ranges if it is on. */
 export function storedRuleProblem(rules: LocalRule[], index: number): PolicyProblem | undefined {
   const rule = rules[index];
   if (index >= maxRules) {
     return 'too-many-rules';
-  } else if (rules.findIndex(({ id }) => id === rule.id) < index) {
+  } else if (hasEarlierId(rules, index)) {
     return 'duplicate-rule';
   }
   return ruleProblem(rule);
@@ -210,7 +215,9 @@ export function withoutRule(
   rule: LocalRule,
 ): LocalNetworkAccess | undefined {
   const withId = policy.rules.filter(({ id }) => id === rule.id);
-  const shown = withId.length > 1 ? withId.filter((stored) => sameRule(stored, rule)) : withId;
+  const same = withId.filter((stored) => sameValue(stored, rule));
+  const similar = same.length > 0 ? same : withId.filter((stored) => sameRule(stored, rule));
+  const shown = withId.length > 1 ? similar : withId;
   const gone = policy.rules.lastIndexOf(shown.at(-1)!);
   return gone < 0 ? undefined : { ...policy, rules: policy.rules.filter((_, i) => i !== gone) };
 }
