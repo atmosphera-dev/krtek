@@ -22,8 +22,9 @@ public:
     // Asks for something, such as "scene" or "fail". Any refusal ends the test.
     QJsonValue control(const QString &command, const QJsonObject &arguments = {});
 
-    void showScene(const QString &name) {
-        control(QStringLiteral("scene"), {{QStringLiteral("name"), name}});
+    // Gives the revision of its last event, the status of the private networks.
+    quint64 showScene(const QString &name) {
+        return control(QStringLiteral("scene"), {{QStringLiteral("name"), name}}).toInteger();
     }
     void failNext(const QString &call, const QString &code, const QString &message = {});
     void holdNext(const QString &call, int times = 1);

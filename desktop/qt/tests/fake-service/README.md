@@ -39,7 +39,7 @@ question: `{"do": "fail", "call": "GetSettings", "code": "UNAVAILABLE"}`. The an
 
 | Command | Values | What it does |
 |---|---|---|
-| `scenes`, `scene` | `name` | Lists the scenes, starts over with one |
+| `scenes`, `scene` | `name` | Lists the scenes, starts over with one and gives its last revision |
 | `fail` | `call` `code` `message` `details` (base64) `times` | The next calls fail |
 | `answer` | `call` `type` `value` `times` | The next calls get this message |
 | `hold`, `release` | `call` `times` | The next calls wait until they are released |

@@ -16,7 +16,8 @@ CPP = {r"\btranslatable": 2, r"\btranslatablePlural": 3}
 QML = {r"\bTr\s*\.\s*now\s*\.\s*(?:text|styled)": 2, r"\bTr\s*\.\s*now\s*\.\s*plural": 3}
 # The functions themselves.
 DEFINITIONS = {"core/catalog-message.h"}
-NOT_TRANSLATED = {"Krtek", "XXXX-XXXX-XXXX-XXXX"}
+# Names are the same in every language.
+NOT_TRANSLATED = {"Krtek", "Mullvad", "WireGuard", "XXXX-XXXX-XXXX-XXXX"}
 
 STRING = re.compile(r'"((?:\\.|[^"\\\n])*)"')
 COMMENT_OR_STRING = re.compile(r'"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*.*?\*/', re.DOTALL)

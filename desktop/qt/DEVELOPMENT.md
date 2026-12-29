@@ -55,6 +55,33 @@ build-dev/tests/krtek-gallery --page Fields --size 640x480 --language pl --save 
 
 A page is a file `tests/ui/gallery/<Name>Page.qml`.
 
+## Adding a page
+
+`Session` in `app/` owns everything behind the window: the client, the state of the service, settings,
+navigation, and the parts that act on them (`Connection`, `WireGuard`, `Account` ...). A page is four things:
+
+1. **What it shows**, in `core/`: a struct with a property for everything on the page, and a function that
+   makes it from the state and the `Catalog`. All decisions and texts are here. See `core/home/main-page.h`.
+2. **A controller** in `app/`, `MainController`: gets the `Session`, calls that function when something has
+   changed and emits `changed()`. It has one `Q_INVOKABLE` for each thing the user can do, which it hands on.
+   A list is a model with rows that stay, see `ActiveFeaturesController`.
+3. **The file** in `app/`, `MainPage.qml`: a `PageFrame` with `required property MainController controller`.
+   It binds to `controller.state` and calls the controller. It asks nothing else, and nobody reaches into it.
+4. **A line in `pageKind()`** in `app/page-kinds.cpp`, which connects the route with both.
+
+Routes are in `core/navigation-rules.h`. A page opens with `session.navigation.push(Route::Main)`. The window
+slides it in, gives the focus to its title and brings the user back to where they had scrolled. Until a page
+exists, its route shows `PlaceholderPage.qml`.
+
+Tests: the function in `tests/core/`, and the page in `tests/window/` with `AppForTests`. That opens the
+real window on a scene of the fake service and finds controls by their accessible names:
+
+```cpp
+AppForTests app(u"tunnel-saved"_s);
+app.click(u"WireGuard"_s, QAccessible::CheckBox);
+QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
+```
+
 ## Texts
 
 The texts and translations are those of `desktop/packages/mullvad-vpn/locales`. C++ writes

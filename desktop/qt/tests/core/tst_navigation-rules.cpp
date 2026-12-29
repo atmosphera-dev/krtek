@@ -11,6 +11,26 @@ class NavigationRulesTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void pagesSlideOneWayAndBack() {
+        const PageOffset place;
+        for (const auto transition :
+             {PageTransition::Push, PageTransition::Pop, PageTransition::Show,
+              PageTransition::Dismiss, PageTransition::None}) {
+            // The new page ends in its place, and the old one starts there.
+            QCOMPARE(pageSlide(transition, false).to, place);
+            QCOMPARE(pageSlide(transition, true).from, place);
+            QVERIFY(pageSlide(transition, false).inFront != pageSlide(transition, true).inFront);
+        }
+        const auto isBackwards = [](PageTransition there, PageTransition back) {
+            return pageSlide(there, false).from == pageSlide(back, true).to &&
+                   pageSlide(there, true).to == pageSlide(back, false).from;
+        };
+        QVERIFY(isBackwards(PageTransition::Push, PageTransition::Pop));
+        QVERIFY(isBackwards(PageTransition::Show, PageTransition::Dismiss));
+        QCOMPARE(pageSlide(PageTransition::Push, false).from, (PageOffset{.x = 1}));
+        QCOMPARE(pageSlide(PageTransition::Show, false).from, (PageOffset{.y = 1}));
+    }
+
     void hasABackButtonEverywhereButOnTheFirstPages() {
         const auto routes = QMetaEnum::fromType<Route>();
         QCOMPARE_GT(routes.keyCount(), 40);

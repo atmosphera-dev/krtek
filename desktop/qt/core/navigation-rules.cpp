@@ -17,6 +17,26 @@ PageTransition oppositeTransition(PageTransition transition) {
     Q_UNREACHABLE_RETURN(PageTransition::None);
 }
 
+PageSlide pageSlide(PageTransition transition, bool leaving) {
+    // A page below another one moves less, as if it was farther away.
+    constexpr qreal below = -0.33;
+    switch (transition) {
+    case PageTransition::Push:
+        return leaving ? PageSlide{.to = {.x = below}}
+                       : PageSlide{.from = {.x = 1}, .inFront = true};
+    case PageTransition::Pop:
+        return leaving ? PageSlide{.to = {.x = 1}, .inFront = true}
+                       : PageSlide{.from = {.x = below}};
+    case PageTransition::Show:
+        return leaving ? PageSlide{} : PageSlide{.from = {.y = 1}, .inFront = true};
+    case PageTransition::Dismiss:
+        return leaving ? PageSlide{.to = {.y = 1}, .inFront = true} : PageSlide{};
+    case PageTransition::None:
+        return {.inFront = !leaving};
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
 Route navigationBase(bool connectedToDaemon) {
     return connectedToDaemon ? Route::Main : Route::Launch;
 }

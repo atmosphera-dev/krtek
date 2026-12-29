@@ -566,3 +566,48 @@ def old_service(service):
         "PreviewHomeImport", "ConfirmHomeImport", "CancelHomeImport", "DeleteHomeTunnel",
         "InspectPingRoute", "RunDnsCheck", "GetHomeTunnelStatus", "GetLocalNetworkStatus",
         "SetLocalNetworkAccess"}
+
+
+# Both columns of the main page at once
+
+
+@scene
+def out_of_time_with_tunnel(service):
+    """The time of the account is over, and the WireGuard tunnel is connected"""
+    tunnel_connected(service)
+    out_of_time(service)
+
+
+@scene
+def removed_device_with_tunnel(service):
+    """This device was removed from the account, and the WireGuard tunnel is connected"""
+    tunnel_connected(service)
+    removed_device(service)
+
+
+@scene
+def both_connecting(service):
+    """Mullvad and the WireGuard tunnel are on their way"""
+    tunnel_connecting(service)
+    connecting(service)
+
+
+@scene
+def logged_out_locked_down_with_tunnel(service):
+    """Nobody is logged in, lockdown mode is on, and the WireGuard tunnel is connected"""
+    tunnel_connected(service)
+    logged_out_locked_down(service)
+
+
+@scene
+def logged_out_locked_down_unprotected(service):
+    """Nobody is logged in, lockdown mode is on, and the ranges that should be held are not"""
+    unprotected(service)
+    logged_out_locked_down(service)
+
+
+@scene
+def blocked_by_firewall(service):
+    """The system refuses the rules of the firewall, the internet is blocked"""
+    service.tunnel = service.error_state({"cause": "SET_FIREWALL_POLICY_ERROR",
+                                          "policy_error": {"type": "GENERIC"}})

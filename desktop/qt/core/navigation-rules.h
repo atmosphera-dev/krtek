@@ -67,6 +67,37 @@ Q_ENUM_NS(Route)
 enum class PageTransition { None, Show, Dismiss, Push, Pop };
 Q_ENUM_NS(PageTransition)
 
+// How far a page is from its place, as a part of its own size.
+struct PageOffset {
+    Q_GADGET
+    Q_PROPERTY(qreal x MEMBER x)
+    Q_PROPERTY(qreal y MEMBER y)
+
+public:
+    qreal x = 0;
+    qreal y = 0;
+
+    bool operator==(const PageOffset &) const = default;
+};
+
+// The way of a page while another one takes its place. The page that covers the other is in front.
+struct PageSlide {
+    Q_GADGET
+    Q_PROPERTY(krtek::PageOffset from MEMBER from)
+    Q_PROPERTY(krtek::PageOffset to MEMBER to)
+    Q_PROPERTY(bool inFront MEMBER inFront)
+
+public:
+    PageOffset from{};
+    PageOffset to{};
+    bool inFront = false;
+
+    bool operator==(const PageSlide &) const = default;
+};
+
+// `leaving`: for the old page, and otherwise for the new one.
+PageSlide pageSlide(PageTransition transition, bool leaving);
+
 PageTransition oppositeTransition(PageTransition transition);
 
 // The page that the app opens on. A Mullvad login is not needed for it.

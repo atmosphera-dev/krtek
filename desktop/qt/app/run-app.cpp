@@ -4,23 +4,27 @@
 #include "app-info.h"
 #include "catalog.h"
 #include "fonts.h"
+#include "main-window.h"
 #include "preferences.h"
 #include "reduced-motion.h"
-#include "tr.h"
 #include "window-controller.h"
 
 #include <QGuiApplication>
-#include <QQmlApplicationEngine>
-#include <QQuickWindow>
 
 using namespace Qt::StringLiterals;
 
 namespace krtek::app {
 
-QQuickWindow *openWindow(QQmlApplicationEngine &engine) {
-    engine.loadFromModule("Krtek.App", "Main");
-    return qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+namespace {
+
+SessionOptions optionsFor(const CommandLine &commandLine) {
+    SessionOptions options;
+    if (commandLine.ignoreSocketUidCheck)
+        options.client.owner.reset();
+    return options;
 }
+
+} // namespace
 
 int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     // The desktop asks for the name while the application object is made.
@@ -29,22 +33,20 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
     const QGuiApplication application(argc, argv);
     ui::installFonts();
 
-    const Preferences preferences;
+    Preferences preferences;
     Catalog catalog;
     const auto chooseLanguage = [&] { catalog.setLanguage(preferences.values().preferredLocale); };
     chooseLanguage();
     QObject::connect(&preferences, &Preferences::changed, &catalog, chooseLanguage);
 
-    QQmlApplicationEngine engine;
-    engine.singletonInstance<ui::Tr *>("Krtek.Ui", "Tr")->setCatalog(&catalog);
-    const ReducedMotion reducedMotion(QDBusConnection::sessionBus());
-    auto *theme = engine.singletonInstance<QObject *>("Krtek.Ui", "Theme");
-    QObject::connect(&reducedMotion, &ReducedMotion::changed, theme, [&, theme] {
-        theme->setProperty("reducedMotion", reducedMotion.isReduced());
-    });
-    auto *window = openWindow(engine);
+    Session session(catalog, preferences, optionsFor(commandLine));
+    MainWindow mainWindow(session);
+    auto *window = mainWindow.window();
     if (!window)
         return 1;
+    const ReducedMotion reducedMotion(QDBusConnection::sessionBus());
+    QObject::connect(&reducedMotion, &ReducedMotion::changed, window,
+                     [&] { mainWindow.setReducedMotion(reducedMotion.isReduced()); });
     WindowStateStore windowState;
     WindowController controller(*window, windowState, placementOn(QGuiApplication::platformName()));
     if (commandLine.quitAfterLoad)

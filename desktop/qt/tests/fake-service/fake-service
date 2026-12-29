@@ -114,6 +114,8 @@ class Front:
     def do_scene(self, name):
         self.service.show(name)
         self.service.publish(self.service.everything())
+        # The number of the last event, for a client that waits for all of it.
+        return self.service.revision
 
     def do_fail(self, call, code, message="", details="", times=1):
         self.faults.plan(call, times, code=code, message=message,
