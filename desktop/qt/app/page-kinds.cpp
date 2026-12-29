@@ -11,6 +11,7 @@
 #include "main-controller.h"
 #include "manage-devices-controller.h"
 #include "placeholder-controller.h"
+#include "problem-report-controller.h"
 #include "split-tunneling-controller.h"
 #include "too-many-devices-controller.h"
 
@@ -69,6 +70,8 @@ PageKind pageKind(Route route) {
         return page<SetupFinishedController>(u"SetupFinishedPage.qml"_s);
     case Route::SplitTunneling:
         return page<SplitTunnelingController>(u"SplitTunnelingPage.qml"_s);
+    case Route::ProblemReport:
+        return pageAbout<ProblemReportController>(u"ProblemReportPage.qml"_s);
     default:
         // Not made yet. The last one of them takes the placeholder away.
         return pageAbout<PlaceholderController>(u"PlaceholderPage.qml"_s);

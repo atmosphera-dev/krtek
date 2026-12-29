@@ -46,6 +46,10 @@ private slots:
         links.openWithLogin(page);
         QTRY_COMPARE(portal.opened.size(), 2);
         QCOMPARE(portal.opened.last(), u"https://mullvad.net/account/?token="_s);
+
+        links.openFile(u"/tmp/a #1.log"_s);
+        QCOMPARE(withProgram.last(), QUrl(u"file:///tmp/a %231.log"_s));
+        QCOMPARE(portal.opened.size(), 2);
     }
 };
 

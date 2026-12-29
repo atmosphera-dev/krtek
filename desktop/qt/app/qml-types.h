@@ -7,6 +7,7 @@
 #include "account/delete-account.h"
 #include "account/login-page.h"
 #include "account/voucher-page.h"
+#include "desktop/problem-report-page.h"
 #include "desktop/split-tunneling-page.h"
 #include "home/connection-details.h"
 #include "home/frame.h"
@@ -185,6 +186,12 @@ struct SplitTunnelingPageForQml {
 struct AppDialogForQml {
     Q_GADGET
     QML_FOREIGN(krtek::desktop::AppDialog)
+    QML_ANONYMOUS
+};
+
+struct ProblemReportPageForQml {
+    Q_GADGET
+    QML_FOREIGN(krtek::desktop::ProblemReportPage)
     QML_ANONYMOUS
 };
 
