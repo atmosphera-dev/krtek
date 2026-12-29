@@ -358,7 +358,7 @@ QList<NetworkPicture> autoSwitchPictures() {
          conditions + hold(u"SetLocalNetworkAccess"_s) + otherMode + press(u"Save"_s)},
         {u"S19_not-saved"_s, u"tunnel-paused"_s,
          conditions + fail(u"SetLocalNetworkAccess"_s) + otherMode + press(u"Save"_s) +
-             sees(u"again"_s)},
+             sees(u"Not saved"_s)},
         {u"S19_long-names"_s, u"long-names"_s, conditions, isLong},
         {u"S19_no-network"_s, u"tunnel-without-network"_s,
          status(u"home_tunnel_status"_s, {{u"waiting_for_network"_s, QJsonObject()}}) + conditions},
