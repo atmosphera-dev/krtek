@@ -45,13 +45,12 @@ export type PreparedChange<P = EditorProblem> =
 
 const conflict: PreparedChange = { type: 'problem', problem: 'conflict' };
 
-function change(policy: LocalNetworkAccess): PreparedChange {
-  return policyProblem(policy) === undefined
+function change(policy: LocalNetworkAccess, saved: LocalNetworkAccess): PreparedChange {
+  return policyProblem(policy, saved) === undefined
     ? { type: 'change', policy }
     : { type: 'problem', problem: 'invalid-rule' };
 }
 
-/** A switch never changes settings that are invalid; only an editor may repair those. */
 export function prepareSwitch(
   policy: LocalNetworkAccess,
   update: (policy: LocalNetworkAccess) => LocalNetworkAccess,
@@ -60,9 +59,7 @@ export function prepareSwitch(
   if (sameValue(changed, policy)) {
     return { type: 'unchanged' };
   }
-  return policyProblem(policy) === undefined
-    ? change(changed)
-    : { type: 'problem', problem: 'invalid-rule' };
+  return change(changed, policy);
 }
 
 /** `shown` is the tunnel that the switch belonged to. */
@@ -126,7 +123,7 @@ export function prepareRanges(
   } else if (problem) {
     return { type: 'problem', problem };
   }
-  return change(withTunnel(policy, { routedPrefixes }) ?? policy);
+  return change(withTunnel(policy, { routedPrefixes }) ?? policy, policy);
 }
 
 /** `shown` are the settings the editor was opened with, or those of the last conflict. */
@@ -149,7 +146,7 @@ export function prepareConditions(
   } else if (!sameValue(tunnel.conditions, shownTunnel?.conditions)) {
     return conflict;
   }
-  return change(withTunnel(policy, { conditions: draft.conditions }) ?? policy);
+  return change(withTunnel(policy, { conditions: draft.conditions }) ?? policy, policy);
 }
 
 /**
@@ -174,12 +171,12 @@ export function prepareRule(
     return { type: 'unchanged' };
   }
   const changed = withRule(policy, original, rule);
-  return changed ? change(changed) : conflict;
+  return changed ? change(changed, policy) : conflict;
 }
 
 /** The user confirmed to delete this rule, whatever has been changed in it since. */
-export function prepareRuleDeletion(policy: LocalNetworkAccess, id: string): PreparedChange {
-  return prepareSwitch(policy, (policy) => withoutRule(policy, id) ?? policy);
+export function prepareRuleDeletion(policy: LocalNetworkAccess, rule: LocalRule): PreparedChange {
+  return prepareSwitch(policy, (policy) => withoutRule(policy, rule) ?? policy);
 }
 
 export interface SplitDnsEditorState {

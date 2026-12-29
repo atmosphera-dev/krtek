@@ -65,7 +65,9 @@ pub fn local_policy_replacement(
     let Some(expected) = expected else {
         return policy.try_into();
     };
-    let mut policy = local_policy_for_update(policy)?;
+    // The expected policy has been read without limits, too. A saved rule can be over them, and then
+    // the others still have to be editable.
+    let mut policy = read_local_policy(policy)?;
     policy
         .normalize_replacement(expected)
         .map_err(invalid_policy)?;
@@ -528,8 +530,10 @@ mod tests {
         };
         let mut off = wire.clone();
         off.home_tunnels[0].enabled = false;
-        let accepted = replace(&off, Some(&expected)).unwrap();
-        assert_eq!(proto::LocalNetworkAccess::from(&accepted), off);
+        for unchanged in [&off, &wire] {
+            let accepted = replace(unchanged, Some(&expected)).unwrap();
+            assert_eq!(proto::LocalNetworkAccess::from(&accepted), *unchanged);
+        }
 
         let mut changed = off.clone();
         changed.home_tunnels[0].amnezia.as_mut().unwrap().parameters = "Later = 4712\n".into();
@@ -537,7 +541,6 @@ mod tests {
         second_fault.home_tunnels[0].routed_prefixes = vec!["0.0.0.0/0".into()];
         for (refused, expected) in [
             (&off, None),
-            (&wire, Some(&expected)),
             (&changed, Some(&expected)),
             (&second_fault, Some(&expected)),
         ] {
@@ -566,6 +569,27 @@ mod tests {
         wire.home_tunnels[0].routed_prefixes = vec!["0.0.0.0/0".into()];
         let error = local_policy_replacement(wire, Some(&saved)).unwrap_err();
         assert!(crate::Status::from(error).details().is_empty());
+    }
+
+    #[test]
+    fn a_rule_over_the_limits_does_not_lock_the_others() {
+        let mut wire = proto::LocalNetworkAccess::from(&policy());
+        let mut long = wire.rules[0].clone();
+        long.id = "b0b28095-1f34-48e9-b432-7844a81d7ca5".into();
+        long.name = "n".repeat(MAX_RULE_NAME_CHARS + 1);
+        wire.rules.push(long);
+        let saved = local_policy_for_compare_set(wire.clone()).unwrap();
+
+        let mut renamed = wire.clone();
+        renamed.rules[0].name = "Other".into();
+        let mut deleted = wire.clone();
+        deleted.rules.pop();
+        for next in [renamed, deleted] {
+            let accepted = local_policy_replacement(next.clone(), Some(&saved)).unwrap();
+            assert_eq!(proto::LocalNetworkAccess::from(&accepted), next);
+        }
+        wire.rules[1].name.push('n');
+        assert!(local_policy_replacement(wire, Some(&saved)).is_err());
     }
 
     #[test]

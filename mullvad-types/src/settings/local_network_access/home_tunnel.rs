@@ -361,29 +361,58 @@ pub(super) fn validate(
         if let Some(amnezia) = &tunnel.amnezia {
             amnezia.config()?;
         }
-        for route in &tunnel.routed_prefixes {
-            if route.ip() != route.network() || route.prefix() == 0 {
-                return Err(PolicyError::InvalidRoute);
-            }
-            if rules
-                .iter()
-                .flat_map(|rule| &rule.cidrs)
-                .any(|local| local.network() == *route)
-            {
-                return Err(PolicyError::LocalCollision);
-            }
+        validate_routes(tunnel, rules)?;
+    }
+    Ok(())
+}
+
+fn validate_routes(tunnel: &HomeTunnel, rules: &[LocalBypassRule]) -> Result<(), PolicyError> {
+    for route in &tunnel.routed_prefixes {
+        if route.ip() != route.network() || route.prefix() == 0 {
+            return Err(PolicyError::InvalidRoute);
+        }
+        if rules
+            .iter()
+            .flat_map(|rule| &rule.cidrs)
+            .any(|local| local.network() == *route)
+        {
+            return Err(PolicyError::LocalCollision);
         }
     }
     Ok(())
 }
 
-/// Whether the one tunnel is off and has exactly the AmneziaWG settings that are saved for it.
-pub(super) fn keeps_amnezia_off(next: &[HomeTunnel], saved: &[HomeTunnel]) -> bool {
-    matches!(
-        (next, saved),
-        ([next], [saved])
-            if !next.enabled && next.id == saved.id && next.amnezia == saved.amnezia
-    )
+type Tunnels<'a> = (&'a [HomeTunnel], &'a [LocalBypassRule]);
+
+/// Validate tunnels that would replace `saved`. A damaged part of one can stay as it is, so that
+/// everything else can still be changed, but the tunnel can't be turned on with it.
+pub(super) fn validate_replacement(
+    next: Tunnels<'_>,
+    saved: Tunnels<'_>,
+) -> Result<(), PolicyError> {
+    if next.0.len() > saved.0.len().max(1) {
+        return Err(PolicyError::TooManyTunnels);
+    }
+    for tunnel in next.0 {
+        let is_old = |old: &&HomeTunnel| old.id == tunnel.id && (old.enabled || !tunnel.enabled);
+        let old = saved.0.iter().find(is_old);
+        let keeps = |is_same: fn(&HomeTunnel, &HomeTunnel) -> bool| {
+            old.is_some_and(|old| is_same(old, tunnel))
+        };
+        if !tunnel.conditions.valid() && !keeps(|old, new| old.conditions == new.conditions) {
+            return Err(PolicyError::InvalidConditions);
+        }
+        if tunnel.amnezia_unusable() && !keeps(|old, new| old.amnezia == new.amnezia) {
+            return Err(PolicyError::InvalidAmnezia);
+        }
+        if let Err(fault) = validate_routes(tunnel, next.1) {
+            let was_there = old.is_some_and(|old| validate_routes(old, saved.1) == Err(fault));
+            if !was_there || !keeps(|old, new| old.routed_prefixes == new.routed_prefixes) {
+                return Err(fault);
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -520,7 +549,7 @@ mod tests {
     }
 
     #[test]
-    fn a_replacement_may_only_keep_unreadable_amnezia_settings_of_a_tunnel_that_is_off() {
+    fn a_replacement_may_keep_unreadable_amnezia_settings_but_not_turn_them_on() {
         let policy = |enabled, parameters: &str| {
             let mut tunnel = profile();
             tunnel.id = Uuid::nil();
@@ -565,7 +594,17 @@ mod tests {
         let mut second_fault = off.clone();
         second_fault.home_tunnels[0].routed_prefixes = vec!["::/0".parse().unwrap()];
         assert_eq!(
-            second_fault.validate_replacement(&second_fault),
+            second_fault.validate_replacement(&off),
+            Err(PolicyError::InvalidRoute.into())
+        );
+        assert_eq!(second_fault.validate_replacement(&second_fault), Ok(()));
+        // One after the other can be put right.
+        let mut repaired = second_fault.clone();
+        repaired.home_tunnels[0].amnezia = None;
+        assert_eq!(repaired.validate_replacement(&second_fault), Ok(()));
+        repaired.home_tunnels[0].enabled = true;
+        assert_eq!(
+            repaired.validate_replacement(&second_fault),
             Err(PolicyError::InvalidRoute.into())
         );
         // Readable settings need no exception and get none.

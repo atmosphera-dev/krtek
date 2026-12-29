@@ -8,6 +8,7 @@ use mullvad_types::settings::local_network_access::{
     home_tunnel::{
         HomeConditionMode, HomeConditionNetwork, HomeConditionTransport, HomeConditions,
         HomePauseReason, HomeTunnel, HomeTunnelProblem, HomeTunnelState,
+        PolicyError as TunnelFault,
     },
     status::UnprotectedReason,
 };
@@ -289,12 +290,25 @@ async fn status() -> Result<()> {
     let status = rpc.get_home_tunnel_status().await?;
     let unprotected = rpc.get_local_network_status().await?.unprotected;
     let now = chrono::Utc::now().timestamp();
+    if is_damaged(&policy) {
+        println!("{DAMAGED}");
+    }
     let (state, problem) = (&status.state, status.problem);
     print!(
         "{}",
         describe_tunnel(tunnel, state, problem, unprotected, now)
     );
     Ok(())
+}
+
+const DAMAGED: &str = "Something in the settings of this tunnel is damaged, so it is off. Set its \
+                       ranges and conditions again, or import it again";
+
+/// Damaged AmneziaWG settings are in the status, as keys that can't be used.
+fn is_damaged(policy: &LocalNetworkAccess) -> bool {
+    policy
+        .tunnel_fault()
+        .is_some_and(|fault| fault != TunnelFault::InvalidAmnezia)
 }
 
 fn describe_tunnel(

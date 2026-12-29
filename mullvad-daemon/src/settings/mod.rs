@@ -1096,14 +1096,8 @@ mod test {
             rules: vec![rule.clone()],
             ..lost.clone()
         };
-        assert!(
-            loaded
-                .set_local_network_access(rule_only.clone(), Some(expected.clone()))
-                .await
-                .is_err()
-        );
-        assert_eq!(loaded.settings, original);
-        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        // The rule could also be saved alone. Split DNS stays damaged then.
+        assert_eq!(rule_only.validate_replacement(&expected), Ok(()));
 
         let repaired = LocalNetworkAccess {
             split_dns: SplitDnsPolicy {
@@ -1205,13 +1199,13 @@ mod test {
             Some(&original.local_network_access)
         );
         assert!(
-            loaded
+            !loaded
                 .set_local_network_access(
                     original.local_network_access.clone(),
                     Some(original.local_network_access.clone())
                 )
                 .await
-                .is_err()
+                .unwrap()
         );
         let conflicting = LocalNetworkAccess {
             enabled: true,
@@ -1319,11 +1313,12 @@ mod test {
         ))
         .unwrap();
         assert_eq!(expected, stored.local_network_access);
+        // Nothing changes, so nothing is refused or written.
         assert!(
-            loaded
+            !loaded
                 .set_local_network_access(expected.clone(), Some(expected.clone()))
                 .await
-                .is_err()
+                .unwrap()
         );
         assert_eq!(std::fs::read(&path).unwrap(), original);
         let mut stale = expected.clone();

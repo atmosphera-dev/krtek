@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ElectronApplication, Page } from 'playwright';
 
+import { getDefaultSettings } from '../../../../src/main/default-settings';
 import { WireGuardTunnel } from '../../../../src/shared/private-networks/types';
 import { RoutePath } from '../../../../src/shared/routes';
 import { defaultWindowSize, minWindowSize } from '../../../../src/shared/window-size';
@@ -180,6 +181,16 @@ test.describe('Settings overview', () => {
   });
 
   test('Should not promise to turn off WireGuard when its settings can not be changed', async () => {
+    await saveTunnel({ enabled: true });
+    await util.ipc.settings[''].notify({
+      ...getDefaultSettings(),
+      localNetworkAccess: 'unreadable',
+    });
+    await expect(quitButton()).toHaveText('Quit');
+    await Promise.all([util.ipc.app.quit.expect(), quitButton().click()]);
+  });
+
+  test('Should turn off WireGuard beside damaged split DNS', async () => {
     const { localNetworkAccess } = await getSettings(page);
     await setPolicy(page, {
       ...localNetworkAccess,
@@ -188,8 +199,10 @@ test.describe('Settings overview', () => {
       splitDns: { enabled: true, suffixes: [] },
     });
     await expect(row('split-dns')).toContainText('Needs attention');
-    await expect(quitButton()).toHaveText('Quit');
+    await expect(quitButton()).toHaveText('Disconnect & quit');
     await Promise.all([util.ipc.app.quit.expect(), quitButton().click()]);
+    const saved = await getSettings(page);
+    expect(saved.localNetworkAccess.tunnels).toMatchObject([{ enabled: false }]);
   });
 
   test('Should quit without a daemon', async () => {

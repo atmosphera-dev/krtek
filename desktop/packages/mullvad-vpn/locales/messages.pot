@@ -1909,6 +1909,10 @@ msgid "Connected to a different Wi-Fi"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Could not save the rules. Try again."
 msgstr ""
 
@@ -2120,6 +2124,10 @@ msgstr ""
 
 msgctxt "local-network-rules-feature"
 msgid "This list changed. Review and save again."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -4075,6 +4083,10 @@ msgstr ""
 #. %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
 msgctxt "wireguard-tunnel-feature"
 msgid "%(setting)s is there twice."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"

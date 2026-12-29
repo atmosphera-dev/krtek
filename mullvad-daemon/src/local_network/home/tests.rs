@@ -480,13 +480,21 @@ fn home_policy_commit_restarts_only_for_the_enabled_tunnel_and_its_resolver() {
         rules: vec![rule.clone()],
         ..enabled(1)
     };
-    // Same tunnel as the step before it, so only validity can restart it.
-    let invalid_rule = {
+    // The same tunnel as in the step before them.
+    let damaged_rule = {
         let mut policy = LocalNetworkAccess {
             rules: vec![rule.clone()],
             ..enabled(2)
         };
         policy.rules[0].cidrs.clear();
+        assert!(policy.validate().is_err());
+        policy
+    };
+    let damaged_tunnel = {
+        let mut policy = enabled(2);
+        policy.home_tunnels[0]
+            .routed_prefixes
+            .push("::/0".parse().unwrap());
         assert!(policy.validate().is_err());
         policy
     };
@@ -505,8 +513,9 @@ fn home_policy_commit_restarts_only_for_the_enabled_tunnel_and_its_resolver() {
         ("DNS by Local rule only", &dns_by_rule, RESTART),
         ("DNS off", &enabled(1), NOTHING),
         ("new key", &enabled(2), RESTART),
-        ("invalid policy counts as off", &invalid_rule, RESTART),
-        ("still invalid", &invalid_rule, NOTHING),
+        ("a damaged rule", &damaged_rule, NOTHING),
+        ("a damaged tunnel counts as off", &damaged_tunnel, RESTART),
+        ("still damaged", &damaged_tunnel, NOTHING),
         ("valid again", &enabled(2), RESTART),
         ("off", &disabled(2), RESTART),
         ("removed while off", &removed, STATUS_ONLY),

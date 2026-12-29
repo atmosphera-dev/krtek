@@ -103,6 +103,7 @@ impl LocalNetwork {
     }
 
     fn change(self, policy: &mut LocalNetworkAccess) -> Result<()> {
+        let saved = policy.clone();
         match self {
             LocalNetwork::List => (),
             LocalNetwork::Add { name, ranges, wifi } => {
@@ -154,7 +155,8 @@ impl LocalNetwork {
                 policy.skip_local_rules_for_excluded_apps = *skip;
             }
         }
-        match policy.validate_local_rules() {
+        // Another rule that is damaged already is not in the way.
+        match policy.validate_replacement(&saved) {
             Err(PolicyError::EmptyEnabledRule) => bail!("The rule has no ranges"),
             result => result.context("The rule can't be saved"),
         }
@@ -191,7 +193,7 @@ fn describe(policy: &LocalNetworkAccess, status: &LocalNetworkStatus) -> String 
     text += describe_unprotected(status.unprotected);
     text += describe_guard(status.local_guard);
     text += &format!("Excluded apps skip local rules: {skip}\n");
-    for rule in &policy.rules {
+    for (index, rule) in policy.rules.iter().enumerate() {
         let state = status.rules.iter().find(|state| state.id == rule.id);
         let ranges: Vec<_> = rule.cidrs.iter().map(LocalCidr::to_string).collect();
         let networks: Vec<_> = rule.ssid_ids.iter().map(wifi_name).collect();
@@ -200,7 +202,11 @@ fn describe(policy: &LocalNetworkAccess, status: &LocalNetworkStatus) -> String 
             names => names.join(", "),
         };
         text += &format!("\n{}\n", rule.name);
-        text += &line("  State", describe_rule(state.map(|rule| &rule.state)));
+        let state = match policy.rule_fault(index) {
+            None => describe_rule(state.map(|rule| &rule.state)),
+            Some(_) => "Damaged, so it is off. Change or remove it",
+        };
+        text += &line("  State", state);
         text += &line("  Ranges", &list_or_none(&ranges));
         text += &line("  Wi-Fi", &networks);
         text += &line("  ID", &rule.id.to_string());

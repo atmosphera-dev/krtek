@@ -169,10 +169,11 @@ pub fn rule_statuses(
     policy
         .rules
         .iter()
-        .map(|rule| {
+        .enumerate()
+        .map(|(index, rule)| {
             let readiness = if !policy.enabled {
                 Err(InactiveReason::PolicyOff)
-            } else if !rule.enabled {
+            } else if !rule.enabled || policy.rule_fault(index).is_some() {
                 Err(InactiveReason::RuleOff)
             } else {
                 observation

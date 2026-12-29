@@ -161,14 +161,10 @@ export function policyConditionText(condition: PolicyCondition): string | undefi
     case 'unreadable':
       return messages.pgettext(
         'local-network-rules-feature',
-        'Local rules could not be read. Editing is unavailable; stored rules have not been changed.',
+        'This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek.',
       );
-    case 'invalid':
+    // Its own page says so.
     case 'split-dns-invalid':
-      return messages.pgettext(
-        'local-network-rules-feature',
-        'Stored Local rules are invalid. Editing is unavailable; stored rules have not been changed.',
-      );
     case 'loading':
     case 'ready':
       return undefined;
@@ -376,6 +372,13 @@ export function wireGuardStatusText(
     default:
       return stateText(status?.state);
   }
+}
+
+export function damagedTunnelText(): string {
+  return messages.pgettext(
+    'wireguard-tunnel-feature',
+    'A damaged setting keeps this tunnel off. Check its ranges and conditions.',
+  );
 }
 
 /** Why the tunnel doesn't connect yet. */
@@ -720,6 +723,14 @@ export function enableRulesText(status?: LocalNetworkStatus): string {
     'While Mullvad is disconnected, other connections are blocked with Lockdown mode on, and sent normally with it off.',
   );
   return `${delivery}\n\n${rest}`;
+}
+
+/** In place of the state of a rule, on one line. */
+export function damagedRuleText(): string {
+  return messages.pgettext(
+    'local-network-rules-feature',
+    'Damaged, so it is off. Edit or delete it.',
+  );
 }
 
 export function ruleStateText(state?: LocalRuleState): string {

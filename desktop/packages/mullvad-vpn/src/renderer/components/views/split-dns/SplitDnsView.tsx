@@ -5,7 +5,10 @@ import { LocalNetworkAccess, LocalRule } from '../../../../shared/private-networ
 import { RoutePath } from '../../../../shared/routes';
 import { RuleEditorPage } from '../../../features/local-network';
 import { useSplitDns } from '../../../features/private-networks/hooks';
-import { hasSplitDnsSettings } from '../../../features/private-networks/utils/policy';
+import {
+  canChangePolicy,
+  hasSplitDnsSettings,
+} from '../../../features/private-networks/utils/policy';
 import { SplitDnsDraft } from '../../../features/private-networks/utils/split-dns-draft';
 import { Page } from '../../../features/shell';
 import { SplitDnsEditorPage, SplitDnsSetup, SplitDnsSummary } from '../../../features/split-dns';
@@ -69,7 +72,7 @@ export function SplitDnsView() {
     );
   }
 
-  const canShow = condition === 'ready' || condition === 'split-dns-invalid';
+  const canShow = canChangePolicy(condition);
   return (
     <Page title={messages.pgettext('split-dns-feature', 'Split DNS')}>
       {!canShow && conditionText && <Note $color="nosePink">{conditionText}</Note>}

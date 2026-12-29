@@ -883,13 +883,16 @@ fn authority_triages_without_preparing_and_refuses_wrong_sources_and_missing_obs
         authority.disposition(request.destination.ip()),
         Disposition::Drop
     );
+    // The ranges of a damaged rule are captured, and nothing in them is delivered.
     configured.enabled = true;
-    configured.rules.push(configured.rules[0].clone());
+    configured.rules[0].ssid_ids.clear();
+    configured.rules[0].name = "n".repeat(65);
     authority.update(&configured, Some(observation()));
     assert_eq!(
         authority.disposition(request.destination.ip()),
-        Disposition::Drop
+        Disposition::Local
     );
+    assert_eq!(authority.authorize(request), Err(Refused::Denied));
 }
 
 #[test]

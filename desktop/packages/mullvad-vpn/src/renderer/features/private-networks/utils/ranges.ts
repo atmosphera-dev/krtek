@@ -6,7 +6,11 @@ import {
   parseNetwork,
   subtractCidrs,
 } from '../../../../shared/private-networks/cidr';
-import { ImportPreview, LocalNetworkAccess } from '../../../../shared/private-networks/types';
+import {
+  ImportPreview,
+  LocalNetworkAccess,
+  WireGuardTunnel,
+} from '../../../../shared/private-networks/types';
 import { sameValue } from './same-value';
 
 export type RangeProblem = 'range-invalid' | 'default-route' | 'range-duplicate' | 'range-is-local';
@@ -68,6 +72,18 @@ export function rangesProblem(
     seen.add(canonical);
   }
   return undefined;
+}
+
+/** Whether the daemon keeps the tunnel off, although it is on, until something is put right. */
+export function isTunnelDamaged(tunnel: WireGuardTunnel, policy: LocalNetworkAccess): boolean {
+  const { enabled, wifiNames, cidrs } = tunnel.conditions;
+  const problem = rangesProblem(tunnel.routedPrefixes, policy);
+  return (
+    (problem !== undefined && problem !== 'range-duplicate') ||
+    (enabled && wifiNames.length + cidrs.length === 0) ||
+    new Set(wifiNames).size !== wifiNames.length ||
+    new Set(cidrs).size !== cidrs.length
+  );
 }
 
 /**

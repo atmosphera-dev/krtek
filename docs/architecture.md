@@ -812,8 +812,11 @@ waiting for a new event; fresh same-SSID observations remain observable. The
 editor's five-second explanation deadline does not cancel its pending request.
 Policy reads retain exact representable values and their validation result.
 Unrepresentable Local protobufs stay at the management conversion boundary and
-are exposed as a Local read error, never as an OFF/empty replacement. Local
-replacements still require valid input and a representable read. The expected
+are exposed as a Local read error, never as an OFF/empty replacement. A damaged
+rule, tunnel or split DNS entry is off by itself (`rule_fault`, `tunnel_fault`); its
+ranges stay blocked if they can be read. `validate_replacement` lets a replacement
+keep such an entry as it is, or turn it off, so that everything else can be changed.
+A new fault is refused, and so is turning a damaged entry on. The expected
 snapshot is an exact comparison token, including representable invalid policy,
 so a valid replacement can repair it without changing unrelated settings.
 The exclusion preference participates in that token: a legacy expected policy
@@ -1018,8 +1021,8 @@ An import can also be AmneziaWG, versions 1.0 to 3.1. Its parameters are saved w
 the tunnel as text, and its header protection key is sealed with the other keys. If
 either cannot be read, or they do not match, the tunnel does not start. It never falls
 back to plain WireGuard. Only another import can change these settings. A policy with
-parameters that cannot be read is saved only if they are the ones already saved and the
-tunnel is off in it. So a damaged tunnel can be turned off, and then deleted or left,
+parameters that cannot be read is saved only if they are the ones already saved and it
+does not turn the tunnel on. So a damaged tunnel can be turned off, deleted or left,
 without blocking other changes. The parameters are checked whenever a policy is loaded or
 saved. If they cannot be used, the status asks for another import, whether the tunnel is
 on or off, and the app does not let the user turn it on. The sealed keys are only checked

@@ -16,6 +16,7 @@ import {
 } from '../../../lib/krtek';
 import { EditorPage } from '../../../lib/krtek/editor';
 import { useLocalNetworkAccess, useRuleEditor } from '../../private-networks/hooks';
+import { canChangePolicy } from '../../private-networks/utils/policy';
 import { createRow, removeRow, Row, splitRanges } from '../../private-networks/utils/rows';
 import { RuleDraft, typeRuleWifiName, WifiRow } from '../../private-networks/utils/rule-draft';
 import { problemText } from '../../private-networks/utils/texts';
@@ -92,7 +93,7 @@ export function RuleEditorPage({ original, dirty = false, onStage, onClose }: Ru
   }, [rule]);
   const onStaged = React.useCallback(() => rule && onStage?.(rule), [rule, onStage]);
 
-  const canSave = onStage ? condition === 'split-dns-invalid' : condition === 'ready';
+  const canSave = onStage ? condition === 'split-dns-invalid' : canChangePolicy(condition);
   const errorText = stageProblem ? problemText('invalid-rule') : editor.errorText;
 
   return (

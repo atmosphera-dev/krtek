@@ -232,7 +232,7 @@ export function withSplitDns(
   }
   const tunnel = usesTunnel(draft.path) || draft.strayTunnel ? { id: draft.tunnelId } : undefined;
   const changed = { ...policy, splitDns: splitDnsInput(draft, policy.rules, tunnel) };
-  return policyProblem(changed) === undefined ? changed : undefined;
+  return policyProblem(changed, policy) === undefined ? changed : undefined;
 }
 
 /** Split DNS to save together with an import. The daemon fills in the new tunnel's ID. */

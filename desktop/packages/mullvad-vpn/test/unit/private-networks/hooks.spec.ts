@@ -562,14 +562,17 @@ describe('Hooks', () => {
     const page = render(useSplitDns);
     expect(page.current).toMatchObject({ needsRepair: true, canChange: false });
     expect(page.current.conditionText).toMatch(/Edit them to fix this/);
-    expect(render(useLocalRules).current.conditionText).toMatch(/Editing is unavailable/);
+    expect(render(useLocalRules).current).toMatchObject({
+      canChange: true,
+      conditionText: undefined,
+    });
   });
 
   it('should not offer to change settings that it can not read', async () => {
     const result = render(useLocalRules);
     setPolicy('unreadable');
     expect(result.current).toMatchObject({ canChange: false, rules: [] });
-    expect(result.current.conditionText).toMatch(/could not be read/);
+    expect(result.current.conditionText).toMatch(/Update Krtek/);
     await act(() => result.current.setEnabled(true));
     expect(app.privateNetworks.setPolicy).not.toHaveBeenCalled();
   });

@@ -4,11 +4,13 @@ import { DeleteTunnelError, WireGuardTunnel } from '../../../../shared/private-n
 import { useAppContext } from '../../../context';
 import { useSelector } from '../../../redux/store';
 import { makeChange } from '../utils/make-change';
-import { canSwitchTunnel, TunnelChange, tunnelOf } from '../utils/policy';
+import { canChangePolicy, canSwitchTunnel, TunnelChange, tunnelOf } from '../utils/policy';
 import { prepareTunnelDeletion, prepareTunnelSwitch } from '../utils/prepared-change';
+import { isTunnelDamaged } from '../utils/ranges';
 import {
   blockedRangesText,
   conditionsRow,
+  damagedTunnelText,
   deleteTunnelErrorText,
   problemText,
   splitDnsRowText,
@@ -40,7 +42,7 @@ export function useWireGuardTunnel() {
 
   const tunnel = policy && tunnelOf(policy);
   const busy = saving || deleting;
-  const canChange = condition === 'ready' && tunnel !== undefined && !busy;
+  const canChange = canChangePolicy(condition) && tunnel !== undefined && !busy;
 
   const change = useCallback(
     async (tunnelChange: TunnelChange) => {
@@ -99,7 +101,11 @@ export function useWireGuardTunnel() {
     /** Missing means that a tunnel can be added, once `condition` is no longer `loading`. */
     tunnel,
     status,
-    statusText: tunnel && wireGuardStatusText(tunnel, status, now, observesNetworks, isUnprotected),
+    statusText:
+      tunnel &&
+      (tunnel.enabled && isTunnelDamaged(tunnel, policy)
+        ? damagedTunnelText()
+        : wireGuardStatusText(tunnel, status, now, observesNetworks, isUnprotected)),
     isUnprotected,
     scopeText: tunnelScopeText(isUnprotected),
     /** Some of the ranges are only blocked, whatever the tunnel does. */

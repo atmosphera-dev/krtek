@@ -2,8 +2,10 @@ import { useCallback } from 'react';
 
 import { LocalRule } from '../../../../shared/private-networks/types';
 import { useSelector } from '../../../redux/store';
+import { canChangePolicy, storedRuleProblem } from '../utils/policy';
 import { prepareRuleDeletion, prepareSwitch } from '../utils/prepared-change';
 import {
+  damagedRuleText,
   enableRulesText,
   forwardingText,
   localGuardText,
@@ -43,8 +45,8 @@ export function useLocalRules() {
    * question open and show `errorText` in it.
    */
   const deleteRule = useCallback(
-    async ({ id }: LocalRule) =>
-      policy ? save(policy, (policy) => prepareRuleDeletion(policy, id)) : false,
+    async (rule: LocalRule) =>
+      policy ? save(policy, (policy) => prepareRuleDeletion(policy, rule)) : false,
     [policy, save],
   );
 
@@ -53,7 +55,7 @@ export function useLocalRules() {
     conditionText,
     enabled: policy?.enabled ?? false,
     skipForExcludedApps: policy?.skipLocalRulesForExcludedApps ?? true,
-    canChange: condition === 'ready' && !saving,
+    canChange: canChangePolicy(condition) && !saving,
     saving,
     errorText: problem && problemText(problem),
     forwardingText: policy && forwardingText(policy, status),
@@ -61,12 +63,14 @@ export function useLocalRules() {
     guardText: localGuardText(status?.localGuard),
     isUnprotected: status?.unprotected !== undefined,
     enableText: enableRulesText(status),
-    rules: (policy?.rules ?? []).map((rule) => ({
+    rules: (policy?.rules ?? []).map((rule, index, rules) => ({
       rule,
       name: ruleName(rule),
       rangesText: rule.cidrs.join(', '),
       networkText: ruleNetworkText(rule),
-      stateText: ruleStateText(status?.rules.find(({ id }) => id === rule.id)?.state),
+      stateText: storedRuleProblem(rules, index)
+        ? damagedRuleText()
+        : ruleStateText(status?.rules.find(({ id }) => id === rule.id)?.state),
     })),
     setEnabled,
     setSkipForExcludedApps,
