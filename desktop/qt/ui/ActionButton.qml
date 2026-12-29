@@ -24,8 +24,6 @@ BaseButton {
         : Theme.ink
 
     Layout.fillWidth: true
-    // Two next to each other are as high as the higher one.
-    Layout.fillHeight: (parent as ButtonPair) !== null
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     implicitHeight: Math.max(44, implicitContentHeight + topPadding + bottomPadding)
     horizontalPadding: 16
