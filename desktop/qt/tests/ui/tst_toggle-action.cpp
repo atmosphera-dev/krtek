@@ -45,6 +45,44 @@ private slots:
         }
     }
 
+    void pressesAnOptionInAList_data() {
+        QTest::addColumn<QString>("control");
+        QTest::addColumn<QByteArray>("signal");
+        QTest::newRow("OptionRow")
+            << u"OptionRow { text: 'Name' }"_s << QByteArray(SIGNAL(clicked()));
+        QTest::newRow("SplitOptionRow")
+            << u"SplitOptionRow { text: 'Name' }"_s << QByteArray(SIGNAL(chosen()));
+        QTest::newRow("InputOptionRow") << u"InputOptionRow { text: 'Name'; value: '80' }"_s
+                                        << QByteArray(SIGNAL(chosen(QString)));
+    }
+    void pressesAnOptionInAList() {
+        QFETCH(const QString, control);
+        QFETCH(const QByteArray, signal);
+        QAccessible::setActive(true);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import Krtek.Ui\n" + control.toUtf8(), {});
+        QQuickWindow window;
+        const std::unique_ptr<QObject> object(component.create());
+        auto *item = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY2(item, qPrintable(component.errorString()));
+        item->setParentItem(window.contentItem());
+        window.show();
+        const QSignalSpy pressed(item, signal.constData());
+        QAccessibleInterface *option = nullptr;
+        const auto items = QList<QQuickItem *>{item} + allItems(item);
+        for (auto *each : items) {
+            auto *control = QAccessible::queryAccessibleInterface(each);
+            if (control && control->role() == QAccessible::ListItem)
+                option = control;
+        }
+        QVERIFY(option);
+        const QString press = QAccessibleActionInterface::pressAction();
+        QVERIFY(option->actionInterface()->actionNames().contains(press));
+        option->actionInterface()->doAction(press);
+        QCOMPARE(pressed.size(), 1);
+    }
+
     void choosesOneOfSeveral() {
         QAccessible::setActive(true);
         QQmlEngine engine;

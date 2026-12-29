@@ -40,6 +40,13 @@ FocusScope {
             chosen(draft);
     }
 
+    // With the mouse or by a screen reader.
+    function press() {
+        focusInput();
+        if (!selected)
+            choose();
+    }
+
     Layout.fillWidth: true
     implicitWidth: line.implicitWidth + 50
     implicitHeight: Theme.rowHeight
@@ -48,6 +55,7 @@ FocusScope {
     Accessible.name: text
     Accessible.selectable: true
     Accessible.selected: selected
+    Accessible.onPressAction: press()
     onValueChanged: {
         draft = value;
         lastValid = value;
@@ -76,11 +84,7 @@ FocusScope {
     TapHandler {
         id: tap
 
-        onTapped: {
-            root.focusInput();
-            if (!root.selected)
-                root.choose();
-        }
+        onTapped: root.press()
     }
 
     RowLayout {
