@@ -46,6 +46,10 @@ QStringList answerLines(const QList<AnswerRow> &answers, const Catalog &catalog)
     return lines;
 }
 
+bool isBlocked(const PingState &state) {
+    return state.route && state.route->kind == networks::RouteKind::Blocked;
+}
+
 QString spokenLines(QStringList lines) {
     lines.removeAll(QString());
     return lines.join(u'\n');
@@ -68,12 +72,15 @@ PingPage pingPage(const PingState &state, networks::Supported support, const Cat
         page.counts = pingCountsText(summary, catalog);
         page.average = pingAverageText(summary, catalog);
     }
+    const QStringList route = routeLines(pingRouteRows(state, catalog), catalog);
     if (!page.isAvailable || (page.isRunning && !state.route))
         page.spoken = page.routeNote;
     else if (page.isRunning)
-        page.spoken = spokenLines(routeLines(pingRouteRows(state, catalog), catalog));
+        page.spoken = spokenLines(route);
     else
-        page.spoken = spokenLines({page.counts, page.average, page.message});
+        // A route that lets nothing out ends the run at once, so it was not read out before.
+        page.spoken = spokenLines((isBlocked(state) ? route : QStringList()) +
+                                  QStringList{page.counts, page.average, page.message});
     return page;
 }
 
