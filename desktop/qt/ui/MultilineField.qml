@@ -26,6 +26,12 @@ FocusScope {
         input.forceActiveFocus(Qt.TabFocusReason);
     }
 
+    // Empty, also for undo.
+    function forget() {
+        input.text = "";
+        lines.forgetUndo();
+    }
+
     function showValue() {
         if (keepsText || input.text === value)
             return;

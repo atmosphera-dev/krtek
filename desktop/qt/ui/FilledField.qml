@@ -29,6 +29,10 @@ FocusScope {
         input.forceActiveFocus(Qt.TabFocusReason);
     }
 
+    function forget() {
+        input.forget();
+    }
+
     Layout.fillWidth: true
     implicitWidth: 120
     implicitHeight: 56

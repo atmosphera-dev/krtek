@@ -387,6 +387,32 @@ ControlCase {
         compare(parts(group, "FilledField")[2].value, "else");
     }
 
+    function test_whatWasDeletedIsForgottenToo() {
+        const group = make(form);
+        const all = parts(group, "MultilineField")[0];
+        const fields = [parts(group, "FilledField")[1], all];
+        const inputs = [inputOf(fields[0]), all.children.find(child => child.cursorRectangle !== undefined)];
+        fields.forEach((field, i) => {
+            field.focusInput();
+            type("ab");
+            compare(field.typed, "ab");
+            keyClick(Qt.Key_A, Qt.ControlModifier);
+            keyClick(Qt.Key_Delete);
+            compare(field.typed, "");
+            // It could still be brought back.
+            inputs[i].undo();
+            compare(field.typed, "ab");
+            inputs[i].redo();
+            compare(field.typed, "");
+            verify(inputs[i].canUndo);
+        });
+        group.text.clear();
+        for (const input of inputs) {
+            input.undo();
+            compare(input.text, "", input.Accessible.name);
+        }
+    }
+
     function test_aPastedTextHasTheSameLines() {
         const field = make(multiline, { keepsText: true });
         const input = field.children.find(child => child.cursorRectangle !== undefined);

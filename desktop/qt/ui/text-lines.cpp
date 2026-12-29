@@ -41,6 +41,11 @@ void TextLines::setHeight(qreal height) {
     emit changed();
 }
 
+void TextLines::forgetUndo() {
+    if (m_document)
+        m_document->textDocument()->clearUndoRedoStacks();
+}
+
 void TextLines::format() {
     if (!m_document || m_height <= 0)
         return;

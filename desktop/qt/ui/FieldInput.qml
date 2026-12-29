@@ -36,6 +36,12 @@ T.TextField {
         cursorPosition = Math.min(caret, length);
     }
 
+    // Empty, also for undo. Only another text makes Qt drop what undo knows, so an empty one needs two steps.
+    function forget() {
+        text = " ";
+        text = "";
+    }
+
     // What the user has typed is in `text` by now.
     function takeTyped() {
         edited(text);

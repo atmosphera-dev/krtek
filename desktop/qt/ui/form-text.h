@@ -7,7 +7,7 @@
 
 namespace krtek::ui {
 
-// The text of all fields in `form` that have a `fieldName`. For what no property outside of the fields may
+// The text of all fields in `form` that have a `fieldName`, `typed` and `forget()`. For what no property outside of the fields may
 // hold, such as keys: it is read once, when it is needed, and the fields are emptied at the end.
 class FormText : public QObject {
     Q_OBJECT
