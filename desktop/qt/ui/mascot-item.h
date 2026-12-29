@@ -57,6 +57,7 @@ protected:
 private:
     void changeState(const mascot::State &state);
     void showProgress();
+    void watchWindow(QQuickWindow *window);
     void runTimer();
 
     mascot::State m_state;
