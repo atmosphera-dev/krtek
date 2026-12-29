@@ -67,7 +67,7 @@ bool FrameController::showsBack() const {
 
 void FrameController::goBack() {
     if (hasBackButton(m_session.navigation.current().route))
-        m_session.navigation.popOrMain();
+        m_session.navigation.goBack();
 }
 
 // Input methods and fields keep the keys that they use, and an open dialog gets all of them.

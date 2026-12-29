@@ -30,11 +30,13 @@ void Navigation::popAll() {
 }
 
 void Navigation::popOrMain() {
+    m_leaveGuard.leave([this] { popOrMainNow(); });
+}
+
+void Navigation::goBack() {
     m_leaveGuard.leave([this] {
-        if (m_entries.size() > 1)
-            popNow(1);
-        else
-            reset(Route::Main, PageTransition::Pop);
+        if (!m_backSteps.goBack(current().id))
+            popOrMainNow();
     });
 }
 
@@ -100,6 +102,13 @@ void Navigation::popNow(qsizetype count) {
     const auto transition = oppositeTransition(m_entries.at(m_entries.size() - count).transition);
     m_entries.resize(m_entries.size() - count);
     changeShown(transition);
+}
+
+void Navigation::popOrMainNow() {
+    if (m_entries.size() > 1)
+        popNow(1);
+    else
+        reset(Route::Main, PageTransition::Pop);
 }
 
 void Navigation::changeShown(PageTransition transition) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "back-step.h"
 #include "navigation-guard.h"
 #include "navigation-rules.h"
 
@@ -42,6 +43,7 @@ public:
     const PageEntry &shown() const { return m_shown; }
     qsizetype length() const { return m_entries.size(); }
     LeaveGuard &leaveGuard() { return m_leaveGuard; }
+    BackSteps &backSteps() { return m_backSteps; }
 
     // The user leaves the page with these, so an editor with changes can ask first.
     void push(Route route, const QVariantMap &arguments = {},
@@ -50,6 +52,8 @@ public:
     void popAll();
     // One page back, or the main page for one that has nothing before it.
     void popOrMain();
+    // The button, Escape and Alt+Left. A step inside of the page is left before the page.
+    void goBack();
     // From the gear and the account, which are there on every page, also on those that they open.
     void openFromFrame(Route route, const QList<Route> &sameRoutes = {});
 
@@ -77,12 +81,14 @@ signals:
 
 private:
     void popNow(qsizetype count);
+    void popOrMainNow();
     void changeShown(PageTransition transition);
     void openBase();
     PageEntry newEntry(Route route, const QVariantMap &arguments, PageTransition transition);
     PageEntry *find(quint64 id);
 
     LeaveGuard m_leaveGuard;
+    BackSteps m_backSteps;
     quint64 m_lastId = 0;
     // The way from the first page to the current one. Never empty.
     QList<PageEntry> m_entries;
