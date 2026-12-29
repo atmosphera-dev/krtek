@@ -7,6 +7,8 @@ use hickory_proto::{
 };
 use krtek_dns::transport::ExchangeError;
 use krtek_private_paths::tools::{BlockReason as Reason, PingLane};
+#[cfg(target_os = "linux")]
+use mullvad_management_interface::types::DnsCheckResponse;
 use mullvad_management_interface::types::{
     DnsCheckAnswer, ToolRouteInfo,
     dns_check_answer::Outcome,
@@ -25,6 +27,12 @@ use std::{
 };
 
 pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// It can take a few seconds until the next network can answer.
+#[cfg(target_os = "linux")]
+pub(crate) const PAUSE_AFTER_CHANGE: Duration = Duration::from_secs(1);
+#[cfg(target_os = "linux")]
+pub(crate) const TRIES_AFTER_CHANGE: usize = 5;
 
 fn block_reason(reason: Reason) -> BlockReason {
     match reason {
@@ -113,6 +121,13 @@ pub(crate) fn unanswered(ipv6: bool, outcome: Outcome) -> DnsCheckAnswer {
     }
 }
 
+/// The network changed while it was asked, or there is no server to ask.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_unavailable(response: &DnsCheckResponse) -> bool {
+    let mut answers = response.answers.iter();
+    answers.any(|answer| answer.outcome() == Outcome::Unavailable)
+}
+
 /// Nothing was asked.
 pub(crate) fn blocked(ipv6: bool, reason: Reason, suffix: Option<String>) -> DnsCheckAnswer {
     let mut route = classify_ping_route(PingLane::Blocked(reason));
@@ -169,6 +184,20 @@ pub(crate) fn answer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_change_or_a_missing_server_is_a_reason_to_ask_again() {
+        let is_asked_again = |outcomes: [Outcome; 2]| {
+            is_unavailable(&DnsCheckResponse {
+                answers: outcomes.map(|outcome| unanswered(false, outcome)).to_vec(),
+            })
+        };
+        assert!(is_asked_again([Outcome::Unavailable; 2]));
+        assert!(is_asked_again([Outcome::Response, Outcome::Unavailable]));
+        assert!(!is_asked_again([Outcome::Response, Outcome::Timeout]));
+        assert!(!is_asked_again([Outcome::Blocked; 2]));
+    }
 
     #[test]
     fn ping_classification_distinguishes_each_egress_and_refusal() {
