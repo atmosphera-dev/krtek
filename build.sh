@@ -33,6 +33,9 @@ NOTARIZE="false"
 UNIVERSAL="false"
 # If only the daemon should be built and packaged separately (.deb and .rpm).
 DAEMON_ONLY="false"
+# If nothing should be packed, only everything of the Linux package but the app put into one
+# archive. dist-assets/linux/qt/build.sh makes the packages with the Qt app from it.
+SERVICE_FILES="false"
 
 while [[ "$#" -gt 0 ]]; do
     case $1 in
@@ -47,6 +50,13 @@ while [[ "$#" -gt 0 ]]; do
             UNIVERSAL="true"
             ;;
         --daemon-only) DAEMON_ONLY="true";;
+        --service-files)
+            if [[ "$(uname -s)" != "Linux" || -n "${TARGETS:-}" ]]; then
+                log_error "--service-files only works on Linux, for the computer that builds"
+                exit 1
+            fi
+            SERVICE_FILES="true"
+            ;;
         *)
             log_error "Unknown parameter: $1"
             exit 1
@@ -463,7 +473,49 @@ function build_daemon_packages {
     return 0
 }
 
-if [[ "$DAEMON_ONLY" == "false" ]]; then
+# Everything of today's package but the Electron app, with the paths and modes that it gets installed
+# with, and next to it the versions: that of the product and the one of Linux packages.
+function build_service_files {
+    local work archive files share commit_time
+    work=$(mktemp -d)
+    files="$work/files"
+    share="$files/usr/share"
+    archive="dist/krtek-service-files-${PRODUCT_VERSION}.tar"
+
+    install -D --mode 755 --target-directory "$files/opt/Krtek/resources" \
+        dist-assets/krtek-problem-report dist-assets/krtek-setup
+    install -D --mode 644 --target-directory "$files/opt/Krtek/resources" \
+        dist-assets/ca.crt "$RELAY_LIST_PATH" CHANGELOG.md
+    install -D --mode 755 --target-directory "$files/usr/bin" \
+        dist-assets/krtek dist-assets/krtek-daemon dist-assets/krtek-exclude
+    cp --no-dereference dist-assets/linux/problem-report-link "$files/usr/bin/krtek-problem-report"
+    install -D --mode 644 --target-directory "$files/usr/lib/systemd/system" \
+        dist-assets/linux/krtek-daemon.service dist-assets/linux/krtek-early-boot-blocking.service
+    install -D --mode 644 build/shell-completions/krtek.bash "$share/bash-completion/completions/krtek"
+    install -D --mode 644 build/shell-completions/_krtek "$share/zsh/site-functions/_krtek"
+    install -D --mode 644 build/shell-completions/krtek.fish "$share/fish/vendor_completions.d/krtek.fish"
+    install -D --mode 644 build/shell-completions/krtek.nu "$share/nushell/vendor/autoload/krtek.nu"
+
+    commit_time=$(git log -1 --format=%ct HEAD)
+    echo "$PRODUCT_VERSION" > "$work/product-version"
+    # In its folder, because that names the version of Node.
+    (cd desktop && node -e '
+        const { linuxVersion } = require("./packages/mullvad-vpn/tasks/linux-version.cjs");
+        console.log(linuxVersion(process.argv[1], () => Number(process.argv[2])));
+    ' "$PRODUCT_VERSION" "$commit_time") > "$work/linux-version"
+
+    mkdir -p dist
+    tar --create --file "$archive" --directory "$work" --sort name --mtime "@$SOURCE_DATE_EPOCH" \
+        --owner 0 --group 0 --numeric-owner --mode u+rwX,go+rX,go-w files product-version linux-version
+    rm -r "$work"
+    log_info "Packed $archive"
+}
+
+if [[ "$SERVICE_FILES" == "true" ]]; then
+    log_header "Packing the files of Krtek's service $PRODUCT_VERSION"
+
+    build_service_files
+elif [[ "$DAEMON_ONLY" == "false" ]]; then
 
     log_header "Installing JavaScript dependencies"
 
