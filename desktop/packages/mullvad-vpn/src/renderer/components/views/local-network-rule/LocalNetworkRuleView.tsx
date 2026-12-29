@@ -5,7 +5,6 @@ import { messages } from '../../../../shared/gettext';
 import { LocalRule } from '../../../../shared/private-networks/types';
 import { RuleEditorPage } from '../../../features/local-network';
 import { useLocalNetworkAccess } from '../../../features/private-networks/hooks';
-import { ruleWithKey } from '../../../features/private-networks/utils/policy';
 import { Page } from '../../../features/shell';
 import { usePopOrMain } from '../../../history/hooks';
 
@@ -16,7 +15,7 @@ export function LocalNetworkRuleView() {
 
   // The rule as it was when the editor opened. It stays when the rule changes or goes away.
   const [original, setOriginal] = React.useState<LocalRule>();
-  const stored = policy && id ? ruleWithKey(policy.rules, id) : undefined;
+  const stored = policy?.rules.find((rule) => rule.id === id);
   if (original === undefined && stored !== undefined) {
     setOriginal(stored);
   }

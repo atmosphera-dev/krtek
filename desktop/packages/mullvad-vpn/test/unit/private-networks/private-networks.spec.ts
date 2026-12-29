@@ -420,7 +420,7 @@ describe('Import contents', () => {
     readQrCode.mockClear();
     expect(await readImportFile(await write(large), readQrCode)).toEqual({
       type: 'error',
-      error: 'input-too-large',
+      error: 'picture-too-large',
     });
     expect(readQrCode).not.toHaveBeenCalled();
   });

@@ -730,25 +730,27 @@ class ApplicationMain
 
   private requestConnect(): Promise<void> {
     const isAllowed = this.tunnelState.allowConnect(true, this.account.isLoggedIn());
-    return this.requestMullvad('connecting', isAllowed, () => this.daemonRpc.connectTunnel());
+    const connect = () => this.daemonRpc.connectTunnel();
+    return this.requestMullvad('connecting', isAllowed, connect, this.isLoggedIn);
   }
 
   private requestReconnect(): Promise<void> {
     const isAllowed = this.tunnelState.allowReconnect(true, this.account.isLoggedIn());
-    return this.requestMullvad('connecting', isAllowed, () => this.daemonRpc.reconnectTunnel());
+    const reconnect = () => this.daemonRpc.reconnectTunnel();
+    return this.requestMullvad('connecting', isAllowed, reconnect, this.isLoggedIn);
   }
 
   private requestDisconnect(source: DisconnectSource): Promise<void> {
     const isAllowed = this.tunnelState.allowDisconnect(true);
-    return this.requestMullvad('disconnecting', isAllowed, () =>
-      this.daemonRpc.disconnectTunnel(source),
-    );
+    const disconnect = () => this.daemonRpc.disconnectTunnel(source);
+    return this.requestMullvad('disconnecting', isAllowed, disconnect);
   }
 
   private async requestMullvad(
     state: 'connecting' | 'disconnecting',
     isAllowed: boolean,
     request: () => Promise<void>,
+    isStillAllowed?: () => boolean,
   ): Promise<void> {
     if (!isAllowed) {
       this.mullvadRequest.replace();
@@ -758,7 +760,7 @@ class ApplicationMain
       this.checkDaemon();
       await request();
     };
-    await sendExpecting(this.mullvadRequest, this.tunnelState, state, send);
+    await sendExpecting(this.mullvadRequest, this.tunnelState, state, send, isStillAllowed);
   }
 
   private checkDaemon() {

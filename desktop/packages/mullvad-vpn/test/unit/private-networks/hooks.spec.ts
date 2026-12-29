@@ -464,6 +464,13 @@ describe('Hooks', () => {
     expect(editor.current.errorText).toBe(text);
   });
 
+  it('should only offer to delete a second rule with the same ID', () => {
+    setPolicy(localNetworkAccess({ rules: [rule, { ...rule, name: 'Twin' }] }));
+    const { rules } = render(useLocalRules).current;
+    expect(rules.map(({ canEdit }) => canEdit)).toEqual([true, false]);
+    expect(rules[1].stateText).toBe('Damaged, so it is off. Delete it.');
+  });
+
   it('should list, change and delete local rules', async () => {
     const policy = localNetworkAccess({ rules: [rule] });
     setPolicy(policy);
@@ -480,7 +487,7 @@ describe('Hooks', () => {
     expect(result.current.rules).toEqual([
       {
         rule,
-        ruleKey: rule.id,
+        canEdit: true,
         name: 'Home',
         rangesText: '192.168.1.0/24',
         networkText: 'Wi-Fi: Burrow',

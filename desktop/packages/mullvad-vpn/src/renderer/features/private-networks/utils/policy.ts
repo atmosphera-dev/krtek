@@ -77,17 +77,6 @@ export function storedRuleProblem(rules: LocalRule[], index: number): PolicyProb
   return ruleProblem(rule);
 }
 
-/** Tells rules apart that have the same ID, which only a damaged file can have. */
-export function ruleKey(rules: LocalRule[], index: number): string {
-  const { id } = rules[index];
-  const before = rules.slice(0, index).filter((rule) => rule.id === id).length;
-  return before === 0 ? id : `${id}.${before}`;
-}
-
-export function ruleWithKey(rules: LocalRule[], key: string): LocalRule | undefined {
-  return rules.find((_, index) => ruleKey(rules, index) === key);
-}
-
 export function ruleProblem(rule: LocalRule): PolicyProblem | undefined {
   // Counts characters like the daemon does, so an emoji is one.
   if ([...rule.name].length > maxRuleNameLength) {
@@ -179,7 +168,8 @@ export function withTunnel(
 
 /**
  * Adds or replaces a rule. Undefined means that the stored rule is no longer the one the user was
- * shown (`original`), or that a new rule's ID is taken. One that has the ID of another gets its own.
+ * shown (`original`), or that a new rule's ID is taken. If a damaged file has an ID twice, it means
+ * the first one, as in the daemon. The others can only be deleted.
  */
 export function withRule(
   policy: LocalNetworkAccess,
@@ -187,17 +177,17 @@ export function withRule(
   rule: LocalRule,
 ): LocalNetworkAccess | undefined {
   const { rules } = policy;
-  if (original === undefined) {
-    const isTaken = rules.some((stored) => stored.id === rule.id);
-    return isTaken ? undefined : { ...policy, rules: [...rules, rule] };
-  }
-  const index = rules.map((stored) => sameValue(stored, original)).lastIndexOf(true);
-  if (index < 0 || original.id !== rule.id) {
+  const index = rules.findIndex((stored) => stored.id === rule.id);
+  if (!sameValue(rules[index], original)) {
     return undefined;
   }
-  const isDuplicate = storedRuleProblem(rules, index) === 'duplicate-rule';
-  const edited = isDuplicate ? { ...rule, id: crypto.randomUUID() } : rule;
-  return { ...policy, rules: rules.map((stored, i) => (i === index ? edited : stored)) };
+  return {
+    ...policy,
+    rules:
+      original === undefined
+        ? [...rules, rule]
+        : rules.map((stored, i) => (i === index ? rule : stored)),
+  };
 }
 
 /** The daemon stores a range or a Wi-Fi name that a rule has twice only once. */
@@ -221,6 +211,6 @@ export function withoutRule(
 ): LocalNetworkAccess | undefined {
   const withId = policy.rules.filter(({ id }) => id === rule.id);
   const shown = withId.length > 1 ? withId.filter((stored) => sameRule(stored, rule)) : withId;
-  const gone = shown.at(-1);
-  return gone && { ...policy, rules: policy.rules.filter((stored) => stored !== gone) };
+  const gone = policy.rules.lastIndexOf(shown.at(-1)!);
+  return gone < 0 ? undefined : { ...policy, rules: policy.rules.filter((_, i) => i !== gone) };
 }
