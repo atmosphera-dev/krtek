@@ -19,6 +19,7 @@ public:
     FakeService service;
     krtek::Preferences preferences;
     krtek::Catalog catalog;
+    QList<QUrl> openedLinks;
 
 private:
     const bool m_isStarted;

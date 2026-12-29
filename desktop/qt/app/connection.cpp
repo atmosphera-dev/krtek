@@ -31,6 +31,7 @@ void Connection::onStateChanged() {
     // Mullvad doesn't let anybody connect whose time is over, so somebody has paid.
     if (state().phase == tunnel::Phase::Connected && m_account.access() == home::Access::OutOfTime)
         m_account.readTimeAgain();
+    emit stateChanged();
     emit changed();
 }
 

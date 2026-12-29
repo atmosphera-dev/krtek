@@ -22,6 +22,11 @@ qt_add_resources(krtek-app "krtek-changes" PREFIX "/krtek"
     BASE "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn"
     FILES "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn/changes.txt")
 
+# On the notifications of the desktop.
+set(images "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn/assets/images")
+qt_add_resources(krtek-app "krtek-notifications" PREFIX "/krtek" BASE "${images}"
+    FILES "${images}/icon-notification.png")
+
 # The lock in the tray, in all its colors and on the way from open to closed.
 set(tray "${KRTEK_REPOSITORY}/desktop/packages/mullvad-vpn/assets/images/menubar-icons/linux")
 file(GLOB tray_icons CONFIGURE_DEPENDS "${tray}/*.png")

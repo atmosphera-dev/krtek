@@ -33,6 +33,8 @@ public:
 
 signals:
     void changed();
+    // The state, also when only a detail of it is new.
+    void stateChanged();
 
 private:
     using Answer = service::DaemonClient::Answer<Done>;

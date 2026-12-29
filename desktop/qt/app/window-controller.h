@@ -38,6 +38,8 @@ public:
     void hide();
     // Shown is also a window behind others or a minimized one.
     void toggle(const QString &activationToken = {});
+    // Whether the user can have it in front of them.
+    bool isVisible() const;
 
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;

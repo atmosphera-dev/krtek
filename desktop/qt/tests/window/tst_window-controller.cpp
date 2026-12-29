@@ -58,8 +58,10 @@ private slots:
     void hidesAndComesBack() {
         open(WindowPlacement::ByApp);
         settle();
+        QVERIFY(m_controller->isVisible());
         m_controller->toggle();
         QVERIFY(!m_window->isVisible());
+        QVERIFY(!m_controller->isVisible());
         m_controller->toggle(u"token"_s);
         QVERIFY(m_window->isVisible());
         // Nobody else may use it.
@@ -70,7 +72,9 @@ private slots:
         m_controller->toggle();
         QCOMPARE(m_window->windowState(), Qt::WindowMaximized);
         m_window->showMinimized();
+        QVERIFY(!m_controller->isVisible());
         m_controller->show();
+        QVERIFY(m_controller->isVisible());
         QVERIFY(!(m_window->windowStates() & Qt::WindowMinimized));
     }
 

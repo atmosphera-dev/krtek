@@ -70,6 +70,10 @@ void WindowController::toggle(const QString &activationToken) {
         show(activationToken);
 }
 
+bool WindowController::isVisible() const {
+    return m_window.isVisible() && !(m_window.windowStates() & Qt::WindowMinimized);
+}
+
 bool WindowController::eventFilter(QObject *object, QEvent *event) {
     if (event->type() == QEvent::DevicePixelRatioChange)
         onScaleChanged();
