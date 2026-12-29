@@ -129,8 +129,8 @@ QFuture<bool> MullvadSettings::testProxy(const settings::Proxy &proxy) {
 }
 
 QFuture<bool> MullvadSettings::useAccessMethod(const QString &id) {
-    return testAccessMethod(id).then(this, [this, id](bool isReachable) {
-        if (isReachable)
+    return testAccessMethod(id).then(this, [this, id, use = ++m_uses](bool isReachable) {
+        if (isReachable && use == m_uses)
             add("the way to the API", [this, id] { return m_client.useAccessMethod(id); });
         return isReachable;
     });
