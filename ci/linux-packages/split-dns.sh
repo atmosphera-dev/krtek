@@ -83,7 +83,8 @@ function start_dns {
     dns_server company-port $company 5353 170
     dns_server company-tls $company 853 171 "${tls[@]}"
     python3 /test/dns.py serve here 127.0.0.77 53 164 >> "$state/asked" 2> /dev/null &
-    python3 /test/dns.py serve here-port 127.0.0.78 5353 165 >> "$state/asked" 2> /dev/null &
+    # systemd-resolved may have port 5353 here, for names of neighbours.
+    python3 /test/dns.py serve here-port 127.0.0.78 5300 165 >> "$state/asked" 2> /dev/null &
     # The container has a file of its own there.
     cp /etc/resolv.conf "$state/resolv.conf"
     umount /etc/resolv.conf 2> /dev/null || true
@@ -138,7 +139,7 @@ function setups {
     setup "DNS= and FallbackDNS=" "DNS=$own\nFallbackDNS=$fallback\n" ""
     setup "a network with a link-local server" "" $router
     setup "DNS= on this machine" "DNS=127.0.0.77\n"
-    setup "DNS= on this machine with a port, for every name" "DNS=127.0.0.78:5353\n$every"
+    setup "DNS= on this machine with a port, for every name" "DNS=127.0.0.78:5300\n$every"
     setup "DNS= with a port" "DNS=$own:5353\n"
     setup "DNS= with a port, for every name" "DNS=$own:5353\n$every"
     setup "DNS= over TLS" "$tls"
