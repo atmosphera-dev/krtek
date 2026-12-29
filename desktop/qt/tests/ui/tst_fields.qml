@@ -85,12 +85,12 @@ ControlCase {
         const field = createTemporaryObject(valueInField, this, { height, look, spaceAbove: data.spaceAbove, spaceBelow: data.spaceBelow, value: "10.8 Hxg" });
         const text = createTemporaryObject(sameText, this, { height, look, lineTop: data.lineTop, text: "10.8 Hxg" });
         verify(!field.shortened);
-        const picture = grabImage(field);
-        verify(picture.equals(grabImage(text)));
+        const picture = pictureOf(field, text);
+        verify(picture.equals(pictureOf(text, field)));
         // A pixel is seen, up and down.
         for (const other of [-1, 1]) {
             text.lineTop = data.lineTop + other;
-            verify(!picture.equals(grabImage(text)));
+            verify(!picture.equals(pictureOf(text, field)));
         }
     }
 

@@ -3,7 +3,7 @@ import QtQuick
 import QtTest
 import Krtek.Ui
 
-TestCase {
+ControlCase {
     id: test
 
     name: "Theme"
@@ -52,10 +52,10 @@ TestCase {
         const plain = createTemporaryObject(lines, test, look);
         const selectable = createTemporaryObject(selectableLines, test, look);
         compare(selectable.implicitHeight, plain.implicitHeight);
-        verify(grabImage(selectable).equals(grabImage(plain)));
+        verify(pictureOf(selectable, plain).equals(pictureOf(plain, selectable)));
         selectable.text = plain.text = "Three";
         compare(selectable.implicitHeight, plain.implicitHeight);
-        verify(grabImage(selectable).equals(grabImage(plain)));
+        verify(pictureOf(selectable, plain).equals(pictureOf(plain, selectable)));
     }
 
     Component {
