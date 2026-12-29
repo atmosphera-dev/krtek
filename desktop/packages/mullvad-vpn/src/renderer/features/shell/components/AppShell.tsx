@@ -3,6 +3,7 @@ import styled from 'styled-components';
 
 import { colors } from '../../../lib/foundations';
 import { Hero } from '../../home';
+import { MullvadActionProvider } from '../../home/MullvadActionContext';
 import { shellColumns, shellVariables } from '../layout';
 import { AccountPill } from './AccountPill';
 import { BackOrWordmark } from './BackOrWordmark';
@@ -48,16 +49,18 @@ const StyledPageColumn = styled.div({
 // The left column is the same on every screen and stays mounted. Pages open in the right one.
 export function AppShell({ children }: React.PropsWithChildren) {
   return (
-    <StyledShell>
-      <StyledStatusColumn data-testid="status-column">
-        <BackOrWordmark />
-        <Hero />
-        <StyledCorner>
-          <SettingsGear />
-          <AccountPill />
-        </StyledCorner>
-      </StyledStatusColumn>
-      <StyledPageColumn data-testid="page-column">{children}</StyledPageColumn>
-    </StyledShell>
+    <MullvadActionProvider>
+      <StyledShell>
+        <StyledStatusColumn data-testid="status-column">
+          <BackOrWordmark />
+          <Hero />
+          <StyledCorner>
+            <SettingsGear />
+            <AccountPill />
+          </StyledCorner>
+        </StyledStatusColumn>
+        <StyledPageColumn data-testid="page-column">{children}</StyledPageColumn>
+      </StyledShell>
+    </MullvadActionProvider>
   );
 }

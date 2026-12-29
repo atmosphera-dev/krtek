@@ -2,13 +2,12 @@ import React from 'react';
 import { sprintf } from 'sprintf-js';
 
 import { messages } from '../../../../shared/gettext';
-import log from '../../../../shared/logging';
 import { RoutePath } from '../../../../shared/routes';
-import { useAppContext } from '../../../context';
 import { useHistory } from '../../../lib/history';
 import { ActionRow, Group, SwitchRow } from '../../../lib/krtek';
 import { useSelector } from '../../../redux/store';
 import { useFeatureIndicators, useHomeState } from '../hooks';
+import { useMullvadAction } from '../MullvadActionContext';
 import {
   getHostnameText,
   getInternetLocation,
@@ -47,22 +46,14 @@ function useOpenRoute(route: RoutePath) {
 
 function MullvadSwitchRow() {
   const { mullvad, access } = useHomeState();
-  const { connectTunnel, disconnectTunnel } = useAppContext();
+  const { runMullvad } = useMullvadAction();
   const { checked, action } = getMullvadSwitch(mullvad, access);
   const status = getMullvadRowStatus(mullvad, access);
 
-  const toggle = React.useCallback(async () => {
-    try {
-      if (action === 'connect') {
-        await connectTunnel();
-      } else {
-        await disconnectTunnel('gui-disconnect-button');
-      }
-    } catch (e) {
-      const error = e as Error;
-      log.error(`Failed to ${action} the tunnel: ${error.message}`);
-    }
-  }, [action, connectTunnel, disconnectTunnel]);
+  const toggle = React.useCallback(
+    () => runMullvad(action === 'connect' ? 'connect' : 'disconnect'),
+    [action, runMullvad],
+  );
 
   return (
     <SwitchRow
@@ -129,16 +120,8 @@ interface LiveRowProps {
 }
 
 function ReconnectRow({ disabled }: LiveRowProps) {
-  const { reconnectTunnel } = useAppContext();
-
-  const reconnect = React.useCallback(async () => {
-    try {
-      await reconnectTunnel();
-    } catch (e) {
-      const error = e as Error;
-      log.error(`Failed to reconnect the tunnel: ${error.message}`);
-    }
-  }, [reconnectTunnel]);
+  const { runMullvad } = useMullvadAction();
+  const reconnect = React.useCallback(() => runMullvad('reconnect'), [runMullvad]);
 
   return (
     <ActionRow

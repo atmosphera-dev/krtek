@@ -1521,6 +1521,18 @@ msgctxt "home-view"
 msgid "Location"
 msgstr ""
 
+msgctxt "home-view"
+msgid "Mullvad did not reconnect: Krtek’s service does not answer."
+msgstr ""
+
+msgctxt "home-view"
+msgid "Mullvad was not turned off: Krtek’s service does not answer."
+msgstr ""
+
+msgctxt "home-view"
+msgid "Mullvad was not turned on: Krtek’s service does not answer."
+msgstr ""
+
 #. Status while traffic to private addresses is not blocked, but should be.
 msgctxt "home-view"
 msgid "Not protected"
