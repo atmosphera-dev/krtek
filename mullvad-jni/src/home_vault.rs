@@ -5,7 +5,7 @@ use jnix::jni::{
     sys::jbyteArray,
 };
 use mullvad_daemon::settings::home_tunnel::{
-    CredentialRef, Credentials, KeyError, Unavailable, Vault,
+    CredentialRef, Credentials, KeyError, StoreError, Unavailable, Vault,
 };
 use std::sync::Arc;
 use zeroize::Zeroizing;
@@ -38,12 +38,8 @@ impl AndroidVault {
 }
 
 impl Vault for AndroidVault {
-    fn stage(
-        &self,
-        reference: CredentialRef,
-        credentials: &Credentials,
-    ) -> Result<(), Unavailable> {
-        self.call(|env| {
+    fn stage(&self, reference: CredentialRef, credentials: &Credentials) -> Result<(), StoreError> {
+        let stored = self.call(|env| {
             let id = env.new_string(reference.label())?;
             let secret = env.byte_array_from_slice(credentials.as_bytes())?;
             let result = env.call_method(
@@ -58,7 +54,9 @@ impl Vault for AndroidVault {
             }
             wipe(env, secret)?;
             result.map(|_| ())
-        })
+        });
+        // Android's vault doesn't tell why.
+        stored.map_err(|_| StoreError::NotWritable)
     }
 
     fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {

@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     local_delivery::DeliveryBuffers,
     local_network::ensure_home_worker,
-    settings::home_tunnel::{CredentialRef, KeyError, Unavailable},
+    settings::home_tunnel::{CredentialRef, KeyError, StoreError, Unavailable},
 };
 use futures::FutureExt;
 use mullvad_types::settings::local_network_access::{
@@ -91,7 +91,7 @@ impl World {
 }
 
 impl Vault for World {
-    fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), Unavailable> {
+    fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), StoreError> {
         panic!("the policy never writes keys")
     }
     fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {

@@ -28,6 +28,7 @@ import {
   ManualTunnelInput,
   PauseReason,
   PolicyChangeError,
+  SaveProblem,
   SplitDnsPath,
   SplitDnsPolicy,
   SplitDnsState,
@@ -704,7 +705,25 @@ function statusCode(error: unknown): grpc.status | undefined {
   return (error as Partial<grpc.ServiceError> | undefined)?.code;
 }
 
+// The words in `mullvad-management-interface/src/lib.rs`.
+const saveProblems: Partial<Record<string, SaveProblem>> = {
+  not_saved_disk_full: 'disk-full',
+  not_saved_disk_not_writable: 'disk-not-writable',
+  range_used_twice: 'range-used-twice',
+};
+
+/** The reason that the daemon has put beside the code. */
+function saveProblem(error: unknown): SaveProblem | undefined {
+  const metadata = (error as Partial<grpc.ServiceError> | undefined)?.metadata;
+  const details = metadata?.get('grpc-status-details-bin')[0];
+  return details === undefined ? undefined : saveProblems[details.toString()];
+}
+
 export function convertToPolicyChangeError(error: unknown): PolicyChangeError {
+  const problem = saveProblem(error);
+  if (problem) {
+    return problem;
+  }
   switch (statusCode(error)) {
     case grpc.status.ABORTED:
       return 'conflict';
@@ -718,6 +737,10 @@ export function convertToPolicyChangeError(error: unknown): PolicyChangeError {
 }
 
 export function convertToDeleteTunnelError(error: unknown): DeleteTunnelError {
+  const problem = saveProblem(error);
+  if (problem) {
+    return problem;
+  }
   switch (statusCode(error)) {
     case grpc.status.ABORTED:
       return 'conflict';
@@ -733,6 +756,10 @@ export function convertToDeleteTunnelError(error: unknown): DeleteTunnelError {
 export function convertToImportError(error: unknown): ImportError {
   if (error instanceof ImportRefusedError) {
     return error.reason;
+  }
+  const problem = saveProblem(error);
+  if (problem) {
+    return problem;
   }
   switch (statusCode(error)) {
     case grpc.status.INVALID_ARGUMENT:

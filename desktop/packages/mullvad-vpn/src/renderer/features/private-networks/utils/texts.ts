@@ -13,6 +13,7 @@ import {
   LocalRuleInactiveReason,
   LocalRuleState,
   PauseReason,
+  SaveProblem,
   SplitDnsPath,
   SplitDnsState,
   WifiUnknownReason,
@@ -35,8 +36,9 @@ export type EditorProblem =
   | 'conflict'
   | 'invalid-rule'
   | 'save-failed'
+  | 'service-away'
   | 'unsupported'
-  | 'conditions-save-failed'
+  | SaveProblem
   | 'split-dns-incomplete'
   | RangeProblem
   | SplitDnsProblem
@@ -59,7 +61,22 @@ export function problemText(problem: EditorProblem): string {
     case 'save-failed':
       return messages.pgettext(
         'local-network-rules-feature',
-        'Could not save the rules. Try again.',
+        'Not saved. The settings from before still apply.',
+      );
+    case 'disk-full':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Not saved: the disk is full. The settings from before still apply.',
+      );
+    case 'disk-not-writable':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Not saved: the disk can’t be written to. The settings from before still apply.',
+      );
+    case 'service-away':
+      return messages.pgettext(
+        'local-network-rules-feature',
+        'Krtek’s service does not answer. This may not be saved.',
       );
     case 'unsupported':
       // New wording.
@@ -67,8 +84,6 @@ export function problemText(problem: EditorProblem): string {
         'wireguard-tunnel-feature',
         'This is not available in this version yet.',
       );
-    case 'conditions-save-failed':
-      return messages.pgettext('wireguard-tunnel-feature', 'Could not save changes. Try again.');
     case 'range-invalid':
       return messages.pgettext(
         'wireguard-tunnel-feature',
@@ -82,6 +97,7 @@ export function problemText(problem: EditorProblem): string {
     case 'range-duplicate':
       return messages.pgettext('wireguard-tunnel-feature', 'Remove the duplicate routed range.');
     case 'range-is-local':
+    case 'range-used-twice':
       return messages.pgettext(
         'wireguard-tunnel-feature',
         'A routed range is already used by a local network rule.',
@@ -226,7 +242,10 @@ export function importErrorText(error: ImportError): string {
         'This list changed. Review and save again.',
       );
     case 'unsupported':
-      return problemText('unsupported');
+    case 'disk-full':
+    case 'disk-not-writable':
+    case 'range-used-twice':
+      return problemText(error);
     case 'unavailable':
     case 'unexpected':
       return messages.pgettext(
@@ -236,17 +255,20 @@ export function importErrorText(error: ImportError): string {
   }
 }
 
-/** The error on the review page. Android shows one text there, whatever went wrong. */
+/** The error on the review page. */
 export function importSaveErrorText(error: ImportError): string {
-  return error === 'unsupported'
-    ? problemText('unsupported')
-    : messages.pgettext(
-        'wireguard-tunnel-feature',
-        'Couldn’t save your settings. Review them and try again.',
-      );
+  switch (error) {
+    case 'unavailable':
+      return problemText('service-away');
+    case 'invalid-input':
+    case 'unexpected':
+      return problemText('save-failed');
+    default:
+      return importErrorText(error);
+  }
 }
 
-export function deleteTunnelErrorText(error: DeleteTunnelError): string {
+export function deleteTunnelErrorText(error: DeleteTunnelError | 'service-away'): string {
   switch (error) {
     case 'conflict':
       return messages.pgettext(
@@ -259,12 +281,22 @@ export function deleteTunnelErrorText(error: DeleteTunnelError): string {
         'Split DNS uses the WireGuard tunnel. Change the split DNS path or turn off split DNS before deleting the tunnel.',
       );
     case 'unsupported':
-      return problemText('unsupported');
-    case 'failed':
+    case 'range-used-twice':
+      return problemText(error);
+    case 'disk-full':
+      return messages.pgettext('wireguard-tunnel-feature', 'Not deleted: the disk is full.');
+    case 'disk-not-writable':
       return messages.pgettext(
         'wireguard-tunnel-feature',
-        'The app could not finish deleting the WireGuard tunnel.',
+        'Not deleted: the disk can’t be written to.',
       );
+    case 'service-away':
+      return messages.pgettext(
+        'wireguard-tunnel-feature',
+        'Krtek’s service does not answer. The tunnel may not be deleted.',
+      );
+    case 'failed':
+      return messages.pgettext('wireguard-tunnel-feature', 'The tunnel was not deleted.');
   }
 }
 

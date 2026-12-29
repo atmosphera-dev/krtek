@@ -1,6 +1,6 @@
 use crate::types::{FromProtobufTypeError, proto};
 use mullvad_types::settings::local_network_access::home_tunnel::{
-    HomeAmnezia, HomeConditionMode, HomeConditions, HomeTunnel,
+    HomeAmnezia, HomeConditionMode, HomeConditions, HomeTunnel, PolicyError as TunnelError,
 };
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, MAX_CIDRS_PER_RULE, MAX_RULE_NAME_CHARS, MAX_RULES,
@@ -73,6 +73,9 @@ pub fn local_policy_replacement(
 }
 
 fn invalid_policy(error: PolicyError) -> FromProtobufTypeError {
+    if error == TunnelError::LocalCollision.into() {
+        return FromProtobufTypeError::RangeUsedTwice(error.to_string());
+    }
     FromProtobufTypeError::invalid_argument(error.to_string())
 }
 
@@ -541,6 +544,28 @@ mod tests {
             let error = replace(refused, expected).unwrap_err();
             assert!(!format!("{error} {error:?}").contains("471"));
         }
+    }
+
+    #[test]
+    fn a_range_that_is_used_twice_is_refused_with_its_own_word() {
+        let mut wire = proto::LocalNetworkAccess::from(&policy());
+        wire.home_tunnels = vec![proto::HomeTunnel {
+            id: "b0b28095-1f34-48e9-b432-7844a81d7ca5".into(),
+            secret_ref: "1084667e-b00b-4dc6-918d-a30f7a8d647c".into(),
+            peer_public_key: vec![9; 32],
+            ..Default::default()
+        }];
+        let saved = local_policy_for_compare_set(wire.clone()).unwrap();
+        wire.home_tunnels[0].routed_prefixes = vec![wire.rules[0].cidrs[0].clone()];
+        for expected in [None, Some(&saved)] {
+            let error = local_policy_replacement(wire.clone(), expected).unwrap_err();
+            let status = crate::Status::from(error);
+            assert_eq!(status.code(), crate::Code::InvalidArgument);
+            assert_eq!(status.details(), crate::RANGE_USED_TWICE_DETAILS);
+        }
+        wire.home_tunnels[0].routed_prefixes = vec!["0.0.0.0/0".into()];
+        let error = local_policy_replacement(wire, Some(&saved)).unwrap_err();
+        assert!(crate::Status::from(error).details().is_empty());
     }
 
     #[test]

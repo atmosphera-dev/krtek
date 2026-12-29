@@ -248,14 +248,16 @@ describe('Hooks', () => {
       await switching;
     });
     // There is nothing to lose on this page.
-    expect(rules.current.errorText).toBe('Could not save the rules. Try again.');
+    expect(rules.current.errorText).toBe('Krtek’s service does not answer. This may not be saved.');
     expect(isKept()).toBe(false);
 
     app.privateNetworks.readPolicy.mockResolvedValue({ reconnected: false });
     const editor = render(() => useRuleEditor(rule));
     act(() => editor.current.update((draft) => ({ ...draft, name: 'Mine' })));
     await act(() => editor.current.save());
-    expect(editor.current.errorText).toBe('Could not save the rules. Try again.');
+    expect(editor.current.errorText).toBe(
+      'Krtek’s service does not answer. This may not be saved.',
+    );
     act(() => editor.current.update((draft) => ({ ...draft, name: 'Mine too' })));
     expect(isKept()).toBe(true);
     act(() => root.render(null));

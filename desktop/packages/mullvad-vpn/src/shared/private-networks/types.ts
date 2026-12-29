@@ -202,10 +202,19 @@ export interface SentOver {
   connection?: number;
 }
 
-export type PolicyChangeError = 'conflict' | 'invalid' | 'unsupported' | 'failed';
+/** Why the daemon could not save anything. The settings from before still apply. */
+export type SaveProblem = 'disk-full' | 'disk-not-writable' | 'range-used-twice';
+
+/** With `failed`, nobody knows whether the change was saved. */
+export type PolicyChangeError = 'conflict' | 'invalid' | 'unsupported' | 'failed' | SaveProblem;
 export type PolicyChangeResult = Result<void, PolicyChangeError> & SentOver;
 
-export type DeleteTunnelError = 'conflict' | 'in-use-by-split-dns' | 'unsupported' | 'failed';
+export type DeleteTunnelError =
+  | 'conflict'
+  | 'in-use-by-split-dns'
+  | 'unsupported'
+  | 'failed'
+  | SaveProblem;
 export type DeleteTunnelResult = Result<void, DeleteTunnelError> & SentOver;
 
 /** The settings as the daemon has them now, read to go on with a change that was not saved. */
@@ -273,6 +282,7 @@ export type ImportError =
   /** `name` is a fixed name of the daemon, never something from the configuration. */
   | { type: 'invalid-setting'; name: string }
   | 'file-unreadable'
+  | SaveProblem
   | 'preview-expired'
   | 'policy-changed'
   | 'unsupported'

@@ -11,8 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use super::storage::with_settings_room;
-use krtek_private_paths::{CredentialRef, Credentials, KeyError, Unavailable, Vault};
+use super::{is_full, storage::with_settings_room};
+use krtek_private_paths::{CredentialRef, Credentials, KeyError, StoreError, Unavailable, Vault};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -114,13 +114,16 @@ impl FileVault {
 }
 
 impl Vault for FileVault {
-    fn stage(
-        &self,
-        reference: CredentialRef,
-        credentials: &Credentials,
-    ) -> Result<(), Unavailable> {
-        with_settings_room(&self.settings_dir, || self.write(reference, credentials))
-            .map_err(|error| unavailable("store", &error))
+    fn stage(&self, reference: CredentialRef, credentials: &Credentials) -> Result<(), StoreError> {
+        with_settings_room(&self.settings_dir, || self.write(reference, credentials)).map_err(
+            |error| {
+                unavailable("store", &error);
+                match is_full(&error) {
+                    true => StoreError::Full,
+                    false => StoreError::NotWritable,
+                }
+            },
+        )
     }
 
     fn read(&self, reference: CredentialRef) -> Result<Credentials, KeyError> {
@@ -366,7 +369,10 @@ mod tests {
         let elsewhere = dir.0.join("elsewhere");
         fs::create_dir(&elsewhere).unwrap();
         std::os::unix::fs::symlink(&elsewhere, vault.profile(Uuid::from_u128(2))).unwrap();
-        assert_eq!(vault.stage(reference(2, 1), &stored), Err(Unavailable));
+        assert_eq!(
+            vault.stage(reference(2, 1), &stored),
+            Err(StoreError::NotWritable)
+        );
         assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
     }
 

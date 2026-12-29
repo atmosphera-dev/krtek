@@ -2,7 +2,9 @@
 
 use super::{Error, MadeChanges, SettingsPersister};
 use krtek_private_paths::import_candidate;
-pub use krtek_private_paths::{CredentialRef, Credentials, KeyError, Unavailable, Vault};
+pub use krtek_private_paths::{
+    CredentialRef, Credentials, KeyError, StoreError, Unavailable, Vault,
+};
 #[cfg(any(target_os = "android", target_os = "linux", test))]
 use krtek_private_paths::{DeletionRefusal, deletable_profile};
 pub use mullvad_types::settings::local_network_access::home_tunnel::PolicyError;
@@ -531,10 +533,10 @@ mod tests {
             &self,
             reference: CredentialRef,
             credentials: &Credentials,
-        ) -> Result<(), Unavailable> {
+        ) -> Result<(), StoreError> {
             self.0.lock().unwrap().insert(
                 reference,
-                Some(Credentials::decode(credentials.as_bytes())?),
+                Some(Credentials::decode(credentials.as_bytes()).unwrap()),
             );
             Ok(())
         }
@@ -1182,8 +1184,8 @@ mod tests {
     async fn a_deletion_or_import_that_cannot_start_looks_for_room_later() {
         struct Full;
         impl Vault for Full {
-            fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), Unavailable> {
-                Err(Unavailable)
+            fn stage(&self, _: CredentialRef, _: &Credentials) -> Result<(), StoreError> {
+                Err(StoreError::Full)
             }
             fn read(&self, _: CredentialRef) -> Result<Credentials, KeyError> {
                 Err(KeyError::Unreadable)
@@ -1234,7 +1236,7 @@ mod tests {
         /// Looks at the files at the moment when keys are deleted.
         struct Watching(FakeVault, std::path::PathBuf, Mutex<Vec<(bool, bool)>>);
         impl Vault for Watching {
-            fn stage(&self, key: CredentialRef, keys: &Credentials) -> Result<(), Unavailable> {
+            fn stage(&self, key: CredentialRef, keys: &Credentials) -> Result<(), StoreError> {
                 self.0.stage(key, keys)
             }
             fn read(&self, key: CredentialRef) -> Result<Credentials, KeyError> {

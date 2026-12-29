@@ -629,6 +629,25 @@ describe('Errors', () => {
     expect(convertToToolError(error(status.UNAVAILABLE))).toBe('failed');
   });
 
+  it('should read why nothing was saved', () => {
+    const refused = (details: string, code = status.INTERNAL) => {
+      const metadata = new grpc.Metadata();
+      metadata.set('grpc-status-details-bin', Buffer.from(details));
+      return Object.assign(new Error(), { code, metadata });
+    };
+    for (const [details, problem] of [
+      ['not_saved_disk_full', 'disk-full'],
+      ['not_saved_disk_not_writable', 'disk-not-writable'],
+      ['range_used_twice', 'range-used-twice'],
+    ]) {
+      expect(convertToPolicyChangeError(refused(details))).toBe(problem);
+      expect(convertToDeleteTunnelError(refused(details))).toBe(problem);
+      expect(convertToImportError(refused(details))).toBe(problem);
+    }
+    // One that only a newer daemon knows.
+    expect(convertToPolicyChangeError(refused('else', status.ABORTED))).toBe('conflict');
+  });
+
   it('should treat a call that the daemon does not know as unsupported', () => {
     const unknown = error(status.UNIMPLEMENTED);
     expect(convertToPolicyChangeError(unknown)).toBe('unsupported');

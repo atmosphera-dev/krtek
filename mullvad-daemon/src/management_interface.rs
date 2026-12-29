@@ -435,7 +435,10 @@ impl ManagementService for ManagementServiceImpl {
                 .map_err(|error| match error {
                     DeleteError::Conflict => Status::aborted(error.to_string()),
                     DeleteError::SplitDnsInUse => Status::failed_precondition(error.to_string()),
-                    DeleteError::Persistence(_) => Status::internal(error.to_string()),
+                    DeleteError::Persistence(ref cause) => {
+                        let details = cause.not_saved_because().unwrap_or_default();
+                        Status::with_details(Code::Internal, error.to_string(), details.into())
+                    }
                     DeleteError::Vault(_) => Status::unavailable(error.to_string()),
                 })?;
             Ok(Response::new(()))
@@ -1943,9 +1946,7 @@ fn map_version_check_error(error: crate::version::Error) -> Status {
 }
 
 fn map_protobuf_type_err(err: types::FromProtobufTypeError) -> Status {
-    match err {
-        types::FromProtobufTypeError::InvalidArgument(err) => Status::invalid_argument(err),
-    }
+    err.into()
 }
 
 #[cfg(test)]

@@ -819,6 +819,9 @@ so a valid replacement can repair it without changing unrelated settings.
 The exclusion preference participates in that token: a legacy expected policy
 with an absent field means ON and conflicts with current OFF. Omitting the whole
 expected token retains the existing unconditional update semantics.
+A save that fails names its reason as one word in the details of the gRPC status:
+`not_saved_disk_full`, `not_saved_disk_not_writable` or `range_used_twice`. The codes
+are the same as without it.
 Unrepresentable reads remain unavailable. Upstream disk loading, defaults and
 malformed-file recovery are unchanged.
 

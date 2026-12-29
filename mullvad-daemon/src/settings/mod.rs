@@ -1,4 +1,4 @@
-use krtek_private_paths::replace_policy;
+use krtek_private_paths::{StoreError, replace_policy};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, PolicyError, status::SettingsSource,
 };
@@ -65,9 +65,10 @@ pub enum Error {
 impl From<Error> for mullvad_management_interface::Status {
     fn from(error: Error) -> mullvad_management_interface::Status {
         use mullvad_management_interface::{Code, Status};
+        let details = error.not_saved_because().unwrap_or_default();
         match error {
             Error::DeleteError(..) | Error::WriteError(..) | Error::ReadError(..) => {
-                Status::new(Code::FailedPrecondition, error.to_string())
+                Status::with_details(Code::FailedPrecondition, error.to_string(), details.into())
             }
             Error::UpdateFailed(err)
                 if err
@@ -88,14 +89,52 @@ impl From<Error> for mullvad_management_interface::Status {
                 } else {
                     Code::InvalidArgument
                 };
-                Status::new(code, error.to_string())
+                Status::with_details(code, error.to_string(), details.into())
             }
             Error::SerializeError(..)
             | Error::ParseError(..)
             | Error::UpdateFailed(..)
-            | Error::ParseIp(..) => Status::new(Code::Internal, error.to_string()),
+            | Error::ParseIp(..) => {
+                Status::with_details(Code::Internal, error.to_string(), details.into())
+            }
         }
     }
+}
+
+impl Error {
+    /// The reason as the word that the apps know, if there is one for it.
+    pub(crate) fn not_saved_because(&self) -> Option<&'static [u8]> {
+        use mullvad_management_interface::{
+            NOT_SAVED_DISK_FULL_DETAILS as FULL,
+            NOT_SAVED_DISK_NOT_WRITABLE_DETAILS as NOT_WRITABLE, RANGE_USED_TWICE_DETAILS as TWICE,
+        };
+        match self {
+            Self::WriteError(_, error) | Self::DeleteError(_, error) if is_full(error) => {
+                Some(FULL)
+            }
+            Self::WriteError(..) | Self::DeleteError(..) => Some(NOT_WRITABLE),
+            Self::UpdateFailed(error) => match error.downcast_ref::<StoreError>() {
+                Some(StoreError::Full) => Some(FULL),
+                Some(StoreError::NotWritable) => Some(NOT_WRITABLE),
+                None => matches!(
+                    error.downcast_ref::<PolicyError>(),
+                    Some(PolicyError::HomeTunnel(
+                        home_tunnel::PolicyError::LocalCollision
+                    ))
+                )
+                .then_some(TWICE),
+            },
+            _ => None,
+        }
+    }
+}
+
+/// Whether it helps to free some space.
+fn is_full(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    )
 }
 
 fn handle_api_access_method_error(
@@ -869,6 +908,36 @@ impl SettingsSummary<'_> {
 mod test {
     use super::*;
     use mullvad_types::{custom_list::CustomList, settings::SettingsVersion};
+
+    #[test]
+    fn a_failed_save_gives_its_reason_as_one_word() {
+        use io::ErrorKind::*;
+        use mullvad_management_interface::{
+            Code, NOT_SAVED_DISK_FULL_DETAILS as FULL,
+            NOT_SAVED_DISK_NOT_WRITABLE_DETAILS as LOCKED, RANGE_USED_TWICE_DETAILS as TWICE,
+            Status,
+        };
+        let write = |kind: io::ErrorKind| Error::WriteError("/secret/path".into(), kind.into());
+        let refused = |error| Error::UpdateFailed(Box::new(error));
+        let twice = PolicyError::from(home_tunnel::PolicyError::LocalCollision);
+        let invalid = PolicyError::from(home_tunnel::PolicyError::InvalidRoute);
+        for (error, code, details) in [
+            (write(StorageFull), Code::FailedPrecondition, FULL),
+            (write(QuotaExceeded), Code::FailedPrecondition, FULL),
+            (write(ReadOnlyFilesystem), Code::FailedPrecondition, LOCKED),
+            (write(PermissionDenied), Code::FailedPrecondition, LOCKED),
+            (refused(twice), Code::InvalidArgument, TWICE),
+            (refused(invalid), Code::InvalidArgument, b""),
+            (refused(PolicyError::Conflict), Code::Aborted, b""),
+        ] {
+            let status = Status::from(error);
+            assert_eq!((status.code(), status.details()), (code, details));
+        }
+        for (error, details) in [(StoreError::Full, FULL), (StoreError::NotWritable, LOCKED)] {
+            let status = Status::from(Error::UpdateFailed(Box::new(error)));
+            assert_eq!((status.code(), status.details()), (Code::Internal, details));
+        }
+    }
 
     #[test]
     #[should_panic]

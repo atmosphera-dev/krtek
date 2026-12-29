@@ -11,13 +11,16 @@ import {
   blockedRangesText,
   conditionsRow,
   currentNetworkText,
+  deleteTunnelErrorText,
   domainHelp,
   enableRulesText,
   forwardingText,
   futureConditionsText,
+  importSaveErrorText,
   liveConditionsText,
   localGuardText,
   pausedText,
+  problemText,
   ruleLabel,
   ruleStateText,
   splitDnsRowText,
@@ -191,6 +194,26 @@ describe('WireGuard texts', () => {
 });
 
 // The same cases as Android's LocalForwardingStatusTest.
+describe('Texts about what was not saved', () => {
+  it('should give the reason where the user tried it', () => {
+    const full = 'Not saved: the disk is full. The settings from before still apply.';
+    expect(problemText('disk-full')).toBe(full);
+    expect(importSaveErrorText('disk-full')).toBe(full);
+    expect(deleteTunnelErrorText('disk-full')).toBe('Not deleted: the disk is full.');
+    expect(importSaveErrorText('range-used-twice')).toBe(problemText('range-is-local'));
+    const away = 'Krtek’s service does not answer. This may not be saved.';
+    expect(importSaveErrorText('unavailable')).toBe(away);
+    expect(problemText('service-away')).toBe(away);
+  });
+
+  it('should never ask for another try that can not help', () => {
+    const problems = ['disk-full', 'disk-not-writable', 'range-used-twice'] as const;
+    for (const problem of [...problems, 'service-away', 'save-failed'] as const) {
+      expect(problemText(problem)).not.toMatch(/again/i);
+    }
+  });
+});
+
 describe('Local network texts', () => {
   const rule = localRule();
   const status = (forwarding: LocalForwarding): LocalNetworkStatus => ({

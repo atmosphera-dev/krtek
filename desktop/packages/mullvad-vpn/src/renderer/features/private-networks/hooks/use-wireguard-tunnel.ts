@@ -35,7 +35,7 @@ export function useWireGuardTunnel() {
   const { saving, problem, save, clearProblem } = usePolicyChange();
   const [deleting, setDeleting] = useState(false);
   useKeepPage(deleting);
-  const [deleteError, setDeleteError] = useState<DeleteTunnelError>();
+  const [deleteError, setDeleteError] = useState<DeleteTunnelError | 'service-away'>();
   const now = useNow(status?.state.type === 'connected');
 
   const tunnel = policy && tunnelOf(policy);
@@ -76,8 +76,10 @@ export function useWireGuardTunnel() {
           ({ snapshot }) => privateNetworks.deleteTunnel(snapshot),
           (change) => privateNetworks.readPolicy(change),
         );
-        if (outcome.type !== 'success') {
-          setDeleteError(outcome.type === 'problem' ? outcome.problem : outcome.error);
+        if (outcome.type === 'problem') {
+          setDeleteError(outcome.problem);
+        } else if (outcome.type === 'error') {
+          setDeleteError(outcome.away ? 'service-away' : outcome.error);
         }
         return outcome.type === 'success';
       } catch {

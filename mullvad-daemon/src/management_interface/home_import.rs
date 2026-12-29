@@ -55,13 +55,18 @@ impl From<ConfirmError> for Status {
     fn from(error: ConfirmError) -> Self {
         match error {
             ConfirmError::Import(error) => error.into(),
-            ConfirmError::Save(error) => match Self::from(error).code() {
-                Code::Aborted => Self::aborted("Local or Home policy changed; preview again"),
-                Code::InvalidArgument => {
-                    Self::invalid_argument("Home policy is invalid or collides with Local policy")
-                }
-                _ => Self::internal("Unable to save Home tunnel"),
-            },
+            ConfirmError::Save(error) => {
+                let details = error.not_saved_because().unwrap_or_default();
+                let (code, message) = match Self::from(error).code() {
+                    Code::Aborted => (Code::Aborted, "Local or Home policy changed; preview again"),
+                    Code::InvalidArgument => (
+                        Code::InvalidArgument,
+                        "Home policy is invalid or collides with Local policy",
+                    ),
+                    _ => (Code::Internal, "Unable to save Home tunnel"),
+                };
+                Self::with_details(code, message, details.into())
+            }
         }
     }
 }

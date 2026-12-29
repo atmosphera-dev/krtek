@@ -1975,6 +1975,10 @@ msgid "Krtek delivers addresses in enabled rules when their conditions are met a
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Local delivery is off."
 msgstr ""
 
@@ -2052,6 +2056,18 @@ msgstr ""
 
 msgctxt "local-network-rules-feature"
 msgid "Not connected to Wi-Fi"
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -4288,6 +4304,10 @@ msgid "Keys are hidden."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Matching conditions"
 msgstr ""
 
@@ -4309,6 +4329,14 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "None"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
 msgstr ""
 
 #. Available placeholders:
@@ -4459,6 +4487,10 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
