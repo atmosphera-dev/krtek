@@ -73,6 +73,9 @@ Routes are in `core/navigation-rules.h`. A page opens with `session.navigation.p
 slides it in, gives the focus to its title and brings the user back to where they had scrolled. Until a page
 exists, its route shows `PlaceholderPage.qml`.
 
+What a page reads to screen readers while it is open, it puts into `announcement`. Buttons at the bottom of a
+page are in a column that is at least `bodyHeight` high, or in the `footer` if the rest scrolls.
+
 Tests: the function in `tests/core/`, and the page in `tests/window/` with `AppForTests`. That opens the
 real window on a scene of the fake service and finds controls by their accessible names:
 
@@ -82,7 +85,7 @@ app.click(u"WireGuard"_s, QAccessible::CheckBox);
 QTRY_COMPARE(app.description(u"WireGuard"_s), u"Connected"_s);
 ```
 
-Pictures: a line in `tests/pictures/main.cpp`. This takes all of them, in both sizes, or those that start with
+Pictures: a line in `tests/pictures/main.cpp`, or with more steps as in `account-pictures.cpp`. This takes all of them, in both sizes, or those that start with
 a name:
 
 ```sh

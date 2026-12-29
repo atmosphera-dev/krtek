@@ -103,6 +103,17 @@ private slots:
         QVERIFY(!app.has(u"Invalid account number"_s));
     }
 
+    // Also when a button was used, because the number is what has to change.
+    void goesToTheNumberAfterAFailure() {
+        AppForTests app(u"logged-out"_s);
+        openLogin(app);
+        app.service.failNext(u"LoginAccount"_s, u"UNAVAILABLE"_s);
+        click(app, savedButton);
+        app.waitFor(u"Unable to reach API"_s);
+        QCOMPARE(app.focusName(), u"Account number"_s);
+        QCOMPARE(typed(app), shownNumber);
+    }
+
     void logsInWithTheSavedAccount() {
         AppForTests app(u"logged-out"_s);
         openLogin(app);

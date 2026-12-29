@@ -73,14 +73,21 @@ private slots:
     void aLoginThatWasGivenUpDoesNotCount() {
         AppForTests app(u"logged-out"_s);
         auto &account = app.session.account;
-        app.service.holdNext(u"LoginAccount"_s);
+        app.service.holdNext(u"LoginAccount"_s, 2);
         account.logIn(u"9999999999999999"_s);
         waitForCall(app.service, u"LoginAccount"_s);
         account.cancelLogin();
         QVERIFY(account.number().isEmpty());
-        app.service.release(u"LoginAccount"_s);
-        waitFor(app.session.client.getAccountHistory());
         QCOMPARE(account.login(), account::LoginState());
+
+        // The answer to the first one comes while the second one is on its way.
+        bool hasFailed = false;
+        connect(&account, &app::Account::changed, this,
+                [&] { hasFailed = hasFailed || account.login().phase == LoginPhase::Failed; });
+        account.logIn(number);
+        app.release(u"LoginAccount"_s);
+        QTRY_VERIFY(account.isLoggedIn());
+        QVERIFY(!hasFailed);
     }
 
     void listsTheDevicesWhenThereAreTooMany() {
@@ -250,6 +257,7 @@ private slots:
         app.showScene(u"removed-device"_s);
         QTRY_COMPARE(app.route(), Route::Settings);
         // The account is not there any more to go back to.
+        QCOMPARE(app.session.navigation.length(), 2);
         app.session.navigation.pop();
         QTRY_COMPARE(app.route(), Route::Main);
     }
