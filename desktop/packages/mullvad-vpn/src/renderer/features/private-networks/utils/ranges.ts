@@ -77,9 +77,11 @@ export function rangesProblem(
 /** Whether the daemon keeps the tunnel off, although it is on, until something is put right. */
 export function isTunnelDamaged(tunnel: WireGuardTunnel, policy: LocalNetworkAccess): boolean {
   const { enabled, wifiNames, cidrs } = tunnel.conditions;
-  const problem = rangesProblem(tunnel.routedPrefixes, policy);
+  // The daemon doesn't mind a range that is there twice, but what is behind it counts.
+  const ranges = [...new Set(tunnel.routedPrefixes)];
   return (
-    (problem !== undefined && problem !== 'range-duplicate') ||
+    rangesProblem(ranges, policy) !== undefined ||
+    cidrs.some((cidr) => canonicalRange(cidr) !== cidr) ||
     (enabled && wifiNames.length + cidrs.length === 0) ||
     new Set(wifiNames).size !== wifiNames.length ||
     new Set(cidrs).size !== cidrs.length

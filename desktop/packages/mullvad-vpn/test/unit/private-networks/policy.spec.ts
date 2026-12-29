@@ -5,6 +5,8 @@ import {
   canSwitchTunnel,
   policyCondition,
   policyProblem,
+  ruleKey,
+  ruleWithKey,
   sameRule,
   splitDnsNeedsAttention,
   storedRuleProblem,
@@ -89,6 +91,35 @@ describe('Local network settings', () => {
     expect(policyProblem(broken, saved)).toBe('invalid-split-dns');
   });
 
+  it('should take no saved rule as an excuse for a copy of it', () => {
+    const saved = localNetworkAccess({ rules: [rule] });
+    const copied = { ...saved, rules: [rule, rule] };
+    expect(policyProblem(copied, saved)).toBe('duplicate-rule');
+    expect(policyProblem(copied, copied)).toBeUndefined();
+    expect(policyProblem({ ...saved, rules: [rule, rule, rule] }, copied)).toBe('duplicate-rule');
+  });
+
+  it('should edit the rule that was clicked when two have the same ID', () => {
+    const twin = { ...rule, name: 'Twin' };
+    const saved = localNetworkAccess({ rules: [rule, twin, other] });
+    const keys = saved.rules.map((_, index) => ruleKey(saved.rules, index));
+    expect(keys).toEqual([rule.id, `${rule.id}.1`, other.id]);
+    expect(keys.map((key) => ruleWithKey(saved.rules, key))).toEqual(saved.rules);
+    expect(ruleWithKey(saved.rules, `${rule.id}.2`)).toBeUndefined();
+
+    const first = withRule(saved, rule, { ...rule, name: 'First' })!;
+    expect(first.rules).toEqual([{ ...rule, name: 'First' }, twin, other]);
+    expect(policyProblem(first, saved)).toBeUndefined();
+    // With an ID of its own the second is no longer damaged.
+    const second = withRule(saved, twin, { ...twin, name: 'Second' })!;
+    expect(second.rules).toEqual([
+      rule,
+      { ...twin, id: expect.any(String), name: 'Second' },
+      other,
+    ]);
+    expect(policyProblem(second)).toBeUndefined();
+  });
+
   it('should know a tunnel that a damaged setting keeps off', () => {
     const damaged = (change: object, rules = [rule]) =>
       isTunnelDamaged(wireGuardTunnel(change), localNetworkAccess({ rules }));
@@ -99,6 +130,17 @@ describe('Local network settings', () => {
     const conditions = { mode: 'pause-on-match', wifiNames: [], cidrs: [] };
     expect(damaged({ conditions: { ...conditions, enabled: true } })).toBe(true);
     expect(damaged({ conditions: { ...conditions, enabled: false } })).toBe(false);
+    // As the daemon checks them.
+    const range = '10.3.0.0/16';
+    expect(damaged({ routedPrefixes: [range, range] })).toBe(false);
+    expect(damaged({ routedPrefixes: [range, range, '0.0.0.0/0'] })).toBe(true);
+    for (const [cidr, isDamaged] of [
+      ['10.4.200.0/24', false],
+      ['10.4.200.42/24', true],
+    ] as const) {
+      const change = { conditions: { ...conditions, enabled: true, cidrs: [cidr] } };
+      expect(damaged(change), cidr).toBe(isDamaged);
+    }
   });
 
   it('should ask for attention when split DNS is not what was set up', () => {

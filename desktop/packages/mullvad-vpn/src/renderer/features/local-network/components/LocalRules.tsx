@@ -130,14 +130,8 @@ export function LocalRules() {
       </Section>
       {rules.rules.length > 0 ? (
         <StyledRules>
-          {rules.rules.map((item, index) => (
-            // A damaged file can have an ID twice.
-            <RuleItem
-              key={`${item.rule.id}-${index}`}
-              {...item}
-              canChange={canChange}
-              onDelete={deletion.ask}
-            />
+          {rules.rules.map((item) => (
+            <RuleItem key={item.ruleKey} {...item} canChange={canChange} onDelete={deletion.ask} />
           ))}
         </StyledRules>
       ) : (
@@ -264,6 +258,7 @@ type RuleItemProps = LocalRules['rules'][number] & {
 
 function RuleItem({
   rule,
+  ruleKey,
   name,
   rangesText,
   networkText,
@@ -274,8 +269,8 @@ function RuleItem({
   const history = useHistory();
   const nameId = React.useId();
   const editRule = React.useCallback(
-    () => history.push(generateRoutePath(RoutePath.localNetworkRule, { id: rule.id })),
-    [history, rule.id],
+    () => history.push(generateRoutePath(RoutePath.localNetworkRule, { id: ruleKey })),
+    [history, ruleKey],
   );
   const deleteRule = React.useCallback(() => onDelete(rule), [onDelete, rule]);
 

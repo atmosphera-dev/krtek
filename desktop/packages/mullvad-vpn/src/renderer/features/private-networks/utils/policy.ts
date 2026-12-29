@@ -41,13 +41,18 @@ export function policyProblem(
   if (tunnels.length > Math.max(maxTunnels, saved?.tunnels.length ?? 0)) {
     return 'too-many-tunnels';
   }
-  const isOld = (rule: LocalRule) =>
-    saved?.rules.some((old) => sameValue(old, rule) || sameValue({ ...old, enabled: false }, rule));
-  const problem = rules
-    .map((rule, index) => (isOld(rule) ? undefined : storedRuleProblem(rules, index)))
-    .find((problem) => problem !== undefined);
-  if (problem) {
-    return problem;
+  const damaged = (saved?.rules ?? []).filter((_, index) => storedRuleProblem(saved!.rules, index));
+  for (const [index, rule] of rules.entries()) {
+    const problem = storedRuleProblem(rules, index);
+    const old = damaged.findIndex(
+      (old) => sameValue(old, rule) || sameValue({ ...old, enabled: false }, rule),
+    );
+    if (problem && old < 0) {
+      return problem;
+    } else if (problem) {
+      // Each excuses only one.
+      damaged.splice(old, 1);
+    }
   }
   const keepsSplitDns =
     saved !== undefined &&
@@ -70,6 +75,17 @@ export function storedRuleProblem(rules: LocalRule[], index: number): PolicyProb
     return 'duplicate-rule';
   }
   return ruleProblem(rule);
+}
+
+/** Tells rules apart that have the same ID, which only a damaged file can have. */
+export function ruleKey(rules: LocalRule[], index: number): string {
+  const { id } = rules[index];
+  const before = rules.slice(0, index).filter((rule) => rule.id === id).length;
+  return before === 0 ? id : `${id}.${before}`;
+}
+
+export function ruleWithKey(rules: LocalRule[], key: string): LocalRule | undefined {
+  return rules.find((_, index) => ruleKey(rules, index) === key);
 }
 
 export function ruleProblem(rule: LocalRule): PolicyProblem | undefined {
@@ -163,24 +179,25 @@ export function withTunnel(
 
 /**
  * Adds or replaces a rule. Undefined means that the stored rule is no longer the one the user was
- * shown (`original`), or that a new rule's ID is taken.
+ * shown (`original`), or that a new rule's ID is taken. One that has the ID of another gets its own.
  */
 export function withRule(
   policy: LocalNetworkAccess,
   original: LocalRule | undefined,
   rule: LocalRule,
 ): LocalNetworkAccess | undefined {
-  const stored = policy.rules.find((stored) => stored.id === rule.id);
-  if (!sameValue(stored, original)) {
+  const { rules } = policy;
+  if (original === undefined) {
+    const isTaken = rules.some((stored) => stored.id === rule.id);
+    return isTaken ? undefined : { ...policy, rules: [...rules, rule] };
+  }
+  const index = rules.map((stored) => sameValue(stored, original)).lastIndexOf(true);
+  if (index < 0 || original.id !== rule.id) {
     return undefined;
   }
-  return {
-    ...policy,
-    rules:
-      original === undefined
-        ? [...policy.rules, rule]
-        : policy.rules.map((stored) => (stored.id === rule.id ? rule : stored)),
-  };
+  const isDuplicate = storedRuleProblem(rules, index) === 'duplicate-rule';
+  const edited = isDuplicate ? { ...rule, id: crypto.randomUUID() } : rule;
+  return { ...policy, rules: rules.map((stored, i) => (i === index ? edited : stored)) };
 }
 
 /** The daemon stores a range or a Wi-Fi name that a rule has twice only once. */

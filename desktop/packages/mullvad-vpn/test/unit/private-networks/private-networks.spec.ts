@@ -413,6 +413,16 @@ describe('Import contents', () => {
       type: 'error',
       error: 'no-qr-code',
     });
+
+    // Nobody has looked for a code in this one.
+    const large = Buffer.alloc(16 * 1024 * 1024 + 1);
+    large.set(png.subarray(0, 4));
+    readQrCode.mockClear();
+    expect(await readImportFile(await write(large), readQrCode)).toEqual({
+      type: 'error',
+      error: 'input-too-large',
+    });
+    expect(readQrCode).not.toHaveBeenCalled();
   });
 });
 

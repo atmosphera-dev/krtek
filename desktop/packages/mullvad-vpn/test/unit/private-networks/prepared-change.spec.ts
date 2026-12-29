@@ -286,6 +286,11 @@ describe('Split DNS editor', () => {
   it('should repair settings together with the rule that they need', () => {
     const lost = localNetworkAccess({ splitDns });
     const state = openSplitDnsEditor(lost, { stagedRule: rule });
+    // The new rule counts, too, if there are more of them now.
+    const id = (index: number) => `00000000-0000-0000-0001-${`${index}`.padStart(12, '0')}`;
+    const full = Array.from({ length: 64 }, (_, index) => localRule({ id: id(index) }));
+    expect(prepareSplitDns({ ...lost, rules: full }, state).type).toBe('problem');
+    expect(prepareSplitDns({ ...lost, rules: full.slice(1) }, state).type).toBe('change');
     expect(isSplitDnsEditorDirty(state)).toBe(true);
     expect(prepareSplitDns(lost, state)).toMatchObject({
       type: 'change',

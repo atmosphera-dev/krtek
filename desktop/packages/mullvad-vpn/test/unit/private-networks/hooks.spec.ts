@@ -480,6 +480,7 @@ describe('Hooks', () => {
     expect(result.current.rules).toEqual([
       {
         rule,
+        ruleKey: rule.id,
         name: 'Home',
         rangesText: '192.168.1.0/24',
         networkText: 'Wi-Fi: Burrow',

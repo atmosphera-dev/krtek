@@ -222,17 +222,21 @@ function splitDnsInput(
   };
 }
 
-/** The settings with only split DNS replaced, or undefined if something has to be corrected. */
+/**
+ * The settings with only split DNS replaced, or undefined if something has to be corrected. `policy`
+ * can have a rule that is not in `saved` yet.
+ */
 export function withSplitDns(
   policy: LocalNetworkAccess,
   draft: SplitDnsDraft,
+  saved = policy,
 ): LocalNetworkAccess | undefined {
   if (splitDnsProblem(draft, policy.rules, tunnelOf(policy)) !== undefined) {
     return undefined;
   }
   const tunnel = usesTunnel(draft.path) || draft.strayTunnel ? { id: draft.tunnelId } : undefined;
   const changed = { ...policy, splitDns: splitDnsInput(draft, policy.rules, tunnel) };
-  return policyProblem(changed, policy) === undefined ? changed : undefined;
+  return policyProblem(changed, saved) === undefined ? changed : undefined;
 }
 
 /** Split DNS to save together with an import. The daemon fills in the new tunnel's ID. */

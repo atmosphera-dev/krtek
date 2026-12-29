@@ -242,7 +242,7 @@ export function prepareSplitDns(
     candidate.rules,
     tunnelOf(candidate),
   );
-  const changed = withSplitDns(candidate, state.draft);
+  const changed = withSplitDns(candidate, state.draft, policy);
   if (!problem && sameValue(changed, policy)) {
     return { type: 'unchanged' };
   }
