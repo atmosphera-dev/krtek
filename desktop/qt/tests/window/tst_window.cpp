@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "main-window.h"
+#include "app-for-tests.h"
 
-#include <QTest>
+#include <QFile>
 
 using namespace Qt::StringLiterals;
 using namespace krtek;
@@ -10,6 +10,15 @@ class WindowTest : public QObject {
     Q_OBJECT
 
 private slots:
+    // They are started by hand too, on a computer where somebody uses Krtek.
+    void testsLeaveTheSettingsOfTheUserAlone() {
+        const QString before = preferencesFolder();
+        const AppForTests app;
+        QVERIFY(QFile::exists(preferencesFolder() + u"/gui_settings.json"_s));
+        QVERIFY(preferencesFolder() != before);
+        QVERIFY(!QFile::exists(before + u"/gui_settings.json"_s));
+    }
+
     void opensAsDesigned() {
         const Catalog catalog;
         Preferences preferences;
