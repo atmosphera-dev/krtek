@@ -302,6 +302,7 @@ function alone {
     expect "it connects again" within 20 is_connected
 
     start_while_running
+    off_with_lockdown_mode
 
     systemctl kill --signal=SIGSTOP krtek-daemon
     packets=$(packets_outside install_krtek)
@@ -355,6 +356,31 @@ function start_while_running {
         curl --fail --silent --output /dev/null --max-time 5 https://github.com
     expect "nor home" within 10 reaches_home
     expect "and it is still the same daemon" test "$(daemon_pid)" == "$pid"
+}
+
+function says_that_it_is_off {
+    ! krtek status 2> "$state/said" && grep 'systemctl enable --now krtek-daemon' "$state/said"
+}
+
+# Lockdown mode goes on blocking then, so there has to be a reason for the user.
+function off_with_lockdown_mode {
+    systemctl stop krtek-daemon
+    expect "the command line says that the service is off" says_that_it_is_off
+    expect_not "and nothing of Lockdown mode" grep 'Lockdown mode' "$state/said"
+    systemctl start krtek-daemon
+    within 30 is_running
+    krtek lockdown-mode set on > /dev/null
+    systemctl stop krtek-daemon
+    expect_not "Lockdown mode blocks the internet without the service" \
+        curl --fail --silent --output /dev/null --max-time 5 https://github.com
+    expect "the service is still said to be off" says_that_it_is_off
+    expect "and that this can be the reason" grep 'krtek lockdown-mode set off' "$state/said"
+    systemctl start krtek-daemon
+    within 30 is_running
+    krtek lockdown-mode set off > /dev/null
+    expect "what it says to do unblocks the internet" within 10 \
+        curl --fail --silent --output /dev/null --max-time 5 https://github.com
+    expect "it connects as before" within 30 is_connected
 }
 
 function blocked_the_startup {
