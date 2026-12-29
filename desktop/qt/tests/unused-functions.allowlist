@@ -7,10 +7,8 @@ service/daemon-client-account.cpp:submitVoucher              # for the account p
 service/daemon-client-networks.cpp:cancelImport              # for the pages of the private networks
 service/daemon-client-networks.cpp:confirmImport             # for the pages of the private networks
 service/daemon-client-networks.cpp:deleteTunnel              # for the pages of the private networks
-service/daemon-client-networks.cpp:inspectPingRoute          # for the pages of the private networks
 service/daemon-client-networks.cpp:previewImport             # for the pages of the private networks
 service/daemon-client-networks.cpp:previewManualImport       # for the pages of the private networks
-service/daemon-client-networks.cpp:runDnsCheck               # for the pages of the private networks
 service/daemon-client-settings.cpp:abortUpgrade              # only on macOS and Windows
 service/daemon-client-settings.cpp:addSplitTunnelApp         # only on macOS and Windows
 service/daemon-client-settings.cpp:checkVolumes              # only on macOS and Windows
@@ -50,7 +48,6 @@ service/service-state.h:accountHistory                       # for the account p
 service/service-state.h:lossWasPlanned                       # for the notifications of the desktop
 core/catalog-language.cpp:languages  # for the page with the languages
 core/catalog.h:language  # for the page with the languages
-core/catalog.h:locale  # for dates and numbers
 core/navigation-guard.cpp:discard  # for the editors
 core/navigation-guard.cpp:keepEditing  # for the editors
 core/navigation-guard.cpp:leaveSaved  # for the editors
@@ -73,7 +70,6 @@ core/private-networks/conditions.cpp:removeRange  # for the pages of private net
 core/private-networks/conditions.cpp:removeWifiName  # for the pages of private networks and tools
 core/private-networks/conditions.cpp:withTypedRange  # for the pages of private networks and tools
 core/private-networks/conditions.cpp:withTypedWifiName  # for the pages of private networks and tools
-core/private-networks/domain-name.cpp:normalizeDomainName  # for the pages of private networks and tools
 core/private-networks/editor-texts.cpp:policyConditionText  # for the pages of private networks and tools
 core/private-networks/import-texts.cpp:endpointText  # for the pages of private networks and tools
 core/private-networks/import-texts.cpp:ignoredSettings  # for the pages of private networks and tools
@@ -132,3 +128,17 @@ core/private-networks/tunnel-texts.cpp:liveConditionsText  # for the pages of pr
 core/private-networks/tunnel-texts.cpp:tunnelScopeText  # for the pages of private networks and tools
 core/private-networks/tunnel-texts.cpp:tunnelStatusText  # for the pages of private networks and tools
 core/private-networks/tunnel-texts.cpp:valuesText  # for the pages of private networks and tools
+core/tools/dns-check-session.cpp:dnsLatency  # for the pages of private networks and tools
+core/tools/dns-check-session.cpp:dnsRoutes  # for the pages of private networks and tools
+core/tools/ping-session.cpp:summarizeProbes  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:dnsFamilyText  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:dnsServerText  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:dnsStatusDetail  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:dnsStatusText  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:pingAverageText  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:pingCountsText  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:pingMessageText  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:pingProbeText  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:routeDetails  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:routeIcon  # for the pages of private networks and tools
+core/tools/tool-texts.cpp:routeTitle  # for the pages of private networks and tools
