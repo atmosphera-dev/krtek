@@ -125,6 +125,27 @@ describe('System notifications', () => {
     expect(result).toBe(false);
   });
 
+  it('should show an error once while the daemon goes on trying', () => {
+    const controller = createController();
+    const notify = (state: TunnelState) =>
+      controller.notifyTunnelState(state, false, false, true, true);
+    const error = (blockingError?: { type: FirewallPolicyErrorType.generic }): TunnelState => ({
+      state: 'error',
+      details: { cause: ErrorStateCause.setDnsError, blockingError },
+    });
+    const again: TunnelState[] = [
+      { state: 'connecting' },
+      { state: 'disconnecting', details: 'block' },
+      error(),
+    ];
+    expect(notify(error())).toBe(true);
+    expect(again.map(notify)).toEqual([false, false, false]);
+    // Now nothing is blocked any more.
+    expect(notify(error({ type: FirewallPolicyErrorType.generic }))).toBe(true);
+    expect(notify({ state: 'disconnected', lockedDown: false })).toBe(true);
+    expect(notify(error())).toBe(true);
+  });
+
   it('should only show one notification when two consecutive connected events arrive', () => {
     const controller = createController();
 
