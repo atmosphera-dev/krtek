@@ -405,7 +405,7 @@ test.describe('WireGuard', () => {
         'Tunnel keys are unavailable. Import the configuration again.',
         { type: 'keys-unavailable' },
       ],
-      ['WireGuard tunnel status is unavailable.', { type: 'inactive' }],
+      ['Connecting...', { type: 'inactive' }],
     ];
 
     for (const size of [defaultWindowSize, minWindowSize]) {
