@@ -11,10 +11,12 @@ use talpid_future::retry::ExponentialBackoff;
 use talpid_types::tunnel::{ErrorState, ErrorStateCause};
 use tokio::time::Instant;
 
-const FIRST_PAUSE: Duration = Duration::from_secs(5);
-/// Traffic goes out directly, so this can't wait.
-const FIRST_PAUSE_UNBLOCKED: Duration = Duration::from_secs(1);
-const LONGEST_PAUSE: Duration = Duration::from_secs(5 * 60);
+/// The first and the longest pause.
+type Range = (Duration, Duration);
+
+const BLOCKED: Range = (Duration::from_secs(5), Duration::from_secs(5 * 60));
+/// Traffic goes out directly, so this can't wait, however long it lasts.
+const UNBLOCKED: Range = (Duration::from_secs(1), Duration::from_secs(5));
 
 /// Holds the time of the next try. Nothing else has to be cancelled when that is taken back.
 #[derive(Default)]
@@ -24,15 +26,16 @@ pub struct KeepTrying {
 }
 
 struct Pauses {
-    first: Duration,
+    range: Range,
     following: ExponentialBackoff,
 }
 
 impl Pauses {
-    fn new(first: Duration) -> Self {
+    fn new(range: Range) -> Self {
+        let (first, longest) = range;
         Self {
-            first,
-            following: ExponentialBackoff::new(first, 2).max_delay(Some(LONGEST_PAUSE)),
+            range,
+            following: ExponentialBackoff::new(first, 2).max_delay(Some(longest)),
         }
     }
 }
@@ -45,17 +48,17 @@ impl KeepTrying {
             // Every try goes through these.
             TunnelState::Connecting { .. } | TunnelState::Disconnecting(_) => (),
             TunnelState::Error(error) => {
-                if let Some(first) = first_pause(error) {
-                    self.wait(first, now);
+                if let Some(range) = pauses_for(error) {
+                    self.wait(range, now);
                 }
             }
         }
     }
 
-    fn wait(&mut self, first: Duration, now: Instant) {
+    fn wait(&mut self, range: Range, now: Instant) {
         // Something else went wrong now, and that may be more urgent.
-        self.pauses.take_if(|pauses| pauses.first != first);
-        let pauses = self.pauses.get_or_insert_with(|| Pauses::new(first));
+        self.pauses.take_if(|pauses| pauses.range != range);
+        let pauses = self.pauses.get_or_insert_with(|| Pauses::new(range));
         self.next = pauses.following.next().map(|pause| now + pause);
     }
 
@@ -63,10 +66,10 @@ impl KeepTrying {
     /// comes later because of that.
     pub fn start_over(&mut self, now: Instant) {
         if let Some(pauses) = &mut self.pauses {
-            let first = pauses.first;
-            *pauses = Pauses::new(first);
+            let range = pauses.range;
+            *pauses = Pauses::new(range);
             if let Some(next) = self.next {
-                self.wait(first, now);
+                self.wait(range, now);
                 self.next = self.next.min(Some(next));
             }
         }
@@ -92,15 +95,15 @@ impl KeepTrying {
 }
 
 /// `None` for what only the user can change, and for what is tried again elsewhere.
-fn first_pause(error: &ErrorState) -> Option<Duration> {
+fn pauses_for(error: &ErrorState) -> Option<Range> {
     if !error.is_blocking() {
         // Whatever the cause is, the next try also tries to block.
-        return Some(FIRST_PAUSE_UNBLOCKED);
+        return Some(UNBLOCKED);
     }
     match error.cause() {
         ErrorStateCause::SetFirewallPolicyError(_)
         | ErrorStateCause::SetDnsError
-        | ErrorStateCause::StartTunnelError => Some(FIRST_PAUSE),
+        | ErrorStateCause::StartTunnelError => Some(BLOCKED),
         _ => None,
     }
 }
@@ -187,7 +190,7 @@ mod tests {
         );
         // Before the next try, and while one is under way.
         trying.start_over(now);
-        assert_eq!(trying.next, Some(now + FIRST_PAUSE));
+        assert_eq!(trying.next, Some(now + BLOCKED.0));
         assert_eq!(pauses(&mut trying, 2), [10, 20]);
         trying.observe(
             &TunnelState::Disconnecting(ActionAfterDisconnect::Block),
@@ -209,6 +212,21 @@ mod tests {
         assert_eq!(pauses(&mut trying, 2), [5, 10]);
     }
 
+    /// Every pause is time in which traffic goes out directly.
+    #[test]
+    fn while_nothing_is_blocked_no_pause_is_longer_than_five_seconds() {
+        let now = Instant::now();
+        let leaking = unblocked(ErrorStateCause::SetFirewallPolicyError(
+            FirewallPolicyError::Generic,
+        ));
+        let mut trying = KeepTrying::default();
+        let pauses: Vec<_> = (0..1000)
+            .map(|_| pause(&mut trying, &leaking, now).unwrap())
+            .collect();
+        assert_eq!(pauses[..5], [1, 2, 4, 5, 5]);
+        assert!(pauses[5..].iter().all(|pause| *pause == 5));
+    }
+
     /// Otherwise somebody who changes things all the time would never be connected.
     #[test]
     fn a_change_never_makes_the_next_try_later() {
@@ -217,7 +235,7 @@ mod tests {
         trying.observe(&blocked(ErrorStateCause::SetDnsError), now);
         for seconds in 1..5 {
             trying.start_over(now + Duration::from_secs(seconds));
-            assert_eq!(trying.next, Some(now + FIRST_PAUSE));
+            assert_eq!(trying.next, Some(now + BLOCKED.0));
         }
         let mut idle = KeepTrying::default();
         idle.start_over(now);
@@ -231,7 +249,7 @@ mod tests {
         let start = Instant::now();
         trying.observe(&failed, start);
         trying.is_due().await;
-        assert_eq!(start.elapsed(), FIRST_PAUSE);
+        assert_eq!(start.elapsed(), BLOCKED.0);
 
         trying.observe(&failed, Instant::now());
         trying.stop();

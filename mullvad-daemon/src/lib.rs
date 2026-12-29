@@ -1711,6 +1711,12 @@ impl Daemon {
             self.api_handle.availability.resume_background();
         }
 
+        // `keep_trying` tries again every few seconds then, for as long as it lasts.
+        #[cfg(target_os = "linux")]
+        logging::leave_out_repeats(
+            matches!(&tunnel_state, TunnelState::Error(error) if !error.is_blocking()),
+        );
+
         log::debug!("New tunnel state: {:?}", tunnel_state);
 
         match tunnel_state {
