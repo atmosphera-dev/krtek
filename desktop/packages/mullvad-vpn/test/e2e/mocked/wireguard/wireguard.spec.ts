@@ -257,7 +257,7 @@ test.describe('WireGuard', () => {
       await field('Configuration or Amnezia link').fill('[Interface]');
       await button('Review configuration').click();
       await expect(page.getByRole('alert')).toHaveText(
-        'Check your WireGuard configuration and try again.',
+        'This is not a WireGuard or AmneziaWG configuration.',
       );
       await expect(field('Configuration or Amnezia link')).toHaveValue('[Interface]');
       await field('Configuration or Amnezia link').fill(configuration);
@@ -303,13 +303,11 @@ test.describe('WireGuard', () => {
 
       await util.ipc.app.showOpenDialog.handle({ canceled: false, filePaths: ['/home/a.conf'] });
       await page.getByRole('button', { name: /^Choose .conf or .vpn file/ }).click();
-      await expect(page.getByRole('alert')).toHaveText(
-        'Couldn’t read the file. Choose a .conf or .vpn file.',
-      );
+      await expect(page.getByRole('alert')).toHaveText('This file can’t be opened.');
       // Choosing no file this time changes nothing.
       await util.ipc.app.showOpenDialog.handle({ canceled: true, filePaths: [] });
-      await button('Try again').click();
-      await expect(button('Try again')).toBeEnabled();
+      await button('Choose another file').click();
+      await expect(button('Choose another file')).toBeEnabled();
       await expect(page.getByRole('alert')).toBeVisible();
       await button('Cancel').click();
       await expect(heading('Add WireGuard tunnel')).toBeVisible();
@@ -400,12 +398,12 @@ test.describe('WireGuard', () => {
       ['Waiting for Mullvad', { type: 'waiting-for-mullvad' }],
       ['Waiting for network', { type: 'waiting-for-network' }],
       ['Paused on Burrow', { type: 'paused', reason: { type: 'wifi', wifiName: burrow } }],
-      ['Couldn’t connect to the WireGuard tunnel.', { type: 'failed' }],
+      ['Can’t start the tunnel. Krtek keeps trying.', { type: 'failed' }],
       [
-        'Tunnel keys are unavailable. Import the configuration again.',
+        'The keys of this tunnel are gone or damaged. Import the configuration again.',
         { type: 'keys-unavailable' },
       ],
-      ['WireGuard tunnel status is unavailable.', { type: 'inactive' }],
+      ['Connecting...', { type: 'inactive' }],
     ];
 
     for (const size of [defaultWindowSize, minWindowSize]) {
@@ -514,7 +512,7 @@ test.describe('WireGuard', () => {
       await util.ipc.privateNetworks.setPolicy.handle({ type: 'error', error: 'failed' });
       await page.getByTestId('tunnel-enabled').click();
       await expect(page.getByTestId('notice-text')).toHaveText(
-        'Could not save the rules. Try again.',
+        'Not saved. The settings from before still apply.',
       );
       await expect(page.getByTestId('tunnel-enabled')).toBeChecked();
       expect(await positions()).toEqual(expected);

@@ -2,12 +2,13 @@ use super::{BooleanOption, local_network::describe_unprotected, receive_confirma
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
 use ipnetwork::{IpNetwork, Ipv4Network};
-use mullvad_management_interface::{MullvadProxyClient, types};
+use mullvad_management_interface::{Code, Error as RpcError, MullvadProxyClient, types};
 use mullvad_types::settings::local_network_access::{
     LocalNetworkAccess, SsidIdentity,
     home_tunnel::{
         HomeConditionMode, HomeConditionNetwork, HomeConditionTransport, HomeConditions,
-        HomePauseReason, HomeTunnel, HomeTunnelState,
+        HomePauseReason, HomeTunnel, HomeTunnelProblem, HomeTunnelState,
+        PolicyError as TunnelFault,
     },
     status::UnprotectedReason,
 };
@@ -160,10 +161,12 @@ impl Consent {
 
 /// The part of the daemon that an import needs.
 trait Importer {
-    /// From here on the daemon refuses the import if its settings change.
+    /// From here on the daemon notices when the tunnel changes.
     async fn preview(&mut self, configuration: Vec<u8>) -> Result<types::HomeImportPreview>;
     async fn policy(&mut self) -> Result<LocalNetworkAccess>;
-    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()>;
+    /// False if the tunnel has changed since the preview, or since this was false. Nothing is
+    /// replaced then.
+    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<bool>;
     async fn cancel(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()>;
 }
 
@@ -181,8 +184,12 @@ impl Importer for MullvadProxyClient {
         current_policy(self).await
     }
 
-    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()> {
-        Ok(self.confirm_home_import(draft).await?)
+    async fn confirm(&mut self, draft: Option<types::HomeImportDraft>) -> Result<bool> {
+        match self.confirm_home_import(draft).await {
+            Ok(()) => Ok(true),
+            Err(RpcError::Rpc(status)) if status.code() == Code::Aborted => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 
     async fn cancel(&mut self, draft: Option<types::HomeImportDraft>) -> Result<()> {
@@ -195,27 +202,38 @@ impl Importer for MullvadProxyClient {
 
 /// Returns whether the tunnel was imported.
 ///
-/// What is replaced is looked up after the preview. The daemon only accepts the import if nothing
-/// has changed since the preview, so the consent is for the very tunnel that is replaced.
+/// What is replaced is looked up after the preview. The daemon refuses the import once if the tunnel
+/// has changed since, and then this asks again. So nothing is replaced that the user has not heard of.
 async fn import_into(
     daemon: &mut impl Importer,
     configuration: Vec<u8>,
-    consent_to_replace: impl AsyncFnOnce() -> Result<bool>,
+    consent_to_replace: impl AsyncFn() -> Result<bool>,
 ) -> Result<bool> {
     let preview = daemon.preview(configuration).await?;
     print!("{}", describe_import(&preview));
-    let policy = daemon.policy().await?;
-    let consent = match policy.home_tunnels.is_empty() {
-        true => Ok(true),
-        false => consent_to_replace().await,
-    };
-    if !matches!(consent, Ok(true)) {
+    let result = confirm_import(daemon, &preview.draft, consent_to_replace).await;
+    if !matches!(result, Ok(true)) {
         // The daemon would keep the keys of the draft in memory.
         daemon.cancel(preview.draft).await?;
-        return consent;
     }
-    daemon.confirm(preview.draft).await?;
-    Ok(true)
+    result
+}
+
+async fn confirm_import(
+    daemon: &mut impl Importer,
+    draft: &Option<types::HomeImportDraft>,
+    consent_to_replace: impl AsyncFn() -> Result<bool>,
+) -> Result<bool> {
+    loop {
+        let policy = daemon.policy().await?;
+        if !policy.home_tunnels.is_empty() && !consent_to_replace().await? {
+            return Ok(false);
+        }
+        if daemon.confirm(draft.clone()).await? {
+            return Ok(true);
+        }
+        println!("The WireGuard tunnel was changed meanwhile");
+    }
 }
 
 /// Errors name the file, never its content.
@@ -239,11 +257,11 @@ fn read_limited(source: impl Read) -> io::Result<Vec<u8>> {
 
 /// The words of the apps. A setting is named, its value never.
 fn describe_refusal(refusal: &types::HomeImportRefusal) -> String {
-    use types::home_import_refusal::Reason;
+    use types::home_import_refusal::{Fault, Reason};
     let text = match refusal.reason() {
-        Reason::Unrecognized => "Check your WireGuard configuration and try again",
+        Reason::Unrecognized => "This is not a WireGuard or AmneziaWG configuration",
         Reason::TooLarge => "This configuration is too large",
-        Reason::Damaged => "This link is damaged or incomplete. Try again",
+        Reason::Damaged => "This link is cut off or changed. Copy the whole link again",
         Reason::NewerFormat => "This link was made by a newer Amnezia version",
         Reason::Subscription => "Amnezia Premium and Free keys aren't supported",
         Reason::AdminLink => "This link gives full access to a server. Share a connection instead",
@@ -251,7 +269,12 @@ fn describe_refusal(refusal: &types::HomeImportRefusal) -> String {
         Reason::Ambiguous => "This link has several connections. Share just one",
         Reason::Incomplete => "This link has no connection to import",
         Reason::InvalidField => {
-            return format!("Check {} in your configuration", refusal.field);
+            let fault = match refusal.fault() {
+                Fault::Missing => "is missing",
+                Fault::Wrong => "has a wrong value",
+                Fault::Twice => "is there twice",
+            };
+            return format!("{} {fault}", refusal.field);
         }
     };
     text.to_owned()
@@ -281,16 +304,34 @@ async fn status() -> Result<()> {
         println!("No WireGuard tunnel. Import one with \"wireguard import\"");
         return Ok(());
     };
-    let state = rpc.get_home_tunnel_status().await?.state;
+    let status = rpc.get_home_tunnel_status().await?;
     let unprotected = rpc.get_local_network_status().await?.unprotected;
     let now = chrono::Utc::now().timestamp();
-    print!("{}", describe_tunnel(tunnel, &state, unprotected, now));
+    if is_damaged(&policy) {
+        println!("{DAMAGED}");
+    }
+    let (state, problem) = (&status.state, status.problem);
+    print!(
+        "{}",
+        describe_tunnel(tunnel, state, problem, unprotected, now)
+    );
     Ok(())
+}
+
+const DAMAGED: &str = "Something in the settings of this tunnel is damaged, so it is off. Set its \
+                       ranges and conditions again, or import it again";
+
+/// Damaged AmneziaWG settings are in the status, as keys that can't be used.
+fn is_damaged(policy: &LocalNetworkAccess) -> bool {
+    policy
+        .tunnel_fault()
+        .is_some_and(|fault| fault != TunnelFault::InvalidAmnezia)
 }
 
 fn describe_tunnel(
     tunnel: &HomeTunnel,
     state: &HomeTunnelState,
+    problem: Option<HomeTunnelProblem>,
     unprotected: Option<UnprotectedReason>,
     now: i64,
 ) -> String {
@@ -304,7 +345,7 @@ fn describe_tunnel(
     [
         line(
             "WireGuard",
-            &describe_state(tunnel.enabled, state, unprotected.is_none(), now),
+            &describe_state(tunnel.enabled, state, problem, unprotected.is_none(), now),
         ),
         describe_unprotected(unprotected).to_owned(),
         line("Server", &server),
@@ -317,6 +358,7 @@ fn describe_tunnel(
 fn describe_state(
     enabled: bool,
     state: &HomeTunnelState,
+    problem: Option<HomeTunnelProblem>,
     are_ranges_held: bool,
     now: i64,
 ) -> String {
@@ -335,20 +377,37 @@ fn describe_state(
             let seconds = now.saturating_sub(*last_handshake_unix_seconds).max(0);
             format!("Connected, last handshake {seconds} seconds ago")
         }
-        HomeTunnelState::Connecting => "Connecting".to_owned(),
+        HomeTunnelState::Connecting | HomeTunnelState::CarrierFailed => match problem {
+            Some(problem) => blocked(describe_problem(problem)),
+            None if *state == HomeTunnelState::Connecting => "Connecting".to_owned(),
+            None => blocked("Failed, trying again"),
+        },
         HomeTunnelState::Inactive => blocked("Not running"),
         HomeTunnelState::WaitingForMullvad => blocked("Waiting for Mullvad to connect"),
         HomeTunnelState::WaitingForNetwork => blocked("Waiting until the network is known"),
         HomeTunnelState::CredentialsUnavailable => {
-            blocked("Its keys can't be read. Import the tunnel again")
+            blocked("Its keys are gone or damaged. Import the tunnel again")
         }
-        HomeTunnelState::CarrierFailed => blocked("Failed, trying again"),
         HomeTunnelState::PausedByCondition { reason } => blocked(match reason {
             HomePauseReason::MatchingSsid(_) => "Paused on this Wi-Fi network",
             HomePauseReason::MatchingCidr(_) => "Paused on this network",
             HomePauseReason::NoMatch => "Paused, not on one of its networks",
             HomePauseReason::Unknown => "Paused, the Wi-Fi name is not known",
         }),
+    }
+}
+
+fn describe_problem(problem: HomeTunnelProblem) -> &'static str {
+    match problem {
+        HomeTunnelProblem::KeysUnreadable => "Its keys can't be read now, trying again",
+        HomeTunnelProblem::ServerNotFound => "The server's name was not found, trying again",
+        HomeTunnelProblem::NoNetwork => "There is no network, trying again",
+        HomeTunnelProblem::NoAnswer => "No answer from the server, trying again",
+        HomeTunnelProblem::SystemRefused => "The system refused the tunnel, trying again",
+        HomeTunnelProblem::ConfigurationUnusable => {
+            "Its configuration can't be used here, trying again"
+        }
+        HomeTunnelProblem::MullvadNotConnected => "Waiting for Mullvad to connect",
     }
 }
 
@@ -603,6 +662,7 @@ mod tests {
     use super::*;
     use crate::Cli;
     use clap::Parser;
+    use std::cell::Cell;
 
     fn parse(arguments: &str) -> Result<Wireguard, clap::Error> {
         let arguments = ["krtek", "wireguard"]
@@ -786,13 +846,16 @@ mod tests {
             Ok(self.saved.clone())
         }
 
-        async fn confirm(&mut self, _: Option<types::HomeImportDraft>) -> Result<()> {
+        async fn confirm(&mut self, _: Option<types::HomeImportDraft>) -> Result<bool> {
             self.call();
-            ensure!(self.expected.take() == Some(self.saved.clone()), "changed");
+            if self.expected.replace(self.saved.clone()) != Some(self.saved.clone()) {
+                return Ok(false);
+            }
+            self.expected = None;
             let mut imported = tunnel();
             imported.endpoint_host = "imported.example".into();
             self.saved = policy(Some(imported));
-            Ok(())
+            Ok(true)
         }
 
         async fn cancel(&mut self, _: Option<types::HomeImportDraft>) -> Result<()> {
@@ -804,12 +867,12 @@ mod tests {
 
     /// Returns what the import said, and whether it asked.
     async fn import_with(daemon: &mut Daemon, consent: bool) -> (Result<bool>, bool) {
-        let mut asked = false;
+        let asked = Cell::new(false);
         let result = import_into(daemon, vec![], async || {
-            asked = true;
+            asked.set(true);
             Ok(consent)
         });
-        (result.await, asked)
+        (result.await, asked.get())
     }
 
     #[tokio::test]
@@ -821,8 +884,16 @@ mod tests {
             };
             let (result, asked) = import_with(&mut daemon, false).await;
             assert!(!matches!(result, Ok(true)), "before call {import_at}");
-            assert_eq!(asked, import_at < 2, "before call {import_at}");
-            assert!(daemon.saved == policy(Some(tunnel())));
+            assert!(asked, "before call {import_at}");
+            assert!(daemon.saved == policy(Some(tunnel())) && daemon.expected.is_none());
+
+            let mut daemon = Daemon {
+                import_at: Some(import_at),
+                ..Default::default()
+            };
+            let (result, asked) = import_with(&mut daemon, true).await;
+            assert!(result.unwrap() && asked, "before call {import_at}");
+            assert!(daemon.saved != policy(Some(tunnel())));
         }
     }
 
@@ -848,7 +919,7 @@ mod tests {
         let connected = HomeTunnelState::Connected {
             last_handshake_unix_seconds: 100,
         };
-        let text = describe_tunnel(&tunnel(), &connected, None, 107);
+        let text = describe_tunnel(&tunnel(), &connected, None, None, 107);
         assert_eq!(
             text,
             "WireGuard:       Connected, last handshake 7 seconds ago\n\
@@ -857,12 +928,29 @@ mod tests {
              Ranges:          192.168.50.0/24, fd50::/64\n"
         );
         let is_blocked = |enabled, state| {
-            describe_state(enabled, &state, true, 107).ends_with(". Its ranges are blocked")
+            describe_state(enabled, &state, None, true, 107).ends_with(". Its ranges are blocked")
         };
         assert!(is_blocked(false, HomeTunnelState::Inactive));
-        let damaged = describe_state(false, &HomeTunnelState::CredentialsUnavailable, true, 107);
+        let damaged = describe_state(
+            false,
+            &HomeTunnelState::CredentialsUnavailable,
+            None,
+            true,
+            107,
+        );
         assert!(damaged.contains("Import the tunnel again"), "{damaged}");
         assert!(!is_blocked(true, connected));
+        let unreadable = Some(HomeTunnelProblem::KeysUnreadable);
+        let text = describe_state(true, &HomeTunnelState::Connecting, unreadable, true, 107);
+        assert_eq!(
+            text,
+            "Its keys can't be read now, trying again. Its ranges are blocked"
+        );
+        let silent = Some(HomeTunnelProblem::NoAnswer);
+        for state in [HomeTunnelState::Connecting, HomeTunnelState::CarrierFailed] {
+            let text = describe_state(true, &state, silent, false, 107);
+            assert_eq!(text, "No answer from the server, trying again");
+        }
         for state in [
             HomeTunnelState::WaitingForMullvad,
             HomeTunnelState::WaitingForNetwork,
@@ -882,7 +970,7 @@ mod tests {
                     enabled,
                     ..tunnel()
                 };
-                let text = describe_tunnel(&tunnel, &state, unprotected, 107);
+                let text = describe_tunnel(&tunnel, &state, None, unprotected, 107);
                 assert!(!text.contains("are blocked"), "{text}");
                 assert!(text.contains("\nNot protected: "), "{text}");
             }
@@ -891,18 +979,30 @@ mod tests {
 
     #[test]
     fn a_refusal_says_why_and_names_the_setting() {
-        use types::home_import_refusal::Reason;
+        use types::home_import_refusal::{Fault, Reason};
         let describe = |reason, field: &str| {
             describe_refusal(&types::HomeImportRefusal {
                 reason,
                 field: field.into(),
+                ..Default::default()
             })
         };
         let mut texts: Vec<_> = (0..10).map(|reason| describe(reason, "MTU")).collect();
         assert_eq!(
             texts[Reason::InvalidField as usize],
-            "Check MTU in your configuration"
+            "MTU has a wrong value"
         );
+        for (fault, expected) in [
+            (Fault::Missing, "MTU is missing"),
+            (Fault::Twice, "MTU is there twice"),
+        ] {
+            let refusal = types::HomeImportRefusal {
+                reason: Reason::InvalidField.into(),
+                field: "MTU".into(),
+                fault: fault.into(),
+            };
+            assert_eq!(describe_refusal(&refusal), expected);
+        }
         // A reason that this version does not know.
         assert_eq!(describe(99, ""), texts[Reason::Unrecognized as usize]);
         texts.sort();

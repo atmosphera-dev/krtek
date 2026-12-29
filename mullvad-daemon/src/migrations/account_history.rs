@@ -1,12 +1,12 @@
 use super::{Error, Result};
+use mullvad_fs::full_disk::Access;
 use mullvad_types::account::AccountNumber;
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use talpid_error::ErrorExt;
-use tokio::{
-    fs::{self, File},
-    io::{self, AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
-};
+use tokio::fs;
+
+use crate::settings::small_file::SmallFile;
 
 // ======================================================
 // Section for vendoring types.
@@ -45,27 +45,12 @@ pub async fn migrate_formats(settings_dir: &Path, settings: &mut serde_json::Val
         return Ok(());
     }
 
-    let mut options = fs::OpenOptions::new();
-    #[cfg(unix)]
-    {
-        options.mode(0o600);
-    }
-    let mut file = options
-        .write(true)
-        .read(true)
-        .open(path)
-        .await
-        .map_err(Error::ReadHistory)?;
-
-    let mut bytes = vec![];
-    file.read_to_end(&mut bytes)
-        .await
-        .map_err(Error::ReadHistory)?;
+    let bytes = fs::read(&path).await.map_err(Error::ReadHistory)?;
 
     if is_format_v3(&bytes) {
         return Ok(());
     }
-    write_format_v3(file, migrate_formats_inner(&bytes, settings)?).await
+    write_format_v3(settings_dir, path, migrate_formats_inner(&bytes, settings)?).await
 }
 
 fn migrate_formats_inner(
@@ -93,17 +78,14 @@ fn is_format_v3(bytes: &[u8]) -> bool {
     }
 }
 
-async fn write_format_v3(mut file: File, token: Option<AccountNumber>) -> Result<()> {
-    file.set_len(0).await.map_err(Error::WriteHistory)?;
-    file.seek(io::SeekFrom::Start(0))
-        .await
-        .map_err(Error::WriteHistory)?;
-    if let Some(token) = token {
-        file.write_all(token.as_bytes())
-            .await
-            .map_err(Error::WriteHistory)?;
-    }
-    file.sync_all().await.map_err(Error::WriteHistory)
+async fn write_format_v3(
+    settings_dir: &Path,
+    path: PathBuf,
+    token: Option<AccountNumber>,
+) -> Result<()> {
+    let bytes = token.unwrap_or_default().into_bytes();
+    let mut file = SmallFile::new(path, settings_dir, Access::Private);
+    file.replace(bytes).await.map_err(Error::WriteHistory)
 }
 
 fn try_format_v2(bytes: &[u8]) -> Result<Option<(AccountNumber, serde_json::Value)>> {

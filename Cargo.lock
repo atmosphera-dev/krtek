@@ -3098,6 +3098,7 @@ dependencies = [
  "inotify 0.10.2",
  "ipnetwork",
  "krtek-dns",
+ "krtek-netfilter",
  "krtek-private-paths",
  "libc",
  "log",
@@ -3118,6 +3119,17 @@ dependencies = [
  "talpid-types",
  "thiserror 2.0.19",
  "tokio",
+]
+
+[[package]]
+name = "krtek-netfilter"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "mnl",
+ "netlink-sys",
+ "nftnl",
+ "nix 0.31.3",
 ]
 
 [[package]]
@@ -3610,6 +3622,7 @@ dependencies = [
  "tikv-jemallocator",
  "tokio",
  "tokio-stream",
+ "tracing",
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
@@ -3627,6 +3640,7 @@ dependencies = [
  "futures",
  "log",
  "mullvad-api",
+ "mullvad-fs",
  "mullvad-management-interface",
  "mullvad-relay-selector",
  "mullvad-types",
@@ -3664,6 +3678,7 @@ dependencies = [
 name = "mullvad-fs"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "log",
  "talpid-error",
  "tokio",
@@ -6145,10 +6160,10 @@ dependencies = [
  "insta",
  "ipnetwork",
  "jnix",
+ "krtek-netfilter",
  "libc",
  "log",
  "memoffset 0.6.5",
- "mnl",
  "nftnl",
  "nix 0.31.3",
  "parking_lot",

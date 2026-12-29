@@ -99,13 +99,25 @@ export type WireGuardState =
   | { type: 'waiting-for-network' }
   | { type: 'paused'; reason: PauseReason };
 
+/** Why the tunnel doesn't connect, while the daemon keeps trying. */
+export type WireGuardProblem =
+  | 'keys-unreadable'
+  | 'server-not-found'
+  | 'no-network'
+  | 'no-answer'
+  | 'system-refused'
+  | 'configuration-unusable'
+  | 'mullvad-not-connected';
+
 export interface WireGuardStatus {
   revision: number;
   state: WireGuardState;
+  problem?: WireGuardProblem;
   network?: CurrentNetwork;
 }
 
-export type LocalForwarding = 'not-available' | 'off' | 'active' | 'paused' | 'failed';
+/** 'unknown' if the app can't read what the daemon says. */
+export type LocalForwarding = 'unknown' | 'not-available' | 'off' | 'active' | 'paused' | 'failed';
 
 export type WifiUnknownReason =
   | 'permission-missing'
@@ -142,6 +154,12 @@ export type UnprotectedReason = 'interrupted' | 'other-vpn' | 'vpn-permission-mi
 
 export type SplitDnsState = 'off' | 'changing' | 'active' | 'port-in-use' | 'failed';
 
+/** Why systemd-resolved may not ask a DNS server. It would get names on the list there. */
+export type BlockedDnsReason =
+  | { type: 'same-domain'; domain: string }
+  | { type: 'one-label'; entry: string }
+  | { type: 'earlier-lookups' };
+
 /** What closes the local networks when this computer moves to another one. */
 export type LocalGuard = 'closed' | 'system' | 'best-effort' | 'several-cables';
 
@@ -156,6 +174,8 @@ export interface LocalNetworkStatus {
   /** Missing if the daemon does not report it, as the next one. */
   splitDns?: SplitDnsState;
   localGuard?: LocalGuard;
+  /** One for each blocked server. Only on Linux. */
+  blockedDns?: BlockedDnsReason[];
 }
 
 /** `unknown` until the daemon has answered. */
@@ -182,10 +202,19 @@ export interface SentOver {
   connection?: number;
 }
 
-export type PolicyChangeError = 'conflict' | 'invalid' | 'unsupported' | 'failed';
+/** Why the daemon could not save anything. The settings from before still apply. */
+export type SaveProblem = 'disk-full' | 'disk-not-writable' | 'range-used-twice';
+
+/** With `failed`, nobody knows whether the change was saved. */
+export type PolicyChangeError = 'conflict' | 'invalid' | 'unsupported' | 'failed' | SaveProblem;
 export type PolicyChangeResult = Result<void, PolicyChangeError> & SentOver;
 
-export type DeleteTunnelError = 'conflict' | 'in-use-by-split-dns' | 'unsupported' | 'failed';
+export type DeleteTunnelError =
+  | 'conflict'
+  | 'in-use-by-split-dns'
+  | 'unsupported'
+  | 'failed'
+  | SaveProblem;
 export type DeleteTunnelResult = Result<void, DeleteTunnelError> & SentOver;
 
 /** The settings as the daemon has them now, read to go on with a change that was not saved. */
@@ -240,6 +269,8 @@ export interface ImportConfirmation {
   splitDns?: SplitDnsPolicy;
 }
 
+export type SettingFault = 'wrong' | 'missing' | 'twice';
+
 export type ImportError =
   | 'invalid-input'
   | 'input-too-large'
@@ -251,8 +282,11 @@ export type ImportError =
   | 'several-connections'
   | 'no-client-configuration'
   /** `name` is a fixed name of the daemon, never something from the configuration. */
-  | { type: 'invalid-setting'; name: string }
+  | { type: 'invalid-setting'; name: string; fault: SettingFault }
   | 'file-unreadable'
+  | 'no-qr-code'
+  | 'picture-too-large'
+  | SaveProblem
   | 'preview-expired'
   | 'policy-changed'
   | 'unsupported'

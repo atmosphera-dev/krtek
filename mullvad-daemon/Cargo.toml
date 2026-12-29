@@ -113,6 +113,7 @@ tokio = { workspace = true, features = [
   "time",
 ] }
 tokio-stream = { version = "0.1", features = ["sync"] }
+tracing = { workspace = true }
 tracing-appender = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["chrono"] }
 uuid = { version = "1.4.1", features = ["v4"] }
@@ -160,7 +161,7 @@ talpid-macos = { path = "../talpid-macos" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 mullvad-update = { path = "../mullvad-update" }
-nix = { workspace = true, features = ["time"] }
+nix = { workspace = true, features = ["net", "time"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 nix = { workspace = true, features = ["sched"] }

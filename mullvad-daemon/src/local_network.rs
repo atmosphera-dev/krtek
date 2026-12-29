@@ -1089,9 +1089,9 @@ pub(crate) mod tests {
             ("rule off", |p| p.rules[0].enabled = false, false, true),
             ("all Local rules off", |p| p.enabled = false, false, true),
             (
-                "Local rules invalid",
-                |p| p.rules.push(p.rules[0].clone()),
-                false,
+                "a damaged Local rule",
+                |p| p.rules[0].name = "n".repeat(65),
+                true,
                 true,
             ),
         ];

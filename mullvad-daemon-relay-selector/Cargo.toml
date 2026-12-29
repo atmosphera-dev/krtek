@@ -10,6 +10,7 @@ license.workspace = true
 futures = { workspace = true }
 log = { workspace = true }
 mullvad-api = { path = "../mullvad-api" }
+mullvad-fs = { path = "../mullvad-fs" }
 mullvad-management-interface = { path = "../mullvad-management-interface" }
 mullvad-relay-selector = { path = "../mullvad-relay-selector" }
 mullvad-types = { path = "../mullvad-types" }

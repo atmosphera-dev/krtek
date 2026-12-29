@@ -172,8 +172,8 @@ export function importProblem(
 
 export function canSaveImport(state: ImportState, policy: LocalNetworkAccess): boolean {
   const { preview, saving, failure } = state;
-  // After these the daemon has dropped the draft, so only a new import can work.
-  const isGone = failure === 'preview-expired' || failure === 'policy-changed';
+  // The daemon has dropped the draft, so only a new import can work.
+  const isGone = failure === 'preview-expired';
   return preview !== undefined && !saving && !isGone && importProblem(state, policy) === undefined;
 }
 

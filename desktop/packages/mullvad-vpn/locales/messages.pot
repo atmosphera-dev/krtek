@@ -1521,6 +1521,18 @@ msgctxt "home-view"
 msgid "Location"
 msgstr ""
 
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may not have reconnected."
+msgstr ""
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be on."
+msgstr ""
+
+msgctxt "home-view"
+msgid "Krtek’s service does not answer. Mullvad may still be off."
+msgstr ""
+
 #. Status while traffic to private addresses is not blocked, but should be.
 msgctxt "home-view"
 msgid "Not protected"
@@ -1897,6 +1909,14 @@ msgid "Connected to a different Wi-Fi"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Delete it."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Damaged, so it is off. Edit or delete it."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "Could not save the rules. Try again."
 msgstr ""
 
@@ -1960,6 +1980,10 @@ msgstr ""
 
 msgctxt "local-network-rules-feature"
 msgid "Krtek delivers addresses in enabled rules when their conditions are met and the local network is available. Local delivery continues while Mullvad connects, reconnects or cannot connect."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Krtek’s service does not answer. This may not be saved."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -2043,6 +2067,18 @@ msgid "Not connected to Wi-Fi"
 msgstr ""
 
 msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk can’t be written to. The settings from before still apply."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved: the disk is full. The settings from before still apply."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "Not saved. The settings from before still apply."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
 msgid "On: Excluded apps skip local rules and the WireGuard tunnel. Off: They can use both while Mullvad is disconnected. Changing this setting or the Mullvad connection can close open connections."
 msgstr ""
 
@@ -2092,6 +2128,10 @@ msgstr ""
 
 msgctxt "local-network-rules-feature"
 msgid "This list changed. Review and save again."
+msgstr ""
+
+msgctxt "local-network-rules-feature"
+msgid "This version of Krtek can’t read your saved WireGuard and local settings. They have not been changed. Update Krtek."
 msgstr ""
 
 msgctxt "local-network-rules-feature"
@@ -2956,6 +2996,22 @@ msgstr ""
 
 msgctxt "split-dns-feature"
 msgid "On"
+msgstr ""
+
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked for two minutes: earlier lookups could still reach it"
+msgstr ""
+
+#. Available placeholders:
+#. %(domain)s - a domain, for example "home.example"
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: it is also set for %(domain)s"
+msgstr ""
+
+#. Available placeholders:
+#. %(name)s - a name without a dot, for example "nas"
+msgctxt "split-dns-feature"
+msgid "On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it \"%(name)s\""
 msgstr ""
 
 msgctxt "split-dns-feature"
@@ -4015,6 +4071,28 @@ msgid_plural "%(count)d conditions"
 msgstr[0] ""
 msgstr[1] ""
 
+#. Available placeholders:
+#. %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s has a wrong value."
+msgstr ""
+
+#. Available placeholders:
+#. %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is missing."
+msgstr ""
+
+#. Available placeholders:
+#. %(setting)s - the name of a setting in a WireGuard configuration, such as "MTU"
+msgctxt "wireguard-tunnel-feature"
+msgid "%(setting)s is there twice."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "A damaged setting keeps this tunnel off. Check its ranges and conditions."
+msgstr ""
+
 msgctxt "wireguard-tunnel-feature"
 msgid "A routed range is already used by a local network rule."
 msgstr ""
@@ -4103,6 +4181,10 @@ msgid "Auto-switch WireGuard"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Can’t start the tunnel. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "cellular"
 msgstr ""
 
@@ -4118,6 +4200,10 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "Choose .conf or .vpn file"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Choose another file"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4256,11 +4342,19 @@ msgid "Keys are hidden."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "Krtek’s service does not answer. The tunnel may not be deleted."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "Matching conditions"
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "MTU (optional)"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "No answer from the server. Krtek keeps trying."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4273,6 +4367,14 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "None"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk can’t be written to."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "Not deleted: the disk is full."
 msgstr ""
 
 #. Available placeholders:
@@ -4410,7 +4512,35 @@ msgid "The app could not finish deleting the WireGuard tunnel."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel are gone or damaged. Import the configuration again."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The keys of this tunnel can’t be read now. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The server’s name was not found. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The system refused the tunnel. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "The tunnel was not deleted."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "The WireGuard tunnel or local settings changed. Review your settings and try again."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no network. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "There is no QR code in this picture."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4418,7 +4548,19 @@ msgid "These settings are ignored."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "This configuration can’t be used here. Krtek keeps trying."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "This configuration is too large."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This file can’t be opened."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This is not a WireGuard or AmneziaWG configuration."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
@@ -4438,6 +4580,10 @@ msgid "This link has several connections. Share just one."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
+msgid "This link is cut off or changed. Copy the whole link again."
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
 msgid "This link is damaged or incomplete. Try again."
 msgstr ""
 
@@ -4451,6 +4597,10 @@ msgstr ""
 
 msgctxt "wireguard-tunnel-feature"
 msgid "this network"
+msgstr ""
+
+msgctxt "wireguard-tunnel-feature"
+msgid "This picture is too large."
 msgstr ""
 
 msgctxt "wireguard-tunnel-feature"

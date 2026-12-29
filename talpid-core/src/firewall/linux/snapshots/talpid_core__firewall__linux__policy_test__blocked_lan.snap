@@ -3,8 +3,8 @@ source: talpid-core/src/firewall/linux/policy_test.rs
 expression: "describe(& generate(& blocked(true), & firewall()))"
 ---
 transaction 16
-add table 0x5 1=6b7274656b00 2=00000000
-delete table 0x5 1=6b7274656b00 2=00000000
+add table 0x5 1=6b7274656b00
+delete table 0x5 1=6b7274656b00
 add table 0x5 1=6b7274656b00 2=00000000
 add chain 0x405 1=6b7274656b00 3=707265726f7574696e6700 4=[1=00000000 2=ffffff39] 7=66696c74657200
 add chain 0x405 1=6b7274656b00 3=6f757470757400 4=[1=00000003 2=00000000] 5=00000000

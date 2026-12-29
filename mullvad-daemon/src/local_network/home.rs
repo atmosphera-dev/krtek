@@ -102,6 +102,7 @@ impl<C: HomeCarrier> HomePolicyOwner<C> {
         wanted.sample_status(
             || mullvad_verified(broker),
             || carrier.as_ref().map(C::state),
+            None,
         )
     }
 
@@ -220,9 +221,8 @@ impl<C: HomeCarrier> HomePolicyOwner<C> {
                 };
                 let vault = vault.clone();
                 let config = tokio::task::spawn_blocking(move || {
-                    vault
-                        .read((&profile).into())
-                        .and_then(|credentials| C::configure(credentials, profile))
+                    let credentials = vault.read((&profile).into())?;
+                    C::configure(credentials, profile)
                 })
                 .await
                 .map_err(io::Error::other)?;

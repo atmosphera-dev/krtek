@@ -1,6 +1,6 @@
 use crate::types::{FromProtobufTypeError, proto};
 use mullvad_types::settings::local_network_access::home_tunnel::{
-    HomeAmnezia, HomeConditionMode, HomeConditions, HomeTunnel,
+    HomeAmnezia, HomeConditionMode, HomeConditions, HomeTunnel, PolicyError as TunnelError,
 };
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess, MAX_CIDRS_PER_RULE, MAX_RULE_NAME_CHARS, MAX_RULES,
@@ -65,7 +65,9 @@ pub fn local_policy_replacement(
     let Some(expected) = expected else {
         return policy.try_into();
     };
-    let mut policy = local_policy_for_update(policy)?;
+    // The expected policy has been read without limits, too. A saved rule can be over them, and then
+    // the others still have to be editable.
+    let mut policy = read_local_policy(policy)?;
     policy
         .normalize_replacement(expected)
         .map_err(invalid_policy)?;
@@ -73,6 +75,9 @@ pub fn local_policy_replacement(
 }
 
 fn invalid_policy(error: PolicyError) -> FromProtobufTypeError {
+    if error == TunnelError::LocalCollision.into() {
+        return FromProtobufTypeError::RangeUsedTwice(error.to_string());
+    }
     FromProtobufTypeError::invalid_argument(error.to_string())
 }
 
@@ -525,8 +530,10 @@ mod tests {
         };
         let mut off = wire.clone();
         off.home_tunnels[0].enabled = false;
-        let accepted = replace(&off, Some(&expected)).unwrap();
-        assert_eq!(proto::LocalNetworkAccess::from(&accepted), off);
+        for unchanged in [&off, &wire] {
+            let accepted = replace(unchanged, Some(&expected)).unwrap();
+            assert_eq!(proto::LocalNetworkAccess::from(&accepted), *unchanged);
+        }
 
         let mut changed = off.clone();
         changed.home_tunnels[0].amnezia.as_mut().unwrap().parameters = "Later = 4712\n".into();
@@ -534,13 +541,55 @@ mod tests {
         second_fault.home_tunnels[0].routed_prefixes = vec!["0.0.0.0/0".into()];
         for (refused, expected) in [
             (&off, None),
-            (&wire, Some(&expected)),
             (&changed, Some(&expected)),
             (&second_fault, Some(&expected)),
         ] {
             let error = replace(refused, expected).unwrap_err();
             assert!(!format!("{error} {error:?}").contains("471"));
         }
+    }
+
+    #[test]
+    fn a_range_that_is_used_twice_is_refused_with_its_own_word() {
+        let mut wire = proto::LocalNetworkAccess::from(&policy());
+        wire.home_tunnels = vec![proto::HomeTunnel {
+            id: "b0b28095-1f34-48e9-b432-7844a81d7ca5".into(),
+            secret_ref: "1084667e-b00b-4dc6-918d-a30f7a8d647c".into(),
+            peer_public_key: vec![9; 32],
+            ..Default::default()
+        }];
+        let saved = local_policy_for_compare_set(wire.clone()).unwrap();
+        wire.home_tunnels[0].routed_prefixes = vec![wire.rules[0].cidrs[0].clone()];
+        for expected in [None, Some(&saved)] {
+            let error = local_policy_replacement(wire.clone(), expected).unwrap_err();
+            let status = crate::Status::from(error);
+            assert_eq!(status.code(), crate::Code::InvalidArgument);
+            assert_eq!(status.details(), crate::RANGE_USED_TWICE_DETAILS);
+        }
+        wire.home_tunnels[0].routed_prefixes = vec!["0.0.0.0/0".into()];
+        let error = local_policy_replacement(wire, Some(&saved)).unwrap_err();
+        assert!(crate::Status::from(error).details().is_empty());
+    }
+
+    #[test]
+    fn a_rule_over_the_limits_does_not_lock_the_others() {
+        let mut wire = proto::LocalNetworkAccess::from(&policy());
+        let mut long = wire.rules[0].clone();
+        long.id = "b0b28095-1f34-48e9-b432-7844a81d7ca5".into();
+        long.name = "n".repeat(MAX_RULE_NAME_CHARS + 1);
+        wire.rules.push(long);
+        let saved = local_policy_for_compare_set(wire.clone()).unwrap();
+
+        let mut renamed = wire.clone();
+        renamed.rules[0].name = "Other".into();
+        let mut deleted = wire.clone();
+        deleted.rules.pop();
+        for next in [renamed, deleted] {
+            let accepted = local_policy_replacement(next.clone(), Some(&saved)).unwrap();
+            assert_eq!(proto::LocalNetworkAccess::from(&accepted), next);
+        }
+        wire.rules[1].name.push('n');
+        assert!(local_policy_replacement(wire, Some(&saved)).is_err());
     }
 
     #[test]

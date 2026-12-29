@@ -2683,6 +2683,8 @@ export class HomeImportRefusal extends jspb.Message {
     setReason(value: HomeImportRefusal.Reason): HomeImportRefusal;
     getField(): string;
     setField(value: string): HomeImportRefusal;
+    getFault(): HomeImportRefusal.Fault;
+    setFault(value: HomeImportRefusal.Fault): HomeImportRefusal;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): HomeImportRefusal.AsObject;
@@ -2698,6 +2700,7 @@ export namespace HomeImportRefusal {
     export type AsObject = {
         reason: HomeImportRefusal.Reason,
         field: string,
+        fault: HomeImportRefusal.Fault,
     }
 
     export enum Reason {
@@ -2711,6 +2714,12 @@ export namespace HomeImportRefusal {
     AMBIGUOUS = 7,
     INCOMPLETE = 8,
     INVALID_FIELD = 9,
+    }
+
+    export enum Fault {
+    WRONG = 0,
+    MISSING = 1,
+    TWICE = 2,
     }
 
 }
@@ -3976,6 +3985,8 @@ export class HomeTunnelStatus extends jspb.Message {
     clearNetwork(): void;
     getNetwork(): HomeConditionNetwork | undefined;
     setNetwork(value?: HomeConditionNetwork): HomeTunnelStatus;
+    getProblem(): HomeTunnelStatus.Problem;
+    setProblem(value: HomeTunnelStatus.Problem): HomeTunnelStatus;
 
     getStateCase(): HomeTunnelStatus.StateCase;
 
@@ -3999,6 +4010,7 @@ export namespace HomeTunnelStatus {
         pausedByCondition?: HomeConditionPause.AsObject,
         waitingForNetwork?: google_protobuf_empty_pb.Empty.AsObject,
         network?: HomeConditionNetwork.AsObject,
+        problem: HomeTunnelStatus.Problem,
     }
 
     export enum Error {
@@ -4006,6 +4018,17 @@ export namespace HomeTunnelStatus {
     CREDENTIALS_UNAVAILABLE = 1,
     CARRIER_FAILED = 2,
     WAITING_FOR_MULLVAD = 3,
+    }
+
+    export enum Problem {
+    NO_PROBLEM = 0,
+    KEYS_UNREADABLE = 1,
+    SERVER_NOT_FOUND = 2,
+    NO_NETWORK = 3,
+    NO_ANSWER = 4,
+    SYSTEM_REFUSED = 5,
+    CONFIGURATION_UNUSABLE = 6,
+    MULLVAD_NOT_CONNECTED = 7,
     }
 
 
@@ -4139,6 +4162,17 @@ export class LocalNetworkStatus extends jspb.Message {
     setSplitDns(value: LocalNetworkStatus.SplitDnsState): LocalNetworkStatus;
     getLocalGuard(): LocalNetworkStatus.LocalGuard;
     setLocalGuard(value: LocalNetworkStatus.LocalGuard): LocalNetworkStatus;
+    getSettingsSource(): LocalNetworkStatus.SettingsSource;
+    setSettingsSource(value: LocalNetworkStatus.SettingsSource): LocalNetworkStatus;
+    clearBlockedDnsList(): void;
+    getBlockedDnsList(): Array<BlockedDnsServer>;
+    setBlockedDnsList(value: Array<BlockedDnsServer>): LocalNetworkStatus;
+    addBlockedDns(value?: BlockedDnsServer, index?: number): BlockedDnsServer;
+
+    hasMullvadTable(): boolean;
+    clearMullvadTable(): void;
+    getMullvadTable(): LocalNetworkStatus.MullvadTableProblem | undefined;
+    setMullvadTable(value: LocalNetworkStatus.MullvadTableProblem): LocalNetworkStatus;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): LocalNetworkStatus.AsObject;
@@ -4161,6 +4195,9 @@ export namespace LocalNetworkStatus {
         unprotected?: LocalNetworkStatus.UnprotectedReason,
         splitDns: LocalNetworkStatus.SplitDnsState,
         localGuard: LocalNetworkStatus.LocalGuard,
+        settingsSource: LocalNetworkStatus.SettingsSource,
+        blockedDnsList: Array<BlockedDnsServer.AsObject>,
+        mullvadTable?: LocalNetworkStatus.MullvadTableProblem,
     }
 
     export enum ForwardingAvailability {
@@ -4192,6 +4229,56 @@ export namespace LocalNetworkStatus {
     LOCAL_GUARD_SYSTEM = 2,
     LOCAL_GUARD_BEST_EFFORT = 3,
     LOCAL_GUARD_SEVERAL_CABLES = 4,
+    }
+
+    export enum SettingsSource {
+    SETTINGS_SOURCE_FILE = 0,
+    SETTINGS_SOURCE_COPY = 1,
+    SETTINGS_SOURCE_DEFAULTS = 2,
+    }
+
+    export enum MullvadTableProblem {
+    MULLVAD_TABLE_PROBLEM_REFUSED = 0,
+    MULLVAD_TABLE_PROBLEM_OWNED_BY_ANOTHER = 1,
+    }
+
+}
+
+export class BlockedDnsServer extends jspb.Message { 
+    getAddress(): string;
+    setAddress(value: string): BlockedDnsServer;
+
+    hasConnection(): boolean;
+    clearConnection(): void;
+    getConnection(): string | undefined;
+    setConnection(value: string): BlockedDnsServer;
+    getReason(): BlockedDnsServer.Reason;
+    setReason(value: BlockedDnsServer.Reason): BlockedDnsServer;
+    getDomain(): string;
+    setDomain(value: string): BlockedDnsServer;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): BlockedDnsServer.AsObject;
+    static toObject(includeInstance: boolean, msg: BlockedDnsServer): BlockedDnsServer.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: BlockedDnsServer, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): BlockedDnsServer;
+    static deserializeBinaryFromReader(message: BlockedDnsServer, reader: jspb.BinaryReader): BlockedDnsServer;
+}
+
+export namespace BlockedDnsServer {
+    export type AsObject = {
+        address: string,
+        connection?: string,
+        reason: BlockedDnsServer.Reason,
+        domain: string,
+    }
+
+    export enum Reason {
+    SAME_DOMAIN = 0,
+    ONE_LABEL = 1,
+    EARLIER_LOOKUPS = 2,
     }
 
 }

@@ -7,6 +7,7 @@ import { ConditionsDraft, conditionsProblem } from './conditions';
 import {
   defaultSplitDns,
   hasSplitDnsSettings,
+  hasTwin,
   isSameTunnel,
   policyProblem,
   sameRule,
@@ -45,13 +46,12 @@ export type PreparedChange<P = EditorProblem> =
 
 const conflict: PreparedChange = { type: 'problem', problem: 'conflict' };
 
-function change(policy: LocalNetworkAccess): PreparedChange {
-  return policyProblem(policy) === undefined
+function change(policy: LocalNetworkAccess, saved: LocalNetworkAccess): PreparedChange {
+  return policyProblem(policy, saved) === undefined
     ? { type: 'change', policy }
     : { type: 'problem', problem: 'invalid-rule' };
 }
 
-/** A switch never changes settings that are invalid; only an editor may repair those. */
 export function prepareSwitch(
   policy: LocalNetworkAccess,
   update: (policy: LocalNetworkAccess) => LocalNetworkAccess,
@@ -60,9 +60,7 @@ export function prepareSwitch(
   if (sameValue(changed, policy)) {
     return { type: 'unchanged' };
   }
-  return policyProblem(policy) === undefined
-    ? change(changed)
-    : { type: 'problem', problem: 'invalid-rule' };
+  return change(changed, policy);
 }
 
 /** `shown` is the tunnel that the switch belonged to. */
@@ -126,7 +124,7 @@ export function prepareRanges(
   } else if (problem) {
     return { type: 'problem', problem };
   }
-  return change(withTunnel(policy, { routedPrefixes }) ?? policy);
+  return change(withTunnel(policy, { routedPrefixes }) ?? policy, policy);
 }
 
 /** `shown` are the settings the editor was opened with, or those of the last conflict. */
@@ -149,7 +147,7 @@ export function prepareConditions(
   } else if (!sameValue(tunnel.conditions, shownTunnel?.conditions)) {
     return conflict;
   }
-  return change(withTunnel(policy, { conditions: draft.conditions }) ?? policy);
+  return change(withTunnel(policy, { conditions: draft.conditions }) ?? policy, policy);
 }
 
 /**
@@ -174,12 +172,25 @@ export function prepareRule(
     return { type: 'unchanged' };
   }
   const changed = withRule(policy, original, rule);
-  return changed ? change(changed) : conflict;
+  return changed ? change(changed, policy) : conflict;
 }
 
-/** The user confirmed to delete this rule, whatever has been changed in it since. */
-export function prepareRuleDeletion(policy: LocalNetworkAccess, id: string): PreparedChange {
-  return prepareSwitch(policy, (policy) => withoutRule(policy, id) ?? policy);
+/**
+ * The user confirmed to delete this rule, whatever has been changed in it since. `hadTwin`: another
+ * one had the same ID then.
+ */
+export function prepareRuleDeletion(
+  policy: LocalNetworkAccess,
+  rule: LocalRule,
+  hadTwin = false,
+): PreparedChange {
+  const changed = withoutRule(policy, rule, hadTwin);
+  // Of two with one ID, none looks like the one that was shown. If only one is left, that is the
+  // other one: this one is gone already.
+  if (!changed && hasTwin(policy.rules, rule)) {
+    return conflict;
+  }
+  return prepareSwitch(policy, (policy) => changed ?? policy);
 }
 
 export interface SplitDnsEditorState {
@@ -245,7 +256,7 @@ export function prepareSplitDns(
     candidate.rules,
     tunnelOf(candidate),
   );
-  const changed = withSplitDns(candidate, state.draft);
+  const changed = withSplitDns(candidate, state.draft, policy);
   if (!problem && sameValue(changed, policy)) {
     return { type: 'unchanged' };
   }

@@ -59,6 +59,8 @@ export default class NotificationController {
   private reconnecting = false;
   private lastTunnelState?: TunnelState['state'];
   private rangesUnprotected = false;
+  // What the user was told last. The daemon goes on trying after an error, so it can come again.
+  private lastError?: string;
 
   private presentedNotifications: { [key: string]: boolean } = {};
   private activeNotifications: Set<Notification> = new Set();
@@ -115,7 +117,8 @@ export default class NotificationController {
     this.reconnecting =
       tunnelState.state === 'disconnecting' && tunnelState.details === 'reconnect';
 
-    const suppress = this.shouldSuppressDuplicateTunnelState(tunnelState);
+    const suppress =
+      this.shouldSuppressDuplicateTunnelState(tunnelState) || this.isAnotherTry(tunnelState);
     this.lastTunnelState = tunnelState.state;
 
     if (notificationProvider) {
@@ -131,7 +134,7 @@ export default class NotificationController {
           `Notification providers mayDisplay() returned true but getSystemNotification() returned undefined for ${notificationProvider.constructor.name}`,
         );
       }
-    } else {
+    } else if (!suppress) {
       this.closeNotificationsInCategory(SystemNotificationCategory.tunnelState);
     }
 
@@ -167,6 +170,12 @@ export default class NotificationController {
         areSystemNotificationsEnabled,
       )
     );
+  }
+
+  /** For a new connection to the daemon, or none: the next error is told again, even the same one. */
+  public forgetTunnelState() {
+    this.lastError = undefined;
+    this.closeNotificationsInCategory(SystemNotificationCategory.tunnelState);
   }
 
   public notifyDaemonDisconnected(windowVisible: boolean, infoNotificationsEnabled: boolean) {
@@ -262,6 +271,25 @@ export default class NotificationController {
       return false;
     }
     return tunnelState.state === 'connected' || tunnelState.state === 'disconnected';
+  }
+
+  /** Whether this is a step of another try, or the same error after it. */
+  private isAnotherTry(tunnelState: TunnelState): boolean {
+    switch (tunnelState.state) {
+      case 'connecting':
+      case 'disconnecting':
+        return this.lastError !== undefined;
+      case 'error': {
+        // With every detail, since the text depends on them.
+        const error = JSON.stringify(tunnelState.details);
+        const isSame = error === this.lastError;
+        this.lastError = error;
+        return isSame;
+      }
+      default:
+        this.lastError = undefined;
+        return false;
+    }
   }
 
   private notifyImpl(systemNotification: SystemNotification): Notification {

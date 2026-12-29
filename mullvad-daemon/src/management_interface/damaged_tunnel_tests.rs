@@ -5,7 +5,7 @@ use super::*;
 use crate::{InternalDaemonEvent, settings::SettingsPersister};
 use mullvad_types::settings::local_network_access::{
     LocalBypassRule, LocalNetworkAccess,
-    home_tunnel::{HomeAmnezia, HomeTunnel, PolicyError},
+    home_tunnel::{HomeAmnezia, HomeTunnel},
     split_dns::{SplitDnsPolicy, TunnelDnsAssociation},
 };
 use uuid::Uuid;
@@ -233,13 +233,12 @@ async fn a_damaged_tunnel_is_never_turned_on_or_edited_and_hides_no_other_fault(
             assert_eq!(saved.settings.local_network_access, damaged(false));
             assert_eq!(saved.on_disk().await, damaged(false), "{route:?}: {name}");
         }
-        // Changing something else does not keep a damaged tunnel on.
+        // It does not run anyway, so it is no reason to refuse a change of something else.
         let mut saved = Saved::load(damaged(true)).await;
         let mut next = damaged(true);
         next.split_dns.enabled = false;
-        let status = saved.replace(route, &next).await.unwrap_err();
-        assert_eq!(status.message(), PolicyError::InvalidAmnezia.to_string());
-        assert_eq!(saved.on_disk().await, damaged(true), "{route:?}");
+        saved.replace(route, &next).await.unwrap();
+        assert_eq!(saved.on_disk().await, next, "{route:?}");
     }
 }
 

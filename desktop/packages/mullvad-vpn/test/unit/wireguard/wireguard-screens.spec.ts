@@ -95,7 +95,7 @@ describe('Adding a WireGuard tunnel', () => {
   it('should not advise to try again when the import is gone', () => {
     const expired = 'This review expired. Cancel and import the configuration again.';
     expect(reviewErrorText('preview-expired', 'Try again.')).toBe(expired);
-    expect(reviewErrorText('policy-changed', 'Try again.')).toBe(expired);
+    expect(reviewErrorText('policy-changed', 'Changed')).toBe('Changed');
     expect(reviewErrorText('unexpected', 'Try again.')).toBe('Try again.');
     expect(reviewErrorText(undefined, undefined)).toBeUndefined();
   });

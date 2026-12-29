@@ -10,11 +10,11 @@
 //! as if there were no private paths. That only concerns what arrives. No packet for a private
 //! range can leave because of it.
 
-use super::nft::{batch_for, send};
 use crate::names::{DNS_DIRECT_MARK, FIREWALL_TABLE};
 use ipnetwork::{IpNetwork, Ipv4Network};
+use krtek_netfilter::send;
 use nftnl::{
-    MsgType, ProtoFamily, Rule, Table,
+    Batch, MsgType, ProtoFamily, Rule, Table,
     expr::{NetworkHeaderField, Payload},
     nft_expr,
 };
@@ -41,7 +41,7 @@ pub fn answer_arp(private: &[IpNetwork]) -> io::Result<u32> {
     });
     let ranges: Vec<Ipv4Network> = ranges.collect();
     let table = Table::new(CString::new(FIREWALL_TABLE)?, ProtoFamily::Arp);
-    let mut batch = batch_for(ranges.len());
+    let mut batch = Batch::new();
     batch.add(&table, MsgType::Add);
     batch.add(&table, MsgType::Del);
     if !ranges.is_empty() {

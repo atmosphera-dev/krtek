@@ -32,7 +32,7 @@ tokio = { workspace = true, features = ["io-util", "test-util", "time"] }
 jnix = { version = "0.5.1", features = ["derive"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-mnl = { version = "0.3.1", features = ["mnl-1-0-4"] }
+krtek-netfilter = { path = "../krtek-netfilter" }
 # NOTE: the libnftnl version specified in `features`
 # MUST match the version we link in /.cargo/config.toml
 nftnl = { version = "0.9.2", features = ["nftnl-1-2-0"] }

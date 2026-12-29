@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Installs, uses, updates and removes a package of Krtek on a real system in a container: alone, beside
-# another WireGuard VPN, and beside Mullvad VPN. Changes nothing outside of the container. Needs root, for the container.
+# Installs, uses, updates and removes a package of Krtek on a real system in a container: alone, with split
+# DNS, beside another WireGuard VPN, and beside Mullvad VPN. Changes nothing outside of the container. Needs root, for the container.
 #
-# Usage: run.sh <debian|fedora|arch> <package>
+# Usage: run.sh <debian|fedora|arch> <package> [older package]
+#
+# With an older package, only going back to that one is checked.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 distribution=$1
 package=$(realpath "$2")
+older=${3:+$(realpath "$3")}
 name="krtek-package-test-$distribution"
 
 podman build --quiet --tag "$name" --file "$SCRIPT_DIR/$distribution.Containerfile" "$SCRIPT_DIR"
@@ -27,15 +30,29 @@ function check {
     podman exec "$name" /test/check.sh "$distribution" "$@"
 }
 
-podman run --detach --name "$name" --privileged --systemd always \
-    --volume "$SCRIPT_DIR:/test:ro" --volume "$package:/package/$(basename "$package"):ro" \
+volumes=(--volume "$SCRIPT_DIR:/test:ro" --volume "$package:/package/$(basename "$package"):ro")
+if [[ -n $older ]]; then
+    volumes+=(--volume "$older:/older/$(basename "$older"):ro")
+fi
+podman run --detach --name "$name" --privileged --systemd always "${volumes[@]}" \
     "$name" /sbin/init > /dev/null
 wait_for_boot
 
+if [[ -n $older ]]; then
+    check going_back
+    echo "Going back works on $distribution"
+    exit 0
+fi
+
 check alone
+check broken_service
+podman restart --time 20 "$name" > /dev/null
+wait_for_boot
+check broken_service_after_reboot
 podman restart --time 20 "$name" > /dev/null
 wait_for_boot
 check alone_after_reboot
+check split_dns
 check beside_vpn
 check beside_mullvad
 podman restart --time 20 "$name" > /dev/null

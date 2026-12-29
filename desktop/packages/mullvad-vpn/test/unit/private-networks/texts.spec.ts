@@ -11,13 +11,16 @@ import {
   blockedRangesText,
   conditionsRow,
   currentNetworkText,
+  deleteTunnelErrorText,
   domainHelp,
   enableRulesText,
   forwardingText,
   futureConditionsText,
+  importSaveErrorText,
   liveConditionsText,
   localGuardText,
   pausedText,
+  problemText,
   ruleLabel,
   ruleStateText,
   splitDnsRowText,
@@ -39,6 +42,7 @@ import {
   routeTitle,
 } from '../../../src/renderer/features/tools/utils/texts';
 import {
+  BlockedDnsReason,
   CurrentNetwork,
   DnsCheckAnswer,
   LocalForwarding,
@@ -93,11 +97,28 @@ describe('WireGuard texts', () => {
     const damaged = status({ type: 'keys-unavailable' });
     for (const enabled of [false, true]) {
       expect(wireGuardStatusText({ ...tunnel, enabled }, damaged, 0)).toBe(
-        'Tunnel keys are unavailable. Import the configuration again.',
+        'The keys of this tunnel are gone or damaged. Import the configuration again.',
       );
     }
-    expect(wireGuardStatusText(tunnel, undefined, 0)).toBe(
-      'WireGuard tunnel status is unavailable.',
+    expect(text({ type: 'connecting' })).toBe('Connecting...');
+    // The daemon is asked again.
+    expect(wireGuardStatusText(tunnel, undefined, 0)).toBe('Connecting...');
+  });
+
+  it('should say what keeps the tunnel from connecting', () => {
+    const unreadable = { ...status({ type: 'connecting' }), problem: 'keys-unreadable' as const };
+    expect(wireGuardStatusText(tunnel, unreadable, 0)).toBe(
+      'The keys of this tunnel can’t be read now. Krtek keeps trying.',
+    );
+    expect(wireGuardStatusText({ ...tunnel, enabled: false }, unreadable, 0)).toBe('Off');
+    for (const state of [{ type: 'connecting' }, { type: 'failed' }] as const) {
+      const silent = { ...status(state), problem: 'no-answer' as const };
+      expect(wireGuardStatusText(tunnel, silent, 0)).toBe(
+        'No answer from the server. Krtek keeps trying.',
+      );
+    }
+    expect(wireGuardStatusText(tunnel, status({ type: 'failed' }), 0)).toBe(
+      'Can’t start the tunnel. Krtek keeps trying.',
     );
   });
 
@@ -173,6 +194,26 @@ describe('WireGuard texts', () => {
 });
 
 // The same cases as Android's LocalForwardingStatusTest.
+describe('Texts about what was not saved', () => {
+  it('should give the reason where the user tried it', () => {
+    const full = 'Not saved: the disk is full. The settings from before still apply.';
+    expect(problemText('disk-full')).toBe(full);
+    expect(importSaveErrorText('disk-full')).toBe(full);
+    expect(deleteTunnelErrorText('disk-full')).toBe('Not deleted: the disk is full.');
+    expect(importSaveErrorText('range-used-twice')).toBe(problemText('range-is-local'));
+    const away = 'Krtek’s service does not answer. This may not be saved.';
+    expect(importSaveErrorText('unavailable')).toBe(away);
+    expect(problemText('service-away')).toBe(away);
+  });
+
+  it('should never ask for another try that can not help', () => {
+    const problems = ['disk-full', 'disk-not-writable', 'range-used-twice'] as const;
+    for (const problem of [...problems, 'service-away', 'save-failed'] as const) {
+      expect(problemText(problem)).not.toMatch(/again/i);
+    }
+  });
+});
+
 describe('Local network texts', () => {
   const rule = localRule();
   const status = (forwarding: LocalForwarding): LocalNetworkStatus => ({
@@ -197,9 +238,10 @@ describe('Local network texts', () => {
   it('should not promise anything that the daemon has not reported', () => {
     const unavailable = 'Local forwarding is not available in this version yet.';
     expect(forwardingText(policy, undefined)).toBeUndefined();
+    expect(forwardingText(policy, status('unknown'))).toBeUndefined();
+    expect(enableRulesText(undefined)).not.toContain(unavailable);
     expect(forwardingText(policy, status('not-available'))).toBe(unavailable);
     expect(enableRulesText(status('not-available'))).toContain(unavailable);
-    expect(enableRulesText(undefined)).toContain(unavailable);
     expect(enableRulesText(status('off'))).toMatch(
       /^Krtek delivers .*\n\nWhile Mullvad is disconnected/,
     );
@@ -219,7 +261,14 @@ describe('Local network texts', () => {
   });
 
   it('should say first that ranges are not protected', () => {
-    for (const forwarding of ['not-available', 'off', 'active', 'paused', 'failed'] as const) {
+    for (const forwarding of [
+      'unknown',
+      'not-available',
+      'off',
+      'active',
+      'paused',
+      'failed',
+    ] as const) {
       const unprotected = { ...status(forwarding), unprotected: 'interrupted' } as const;
       expect(forwardingText(policy, unprotected)).toBe(unprotectedText());
       expect(forwardingText({ ...policy, enabled: false }, unprotected)).toBe(unprotectedText());
@@ -293,6 +342,30 @@ describe('Split DNS texts', () => {
     }
     expect(splitDnsRowText('ready', true, 'failed')).toBe('Needs attention');
     expect(splitDnsRowText('ready', true, 'active')).toBe('On');
+  });
+
+  it('should say why a DNS server is blocked', () => {
+    const texts: Array<[BlockedDnsReason, string]> = [
+      [
+        { type: 'same-domain', domain: 'lab.home.arpa' },
+        'On, but a DNS server is blocked: it is also set for lab.home.arpa',
+      ],
+      [
+        { type: 'one-label', entry: 'nas' },
+        'On, but a DNS server is blocked: ResolveUnicastSingleLabel=yes would send it "nas"',
+      ],
+      [
+        { type: 'earlier-lookups' },
+        'On, but a DNS server is blocked for two minutes: earlier lookups could still reach it',
+      ],
+    ];
+    for (const [reason, text] of texts) {
+      const blocked = [reason];
+      expect(splitDnsStateText('active', blocked)).toBe(text);
+      expect(splitDnsStateText('changing', blocked)).toBe('Changing');
+      expect(splitDnsRowText('ready', true, 'active', blocked)).toBe('Needs attention');
+    }
+    expect(splitDnsStateText('active', [])).toBeUndefined();
   });
 });
 

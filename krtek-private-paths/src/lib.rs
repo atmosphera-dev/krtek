@@ -25,9 +25,10 @@ mod wireguard_status;
 mod fixtures;
 
 pub use changes::{
-    DeletionRefusal, deletable_profile, import_candidate, replace_policy, switched_on,
+    DeletionRefusal, deletable_profile, import_candidate, import_replaces_a_change, replace_policy,
+    switched_on,
 };
-pub use credentials::{CredentialRef, Credentials, Unavailable, Vault};
+pub use credentials::{CredentialRef, Credentials, KeyError, StoreError, Unavailable, Vault};
 pub use decision::{Destination, PathInputs, is_reserved};
 pub use dns::{
     ListedPath, OtherDns, TcpVerdict, UdpVerdict, listed_path, other_dns, tcp_verdict, udp_verdict,

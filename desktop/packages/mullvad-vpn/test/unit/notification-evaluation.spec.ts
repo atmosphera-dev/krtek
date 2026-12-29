@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import NotificationController from '../../src/main/notification-controller';
 import { TunnelState } from '../../src/shared/daemon-rpc-types';
-import { ErrorStateCause } from '../../src/shared/daemon-rpc-types';
+import { AuthFailedError, ErrorStateCause } from '../../src/shared/daemon-rpc-types';
 import { FirewallPolicyErrorType } from '../../src/shared/daemon-rpc-types';
 import {
   getLockdownModeText,
@@ -123,6 +123,43 @@ describe('System notifications', () => {
     const result = controller.notify(systemNotification, true, true);
 
     expect(result).toBe(false);
+  });
+
+  it('should show an error once while the daemon goes on trying', () => {
+    const controller = createController();
+    const notify = (state: TunnelState) =>
+      controller.notifyTunnelState(state, false, false, true, true);
+    const error = (blockingError?: { type: FirewallPolicyErrorType.generic }): TunnelState => ({
+      state: 'error',
+      details: { cause: ErrorStateCause.setDnsError, blockingError },
+    });
+    const again: TunnelState[] = [
+      { state: 'connecting' },
+      { state: 'disconnecting', details: 'block' },
+      error(),
+    ];
+    const close = vi.spyOn(controller, 'closeNotificationsInCategory');
+    expect(notify(error())).toBe(true);
+    expect(again.map(notify)).toEqual([false, false, false]);
+    // A "disconnect" that the daemon didn't get. The error is still there, so its notification is too.
+    expect(notify({ state: 'disconnecting', details: 'nothing' })).toBe(false);
+    expect(notify(error())).toBe(false);
+    expect(close).toHaveBeenCalledTimes(1);
+    // Now nothing is blocked any more.
+    expect(notify(error({ type: FirewallPolicyErrorType.generic }))).toBe(true);
+    expect(notify({ state: 'disconnected', lockedDown: false })).toBe(true);
+    expect(notify(error())).toBe(true);
+    // As when the computer sleeps, which closes the notification.
+    controller.forgetTunnelState();
+    expect(notify(error())).toBe(true);
+    // The same cause can need something else from the user.
+    const refused = (authFailedError: AuthFailedError): TunnelState => ({
+      state: 'error',
+      details: { cause: ErrorStateCause.authFailed, authFailedError },
+    });
+    expect(notify(refused(AuthFailedError.tooManyConnections))).toBe(true);
+    expect(notify(refused(AuthFailedError.tooManyConnections))).toBe(false);
+    expect(notify(refused(AuthFailedError.expiredAccount))).toBe(true);
   });
 
   it('should only show one notification when two consecutive connected events arrive', () => {

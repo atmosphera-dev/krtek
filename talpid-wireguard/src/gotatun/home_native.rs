@@ -29,7 +29,8 @@ use tunnel_obfuscation::amnezia::Codec;
 
 use self::{
     interface::{Interface, InterfaceError, InterfaceReceive, InterfaceSend},
-    search::{Next, Search, Seen, SleepWatch},
+    problem::SOMEWHERE,
+    search::{Next, Search, Seen},
     socket::{InsideMullvad, OneSocket, OuterSocket, Permission},
     underlay::{Underlay, Underlays},
 };
@@ -44,8 +45,13 @@ use super::{
     },
 };
 
+pub use problem::Problem;
+pub use sleep::SleepWatch;
+
 mod interface;
+mod problem;
 mod search;
+mod sleep;
 mod socket;
 mod underlay;
 
@@ -125,12 +131,10 @@ pub struct HomeNative {
     worker: Option<tokio::task::JoinHandle<()>>,
 }
 
-#[derive(Default)]
 enum Observation {
-    #[default]
-    Connecting,
+    Connecting(Option<Problem>),
     Connected(Arc<Permission>, i64),
-    Failed,
+    Failed(Option<Problem>),
 }
 
 impl HomeNative {
@@ -146,7 +150,7 @@ impl HomeNative {
         let mullvad = config.route_through_mullvad.then_some(mullvad);
         let networks = Arc::<HomeNetworkFeed>::default();
         let (stop, stopping) = watch::channel(false);
-        let (observe, observation) = watch::channel(Observation::default());
+        let (observe, observation) = watch::channel(Observation::Connecting(None));
         let worker = Worker {
             config,
             names,
@@ -158,6 +162,8 @@ impl HomeNative {
             networks: networks.clone(),
             attempts: 0,
             interface: None,
+            problem: None,
+            sleep: SleepWatch::start(),
             observe,
             status_changed,
         };
@@ -186,8 +192,17 @@ impl HomeNative {
             Observation::Connected(permission, seconds) if permission.live() => {
                 HomeCarrierStatus::Connected(*seconds)
             }
-            Observation::Failed => HomeCarrierStatus::Failed,
+            Observation::Failed(_) => HomeCarrierStatus::Failed,
             _ => HomeCarrierStatus::Connecting,
+        }
+    }
+
+    /// What keeps it from connecting. Belongs to the status of the same moment, and is only known
+    /// while that is `Connecting` or `Failed`.
+    pub fn problem(&self) -> Option<Problem> {
+        match &*self.observation.borrow() {
+            Observation::Connecting(problem) | Observation::Failed(problem) => *problem,
+            Observation::Connected(..) => None,
         }
     }
 
@@ -303,6 +318,10 @@ struct Worker<S> {
     attempts: i64,
     /// Kept over a reconnect, so that routes to it and open connections survive.
     interface: Option<Interface>,
+    /// What went wrong last. It stays the reason until the server answers or an input changes.
+    problem: Option<Problem>,
+    /// Longer than a connection, so that a sleep which ends one doesn't count for the next one too.
+    sleep: SleepWatch,
     observe: watch::Sender<Observation>,
     status_changed: Arc<Notify>,
 }
@@ -322,7 +341,7 @@ impl<S: HomeSystem> Worker<S> {
                     }
                     if current.is_none() {
                         self.close_interface().await;
-                        self.publish(Observation::Connecting);
+                        self.connecting(None);
                         if !self.inputs.changed().await {
                             break;
                         }
@@ -337,7 +356,8 @@ impl<S: HomeSystem> Worker<S> {
             let permission = Arc::new(Permission::new(network, self.inputs.mullvad.clone()));
             let end = match self.connect(mullvad.as_ref(), permission.clone()).await {
                 Ok(mut connection) => {
-                    self.publish(Observation::Connecting);
+                    // That the server didn't answer before is still all there is to say.
+                    self.connecting(self.problem.filter(|_| unanswered > 0));
                     let search = Search::after(unanswered);
                     let watched = self.observe(mullvad.as_ref(), &mut connection, search);
                     let (end, connected) = watched.await;
@@ -354,6 +374,8 @@ impl<S: HomeSystem> Worker<S> {
                 Err(_) if !permission.live() => End::Changed,
                 Err(error) => {
                     log::warn!("The WireGuard tunnel could not start: {}", describe(&error));
+                    let is_open = self.is_open(mullvad.as_ref()).await;
+                    self.problem = Problem::of(&error, is_open, mullvad.is_some());
                     End::Failed
                 }
             };
@@ -361,14 +383,14 @@ impl<S: HomeSystem> Worker<S> {
             // A setup that failed says nothing about the server.
             unanswered = 0;
             match end {
-                End::Changed => self.publish(Observation::Connecting),
+                End::Changed => self.connecting(None),
                 End::StartOver(searches) => {
                     unanswered = searches;
-                    self.publish(Observation::Connecting);
+                    self.connecting(self.problem.filter(|_| searches > 0));
                 }
                 End::Failed => {
                     self.close_interface().await;
-                    self.publish(Observation::Failed);
+                    self.publish(Observation::Failed(self.problem));
                     let delay = retry_delay(failures);
                     failures = failures.saturating_add(1);
                     let _ = self.inputs.unless_changed(tokio::time::sleep(delay)).await;
@@ -381,6 +403,28 @@ impl<S: HomeSystem> Worker<S> {
     fn publish(&self, observation: Observation) {
         self.observe.send_replace(observation);
         self.status_changed.notify_one();
+    }
+
+    fn connecting(&mut self, problem: Option<Problem>) {
+        self.problem = problem;
+        self.publish(Observation::Connecting(problem));
+    }
+
+    /// Whether the packets of the tunnel have any way out of this system, or into Mullvad.
+    async fn is_open(&self, mullvad: Option<&MullvadTunnel>) -> bool {
+        let Ok(underlays) = Underlays::new() else {
+            return true;
+        };
+        if let Some(mullvad) = mullvad {
+            return underlays.interface(&mullvad.interface).await.is_some();
+        }
+        for address in SOMEWHERE {
+            let way = underlays.towards(address, self.names.direct_mark).await;
+            if way.is_some() {
+                return true;
+            }
+        }
+        false
     }
 
     /// Lets one more connection send. `None` once the engine is revoked.
@@ -556,7 +600,7 @@ impl<S: HomeSystem> Worker<S> {
         mut search: Search,
     ) -> (End, bool) {
         let keepalive = self.config.keepalive;
-        let mut sleep = SleepWatch::start();
+        self.sleep.forget();
         let mut handshakes = HandshakeClock::start();
         let mut handshake = None;
         let mut last_handshake = Instant::now();
@@ -570,6 +614,7 @@ impl<S: HomeSystem> Worker<S> {
                 _ = self.inputs.changed() => return (End::Changed, handshake.is_some()),
                 _ = connection.device.wait() => {
                     log::warn!("The interface of the WireGuard tunnel is gone");
+                    self.problem = Some(Problem::SystemRefused);
                     return (End::Failed, handshake.is_some());
                 }
                 found = finished(&mut lookup) => Some(found),
@@ -600,6 +645,7 @@ impl<S: HomeSystem> Worker<S> {
             let own = connection.underlays.interface(&self.names.interface).await;
             if own.is_none() || own != connection.interface {
                 log::warn!("Something changed or removed the interface of the WireGuard tunnel");
+                self.problem = Some(Problem::SystemRefused);
                 return (End::Failed, handshake.is_some());
             }
             // Mullvad can also lower the MTU of its interface while it is connected.
@@ -618,7 +664,7 @@ impl<S: HomeSystem> Worker<S> {
                 waiting: connection.requests.waiting(now),
                 answered: new.is_some(),
                 online: !offline,
-                slept: sleep.has_slept(),
+                slept: self.sleep.has_slept(),
             });
             let ask = keepalive_until_answered(keepalive);
             match next {
@@ -635,13 +681,16 @@ impl<S: HomeSystem> Worker<S> {
                 }
             }
             let silent = search.is_silent();
-            if new.is_some() || silent != was_silent {
-                self.publish(match handshake {
+            let problem = problem_now(self.problem, offline, silent, handshake.is_some());
+            if new.is_some() || silent != was_silent || problem != self.problem {
+                match handshake {
                     Some(seconds) if !silent => {
-                        Observation::Connected(connection.permission.clone(), seconds)
+                        self.problem = None;
+                        let permission = connection.permission.clone();
+                        self.publish(Observation::Connected(permission, seconds));
                     }
-                    _ => Observation::Connecting,
-                });
+                    _ => self.connecting(problem),
+                }
             }
 
             let has_request = connection.requests.waiting(now).is_some();
@@ -743,6 +792,23 @@ fn addresses_of(assigned: RelaySources) -> Vec<IpAddr> {
     ipv4.into_iter()
         .chain(assigned.ipv6.map(IpAddr::from))
         .collect()
+}
+
+/// What to say about a connection that is watched, after `before`.
+fn problem_now(
+    before: Option<Problem>,
+    offline: bool,
+    silent: bool,
+    had_handshake: bool,
+) -> Option<Problem> {
+    if offline {
+        Some(Problem::NoNetwork)
+    } else if silent {
+        Some(Problem::NoAnswer)
+    } else {
+        // It is asked again, and has not answered yet.
+        before.filter(|problem| *problem == Problem::NoAnswer && !had_handshake)
+    }
 }
 
 /// Losing the network is no reason to connect again, getting a different one is.

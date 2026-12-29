@@ -1,4 +1,5 @@
 import {
+  BlockedDnsReason,
   LocalNetworkAccess,
   LocalNetworkAccessReading,
   LocalRule,
@@ -28,19 +29,64 @@ export type PolicyProblem =
   | 'enabled-rule-without-ranges'
   | 'invalid-split-dns';
 
-export function policyProblem(policy: LocalNetworkAccess): PolicyProblem | undefined {
-  const { rules, tunnels } = policy;
-  if (tunnels.length > maxTunnels) {
+/**
+ * What the daemon would refuse. Whatever is damaged in `saved` already, and is the same in `policy`
+ * or only off now, is no problem: one damaged entry must not lock the rest.
+ */
+export function policyProblem(
+  policy: LocalNetworkAccess,
+  saved?: LocalNetworkAccess,
+): PolicyProblem | undefined {
+  const { rules, tunnels, splitDns } = policy;
+  if (tunnels.length > Math.max(maxTunnels, saved?.tunnels.length ?? 0)) {
     return 'too-many-tunnels';
-  } else if (rules.length > maxRules) {
+  }
+  const damaged = (saved?.rules ?? []).filter((_, index) => storedRuleProblem(saved!.rules, index));
+  for (const [index, rule] of rules.entries()) {
+    const problem = storedRuleProblem(rules, index);
+    const old = damaged.findIndex(
+      (old) => sameValue(old, rule) || sameValue({ ...old, enabled: false }, rule),
+    );
+    if (problem && old < 0) {
+      return problem;
+    } else if (problem) {
+      // Each excuses only one.
+      damaged.splice(old, 1);
+    }
+  }
+  const keepsSplitDns =
+    saved !== undefined &&
+    isSplitDnsDamaged(saved) &&
+    (sameValue(saved.splitDns, splitDns) ||
+      sameValue({ ...saved.splitDns, enabled: false }, splitDns));
+  return isSplitDnsDamaged(policy) && !keepsSplitDns ? 'invalid-split-dns' : undefined;
+}
+
+export function isSplitDnsDamaged({ splitDns, rules, tunnels }: LocalNetworkAccess): boolean {
+  return splitDnsPolicyProblem(splitDns, rules, tunnels) !== undefined;
+}
+
+function hasEarlierId(rules: LocalRule[], index: number): boolean {
+  return rules.findIndex(({ id }) => id === rules[index].id) < index;
+}
+
+/**
+ * Only in a damaged file: nothing in this rule is wrong, but there are too many, or its ID already
+ * means an earlier one.
+ */
+export function canOnlyBeDeleted(rules: LocalRule[], index: number): boolean {
+  return index >= maxRules || hasEarlierId(rules, index);
+}
+
+/** What is wrong with a saved rule. The daemon keeps it off, and blocks its ranges if it is on. */
+export function storedRuleProblem(rules: LocalRule[], index: number): PolicyProblem | undefined {
+  const rule = rules[index];
+  if (index >= maxRules) {
     return 'too-many-rules';
-  } else if (new Set(rules.map((rule) => rule.id)).size !== rules.length) {
+  } else if (hasEarlierId(rules, index)) {
     return 'duplicate-rule';
   }
-  return (
-    rules.map(ruleProblem).find((problem) => problem !== undefined) ??
-    (splitDnsPolicyProblem(policy.splitDns, rules, tunnels) ? 'invalid-split-dns' : undefined)
-  );
+  return ruleProblem(rule);
 }
 
 export function ruleProblem(rule: LocalRule): PolicyProblem | undefined {
@@ -58,27 +104,22 @@ export function ruleProblem(rule: LocalRule): PolicyProblem | undefined {
 /**
  * - `loading`: nothing was read from the daemon yet.
  * - `unreadable`: stored settings that this app doesn't understand. Nothing may be changed.
- * - `invalid`: readable, but the daemon would refuse any change.
- * - `split-dns-invalid`: only split DNS is wrong, and its editor can repair it.
+ * - `split-dns-invalid`: split DNS is wrong, and its editor can repair it. The rest works.
  */
-export type PolicyCondition = 'loading' | 'unreadable' | 'invalid' | 'split-dns-invalid' | 'ready';
+export type PolicyCondition = 'loading' | 'unreadable' | 'split-dns-invalid' | 'ready';
 
 export function policyCondition(reading?: LocalNetworkAccessReading): PolicyCondition {
   if (reading === undefined) {
     return 'loading';
   } else if (reading === 'unreadable') {
     return 'unreadable';
-  } else if (policyProblem(reading) === undefined) {
-    return 'ready';
   }
-  return hasRepairableSplitDns(reading) ? 'split-dns-invalid' : 'invalid';
+  return isSplitDnsDamaged(reading) ? 'split-dns-invalid' : 'ready';
 }
 
-export function hasRepairableSplitDns(policy: LocalNetworkAccess): boolean {
-  return (
-    policyProblem(policy) !== undefined &&
-    policyProblem({ ...policy, splitDns: defaultSplitDns }) === undefined
-  );
+/** Whether everything except split DNS can be changed. */
+export function canChangePolicy(condition: PolicyCondition): boolean {
+  return condition === 'ready' || condition === 'split-dns-invalid';
 }
 
 /** As on Android, a tunnel that has to be imported again can be turned off, but not on. */
@@ -90,8 +131,13 @@ export function canSwitchTunnel(
 }
 
 /** Whether split DNS is not what the user has set up. Its page says why. */
-export function splitDnsNeedsAttention(condition: PolicyCondition, state?: SplitDnsState): boolean {
+export function splitDnsNeedsAttention(
+  condition: PolicyCondition,
+  state?: SplitDnsState,
+  blocked: BlockedDnsReason[] = [],
+): boolean {
   return (
+    blocked.length > 0 ||
     condition === 'unreadable' ||
     condition === 'split-dns-invalid' ||
     state === 'port-in-use' ||
@@ -134,23 +180,25 @@ export function withTunnel(
 
 /**
  * Adds or replaces a rule. Undefined means that the stored rule is no longer the one the user was
- * shown (`original`), or that a new rule's ID is taken.
+ * shown (`original`), or that a new rule's ID is taken. If a damaged file has an ID twice, it means
+ * the first one, as in the daemon. The others can only be deleted.
  */
 export function withRule(
   policy: LocalNetworkAccess,
   original: LocalRule | undefined,
   rule: LocalRule,
 ): LocalNetworkAccess | undefined {
-  const stored = policy.rules.find((stored) => stored.id === rule.id);
-  if (!sameValue(stored, original)) {
+  const { rules } = policy;
+  const index = rules.findIndex((stored) => stored.id === rule.id);
+  if (!sameValue(rules[index], original)) {
     return undefined;
   }
   return {
     ...policy,
     rules:
       original === undefined
-        ? [...policy.rules, rule]
-        : policy.rules.map((stored) => (stored.id === rule.id ? rule : stored)),
+        ? [...rules, rule]
+        : rules.map((stored, i) => (i === index ? rule : stored)),
   };
 }
 
@@ -165,12 +213,25 @@ export function sameRule(a: LocalRule | undefined, b: LocalRule | undefined): bo
   return sameValue(content(a), content(b));
 }
 
-/** Undefined when there is no such rule. */
+/** Only in a damaged file. */
+export function hasTwin(rules: LocalRule[], rule: LocalRule): boolean {
+  return rules.filter(({ id }) => id === rule.id).length > 1;
+}
+
+/**
+ * Undefined when there is no such rule. If a damaged file has two with the same ID, only the one that
+ * looks like `rule` goes. `hadTwin`: there were two when the user was asked. If one is left, it can
+ * be the other one.
+ */
 export function withoutRule(
   policy: LocalNetworkAccess,
-  id: string,
+  rule: LocalRule,
+  hadTwin = false,
 ): LocalNetworkAccess | undefined {
-  return policy.rules.some((rule) => rule.id === id)
-    ? { ...policy, rules: policy.rules.filter((rule) => rule.id !== id) }
-    : undefined;
+  const withId = policy.rules.filter(({ id }) => id === rule.id);
+  const same = withId.filter((stored) => sameValue(stored, rule));
+  const similar = same.length > 0 ? same : withId.filter((stored) => sameRule(stored, rule));
+  const shown = hadTwin || withId.length > 1 ? similar : withId;
+  const gone = policy.rules.lastIndexOf(shown.at(-1)!);
+  return gone < 0 ? undefined : { ...policy, rules: policy.rules.filter((_, i) => i !== gone) };
 }
