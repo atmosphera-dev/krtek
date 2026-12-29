@@ -36,7 +36,8 @@ public:
     explicit TrayItem(const QDBusConnection &bus, QObject *parent = nullptr);
     ~TrayItem() override;
 
-    void setImage(const TrayImage &image);
+    // In all sizes that there are.
+    void setImages(const TrayImages &images);
     void setTooltip(const QString &text);
     TrayMenu &menu() { return m_menu; }
 

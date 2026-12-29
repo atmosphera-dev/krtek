@@ -56,10 +56,10 @@ void TrayItem::announce() {
     });
 }
 
-void TrayItem::setImage(const TrayImage &image) {
-    if (m_images == TrayImages{image})
+void TrayItem::setImages(const TrayImages &images) {
+    if (m_images == images)
         return;
-    m_images = {image};
+    m_images = images;
     emit NewIcon();
 }
 

@@ -1,28 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the icon in the tray shows and offers. It is only about Mullvad.
+// What the icon in the tray says and offers. Its picture is the mole of the window, see home::hero().
 #pragma once
 
-#include "catalog.h"
+#include "home/frame.h"
 #include "tunnel-state.h"
 
 namespace krtek::desktop {
 
 struct TrayState {
-    bool hasService = false;
+    // Both connections, and whether anything is known about them.
+    home::HomeState home{};
     bool loggedIn = false;
-    // Without a service: disconnected.
+    // Mullvad. Without a service: disconnected.
     tunnel::State tunnel{.phase = tunnel::Phase::Disconnected};
 };
 
 // Without a service nobody knows what the tunnel does, but lockdown mode still blocks.
 tunnel::State tunnelForTray(bool hasService, const tunnel::State &last, bool lockdownMode);
 
-// The last of the pictures that the lock goes through: 1 is open, 9 closed and green, 10 closed
-// and red.
-int trayFrame(const tunnel::State &tunnel);
-// The name of a picture, without its folder.
-QString trayIconFile(int frame, bool monochrome, bool dot);
+// Without colors the mole has a lock, which goes through ten pictures: 1 is open, when nothing is
+// connected, 9 closed, when something is, and 10 the one for everything that blocks or is on its way.
+int lockFrame(const TrayState &state);
+// The name of such a picture, without its folder.
+QString lockFile(int frame, bool dot);
 
+// The headline of the window, which connections it is about, and where Mullvad's server is.
 QString trayTooltip(const TrayState &state, const Catalog &catalog);
 
 enum class TrayAction { Separator, Open, Connect, Reconnect, Disconnect, Quit };
@@ -35,7 +37,7 @@ struct TrayMenuItem {
     bool operator==(const TrayMenuItem &) const = default;
 };
 
-// Always the same items in the same order.
+// About Mullvad only. Always the same items in the same order.
 QList<TrayMenuItem> trayMenu(const TrayState &state, const Catalog &catalog);
 
 } // namespace krtek::desktop

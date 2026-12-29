@@ -51,8 +51,10 @@ int runApp(int &argc, char **argv, const CommandLine &commandLine) {
                      [&] { mainWindow.setReducedMotion(reducedMotion.isReduced()); });
     WindowStateStore windowState;
     WindowController controller(*window, windowState, placementOn(QGuiApplication::platformName()));
-    Tray tray(catalog, preferences, session.service, session.account, session.connection,
-              QDBusConnection::sessionBus());
+    Tray tray(catalog, preferences, session.service, session.account, session.home,
+              session.connection, QDBusConnection::sessionBus());
+    QObject::connect(&reducedMotion, &ReducedMotion::changed, &tray,
+                     [&] { tray.setReducedMotion(reducedMotion.isReduced()); });
     QObject::connect(&tray, &Tray::clicked, &controller, &WindowController::toggle);
     QObject::connect(&tray, &Tray::openRequested, &controller, [&] { controller.show(); });
     // The app also ends if that failed.

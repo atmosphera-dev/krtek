@@ -2,6 +2,7 @@
 #include "desktop/tray-content.h"
 
 #include "app-info.h"
+#include "home/home-texts.h"
 #include "home/tunnel-prediction.h"
 
 using namespace Qt::StringLiterals;
@@ -23,12 +24,6 @@ QString placeText(const std::optional<tunnel::Relay> &relay, const Catalog &cata
         {{u"city"_s, catalog.location(relay->location->city)}, {u"country"_s, country}});
 }
 
-QString withPlace(const Message &text, const Message &textWithPlace, const QString &place,
-                  const Catalog &catalog) {
-    return place.isEmpty() ? catalog.text(text)
-                           : catalog.text(textWithPlace, {{u"location"_s, place}});
-}
-
 } // namespace
 
 tunnel::State tunnelForTray(bool hasService, const tunnel::State &last, bool lockdownMode) {
@@ -36,54 +31,50 @@ tunnel::State tunnelForTray(bool hasService, const tunnel::State &last, bool loc
                       : tunnel::State{.phase = Phase::Disconnected, .lockedDown = lockdownMode};
 }
 
-int trayFrame(const tunnel::State &tunnel) {
+int lockFrame(const TrayState &state) {
+    using home::Status;
     constexpr int open = 1;
-    constexpr int secure = 9;
+    constexpr int closed = 9;
     constexpr int blocking = 10;
-    switch (tunnel.phase) {
-    case Phase::Connected:
-        return secure;
-    case Phase::Connecting:
-    case Phase::Disconnecting:
+    const int whenOff = state.tunnel.lockedDown ? blocking : open;
+    if (!state.home.known)
+        return whenOff;
+    switch (home::headline(state.home.mullvad, state.home.wireGuard, state.home.unprotected)) {
+    case Status::Connected:
+        return closed;
+    case Status::Connecting:
+    case Status::Disconnecting:
+    case Status::Blocking:
+    case Status::Blocked:
         return blocking;
-    case Phase::Error:
-        return tunnel.error.blockingError ? open : blocking;
-    case Phase::Disconnected:
-        return tunnel.lockedDown ? blocking : open;
-    case Phase::Unknown:
+    case Status::Error:
+        return open;
+    case Status::Disconnected:
+    case Status::WaitingForMullvad:
+    case Status::WaitingForNetwork:
+    case Status::Paused:
+    case Status::Unprotected:
         break;
     }
-    return open;
+    return whenOff;
 }
 
-QString trayIconFile(int frame, bool monochrome, bool dot) {
-    return u"lock-%1%2%3.png"_s.arg(QString::number(frame), monochrome ? u"_white"_s : QString(),
-                                    dot ? u"_notification"_s : QString());
+QString lockFile(int frame, bool dot) {
+    return u"lock-%1_white%2.png"_s.arg(QString::number(frame),
+                                        dot ? u"_notification"_s : QString());
 }
 
 QString trayTooltip(const TrayState &state, const Catalog &catalog) {
-    if (!state.hasService)
+    const auto &home = state.home;
+    if (!home.known)
         return catalog.text(
             translatable("tray-icon-context-menu", "Disconnected from system service"));
-    const QString place = placeText(state.tunnel.relay, catalog);
-    switch (state.tunnel.phase) {
-    case Phase::Disconnected:
-        return catalog.text(translatable("", "Disconnected"));
-    case Phase::Disconnecting:
-        return catalog.text(translatable("", "Disconnecting"));
-    case Phase::Connecting:
-        return withPlace(translatable("", "Connecting"),
-                         translatable("tray-icon-tooltip", "Connecting. %(location)s"), place,
-                         catalog);
-    case Phase::Connected:
-        return withPlace(translatable("", "Connected"),
-                         translatable("tray-icon-tooltip", "Connected. %(location)s"), place,
-                         catalog);
-    case Phase::Error:
-    case Phase::Unknown:
-        break;
-    }
-    return productName();
+    QStringList parts{
+        home::statusText(home::headline(home.mullvad, home.wireGuard, home.unprotected), catalog),
+        home::namesText(home::connectionNames(home.mullvad, home.wireGuard)),
+        placeText(state.tunnel.relay, catalog)};
+    parts.removeAll(QString());
+    return parts.join(u" - "_s);
 }
 
 QList<TrayMenuItem> trayMenu(const TrayState &state, const Catalog &catalog) {
@@ -94,11 +85,11 @@ QList<TrayMenuItem> trayMenu(const TrayState &state, const Catalog &catalog) {
                       {{u"mullvadVpn"_s, productName()}})},
         {},
         {TrayAction::Connect, catalog.text(translatable("", "Connect")),
-         home::canConnect(state.hasService, state.loggedIn, phase)},
+         home::canConnect(state.home.known, state.loggedIn, phase)},
         {TrayAction::Reconnect, catalog.text(translatable("", "Reconnect")),
-         home::canReconnect(state.hasService, state.loggedIn, phase)},
+         home::canReconnect(state.home.known, state.loggedIn, phase)},
         {TrayAction::Disconnect, catalog.text(translatable("", "Disconnect")),
-         home::canDisconnect(state.hasService, phase)},
+         home::canDisconnect(state.home.known, phase)},
         {},
         {TrayAction::Quit, phase == Phase::Disconnected
                                ? catalog.text(translatable("", "Quit"))
