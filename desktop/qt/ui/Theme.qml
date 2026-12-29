@@ -53,6 +53,7 @@ QtObject {
     readonly property TextStyle status: TextStyle { display: true; weight: Font.DemiBold; size: 36; lineHeight: 44 }
     readonly property TextStyle longStatus: TextStyle { display: true; weight: Font.DemiBold; size: root.compact ? 22 : 26; lineHeight: 44 }
     readonly property TextStyle wordmark: TextStyle { display: true; weight: Font.DemiBold; size: 26; lineHeight: 32 }
+    readonly property TextStyle bigTitle: TextStyle { display: true; weight: Font.DemiBold; size: 26; lineHeight: 32 }
     readonly property TextStyle pageTitle: TextStyle { display: true; weight: Font.DemiBold; size: 23; lineHeight: 30 }
     readonly property TextStyle heading: TextStyle { display: true; weight: Font.DemiBold; size: 17; lineHeight: 24 }
     readonly property TextStyle title: TextStyle { weight: Font.DemiBold; size: 16; lineHeight: 22 }

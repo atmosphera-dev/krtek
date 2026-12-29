@@ -240,6 +240,25 @@ private slots:
             }
         }
     }
+
+    // Nothing leads there on Linux any more, because the app can't install packages (X-12).
+    void leadsToTheReleases() {
+        AppForTests app;
+        open(app, Route::AppUpgrade);
+        QVERIFY(app.has(u"You are using the latest version"_s));
+        QVERIFY(app.has(u"Latest version: "_s + app.session.versions.current()));
+        QVERIFY(!app.isEnabled(u"Download & install"_s));
+
+        AppForTests old(u"upgrade-available"_s);
+        waitForUpdate(old);
+        open(old, Route::AppUpgrade);
+        QVERIFY(old.has(u"Version 2027.1"_s, QAccessible::Heading));
+        QVERIFY(old.has(u"Better on Linux"_s));
+        QVERIFY(!old.has(u"You are using the latest version"_s));
+        click(old, u"Download & install"_s);
+        QTRY_COMPARE(old.openedLinks, QList{releases});
+        QVERIFY(!old.service.takeCalls().contains(u"AppUpgrade"_s));
+    }
 };
 
 QTEST_MAIN(ProblemReportTest)

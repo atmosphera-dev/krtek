@@ -112,6 +112,8 @@ QList<PagePicture> desktopPictures(const AppsForTests &apps) {
              apps.addProgram(u"gsettings"_s, "exec sleep 4\n");
              open(app, Route::SplitTunneling);
          }},
+        {u"S49_latest-version"_s, u"logged-in"_s, [](App &app) { open(app, Route::AppUpgrade); }},
+        {u"S49_update"_s, u"upgrade-available"_s, [](App &app) { open(app, Route::AppUpgrade); }},
         {u"S50_empty"_s, u"logged-in"_s, openReport},
         {u"S50_filled"_s, u"logged-in"_s,
          [message](App &app) {
