@@ -72,11 +72,41 @@ settings::RelaySettings readRelaySettings(const rpc::RelaySettings &from) {
     return choice;
 }
 
+settings::DnsState readDnsState(rpc::DnsOptions::DnsState state) {
+    switch (state) {
+    case rpc::DnsOptions::DnsState::DEFAULT:
+        return settings::DnsState::Default;
+    case rpc::DnsOptions::DnsState::CUSTOM:
+        return settings::DnsState::Custom;
+    }
+    return settings::DnsState::Unknown;
+}
+
+rpc::DnsOptions::DnsState writeDnsState(const settings::DnsOptions &from) {
+    using To = rpc::DnsOptions::DnsState;
+    switch (from.state) {
+    case settings::DnsState::Unknown:
+        return To(from.unknownState);
+    case settings::DnsState::Default:
+        return To::DEFAULT;
+    case settings::DnsState::Custom:
+        return To::CUSTOM;
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
+// The number of a value, if this version doesn't know the value.
+template <typename Known, typename Value> int numberOfUnknown(Known known, Value value) {
+    return known == Known::Unknown ? int(value) : 0;
+}
+
 settings::DnsOptions readDnsOptions(const rpc::DnsOptions &from) {
+    const auto state = readDnsState(from.state());
     const auto blockers =
         valueOf(from, &rpc::DnsOptions::hasDefaultOptions, &rpc::DnsOptions::defaultOptions);
     return {
-        .custom = from.state() == rpc::DnsOptions::DnsState::CUSTOM,
+        .state = state,
+        .unknownState = numberOfUnknown(state, from.state()),
         .addresses =
             valueOf(from, &rpc::DnsOptions::hasCustomOptions, &rpc::DnsOptions::customOptions)
                 .addresses(),
@@ -89,13 +119,24 @@ settings::DnsOptions readDnsOptions(const rpc::DnsOptions &from) {
     };
 }
 
+settings::QuantumResistance readQuantumResistance(rpc::QuantumResistantState::State state) {
+    switch (state) {
+    case rpc::QuantumResistantState::State::ON:
+        return settings::QuantumResistance::On;
+    case rpc::QuantumResistantState::State::OFF:
+        return settings::QuantumResistance::Off;
+    }
+    return settings::QuantumResistance::Unknown;
+}
+
 settings::TunnelOptions readTunnelOptions(const rpc::TunnelOptions &from) {
     return {
         .mtu = valueOf(from, &rpc::TunnelOptions::hasMtu, &rpc::TunnelOptions::mtu),
         // Without a value, the service uses it.
-        .quantumResistant = valueOf(from, &rpc::TunnelOptions::hasQuantumResistant,
-                                    &rpc::TunnelOptions::quantumResistant)
-                                .state() != rpc::QuantumResistantState::State::OFF,
+        .quantumResistance =
+            readQuantumResistance(valueOf(from, &rpc::TunnelOptions::hasQuantumResistant,
+                                          &rpc::TunnelOptions::quantumResistant)
+                                      .state()),
         .daita = valueOf(from, &rpc::TunnelOptions::hasDaita, &rpc::TunnelOptions::daita).enabled(),
         .enableIpv6 = from.enableIpv6(),
         .dns = readDnsOptions(
@@ -125,11 +166,13 @@ settings::ObfuscationMode readObfuscationMode(rpc::ObfuscationSettings::Selected
     return Unknown;
 }
 
-rpc::ObfuscationSettings::SelectedObfuscation writeObfuscationMode(settings::ObfuscationMode mode) {
+rpc::ObfuscationSettings::SelectedObfuscation
+writeObfuscationMode(const settings::Obfuscation &from) {
     using enum settings::ObfuscationMode;
     using To = rpc::ObfuscationSettings::SelectedObfuscation;
-    switch (mode) {
+    switch (from.mode) {
     case Unknown:
+        return To(from.unknownMode);
     case Auto:
         return To::AUTO;
     case Off:
@@ -160,8 +203,10 @@ template <typename Part> Part writePort(uint port) {
 }
 
 settings::Obfuscation readObfuscation(const rpc::ObfuscationSettings &from) {
+    const auto mode = readObfuscationMode(from.selectedObfuscation());
     return {
-        .mode = readObfuscationMode(from.selectedObfuscation()),
+        .mode = mode,
+        .unknownMode = numberOfUnknown(mode, from.selectedObfuscation()),
         .udp2tcpPort = readPort(valueOf(from, &rpc::ObfuscationSettings::hasUdp2tcp,
                                         &rpc::ObfuscationSettings::udp2tcp)),
         .shadowsocksPort = readPort(valueOf(from, &rpc::ObfuscationSettings::hasShadowsocks,
@@ -176,11 +221,13 @@ settings::Obfuscation readObfuscation(const rpc::ObfuscationSettings &from) {
 std::optional<settings::Proxy> readProxy(const rpc::CustomProxy &from) {
     if (from.hasSocks5local()) {
         const auto &local = from.socks5local();
-        return settings::Socks5Local{.remoteIp = local.remoteIp(),
-                                     .remotePort = local.remotePort(),
-                                     .remoteProtocol =
-                                         readProtocol(local.remoteTransportProtocol()),
-                                     .localPort = local.localPort()};
+        const auto protocol = readProtocol(local.remoteTransportProtocol());
+        return settings::Socks5Local{
+            .remoteIp = local.remoteIp(),
+            .remotePort = local.remotePort(),
+            .remoteProtocol = protocol,
+            .localPort = local.localPort(),
+            .unknownProtocol = numberOfUnknown(protocol, local.remoteTransportProtocol())};
     }
     if (from.hasSocks5remote()) {
         const auto &remote = from.socks5remote();
@@ -330,7 +377,7 @@ rpc::RelaySettings writeRelayChoice(const settings::RelayChoice &choice) {
 rpc::ObfuscationSettings writeObfuscation(const settings::Obfuscation &from) {
     using To = rpc::ObfuscationSettings;
     To obfuscation;
-    obfuscation.setSelectedObfuscation(writeObfuscationMode(from.mode));
+    obfuscation.setSelectedObfuscation(writeObfuscationMode(from));
     obfuscation.setUdp2tcp(writePort<To::Udp2TcpObfuscation>(from.udp2tcpPort));
     obfuscation.setShadowsocks(writePort<To::Shadowsocks>(from.shadowsocksPort));
     obfuscation.setWireguardPort(writePort<To::WireguardPort>(from.wireGuardPort));
@@ -350,8 +397,7 @@ rpc::DnsOptions writeDnsOptions(const settings::DnsOptions &from) {
     servers.setAddresses(from.addresses);
 
     rpc::DnsOptions options;
-    options.setState(from.custom ? rpc::DnsOptions::DnsState::CUSTOM
-                                 : rpc::DnsOptions::DnsState::DEFAULT);
+    options.setState(writeDnsState(from));
     options.setDefaultOptions(blockers);
     options.setCustomOptions(servers);
     return options;
@@ -406,7 +452,9 @@ rpc::CustomProxy writeProxy(const settings::Proxy &from) {
         rpc::Socks5Local socks;
         socks.setRemoteIp(local->remoteIp);
         socks.setRemotePort(local->remotePort);
-        socks.setRemoteTransportProtocol(writeProtocol(local->remoteProtocol));
+        socks.setRemoteTransportProtocol(local->remoteProtocol == tunnel::Protocol::Unknown
+                                             ? rpc::TransportProtocol(local->unknownProtocol)
+                                             : writeProtocol(local->remoteProtocol));
         socks.setLocalPort(local->localPort);
         proxy.setSocks5local(socks);
     } else if (const auto *remote = std::get_if<settings::Socks5Remote>(&from)) {

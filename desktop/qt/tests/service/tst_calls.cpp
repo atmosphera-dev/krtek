@@ -73,10 +73,12 @@ private slots:
         check(u"SetQuantumResistantTunnel"_s, json(R"({"state": "OFF"})"),
               client.setQuantumResistant(false));
         check(u"SetWireguardMtu"_s, 1300, client.setMtu(1300));
-        check(
-            u"SetDnsOptions"_s, json(R"({"state": "CUSTOM", "default_options": {"block_ads": true},
+        check(u"SetDnsOptions"_s,
+              json(R"({"state": "CUSTOM", "default_options": {"block_ads": true},
                        "custom_options": {"addresses": ["10.0.0.1"]}})"),
-            client.setDnsOptions({.custom = true, .addresses = {u"10.0.0.1"_s}, .blockAds = true}));
+              client.setDnsOptions({.state = settings::DnsState::Custom,
+                                    .addresses = {u"10.0.0.1"_s},
+                                    .blockAds = true}));
         check(u"SetRelaySettings"_s,
               json(R"({"normal": {"location": {"location": {"country": "de", "city": "fra"}},
                        "providers": ["M247"], "ownership": "RENTED",
